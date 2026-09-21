@@ -27,28 +27,33 @@ export const getIdlePanel = () => api('/api/idle-panel', { noAuth: true });
  * ★ village_id는 보내지 않는다 (v14 MVP-00 요청은 trigger뿐).
  *   서버가 X-Kiosk-Key(단말 키)로 마을을 정한다. 등록되지 않은 값을 보내면 400 VALIDATION_FAILED.
  *   — 2026-09-21 백엔드 확인
- * 받은 session_token을 바로 보관해서 다음 호출부터 자동으로 붙게 한다.
+ * @param {{ applyToken?: boolean }} [opt]
+ *   applyToken=false 이면 메모리 토큰을 당장 넣지 않는다.
+ *   StrictMode 이중 mount 때 먼저 끝난(이미 unmount 된) 응답이 최신 토큰을 덮어쓰는 사고를 막기 위함.
+ *   호출하는 화면이 살아 있을 때만 setSessionToken 을 부르면 된다.
  */
-export async function startSession() {
+export async function startSession({ applyToken = true } = {}) {
   const res = await api('/api/sessions', {
     method: 'POST', noAuth: true,
     body: { trigger: 'touch' },
   });
-  setSessionToken(res.session_token);
+  if (applyToken) setSessionToken(res.session_token);
   return res;   // { session_id, session_token, started_at, identity_status, input_mode, is_new_session }
 }
 
 /**
  * MVP-01 본인 확인 — API-ACC-03 · 화면 06 생년월일 + 07 비밀번호 4자리
  * @param {string} sessionId
- * @param {{birthDate:string, pin:string}} p  birthDate 'YYYY-MM-DD' · pin 숫자 4자리
- * 실패하면 ApiError: IDENTITY_FAILED(details.remaining_attempts) · IDENTITY_LOCKED(details.lock_level)
+ * @param {{birthDate:string, pin:string}} p  birthDate 반드시 'YYYY-MM-DD' · pin 은 숫자 4자리 문자열(Number 금지)
+ * 실패하면 ApiError:
+ *   VALIDATION_FAILED(fieldErrors) · IDENTITY_FAILED(details.remaining_attempts) ·
+ *   IDENTITY_LOCKED(details.lock_level) · SESSION_INVALID
  */
 export const verifyIdentity = (sessionId, { birthDate, pin }) =>
   api(`/api/sessions/${sessionId}/identity/verification`, {
     method: 'POST', body: { birth_date: birthDate, pin },
   });
-  // → { identity_status:'verified', identity_method:'PIN', member{member_id,display_name,village_name}, personal_access }
+  // → { identity_status:'verified', identity_method:'PIN', member{member_id,display_name,village_name}, personal_access, sentences }
 
 /**
  * MVP-02 종료 — API-SES-05 · 화면 26 이용 종료 확인

@@ -29,6 +29,8 @@ export class ApiError extends Error {
     this.nextAction = body?.next_action ?? null;   // 팝업 종류를 정한다 (매핑표 §1-1)
     this.sentences = body?.user_sentences ?? null; // 없으면 FE 문구(G-08·G-09)를 쓴다
     this.details = body?.details ?? null;          // remaining_attempts · lock_level · latest_version 등
+    // VALIDATION_FAILED 등 — field_errors 최상위 배열을 그대로 담는다 (없으면 [])
+    this.fieldErrors = Array.isArray(body?.field_errors) ? body.field_errors : [];
   }
 }
 

@@ -26,12 +26,27 @@ const BASE = '/api';
 
 // ── 공통 도우미 ──────────────────────────────────────────────────────────────
 
-/** 오류 응답 한 줄로 만들기. next_action이 팝업 종류를 정한다(매핑표 v5.3 §1-1). */
-const fail = (status, error_code, next_action, sentences, details) =>
-  HttpResponse.json(
-    { error_code, next_action, user_sentences: sentences, ...(details && { details }) },
-    { status },
-  );
+/**
+ * 오류 응답 한 줄로 만들기. next_action이 팝업 종류를 정한다(매핑표 v5.3 §1-1).
+ * @param {object} [extra]
+ *   - details: details 키로 넣음 (remaining_attempts · lock_level 등)
+ *   - field_errors 등 그 외 키: 응답 최상위에 넣음 (실서버 ACC-03 과 동일)
+ *   - field_errors 없이 객체만 넘기면 예전처럼 전체를 details 로 넣음 (하위 호환)
+ */
+const fail = (status, error_code, next_action, sentences, extra) => {
+  const body = { error_code, next_action };
+  if (sentences !== undefined) body.user_sentences = sentences;
+  if (extra && typeof extra === 'object') {
+    if ('field_errors' in extra || 'details' in extra) {
+      const { details, ...top } = extra;
+      if (details !== undefined) body.details = details;
+      Object.assign(body, top);
+    } else {
+      body.details = extra;
+    }
+  }
+  return HttpResponse.json(body, { status });
+};
 
 /** Authorization 헤더에서 세션을 꺼낸다. 없으면 null. */
 function getSession(request) {
@@ -122,9 +137,18 @@ export const handlers = [
     if (err) return err;
     const { birth_date, pin } = await request.json();
 
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(birth_date || '') || !/^\d{4}$/.test(pin || '')) {
+    // 실서버 (2) 모양 — field_errors 최상위, 문장 고정
+    const field_errors = [];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(birth_date || '')) {
+      field_errors.push({ field: 'birth_date', reason: 'date_from_datetime_inexact' });
+    }
+    if (!/^\d{4}$/.test(pin || '')) {
+      field_errors.push({ field: 'pin', reason: 'string_pattern_mismatch' });
+    }
+    if (field_errors.length) {
       return fail(400, 'VALIDATION_FAILED', 'reprompt',
-        ['입력한 내용에 틀린 부분이 있어요.', '다시 말씀해 주세요.']);
+        ['입력한 내용을 다시 확인해 주세요.'],
+        { field_errors });
     }
 
     const m = members.find((x) => x.birth_date === birth_date && x.pin === pin);

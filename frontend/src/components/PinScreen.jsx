@@ -1,10 +1,22 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { ApiError, clearSessionToken } from '../api/client';
+import { resolveIdentityStep } from '../api/fieldErrorMap';
 import { verifyIdentity } from '../api/kiosk';
+import { isValidPin, toApiBirthDate } from '../kiosk/device/birthDate';
+import {
+  clearBirthDigits,
+  clearIdentityDraft,
+  getBirthDigits,
+  setIdentityScreenError,
+} from '../kiosk/identityDraft';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
-import { BIRTH_KEY, MEMBER_NAME_KEY, SESSION_ID_KEY } from '../kioskSession';
+import { MEMBER_NAME_KEY, SESSION_ID_KEY } from '../kioskSession';
+
+// A-03 · SC-01-B 비밀번호 입력 (본인 확인 2/2) · API-ACC-03
+// ACC-03 는 [확인] 핸들러에서만 부른다. useEffect 에 두지 않는다.
+// 요청 중 재진입은 isSubmittingRef(동기)로 막는다 — busy state 만으로는 연타·이중 호출을 못 막음.
 
 function IconHome() {
   return (
@@ -15,11 +27,12 @@ function IconHome() {
   );
 }
 
-function DigitButton({ className = '', label, onPress }) {
+function DigitButton({ className = '', label, onPress, disabled = false }) {
   return (
     <button
       type="button"
       className={`id-key${className ? ` ${className}` : ''}`}
+      disabled={disabled}
       onClick={onPress}
     >
       <AccessibleText as="span">{label}</AccessibleText>
@@ -46,59 +59,107 @@ export default function PinScreen() {
   const [digits, setDigits] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // setState 는 비동기라 같은 틱에 submit 이 두 번 들어오면 busy 검사만으로는 부족하다
+  const isSubmittingRef = useRef(false);
 
   const append = (value) => {
+    if (isSubmittingRef.current || busy) return;
     setError('');
     setDigits((current) => (current.length >= 4 ? current : `${current}${value}`));
   };
 
   const backspace = () => {
+    if (isSubmittingRef.current || busy) return;
     setError('');
     setDigits((current) => current.slice(0, -1));
   };
 
-  const goHome = () => goToScreen('A-01');
+  const goHome = () => {
+    clearIdentityDraft();
+    goToScreen('A-01');
+  };
 
   const submit = async () => {
-    if (digits.length !== 4 || busy) return;
-    const birthDate = window.sessionStorage.getItem(BIRTH_KEY);
+    // PIN 은 문자열 그대로 — Number 변환 금지(앞자리 0 유지)
+    // 동기 가드를 먼저 — StrictMode·연타·키+포인터 중복에도 ACC-03 는 1회만
+    if (!isValidPin(digits) || isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+    setBusy(true);
+    setError('');
+
+    const birthRaw = getBirthDigits();
     const sessionId = window.sessionStorage.getItem(SESSION_ID_KEY);
-    if (!birthDate || !sessionId) {
+    const parsed = toApiBirthDate(birthRaw);
+
+    // 생년월일이 없거나 형식이 깨졌으면 API 를 부르지 않고 생년월일 단계로
+    if (!parsed.ok || !sessionId) {
+      isSubmittingRef.current = false;
+      setBusy(false);
+      clearBirthDigits();
       goToScreen('A-02');
       return;
     }
 
-    setBusy(true);
-    setError('');
     try {
-      const res = await verifyIdentity(sessionId, { birthDate, pin: digits });
+      // API-ACC-03 — [확인]에서만 호출
+      const res = await verifyIdentity(sessionId, {
+        birthDate: parsed.birth_date,
+        pin: digits,
+      });
       if (res?.member?.display_name) {
         window.sessionStorage.setItem(MEMBER_NAME_KEY, res.member.display_name);
       }
+      clearBirthDigits(); // 본인 확인 끝나면 생년월일 초안 비움
       window.dispatchEvent(new CustomEvent('kiosk-action', {
         detail: { screen: 'A-03', label: '확인' },
       }));
     } catch (err) {
       // ★ SESSION_INVALID는 user_sentences가 없고 next_action이 none — 비밀번호 탓이 아니다.
-      //   「비밀번호를 다시 눌러 주세요」를 띄우면 어르신이 멀쩡한 번호를 계속 누른다.
       //   세션을 정리하고 대기 화면으로 보낸다. (2026-09-21 백엔드 확인 · 명세 2.4 표)
       if (err instanceof ApiError && err.code === 'SESSION_INVALID') {
         clearSessionToken();
-        window.sessionStorage.clear();       // 입력한 생년월일·세션 id까지 지운다
-        goToScreen('A-01');                  // A-01 = 대기 화면
+        clearIdentityDraft();
+        window.sessionStorage.clear();
+        goToScreen('A-01');
         return;
       }
-      const sentences = err instanceof ApiError
-        ? err.sentences
-        : null;
-      setError(sentences?.join(' ') || '비밀번호를 다시 눌러 주세요.');
+
+      const sentences = err instanceof ApiError ? err.sentences : null;
+      const message = sentences?.length
+        ? sentences.join(' ')
+        : '비밀번호를 다시 눌러 주세요.'; // fallbackText 에 맞는 G-ID 없음 → 기존 문구 유지
+
+      // 400 VALIDATION_FAILED — field_errors 로 단계 결정 후 그 화면에서 문구 표시
+      // TODO(popupQueue): 나중에 팝업 큐로 바꾸고, 확인 뒤에 단계 이동하도록 옮긴다.
+      if (err instanceof ApiError && err.code === 'VALIDATION_FAILED') {
+        if (import.meta.env.DEV) {
+          console.info('[ACC-03] field_errors', err.fieldErrors);
+        }
+        const step = resolveIdentityStep(err.fieldErrors);
+        if (step === 'BIRTH_DATE') {
+          clearBirthDigits();
+          setDigits('');
+          setIdentityScreenError(sentences);
+          goToScreen('A-02');
+          return;
+        }
+        // PIN 단계이거나 매핑 없음 → 이 화면에 문구, PIN 만 비움 (생년월일 유지)
+        setError(message);
+        setDigits('');
+        return;
+      }
+
+      // 401 IDENTITY_FAILED — 비밀번호 단계에서 다시 (생년월일 유지)
+      setError(message);
       setDigits('');
     } finally {
+      isSubmittingRef.current = false;
       setBusy(false);
     }
   };
 
-  const ready = digits.length === 4 && !busy;
+  const inputLocked = busy;
+  const ready = isValidPin(digits) && !inputLocked;
 
   return (
     <div className="id-shell">
@@ -121,6 +182,7 @@ export default function PinScreen() {
             type="button"
             className="id-display pin-display"
             aria-label="입력한 비밀번호, 누르면 한 자리 지워집니다"
+            disabled={inputLocked}
             onClick={backspace}
           >
             <span className="pin-slots">
@@ -137,13 +199,23 @@ export default function PinScreen() {
 
           <div className="id-pad">
             {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((key) => (
-              <DigitButton key={key} label={key} onPress={() => append(key)} />
+              <DigitButton
+                key={key}
+                label={key}
+                disabled={inputLocked}
+                onPress={() => append(key)}
+              />
             ))}
-            <DigitButton className="id-key--zero" label="0" onPress={() => append('0')} />
+            <DigitButton
+              className="id-key--zero"
+              label="0"
+              disabled={inputLocked}
+              onPress={() => append('0')}
+            />
             <ConfirmButton disabled={!ready} busy={busy} onActivate={submit} />
           </div>
 
-          <button type="button" className="id-cancel" onClick={goHome}>
+          <button type="button" className="id-cancel" onClick={goHome} disabled={inputLocked}>
             <AccessibleText as="span">취소하고 돌아가기</AccessibleText>
           </button>
           <AccessibleText className="id-footnote">

@@ -1,4 +1,4 @@
-export const BIRTH_KEY = 'kiosk-birth-date';
+// 생년월일·PIN 은 sessionStorage 에 두지 않는다 → src/kiosk/identityDraft.js (메모리)
 export const SESSION_ID_KEY = 'kiosk-session-id';
 export const MEMBER_NAME_KEY = 'kiosk-member-name';
 export const NOTICE_ID_KEY = 'kiosk-notice-id';

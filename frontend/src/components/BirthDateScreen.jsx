@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
+import { setSessionToken } from '../api/client';
 import { startSession } from '../api/kiosk';
+import { formatBirthDisplay, toApiBirthDate } from '../kiosk/device/birthDate';
+import {
+  clearIdentityDraft,
+  consumeIdentityScreenError,
+  setBirthDigits,
+} from '../kiosk/identityDraft';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
-import { BIRTH_KEY, SESSION_ID_KEY } from '../kioskSession';
+import { SESSION_ID_KEY } from '../kioskSession';
 
+// A-02 · SC-01 생년월일 입력 (본인 확인 1/2)
 
 function IconHome() {
   return (
@@ -13,28 +21,6 @@ function IconHome() {
       <path d="M28 64V42h16v22" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinejoin="round" />
     </svg>
   );
-}
-
-function formatBirthDisplay(digits) {
-  const year = digits.slice(0, 4);
-  const month = digits.slice(4, 6);
-  const day = digits.slice(6, 8);
-  return [year, month, day].filter(Boolean).join(' · ');
-}
-
-function toIsoDate(digits) {
-  if (digits.length !== 8) return '';
-  return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
-}
-
-function isValidBirth(digits) {
-  if (digits.length !== 8) return false;
-  const year = Number(digits.slice(0, 4));
-  const month = Number(digits.slice(4, 6));
-  const day = Number(digits.slice(6, 8));
-  if (year < 1900 || year > 2026 || month < 1 || month > 12 || day < 1 || day > 31) return false;
-  const date = new Date(year, month - 1, day);
-  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
 }
 
 function DigitButton({ className = '', label, onPress }) {
@@ -66,12 +52,24 @@ function NextButton({ disabled, onActivate }) {
 
 export default function BirthDateScreen() {
   const [digits, setDigits] = useState('');
+  // VALIDATION_FAILED 등으로 이 단계로 돌아올 때 서버 user_sentences 표시
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const pending = consumeIdentityScreenError();
+    if (pending?.sentences?.length) {
+      setError(pending.sentences.join(' '));
+    }
+  }, []);
 
   useEffect(() => {
     let alive = true;
-    startSession()   // village_id 없이 — 단말 키로 마을이 정해진다
+    // applyToken:false — StrictMode 가 mount→unmount→mount 할 때
+    // 먼저 끝난(죽은) 요청이 최신 session_token 을 덮어쓰지 않게 한다
+    startSession({ applyToken: false })
       .then((res) => {
         if (!alive || !res?.session_id) return;
+        setSessionToken(res.session_token);
         window.sessionStorage.setItem(SESSION_ID_KEY, res.session_id);
       })
       .catch(() => {});
@@ -79,24 +77,32 @@ export default function BirthDateScreen() {
   }, []);
 
   const append = (value) => {
+    setError('');
     setDigits((current) => (current.length >= 8 ? current : `${current}${value}`));
   };
 
   const backspace = () => {
+    setError('');
     setDigits((current) => current.slice(0, -1));
   };
 
-  const goHome = () => goToScreen('A-01');
+  const goHome = () => {
+    clearIdentityDraft();
+    goToScreen('A-01');
+  };
 
   const goNext = () => {
-    if (!isValidBirth(digits)) return;
-    window.sessionStorage.setItem(BIRTH_KEY, toIsoDate(digits));
+    // API 호출 전 프론트 검증 — 잠금 횟수에 영향 주지 않음
+    const parsed = toApiBirthDate(digits);
+    if (!parsed.ok) return;
+    // 개인정보이므로 sessionStorage 금지 → 메모리에만 보관
+    setBirthDigits(digits);
     window.dispatchEvent(new CustomEvent('kiosk-action', {
       detail: { screen: 'A-02', label: '다음' },
     }));
   };
 
-  const ready = isValidBirth(digits);
+  const ready = toApiBirthDate(digits).ok;
 
   return (
     <div className="id-shell">
@@ -126,6 +132,7 @@ export default function BirthDateScreen() {
             </AccessibleText>
           </button>
           <AccessibleText className="id-example">예: 1952년 3월 16일 → 19520316</AccessibleText>
+          {error ? <AccessibleText className="id-error">{error}</AccessibleText> : null}
 
           <div className="id-pad">
             {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((key) => (
