@@ -1,0 +1,616 @@
+// src/mocks/handlers.js
+// ─────────────────────────────────────────────────────────────────────────────
+// MSW 2.x 핸들러 — BE API 명세서 v14 · MVP API 17개 (+ 대기 화면 SES-06)
+//
+// ★ MVP 범위 메모 (v14 M4장)
+//   · MVP API 목록은 MVP-00 ~ MVP-17 (18개). 그중 MVP-05(공지 재생 기록)는
+//     읽어 주기가 최종으로 가서 프론트가 부르지 않는다 → 실제 사용 17개.
+//   · SES-02(대화) · SES-03(TTS) · SES-04(정보판)는 MVP 목록에 없다 → 최종.
+//   · 장바구니 API(MKT-16·17·18)도 MVP 목록에 없다 →  ★ 장바구니는 프론트 상태이고,
+//     MVP-12에 items[]를 통째로 보낸다. cart_id는 서버에 없다.
+//   · SES-06(대기 화면)은 MVP 목록에 없지만 SC-16이 필요로 한다 → 아래 ⚠ 표시.
+//
+// ★ 오류 응답 형식 (v14 2장) — 어떤 오류든 이 세 개가 같이 온다
+//     { error_code, next_action, user_sentences[] , details? }
+//   예외 2개(SESSION_INVALID · SPEECH_SYNTHESIS_FAILED)만 user_sentences가 없고
+//   프론트 문구(G-08 · G-09)를 쓴다.
+// ─────────────────────────────────────────────────────────────────────────────
+import { http, HttpResponse } from 'msw';
+import {
+  village, members, notices, helpRequests, applications,
+  visits, products, marketRequests, welfarePrograms,
+  sessions, requestKeyCache, TIME_SLOT, day, at,
+} from './db';
+
+const BASE = '/api';
+
+// ── 공통 도우미 ──────────────────────────────────────────────────────────────
+
+/** 오류 응답 한 줄로 만들기. next_action이 팝업 종류를 정한다(매핑표 v5.3 §1-1). */
+const fail = (status, error_code, next_action, sentences, details) =>
+  HttpResponse.json(
+    { error_code, next_action, user_sentences: sentences, ...(details && { details }) },
+    { status },
+  );
+
+/** Authorization 헤더에서 세션을 꺼낸다. 없으면 null. */
+function getSession(request) {
+  const raw = request.headers.get('Authorization') || '';
+  const token = raw.replace(/^Bearer\s+/i, '');
+  return sessions.get(token) || null;
+}
+
+/** 세션이 필요한 API 앞에 붙인다. 없으면 SESSION_INVALID(문구 없음 → G-08). */
+function requireSession(request) {
+  const s = getSession(request);
+  if (!s) return { err: fail(401, 'SESSION_INVALID', 'none', undefined) };
+  return { session: s };
+}
+
+/** verified(본인 확인 완료)가 필요한 API 앞에 붙인다. */
+function requireVerified(request) {
+  const { err, session } = requireSession(request);
+  if (err) return { err };
+  if (session.identity_status !== 'verified') {
+    return { err: fail(403, 'IDENTITY_NOT_VERIFIED', 'reprompt',
+      ['먼저 본인 확인을 해 주세요.', '확인이 끝나면 계속 진행할게요.']) };
+  }
+  return { session };
+}
+
+/** 지연을 흉내낸다. 로딩 화면이 실제로 보이는지 확인용. */
+const slow = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+
+let seq = 1;
+const newId = (prefix) => `${prefix}-${Date.now().toString().slice(-5)}${seq++}`;
+
+// ─────────────────────────────────────────────────────────────────────────────
+export const handlers = [
+
+  // ⚠ SES-06 대기 화면 — MVP API 18개 목록에는 없으나 SC-16이 필요로 한다.
+  //   백엔드 확인 전까지 목으로 둔다. 세션 토큰 없이 단말 키만으로 부른다.
+  http.get(`${BASE}/idle-panel`, () => {
+    const n = notices[0];
+    const v = visits[0];
+    return HttpResponse.json({
+      village_name: village.village_name,
+      today: { date: day(0), weekday_label: ['일','월','화','수','목','금','토'][new Date().getDay()] + '요일' },
+      notice: {
+        notice_id: n.notice_id, version_no: n.version_no, category: n.category, title: n.title,
+        publish_start: n.publish_start, event_date: n.event_date,
+        event_place: n.fields?.event_place, event_time_label: '오전 10시',
+      },
+      next_visit: {
+        visit_date: v.visit_date, days_left: 2, order_deadline_at: v.order_deadline_at,
+        mart_name: v.mart_name, request_count: 38,
+      },
+      help_total_count: helpRequests.length,
+      help_open_count: helpRequests.filter((h) => h.status.code === 'RECRUITING').length,
+      greeting_sentences: ['화면을 눌러 주세요'],   // G-01과 같은 문구
+      refresh_after_sec: 60,
+    });
+  }),
+
+  // ── MVP-00 세션 시작 (= API-SES-01) ────────────────────────────────────────
+  http.post(`${BASE}/sessions`, async ({ request }) => {
+    const body = await request.json();
+    // 단말 키가 없으면 세션을 만들지 않는다 → DEVICE_UNAUTHORIZED
+    if (!request.headers.get('X-Kiosk-Key')) {
+      return fail(401, 'DEVICE_UNAUTHORIZED', 'connect_operator',
+        ['기기 확인이 필요해요.', '담당자에게 말씀해 주세요.']);
+    }
+    const session_id = newId('SS');
+    const session_token = `tok_${session_id}`;
+    sessions.set(session_token, { session_id, identity_status: 'unverified', member_id: null });
+    await slow(200);
+    return HttpResponse.json({
+      session_id, session_token, started_at: at(0, '00:00:00'),
+      identity_status: 'unverified',
+      input_mode: 'TOUCH',            // ★ MVP는 TOUCH 고정
+      is_new_session: true,           // false로 바꾸면 G-03(다시 오셨네요) 시연
+    });
+  }),
+
+  // ── MVP-01 본인 확인 (= API-ACC-03) ───────────────────────────────────────
+  http.post(`${BASE}/sessions/:sessionId/identity/verification`, async ({ request }) => {
+    const { err, session } = requireSession(request);
+    if (err) return err;
+    const { birth_date, pin } = await request.json();
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(birth_date || '') || !/^\d{4}$/.test(pin || '')) {
+      return fail(400, 'VALIDATION_FAILED', 'reprompt',
+        ['입력한 내용에 틀린 부분이 있어요.', '다시 말씀해 주세요.']);
+    }
+
+    const m = members.find((x) => x.birth_date === birth_date && x.pin === pin);
+
+    // 잠금 계정 시연 — details.lock_level 3종에 따라 서버가 문장을 다르게 준다
+    if (m?.locked) {
+      return fail(423, 'IDENTITY_LOCKED', 'connect_operator',
+        ['비밀번호를 여러 번 틀렸어요.', '면사무소 담당자에게 말씀해 주세요.'],
+        { lock_level: 'account', unlock_by: 'LOCAL_GOV' });
+    }
+    // 실패 — 없는 생년월일도 같은 모양으로 응답한다(회원 존재 여부가 드러나지 않게)
+    if (!m) {
+      session.fail_count = (session.fail_count || 0) + 1;
+      const remaining = Math.max(5 - session.fail_count, 0);
+      if (remaining === 0) {
+        return fail(423, 'IDENTITY_LOCKED', 'connect_operator',
+          ['비밀번호를 여러 번 틀렸어요.', '잠시 뒤에 다시 해 주세요.'],
+          { lock_level: '1min' });
+      }
+      return fail(401, 'IDENTITY_FAILED', 'reprompt',
+        ['비밀번호를 다시 입력해 주세요.', `남은 횟수는 ${remaining}번이에요.`],
+        { remaining_attempts: remaining });
+    }
+
+    session.identity_status = 'verified';
+    session.member_id = m.member_id;
+    session.fail_count = 0;
+    await slow(400);
+    return HttpResponse.json({
+      identity_status: 'verified',
+      identity_method: 'PIN',                    // ★ MVP는 PIN 고정
+      member: { member_id: m.member_id, display_name: m.display_name, village_name: village.village_name },
+      personal_access: true,
+      sentences: [`${m.display_name} 님, 반가워요.`],
+    });
+  }),
+
+  // ── MVP-02 종료 (= API-SES-05) ────────────────────────────────────────────
+  http.post(`${BASE}/sessions/:sessionId/end`, async ({ request }) => {
+    const { err } = requireSession(request);
+    if (err) return err;
+    const { end_reason } = await request.json();
+    const raw = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+    sessions.delete(raw);
+    return HttpResponse.json({
+      saved_items: [], unsaved_drafts: [],      // MVP는 초안이 없어 항상 빈 배열
+      sentences: ['안녕히 가세요.'],
+      status: 'END',
+      end_reason: end_reason ?? 'button',
+    });
+  }),
+
+  // ── MVP-03 공지 목록 ──────────────────────────────────────────────────────
+  http.get(`${BASE}/notices`, async ({ request }) => {
+    const { err } = requireSession(request);
+    if (err) return err;
+    const url = new URL(request.url);
+    const category = url.searchParams.get('category');
+    const list = category ? notices.filter((n) => n.category.code === category) : notices;
+    await slow();
+    return HttpResponse.json({
+      items: list.map((n) => ({
+        notice_id: n.notice_id, version_no: n.version_no, category: n.category,
+        title: n.title, publish_start: n.publish_start, as_of: n.as_of,
+      })),
+      next_cursor: null,
+      is_empty: list.length === 0,              // ★ 정상적으로 없는 것 — 오류가 아니다
+    });
+  }),
+
+  // ── MVP-04 공지 내용 ──────────────────────────────────────────────────────
+  http.get(`${BASE}/notices/:noticeId`, async ({ request, params }) => {
+    const { err } = requireSession(request);
+    if (err) return err;
+    const n = notices.find((x) => x.notice_id === params.noticeId);
+    if (!n) return fail(410, 'NOTICE_UNAVAILABLE', 'none',
+      ['게시가 끝났거나 중단된 공지예요.', '다른 공지를 보여드릴게요.']);
+    await slow();
+    return HttpResponse.json({
+      category: n.category, title: n.title,
+      easy_description: n.easy_description, original_text: n.original_text,
+      provider_org: n.provider_org, as_of: n.as_of,
+      fields: n.fields,                          // ★ 값이 'not_stated'면 화면에 "안내 없음"
+      version_no: n.version_no, latest_version_no: n.version_no, changed: false,
+      read_sentences: [n.easy_description],
+    });
+  }),
+
+  // ── MVP-05 읽기 기록 — ★ MVP에서 프론트가 부르지 않는다 (읽어 주기가 최종) ──
+  http.post(`${BASE}/notices/:noticeId/playback-events`, () =>
+    HttpResponse.json({ recorded: true, latest_version_no: 3, stop_required: false })),
+
+  // ── MVP-06 공지 추가 질문 ─────────────────────────────────────────────────
+  http.post(`${BASE}/notices/:noticeId/questions`, async ({ request, params }) => {
+    const { err } = requireSession(request);
+    if (err) return err;
+    const { version_no, topic, question_text } = await request.json();
+    if (!version_no) return fail(400, 'NOTICE_NOT_SELECTED', 'reprompt',
+      ['질문할 공지를 선택하지 않았어요.', '목록에서 공지를 골라 주세요.']);
+    const n = notices.find((x) => x.notice_id === params.noticeId);
+    const hit = n?.qna.find((q) => q.topic === topic);
+    await slow();
+    if (!hit) {
+      // ★ 답이 없으면 지어내지 않는다 — 없다고 말하고 문의처를 준다
+      return HttpResponse.json({
+        result_type: 'no_answer',
+        answer_sentences: ['그 내용은 공지에 안 적혀 있어요.'],
+        evidence: null,
+        contact_method: n?.fields.contact ?? null,
+        admin_connect_option: true,
+      });
+    }
+    return HttpResponse.json({
+      result_type: 'answered',
+      answer_sentences: [hit.answer],
+      evidence: { qna_id: hit.qna_id, version_no: n.version_no, as_of: n.as_of },
+      contact_method: n.fields.contact, admin_connect_option: false,
+    });
+  }),
+
+  // ── MVP-07 품앗이 모집 목록 ───────────────────────────────────────────────
+  http.get(`${BASE}/help-requests`, async ({ request }) => {
+    const { err, session } = requireSession(request);
+    if (err) return err;
+    const url = new URL(request.url);
+    const includeFull = url.searchParams.get('include_full') === 'true';
+    const verified = session.identity_status === 'verified';
+
+    let list = helpRequests.filter((h) => includeFull || h.status.code === 'RECRUITING');
+    // verified면 ① 나를 도와준 분의 모집 → ② 나머지 순 (v14 HLP-03 정렬 규칙)
+    if (verified) list = [...list].sort((a, b) => Number(b.helped_me) - Number(a.helped_me));
+    await slow();
+
+    return HttpResponse.json({
+      personalized: verified,
+      items: list.map((h) => ({
+        help_request_id: h.help_request_id, request_version: h.request_version,
+        work_date: h.work_date, time_slot: h.time_slot, place: h.place,
+        task: h.task, task_type: h.task_type, equipment: h.equipment,
+        headcount: h.headcount, applied_count: h.applied_count,
+        status: h.status, apply_deadline_at: h.apply_deadline_at,
+        // verified일 때만 붙는 항목 — 공개 목록에는 이름을 넣지 않는다
+        ...(verified && {
+          requester_display_name: h.requester_display_name,
+          helped_me: h.helped_me,
+          my_application_status: applications.find(
+            (a) => a.help_request_id === h.help_request_id && a.member_id === session.member_id,
+          )?.status ?? null,
+        }),
+      })),
+      ...(verified && { help_balance: { received: 2, given: 1, to_give: 1 } }),
+      next_cursor: null, is_empty: list.length === 0,
+    });
+  }),
+
+  // ── MVP-08 품앗이 모집 내용 ───────────────────────────────────────────────
+  http.get(`${BASE}/help-requests/:requestId`, async ({ request, params }) => {
+    const { err, session } = requireSession(request);
+    if (err) return err;
+    const h = helpRequests.find((x) => x.help_request_id === params.requestId);
+    if (!h) return fail(404, 'RESOURCE_NOT_FOUND', 'retry',
+      ['내용이 없어졌거나 시간이 지났어요.', '처음부터 다시 진행해 주세요.']);
+    await slow();
+    return HttpResponse.json({
+      help_request_id: h.help_request_id, request_version: h.request_version,
+      task: h.task, task_type: h.task_type, work_date: h.work_date, time_slot: h.time_slot,
+      place: h.place,
+      // ★ 세부 위치는 본인 확인한 사람에게만
+      ...(session.identity_status === 'verified' && { place_detail: h.place_detail }),
+      headcount: h.headcount, applied_count: h.applied_count,
+      remaining_count: Math.max(h.headcount - h.applied_count, 0),
+      equipment: h.equipment, other_notes: h.other_notes,
+      apply_deadline_at: h.apply_deadline_at, status: h.status,
+    });
+  }),
+
+  // ── MVP-09 품앗이 지원 (preview → submit · 겹침 전환 포함) ────────────────
+  http.post(`${BASE}/help-requests/:requestId/applications`, async ({ request, params }) => {
+    const { err, session } = requireVerified(request);
+    if (err) return err;
+    const body = await request.json();
+    const h = helpRequests.find((x) => x.help_request_id === params.requestId);
+    if (!h) return fail(404, 'RESOURCE_NOT_FOUND', 'retry',
+      ['내용이 없어졌거나 시간이 지났어요.', '처음부터 다시 진행해 주세요.']);
+
+    // 모집 내용이 그사이 바뀌었는지 — 자동 재요청 금지(R8)
+    if (body.request_version && body.request_version !== h.request_version) {
+      return fail(409, 'VERSION_CONFLICT', 'retry',
+        ['그사이 내용이 변경됐어요.', '새 내용을 다시 확인해 주세요.'],
+        { latest_version: h.request_version });   // ★ 이 오류만 필드가 latest_version (예외)
+    }
+    if (h.requester_member_id === session.member_id) {
+      return fail(422, 'SELF_PARTICIPATION', 'reprompt',
+        ['자신이 모집한 품앗이에는', '참여 신청을 할 수 없어요.']);
+    }
+    if (h.status.code !== 'RECRUITING') {
+      return fail(409, h.status.code === 'FULL' ? 'HELP_FULL' : 'HELP_NOT_OPEN', 'reprompt',
+        h.status.code === 'FULL'
+          ? ['참여할 수 있는 인원이 모두 찼어요.', '다른 품앗이를 볼까요?']
+          : ['지금은 참여할 수 없는 품앗이예요.', '다른 모집을 확인해 주세요.']);
+    }
+
+    // 같은 날·같은 시간대에 이미 지원한 게 있는지 (종일은 오전·오후 모두와 겹침)
+    const overlaps = (a, b) =>
+      a.code === 'ALL_DAY' || b.code === 'ALL_DAY' || a.code === b.code;
+    const dup = applications.find(
+      (a) => a.member_id === session.member_id && a.status.code === 'APPLIED'
+        && a.work_date === h.work_date && overlaps(a.time_slot, h.time_slot),
+    );
+
+    // preview — 확인 문구와 검사 결과만 돌려준다 (저장하지 않음)
+    if (body.mode === 'preview') {
+      await slow();
+      if (dup) {
+        return HttpResponse.json({
+          checks: { open: true, full: false, deadline_passed: false, self: false, duplicate: false, slot_duplicate: true },
+          conflict: {
+            // ⚠ E-21 — 여기에 application_id가 없다. 백엔드 회신 대기 중.
+            //   그때까지는 MVP-10(내 지원 내역)에서 help_request_id로 찾아 쓴다.
+            existing: {
+              help_request_id: dup.help_request_id, work_date: dup.work_date,
+              time_slot: dup.time_slot, place: dup.place, task: dup.task,
+              requester_display_name: '박영수',
+            },
+            new: {
+              help_request_id: h.help_request_id, work_date: h.work_date,
+              time_slot: h.time_slot, place: h.place, task: h.task,
+              requester_display_name: h.requester_display_name,
+            },
+          },
+        });
+      }
+      return HttpResponse.json({
+        confirm: {
+          sentences: [`${h.work_date} ${h.time_slot.label}에 ${h.task} 맞나요?`],
+          items: [
+            { field: 'work_date', label: '날짜', display: h.work_date },
+            { field: 'time_slot', label: '시간', display: h.time_slot.label },
+            { field: 'place',     label: '장소', display: h.place },
+            { field: 'task',      label: '하는 일', display: h.task },
+          ],
+        },
+        checks: { open: true, full: false, deadline_passed: false, self: false, duplicate: false, slot_duplicate: false },
+      });
+    }
+
+    // submit — 저장
+    if (!body.confirmed) {
+      return fail(400, 'CONFIRMATION_REQUIRED', 'reprompt',
+        ['내용을 확인해 주세요.', '고칠 내용이 있으면 말씀해 주세요.']);
+    }
+    // 겹치는데 바꾸겠다는 뜻이 없으면 409로 막고 두 건을 함께 돌려준다
+    if (dup && !body.replace_application_id) {
+      return fail(409, 'SLOT_DUPLICATE_APPLICATION', 'reprompt',
+        ['두 품앗이의 시간이 겹쳐요.', '참여할 품앗이 하나를 골라 주세요.'],
+        { existing: { application_id: dup.application_id, help_request_id: dup.help_request_id,
+                      work_date: dup.work_date, time_slot: dup.time_slot, task: dup.task },
+          new: { help_request_id: h.help_request_id, work_date: h.work_date,
+                 time_slot: h.time_slot, task: h.task } });
+    }
+
+    let replaced = null;
+    if (body.replace_application_id) {
+      const old = applications.find((a) => a.application_id === body.replace_application_id);
+      if (old) {
+        old.status = { code: 'CANCELLED', label: '지원 취소' };
+        const oh = helpRequests.find((x) => x.help_request_id === old.help_request_id);
+        if (oh) oh.applied_count = Math.max(oh.applied_count - 1, 0);
+        replaced = old.application_id;
+      }
+    }
+
+    const application_id = newId('AP');
+    applications.push({
+      application_id, help_request_id: h.help_request_id, member_id: session.member_id,
+      task: h.task, work_date: h.work_date, time_slot: h.time_slot, place: h.place,
+      status: { code: 'APPLIED', label: '지원 완료' }, applied_at: at(0, '12:00:00'),
+    });
+    h.applied_count += 1;
+    if (h.applied_count >= h.headcount) h.status = { code: 'FULL', label: '모집 완료' };
+    await slow(500);
+
+    return HttpResponse.json({
+      application_id,
+      status: { code: 'APPLIED', label: '지원 완료' },
+      ...(replaced && { replaced_application_id: replaced }),  // ★ 요청은 replace_, 응답은 replaced_
+      request: { applied_count: h.applied_count, headcount: h.headcount, status: h.status },
+      sentences: [`지원했어요. ${h.headcount}명 중 ${h.applied_count}번째예요.`],
+    });
+  }),
+
+  // ── MVP-10 내 지원 내역 ───────────────────────────────────────────────────
+  http.get(`${BASE}/me/help-applications`, async ({ request }) => {
+    const { err, session } = requireVerified(request);
+    if (err) return err;
+    const mine = applications.filter((a) => a.member_id === session.member_id);
+    await slow();
+    return HttpResponse.json({
+      items: mine.map((a) => ({
+        application_id: a.application_id, help_request_id: a.help_request_id,
+        task: a.task, work_date: a.work_date, time_slot: a.time_slot,
+        place: a.place, status: a.status, applied_at: a.applied_at,
+      })),
+      is_empty: mine.length === 0,
+    });
+  }),
+
+  // ── MVP-11 마트 방문 일정·상품 목록 ───────────────────────────────────────
+  http.get(`${BASE}/market/visits`, async ({ request }) => {
+    const { err } = requireSession(request);
+    if (err) return err;
+    await slow();
+    return HttpResponse.json({
+      visits,
+      products,        // ★ PD-505는 expected_unit_price = null → 화면에 「가격 미정」
+      sentences: [`다음 트럭은 ${visits[0].visit_date}에 와요.`],
+    });
+  }),
+
+  // ── MVP-12 주문 신청 ──────────────────────────────────────────────────────
+  http.post(`${BASE}/market/requests`, async ({ request }) => {
+    const { err, session } = requireVerified(request);
+    if (err) return err;
+    const { visit_id, items, confirmed, request_key } = await request.json();
+
+    // ★ 같은 request_key로 다시 오면 처음 결과를 그대로 돌려준다 (중복 주문 방지)
+    if (request_key && requestKeyCache.has(request_key)) {
+      return HttpResponse.json(requestKeyCache.get(request_key));
+    }
+    if (!confirmed) return fail(400, 'CONFIRMATION_REQUIRED', 'reprompt',
+      ['내용을 확인해 주세요.', '고칠 내용이 있으면 말씀해 주세요.']);
+
+    const v = visits.find((x) => x.visit_id === visit_id);
+    if (!v || v.status.code !== 'OPEN') {
+      return fail(409, 'ORDER_DEADLINE_PASSED', 'connect_operator',
+        ['이번 주문은 마감됐어요.', '방문 날 마트 직원에게 말씀해 주세요.']);
+    }
+
+    // 저장 실패 시연 스위치 — localStorage.setItem('MOCK_SAVE_FAIL','1') 해두면 한 번 실패
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('MOCK_SAVE_FAIL') === '1') {
+      localStorage.removeItem('MOCK_SAVE_FAIL');
+      return fail(500, 'SAVE_FAILED', 'retry',
+        ['신청 내용이 저장되지 않았어요.', '다시 확인해 주세요.']);
+    }
+
+    // 예상 가격 계산 — 단가가 없는 품목은 합계에서 빼고 개수만 센다
+    let amount = 0, excluded = 0;
+    const saved = (items || []).map((it) => {
+      const p = products.find((x) => x.product_id === it.product_id);
+      const unit = p?.expected_unit_price ?? null;
+      const line = unit == null ? null : unit * it.quantity;
+      if (line == null) excluded += 1; else amount += line;
+      return {
+        item_id: newId('IT'),
+        product_name: p?.product_name ?? it.requested_name ?? '이름 미상',
+        quantity: it.quantity,
+        package_unit: p ? `${p.spec_capacity}${p.spec_package}` : '',
+        expected_unit_price: unit,            // ★ null이면 화면에 「가격 미정」(0원 금지)
+        expected_price_as_of: p?.expected_price_as_of ?? null,
+        expected_amount: line,
+        status: { code: 'REQUESTED', label: '요청 접수' },
+      };
+    });
+
+    const res = {
+      market_request_id: newId('MR'),
+      visit: { visit_id: v.visit_id, visit_date: v.visit_date },
+      items: saved,
+      expected_total: { amount, label: '예상 가격', excluded_item_count: excluded },
+      requested_at: at(0, '12:00:00'),
+      sentences: [`${v.visit_date} 트럭에 요청했어요.`],
+    };
+    marketRequests.push({ ...res, member_id: session.member_id, visit_date: v.visit_date });
+    if (request_key) requestKeyCache.set(request_key, res);
+    await slow(600);
+    return HttpResponse.json(res);
+  }),
+
+  // ── MVP-13 내 주문 내역 ───────────────────────────────────────────────────
+  http.get(`${BASE}/me/market-requests`, async ({ request }) => {
+    const { err, session } = requireVerified(request);
+    if (err) return err;
+    const mine = marketRequests.filter((r) => r.member_id === session.member_id);
+    await slow();
+    return HttpResponse.json({
+      requests: mine.map((r) => ({
+        market_request_id: r.market_request_id, visit_date: r.visit_date,
+        items: r.items, expected_total: r.expected_total,
+      })),
+      is_empty: mine.length === 0,
+    });
+  }),
+
+  // ── MVP-14 지원 취소 ──────────────────────────────────────────────────────
+  http.post(`${BASE}/help-applications/:applicationId/cancellations`, async ({ request, params }) => {
+    const { err, session } = requireVerified(request);
+    if (err) return err;
+    const a = applications.find((x) => x.application_id === params.applicationId);
+    if (!a) return fail(404, 'RESOURCE_NOT_FOUND', 'retry',
+      ['내용이 없어졌거나 시간이 지났어요.', '처음부터 다시 진행해 주세요.']);
+    if (a.member_id !== session.member_id) return fail(403, 'OWNER_MISMATCH', 'none',
+      ['다른 사람의 기록은 확인할 수 없어요.', '목록으로 돌아갈게요.']);
+    if (a.status.code !== 'APPLIED') return fail(409, 'ALREADY_PROCESSED', 'none',
+      ['완료된 내용을 다시 처리할 수 없어요.', '현재 상태를 확인해 주세요.']);
+
+    a.status = { code: 'CANCELLED', label: '지원 취소' };
+    const h = helpRequests.find((x) => x.help_request_id === a.help_request_id);
+    if (h) { h.applied_count = Math.max(h.applied_count - 1, 0); h.status = { code: 'RECRUITING', label: '모집 중' }; }
+    await slow();
+    return HttpResponse.json({
+      status: { code: 'CANCELLED', label: '지원 취소' },
+      request: h ? { applied_count: h.applied_count, headcount: h.headcount, status: h.status } : null,
+    });
+  }),
+
+  // ── MVP-15 품앗이 모집 등록 ───────────────────────────────────────────────
+  http.post(`${BASE}/help-requests`, async ({ request }) => {
+    const { err, session } = requireVerified(request);
+    if (err) return err;
+    const b = await request.json();
+    // 작업일은 내일 이후 (하루 전 마감)
+    if (!b.work_date || b.work_date <= day(0)) {
+      return fail(400, 'INVALID_WORK_DATE', 'reprompt',
+        ['오늘이나 지난 날짜는 선택할 수 없어요.', '내일 이후로 말씀해 주세요.'],
+        { field_errors: [{ field: 'work_date', reason: 'PAST_OR_TODAY' }] });
+    }
+    if (!b.confirmed) return fail(400, 'CONFIRMATION_REQUIRED', 'reprompt',
+      ['내용을 확인해 주세요.', '고칠 내용이 있으면 말씀해 주세요.']);
+
+    const help_request_id = newId('HR');
+    helpRequests.push({
+      help_request_id, request_version: 1,
+      work_date: b.work_date, time_slot: TIME_SLOT[b.time_slot] ?? TIME_SLOT.MORNING,
+      place: b.place, place_detail: b.place_detail ?? '',
+      task: b.task, task_type: b.task_type ?? 'ETC',
+      equipment: b.equipment || '없음', other_notes: b.other_notes ?? '',
+      headcount: b.headcount, applied_count: 0,
+      status: { code: 'RECRUITING', label: '모집 중' },
+      apply_deadline_at: `${b.work_date}T00:00:00+09:00`,
+      requester_member_id: session.member_id, requester_display_name: '나',
+      helped_me: false,
+    });
+    await slow(500);
+    return HttpResponse.json({
+      help_request_id, status: { code: 'RECRUITING', label: '모집 중' },
+      apply_deadline_at: `${b.work_date}T00:00:00+09:00`,
+      sentences: ['모집 글이 올라갔어요.'],
+    });
+  }),
+
+  // ── MVP-16 품앗이 결과 보고 ───────────────────────────────────────────────
+  http.post(`${BASE}/help-requests/:requestId/completion`, async ({ request, params }) => {
+    const { err } = requireVerified(request);
+    if (err) return err;
+    const { results, confirmed } = await request.json();
+    if (!confirmed || !results?.length) return fail(400, 'VALIDATION_FAILED', 'reprompt',
+      ['입력한 내용에 틀린 부분이 있어요.', '다시 말씀해 주세요.']);
+    const h = helpRequests.find((x) => x.help_request_id === params.requestId);
+    if (h) h.status = { code: 'COMPLETED', label: '완료' };
+    const attended = results.filter((r) => r.attended);
+    await slow();
+    return HttpResponse.json({
+      status: { code: 'COMPLETED', label: '완료' },
+      attended_count: attended.length,
+      no_show_count: results.length - attended.length,
+      counted: attended.map((r) => ({ application_id: r.application_id })),
+    });
+  }),
+
+  // ── MVP-17 복지 정보 목록·내용 ────────────────────────────────────────────
+  http.get(`${BASE}/welfare-programs`, async ({ request }) => {
+    const { err } = requireSession(request);
+    if (err) return err;
+    await slow();
+    return HttpResponse.json({
+      items: welfarePrograms.map((p) => ({
+        program_id: p.program_id, title: p.title, target_summary: p.target_summary,
+        application_start: p.application_start, application_end: p.application_end,
+      })),
+      next_cursor: null, is_empty: false,
+    });
+  }),
+  http.get(`${BASE}/welfare-programs/:programId`, async ({ request, params }) => {
+    const { err } = requireSession(request);
+    if (err) return err;
+    const p = welfarePrograms.find((x) => x.program_id === params.programId);
+    if (!p) return fail(404, 'RESOURCE_NOT_FOUND', 'retry',
+      ['내용이 없어졌거나 시간이 지났어요.', '처음부터 다시 진행해 주세요.']);
+    await slow();
+    return HttpResponse.json({
+      ...p, read_sentences: [p.target_summary, p.how_to_apply],
+    });
+  }),
+];

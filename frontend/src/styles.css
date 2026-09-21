@@ -1,0 +1,2128 @@
+/* 글꼴: Figma 지정 'Noto Sans KR' — public/fonts/noto-sans-kr (index.html에서 로드)
+   행간은 --lh-text 한 곳에서 관리 (1.45 → 1.55) */
+:root {
+  font-family: 'Noto Sans KR', sans-serif;
+  --lh-text: 1.55;
+  color: #16241e;
+  background: #16241e;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-width: 320px;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  min-height: 100%;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+}
+
+.kiosk-stage {
+  display: grid;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  place-items: center;
+  background: #16241e;
+}
+
+.kiosk-frame-holder {
+  flex: 0 0 auto;
+}
+
+.kiosk-frame {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 1080px;
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+  background: #edf4ef;
+  transform-origin: top left;
+}
+
+.kiosk-frame.screen-A-01,
+.kiosk-frame.screen-A-02,
+.kiosk-frame.screen-A-03,
+.kiosk-frame.screen-A-04,
+.kiosk-frame.screen-A-05,
+.kiosk-frame.screen-C-01,
+.kiosk-frame.screen-C-02,
+.kiosk-frame.screen-C-03,
+.kiosk-frame.screen-C-04,
+.kiosk-frame.screen-C-05 {
+  background: #ffffff;
+}
+
+.top-bar {
+  display: flex;
+  flex: 0 0 96px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0 56px;
+  color: #ffffff;
+  background: #1c7a5b;
+}
+
+.top-bar p,
+.speech-banner p,
+.intro-card p,
+.voice-status p {
+  margin: 0;
+}
+
+.brand,
+.screen-code {
+  font-weight: 500;
+  line-height: var(--lh-text);
+  white-space: nowrap;
+}
+
+.brand {
+  font-size: 40px;
+}
+
+.screen-code {
+  font-size: 32px;
+}
+
+.main-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 30px;
+  min-height: 0;
+  padding: 56px 60px 30px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.speech-banner {
+  flex: 0 0 200px; /* 170 → 200: 행간 증가분 + 여유 */
+  width: 100%;
+  padding: 40px 44px;
+  overflow: hidden;
+  border: 3px solid #bfd6c8;
+  border-radius: 36px;
+  background: #ffffff;
+}
+
+.speech-banner p {
+  width: 100%;
+  color: #16241e;
+  font-size: 62px;
+  font-weight: 700;
+  line-height: var(--lh-text);
+}
+
+.content-area {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.intro-card {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  height: 420px; /* 361 → 420 */
+  padding: 36px 40px;
+  overflow: hidden;
+  border: 3px solid #bfd6c8;
+  border-radius: 28px;
+  color: #4a5a52;
+  font-size: 44px;
+  font-weight: 400;
+  line-height: var(--lh-text);
+  background: #ffffff;
+}
+
+.intro-card .intro-title {
+  color: #16241e;
+  font-size: 50px;
+  font-weight: 700;
+}
+
+.voice-bar {
+  display: flex;
+  flex: 0 0 300px;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+  padding: 32px 60px 44px;
+  overflow: hidden;
+  background: #e2eee7;
+}
+
+.voice-status {
+  display: flex;
+  flex: 0 0 80px; /* 67 → 80: 행간 증가분 */
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  width: 100%; /* 글씨 크게 시 늘어날 공간 확보 */
+  color: #4a5a52;
+}
+
+.voice-status img {
+  display: block;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+}
+
+.voice-status p {
+  flex: 0 1 auto;
+  min-width: 0;
+  background: #ffffff; /* 기존 흰 배경은 글자 뒤에만 */
+  font-size: 46px;
+  font-weight: 700;
+  line-height: var(--lh-text);
+  white-space: nowrap;
+}
+
+.a02-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 30px;
+  min-height: 0;
+  width: 100%;
+  padding: 56px 60px 30px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.a02-speech-banner {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 310px; /* 두 줄 말풍선 살짝 키움 (글씨 크게 여유 포함) */
+  padding: 40px 44px;
+  overflow: hidden;
+  border: 3px solid #bfd6c8;
+  border-radius: 36px;
+  background: #ffffff;
+}
+
+.a02-speech-banner p {
+  width: 100%;
+  margin: 0;
+  color: #16241e;
+  font-size: 62px;
+  font-weight: 700;
+  line-height: var(--lh-text);
+}
+
+.a02-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 30px;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.face-check {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+  overflow: hidden;
+}
+
+.face-check img {
+  display: block;
+  flex: 0 0 420px;
+  width: 420px;
+  height: 420px;
+}
+
+.face-check p {
+  width: 100%;
+  min-height: 96px; /* 글씨 크게 시 늘어날 여유 */
+  margin: 0;
+  color: #1c7a5b;
+  font-size: 48px;
+  font-weight: 700;
+  line-height: var(--lh-text);
+  text-align: center;
+}
+
+.privacy-notice {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 230px; /* 안내 상자 살짝 키움 */
+  padding: 32px 36px; /* 28/32 → 32/36: 아래 경계와 간격 확보 */
+  overflow: hidden;
+  border: 3px solid #b3540f;
+  border-radius: 22px;
+  background: #fff4e8;
+}
+
+.privacy-notice p {
+  width: 100%;
+  margin: 0;
+  color: #b3540f;
+  font-size: 40px;
+  font-weight: 500;
+  line-height: var(--lh-text);
+  letter-spacing: -0.25px;
+}
+
+.a02-content + .voice-bar .voice-status {
+  color: #7c8a83;
+}
+
+.a03-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 30px;
+  min-height: 0;
+  width: 100%;
+  padding: 56px 60px 30px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.a03-speech-banner {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 310px; /* 두 줄 말풍선 살짝 키움 (글씨 크게 여유 포함) */
+  padding: 40px 44px;
+  overflow: hidden;
+  border: 3px solid #bfd6c8;
+  border-radius: 36px;
+  background: #ffffff;
+}
+
+.a03-speech-banner p {
+  width: 100%;
+  margin: 0;
+  color: #16241e;
+  font-size: 62px;
+  font-weight: 700;
+  line-height: var(--lh-text);
+}
+
+.a03-body {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.news-card {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-height: 420px; /* 카드 살짝 키움 */
+  padding: 36px 40px;
+  overflow: hidden;
+  border: 3px solid #bfd6c8;
+  border-radius: 28px;
+  color: #4a5a52;
+  font-size: 44px;
+  font-weight: 400;
+  line-height: var(--lh-text);
+  background: #ffffff;
+}
+
+.news-card p {
+  width: 100%;
+  margin: 0;
+}
+
+.news-card .news-title {
+  color: #16241e;
+  font-size: 50px;
+  font-weight: 700;
+}
+
+.a04-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 30px;
+  min-height: 0;
+  width: 100%;
+  padding: 56px 60px 30px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.a04-speech-banner {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 310px; /* 두 줄 말풍선 살짝 키움 (글씨 크게 여유 포함) */
+  padding: 40px 44px;
+  overflow: hidden;
+  border: 3px solid #bfd6c8;
+  border-radius: 36px;
+  background: #ffffff;
+}
+
+.a04-speech-banner p {
+  width: 100%;
+  margin: 0;
+  color: #16241e;
+  font-size: 62px;
+  font-weight: 700;
+  line-height: var(--lh-text);
+}
+
+.a04-body {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.name-notice {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 230px; /* 안내 상자 살짝 키움 */
+  padding: 32px 36px; /* 28/32 → 32/36: 아래 경계와 간격 확보 */
+  overflow: hidden;
+  border: 3px solid #b3540f;
+  border-radius: 22px;
+  background: #fff4e8;
+}
+
+.name-notice p {
+  width: 100%;
+  margin: 0;
+  color: #b3540f;
+  font-size: 40px;
+  font-weight: 500;
+  line-height: var(--lh-text);
+}
+
+/* ===== 공통 부품 ===== */
+
+/* ScreenBody — 본문 골격: Figma "본문" 노드 공통 (좌우 60, 위 56, 아래 30, gap 30) */
+.screen-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 30px;
+  min-height: 0;
+  width: 100%;
+  padding: 56px 60px 30px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+/* ScreenBody 내용 영역: 세로 중앙 정렬 */
+.screen-body-inner {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 30px;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+/* SpeechBanner — 말풍선 공통: A-02~A-05 패턴, 두 줄 min-height 310 */
+.speech-box {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 310px;
+  padding: 40px 44px;
+  overflow: hidden;
+  border: 3px solid #bfd6c8;
+  border-radius: 36px;
+  background: #ffffff;
+}
+
+/* 한 줄 말풍선 (Figma 5:39 등): 지침상 min-height 200 */
+.speech-box--single {
+  min-height: 200px;
+}
+
+.speech-box p {
+  width: 100%;
+  margin: 0;
+  color: #16241e;
+  font-size: 62px;
+  font-weight: 700;
+  line-height: var(--lh-text);
+}
+
+/* ChoiceGrid — 선택 버튼 묶음: 2열, 가로·세로 간격 30, 최대 4개.
+   묶음 전체가 하나의 data-geometry-lock → 모든 버튼 글씨가 같은 비율로 커짐 */
+.choice-grid {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(2, 318px);
+  gap: 30px;
+  justify-content: center;
+  width: 100%;
+}
+
+/* ChoiceButton — 선택 카드 버튼: 318×318 고정, 테두리 5px, 번호+라벨 세로 배치 */
+.choice-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 318px;
+  height: 318px;
+  padding: 0 8px; /* 라벨 한 줄 유지 + 글씨 크게 시 테두리에 붙지 않게 최소 여백 */
+  border: 5px solid #1c7a5b;
+  border-radius: 28px;
+  color: #16241e;
+  background: #ffffff;
+  cursor: pointer;
+  touch-action: manipulation;
+  /* 눌림 ✓ 표시(::after)의 기준점. 크기·위치는 바뀌지 않는다 */
+  position: relative;
+  /* 눌림 전환 효과는 배경색 한 번만 (반복·깜빡임 금지) */
+  transition: background-color 80ms linear;
+}
+
+/* 눌림 모습은 .is-pressed 한 가지로만 관리한다.
+   기존 :active 규칙은 두 가지 모습이 섞이지 않도록 지웠다 (usePressFeedback가 pointerdown에서 바로 붙임) */
+
+.choice-button:focus-visible {
+  outline: 4px solid #16241e;
+  outline-offset: 4px;
+}
+
+/* ChoiceButton 번호: 72px 굵게 초록 (align-self: stretch + width 100%로 자동 맞춤 감지)
+   선택자를 2단계로 써야 공통 .accessible-text 규칙보다 우선함 */
+.choice-button .choice-number {
+  align-self: stretch;
+  width: 100%;
+  color: #1c7a5b;
+  font-size: 72px;
+  font-weight: 700;
+  line-height: var(--lh-text);
+  text-align: center;
+}
+
+/* ChoiceButton 라벨: 46px 굵게, 항상 한 줄 (nowrap이 .accessible-text에 덮이지 않게 2단계 선택자) */
+.choice-button .choice-label {
+  align-self: stretch;
+  width: 100%;
+  color: #16241e;
+  font-size: 46px;
+  font-weight: 700;
+  line-height: var(--lh-text);
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* NoticeBox — 주황 안내상자: A-02 privacy-notice / A-04 name-notice 패턴 */
+.notice-box {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 230px;
+  padding: 32px 36px;
+  overflow: hidden;
+  border: 3px solid #b3540f;
+  border-radius: 22px;
+  background: #fff4e8;
+}
+
+.notice-box p {
+  width: 100%;
+  margin: 0;
+  color: #b3540f;
+  font-size: 40px;
+  font-weight: 500;
+  line-height: var(--lh-text);
+}
+
+/* 한 줄 안내용 (D-04 7:129, D-06 7:202): min-height 150 */
+.notice-box--single {
+  min-height: 150px;
+}
+
+/* ===== A-05 미식별 안내 (Figma 4:85) ===== */
+/* 구조는 공통 부품(ScreenBody/SpeechBanner/ChoiceGrid/NoticeBox) 사용 */
+
+/* ===== B-01 대화 허브 (Figma 5:2) ===== */
+/* 구조는 공통 부품 사용. 말풍선 2줄 + 선택지 4개(2×2) + VoiceBar */
+
+/* ===== InfoCard 공통 (B-02 5:42, C-05 6:132) ===== */
+
+/* 안내 카드: 제목 50px + 설명 44px 줄들, gap 14.
+   Figma 값: 테두리 3px #bfd6c8, radius 28, padding 36/40 */
+.info-card {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-height: 420px;
+  padding: 36px 40px;
+  overflow: hidden;
+  border: 3px solid #bfd6c8;
+  border-radius: 28px;
+  color: #4a5a52;
+  font-size: 44px;
+  font-weight: 400;
+  line-height: var(--lh-text);
+  background: #ffffff;
+}
+
+.info-card p {
+  width: 100%;
+  margin: 0;
+}
+
+/* 안내 카드 제목 (5:43 '천천히 말씀하셔도 돼요', 6:133 '지금 알려드릴 수 있는 것'): 50px 굵게 */
+.info-card .info-title {
+  color: #16241e;
+  font-size: 50px;
+  font-weight: 700;
+}
+
+/* UserSpeech — 내가 한 말 바 공통 (B-02 5:46 → B-03 5:74): 가로 배치, 라벨 34px + 내용 48px, gap 20 */
+.user-speech {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  min-height: 150px; /* Figma 122 → 150: 행간 증가분 + 글씨 크게 여유 */
+  padding: 26px 34px;
+  overflow: hidden;
+  border-radius: 24px;
+  background: #d9e9e0;
+}
+
+.user-speech p {
+  margin: 0;
+}
+
+/* UserSpeech 라벨 (5:47): 34px 회색, 한 줄 고정 */
+.user-speech .user-speech-label {
+  flex: 0 0 auto;
+  color: #4a5a52;
+  font-size: 34px;
+  font-weight: 500;
+  line-height: var(--lh-text);
+  white-space: nowrap;
+}
+
+/* UserSpeech 내용 (5:48): 48px, 남은 폭 채움 */
+.user-speech .user-speech-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #16241e;
+  font-size: 48px;
+  font-weight: 500;
+  line-height: var(--lh-text);
+}
+
+/* ===== SummaryCard 공통 (B-03 5:66, B-05 5:129) ===== */
+
+/* 확인 요약 카드: 제목 + 항목/내용 행, min-height 420, gap 16.
+   Figma 값: 테두리 4px #1c7a5b, radius 28, padding 32/36.
+   data-geometry-lock은 카드 전체에 하나만 → 제목·항목·내용이 같은 비율로 커짐 */
+.summary-card {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-height: 420px;
+  padding: 32px 36px;
+  overflow: hidden;
+  border: 4px solid #1c7a5b;
+  border-radius: 28px;
+  color: #4a5a52;
+  font-size: 42px;
+  font-weight: 500;
+  line-height: var(--lh-text);
+  background: #ffffff;
+}
+
+/* 행 수에 따라 카드 최소 높이 확보 (글씨 크게 1.2배 여유).
+   :has()로 자식 수를 셈 — 1번째 자식은 제목이므로 4번째 자식 = 행 3개, 5번째 = 행 4개
+   행 2개(B-03·B-05)는 기본 420 그대로 */
+.summary-card:has(> :nth-child(4)) {
+  min-height: 500px; /* 행 3개 (C-04) */
+}
+
+.summary-card:has(> :nth-child(5)) {
+  min-height: 580px; /* 행 4개 (C-03) */
+}
+
+.summary-card:has(> :nth-child(6)) {
+  min-height: 680px; /* 행 5개 (D-04) */
+}
+
+/* 카드 안 글자 공통: 기본 여백 제거 (폭은 행 레이아웃이 결정) */
+.summary-card p {
+  margin: 0;
+}
+
+/* 카드 제목 (5:67 '지금까지 들은 내용', 5:130 '하던 일 — 우유 주문'): 48px 굵게 초록 */
+.summary-card .summary-title {
+  width: 100%;
+  color: #1c7a5b;
+  font-size: 48px;
+  font-weight: 700;
+}
+
+/* 항목 행 (5:68, 5:71, 5:131, 5:134): 가로 배치, 간격 20 */
+.summary-card .summary-row {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  gap: 20px;
+  width: 100%;
+}
+
+/* 항목 이름 (5:69 '무엇', 5:132 '상태' 등): Figma처럼 고정 폭 250 + 한 줄, 42px 회색 */
+.summary-card .summary-label {
+  flex: 0 0 250px;
+  color: #4a5a52;
+  font-size: 42px;
+  font-weight: 500;
+  line-height: var(--lh-text);
+  white-space: nowrap;
+}
+
+/* 항목 내용 (5:70 '우유 주문', 5:133 '접수 전' 등): 남은 폭 채움, 줄바꿈 허용, 46px 굵게 */
+.summary-card .summary-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #16241e;
+  font-size: 46px;
+  font-weight: 700;
+  line-height: var(--lh-text);
+}
+
+/* ===== C-02 공지 목록 (Figma 6:27) ===== */
+
+/* 목록 전체 (6:35): 항목 세로 스택, 간격 18. 높이는 내용만큼 (data-geometry-lock 여기만) */
+.c02-notice-list {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+}
+
+/* 목록 항목 (6:36, 6:41): 흰 배경, 테두리 4px #1c7a5b, radius 24, padding 26/30, 가로 배치 gap 24 */
+.c02-notice-list .c02-notice-item {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+  min-height: 240px; /* 200 → 240: 글씨 크게 시 늘어날 여유 */
+  padding: 26px 30px;
+  overflow: hidden;
+  border: 4px solid #1c7a5b;
+  border-radius: 24px;
+  background: #ffffff;
+}
+
+/* 항목 번호 (6:37, 6:42): 54px 굵게 초록, 한 줄 고정 */
+.c02-notice-list .c02-notice-number {
+  flex: 0 0 auto;
+  color: #1c7a5b;
+  font-size: 54px;
+  font-weight: 700;
+  line-height: var(--lh-text);
+  white-space: nowrap;
+}
+
+/* 항목 글 묶음 (6:38, 6:43): 제목+설명 세로 스택 */
+.c02-notice-list .c02-notice-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 항목 제목 (6:39, 6:44): 46px 굵게 */
+.c02-notice-list .c02-notice-title {
+  width: 100%;
+  margin: 0;
+  color: #16241e;
+  font-size: 46px;
+  font-weight: 700;
+  line-height: var(--lh-text);
+}
+
+/* 항목 설명 (6:40, 6:45): 38px 보통 회색 */
+.c02-notice-list .c02-notice-desc {
+  width: 100%;
+  margin: 0;
+  color: #4a5a52;
+  font-size: 38px;
+  font-weight: 400;
+  line-height: var(--lh-text);
+}
+
+/* ===== D-02 상품 안내 (Figma 7:36) ===== */
+
+/* 상품 카드 (7:44): 흰 배경, 테두리 3px #bfd6c8, radius 28, padding 26, 가로 배치 gap 28.
+   min-height 440으로 글씨 크게 시 늘어날 여유 확보. data-geometry-lock은 카드 전체에 하나만 */
+.d02-content .d02-product-card {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 28px;
+  width: 100%;
+  min-height: 440px;
+  padding: 26px;
+  overflow: hidden;
+  border: 3px solid #bfd6c8;
+  border-radius: 28px;
+  background: #ffffff;
+}
+
+/* 사진 자리 (7:45): 240×240 고정, 이미지 없이 CSS 상자만. 가운데 '사진' 자리표시 글자 */
+.d02-content .d02-photo {
+  display: flex;
+  flex: 0 0 240px;
+  align-items: center;
+  justify-content: center;
+  width: 240px;
+  height: 240px;
+  border: 3px solid #bfd6c8;
+  border-radius: 20px;
+  background: #edf4ef;
+}
+
+/* '사진' 자리표시 (7:46): 36px 회색. AccessibleText 아님(aria-hidden) — 크기 고정 */
+.d02-content .d02-photo-placeholder {
+  color: #7c8a83;
+  font-size: 36px;
+  font-weight: 500;
+  line-height: var(--lh-text);
+}
+
+/* 상품 정보 (7:47): 세로 배치 gap 8, 남은 폭 채움 */
+.d02-content .d02-info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 상품 이름 (7:48): 50px 굵게 */
+.d02-content .d02-info .d02-info-name {
+  width: 100%;
+  margin: 0;
+  color: #16241e;
+  font-size: 50px;
+  font-weight: 700;
+  line-height: var(--lh-text);
+}
+
+/* 상품 설명 줄 (7:49~7:51): 38px 보통 회색, 줄바꿈 허용 */
+.d02-content .d02-info .d02-info-line {
+  width: 100%;
+  margin: 0;
+  color: #4a5a52;
+  font-size: 38px;
+  font-weight: 400;
+  line-height: var(--lh-text);
+}
+
+/* ===== D-06 내 주문 상태 (Figma 7:173) ===== */
+
+/* 진행 단계 목록 (7:181): 세로 스택, 간격 14. data-geometry-lock은 목록 전체에 하나만 */
+.d06-content .d06-step-list {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+
+/* 단계 행 (7:182 등): 가로 배치 gap 22, padding 22/30, radius 20, min-height 136 (글씨 크게 여유).
+   대기 모양이 기본: 배경 #edf4ef, 테두리 3px #bfd6c8 */
+.d06-content .d06-step {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 22px;
+  width: 100%;
+  min-height: 136px;
+  padding: 22px 30px;
+  overflow: hidden;
+  border: 3px solid #bfd6c8;
+  border-radius: 20px;
+  background: #edf4ef;
+}
+
+/* 완료 모양 (7:182, 7:186): 흰 배경, 테두리 3px #1c7a5b */
+.d06-content .d06-step--done {
+  border-color: #1c7a5b;
+  background: #ffffff;
+}
+
+/* 단계 점 (7:183 등): 30×30 원, CSS로 그림(이미지 없음). 대기 #bfd6c8 / 완료 #1c7a5b */
+.d06-content .d06-step-dot {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #bfd6c8;
+}
+
+.d06-content .d06-step--done .d06-step-dot {
+  background: #1c7a5b;
+}
+
+/* 단계 이름 (7:184 등): 44px 굵게, 남은 폭 채움. 대기 #7c8a83 / 완료 #16241e */
+.d06-content .d06-step .d06-step-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: #7c8a83;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: var(--lh-text);
+}
+
+.d06-content .d06-step--done .d06-step-name {
+  color: #16241e;
+}
+
+/* 단계 상태 (7:185 등): 36px 500, 한 줄 고정. 대기 #7c8a83 / 완료 #1c7a5b */
+.d06-content .d06-step .d06-step-status {
+  flex: 0 0 auto;
+  margin: 0;
+  color: #7c8a83;
+  font-size: 36px;
+  font-weight: 500;
+  line-height: var(--lh-text);
+  white-space: nowrap;
+}
+
+.d06-content .d06-step--done .d06-step-status {
+  color: #1c7a5b;
+}
+
+.prototype-navigator {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 10px;
+  color: #ffffff;
+  background: rgba(22, 36, 30, 0.92);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.prototype-navigator button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 6px;
+  color: #ffffff;
+  background: transparent;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.prototype-navigator button:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.prototype-navigator button:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.prototype-navigator span {
+  min-width: 48px;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.secondary-actions {
+  display: flex;
+  flex: 0 0 120px;
+  gap: 28px;
+  align-items: flex-start;
+}
+
+.kiosk-button {
+  display: flex;
+  flex: 0 0 290px; /* 264 → 290 */
+  align-items: center;
+  justify-content: center;
+  height: 120px; /* 116 → 120 */
+  padding: 0 20px; /* 위아래 여백이 글자를 밀어내던 문제 해결 */
+  border: 4px solid #1c7a5b;
+  border-radius: 26px;
+  color: #1c7a5b;
+  background: #ffffff;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: var(--lh-text);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  /* 눌림 전환 효과는 배경색 한 번만 (반복·깜빡임 금지) */
+  transition: background-color 80ms linear;
+}
+
+/* .kiosk-button:active 규칙은 제거 — 눌림 모습은 아래 .is-pressed 한 가지로만 관리한다 */
+
+.kiosk-button:focus-visible {
+  outline: 4px solid #16241e;
+  outline-offset: 4px;
+}
+
+.kiosk-button.is-selected {
+  color: #ffffff;
+  background: #1c7a5b;
+}
+
+.accessible-text {
+  display: block; /* inline이면 폭 측정 불가 */
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  word-break: keep-all; /* 한국어 단어 단위 줄바꿈 */
+  overflow-wrap: break-word;
+}
+
+/* 한 줄로 유지해야 하는 글자: 버튼, VoiceBar 상태 */
+.kiosk-button .accessible-text,
+.voice-status .accessible-text {
+  white-space: nowrap;
+}
+
+.kiosk-button .accessible-text {
+  width: 100%;
+  text-align: center;
+}
+
+/* ===== 눌림 표시 (usePressFeedback / .is-pressed) =====
+   어르신이 "내가 눌렀구나"를 눈으로 확인하도록 색을 반전하고 안쪽 그림자를 넣는다.
+   크기·위치는 절대 바꾸지 않는다 (width/height/padding/border-width/font-size/transform 변경 금지).
+   '글씨 크게' 자동 맞춤과 위치 검사가 상자 크기를 기준으로 하기 때문이다.
+   선택자는 2단계로 써서 공통 .accessible-text 규칙에 덮이지 않게 한다. */
+
+/* 선택 버튼(ChoiceButton): 색 반전 + 안쪽 그림자 + 오른쪽 위 ✓ */
+.choice-button.is-pressed {
+  color: #ffffff;
+  background: #1c7a5b;
+  box-shadow: inset 0 0 0 6px #0f4f3a;
+}
+
+.choice-button.is-pressed .choice-number,
+.choice-button.is-pressed .choice-label {
+  color: #ffffff;
+}
+
+/* ✓ 표시: 버튼 안쪽 오른쪽 위에 절대 위치.
+   가상요소라 화면낭독기에 읽히지 않고(aria-hidden과 같은 효과), 상자 크기에도 영향이 없다 */
+.choice-button.is-pressed::after {
+  position: absolute;
+  top: 20px;
+  right: 26px;
+  color: #ffffff;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+  content: '✓';
+}
+
+/* 하단 보조 버튼(KioskButton): ✓ 없이 색 반전 + 안쪽 그림자만 */
+.kiosk-button.is-pressed {
+  color: #ffffff;
+  background: #1c7a5b;
+  box-shadow: inset 0 0 0 6px #0f4f3a;
+}
+
+.kiosk-button.is-pressed .accessible-text {
+  color: #ffffff;
+}
+
+/* ===== 화면 전환 연결 (useFlowNavigation) — 기존 스타일 변경 없이 추가만 ===== */
+
+/* '@tap' 연결이 있는 화면: 본문 빈 곳에 손가락 커서만 표시 (보이는 디자인 그대로) */
+.has-tap-route .screen-body,
+.has-tap-route .main-content,
+.has-tap-route .a02-content,
+.has-tap-route .a03-content,
+.has-tap-route .a04-content {
+  cursor: pointer;
+}
+
+/* 준비 중 토스트: kiosk-frame 바깥(body)에 fixed로 띄움 → 화면 레이아웃·글씨 크게 측정에 영향 없음 */
+.flow-toast {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 100;
+  transform: translate(-50%, -50%);
+  padding: 36px 56px;
+  border-radius: 24px;
+  color: #ffffff;
+  background: #16241e;
+  font-size: 44px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   A-01 대기 화면 (SC-16) — Figma v0.3 01~03_대기
+   흰 상단바 · 한 장 카드 슬라이드 · 하단 아이콘 2칸
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.idle-shell {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  background: #ffffff;
+}
+
+.idle-topbar {
+  display: flex;
+  flex: 0 0 140px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0 56px;
+  color: #111111;
+}
+
+.idle-brand {
+  margin: 0;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+}
+
+.idle-home,
+.idle-icon {
+  display: block;
+  width: 64px;
+  height: 64px;
+  color: #111111;
+}
+
+.idle-home-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #111111;
+}
+
+.idle-stage {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  padding: 0 48px 24px;
+}
+
+.idle-hero {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  min-height: 0;
+  width: 100%;
+  padding: 72px 56px;
+  overflow: hidden;
+  border-radius: 36px;
+  background: #f4f5f4;
+  color: #111111;
+}
+
+.idle-hero-icon {
+  display: block;
+  flex: 0 0 auto;
+  width: 280px;
+  height: 220px;
+}
+
+.idle-hero-title {
+  margin: 0;
+  max-width: 820px;
+  color: #111111;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  letter-spacing: -0.03em;
+}
+
+.idle-hero-line {
+  margin: 0;
+  max-width: 820px;
+  color: #111111;
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.idle-hero-line + .idle-hero-line {
+  color: #6b6b6b;
+  font-size: 32px;
+  font-weight: 400;
+}
+
+.idle-chip {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+  margin: 12px 0 0;
+  padding: 16px 36px;
+  border: 2px solid #d8d8d8;
+  border-radius: 999px;
+  background: #f7f7f7;
+}
+
+.idle-chip span {
+  color: #6b6b6b;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.idle-loading {
+  margin: 0;
+  color: #6b6b6b;
+  font-size: 44px;
+  font-weight: 400;
+}
+
+.idle-dots {
+  display: flex;
+  flex: 0 0 56px;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.idle-dot {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #d0d0d0;
+}
+
+.idle-dot.is-active {
+  background: #111111;
+}
+
+.idle-dock {
+  display: flex;
+  flex: 0 0 168px;
+  width: 100%;
+  border-top: 3px solid #ececec;
+}
+
+.idle-dock-btn {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: #ffffff;
+  color: #111111;
+}
+
+.idle-dock-btn + .idle-dock-btn {
+  border-left: 3px solid #ececec;
+}
+
+.idle-dock-btn.is-selected {
+  background: #f4f5f4;
+}
+
+.idle-dock-icon {
+  width: 64px;
+  height: 64px;
+}
+
+.idle-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   A-02 생년월일 입력 — Figma v0.3 06_생년월일입력
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.id-shell {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  background: #ffffff;
+}
+
+.id-stage {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  padding: 0 48px 48px;
+}
+
+.id-card {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  padding: 48px 48px 40px;
+  overflow: hidden;
+  border-radius: 36px;
+  background: #f4f5f4;
+}
+
+.id-card-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+}
+
+.id-title {
+  margin: 0;
+  color: #111111;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+}
+
+.id-step {
+  flex: 0 0 auto;
+  padding: 10px 22px;
+  border-radius: 999px;
+  background: #e7eef8;
+  color: #2f5f9a;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.id-guide {
+  margin: 18px 0 0;
+  color: #111111;
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.id-display {
+  display: flex;
+  flex: 0 0 120px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 28px;
+  padding: 0 32px;
+  border: 0;
+  border-radius: 24px;
+  background: #ffffff;
+}
+
+.id-display-value,
+.id-display-placeholder {
+  margin: 0;
+  font-size: 56px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.id-display-value {
+  color: #111111;
+}
+
+.id-display-placeholder {
+  color: #c8c8c8;
+}
+
+.pin-display {
+  cursor: pointer;
+}
+
+.pin-slots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+}
+
+.pin-slot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #d8d8d8;
+}
+
+.pin-slot.is-filled {
+  background: #111111;
+}
+
+.id-error {
+  margin: 16px 0 0;
+  color: #b3540f;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.id-example {
+  margin: 16px 0 0;
+  color: #8a8a8a;
+  font-size: 26px;
+  font-weight: 400;
+  text-align: center;
+}
+
+.id-pad {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 36px;
+}
+
+.id-key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 132px;
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  background: #ffffff;
+  color: #111111;
+}
+
+.id-key span {
+  font-size: 48px;
+  font-weight: 700;
+}
+
+.id-key.is-pressed,
+.id-key:active {
+  background: #ececec;
+}
+
+.id-key--zero {
+  grid-column: 1 / 2;
+}
+
+.id-key--next {
+  grid-column: 2 / 4;
+  background: #d9e6f7;
+  color: #1d4e89;
+}
+
+.id-key--next:disabled {
+  background: #e8e8e8;
+  color: #9a9a9a;
+}
+
+.id-key--next span {
+  font-size: 40px;
+}
+
+.id-cancel {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.id-cancel span {
+  color: #6b6b6b;
+  font-size: 32px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+
+.id-footnote {
+  margin: 16px 0 0;
+  color: #9a9a9a;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: center;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   A-04 본인확인완료 — Figma v0.3 08_본인확인완료
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.confirm-hero {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 48px;
+  min-height: 0;
+  width: 100%;
+  padding: 72px 48px;
+  overflow: hidden;
+  border-radius: 36px;
+  background: #f4f5f4;
+}
+
+.confirm-card {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 820px;
+  padding: 56px 48px 48px;
+  border-radius: 32px;
+  background: #ffffff;
+  color: #111111;
+}
+
+.confirm-check {
+  display: block;
+  width: 120px;
+  height: 120px;
+  margin-bottom: 12px;
+}
+
+.confirm-title {
+  margin: 12px 0 0;
+  color: #111111;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  letter-spacing: -0.03em;
+}
+
+.confirm-guide {
+  margin: 16px 0 0;
+  color: #6b6b6b;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.confirm-wait {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+  margin: 32px 0 0;
+  padding: 16px 36px;
+  border-radius: 999px;
+  background: #d9e6f7;
+}
+
+.confirm-wait span {
+  color: #1d4e89;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   A-05 로그인후 메뉴 — Figma v0.3 00_로그인후메뉴
+   28_편의기능자리 모달 포함
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.home-stage {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 28px;
+  min-height: 0;
+  width: 100%;
+  padding: 0 48px 24px;
+}
+
+.home-summary {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 28px;
+  width: 100%;
+  padding: 40px 40px 36px;
+  overflow: hidden;
+  border-radius: 36px;
+  background: #f4f5f4;
+  color: #111111;
+}
+
+.home-hello {
+  margin: 0;
+  color: #111111;
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+}
+
+.home-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  width: 100%;
+}
+
+.home-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.home-stat-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #111111;
+}
+
+.home-stat-icon {
+  display: block;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+}
+
+.home-stat-title {
+  margin: 0;
+  color: #111111;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.home-stat-line {
+  margin: 0;
+  color: #4a4a4a;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.home-grid {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  min-height: 0;
+  width: 100%;
+}
+
+.home-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  min-width: 0;
+  min-height: 0;
+  padding: 24px;
+  border: 0;
+  border-radius: 36px;
+  background: #f4f5f4;
+  color: #111111;
+}
+
+.home-tile.is-pressed {
+  background: #e7e8e7;
+}
+
+.home-tile-icon {
+  display: block;
+  flex: 0 0 auto;
+  width: 160px;
+  height: 120px;
+}
+
+.home-tile span {
+  color: #111111;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+}
+
+.home-modal-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px;
+  background: rgba(17, 17, 17, 0.28);
+}
+
+.home-modal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 760px;
+  padding: 56px 48px 48px;
+  border-radius: 32px;
+  background: #ffffff;
+  color: #111111;
+  box-shadow: 0 16px 48px rgba(17, 17, 17, 0.12);
+}
+
+.home-modal-title {
+  margin: 0;
+  color: #111111;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.home-modal-guide {
+  margin: 20px 0 0;
+  color: #111111;
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.home-modal-caption {
+  margin: 16px 0 0;
+  color: #8a8a8a;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.home-modal-close {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 280px;
+  min-height: 80px;
+  margin-top: 36px;
+  padding: 16px 48px;
+  border: 2px solid #d8d8d8;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #111111;
+}
+
+.home-modal-close.is-pressed {
+  background: #f4f5f4;
+}
+
+.home-modal-close span {
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+/* 소리가 없는 화면의 하단바 — 상태 줄이 빠진 만큼 높이를 줄인다 */
+.voice-bar--no-audio {
+  flex: 0 0 200px;
+  justify-content: center;
+  padding: 28px 60px 40px;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   C-01~C-05 공지 — Figma v0.3 04_공지목록 · 05_공지상세
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.notice-stage {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 28px;
+  min-height: 0;
+  width: 100%;
+  padding: 0 48px 24px;
+  overflow: auto;
+}
+
+.notice-group {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 36px;
+  background: #f4f5f4;
+}
+
+.notice-group-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 32px 16px;
+  color: #111111;
+}
+
+.notice-group-icon {
+  display: block;
+  width: 44px;
+  height: 44px;
+}
+
+.notice-group-title {
+  margin: 0;
+  color: #111111;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.notice-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 88px;
+  padding: 20px 32px;
+  border: 0;
+  border-top: 2px solid #e4e4e4;
+  background: transparent;
+  color: #111111;
+  text-align: left;
+}
+
+.notice-row.is-pressed {
+  background: #e7e8e7;
+}
+
+.notice-row-icon {
+  display: block;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+}
+
+.notice-row span {
+  color: #111111;
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.notice-empty {
+  margin: 0;
+  padding: 8px 32px 28px;
+  color: #8a8a8a;
+  font-size: 28px;
+  font-weight: 400;
+}
+
+.notice-detail-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.notice-detail-title {
+  margin: 0;
+  color: #111111;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+}
+
+.notice-badge {
+  flex: 0 0 auto;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: #e7eef8;
+  color: #1d4e89;
+  font-size: 24px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.notice-fields {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin: 0;
+}
+
+.notice-field {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  min-height: 72px;
+  padding: 12px 0;
+  border-bottom: 2px solid #ececec;
+}
+
+.notice-field dt span {
+  color: #6b6b6b;
+  font-size: 26px;
+  font-weight: 500;
+}
+
+.notice-field dd {
+  margin: 0;
+}
+
+.notice-field dd span {
+  color: #111111;
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.notice-note-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding: 28px 32px;
+  border-radius: 28px;
+  background: #f4f5f4;
+}
+
+.notice-note-box--warn {
+  background: #f7efe4;
+}
+
+.notice-note-label {
+  margin: 0;
+  color: #111111;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.notice-note {
+  margin: 0;
+  color: #4a4a4a;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.notice-section-label {
+  margin: 8px 0 0;
+  color: #111111;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.notice-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.notice-chip {
+  min-height: 72px;
+  padding: 16px 28px;
+  border: 0;
+  border-radius: 999px;
+  background: #f3ead2;
+  color: #111111;
+}
+
+.notice-chip.is-pressed {
+  background: #e7d7b0;
+}
+
+.notice-chip span {
+  font-size: 28px;
+  font-weight: 500;
+}
+
+.notice-asof {
+  margin: 8px 0 0;
+  color: #9a9a9a;
+  font-size: 24px;
+  font-weight: 400;
+}
+
+.notice-card {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  padding: 48px 40px;
+  border-radius: 36px;
+  background: #f4f5f4;
+}
+
+.notice-card--center {
+  align-items: center;
+  text-align: center;
+}
+
+.notice-primary,
+.notice-secondary,
+.notice-ghost {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 80px;
+  padding: 16px 36px;
+  border-radius: 999px;
+}
+
+.notice-primary {
+  min-width: 280px;
+  border: 0;
+  background: #d9e6f7;
+  color: #1d4e89;
+}
+
+.notice-secondary {
+  border: 0;
+  background: #f4f5f4;
+  color: #111111;
+}
+
+.notice-ghost {
+  border: 0;
+  background: transparent;
+  color: #6b6b6b;
+}
+
+.notice-primary.is-pressed {
+  background: #c5d7ee;
+}
+
+.notice-secondary.is-pressed,
+.notice-ghost.is-pressed {
+  background: #ececec;
+}
+
+.notice-primary span,
+.notice-secondary span,
+.notice-ghost span {
+  font-size: 32px;
+  font-weight: 500;
+}

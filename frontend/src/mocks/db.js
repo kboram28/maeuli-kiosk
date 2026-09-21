@@ -1,0 +1,290 @@
+// src/mocks/db.js
+// ─────────────────────────────────────────────────────────────────────────────
+// MVP(10/1) 시연용 더미 데이터 한 벌.  BE API 명세서 v14 필드 이름 그대로 씀.
+//
+// ★ 규칙 3가지
+//   1. 필드 이름은 백엔드 명세 그대로 (snake_case). 줄이거나 고치지 않는다.
+//   2. 시연 3흐름(공지 → 품앗이 → 마트)이 끝까지 돌아가는 데이터를 넣는다.
+//   3. 예외 케이스도 같이 넣는다 — 정원 참 / 겹침 지원 / 단가 없는 물건 / 빈 목록.
+//      시연 때 "실패하는 화면"을 보여줄 수 있어야 한다.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 오늘 기준 n일 뒤 날짜를 'YYYY-MM-DD'로. 더미 날짜가 과거가 되지 않게 상대값으로 만든다. */
+export const day = (n) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+/** 서버 시각 형식 — Asia/Seoul 고정 오프셋. 명세서 예시와 같은 모양. */
+export const at = (n, hhmm = '18:00:00') => `${day(n)}T${hhmm}+09:00`;
+
+// ── 마을·단말 ────────────────────────────────────────────────────────────────
+export const village = {
+  village_id: 'VLG-YEONGAM-A',
+  village_name: '영암군 가상마을 A',
+};
+
+// ── 회원 (본인 확인용) ───────────────────────────────────────────────────────
+// 생년월일 + 4자리 번호로 확인한다. 시연용 계정 2개 + 잠금 시연용 1개.
+export const members = [
+  { member_id: 'M-001', birth_date: '1941-03-05', pin: '1941', display_name: '김순자', locked: false },
+  { member_id: 'M-002', birth_date: '1938-11-20', pin: '2580', display_name: '박영수', locked: false },
+  { member_id: 'M-003', birth_date: '1945-07-07', pin: '7777', display_name: '최말순', locked: true }, // 잠금 화면 시연용
+];
+
+// ── 공지 (MVP-03 · 04 · 06) ──────────────────────────────────────────────────
+export const notices = [
+  {
+    notice_id: 'NTC-101', version_no: 3,
+    category: { code: 'WELFARE', label: '복지 혜택' },
+    title: '어르신 독감 예방접종 안내',
+    publish_start: at(-2, '09:00:00'),
+    event_date: day(5),
+    as_of: day(-2),
+    original_text: '2026년 어르신 인플루엔자 예방접종을 아래와 같이 실시합니다. 만 65세 이상 주민은 신분증을 지참하시고 보건지소를 방문하시기 바랍니다.',
+    easy_description: '독감 주사를 맞을 수 있어요. 예순다섯 살부터예요. 신분증을 가져오세요.',
+    provider_org: '영암군 보건소',
+    fields: {
+      event_date: day(5),
+      event_place: '해보면 보건지소',
+      target_conditions: '만 65세 이상 주민',
+      preparation: '신분증',
+      how_to_apply: '방문 접수 (예약 없음)',
+      contact: '061-000-0000',
+      cost: 'not_stated',            // ★ 없는 항목은 not_stated — 화면에 "안내 없음"
+    },
+    // 추가 질문(MVP-06)에 답할 수 있는 검토된 Q&A
+    qna: [
+      { qna_id: 'Q-1', topic: 'preparation', answer: '신분증만 가져오시면 돼요.' },
+      { qna_id: 'Q-2', topic: 'when',        answer: `${day(5)}에 해요.` },
+    ],
+  },
+  {
+    notice_id: 'NTC-102', version_no: 1,
+    category: { code: 'BUS', label: '버스 시간' },
+    title: '농어촌버스 시간표 변경 안내',
+    publish_start: at(-5, '10:00:00'),
+    event_date: day(1),
+    as_of: day(-5),
+    original_text: '해보면 방면 농어촌버스 오전 첫차가 06:40에서 07:00으로 변경됩니다.',
+    easy_description: '아침 첫차가 일곱 시로 바뀌어요. 스무 분 늦어져요.',
+    provider_org: '영암군 교통과',
+    fields: {
+      event_date: day(1),
+      event_place: '해보면 정류장 전체',
+      target_conditions: 'not_stated',
+      preparation: 'not_stated',
+      how_to_apply: 'not_stated',
+      contact: '061-000-1111',
+    },
+    qna: [],
+  },
+  {
+    notice_id: 'NTC-103', version_no: 1,
+    category: { code: 'WELFARE', label: '복지 혜택' },
+    title: '어르신 건강검진 안내',
+    publish_start: at(-4, '09:00:00'),
+    event_date: day(12),
+    as_of: day(-4),
+    original_text: '영암군 어르신 건강검진을 보건지소에서 실시합니다. 신분증과 건강보험증을 지참해 주세요.',
+    easy_description: '건강검진을 받을 수 있어요. 신분증과 건강보험증을 가져오세요.',
+    provider_org: '영암군 보건소',
+    fields: {
+      event_date: day(12),
+      event_place: '해보면 보건지소',
+      target_conditions: '만 65세 이상 주민',
+      preparation: '신분증, 건강보험증',
+      how_to_apply: '방문 접수',
+      contact: '061-000-0000',
+      cost: 'not_stated',
+    },
+    qna: [
+      { qna_id: 'Q-3', topic: 'preparation', answer: '신분증과 건강보험증을 가져오시면 돼요.' },
+      { qna_id: 'Q-4', topic: 'when', answer: `${day(12)}에 해요.` },
+    ],
+  },
+  {
+    notice_id: 'NTC-201', version_no: 1,
+    category: { code: 'LOCAL', label: '마을 공지' },
+    title: '9월 마을회의 안내',
+    publish_start: at(-1, '09:00:00'),
+    event_date: day(8),
+    as_of: day(-1),
+    original_text: '9월 마을회의를 마을회관에서 엽니다.',
+    easy_description: '이번 달 마을회의를 해요. 마을회관으로 오세요.',
+    provider_org: '해보면 이장',
+    fields: {
+      event_date: day(8),
+      event_place: '마을회관',
+      target_conditions: '마을 주민',
+      preparation: 'not_stated',
+      how_to_apply: '이장님께 말씀해주세요',
+      contact: '이장님',
+      cost: 'not_stated',
+    },
+    qna: [],
+  },
+  {
+    notice_id: 'NTC-202', version_no: 1,
+    category: { code: 'LOCAL', label: '마을 공지' },
+    title: '경로당 청소 일정',
+    publish_start: at(-3, '09:00:00'),
+    event_date: day(4),
+    as_of: day(-3),
+    original_text: '경로당 청소를 아래 일정으로 진행합니다.',
+    easy_description: '경로당 청소하는 날이에요.',
+    provider_org: '해보면 이장',
+    fields: {
+      event_date: day(4),
+      event_place: '경로당',
+      target_conditions: '경로당 이용 어르신',
+      preparation: 'not_stated',
+      how_to_apply: '이장님께 말씀해주세요',
+      contact: '이장님',
+      cost: 'not_stated',
+    },
+    qna: [],
+  },
+  {
+    notice_id: 'NTC-203', version_no: 1,
+    category: { code: 'LOCAL', label: '마을 공지' },
+    title: '폭우 대비 안전 안내',
+    publish_start: at(-1, '18:00:00'),
+    event_date: day(0),
+    as_of: day(-1),
+    original_text: '폭우가 예보되어 하천과 비탈길을 피해 주세요.',
+    easy_description: '비가 많이 오면 물가와 비탈길을 피하세요.',
+    provider_org: '해보면 이장',
+    fields: {
+      event_date: day(0),
+      event_place: '마을 전체',
+      target_conditions: '마을 주민',
+      preparation: 'not_stated',
+      how_to_apply: '이장님께 말씀해주세요',
+      contact: '이장님',
+      cost: 'not_stated',
+    },
+    qna: [],
+  },
+];
+
+// ── 품앗이 (MVP-07 ~ MVP-10 · MVP-14 ~ MVP-16) ──────────────────────────────
+// time_slot은 3종 고정 — MORNING · AFTERNOON · ALL_DAY (v14 3.10)
+export const TIME_SLOT = {
+  MORNING:   { code: 'MORNING',   label: '오전' },
+  AFTERNOON: { code: 'AFTERNOON', label: '오후' },
+  ALL_DAY:   { code: 'ALL_DAY',   label: '종일' },
+};
+
+export const helpRequests = [
+  {
+    help_request_id: 'HR-201', request_version: 2,
+    work_date: day(3), time_slot: TIME_SLOT.MORNING,
+    place: '마을회관 앞 밭', place_detail: '회관에서 100m 위쪽 비닐하우스', // verified만 노출
+    task: '고추 따기', task_type: 'HARVEST',
+    equipment: '장갑', other_notes: '새참 드려요',
+    headcount: 3, applied_count: 1,
+    status: { code: 'RECRUITING', label: '모집 중' },
+    apply_deadline_at: at(2, '18:00:00'),
+    requester_member_id: 'M-002', requester_display_name: '박영수',
+    helped_me: true,                       // ★ 나를 도와준 분의 모집 → 목록 맨 위로
+  },
+  {
+    help_request_id: 'HR-202', request_version: 1,
+    work_date: day(3), time_slot: TIME_SLOT.MORNING,   // ★ HR-201과 같은 날·같은 시간대 → 겹침 지원 시연
+    place: '느티나무 옆 창고',
+    task: '짐 나르기', task_type: 'CARRY',
+    equipment: '없음', other_notes: '',
+    headcount: 2, applied_count: 0,
+    status: { code: 'RECRUITING', label: '모집 중' },
+    apply_deadline_at: at(2, '18:00:00'),
+    requester_member_id: 'M-002', requester_display_name: '박영수',
+    helped_me: false,
+  },
+  {
+    help_request_id: 'HR-203', request_version: 1,
+    work_date: day(4), time_slot: TIME_SLOT.AFTERNOON,
+    place: '마을 창고',
+    task: '벼 말리기', task_type: 'FARM_WORK',
+    equipment: '없음', other_notes: '',
+    headcount: 2, applied_count: 2,                    // ★ 정원 참 → HELP_FULL 시연
+    status: { code: 'FULL', label: '모집 완료' },
+    apply_deadline_at: at(3, '18:00:00'),
+    requester_member_id: 'M-002', requester_display_name: '박영수',
+    helped_me: false,
+  },
+];
+
+// 내 지원 내역 (MVP-10). M-001이 HR-201에 이미 지원해 둔 상태로 시작한다.
+// → HR-202에 지원하면 같은 날·같은 시간대라 SLOT_DUPLICATE_APPLICATION이 뜬다.
+export const applications = [
+  {
+    application_id: 'AP-301', help_request_id: 'HR-201', member_id: 'M-001',
+    task: '고추 따기', work_date: day(3), time_slot: TIME_SLOT.MORNING, place: '마을회관 앞 밭',
+    status: { code: 'APPLIED', label: '지원 완료' }, applied_at: at(-1, '14:00:00'),
+  },
+];
+
+// ── 마트 (MVP-11 ~ MVP-13) ──────────────────────────────────────────────────
+export const visits = [
+  {
+    visit_id: 'VS-401', mart_name: '해보 하나로마트',
+    visit_date: day(2), arrival_time_text: '금요일 오전 10시쯤',
+    order_deadline_at: at(1, '18:00:00'),
+    status: { code: 'OPEN', label: '주문 받는 중' },
+  },
+  {
+    visit_id: 'VS-402', mart_name: '해보 하나로마트',
+    visit_date: day(9), arrival_time_text: '다음 주 금요일 오전',
+    order_deadline_at: at(8, '18:00:00'),
+    status: { code: 'SCHEDULED', label: '예정' },
+  },
+];
+
+// ★ 가격 화면(E-20) 시연의 핵심 데이터
+//   - 보통 상품            : expected_unit_price 있음
+//   - 기준일이 오래된 상품  : expected_price_as_of 가 옛날 → 화면에 작게 병기
+//   - 목록에 없는 물건      : is_virtual = true, expected_unit_price = null → 「가격 미정」
+export const products = [
+  { product_id: 'PD-501', product_name: '두부', spec_capacity: '300', spec_package: 'g', spec_count: 1, spec_note: '',
+    category: '식품', image_key: 'tofu', expected_unit_price: 1500, expected_price_as_of: day(-1), is_virtual: false },
+  { product_id: 'PD-502', product_name: '콩나물', spec_capacity: '200', spec_package: 'g', spec_count: 1, spec_note: '한 봉',
+    category: '식품', image_key: 'sprout', expected_unit_price: 1200, expected_price_as_of: day(-1), is_virtual: false },
+  { product_id: 'PD-503', product_name: '계란', spec_capacity: '', spec_package: '판', spec_count: 30, spec_note: '대란',
+    category: '식품', image_key: 'egg', expected_unit_price: 6800, expected_price_as_of: day(-14), is_virtual: false }, // ★ 2주 전 단가
+  { product_id: 'PD-504', product_name: '화장지', spec_capacity: '30', spec_package: '롤', spec_count: 1, spec_note: '',
+    category: '생활', image_key: 'tissue', expected_unit_price: 12900, expected_price_as_of: day(-1), is_virtual: false },
+  { product_id: 'PD-505', product_name: '무릎 파스', spec_capacity: '', spec_package: '통', spec_count: 1, spec_note: '주민 요청 품목',
+    category: '기타', image_key: null, expected_unit_price: null, expected_price_as_of: null, is_virtual: true }, // ★ 단가 없음
+];
+
+// 내 주문 내역 (MVP-13). 비어 있는 상태로 시작하고 주문하면 여기 쌓인다.
+export const marketRequests = [];
+
+// ── 복지 정보 (MVP-17) ───────────────────────────────────────────────────────
+export const welfarePrograms = [
+  {
+    program_id: 'PG-601', title: '노인 맞춤 돌봄 서비스',
+    target_summary: '만 65세 이상 독거·조손 가구',
+    application_start: day(-30), application_end: day(30),
+    how_to_apply: '면사무소 복지팀 방문 신청',
+    contact_org: '해보면사무소 복지팀', contact_phone: '061-000-2222', contact_place: '해보면사무소 2층',
+    as_of: day(-7),
+  },
+  {
+    program_id: 'PG-602', title: '농업인 건강검진 지원',
+    target_summary: '농업경영체 등록 농업인',
+    application_start: day(-10), application_end: day(60),
+    how_to_apply: '농협 또는 면사무소 신청',
+    contact_org: '영암군 농정과', contact_phone: '061-000-3333', contact_place: '영암군청 3층',
+    as_of: day(-7),
+  },
+];
+
+// ── 세션 저장소 (메모리) ─────────────────────────────────────────────────────
+// 핸들러가 세션 토큰 ↔ 상태를 여기에 두고 주고받는다. 새로고침하면 초기화된다.
+export const sessions = new Map();   // session_token -> { session_id, identity_status, member_id }
+
+/** 같은 request_key로 다시 오면 처음 결과를 그대로 돌려주기 위한 저장소 (MVP-12) */
+export const requestKeyCache = new Map();  // request_key -> 응답 본문

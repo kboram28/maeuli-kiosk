@@ -1,0 +1,76 @@
+// src/api/client.js
+// ─────────────────────────────────────────────────────────────────────────────
+// 모든 API 호출이 지나가는 한 곳. 헤더·세션 토큰·오류 모양을 여기서만 다룬다.
+//
+// ★ 지금은 응답을 snake_case 그대로 돌려준다 (백엔드 명세 v14의 필드 이름).
+//   기술스택 문서의 camelCase 변환(caseConvert.js)은 화면이 몇 개 붙은 뒤에 넣는다 —
+//   지금 반쪽만 바꾸면 어느 쪽 이름인지 헷갈려 버그가 난다.
+// ★ 세션 토큰은 메모리에만 둔다. localStorage에 넣지 않는다(개인정보).
+//   새로고침하면 세션이 끊기는 게 맞다 — 키오스크는 한 사람이 한 번 쓰고 끝이다.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const BASE = import.meta.env.VITE_API_BASE ?? '';               // 같은 주소면 비워 둔다
+const KIOSK_KEY = import.meta.env.VITE_KIOSK_KEY ?? 'dev-kiosk-key';
+
+// ── 세션 토큰 (메모리) ───────────────────────────────────────────────────────
+let sessionToken = null;
+
+export const setSessionToken = (t) => { sessionToken = t; };
+export const getSessionToken = () => sessionToken;
+export const clearSessionToken = () => { sessionToken = null; };
+
+/** 서버가 준 오류를 그대로 담는다. 화면은 code와 nextAction만 보고 판단한다. */
+export class ApiError extends Error {
+  constructor(status, body) {
+    super(body?.error_code ?? `HTTP_${status}`);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = body?.error_code ?? 'UNKNOWN';
+    this.nextAction = body?.next_action ?? null;   // 팝업 종류를 정한다 (매핑표 §1-1)
+    this.sentences = body?.user_sentences ?? null; // 없으면 FE 문구(G-08·G-09)를 쓴다
+    this.details = body?.details ?? null;          // remaining_attempts · lock_level · latest_version 등
+  }
+}
+
+/**
+ * @param {string} path  '/api/...' 로 시작하는 경로
+ * @param {object} opt
+ * @param {string} [opt.method]   기본 GET
+ * @param {object} [opt.body]     JSON 본문
+ * @param {object} [opt.query]    쿼리스트링 (값이 비면 자동으로 뺀다)
+ * @param {boolean}[opt.noAuth]   true면 Authorization을 붙이지 않는다 (SES-06 대기 화면)
+ */
+export async function api(path, { method = 'GET', body, query, noAuth = false } = {}) {
+  const url = new URL(BASE + path, window.location.origin);
+  if (query) {
+    for (const [k, v] of Object.entries(query)) {
+      if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
+    }
+  }
+
+  let res;
+  try {
+    res = await fetch(url.toString(), {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Kiosk-Key': KIOSK_KEY,                 // 서버가 이 키로 어느 마을 단말인지 정한다
+        ...(!noAuth && sessionToken && { Authorization: `Bearer ${sessionToken}` }),
+      },
+      ...(body && { body: JSON.stringify(body) }),
+    });
+  } catch {
+    // 인터넷이 끊겼거나 서버에 닿지 못함 — 표 D의 NETWORK 문구를 쓴다
+    throw new ApiError(0, {
+      error_code: 'NETWORK', next_action: 'retry',
+      user_sentences: ['연결을 확인하고', '잠시 뒤 다시 해 주세요.'],
+    });
+  }
+
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => null);
+    throw new ApiError(res.status, errBody);
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
