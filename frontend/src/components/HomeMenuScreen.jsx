@@ -3,7 +3,9 @@ import AccessibleText from '../AccessibleText';
 import { AUDIO_ON } from '../api/fallbackText';
 import { MEMBER_NAME_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
+import { finishSession } from '../sessionEnd';
 import usePressFeedback from '../usePressFeedback';
+import HelpPress from './HelpPress';
 
 function IconHome() {
   return (
@@ -172,12 +174,21 @@ const TILES = [
   { id: 'utility', label: '편의기능', icon: <IconUtility /> },
 ];
 
-export default function HomeMenuScreen({ fontSizeMode, onToggleFontSize }) {
+export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize }) {
   const [name] = useState(() => window.sessionStorage.getItem(MEMBER_NAME_KEY) || '');
   const [utilityOpen, setUtilityOpen] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const endOpen = mode === 'end';
 
-  const goHome = () => goToScreen('A-01');
+  const goHome = () => goToScreen('F-03');
   const greeting = name ? `${name} 님, 안녕하세요!` : '안녕하세요!';
+
+  const confirmEnd = async () => {
+    if (ending) return;
+    setEnding(true);
+    await finishSession();
+    goToScreen('A-01');
+  };
 
   const handleAudio = () => {
     if (!AUDIO_ON) return;
@@ -200,7 +211,7 @@ export default function HomeMenuScreen({ fontSizeMode, onToggleFontSize }) {
     <div className="idle-shell">
       <header className="idle-topbar">
         <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <button type="button" className="idle-home-btn" aria-label="처음으로" onClick={goHome}>
+        <button type="button" className="idle-home-btn" aria-label="이용 종료" onClick={goHome}>
           <IconHome />
         </button>
       </header>
@@ -234,7 +245,20 @@ export default function HomeMenuScreen({ fontSizeMode, onToggleFontSize }) {
           ))}
         </div>
 
-        {utilityOpen ? (
+        {endOpen ? (
+          <div className="home-modal-layer" role="presentation">
+            <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="end-title">
+              <AccessibleText id="end-title" className="home-modal-title">이용을 마칠까요?</AccessibleText>
+              <AccessibleText className="home-modal-guide">개인정보와 임시 입력 내용을 지우고 대기화면으로 돌아갑니다</AccessibleText>
+              <div className="common-modal-actions">
+                <HelpPress className="notice-ghost common-outline" label="계속 이용" onActivate={() => goToScreen('A-05')} />
+                <HelpPress className="notice-primary" label="이용 종료" disabled={ending} onActivate={confirmEnd} />
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {utilityOpen && !endOpen ? (
           <div className="home-modal-layer" role="presentation">
             <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="utility-title">
               <AccessibleText id="utility-title" className="home-modal-title">편의기능</AccessibleText>

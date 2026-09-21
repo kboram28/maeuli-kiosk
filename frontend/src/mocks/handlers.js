@@ -72,19 +72,18 @@ export const handlers = [
   http.get(`${BASE}/idle-panel`, () => {
     const n = notices[0];
     const v = visits[0];
+    // ★ 명세 SES-06 응답 모양 그대로. 여기에 없는 필드를 더하면 화면이 그걸 읽게 되고,
+    //   목에서는 돌다가 실서버에서 깨진다 (2026-09-21 백엔드 지적 — help_total_count·event_*·mart_name·request_count).
     return HttpResponse.json({
       village_name: village.village_name,
       today: { date: day(0), weekday_label: ['일','월','화','수','목','금','토'][new Date().getDay()] + '요일' },
       notice: {
         notice_id: n.notice_id, version_no: n.version_no, category: n.category, title: n.title,
-        publish_start: n.publish_start, event_date: n.event_date,
-        event_place: n.fields?.event_place, event_time_label: '오전 10시',
+        publish_start: n.publish_start,
       },
       next_visit: {
         visit_date: v.visit_date, days_left: 2, order_deadline_at: v.order_deadline_at,
-        mart_name: v.mart_name, request_count: 38,
       },
-      help_total_count: helpRequests.length,
       help_open_count: helpRequests.filter((h) => h.status.code === 'RECRUITING').length,
       greeting_sentences: ['화면을 눌러 주세요'],   // G-01과 같은 문구
       refresh_after_sec: 60,
@@ -98,6 +97,12 @@ export const handlers = [
     if (!request.headers.get('X-Kiosk-Key')) {
       return fail(401, 'DEVICE_UNAUTHORIZED', 'connect_operator',
         ['기기 확인이 필요해요.', '담당자에게 말씀해 주세요.']);
+    }
+    // ★ 실서버와 같게 — village_id는 확인용이라 등록 안 된 값이면 400 (보내지 않는 게 기본)
+    if (body?.village_id && body.village_id !== village.village_id) {
+      return fail(400, 'VALIDATION_FAILED', 'reprompt',
+        ['입력한 내용에 틀린 부분이 있어요.', '다시 말씀해 주세요.'],
+        { field_errors: [{ field: 'village_id', reason: 'NOT_REGISTERED' }] });
     }
     const session_id = newId('SS');
     const session_token = `tok_${session_id}`;

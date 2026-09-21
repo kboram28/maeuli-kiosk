@@ -24,12 +24,15 @@ export const getIdlePanel = () => api('/api/idle-panel', { noAuth: true });
 /**
  * MVP-00 세션 시작 — API-SES-01 · SC-16 → SC-01
  * MVP는 화면 터치로 시작하므로 trigger는 'touch' 고정.
+ * ★ village_id는 보내지 않는다 (v14 MVP-00 요청은 trigger뿐).
+ *   서버가 X-Kiosk-Key(단말 키)로 마을을 정한다. 등록되지 않은 값을 보내면 400 VALIDATION_FAILED.
+ *   — 2026-09-21 백엔드 확인
  * 받은 session_token을 바로 보관해서 다음 호출부터 자동으로 붙게 한다.
  */
-export async function startSession({ villageId }) {
+export async function startSession() {
   const res = await api('/api/sessions', {
     method: 'POST', noAuth: true,
-    body: { village_id: villageId, trigger: 'touch' },
+    body: { trigger: 'touch' },
   });
   setSessionToken(res.session_token);
   return res;   // { session_id, session_token, started_at, identity_status, input_mode, is_new_session }

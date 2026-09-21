@@ -1,4 +1,4 @@
-export const SCREEN_FLOW = ['A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'B-01', 'B-02', 'B-03', 'B-04', 'B-05', 'C-01', 'C-02', 'C-03', 'C-04', 'C-05', 'D-01', 'D-02', 'D-03', 'D-04', 'D-05', 'D-06'];
+export const SCREEN_FLOW = ['A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'C-01', 'C-02', 'C-03', 'C-04', 'C-05', 'E-01', 'E-02', 'E-03', 'E-04', 'E-05', 'E-06', 'E-07', 'E-08', 'E-09', 'E-10', 'D-01', 'D-02', 'D-03', 'D-04', 'D-05', 'D-06', 'F-02', 'F-03'];
 
 export function isValidScreen(screenCode) {
   return SCREEN_FLOW.includes(screenCode);

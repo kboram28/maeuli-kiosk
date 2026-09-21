@@ -7,7 +7,7 @@ import { createContext, useLayoutEffect } from 'react';
  * - useAutoFit     : App에서 한 번만 호출. 화면 안의 모든 "고정 박스"를 찾아
  *                    박스 단위로 글씨 크기를 맞춘다.
  *
- * 고정 박스 = data-geometry-lock 이 붙은 요소 (카드, 안내문, VoiceBar 상태줄, 버튼)
+ * 고정 박스 = data-geometry-lock 이 붙은 요소 (카드, 안내문, 버튼)
  * 박스 안의 AccessibleText 들은 "같은 비율"로 함께 커진다.
  * NORMAL 글씨 크기·행간은 styles.css 한 곳에서만 관리한다(JSX에 숫자 없음).
  */

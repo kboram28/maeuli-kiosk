@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { ApiError } from '../api/client';
+import { ApiError, clearSessionToken } from '../api/client';
 import { verifyIdentity } from '../api/kiosk';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
@@ -79,6 +79,15 @@ export default function PinScreen() {
         detail: { screen: 'A-03', label: '확인' },
       }));
     } catch (err) {
+      // ★ SESSION_INVALID는 user_sentences가 없고 next_action이 none — 비밀번호 탓이 아니다.
+      //   「비밀번호를 다시 눌러 주세요」를 띄우면 어르신이 멀쩡한 번호를 계속 누른다.
+      //   세션을 정리하고 대기 화면으로 보낸다. (2026-09-21 백엔드 확인 · 명세 2.4 표)
+      if (err instanceof ApiError && err.code === 'SESSION_INVALID') {
+        clearSessionToken();
+        window.sessionStorage.clear();       // 입력한 생년월일·세션 id까지 지운다
+        goToScreen('A-01');                  // A-01 = 대기 화면
+        return;
+      }
       const sentences = err instanceof ApiError
         ? err.sentences
         : null;

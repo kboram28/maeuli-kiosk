@@ -5,7 +5,6 @@ import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import { BIRTH_KEY, SESSION_ID_KEY } from '../kioskSession';
 
-const VILLAGE_ID = 'VLG-YEONGAM-A';
 
 function IconHome() {
   return (
@@ -70,7 +69,7 @@ export default function BirthDateScreen() {
 
   useEffect(() => {
     let alive = true;
-    startSession({ villageId: VILLAGE_ID })
+    startSession()   // village_id 없이 — 단말 키로 마을이 정해진다
       .then((res) => {
         if (!alive || !res?.session_id) return;
         window.sessionStorage.setItem(SESSION_ID_KEY, res.session_id);

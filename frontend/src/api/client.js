@@ -69,7 +69,11 @@ export async function api(path, { method = 'GET', body, query, noAuth = false } 
 
   if (!res.ok) {
     const errBody = await res.json().catch(() => null);
-    throw new ApiError(res.status, errBody);
+    const err = new ApiError(res.status, errBody);
+    // ★ 세션이 끝났거나 없는 것 — 들고 있던 토큰은 이제 쓸모없다. 어느 화면에서 났든 먼저 버린다.
+    //   화면 이동(대기 화면)은 각 화면이 한다. (명세: SESSION_INVALID → next_action none → 대기 화면)
+    if (err.code === 'SESSION_INVALID') clearSessionToken();
+    throw err;
   }
   if (res.status === 204) return null;
   return res.json();

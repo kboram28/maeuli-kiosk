@@ -1,32 +1,23 @@
 import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { AUDIO_ON } from '../api/fallbackText';
-import { getSessionToken } from '../api/client';
-import { askNotice, getNotice, startSession } from '../api/kiosk';
+import { askNotice, getNotice } from '../api/kiosk';
 import {
   NOTICE_ID_KEY,
   NOTICE_QUESTION_KEY,
   NOTICE_VERSION_KEY,
-  SESSION_ID_KEY,
 } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import NoticeShell from './NoticeShell';
+import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳에서
 
-const VILLAGE_ID = 'VLG-YEONGAM-A';
 
 const QUICK_QUESTIONS = [
   { topic: 'preparation', label: '무엇을 가져가나요?' },
   { topic: 'when', label: '몇 시까지 가면 되나요?' },
 ];
 
-async function ensureSession() {
-  if (getSessionToken()) return;
-  const res = await startSession({ villageId: VILLAGE_ID });
-  if (res?.session_id) {
-    window.sessionStorage.setItem(SESSION_ID_KEY, res.session_id);
-  }
-}
 
 function weekdayFromIso(isoDate) {
   if (!isoDate) return '';
@@ -165,6 +156,13 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
       label={label}
+      captions={[
+        notice?.easy_description || notice?.title
+          ? { role: 'ai', text: notice.easy_description || notice.title }
+          : { role: 'ai', text: '공지 내용을 확인해 주세요.' },
+        stored?.label ? { role: 'user', text: stored.label } : null,
+        stored?.sentences?.length ? { role: 'ai', text: stored.sentences.join(' ') } : null,
+      ].filter(Boolean)}
     >
       {failed ? (
         <AccessibleText className="notice-empty">공지를 불러오지 못했어요. 목록에서 다시 골라 주세요.</AccessibleText>

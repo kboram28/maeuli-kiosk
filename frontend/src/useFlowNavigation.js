@@ -6,8 +6,7 @@
  *     이벤트 detail은 { screen, label } 객체가 기본. 예전 문자열 형태도 받되,
  *     문자열은 발생 화면을 알 수 없어 무시한다 (늦게 도착한 이벤트가 새 화면에서
  *     처리되는 것을 막기 위해 화면 코드가 꼭 필요하다).
- *  2) '@tap' 처리: ScreenBody 계열 본문(.screen-body)과 A-01~A-04 전용 본문
- *     (.main-content, .a02-content, .a03-content, .a04-content)에서
+ *  2) '@tap' 처리: A-01~A-04 본문(.idle-stage, .a02-content, .a03-content, .a04-content)에서
  *     버튼이 아닌 곳을 누르면 발생한다.
  *  3) 대상 화면이 아직 없으면(SCREEN_FLOW에 없음) FALLBACK_ROUTES를 보고,
  *     그것도 없으면 화면 위에 "준비 중" 토스트를 2초 띄운다.
@@ -18,11 +17,11 @@ import { useEffect, useRef } from 'react';
 import { COMMON_ROUTES, FALLBACK_ROUTES, ROUTES } from './flowRoutes';
 import { goToScreen, isValidScreen, SCREEN_FLOW } from './screenFlow';
 
-// '@tap'을 발생시키는 본문 컨테이너들 (ScreenBody + A-01~A-04 전용)
-const TAP_AREA_SELECTOR = '.screen-body, .main-content, .idle-stage, .a02-content, .a03-content, .a04-content';
+// '@tap'을 발생시키는 본문 컨테이너들 (A-01~A-04)
+const TAP_AREA_SELECTOR = '.idle-stage, .a02-content, .a03-content, .a04-content';
 // '@tap'을 발생시키지 않는 상호작용 요소 (버튼류)
-const TAP_EXCLUDE_SELECTOR = 'button, a, input, select, textarea, [role="button"], .prototype-navigator, .voice-bar';
-// '글씨 크게'는 VoiceBar가 직접 처리하므로 자동 점검에서는 정상 라벨로 인정
+const TAP_EXCLUDE_SELECTOR = 'button, a, input, select, textarea, [role="button"], .prototype-navigator';
+// '글씨 크게'는 각 화면 독에서 직접 처리하므로 자동 점검에서는 정상 라벨로 인정
 const FONT_SIZE_LABEL = '글씨 크게';
 
 // 이동 대상 결정: 현재 화면 표 → 공통 표 순서
@@ -49,6 +48,10 @@ function runDevCheck(screen) {
     .filter((btn) => !btn.closest('.home-modal'))
     .filter((btn) => !btn.closest('.notice-row'))
     .filter((btn) => !btn.closest('.idle-home-btn'))
+    .filter((btn) => !btn.closest('.help-tile'))
+    .filter((btn) => !btn.closest('.help-choice'))
+    .filter((btn) => !btn.closest('.help-day'))
+    .filter((btn) => !btn.closest('.help-card'))
     .filter((btn) => !btn.closest('.idle-dock'))
     .filter((btn) => !(btn.closest('.id-pad') && !btn.classList.contains('id-key--next')))
     .map((btn) => btn.textContent.trim())
@@ -157,7 +160,7 @@ export default function useFlowNavigation(screen) {
         goToScreen(target);
         return;
       }
-      // 대체 연결이 있으면 그 화면으로 (예: F-03 → A-01)
+      // 대체 연결이 있으면 그 화면으로
       if (FALLBACK_ROUTES[target]) {
         goToScreen(FALLBACK_ROUTES[target]);
         return;
@@ -167,7 +170,7 @@ export default function useFlowNavigation(screen) {
     };
 
     // 토스트 치우기: 타이머와 DOM을 반드시 함께 지운다.
-    // (타이머만 끄면 화면이 바뀐 뒤에도 문구가 화면에 남는다 — 'E-01/F-01 준비 중' 잔상)
+    // (타이머만 끄면 화면이 바뀐 뒤에도 문구가 화면에 남는다)
     const clearToast = () => {
       if (toastTimerRef.current) {
         clearTimeout(toastTimerRef.current);

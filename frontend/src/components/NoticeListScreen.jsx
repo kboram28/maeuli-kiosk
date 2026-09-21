@@ -1,21 +1,13 @@
 import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { getSessionToken } from '../api/client';
-import { getNotices, startSession } from '../api/kiosk';
-import { NOTICE_ID_KEY, NOTICE_VERSION_KEY, SESSION_ID_KEY } from '../kioskSession';
+import { getNotices } from '../api/kiosk';
+import { NOTICE_ID_KEY, NOTICE_VERSION_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import NoticeShell from './NoticeShell';
+import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳에서
 
-const VILLAGE_ID = 'VLG-YEONGAM-A';
 
-async function ensureSession() {
-  if (getSessionToken()) return;
-  const res = await startSession({ villageId: VILLAGE_ID });
-  if (res?.session_id) {
-    window.sessionStorage.setItem(SESSION_ID_KEY, res.session_id);
-  }
-}
 
 function IconOffice() {
   return (

@@ -95,39 +95,46 @@ function IconCaption() {
 function buildSlides(panel) {
   if (!panel) return [];
 
-  const noticeTitle = panel.notice?.title || '새 소식이 없어요';
-  const noticeDate = dateWithWeekday(panel.notice?.event_date || panel.today?.date);
-  const noticeMeta = [panel.notice?.event_time_label, panel.notice?.event_place].filter(Boolean).join(' · ');
+  // ★ 명세 SES-06 필드만 읽는다 (2026-09-21 백엔드 확인).
+  //   village_name · today{date,weekday_label} · notice{notice_id,version_no,category,title,publish_start}
+  //   · next_visit{visit_date,days_left,order_deadline_at} · help_open_count · greeting_sentences
+  //   행사 장소·전체 품앗이 수·마트 이름·신청 건수는 SES-06에 없다 — 보여주려면 백엔드에 필드 추가를 요청할 것.
+  const notice = panel.notice;                       // 없으면 null
+  const noticeTitle = notice?.title || '새 소식이 없어요';
+  const noticeLines = notice
+    ? [notice.category?.label, `${dateWithWeekday(notice.publish_start?.slice(0, 10))} 게시`]
+    : [];
 
-  const helpTotal = panel.help_total_count ?? panel.help_open_count ?? 0;
   const helpOpen = panel.help_open_count ?? 0;
 
-  const marketName = panel.next_visit?.mart_name;
-  const marketTitle = marketName ? `${marketName} 신청 현황` : '공동구매 신청 현황';
-  const marketCount = panel.next_visit?.request_count ?? 0;
-  const marketDeadline = panel.next_visit?.visit_date
-    ? `${dateWithWeekday(panel.next_visit.visit_date)} 마감`
-    : '아직 안 정해졌어요';
+  const visit = panel.next_visit;                    // 없으면 null
+  // 마감은 order_deadline_at이다 — 방문일(visit_date)과 다르다
+  const marketLines = visit
+    ? [
+        `다음 장날 ${dateWithWeekday(visit.visit_date)}`,
+        `${dateWithWeekday(visit.order_deadline_at?.slice(0, 10))} 마감 · ${visit.days_left}일 남았어요`,
+      ]
+    : ['다음 장날이 아직 안 정해졌어요'];
 
   return [
     {
       id: 'notice',
       icon: <IconNotice />,
       title: noticeTitle,
-      lines: [noticeDate, noticeMeta].filter(Boolean),
+      lines: noticeLines.filter(Boolean),
     },
     {
       id: 'help',
       icon: <IconHelp />,
       title: '오늘 품앗이 현황',
-      lines: [`함께할 일 ${helpTotal}건 · 모집 중 ${helpOpen}건`, '오전과 오후 일정을 확인해보세요'],
+      lines: [`모집 중 ${helpOpen}건`, '오전과 오후 일정을 확인해보세요'],
       chip: '화면을 누르면 품앗이로 이동',
     },
     {
       id: 'market',
       icon: <IconMarket />,
-      title: marketTitle,
-      lines: [`이번 회차 신청 ${marketCount}건`, marketDeadline],
+      title: '공동구매 신청 현황',
+      lines: marketLines,
       chip: '화면을 누르면 공동구매로 이동',
     },
   ];

@@ -4,3 +4,9 @@ export const MEMBER_NAME_KEY = 'kiosk-member-name';
 export const NOTICE_ID_KEY = 'kiosk-notice-id';
 export const NOTICE_VERSION_KEY = 'kiosk-notice-version';
 export const NOTICE_QUESTION_KEY = 'kiosk-notice-question';
+export const HELP_DRAFT_KEY = 'kiosk-help-draft';
+export const HELP_ID_KEY = 'kiosk-help-id';
+export const HELP_APPLY_KEY = 'kiosk-help-apply';
+export const MARKET_CART_KEY = 'kiosk-market-cart';
+export const LEAVE_FROM_KEY = 'kiosk-leave-from';
+// VILLAGE_ID는 두지 않는다 — 마을은 서버가 단말 키(X-Kiosk-Key)로 정한다 (2026-09-21 백엔드 확인)

@@ -21,16 +21,20 @@ export const at = (n, hhmm = '18:00:00') => `${day(n)}T${hhmm}+09:00`;
 
 // ── 마을·단말 ────────────────────────────────────────────────────────────────
 export const village = {
-  village_id: 'VLG-YEONGAM-A',
+  village_id: '00000000-0000-0000-0000-00000000a001',   // 백엔드 개발용 값 (2026-09-21)
   village_name: '영암군 가상마을 A',
 };
 
 // ── 회원 (본인 확인용) ───────────────────────────────────────────────────────
 // 생년월일 + 4자리 번호로 확인한다. 시연용 계정 2개 + 잠금 시연용 1개.
+// ★ 백엔드 테스트 계정과 같게 맞춘다 (2026-09-21). 연속·반복 숫자(1234·1111) PIN은 금지 규칙.
+//   잠금 화면은 아무 계정이나 5번 틀리면 볼 수 있다 (handlers.js MVP-01).
+//   김영수가 둘인 건 일부러다 — 동명이인이라 생년월일로만 구분된다.
 export const members = [
-  { member_id: 'M-001', birth_date: '1941-03-05', pin: '1941', display_name: '김순자', locked: false },
-  { member_id: 'M-002', birth_date: '1938-11-20', pin: '2580', display_name: '박영수', locked: false },
-  { member_id: 'M-003', birth_date: '1945-07-07', pin: '7777', display_name: '최말순', locked: true }, // 잠금 화면 시연용
+  { member_id: 'M-001', birth_date: '1948-03-12', pin: '3947', display_name: '김영수', locked: false },
+  { member_id: 'M-002', birth_date: '1951-07-04', pin: '5182', display_name: '박순자', locked: false },
+  { member_id: 'M-003', birth_date: '1945-11-28', pin: '6039', display_name: '이만석', locked: false },
+  { member_id: 'M-004', birth_date: '1953-02-09', pin: '8261', display_name: '김영수', locked: false },
 ];
 
 // ── 공지 (MVP-03 · 04 · 06) ──────────────────────────────────────────────────
@@ -187,7 +191,7 @@ export const helpRequests = [
     headcount: 3, applied_count: 1,
     status: { code: 'RECRUITING', label: '모집 중' },
     apply_deadline_at: at(2, '18:00:00'),
-    requester_member_id: 'M-002', requester_display_name: '박영수',
+    requester_member_id: 'M-002', requester_display_name: '박순자',
     helped_me: true,                       // ★ 나를 도와준 분의 모집 → 목록 맨 위로
   },
   {
@@ -199,7 +203,7 @@ export const helpRequests = [
     headcount: 2, applied_count: 0,
     status: { code: 'RECRUITING', label: '모집 중' },
     apply_deadline_at: at(2, '18:00:00'),
-    requester_member_id: 'M-002', requester_display_name: '박영수',
+    requester_member_id: 'M-002', requester_display_name: '박순자',
     helped_me: false,
   },
   {
@@ -211,7 +215,7 @@ export const helpRequests = [
     headcount: 2, applied_count: 2,                    // ★ 정원 참 → HELP_FULL 시연
     status: { code: 'FULL', label: '모집 완료' },
     apply_deadline_at: at(3, '18:00:00'),
-    requester_member_id: 'M-002', requester_display_name: '박영수',
+    requester_member_id: 'M-002', requester_display_name: '박순자',
     helped_me: false,
   },
 ];
