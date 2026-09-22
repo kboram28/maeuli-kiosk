@@ -1,0 +1,1124 @@
+from typing import Literal, Optional
+from pydantic import BaseModel
+from langchain_core.messages import SystemMessage, HumanMessage
+
+from app.ai.state import AppState
+
+from app.ai.llm import model
+from app.ai.services.pumasi_service import (
+    fetch_my_pumasi_applications,
+    fetch_pumasi_list,
+    fetch_my_confirmed_pumasi_schedule, 
+    create_pumasi_request, 
+    connect_backend_pumasi_apply,
+    connect_backend_pumasi_apply_conflict, 
+    cancel_existing_pumasi_application, 
+)
+
+
+class PumasiDecision(BaseModel):
+    intent: Literal["PUMASI_REQUEST", "PUMASI_APPLY", "PUMASI_LIST"]
+
+pumasi_router_model = model.with_structured_output(PumasiDecision)
+
+PUMASI_SYSTEM = """
+너는 품앗이 요청을 분류하는 에이전트다.
+
+사용자의 요청을 다음 중 하나로 분류하라.
+
+- PUMASI_REQUEST:
+  사용자가 다른 사람의 도움이 필요하여
+  새로운 품앗이 모집 요청을 등록하려는 경우.
+  본인이 도움을 받기 위해 사람을 모집하거나,
+  일을 도와줄 사람을 구하려는 표현이 여기에 해당한다.
+
+- PUMASI_APPLY:
+  이미 등록된 다른 사람의 품앗이에
+  본인이 참여하거나 지원하려는 경우.
+
+- PUMASI_LIST:
+  - 현재 등록된 품앗이 모집 목록을 조회하거나,
+  - 사용자가 본인이 지원한 품앗이 내역을 확인하려는 경우.
+
+중요:
+- "모집", "사람 구해줘", "도와줄 사람 필요해", "올려줘", "요청 등록" 등은
+  새로운 품앗이 요청을 만드는 것이므로 PUMASI_REQUEST다.
+- "지원할래", "내가 할게", "참여할래" 등은
+  다른 사람의 품앗이에 참여하는 것이므로 PUMASI_APPLY다.
+
+예시:
+
+[PUMASI_LIST]
+- "품앗이 뭐 있나?" -> PUMASI_LIST
+- "품앗이 오늘 뭐 있는지 좀 보자" -> PUMASI_LIST
+- "도움 필요한 일 있나?" -> PUMASI_LIST
+- "품앗이 지원 내역 보여줘" -> PUMASI_LIST
+- "내가 지원한 내역 보여줘" -> PUMASI_LIST
+- "내 품앗이 참여 내역 좀 보자" -> PUMASI_LIST
+
+[PUMASI_APPLY]
+- "고추 따는 거 내가 할게" -> PUMASI_APPLY
+- "품앗이 지원할래" -> PUMASI_APPLY
+- "저 일 내가 도와줄게" -> PUMASI_APPLY
+- "감자 캐는 데 참여할래" -> PUMASI_APPLY
+
+[PUMASI_REQUEST]
+- "내일 밭일 좀 도와달라고 올려줘" -> PUMASI_REQUEST
+- "품앗이 사람 좀 모집해줘" -> PUMASI_REQUEST
+- "고추 따는 사람 구해줘" -> PUMASI_REQUEST
+- "내일 일손 좀 구해야겠어" -> PUMASI_REQUEST
+- "품앗이 요청 하나 등록할래" -> PUMASI_REQUEST
+- "마을회관 청소 도와줄 사람 모집해줘" -> PUMASI_REQUEST
+"""
+
+def pumasi_node(state: AppState):
+    text = state.get("user_message", "").strip()
+
+    # 0. 사용자가 명시적으로 목록/지원내역 조회를 요청한 경우
+    if any(keyword in text for keyword in [
+        "지원 내역",
+        "지원내역",
+        "지원한 내역",
+        "내가 지원한",
+        "내 지원",
+        "참여 내역",
+        "참여내역",
+        "품앗이 목록"
+    ]):
+        return {
+            "pumasi_intent": "PUMASI_LIST",
+            "active_flow": "pumasi"
+        }
+
+    # 1. 이미 지원 목록을 보여준 상태
+    # 다음 발화는 지원할 품앗이를 고르는 단계
+    if state.get("action") == "PUMASI_APPLY_LIST":
+        return {
+            "pumasi_intent": "PUMASI_APPLY",
+            "active_flow": "pumasi"
+        }
+
+    # 2. 이미 특정 품앗이를 선택하고 최종 확인을 기다리는 상태
+    if state.get("action") == "pumasi_apply_confirm":
+        decision = pumasi_apply_confirm_model.invoke([
+            SystemMessage(content=PUMASI_CONFIRM_APPLY_SYSTEM),
+            HumanMessage(content=text)
+        ])
+
+        return {
+            "pumasi_intent": "PUMASI_APPLY",
+            "pumasi_apply_confirm": decision.decision,
+            "active_flow": "pumasi"
+        }
+
+    # 3. 품앗이 충돌 선택 응답 대기 중
+    if state.get("action") == "pumasi_apply_conflict_confirm":
+        return {
+            "pumasi_intent": "PUMASI_APPLY",
+            "active_flow": "pumasi"
+        }
+
+    # 4. 그 외에만 일반 품앗이 의도 분류
+    decision = pumasi_router_model.invoke([
+        SystemMessage(content=PUMASI_SYSTEM),
+        HumanMessage(content=text)
+    ])
+
+    # 품앗이 모집 요청 최종 확인 대기 중
+    if state.get("action") == "pumasi_confirm":
+        decision = pumasi_request_confirm_model.invoke([
+            SystemMessage(content=PUMASI_REQUEST_CONFIRM_SYSTEM),
+            HumanMessage(content=text)
+        ])
+
+        return {
+            "pumasi_intent": "PUMASI_REQUEST",
+            "pumasi_confirm": decision.decision,
+            "active_flow": "pumasi"
+        }
+
+    # 품앗이 요청 정보 수집 중
+    if state.get("action") == "PUMASI_REQUEST_COLLECTING":
+        return {
+            "pumasi_intent": "PUMASI_REQUEST",
+            "active_flow": "pumasi"
+        }
+
+    return {
+        "pumasi_intent": decision.intent,
+        "active_flow": "pumasi"
+    }
+
+def route_after_pumasi(state: AppState):  # "PUMASI_REQUEST", "PUMASI_APPLY", "PUMASI_LIST"
+    return state.get("pumasi_intent")
+
+
+# 품앗이 목록
+def pumasi_list_node(state: AppState):
+    all_pumasi = fetch_pumasi_list()
+    pumasi = all_pumasi.copy()
+
+    member_id = state.get("member_id")
+    text = state.get("user_message", "").strip()
+
+    # 시간대 필터
+    selected_time_slot = None
+
+    if any(word in text for word in ["아침", "오전"]):
+        selected_time_slot = "MORNING"
+
+    elif any(word in text for word in ["오후"]):
+        selected_time_slot = "AFTERNOON"
+
+    elif any(word in text for word in ["종일", "하루 종일", "풀타임"]):
+        selected_time_slot = "ALL_DAY"
+
+    if selected_time_slot:
+        pumasi = [
+            p for p in pumasi
+            if p["time_slot"]["code"] == selected_time_slot
+        ]
+
+    # 전체 품앗이 목록
+    if selected_time_slot:
+        selected_label = {
+            "MORNING": "오전",
+            "AFTERNOON": "오후",
+            "ALL_DAY": "종일"
+        }[selected_time_slot]
+
+        lines = [
+            f"{selected_label}에 가능한 품앗이 목록이에요."
+        ]
+    else:
+        lines = ["품앗이 목록이에요."]
+
+    if not pumasi:
+        lines.append("해당 조건의 품앗이가 없어요.")
+
+    else:
+        for i, p in enumerate(pumasi, 1):
+            lines.append(
+                f'{i}. {p["task"]} / '
+                f'{p["work_date"]} / '
+                f'{p["time_slot"]["label"]} / '
+                f'{p["place"]} / '
+                f'{p["applied_count"]}/{p["headcount"]}명 / '
+                f'{p["request_status"]["label"]}'
+            )
+
+    # 내 지원 목록
+    my_applications = fetch_my_pumasi_applications(member_id)
+
+    lines.append("")
+    lines.append("[내 품앗이 지원 내역]")
+
+    if not my_applications:
+        lines.append("현재 지원한 품앗이가 없어요.")
+
+    else:
+        for i, application in enumerate(my_applications, 1):
+            request = next(
+                (
+                    p for p in all_pumasi
+                    if p.get("help_request_id")
+                    == application.get("help_request_id")
+                ),
+                None
+            )
+
+            if request is None:
+                continue
+
+            lines.append(
+                f'{i}. {request["task"]} / '
+                f'{request["work_date"]} / '
+                f'{request["time_slot"]["label"]} / '
+                f'{request["place"]} / '
+                f'{application["application_status"]}'
+            )
+
+    lines.append("")
+    lines.append("궁금한 품앗이 요청사항이 있으면 말씀해 주세요.")
+
+    return {
+        "pumasi_help_request_list": pumasi,
+        "action": "PUMASI_HELP_REQUEST_LIST",
+        "response": "\n".join(lines)
+    }
+
+
+# 품앗이 지원
+class PumasiApplyDecision(BaseModel):
+    has_target: bool  # False: 그냥 "품앗이 지원하고 싶다", True: 특정 품앗이를 지목
+    help_request_id: str | None = None  # help_request_id: 지목한 품앗이가 목록에 존재하면 그 ID
+
+def pumasi_apply_node(state: AppState):
+    text = state.get("user_message", "")
+
+    # 최종 확인 응답이 들어온 경우
+    if state.get("action") == "pumasi_apply_confirm":
+        decision = state.get("pumasi_apply_confirm")
+
+        if decision == "confirm":
+            return connect_backend_pumasi_apply(state)
+
+        if decision == "reject":
+            return {
+                "response": "알겠습니다. 다른 품앗이를 골라 주세요.",
+                "action": "PUMASI_APPLY_LIST"
+            }
+
+    # 충돌 선택 질문에 대한 후속 답변
+    if state.get("pumasi_apply_phase") == "conflict_confirming":
+        return {
+            "selected_pumasi": state.get("selected_pumasi"),
+            "action": "PUMASI_APPLY_SELECTED"
+        }
+    # if state.get("action") == "pumasi_apply_conflict_confirm":
+    #     return {
+    #         "selected_pumasi": state.get("selected_pumasi"),
+    #         "action": "PUMASI_APPLY_SELECTED"
+    #     }
+    
+    all_list = fetch_pumasi_list()  # 모의 데이터, 백엔드 연동
+
+    # 지원 가능한 품앗이
+    available_list = [
+        item for item in all_list if item["request_status"]["code"] == "RECRUITING" and item["applied_count"] < item["headcount"]
+    ]
+
+    # LLM에게 비교할 품앗이 목록 제공
+    task_list = "\n".join(
+        f"- {item['help_request_id']}: {item['task']} "
+        f"(상태: {item['request_status']['code']})"
+        for item in all_list
+    )
+
+    prompt = f"""
+사용자가 품앗이 지원에 대해 말하고 있다.
+
+사용자 발화:
+{text}
+
+현재 품앗이:
+{task_list}
+
+판단:
+1. 사용자가 단순히 품앗이에 지원하고 싶다고만 말하면
+   has_target=false
+
+2. 특정 품앗이 항목을 지목하고 있다면
+   has_target=true
+
+3. 특정 품앗이가 현재 목록의 항목과 의미상 일치하면
+   해당 help_request_id를 반환한다.
+
+4. 특정 품앗이를 말했지만 목록에 해당하는 항목이 없으면
+   has_target=true,
+   help_request_id=null
+"""
+
+    decision = model.with_structured_output(
+        PumasiApplyDecision
+    ).invoke(prompt)
+
+    # 1. 특정 항목을 말하지 않은 경우 → 지원 가능 목록
+    if not decision.has_target:
+
+        if not available_list:
+            return {
+                "response": "현재 지원 가능한 품앗이가 없습니다.",
+                "pumasi_help_request_list": []
+            }
+
+        lines = ["지금 지원할 수 있는 품앗이입니다."]
+
+        for i, item in enumerate(available_list, start=1):
+            remaining = item["headcount"] - item["applied_count"]
+
+            lines.append(  # 공개된 작업의 날짜·장소·내용·현황
+                f"{i}. {item['task']} / "
+                f"{item['work_date']} / "
+                f"{item['time_slot']['label']} / "
+                f"{item['place']} / "
+                f"남은 인원 {remaining}명"
+            )
+
+        lines.append("어떤 품앗이에 지원하시겠어요?")
+
+        return {
+            "pumasi_help_request_list": available_list,
+            "response": "\n".join(lines),
+            "action": "PUMASI_APPLY_LIST"
+        }
+
+    # 2. 특정 항목을 말했지만 존재하지 않음
+    if decision.help_request_id is None:
+        return {
+            "response": "말씀하신 품앗이는 현재 등록되어 있지 않습니다.",
+            "action": "PUMASI_APPLY_NOT_FOUND"
+        }
+
+    # 3. 존재하는 항목 찾기
+    selected = next(
+        (
+            item for item in all_list
+            if item["help_request_id"] == decision.help_request_id
+        ),
+        None
+    )
+
+    if selected is None:
+        return {
+            "response": "말씀하신 품앗이는 현재 등록되어 있지 않습니다.",
+            "action": "PUMASI_APPLY_NOT_FOUND"
+        }
+
+    # 4. 있지만 현재 지원 불가
+    if selected["request_status"]["code"] != "RECRUITING" or selected["applied_count"] >= selected["headcount"]:
+        return {
+            "response": (
+                f"{selected['task']} 품앗이는 "
+                "현재 지원할 수 없습니다."
+            ),
+            "action": "PUMASI_APPLY_UNAVAILABLE"
+        }
+
+    # 5. 존재하고 지원 가능
+    return {
+        "selected_pumasi": selected,
+        "pumasi_help_request_list": available_list,
+        "action": "PUMASI_APPLY_SELECTED"
+    }
+
+def route_after_pumasi_apply(state: AppState):  # (라우팅 함수) 품앗이 선택할지 말지 결정
+    action = state.get("action")
+
+    if action == "PUMASI_APPLY_SELECTED":
+        return "selected"
+
+    return "end"
+
+
+class PumasiApplyConfirmDecision(BaseModel):
+    decision: Literal["confirm", "reject"]
+
+pumasi_apply_confirm_model = model.with_structured_output(
+    PumasiApplyConfirmDecision
+)
+
+PUMASI_CONFIRM_APPLY_SYSTEM = """
+너는 품앗이 지원 내용 최종 확인 응답을 분류한다.
+
+- confirm:
+  현재 품앗이 지원 내용을 그대로 확정
+
+- reject:
+  품앗이 지원 자체를 취소
+"""
+
+def select_pumasi_apply_node(state: AppState):  # 품앗이 지원 항목 선택
+    selected = state.get("selected_pumasi")
+
+    if not selected:
+        return {
+            "response": "선택한 품앗이를 확인할 수 없습니다."
+        }
+
+    return {
+        "selected_pumasi": selected
+    }
+
+# 선택한 품앗이가 일정이 충돌하는지 확인
+def check_pumasi_apply_conflict_node(state: AppState):
+    selected = state.get("selected_pumasi")
+    member_id = state.get("member_id")
+
+    if not selected or not member_id:
+        return {
+            "conflicting_pumasi": None
+        }
+
+    my_schedule = fetch_my_confirmed_pumasi_schedule(member_id)
+
+    conflict_request = next(
+        (
+            item for item in my_schedule
+            if (
+                item["work_date"] == selected["work_date"]
+                and item["time_slot"]["code"]
+                    == selected["time_slot"]["code"]
+                and item["help_request_id"]
+                    != selected["help_request_id"]
+            )
+        ),
+        None
+    )
+
+    return {
+        "conflicting_pumasi": conflict_request
+    }
+
+# (라우팅 함수) 품앗이 일정이 충돌하는지 확인
+def is_conflict_pumasi(state: AppState):
+    if state.get("conflicting_pumasi") is not None:
+        return "conflict"
+
+    return "normal"
+
+# 선택한 품앗이 확정 (충돌 없음)
+def confirm_pumasi_apply_node(state: AppState):
+    selected = state.get("selected_pumasi")
+
+    if not selected:
+        return {
+            "response": "선택한 품앗이를 확인할 수 없습니다."
+        }
+
+    response = (
+        f"'{selected['task']}' 품앗이에 지원하시겠어요?\n"
+        f"날짜: {selected['work_date']}\n"
+        f"시간: {selected['time_slot']['label']}\n"
+        f"장소: {selected['place']}"
+    )
+
+    return {
+        "response": response,
+        "action": "pumasi_apply_confirm",
+        "pumasi_apply_confirm": None
+    }
+
+def route_after_confirm_pumasi_apply(state: AppState):  # (라우팅 함수) 선택한 품앗이 확정할지 말지
+    """
+    품앗이 지원 최종 확인 결과에 따른 라우팅
+    - confirm -> END
+    - reject  -> pumasi_apply
+    """
+
+    decision = state.get("pumasi_apply_confirm")
+
+    if decision == "confirm":
+        return "confirm"
+
+    if decision == "reject":
+        return "reject"
+
+    return "wait"
+
+# 확정하면 백엔드로 전송
+def connect_backend_pumasi_apply(state: AppState):  # 모의 데이터 이용
+    selected = state.get("selected_pumasi")
+    member_id = state.get("member_id")
+
+    if not selected or not member_id:
+        return {
+            "response": "품앗이 지원 정보를 확인할 수 없습니다.",
+            "action": "PUMASI_APPLY_FAILED"
+        }
+
+    help_request_id = selected["help_request_id"]
+    request_version = selected["request_version"]
+
+    # ======================================================
+    # 모의 데이터용
+    # ======================================================
+
+    # 이미 같은 품앗이에 지원했는지 확인
+    duplicated = any(
+        application.get("help_request_id") == help_request_id
+        and application.get("applicant_member_id") == member_id
+        and application.get("application_status") == "CONFIRMED"
+        for application in MOCK_PUMASI_HELP_APPLICATION
+    )
+
+    if duplicated:
+        return {
+            "response": "이미 이 품앗이에 지원하셨어요.",
+            "action": "PUMASI_APPLY_DUPLICATE"
+        }
+
+    # 저장 직전 최신 모집 상태 확인
+    current_request = next(
+        (
+            item
+            for item in MOCK_PUMASI_HELP_REQUEST_LIST
+            if item["help_request_id"] == help_request_id
+        ),
+        None
+    )
+
+    if current_request is None:
+        return {
+            "response": "해당 품앗이를 찾을 수 없습니다.",
+            "action": "PUMASI_APPLY_FAILED"
+        }
+
+    if (
+        current_request["request_status"]["code"] != "RECRUITING"
+        or current_request["applied_count"] >= current_request["headcount"]
+    ):
+        return {
+            "response": "아쉽지만 지금은 이 품앗이에 지원할 수 없어요.",
+            "action": "PUMASI_APPLY_UNAVAILABLE"
+        }
+
+    now = datetime.now().astimezone().isoformat()
+
+    new_application = {
+        "application_id": (
+            f"HA{len(MOCK_PUMASI_HELP_APPLICATION) + 1:03d}"
+        ),
+        "help_request_id": help_request_id,
+        "applicant_member_id": member_id,
+        "applied_request_version": current_request["request_version"],
+        "application_status": "CONFIRMED",
+        "note": None,
+        "replaced_application_id": None,
+        "cancelled_at": None,
+        "applied_at": now,
+        "updated_at": now,
+    }
+
+    MOCK_PUMASI_HELP_APPLICATION.append(new_application)
+
+    # 모집 지원 인원 증가
+    current_request["applied_count"] += 1
+    current_request["request_version"] += 1
+
+    # 정원이 찼으면 상태도 갱신
+    if current_request["applied_count"] >= current_request["headcount"]:
+        current_request["request_status"] = {
+            "code": "FULL",
+            "label": "모집 완료"
+        }
+
+    return {
+        "response": (
+            f"{current_request['task']} 품앗이에 "
+            "지원이 완료됐어요."
+        ),
+        "action": "PUMASI_APPLY_COMPLETED"
+    }
+# def connect_backend_pumasi_apply(state: AppState):  # 백엔드 API 이용
+#     selected = state.get("selected_pumasi")
+#     member_id = state.get("member_id")
+
+#     if not selected or not member_id:
+#         return {
+#             "response": "품앗이 지원 정보를 확인할 수 없습니다.",
+#             "action": "PUMASI_APPLY_FAILED"
+#         }
+
+#     help_request_id = selected["help_request_id"]
+#     request_version = selected["request_version"]
+
+    # ======================================================
+    # 백엔드용
+    # ======================================================
+    
+#     session_token = state.get("session_token")
+    
+#     if not session_token:
+#         return {
+#             "response": "로그인 정보를 확인할 수 없습니다.",
+#             "action": "PUMASI_APPLY_FAILED"
+#         }
+    
+#     try:
+#         response = requests.post(
+#             f"{BACKEND_BASE_URL}/help-requests/"
+#             f"{help_request_id}/applications",
+#             json={
+#                 "mode": "submit",
+#                 "request_version": request_version,
+#                 "confirmed": True,
+#                 "replace_application_id": None,
+#                 "note": None
+#             },
+#             headers={
+#                 "Authorization": f"Bearer {session_token}"
+#             },
+#             timeout=5
+#         )
+    
+#         response.raise_for_status()
+#         result = response.json()
+    
+#         return {
+#             "response": (
+#                 f"{selected['task']} 품앗이에 "
+#                 "지원이 완료됐어요."
+#             ),
+#             "action": "PUMASI_APPLY_COMPLETED",
+#             # 필요하면 추후 State에 저장
+#             # "pumasi_application_result": result
+#         }
+    
+#     except requests.RequestException:
+#         return {
+#             "response": "지원 저장 중 문제가 생겼어요. 다시 시도해 주세요.",
+#             "action": "PUMASI_APPLY_FAILED"
+#         }
+
+
+# 품앗이 일정 충돌 있음
+class PumasiApplyConflictDecision(BaseModel):
+    decision: Literal["change", "keep"]
+
+pumasi_apply_conflict_model = model.with_structured_output(
+    PumasiApplyConflictDecision
+)
+
+PUMASI_APPLY_CONFLICT_SYSTEM = """
+사용자는 같은 시간대의 두 품앗이 중 하나를 선택하고 있다.
+
+- keep:
+  기존에 이미 지원해 둔 품앗이를 그대로 유지하는 경우
+
+- change:
+  기존 지원을 취소하고 새로 선택한 품앗이로 변경하는 경우
+
+반드시 이번 대화에서 제공되는
+'기존 품앗이'와 '새 품앗이' 정보를 기준으로 판단한다.
+
+예시:
+- "1번 할게" -> keep
+- "기존 거 할게" -> keep
+- "원래 하던 걸로 할게" -> keep
+
+- "2번 할게" -> change
+- "새 거 할게" -> change
+- "새로 고른 걸로 바꿀게" -> change
+"""
+
+# 품앗이 지원 충돌 상황
+def handle_pumasi_apply_conflict_node(state: AppState):
+    conflict = state.get("conflicting_pumasi")
+    selected = state.get("selected_pumasi")
+    text = state.get("user_message", "").strip()
+
+    if not conflict or not selected:
+        return {
+            "response": "품앗이 시간 충돌 정보를 확인할 수 없습니다."
+        }
+
+    # 두 번째 진입:
+    # 충돌 질문 이후 사용자가 기존/신규 중 하나를 선택한 경우
+    if state.get("pumasi_apply_phase") == "conflict_confirming":
+
+        conflict_prompt = f"""
+기존에 이미 지원한 품앗이:
+1번: {conflict['task']}
+
+새로 지원하려고 선택한 품앗이:
+2번: {selected['task']}
+
+사용자 응답:
+{text}
+
+사용자가 1번 기존 품앗이를 선택하면 keep,
+2번 새 품앗이를 선택하면 change로 판단하라.
+
+사용자가 품앗이 이름을 직접 말한 경우에도
+위의 실제 품앗이 이름과 비교하여 판단하라.
+"""
+
+        decision = pumasi_apply_conflict_model.invoke([
+            SystemMessage(content=PUMASI_APPLY_CONFLICT_SYSTEM),
+            HumanMessage(content=conflict_prompt)
+        ])
+
+        return {
+            "pumasi_apply_confirm_conflict": decision.decision,
+            "pumasi_apply_phase": None
+        }
+
+    # 첫 번째 진입
+    response = (
+        "이미 같은 시간대에 지원한 품앗이가 있습니다.\n\n"
+        f"1. {conflict['task']}\n"
+        f"2. {selected['task']}\n\n"
+        "어느 품앗이에 참여하시겠어요?"
+    )
+
+    return {
+        "response": response,
+        "action": "pumasi_apply_conflict_confirm",
+        "pumasi_apply_phase": "conflict_confirming",
+        "pumasi_apply_confirm_conflict": None
+    }
+
+def route_after_confirm_pumasi_apply_conflict(state: AppState):  # (라우팅 함수) 충돌이 있을 때 지금 지원한 것으로 교체할지, 유지할지
+    decision = state.get("pumasi_apply_confirm_conflict")
+
+    if decision == "change":
+        return "change"
+    if decision == "keep":
+        return "keep"
+
+    return "wait"
+
+def connect_backend_pumasi_apply_conflict(state: AppState):
+    conflict = state.get("conflicting_pumasi")
+    selected = state.get("selected_pumasi")
+    member_id = state.get("member_id")
+
+    if not conflict or not selected:
+        return {
+            "response": "품앗이 변경 정보를 확인할 수 없습니다.",
+            "action": "PUMASI_APPLY_FAILED"
+        }
+
+    # 실제 Backend 연동 예시
+    # response = requests.post(
+    #     f"{BACKEND_BASE_URL}/help-applications/change",
+    #     json={
+    #         "member_id": member_id,
+    #         "old_help_request_id": conflict["help_request_id"],
+    #         "new_help_request_id": selected["help_request_id"],
+    #         "request_version": selected["request_version"]
+    #     },
+    #     timeout=5
+    # )
+    #
+    # response.raise_for_status()
+
+    # 현재 Mock 처리
+    cancel_result = cancel_existing_pumasi_application(
+        state,
+        conflict["help_request_id"]
+    )
+
+    if not cancel_result["success"]:
+        return {
+            "response": "기존 품앗이 지원을 변경하지 못했습니다.",
+            "action": "PUMASI_APPLY_FAILED"
+        }
+
+    result = connect_backend_pumasi_apply(state)
+
+    result["response"] = (f"{selected['task']} 품앗이로 지원을 변경했어요.")
+
+    result["conflicting_pumasi"] = None
+    result["pumasi_apply_confirm_conflict"] = None
+    result["pumasi_apply_phase"] = None
+    result["selected_pumasi"] = None
+
+    return result
+
+def keep_pumasi_apply_conflict_node(state: AppState):  # 기존에 지원했던 품앗이 유지를 명시하는 노드
+    conflict = state.get("conflicting_pumasi")
+
+    return {
+        "response": (
+            f"알겠습니다. 기존에 지원한 "
+            f"'{conflict['task']}' 품앗이를 그대로 유지할게요."
+            if conflict
+            else "기존 품앗이 지원을 그대로 유지할게요."
+        ),
+        "action": "PUMASI_APPLY_COMPLETED",
+        "selected_pumasi": None,
+        "conflicting_pumasi": None,
+        "pumasi_apply_confirm_conflict": None,
+        "pumasi_apply_phase": None
+    }
+
+
+
+# # 품앗이 요청 # #
+class PumasiRequestInfo(BaseModel):
+    time_slot_code: Optional[Literal[
+        "MORNING",
+        "AFTERNOON",
+        "ALL_DAY"
+    ]] = None
+
+    time_slot_label: Optional[str] = None
+    place: Optional[str] = None
+    task: Optional[str] = None
+    equipment: Optional[str] = None
+    headcount: Optional[int] = None
+    apply_deadline_at: Optional[str] = None
+    work_date: Optional[str] = None
+
+
+pumasi_request_info_model = model.with_structured_output(
+    PumasiRequestInfo
+)
+
+PUMASI_REQUEST_INFO_SYSTEM = """
+사용자가 품앗이 도우미를 모집하기 위해 말한 정보에서
+다음 항목만 추출하라.
+
+- time_slot_code:
+  오전이면 MORNING
+  오후이면 AFTERNOON
+  하루 종일/종일이면 ALL_DAY
+
+- time_slot_label:
+  MORNING이면 "오전"
+  AFTERNOON이면 "오후"
+  ALL_DAY이면 "종일"
+
+- place:
+  품앗이를 진행할 장소
+
+- task:
+  도와줄 사람이 해야 할 일
+
+- equipment:
+  필요한 도구 또는 준비물
+  필요 없다고 하면 "없음"
+
+- headcount:
+  필요한 인원 수. 정수로 반환
+
+- apply_deadline_at:
+  지원자를 모집할 마감 일시
+  "9월 24일", "내일까지", "오늘 저녁 6시까지"처럼 사용자가 모집 마감 시점을 말하면 해당 값을 추출한다.
+
+- work_date:
+  실제 품앗이를 진행할 날짜.
+  "9월 25일", "내일", "이번 주 금요일"처럼 사용자가 작업 날짜를 말하면 추출한다.
+
+사용자가 말하지 않은 정보는 추측하지 말고 null로 반환한다.
+"""
+
+class PumasiRequestConfirmDecision(BaseModel):
+    decision: Literal["confirm", "reject", "modify"]
+
+
+pumasi_request_confirm_model = model.with_structured_output(
+    PumasiRequestConfirmDecision
+)
+
+
+PUMASI_REQUEST_CONFIRM_SYSTEM = """
+사용자는 품앗이 모집 요청의 최종 내용을 확인하고 있다.
+
+다음 중 하나로 분류하라.
+
+- confirm:
+  현재 내용 그대로 모집 요청을 등록하려는 경우
+
+- reject:
+  모집 요청 자체를 취소하려는 경우
+
+- modify:
+  현재 내용 중 일부를 수정하려는 경우
+
+예시:
+- "그래" -> confirm
+- "그렇게 해" -> confirm
+- "등록해줘" -> confirm
+- "맞아" -> confirm
+
+- "아니 됐어" -> reject
+- "취소할래" -> reject
+- "그만할게" -> reject
+
+- "장소를 바꿀래" -> modify
+- "세 명 말고 두 명으로 해줘" -> modify
+- "시간을 오후로 바꿀래" -> modify
+"""
+
+def pumasi_request_node(state: AppState):
+    text = state.get("user_message", "").strip()
+
+    # 모집 요청 최종 확인 응답
+    if state.get("action") == "pumasi_confirm":
+        return {
+            "action": "pumasi_confirm"
+        }
+
+    current_request = state.get("pumasi_request_state") or {}
+
+    # 현재 질문 중인 missing field
+    missing_fields = state.get("pumasi_missing_fields", [])
+    expected_field = missing_fields[0] if missing_fields else None
+
+    extraction_input = f"""
+현재 수집해야 하는 항목: {expected_field}
+
+사용자 응답:
+{text}
+
+현재 수집해야 하는 항목이 명시되어 있다면
+사용자 응답을 그 항목의 값으로 우선 해석하라.
+"""
+
+    extracted = pumasi_request_info_model.invoke([
+        SystemMessage(content=PUMASI_REQUEST_INFO_SYSTEM),
+        HumanMessage(content=extraction_input)
+    ])
+
+    updated_request = current_request.copy()
+
+    if extracted.time_slot_code:
+        updated_request["time_slot"] = {
+            "code": extracted.time_slot_code,
+            "label": extracted.time_slot_label
+        }
+
+    if extracted.place:
+        updated_request["place"] = extracted.place
+
+    if extracted.task:
+        updated_request["task"] = extracted.task
+
+    if extracted.equipment:
+        updated_request["equipment"] = extracted.equipment
+
+    if extracted.headcount is not None:
+        updated_request["headcount"] = extracted.headcount
+
+    if extracted.apply_deadline_at:
+        updated_request["apply_deadline_at"] = extracted.apply_deadline_at
+
+    if extracted.work_date:
+        updated_request["work_date"] = extracted.work_date
+    
+    # Mock 테스트용 보정:
+    # 현재 모집 마감일을 묻고 있는데 모델이 추출하지 못하면
+    # 사용자 발화를 그대로 저장
+    if (
+        expected_field == "apply_deadline_at"
+        and not updated_request.get("apply_deadline_at")
+        and text
+    ):
+        updated_request["apply_deadline_at"] = text
+
+    return {
+        "pumasi_request_state": updated_request,
+        "action": "PUMASI_REQUEST_COLLECTING"
+    }
+
+def route_after_pumasi_request(state: AppState):
+    if (state.get("action") == "pumasi_confirm" and state.get("pumasi_confirm") is not None):
+        return "confirm"
+
+    return "check"
+
+def check_request_node(state: AppState):
+    request = state.get("pumasi_request_state", {})
+
+    required_fields = [
+        "work_date",
+        "time_slot",
+        "place",
+        "task",
+        "equipment",
+        "headcount",
+        "apply_deadline_at"
+    ]
+
+    missing_fields = [
+        field
+        for field in required_fields
+        if not request.get(field)
+    ]
+
+    return {
+        "pumasi_missing_fields": missing_fields
+    }
+
+def check_request_required_fields(state: AppState):  # 라우팅 함수: 정보가 충분한지 불충분한지 결정
+    missing_fields = state.get("pumasi_missing_fields", [])
+
+    if missing_fields:
+        return "missing"
+
+    return "enough"
+
+def confirm_pumasi_request_node(state: AppState):  # 사용자에게 품앗이 지원 최종 확정을 확인받는 노드
+    request = state.get("pumasi_request_state", {})
+
+    work_date = request.get("work_date", "")
+    time_slot = request.get("time_slot", {})
+    time_label = time_slot.get("label", "")
+    place = request.get("place", "")
+    task = request.get("task", "")
+    equipment = request.get("equipment", "")
+    headcount = request.get("headcount", "")
+    deadline = request.get("apply_deadline_at", "")
+
+    response = (
+        "다음 내용으로 품앗이 사람을 모집할까요?\n\n"
+        f"- 날짜: {work_date}\n"
+        f"- 시간: {time_label}\n"
+        f"- 장소: {place}\n"
+        f"- 할 일: {task}\n"
+        f"- 필요 도구: {equipment}\n"
+        f"- 모집 인원: {headcount}명\n"
+        f"- 모집 마감: {deadline}"
+    )
+
+    return {
+        "response": response,
+        "action": "pumasi_confirm"
+    }
+
+def confirm_pumasi_request(state: AppState):  # 라우팅 함수: 사용자가 품앗이 지원을 최종 확정할지 말지 결정
+    # 최종 승인: connect_backend 노드로
+    # 수정/거절: pumasi 노드로 복귀
+
+    decision = state.get("pumasi_confirm")
+    print("사용자 최종 검토 (품앗이)")
+
+    if decision == "confirm":
+        return "confirm"
+
+    if decision in ["reject", "modify"]:
+        return "reject"
+
+    return "wait"
+
+def pumasi_request_missing_node(state: AppState):
+    missing_fields = state.get("pumasi_missing_fields", [])
+
+    if not missing_fields:
+        return {
+            "response": "필요한 품앗이 모집 정보가 모두 확인되었습니다.",
+            "action": "PUMASI_REQUEST_COLLECTED"
+        }
+
+    field = missing_fields[0]
+
+    question_map = {
+        "work_date": "품앗이는 언제 진행하실 건가요?",
+        "time_slot": "품앗이는 오전에 하실 건가요, 오후에 하실 건가요?",
+        "place": "품앗이를 어디에서 진행하실 건가요?",
+        "task": "어떤 일을 도와줄 사람을 모집하시나요?",
+        "equipment": "필요한 도구나 준비물이 있나요? 없으면 '없음'이라고 말씀해 주세요.",
+        "headcount": "몇 명을 모집하시나요?",
+        "apply_deadline_at": "품앗이 지원은 언제까지 받을까요?"
+    }
+
+    return {
+        "response": question_map.get(
+            field,
+            "품앗이 모집에 필요한 정보를 더 말씀해 주세요."
+        ),
+        "action": "PUMASI_REQUEST_COLLECTING"
+    }
+
+
+def connect_backend_pumasi_request_node(state: AppState):
+    request = state.get("pumasi_request_state") or {}
+
+    result = create_pumasi_request(request)
+
+    if not result["success"]:
+        return {
+            "response": "품앗이 모집 요청을 등록하지 못했어요.",
+            "action": "PUMASI_REQUEST_FAILED"
+        }
+
+    return {
+        "response": f"'{request['task']}' 품앗이 모집 요청이 등록됐어요.",
+        "action": "PUMASI_REQUEST_COMPLETED",
+        "pumasi_request_state": None,
+        "pumasi_missing_fields": None,
+        "pumasi_confirm": None
+    }

@@ -6,3 +6,11 @@ asyncpg==0.30.*
 alembic==1.14.*
 redis==5.*
 bcrypt==4.2.*
+
+langgraph 
+langchain 
+langchain-openai 
+langchain-teddynote 
+pydantic 
+python-dotenv 
+requests 
