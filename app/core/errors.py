@@ -70,6 +70,17 @@ def validation_failed(field_errors: list[dict],
     return AppError("VALIDATION_FAILED", 400, message, "reprompt",
                     ["입력한 내용을 다시 확인해 주세요."], field_errors=field_errors)
 
+def notice_unavailable(
+    latest_version: int | None = None,
+) -> AppError:
+    return AppError(
+        "NOTICE_UNAVAILABLE",
+        410,
+        "요청한 공지를 확인할 수 없습니다.",
+        "retry",
+        ["해당 공지를 확인할 수 없습니다. 다시 시도해 주세요."],
+        latest_version=latest_version,
+    )
 
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)

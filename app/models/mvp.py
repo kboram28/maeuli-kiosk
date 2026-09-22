@@ -148,3 +148,73 @@ class AuditLog(Base):
     result: Mapped[str] = mapped_column(String(30))           # SUCCESS · FAILURE
     error_code: Mapped[str | None] = mapped_column(String(30), nullable=True)
     occurred_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
+# 공지사항
+class Notice(Base):
+    __tablename__ = "notice"
+
+    notice_id: Mapped[uuid.UUID] = pk()
+    provider_org: Mapped[str] = mapped_column(String(120))
+    status: Mapped[str] = mapped_column(String(30), default="PUBLISHED")
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
+    updated_at: Mapped[datetime] = ts_column(default=utcnow, onupdate=utcnow)
+
+
+class NoticeVersion(Base):
+    __tablename__ = "notice_version"
+
+    notice_version_id: Mapped[uuid.UUID] = pk()
+    notice_id: Mapped[uuid.UUID] = fk("notice.notice_id")
+    version_no: Mapped[int] = mapped_column(Integer)
+    category_code: Mapped[str] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(String(300))
+    original_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    easy_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    publish_start: Mapped[datetime] = ts_column(default=utcnow)
+    as_of: Mapped[datetime] = ts_column(default=utcnow)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
+class NoticeTargetVillage(Base):
+    __tablename__ = "notice_target_village"
+
+    notice_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("notice.notice_id"),
+        primary_key=True,
+    )
+    village_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("village.village_id"),
+        primary_key=True,
+    )
+
+
+class NoticeQna(Base):
+    __tablename__ = "notice_qna"
+
+    notice_qna_id: Mapped[uuid.UUID] = pk()
+    notice_id: Mapped[uuid.UUID] = fk("notice.notice_id")
+    notice_version_id: Mapped[uuid.UUID] = fk("notice_version.notice_version_id")
+    question: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
+class NoticeEvent(Base):
+    __tablename__ = "notice_event"
+
+    notice_event_id: Mapped[uuid.UUID] = pk()
+    notice_id: Mapped[uuid.UUID] = fk("notice.notice_id")
+    notice_version_id: Mapped[uuid.UUID | None] = fk(
+        "notice_version.notice_version_id",
+        nullable=True,
+    )
+    session_id: Mapped[uuid.UUID | None] = fk(
+        "kiosk_session.session_id",
+        nullable=True,
+    )
+    event_type: Mapped[str] = mapped_column(String(30))
+    sentence_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
