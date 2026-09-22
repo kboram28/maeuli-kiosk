@@ -7,6 +7,19 @@ import secrets
 import uuid
 
 from fastapi import Depends, Header
+from fastapi.security import APIKeyHeader
+
+x_kiosk_key_scheme = APIKeyHeader(
+    name="X-Kiosk-Key",
+    scheme_name="KioskKey",
+    auto_error=False,
+)
+
+authorization_scheme = APIKeyHeader(
+    name="Authorization",
+    auto_error=False,
+)
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,7 +46,7 @@ def parse_bearer(authorization: str | None) -> str | None:
 
 
 async def get_device(
-    x_kiosk_key: str | None = Header(default=None, alias="X-Kiosk-Key"),
+    x_kiosk_key: str | None = Depends(x_kiosk_key_scheme),
     db: AsyncSession = Depends(get_session),
 ) -> KioskDevice:
     if not x_kiosk_key:
@@ -52,7 +65,7 @@ async def get_device(
 
 async def require_session(
     session_id: uuid.UUID,
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Depends(authorization_scheme),
 ) -> dict:
     """경로의 session_id와 Bearer 세션 토큰이 짝이 맞는지 확인하고 세션 상태를 돌려줍니다."""
     token = parse_bearer(authorization)
