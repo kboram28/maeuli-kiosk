@@ -376,7 +376,7 @@ def connect_backend_market_node(state: AppState):
 
     saved_items = []
 
-    if not member_id or not visit_id:
+    if not member_id:  # if not member_id or not visit_id:
         return {
             "action": "MARKET_ORDER_FAILED",
             "response": "장터 주문 정보를 확인할 수 없어요."
