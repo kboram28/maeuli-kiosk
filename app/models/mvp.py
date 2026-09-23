@@ -2,7 +2,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -244,3 +244,20 @@ class HelpRequest(Base):
     request_status_label: Mapped[str] = mapped_column(String(30))
 
     apply_deadline_at: Mapped[datetime] = ts_column()
+
+class HelpApplication(Base):
+    """품앗이 지원 내역. 신청자 ID는 모델(AI)·회원 ID 형식 차이를 허용하기 위해 문자열로 저장한다."""
+    __tablename__ = "help_application"
+
+    application_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    help_request_id: Mapped[str] = mapped_column(
+        String(30), ForeignKey("help_request.help_request_id"))
+    applicant_member_id: Mapped[str] = mapped_column(String(64), index=True)
+    applied_request_version: Mapped[int] = mapped_column(Integer, default=1)
+    application_status: Mapped[str] = mapped_column(String(30), default="CONFIRMED")
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    replaced_application_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    applied_at: Mapped[datetime] = ts_column()
+    updated_at: Mapped[datetime] = ts_column()
