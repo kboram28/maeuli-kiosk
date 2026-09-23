@@ -10,5 +10,9 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
     tts_url: str = "http://tts:8001"
 
+    use_mock: bool = True
+    backend_base_url: str = ""
+    backend_timeout: int = 5
+
 
 settings = Settings()

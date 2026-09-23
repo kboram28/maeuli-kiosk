@@ -218,3 +218,27 @@ class NoticeEvent(Base):
     event_type: Mapped[str] = mapped_column(String(30))
     sentence_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
+class HelpRequest(Base):
+    __tablename__ = "help_request"
+
+    help_request_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    request_version: Mapped[int] = mapped_column(Integer, default=1)
+    work_date: Mapped[date] = mapped_column(Date)
+
+    time_slot_code: Mapped[str] = mapped_column(String(30))
+    time_slot_label: Mapped[str] = mapped_column(String(30))
+
+    place: Mapped[str] = mapped_column(String(200))
+    task: Mapped[str] = mapped_column(Text)
+    task_type: Mapped[str] = mapped_column(String(30))
+    equipment: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+    headcount: Mapped[int] = mapped_column(Integer)
+    applied_count: Mapped[int] = mapped_column(Integer, default=0)
+
+    request_status_code: Mapped[str] = mapped_column(String(30))
+    request_status_label: Mapped[str] = mapped_column(String(30))
+
+    apply_deadline_at: Mapped[datetime] = ts_column()
