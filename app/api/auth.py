@@ -379,6 +379,10 @@ async def end_session(session_id: uuid.UUID,
     # 세션 저장소와 토큰을 지워서 다음 사람이 앞 사람 내역을 볼 수 없게 합니다
     await redis_client.delete(session_key(session_id), token_key(state["token"]))
 
+    # 모델(AI)이 기억하던 이 세션의 대화 기록도 함께 지운다
+    from app.ai.runtime import clear_session_threads
+    clear_session_threads(str(session_id))
+
     return {
         "status": "END",
         "saved_items": [],

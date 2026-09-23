@@ -64,3 +64,14 @@ def process_turn(state_input: dict, thread_id: str):  # 백엔드에 연동해�
             }
         }
     )
+
+
+# [백엔드 수정] 세션이 끝나면 그 세션의 대화 기록을 지운다 (다음 사람이 앞 사람의 대화를 볼 수 없게 함).
+# /api/ai/chat 이 대화 기록 ID 를 "{session_id}:{thread_id}" 로 만들어 쓰므로 접두사로 찾아서 지운다.
+def clear_session_threads(session_id: str) -> int:
+    checkpointer = app.checkpointer
+    prefix = f"{session_id}:"
+    thread_ids = [t for t in list(checkpointer.storage) if str(t).startswith(prefix)]
+    for thread_id in thread_ids:
+        checkpointer.delete_thread(thread_id)
+    return len(thread_ids)

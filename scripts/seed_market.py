@@ -6,13 +6,14 @@ Mock 과 같은 상품·일정이 나오도록 하기 위한 개발용 스크립
 실행: docker compose run --rm api python -m scripts.seed_market
 """
 import asyncio
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import delete
 
 from app.ai.mocks.mock_data import MOCK_MARKET_PRODUCT_LIST, MOCK_MARKET_VISIT_LIST
 from app.core.db import SessionLocal
-from app.models.mvp import MarketProduct, MarketVisit
+from app.core.time import KST
+from app.models.mvp import MarketProduct, MarketVisit, Village
 
 
 def to_dt(value: str | None) -> datetime:
@@ -24,6 +25,15 @@ def to_dt(value: str | None) -> datetime:
 
 async def main() -> None:
     async with SessionLocal() as s:
+        # 방문 일정은 실제 마을(첫 번째 마을)에 연결한다. 대기 화면(SES-06)의 다음 장날이 마을별로 나오도록 하기 위함.
+        village = (await s.execute(Village.__table__.select())).first()
+        village_id = str(village.village_id) if village else None
+
+        # 시연용: 방문 날짜를 오늘 기준으로 옮긴다 (가장 이른 방문이 내일이 되도록 모두 같은 만큼 이동)
+        today = datetime.now(KST).date()
+        first = min(date.fromisoformat(v["visit_date"]) for v in MOCK_MARKET_VISIT_LIST)
+        shift = timedelta(days=(today + timedelta(days=1) - first).days)
+
         await s.execute(delete(MarketProduct))
         await s.execute(delete(MarketVisit))
         for p in MOCK_MARKET_PRODUCT_LIST:
@@ -40,10 +50,10 @@ async def main() -> None:
         for v in MOCK_MARKET_VISIT_LIST:
             s.add(MarketVisit(
                 visit_id=v["visit_id"], mart_id=v.get("mart_id"),
-                village_id=v.get("village_id"),
-                visit_date=datetime.fromisoformat(v["visit_date"]).date(),
+                village_id=village_id or v.get("village_id"),
+                visit_date=date.fromisoformat(v["visit_date"]) + shift,
                 arrival_time_text=v.get("arrival_time_text"),
-                order_deadline_at=to_dt(v["order_deadline_at"]),
+                order_deadline_at=to_dt(v["order_deadline_at"]) + shift,
                 visit_status=v.get("visit_status", "OPEN"),
                 cancel_reason=v.get("cancel_reason") or None,
                 created_by_account_id=v.get("created_by_account_id"),
