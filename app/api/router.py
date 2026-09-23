@@ -2,6 +2,8 @@
 
 from app.api import ai, auth, idle, notice, pumasi
 
+# [백엔드 연동 추가]
+# 품앗이 API 라우터 등록
 api_router = APIRouter(prefix="/api")
 
 api_router.include_router(auth.router)

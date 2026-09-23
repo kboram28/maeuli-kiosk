@@ -1,3 +1,6 @@
+# [백엔드 연동 추가]
+# 품앗이 모집 데이터를 저장하기 위한 help_request 테이블 생성 migration
+
 """add help request table
 
 Revision ID: e5e41dcfba48

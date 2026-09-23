@@ -1,4 +1,7 @@
 from app.models.base import Base
+
+# [백엔드 연동 추가]
+# 품앗이 모집 DB 모델 추가
 from app.models.mvp import (
     AdminAccount, AppConfig, AuditLog, DeviceMemberLock, IdentityAttempt,
     InfoChangeRequest, KioskDevice, KioskSession, Member, Village,

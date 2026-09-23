@@ -1,4 +1,10 @@
-﻿from datetime import date, datetime
+﻿# ============================================================
+# [백엔드 연동 추가]
+# 품앗이 모집 정보를 조회하기 위한 백엔드 API
+# 모델에서 호출하여 PostgreSQL의 품앗이 데이터를 제공
+# ============================================================
+
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -37,6 +43,8 @@ class PumasiHelpRequestOut(BaseModel):
     apply_deadline_at: datetime
 
 
+# [백엔드 연동 추가]
+# 모델의 품앗이 목록 조회 요청을 받아 DB에서 데이터를 조회
 @router.get(
     "/help-requests",
     response_model=list[PumasiHelpRequestOut],

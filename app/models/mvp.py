@@ -220,6 +220,8 @@ class NoticeEvent(Base):
     created_at: Mapped[datetime] = ts_column(default=utcnow)
 
 
+# [백엔드 연동 추가]
+# 품앗이 모집 정보를 PostgreSQL에 저장하기 위한 모델
 class HelpRequest(Base):
     __tablename__ = "help_request"
 
