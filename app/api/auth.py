@@ -117,7 +117,7 @@ async def start_session(body: SessionStartIn,
                 target_id=str(session.session_id))
     await db.commit()
 
-    ttl = await get_config_int(db, "session.ttl_minutes") * 60
+    ttl = await get_config_int(db, "session.server_idle_minutes") * 60
     token = secrets.token_urlsafe(32)
     skey = session_key(session.session_id)
     await redis_client.hset(skey, mapping={
@@ -255,11 +255,12 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
         village = await db.get(Village, village_id)
         await db.commit()
 
-        ttl = await get_config_int(db, "session.ttl_minutes") * 60
+        ttl = await get_config_int(db, "session.server_idle_minutes") * 60
         skey = session_key(session_id)
         await redis_client.hset(skey, mapping={"identity_status": "verified",
                                                "member_id": str(member.member_id)})
         await redis_client.expire(skey, ttl)
+        await redis_client.expire(token_key(state["token"]), ttl)
 
         return VerifyOut(
             identity_status="verified",

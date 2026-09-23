@@ -29,7 +29,8 @@ PEOPLE = [
 
 # 명세서 1.5: 값으로 바뀌는 규칙은 설정값에 둡니다
 CONFIG = [
-    ("session.ttl_minutes", "30", "세션 유지 시간(분)"),
+    ("session.ttl_minutes", "30", "세션 유지 시간(분) - 만료 계산에는 쓰지 않음"),
+    ("session.server_idle_minutes", "10", "마지막 호출 후 세션 만료(분)"),
     ("identity.lock_short_count", "5", "단말 1차 잠금 실패 횟수"),
     ("identity.lock_short_minutes", "1", "단말 1차 잠금 시간(분)"),
     ("identity.lock_long_count", "10", "단말 2차 잠금 실패 횟수"),

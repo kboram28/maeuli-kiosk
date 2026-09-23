@@ -3,7 +3,11 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.ai.runtime import chat_once
-from app.ai.services.backend_client import BackendUserError, current_session_token
+from app.ai.services.backend_client import (
+    BackendUserError,
+    current_kiosk_key,
+    current_session_token,
+)
 from app.api.tts import TtsOut, synthesize
 from app.core.errors import AppError
 from app.core.kiosk import (
@@ -66,6 +70,7 @@ async def chat(
 
     def run():
         current_session_token.set(state["token"] if state else None)
+        current_kiosk_key.set(x_kiosk_key)
         return chat_once(
             member_id=member_id,
             text=data.message,

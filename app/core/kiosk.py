@@ -3,6 +3,7 @@
 X-Kiosk-Key로 단말을 확인하고, 그 단말의 마을을 정합니다.
 키가 없거나 폐기된 키 → 401 DEVICE_UNAUTHORIZED
 """
+import logging
 import secrets
 import uuid
 
@@ -28,6 +29,9 @@ from app.core.errors import device_unauthorized, member_only, session_invalid
 from app.core.redis_client import redis_client
 from app.core.security import hash_device_key
 from app.models import KioskDevice
+
+
+logger = logging.getLogger(__name__)
 
 
 def session_key(session_id) -> str:
@@ -64,13 +68,30 @@ async def get_device(
 
 
 def _device_matches(state: dict, x_kiosk_key: str | None) -> bool:
-    """[인증 강화] 요청에 단말 키가 함께 오면, 이 세션을 시작한 단말의 키인지 확인한다.
+    """[인증 강화] 모든 키오스크 API 는 X-Kiosk-Key 를 함께 보낸다. 세션은 발급한 단말에 묶여 있어서
+    단말 키가 없거나 다른 단말의 키면 이 세션을 인정하지 않는다.
     (다른 마을 단말에서 발급된 세션 토큰이 이 단말에서 쓰이는 것을 막는다.)
-    단말 키를 보내지 않았거나 예전 세션(해시 없음)이면 검사하지 않는다."""
+    예전 세션(해시 없음)은 검사하지 않는다."""
     saved = state.get("device_key_hash")
-    if not x_kiosk_key or not saved:
+    if not saved:
         return True
+    if not x_kiosk_key:
+        return False
     return secrets.compare_digest(hash_device_key(x_kiosk_key), saved)
+
+
+async def _log_device_mismatch(session_id) -> None:
+    """[인증 강화] 다른 단말에서 세션을 쓰려 한 시도를 audit_log 에 남긴다. 기록 실패가 요청을 막지 않게 한다."""
+    try:
+        from app.core.audit import write_audit
+        from app.core.db import SessionLocal
+        async with SessionLocal() as db:
+            write_audit(db, stage="SAVE", actor_type="SYSTEM", result="FAILURE",
+                        session_id=uuid.UUID(str(session_id)), target_type="kiosk_session",
+                        target_id=str(session_id), error_code="SESSION_INVALID")
+            await db.commit()
+    except Exception:
+        logger.warning("단말 불일치 기록 실패 session_id=%s", session_id, exc_info=True)
 
 
 async def _touch(session_id, token: str, state: dict) -> None:
@@ -92,6 +113,7 @@ async def require_session(
     if not state or not token or not secrets.compare_digest(state.get("token", ""), token):
         raise session_invalid()
     if not _device_matches(state, x_kiosk_key):
+        await _log_device_mismatch(session_id)
         raise session_invalid()
     await _touch(session_id, token, state)
     return state
@@ -114,6 +136,7 @@ async def get_session_by_token(
     if not state or not secrets.compare_digest(state.get("token", ""), token):
         return None
     if not _device_matches(state, x_kiosk_key):
+        await _log_device_mismatch(session_id)
         return None
     await _touch(session_id, token, state)
     return {**state, "session_id": session_id}

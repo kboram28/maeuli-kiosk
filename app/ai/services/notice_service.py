@@ -1,6 +1,7 @@
 import requests
 
 from app.core.config import settings
+from app.ai.services.backend_client import auth_headers  # [백엔드 수정]
 from app.ai.mocks.mock_data import (
     MOCK_NOTICE_LIST,
     MOCK_NOTICE_VERSIONS,
@@ -41,7 +42,11 @@ def get_mock_notices():  # 모의 데이터 용
 # 모델이 쓰는 camelCase 형식(noticeId, versionNo, category, summary ...)으로 변환한다.
 # ============================================================
 def _backend_notice_headers(session_token: str | None) -> dict:
-    return {"Authorization": f"Bearer {session_token}"} if session_token else {}
+    # 대화의 세션 토큰 + 단말 키(X-Kiosk-Key)를 함께 보낸다 (backend_client.auth_headers)
+    headers = auth_headers()
+    if session_token:
+        headers["Authorization"] = f"Bearer {session_token}"
+    return headers
 
 
 def _to_model_notice_item(item: dict) -> dict:
