@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
 from app.core.errors import AppError
-from app.core.kiosk import require_member
+from app.core.kiosk import optional_session, require_member
 from app.models.mvp import MarketCart, MarketCartItem, MarketProduct, MarketVisit
 
 
@@ -102,9 +102,13 @@ async def list_products(db: AsyncSession = Depends(get_session)):
 
 
 @router.get("/visits", response_model=list[VisitOut], summary="장터 방문 일정 목록")
-async def list_visits(db: AsyncSession = Depends(get_session)):
-    rows = (await db.execute(
-        select(MarketVisit).order_by(MarketVisit.visit_date))).scalars().all()
+async def list_visits(session: dict | None = Depends(optional_session),
+                      db: AsyncSession = Depends(get_session)):
+    stmt = select(MarketVisit).order_by(MarketVisit.visit_date)
+    # 세션이 있으면 그 단말의 마을에 오는 일정만 보여준다 (다른 마을 일정이 섞이지 않게)
+    if session:
+        stmt = stmt.where(MarketVisit.village_id == session["village_id"])
+    rows = (await db.execute(stmt)).scalars().all()
     return [VisitOut.model_validate(r, from_attributes=True) for r in rows]
 
 

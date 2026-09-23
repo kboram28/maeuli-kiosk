@@ -199,6 +199,7 @@ def fetch_market_visit_list() -> list[dict]:
     # 백엔드 연동
     response = requests.get(
         f"{settings.backend_base_url}/market/visits",
+        headers=auth_headers(),  # [백엔드 수정] 세션이 있으면 그 마을의 일정만 받기 위해 토큰 전달
         timeout=settings.backend_timeout
     )
     check_response(response)  # [백엔드 수정]

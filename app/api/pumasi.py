@@ -91,3 +91,38 @@ async def get_help_requests(
         )
         for row in rows
     ]
+
+
+# 품앗이 상세 조회. 비회원은 목록과 같이 자세한 장소를 가려서 보여준다.
+@router.get(
+    "/help-requests/{help_request_id}",
+    response_model=PumasiHelpRequestOut,
+    tags=["pumasi"],
+    summary="품앗이 모집 상세 조회",
+)
+async def get_help_request(
+    help_request_id: str,
+    session: dict | None = Depends(optional_session),
+    db: AsyncSession = Depends(get_session),
+):
+    row = await db.get(HelpRequest, help_request_id)
+    if row is None:
+        from app.core.errors import AppError
+        raise AppError("RESOURCE_NOT_FOUND", 404, "품앗이 모집을 찾을 수 없음", "retry",
+                       ["찾는 내용이 없어요."])
+
+    return PumasiHelpRequestOut(
+        help_request_id=row.help_request_id,
+        request_version=row.request_version,
+        work_date=row.work_date,
+        time_slot=PumasiTimeSlot(code=row.time_slot_code, label=row.time_slot_label),
+        place=row.place if is_member(session) else PLACE_HIDDEN_TEXT,
+        task=row.task,
+        task_type=row.task_type,
+        equipment=row.equipment,
+        headcount=row.headcount,
+        applied_count=row.applied_count,
+        request_status=PumasiRequestStatus(
+            code=row.request_status_code, label=row.request_status_label),
+        apply_deadline_at=row.apply_deadline_at,
+    )

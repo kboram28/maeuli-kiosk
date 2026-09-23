@@ -125,6 +125,10 @@ async def start_session(body: SessionStartIn,
         "device_id": str(device.device_id),
         "village_id": str(device.village_id),
         "identity_status": "unverified",
+        # [인증 강화] 사용할 때마다 만료 시간을 이 값만큼 다시 늘리기 위해 저장
+        "ttl_sec": str(ttl),
+        # [인증 강화] 이 세션을 시작한 단말의 키 해시. 다른 단말의 키로는 이 세션을 쓸 수 없게 한다
+        "device_key_hash": device.device_key_hash,
     })
     await redis_client.expire(skey, ttl)
     await redis_client.set(token_key(token), str(session.session_id), ex=ttl)
