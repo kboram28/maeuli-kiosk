@@ -1,7 +1,8 @@
+"""MVP 테이블 — 컬럼 이름은 데이터 사전 v14 / 논리 데이터 모델 v14 그대로."""
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -12,6 +13,11 @@ def pk():
     return mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
 
 
+def fk(target: str, nullable: bool = False):
+    return mapped_column(UUID(as_uuid=True), ForeignKey(target), nullable=nullable)
+
+
+# ── 조직·기준 ─────────────────────────────────────────────
 class Village(Base):
     __tablename__ = "village"
     village_id: Mapped[uuid.UUID] = pk()
@@ -24,8 +30,8 @@ class Village(Base):
 class KioskDevice(Base):
     __tablename__ = "kiosk_device"
     device_id: Mapped[uuid.UUID] = pk()
-    village_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("village.village_id"))
-    device_key_hash: Mapped[str] = mapped_column(String(255))
+    village_id: Mapped[uuid.UUID] = fk("village.village_id")
+    device_key_hash: Mapped[str] = mapped_column(String(255), index=True)
     device_status: Mapped[str] = mapped_column(String(30), default="ACTIVE")
     issued_at: Mapped[datetime] = ts_column(default=utcnow)
     revoked_at: Mapped[datetime | None] = ts_column(nullable=True)
@@ -42,12 +48,22 @@ class AdminAccount(Base):
     created_at: Mapped[datetime] = ts_column(default=utcnow)
 
 
+class AppConfig(Base):
+    __tablename__ = "app_config"
+    config_key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    config_value: Mapped[str] = mapped_column(String(100))
+    description: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    updated_by_account_id: Mapped[uuid.UUID | None] = fk("admin_account.account_id", nullable=True)
+    updated_at: Mapped[datetime] = ts_column(default=utcnow, onupdate=utcnow)
+
+
+# ── 회원 ──────────────────────────────────────────────────
 class Member(Base):
     __tablename__ = "member"
     member_id: Mapped[uuid.UUID] = pk()
-    village_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("village.village_id"))
+    village_id: Mapped[uuid.UUID] = fk("village.village_id")
     name: Mapped[str] = mapped_column(String(60))
-    birth_date: Mapped[date] = mapped_column(Date)
+    birth_date: Mapped[date] = mapped_column(Date, index=True)
     gender: Mapped[str | None] = mapped_column(String(30), nullable=True)
     registration_status: Mapped[str] = mapped_column(String(30), default="REGISTERED")
     pin_hash: Mapped[str] = mapped_column(String(255))
@@ -59,13 +75,54 @@ class Member(Base):
     updated_at: Mapped[datetime] = ts_column(default=utcnow, onupdate=utcnow)
 
 
+class IdentityAttempt(Base):
+    __tablename__ = "identity_attempt"
+    attempt_id: Mapped[uuid.UUID] = pk()
+    device_id: Mapped[uuid.UUID] = fk("kiosk_device.device_id")
+    member_id: Mapped[uuid.UUID | None] = fk("member.member_id", nullable=True)
+    session_id: Mapped[uuid.UUID | None] = fk("kiosk_session.session_id", nullable=True)
+    result: Mapped[str] = mapped_column(String(30))          # SUCCESS · FAILURE
+    attempted_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
+class DeviceMemberLock(Base):
+    __tablename__ = "device_member_lock"
+    device_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("kiosk_device.device_id"), primary_key=True)
+    member_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("member.member_id"), primary_key=True)
+    failed_count: Mapped[int] = mapped_column(Integer, default=0)
+    lock_level: Mapped[str | None] = mapped_column(String(30), nullable=True)   # 1min · 30min
+    locked_until: Mapped[datetime | None] = ts_column(nullable=True)
+    total_failed_count: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = ts_column(default=utcnow, onupdate=utcnow)
+
+
+class InfoChangeRequest(Base):
+    __tablename__ = "info_change_request"
+    info_change_request_id: Mapped[uuid.UUID] = pk()
+    member_id: Mapped[uuid.UUID] = fk("member.member_id")
+    request_type: Mapped[str] = mapped_column(String(30))     # info_change · account_unlock · pin_reset
+    created_by_type: Mapped[str] = mapped_column(String(30))  # MEMBER · PROXY · SYSTEM
+    topic: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    summary_text: Mapped[str] = mapped_column(Text)
+    # welfare_program 테이블을 만들 때 ForeignKey를 붙입니다 (지금은 값만 보관)
+    related_program_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    request_status: Mapped[str] = mapped_column(String(30), default="RECEIVED")
+    contacted_at: Mapped[datetime | None] = ts_column(nullable=True)
+    proxy_account_id: Mapped[uuid.UUID | None] = fk("admin_account.account_id", nullable=True)
+    processed_by_account_id: Mapped[uuid.UUID | None] = fk("admin_account.account_id", nullable=True)
+    processed_at: Mapped[datetime | None] = ts_column(nullable=True)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
+# ── 세션·로그 ─────────────────────────────────────────────
 class KioskSession(Base):
     __tablename__ = "kiosk_session"
     session_id: Mapped[uuid.UUID] = pk()
-    device_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("kiosk_device.device_id"))
-    village_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("village.village_id"))
-    member_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("member.member_id"), nullable=True)
+    device_id: Mapped[uuid.UUID] = fk("kiosk_device.device_id")
+    village_id: Mapped[uuid.UUID] = fk("village.village_id")
+    member_id: Mapped[uuid.UUID | None] = fk("member.member_id", nullable=True)
     identity_status: Mapped[str] = mapped_column(String(30), default="unverified")
     trigger: Mapped[str] = mapped_column(String(30), default="touch")
     identity_method: Mapped[str | None] = mapped_column(String(30), nullable=True)
@@ -74,3 +131,189 @@ class KioskSession(Base):
     started_at: Mapped[datetime] = ts_column(default=utcnow)
     ended_at: Mapped[datetime | None] = ts_column(nullable=True)
     end_reason: Mapped[str | None] = mapped_column(String(30), nullable=True)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+    audit_log_id: Mapped[uuid.UUID] = pk()
+    stage: Mapped[str] = mapped_column(String(30))            # SAVE · ERROR · DENIED …
+    actor_type: Mapped[str] = mapped_column(String(30))       # MEMBER · ADMIN · SYSTEM
+    account_id: Mapped[uuid.UUID | None] = fk("admin_account.account_id", nullable=True)
+    member_id: Mapped[uuid.UUID | None] = fk("member.member_id", nullable=True)
+    session_id: Mapped[uuid.UUID | None] = fk("kiosk_session.session_id", nullable=True)
+    role_snapshot: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    scope_snapshot: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    target_type: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    target_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    result: Mapped[str] = mapped_column(String(30))           # SUCCESS · FAILURE
+    error_code: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    occurred_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
+# 공지사항
+class Notice(Base):
+    __tablename__ = "notice"
+
+    notice_id: Mapped[uuid.UUID] = pk()
+    provider_org: Mapped[str] = mapped_column(String(120))
+    status: Mapped[str] = mapped_column(String(30), default="PUBLISHED")
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
+    updated_at: Mapped[datetime] = ts_column(default=utcnow, onupdate=utcnow)
+
+
+class NoticeVersion(Base):
+    __tablename__ = "notice_version"
+
+    notice_version_id: Mapped[uuid.UUID] = pk()
+    notice_id: Mapped[uuid.UUID] = fk("notice.notice_id")
+    version_no: Mapped[int] = mapped_column(Integer)
+    category_code: Mapped[str] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(String(300))
+    original_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    easy_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    publish_start: Mapped[datetime] = ts_column(default=utcnow)
+    as_of: Mapped[datetime] = ts_column(default=utcnow)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
+class NoticeTargetVillage(Base):
+    __tablename__ = "notice_target_village"
+
+    notice_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("notice.notice_id"),
+        primary_key=True,
+    )
+    village_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("village.village_id"),
+        primary_key=True,
+    )
+
+
+class NoticeQna(Base):
+    __tablename__ = "notice_qna"
+
+    notice_qna_id: Mapped[uuid.UUID] = pk()
+    notice_id: Mapped[uuid.UUID] = fk("notice.notice_id")
+    notice_version_id: Mapped[uuid.UUID] = fk("notice_version.notice_version_id")
+    question: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
+class NoticeEvent(Base):
+    __tablename__ = "notice_event"
+
+    notice_event_id: Mapped[uuid.UUID] = pk()
+    notice_id: Mapped[uuid.UUID] = fk("notice.notice_id")
+    notice_version_id: Mapped[uuid.UUID | None] = fk(
+        "notice_version.notice_version_id",
+        nullable=True,
+    )
+    session_id: Mapped[uuid.UUID | None] = fk(
+        "kiosk_session.session_id",
+        nullable=True,
+    )
+    event_type: Mapped[str] = mapped_column(String(30))
+    sentence_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
+# [백엔드 연동 추가]
+# 품앗이 모집 정보를 PostgreSQL에 저장하기 위한 모델
+class HelpRequest(Base):
+    __tablename__ = "help_request"
+
+    help_request_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    request_version: Mapped[int] = mapped_column(Integer, default=1)
+    work_date: Mapped[date] = mapped_column(Date)
+
+    time_slot_code: Mapped[str] = mapped_column(String(30))
+    time_slot_label: Mapped[str] = mapped_column(String(30))
+
+    place: Mapped[str] = mapped_column(String(200))
+    task: Mapped[str] = mapped_column(Text)
+    task_type: Mapped[str] = mapped_column(String(30))
+    equipment: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+    headcount: Mapped[int] = mapped_column(Integer)
+    applied_count: Mapped[int] = mapped_column(Integer, default=0)
+
+    request_status_code: Mapped[str] = mapped_column(String(30))
+    request_status_label: Mapped[str] = mapped_column(String(30))
+
+    apply_deadline_at: Mapped[datetime] = ts_column()
+
+class HelpApplication(Base):
+    """품앗이 지원 내역. 신청자 ID는 모델(AI)·회원 ID 형식 차이를 허용하기 위해 문자열로 저장한다."""
+    __tablename__ = "help_application"
+
+    application_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    help_request_id: Mapped[str] = mapped_column(
+        String(30), ForeignKey("help_request.help_request_id"))
+    applicant_member_id: Mapped[str] = mapped_column(String(64), index=True)
+    applied_request_version: Mapped[int] = mapped_column(Integer, default=1)
+    application_status: Mapped[str] = mapped_column(String(30), default="CONFIRMED")
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    replaced_application_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    applied_at: Mapped[datetime] = ts_column()
+    updated_at: Mapped[datetime] = ts_column()
+
+
+# ── 장터 (모델의 market_service 가 호출하는 API 용) ─────────────
+class MarketProduct(Base):
+    __tablename__ = "market_product"
+
+    product_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    mart_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    product_name: Mapped[str] = mapped_column(String(200))
+    spec_capacity: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    spec_package: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    spec_count: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    spec_note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    price_hint: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_by_account_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+
+
+class MarketVisit(Base):
+    __tablename__ = "market_visit"
+
+    visit_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    mart_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    village_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    visit_date: Mapped[date] = mapped_column(Date)
+    arrival_time_text: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    order_deadline_at: Mapped[datetime] = ts_column()
+    visit_status: Mapped[str] = mapped_column(String(30), default="OPEN")
+    cancel_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_by_account_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    created_at: Mapped[datetime] = ts_column()
+
+
+class MarketCart(Base):
+    __tablename__ = "market_cart"
+
+    cart_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    member_id: Mapped[str] = mapped_column(String(64), index=True)
+    visit_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    submitted_request_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    created_at: Mapped[datetime] = ts_column()
+    updated_at: Mapped[datetime] = ts_column()
+
+
+class MarketCartItem(Base):
+    __tablename__ = "market_cart_item"
+
+    cart_item_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    cart_id: Mapped[str] = mapped_column(String(40), ForeignKey("market_cart.cart_id"), index=True)
+    product_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    requested_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    quantity: Mapped[int] = mapped_column(Integer)
+    unit_note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    memo: Mapped[str | None] = mapped_column(Text, nullable=True)
+    added_at: Mapped[datetime] = ts_column()

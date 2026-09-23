@@ -1,0 +1,71 @@
+from typing import TypedDict, Literal, Optional
+
+class AppState(TypedDict, total=False):
+    member_id: str
+    user_profile: dict
+    session_id: str
+
+    # 입력 방식
+    input_mode: str   # "TOUCH" | "VOICE" | "TEXT"
+
+    # 음성/텍스트 경로
+    user_message: str
+
+    # 터치 경로
+    touch_action: str
+    selected_id: str
+    selected_quantity: int
+    confirmed: bool
+
+    # Backend API 인증용
+    session_token: str
+
+    # # Supervisor # #
+    selected_agent: str
+    active_flow: Optional[str]  # 현재 활성 기능. 특정 기능이 완전히 끝나거나 빠져나오면 None
+
+    # # 마을 정보 # #
+    village_intent: str
+    notice_list: list[dict]
+
+    current_notice_id: Optional[str]
+    question: Optional[str]
+    notice_context: dict
+
+    # # 장터 # #
+    market_intent: str
+
+    # 방문 장터
+    market_visit_list: list[dict]
+
+    # 장터 구매
+    market_order_state: dict  # - collecting : 주문정보 수집 중, - confirming : 최종확정 대기 중
+    market_missing_fields: list[str]
+    market_order_phase: Optional[str]
+    market_confirm: Optional[str]  # confirm, modify, reject
+
+    # # 품앗이 # #
+    # 품앗이 지원
+    pumasi_intent: str
+    pumasi_help_request_list: list[dict]
+    selected_pumasi: dict
+    pumasi_apply_confirm: Optional[str]
+    conflicting_pumasi: Optional[dict]
+    pumasi_apply_confirm_conflict: Optional[str]  # "change" | "keep"
+    pumasi_apply_phase: Optional[str]
+    work_date: Optional[str] = None
+
+    # 품앗이 신청
+    pumasi_request_state: Optional[dict]
+    pumasi_missing_fields: Optional[list]
+    pumasi_confirm: Optional[str]  # "confirm" | "reject" | "modify"
+
+    # # 종료 결정 # #
+    exit_confirm_decision: Literal["exit", "continue"]
+    should_end: bool  # 평소에는 False
+    exit_confirm_pending: bool  # 중단할지 말지 확인 기다리기
+
+    
+    # Frontend/Backend가 읽을 값
+    action: Optional[str]
+    response: str

@@ -1,0 +1,223 @@
+from app.ai.state import AppState
+from pydantic import BaseModel, Field
+from typing import Literal
+
+# [백엔드 수정] SystemMessage / HumanMessage 를 사용하지만 import 가 누락되어 NameError 발생 -> 추가
+from langchain_core.messages import SystemMessage, HumanMessage
+
+from app.ai.llm import model
+
+# # 입력 방식 인식: 음성/텍스트, 터치 # #
+def route_input_mode(state: AppState):
+    if state.get("input_mode") == "TOUCH":
+        return "touch"
+    return "ai"
+
+def touch_router(state: AppState):
+    action = state.get("touch_action")
+
+    if action == "OPEN_NOTICE_LIST":
+        return {"selected_agent": "village_info"}
+
+    if action == "SELECT_PUMASI":
+        return {"selected_agent": "pumasi"}
+
+    if action == "SELECT_MARKET_PRODUCT":
+        return {"selected_agent": "market"}
+
+    return {"selected_agent": "other"}
+
+def route_after_touch(state: AppState):
+    return state.get("selected_agent", "other")
+
+# # 에이전트 감독관 # #
+class SupervisorDecision(BaseModel):
+    route: Literal["village_info", "market", "pumasi", "other", "exit_check"] = Field(
+        description="사용자 요청을 처리할 담당 영역"
+    )
+
+supervisor_model = model.with_structured_output(SupervisorDecision)
+
+SUPERVISOR_SYSTEM = '''
+너는 농촌 고령자용 AI 키오스크의 감독관 에이전트다.
+
+현재 테스트에서 활성화된 전문 에이전트는 village_info 하나다.
+
+라우팅 규칙:
+- 마을 소식, 공지, 복지, 행사, 건강검진, 지원금, 공동수거 등 마을정보 관련 요청 -> village_info
+- 이동장터, 장보기, 물건 주문, 장터 방문 일정 등 장터 관련 요청 -> market
+- 품앗이, 일손 돕기, 도움 요청, 품앗이 참여, 품앗이 목록 조회 등 품앗이 관련 요청 -> pumasi
+- 대화를 끝내려는 요청 -> exit_check
+- 그 밖의 요청 -> other
+
+종료 표현은 정확히 같은 문장일 필요가 없다.
+예: 그만하자, 끝, 됐어, 수고혀, 이제 갈란다, 이제 가볼게 등.
+'''
+
+def supervisor_node(state: AppState):
+    text = state.get("user_message", "").strip()
+
+    # 종료 확인 질문에 대한 답변을 기다리는 중이면 일반 의도 분류를 하지 않고 종료 확인 노드로 보낸다.
+    if state.get("exit_confirm_pending"):
+        return {
+            "selected_agent": "exit_check",
+            "should_end": False,
+        }
+
+    # # 에이전트 라우팅 # #
+    current_notice_id = state.get("current_notice_id")
+    active_flow = state.get("active_flow")
+
+    # 1. 우선 현재 발화의 의도를 판단
+    decision = supervisor_model.invoke([
+        {"role": "system", "content": SUPERVISOR_SYSTEM},
+        {
+            "role": "user",
+            "content": f"""
+현재 보고 있는 마을 공지: {current_notice_id or "없음"}
+현재 진행 중인 기능: {active_flow or "없음"}
+사용자 발화: {text}
+
+사용자가 마을정보, 장터, 품앗이 등 다른 기능을 명확하게 요청하면
+현재 진행 중인 기능과 관계없이 해당 기능으로 분류하라.
+
+반대로 '2개', '첫 번째 거', '언제까지?', '그걸로 해줘'처럼
+현재 문맥 없이는 의미가 불완전한 후속 발화는 other로 분류해도 된다.
+"""
+        },
+    ])
+
+    # 2. 종료 의사
+    if decision.route == "exit_check":
+        return {
+            "selected_agent": "exit_check",
+            "should_end": False,
+            "active_flow": None,
+        }
+
+    # 3. 명확하게 다른 기능을 요청했다면 그쪽으로 전환
+    if decision.route in ["village_info", "market", "pumasi"]:
+        return {
+            "selected_agent": decision.route,
+            "should_end": False,
+            "active_flow": decision.route,
+        }
+
+    # 4. 현재 발화가 other라면 기존 대화 문맥 유지
+    if decision.route == "other" and active_flow:
+        return {
+            "selected_agent": active_flow,
+            "should_end": False,
+        }
+
+    # 5. 진행 중인 기능도 없으면 일반 대화
+    return {
+        "selected_agent": "other",
+        "should_end": False,
+    }
+
+def route_after_supervisor(state: AppState):
+    return state.get("selected_agent", "other")
+
+
+# # 대화 세선 종료 # #
+# 종료할지 말지 결정
+class ExitConfirmDecision(BaseModel):
+    decision: Literal["confirm", "reject"] = Field(
+        description="사용자가 서비스 종료에 최종 동의하는지 여부"
+    )
+
+exit_confirm_model = model.with_structured_output(ExitConfirmDecision)
+
+EXIT_SYSTEM = """
+너는 사용자가 서비스 종료 확인 질문에 답한 내용을 판단하는 에이전트다.
+
+판단 기준:
+- confirm:
+  사용자가 종료에 명확히 동의한 경우
+  예: 그래, 응, 네, 끝내, 종료해, 이제 갈게, 그만할래, 맞아
+
+- reject:
+  사용자가 종료를 원하지 않거나 계속 이용하겠다고 한 경우
+  또는 종료 의사가 명확하지 않은 경우
+  예: 아니, 계속할래, 잠깐만, 더 볼래, 아직 아니야, 무슨 말이야, 잘 모르겠어
+"""
+
+# 종료 여부 확인 노드
+def confirm_end_session_node(state: AppState):
+    # 1. 종료 의사를 밝히면 우산 종료 여부만 묻는다
+    if not state.get("exit_confirm_pending"):  # 실행 도중에는 exit_confirm_pending가 False
+        return {
+            "response": "종료하시겠어요?",
+            "exit_confirm_pending": True,  # 종료할건지 물어보는 단계니까 True
+            "exit_confirm_decision": None,
+        }
+
+    # 2. 이제 사용자가 종료 여부를 밝힐 시간
+    text = state.get("user_message", "").strip()
+
+    decision = exit_confirm_model.invoke([
+        SystemMessage(content=EXIT_SYSTEM),
+        HumanMessage(content=text)
+    ])
+
+    if decision.decision == "confirm":  # 사용자가 종료 수락
+        return {
+            "exit_confirm_pending": False,
+            "exit_confirm_decision": "exit",  # 종료 결정
+        }
+
+    return {  # 종료를 거절
+        "response": "네, 계속 이용하시면 돼요.",
+        "exit_confirm_pending": False,
+        "exit_confirm_decision": "continue", # 계속 대화 진행
+    }
+
+def route_after_confirm_end_session(state: AppState):  # (라우팅 함수) 종료 여부 확인
+    # 아직 "종료하시겠어요?"에 대한 답변을 기다리는 상태
+    if state.get("exit_confirm_pending"):
+        return "wait"
+
+    # 사용자가 종료 의사를 밝힘
+    decision = state.get("exit_confirm_decision")
+
+    if decision == "exit":  # 종료
+        return "exit"
+    
+    return "continue"  # 계속 진행
+
+# 대화 종료 노드
+def end_session_node(state: AppState):
+    return {
+        "response": "네, 알겠어요. 다음에 또 말씀해 주세요.",
+        "action": "END_SESSION",
+
+        "active_flow": None,
+
+        # 장터
+        "market_intent": None,
+        "market_visit_list": [],
+        "market_order_phase": None,
+        "market_order_state": {},
+        "market_missing_fields": [],
+        "market_confirm": None,
+
+        # 품앗이
+        "pumasi_intent": None,
+        "pumasi_help_request_list": [],
+        "selected_pumasi": None,
+        "pumasi_apply_confirm": None,
+        "conflicting_pumasi": None,
+        "pumasi_apply_confirm_conflict": None,
+        "pumasi_apply_phase": None,
+        "pumasi_request_state": None,
+        "pumasi_missing_fields": [],
+        "pumasi_confirm": None,
+
+        # 마을 공지
+        "village_intent": None,
+        "notice_list": [],
+        "current_notice_id": None,
+        "question": None,
+        "notice_context": {},
+    }

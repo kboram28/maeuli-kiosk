@@ -1,4 +1,15 @@
 from app.models.base import Base
-from app.models.mvp import AdminAccount, KioskDevice, KioskSession, Member, Village
 
-__all__ = ["Base", "Village", "KioskDevice", "AdminAccount", "Member", "KioskSession"]
+# [백엔드 연동 추가]
+# 품앗이 모집 DB 모델 추가
+from app.models.mvp import (
+    AdminAccount, AppConfig, AuditLog, DeviceMemberLock, IdentityAttempt,
+    InfoChangeRequest, KioskDevice, KioskSession, Member, Village,
+    HelpRequest,
+)
+
+__all__ = [
+    "Base", "Village", "KioskDevice", "AdminAccount", "AppConfig", "Member",
+    "IdentityAttempt", "DeviceMemberLock", "InfoChangeRequest", "KioskSession", "AuditLog",
+    "HelpRequest",
+]

@@ -4,6 +4,7 @@ services:
     env_file: .env
     volumes:
       - .:/app
+    ports: ["8000:8000"]  
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_started }
@@ -11,6 +12,15 @@ services:
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
+
+  tts:
+    build:
+      context: ./tts
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
 
   db:
     image: pgvector/pgvector:pg16

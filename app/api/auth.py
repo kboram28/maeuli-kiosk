@@ -1,0 +1,387 @@
+"""키오스크 세션·본인 확인 API.
+
+6단계까지 반영:
+- API-SES-01 세션 시작: X-Kiosk-Key로 단말·마을 판별, session_token 발급, 이어 쓰기, audit_log
+- API-ACC-03 본인 확인: 생년월일 + 비밀번호 4자리, 잠금 규칙(명세서 1.5-2·6, 5.4.2)
+- 세션 토큰(Authorization: Bearer) 검사, 오류 형식 명세서 2장
+
+잠금 규칙
+- 실패 횟수는 입력한 생년월일에 해당하는 회원 기준. 성공하면 0으로 되돌림
+- 같은 단말 5회 → 1분, 10회 → 30분 (device_member_lock)
+- 30분 잠금 이후 다른 단말 포함 합계 15회 이상 → 계정 잠금 + 잠금 해제 요청 자동 생성
+- 잠긴 동안에는 번호를 확인하지 않음
+- 없는 생년월일도 같은 모양으로 응답 (회원 존재 여부를 숨김)
+"""
+import secrets
+import uuid
+from datetime import date, timedelta
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Header, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.app_config import get_config_int
+from app.core.audit import write_audit
+from app.core.db import get_session
+from app.core.errors import AppError, validation_failed
+from app.core.kiosk import get_device, parse_bearer, require_session, session_key, token_key
+from app.core.redis_client import redis_client
+from app.core.security import verify_secret
+from app.core.time import to_kst_iso, utcnow
+from app.models import (DeviceMemberLock, IdentityAttempt, InfoChangeRequest, KioskDevice,
+                        KioskSession, Member, Village)
+
+router = APIRouter()
+
+
+# ── 요청·응답 모양 ─────────────────────────────────────────
+class SessionStartIn(BaseModel):
+    village_id: str | None = None   # 확인용. 마을은 단말 키로 정합니다 (명세서 SES-01)
+    trigger: Literal["touch", "seat_detected", "face_detected"] = "touch"
+
+
+class SessionEndIn(BaseModel):
+    end_reason: Literal["button", "speech", "no_response", "leave"] = "button"
+    confirmed: bool = False   # 저장 안 된 초안이 있을 때 종료 재확인 결과
+
+
+class SessionStartOut(BaseModel):
+    session_id: uuid.UUID
+    session_token: str
+    started_at: str
+    identity_status: str
+    input_mode: str
+    is_new_session: bool
+
+
+class VerifyIn(BaseModel):
+    birth_date: date = Field(description="YYYY-MM-DD")
+    pin: str = Field(pattern=r"^\d{4}$", description="4자리 숫자")
+
+
+class MemberBrief(BaseModel):
+    member_id: uuid.UUID
+    display_name: str
+    village_name: str
+
+
+class VerifyOut(BaseModel):
+    identity_status: str
+    identity_method: str
+    member: MemberBrief
+    personal_access: bool
+    sentences: list[str]
+
+
+def _start_out(s: KioskSession, token: str, is_new: bool) -> SessionStartOut:
+    return SessionStartOut(session_id=s.session_id, session_token=token,
+                           started_at=to_kst_iso(s.started_at),
+                           identity_status=s.identity_status,
+                           input_mode=s.input_mode, is_new_session=is_new)
+
+
+# ── API-SES-01 세션 시작 ───────────────────────────────────
+@router.post("/sessions", response_model=SessionStartOut, status_code=201,
+             tags=["session"], summary="API-SES-01 세션 시작")
+async def start_session(body: SessionStartIn,
+                        response: Response,
+                        authorization: str | None = Header(default=None),
+                        device: KioskDevice = Depends(get_device),
+                        db: AsyncSession = Depends(get_session)):
+    if body.village_id is not None and body.village_id != str(device.village_id):
+        raise validation_failed([{"field": "village_id", "reason": "unregistered_village"}],
+                                "등록되지 않은 village_id")
+
+    old_token = parse_bearer(authorization)
+    if old_token:
+        old_sid = await redis_client.get(token_key(old_token))
+        if old_sid:
+            state = await redis_client.hgetall(session_key(old_sid))
+            if state and state.get("device_id") == str(device.device_id):
+                existing = await db.get(KioskSession, uuid.UUID(old_sid))
+                if existing and existing.ended_at is None:
+                    response.status_code = 200
+                    return _start_out(existing, old_token, is_new=False)
+
+    session = KioskSession(
+        session_id=uuid.uuid4(), device_id=device.device_id,
+        village_id=device.village_id, identity_status="unverified",
+        trigger=body.trigger, input_mode="TOUCH", started_at=utcnow(),
+    )
+    db.add(session)
+    await db.flush()   # 세션 행을 먼저 넣어야 audit_log가 참조할 수 있습니다
+    write_audit(db, stage="SAVE", actor_type="SYSTEM", result="SUCCESS",
+                session_id=session.session_id, target_type="kiosk_session",
+                target_id=str(session.session_id))
+    await db.commit()
+
+    ttl = await get_config_int(db, "session.ttl_minutes") * 60
+    token = secrets.token_urlsafe(32)
+    skey = session_key(session.session_id)
+    await redis_client.hset(skey, mapping={
+        "token": token,
+        "device_id": str(device.device_id),
+        "village_id": str(device.village_id),
+        "identity_status": "unverified",
+    })
+    await redis_client.expire(skey, ttl)
+    await redis_client.set(token_key(token), str(session.session_id), ex=ttl)
+
+    return _start_out(session, token, is_new=True)
+
+
+# ── API-ACC-03 본인 확인 — 오류 문장 (명세서 5.4.2) ─────────
+def _failed(remaining: int) -> AppError:
+    return AppError("IDENTITY_FAILED", 401, "일치하는 회원 없음", "reprompt",
+                    ["확인이 안 돼요.", f"다시 눌러 주세요. (남은 횟수 {remaining}번)"],
+                    details={"remaining_attempts": remaining})
+
+
+def _locked(level: str, locked_until=None) -> AppError:
+    if level == "account":
+        return AppError("IDENTITY_LOCKED", 423, "계정 잠금(합계 실패 초과)", "connect_operator",
+                        ["담당자에게 접수했어요.", "면사무소에서 연락드릴 거예요."],
+                        details={"lock_level": "account", "unlock_by": "LOCAL_GOV"})
+    if level == "30min":
+        return AppError("IDENTITY_LOCKED", 423, "단말 잠금 30분", "none",
+                        ["여러 번 맞지 않아 30분 동안 잠겼어요."],
+                        details={"lock_level": "30min", "locked_until": to_kst_iso(locked_until)})
+    return AppError("IDENTITY_LOCKED", 423, "단말 잠금 1분", "none",
+                    ["잠시 뒤에 다시 해 주세요.", "1분 뒤에 열려요."],
+                    details={"lock_level": "1min", "locked_until": to_kst_iso(locked_until)})
+
+
+_LEVEL_RANK = {"account": 3, "30min": 2, "1min": 1}
+
+
+# ── API-ACC-03 본인 확인 ───────────────────────────────────
+@router.post("/sessions/{session_id}/identity/verification", response_model=VerifyOut,
+             tags=["identity"], summary="API-ACC-03 본인 확인")
+async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
+                          state: dict = Depends(require_session),
+                          db: AsyncSession = Depends(get_session)):
+    # [보안 E-25] 이미 본인확인이 끝난 세션에서 다시 확인하면 세션의 회원이 바뀌는 문제를 막는다.
+    # 회원을 바꾸려면 대화를 종료하고 새 세션을 시작해야 한다.
+    if state.get("identity_status") == "verified":
+        raise AppError("ALREADY_VERIFIED", 409, "이미 본인 확인이 끝난 세션", "none",
+                       ["이미 확인이 끝났어요."])
+
+    now = utcnow()
+    device_id = uuid.UUID(state["device_id"])
+    village_id = uuid.UUID(state["village_id"])
+
+    short_n = await get_config_int(db, "identity.lock_short_count")
+    short_min = await get_config_int(db, "identity.lock_short_minutes")
+    long_n = await get_config_int(db, "identity.lock_long_count")
+    long_min = await get_config_int(db, "identity.lock_long_minutes")
+    account_n = await get_config_int(db, "identity.account_lock_total")
+
+    # 1) 같은 마을에서 입력한 생년월일에 해당하는 회원
+    candidates = (await db.execute(
+        select(Member).where(
+            Member.village_id == village_id,
+            Member.birth_date == body.birth_date,
+            Member.registration_status == "REGISTERED",
+        ).with_for_update()
+    )).scalars().all()
+
+    # 2) 회원마다 이 단말의 잠금 행 (없으면 새로 만듦)
+    locks: dict[uuid.UUID, DeviceMemberLock] = {}
+    for m in candidates:
+        row = (await db.execute(
+            select(DeviceMemberLock).where(
+                DeviceMemberLock.device_id == device_id,
+                DeviceMemberLock.member_id == m.member_id,
+            ).with_for_update()
+        )).scalar_one_or_none()
+        if row is None:
+            row = DeviceMemberLock(device_id=device_id, member_id=m.member_id,
+                                   failed_count=0, total_failed_count=0)
+            db.add(row)
+        locks[m.member_id] = row
+
+    def active_lock(m: Member) -> str | None:
+        if m.account_locked_at is not None:
+            return "account"
+        row = locks[m.member_id]
+        if row.locked_until and row.locked_until > now:
+            return row.lock_level
+        return None
+
+    # 3) 잠겨 있는 회원은 번호를 확인하지 않습니다
+    open_cands = [m for m in candidates if active_lock(m) is None]
+    if candidates and not open_cands:
+        worst = max(candidates, key=lambda m: _LEVEL_RANK.get(active_lock(m) or "", 0))
+        level = active_lock(worst)
+        db.add(IdentityAttempt(attempt_id=uuid.uuid4(), device_id=device_id,
+                               member_id=worst.member_id, session_id=session_id,
+                               result="FAILURE", attempted_at=now))
+        write_audit(db, stage="DENIED", actor_type="SYSTEM", result="FAILURE",
+                    session_id=session_id, member_id=worst.member_id,
+                    target_type="kiosk_session", target_id=str(session_id),
+                    error_code="IDENTITY_LOCKED")
+        await db.commit()
+        raise _locked(level, locks[worst.member_id].locked_until)
+
+    matched = [m for m in open_cands if verify_secret(body.pin, m.pin_hash)]
+
+    # 4) 성공
+    if len(matched) == 1:
+        member = matched[0]
+        row = locks[member.member_id]
+        row.failed_count = 0
+        row.lock_level = None
+        row.locked_until = None
+        row.total_failed_count = 0
+        member.pin_failed_total = 0
+
+        session = await db.get(KioskSession, session_id)
+        session.member_id = member.member_id
+        session.identity_status = "verified"
+        session.identity_method = "PIN"
+
+        db.add(IdentityAttempt(attempt_id=uuid.uuid4(), device_id=device_id,
+                               member_id=member.member_id, session_id=session_id,
+                               result="SUCCESS", attempted_at=now))
+        write_audit(db, stage="SAVE", actor_type="MEMBER", result="SUCCESS",
+                    session_id=session_id, member_id=member.member_id,
+                    target_type="kiosk_session", target_id=str(session_id))
+        village = await db.get(Village, village_id)
+        await db.commit()
+
+        ttl = await get_config_int(db, "session.ttl_minutes") * 60
+        skey = session_key(session_id)
+        await redis_client.hset(skey, mapping={"identity_status": "verified",
+                                               "member_id": str(member.member_id)})
+        await redis_client.expire(skey, ttl)
+
+        return VerifyOut(
+            identity_status="verified",
+            identity_method="PIN",
+            member=MemberBrief(member_id=member.member_id, display_name=member.name,
+                               village_name=village.village_name),
+            personal_access=True,
+            sentences=[f"{member.name} 님, 반가워요."],
+        )
+
+    # 5) 실패 — 없는 생년월일: 같은 모양으로 응답 (회원 존재 여부를 숨김)
+    if not candidates:
+        fake_key = f"identity_fail:{device_id}:{body.birth_date.isoformat()}"
+        lock_key = f"{fake_key}:lock"
+        if await redis_client.exists(lock_key):
+            ttl_left = await redis_client.ttl(lock_key)
+            level = "30min" if ttl_left > short_min * 60 else "1min"
+            raise _locked(level, now + timedelta(seconds=max(ttl_left, 0)))
+        n = await redis_client.incr(fake_key)
+        await redis_client.expire(fake_key, long_min * 60 * 2)
+        db.add(IdentityAttempt(attempt_id=uuid.uuid4(), device_id=device_id, member_id=None,
+                               session_id=session_id, result="FAILURE", attempted_at=now))
+        write_audit(db, stage="ERROR", actor_type="SYSTEM", result="FAILURE",
+                    session_id=session_id, target_type="kiosk_session",
+                    target_id=str(session_id), error_code="IDENTITY_FAILED")
+        await db.commit()
+        if n >= long_n:
+            await redis_client.set(lock_key, "30min", ex=long_min * 60)
+            raise _locked("30min", now + timedelta(minutes=long_min))
+        if n == short_n:
+            await redis_client.set(lock_key, "1min", ex=short_min * 60)
+            raise _locked("1min", now + timedelta(minutes=short_min))
+        raise _failed(short_n - n if n < short_n else long_n - n)
+
+    # 6) 실패 — 해당 생년월일의 (잠기지 않은) 회원마다 누적
+    outcomes: list[tuple[Member, str | None, int]] = []   # (회원, 새 잠금 단계, 남은 횟수)
+    for m in open_cands:
+        row = locks[m.member_id]
+        row.failed_count += 1
+        row.total_failed_count += 1
+        m.pin_failed_total += 1
+
+        new_level = None
+        if row.failed_count >= long_n:
+            row.lock_level, row.locked_until = "30min", now + timedelta(minutes=long_min)
+            new_level = "30min"
+        elif row.failed_count == short_n:
+            row.lock_level, row.locked_until = "1min", now + timedelta(minutes=short_min)
+            new_level = "1min"
+
+        # 계정 잠금: 30분 잠금을 한 번이라도 거친 뒤 합계 15회 이상
+        if m.pin_failed_total >= account_n:
+            had_long_lock = (row.lock_level == "30min") or bool((await db.execute(
+                select(DeviceMemberLock.device_id).where(
+                    DeviceMemberLock.member_id == m.member_id,
+                    DeviceMemberLock.lock_level == "30min",
+                ).limit(1)
+            )).first())
+            if had_long_lock:
+                m.account_locked_at = now
+                new_level = "account"
+                open_req = (await db.execute(
+                    select(InfoChangeRequest.info_change_request_id).where(
+                        InfoChangeRequest.member_id == m.member_id,
+                        InfoChangeRequest.request_type == "account_unlock",
+                        InfoChangeRequest.request_status.in_(["RECEIVED", "IN_REVIEW"]),
+                    ).limit(1)
+                )).first()
+                if not open_req:
+                    db.add(InfoChangeRequest(
+                        info_change_request_id=uuid.uuid4(), member_id=m.member_id,
+                        request_type="account_unlock", created_by_type="SYSTEM",
+                        summary_text="비밀번호를 여러 번 틀려 계정이 잠겼습니다.",
+                        request_status="RECEIVED",
+                    ))
+
+        remaining = (short_n - row.failed_count if row.failed_count < short_n
+                     else long_n - row.failed_count if row.failed_count < long_n else 0)
+        outcomes.append((m, new_level, remaining))
+
+    rep_member, rep_level, rep_remaining = max(
+        outcomes, key=lambda o: (_LEVEL_RANK.get(o[1] or "", 0), -o[2]))
+    single = len(candidates) == 1
+
+    db.add(IdentityAttempt(attempt_id=uuid.uuid4(), device_id=device_id,
+                           member_id=rep_member.member_id if single else None,
+                           session_id=session_id, result="FAILURE", attempted_at=now))
+    write_audit(db, stage="ERROR", actor_type="SYSTEM", result="FAILURE",
+                session_id=session_id, member_id=rep_member.member_id if single else None,
+                target_type="kiosk_session", target_id=str(session_id),
+                error_code="IDENTITY_LOCKED" if rep_level else "IDENTITY_FAILED")
+    await db.commit()
+
+    if rep_level:
+        raise _locked(rep_level, locks[rep_member.member_id].locked_until)
+    raise _failed(rep_remaining)
+
+
+# ── API-SES-05 대화 종료 ───────────────────────────────────
+@router.post("/sessions/{session_id}/end", tags=["session"], summary="API-SES-05 대화 종료")
+async def end_session(session_id: uuid.UUID,
+                      body: SessionEndIn | None = None,
+                      state: dict = Depends(require_session),
+                      db: AsyncSession = Depends(get_session)):
+    """저장된 것과 저장되지 않은 것을 알려준 뒤 세션을 끝내고 개인 화면·초안을 지웁니다."""
+    body = body or SessionEndIn()
+
+    # 초안(draft) 기능이 아직 없어서 CONFIRMATION_REQUIRED가 생길 일이 없습니다.
+    # 초안을 붙일 때: 확정 안 된 초안이 있고 confirmed=false면 400 CONFIRMATION_REQUIRED.
+
+    member_id = uuid.UUID(state["member_id"]) if state.get("member_id") else None
+
+    session = await db.get(KioskSession, session_id)
+    session.ended_at = utcnow()
+    session.end_reason = body.end_reason
+    write_audit(db, stage="SAVE", actor_type="MEMBER" if member_id else "SYSTEM",
+                result="SUCCESS", session_id=session_id, member_id=member_id,
+                target_type="kiosk_session", target_id=str(session_id))
+    await db.commit()
+
+    # 세션 저장소와 토큰을 지워서 다음 사람이 앞 사람 내역을 볼 수 없게 합니다
+    await redis_client.delete(session_key(session_id), token_key(state["token"]))
+
+    return {
+        "status": "END",
+        "saved_items": [],
+        "unsaved_drafts": [],
+        "sentences": ["이용해 주셔서 고마워요."],
+    }

@@ -1,3 +1,11 @@
+"""오류 응답 (명세서 v14 2장).
+
+형식: error_code(필수) · message(필수, 개발·운영자용) · next_action(필수)
+      · user_sentences(키오스크 API, 25자 이내 문장 배열)
+      · field_errors · latest_version · details (선택)
+next_action: reprompt · connect_operator · retry · none
+예외: SESSION_INVALID, SPEECH_SYNTHESIS_FAILED는 user_sentences를 보내지 않습니다.
+"""
 import logging
 
 from fastapi import FastAPI, Request
@@ -9,43 +17,108 @@ logger = logging.getLogger(__name__)
 
 
 class AppError(Exception):
-    """업무 오류. 명세서 2.3 오류 코드표의 코드를 사용."""
-
-    def __init__(self, error_code: str, message: str,
-                 status_code: int = 400, details: dict | None = None):
+    def __init__(
+        self,
+        error_code: str,
+        status_code: int,
+        message: str,
+        next_action: str,
+        user_sentences: list[str] | None = None,
+        *,
+        details: dict | None = None,
+        field_errors: list[dict] | None = None,
+        latest_version: int | None = None,
+    ):
         self.error_code = error_code
-        self.message = message
         self.status_code = status_code
-        self.details = details or {}
+        self.message = message
+        self.next_action = next_action
+        self.user_sentences = user_sentences
+        self.details = details
+        self.field_errors = field_errors
+        self.latest_version = latest_version
+
+    def body(self) -> dict:
+        data = {
+            "error_code": self.error_code,
+            "message": self.message,
+            "next_action": self.next_action,
+        }
+        if self.user_sentences is not None:
+            data["user_sentences"] = self.user_sentences
+        if self.field_errors:
+            data["field_errors"] = self.field_errors
+        if self.latest_version is not None:
+            data["latest_version"] = self.latest_version
+        if self.details:
+            data["details"] = self.details
+        return data
 
 
-def _body(error_code: str, message: str, details: dict | None = None) -> dict:
-    return {"error_code": error_code, "message": message, "details": details or {}}
+# ── 자주 쓰는 오류 (명세서 2.3 오류 코드표) ──────────────────
+def session_invalid() -> AppError:
+    return AppError("SESSION_INVALID", 401, "세션이 없거나 이미 종료됨", "none")
 
+
+def device_unauthorized() -> AppError:
+    return AppError("DEVICE_UNAUTHORIZED", 401, "단말 키가 없거나 폐기된 키",
+                    "connect_operator", ["담당자에게 말씀해 주세요."])
+
+
+def member_only() -> AppError:
+    """비회원(본인 확인 전) 세션이 회원 전용 기능을 호출했을 때."""
+    return AppError("MEMBER_ONLY", 403, "본인 확인이 끝난 회원만 사용할 수 있음", "reprompt",
+                    ["본인 확인을 하시면", "이용할 수 있어요."])
+
+
+def validation_failed(field_errors: list[dict],
+                      message: str = "필수값 누락 또는 형식 오류") -> AppError:
+    return AppError("VALIDATION_FAILED", 400, message, "reprompt",
+                    ["입력한 내용을 다시 확인해 주세요."], field_errors=field_errors)
+
+def notice_unavailable(
+    latest_version: int | None = None,
+) -> AppError:
+    return AppError(
+        "NOTICE_UNAVAILABLE",
+        410,
+        "요청한 공지를 확인할 수 없습니다.",
+        "retry",
+        ["해당 공지를 확인할 수 없습니다. 다시 시도해 주세요."],
+        latest_version=latest_version,
+    )
 
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(request: Request, exc: AppError):
-        return JSONResponse(status_code=exc.status_code,
-                            content=_body(exc.error_code, exc.message, exc.details))
+        return JSONResponse(status_code=exc.status_code, content=exc.body())
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation(request: Request, exc: RequestValidationError):
-        fields = [".".join(str(p) for p in e["loc"][1:]) for e in exc.errors()]
-        return JSONResponse(status_code=400,
-                            content=_body("VALIDATION_FAILED",
-                                          "입력값을 다시 확인해 주세요.", {"fields": fields}))
+        field_errors = [
+            {"field": ".".join(str(p) for p in e["loc"]
+                               if p not in ("body", "query", "path", "header")),
+             "reason": e["type"]}
+            for e in exc.errors()
+        ]
+        return JSONResponse(status_code=400, content=validation_failed(field_errors).body())
 
     @app.exception_handler(StarletteHTTPException)
     async def handle_http(request: Request, exc: StarletteHTTPException):
-        mapping = {401: "SESSION_INVALID", 403: "PERMISSION_DENIED", 404: "NOT_FOUND"}
-        code = mapping.get(exc.status_code, "REQUEST_FAILED")
-        return JSONResponse(status_code=exc.status_code,
-                            content=_body(code, str(exc.detail)))
+        if exc.status_code == 404:
+            err = AppError("RESOURCE_NOT_FOUND", 404, "대상 자료가 없음", "retry",
+                           ["찾는 내용이 없어요."])
+        elif exc.status_code == 401:
+            err = session_invalid()
+        else:
+            err = AppError("VALIDATION_FAILED", exc.status_code, str(exc.detail),
+                           "reprompt", ["입력한 내용을 다시 확인해 주세요."])
+        return JSONResponse(status_code=err.status_code, content=err.body())
 
     @app.exception_handler(Exception)
     async def handle_unexpected(request: Request, exc: Exception):
-        # 발화 원문 등이 로그에 통째로 남지 않도록 본문은 기록하지 않습니다.
+        # 개인 정보·비밀번호가 남지 않도록 요청 본문은 기록하지 않습니다
         logger.exception("unhandled error at %s %s", request.method, request.url.path)
-        return JSONResponse(status_code=500,
-                            content=_body("INTERNAL_ERROR", "잠시 후 다시 시도해 주세요."))
+        err = AppError("INTERNAL_ERROR", 500, "예상하지 못한 서버 오류", "retry",
+                       ["잠시 문제가 생겼어요.", "조금 뒤 다시 해 주세요."])
+        return JSONResponse(status_code=500, content=err.body())
