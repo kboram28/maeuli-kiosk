@@ -261,3 +261,59 @@ class HelpApplication(Base):
         DateTime(timezone=True), nullable=True)
     applied_at: Mapped[datetime] = ts_column()
     updated_at: Mapped[datetime] = ts_column()
+
+
+# ── 장터 (모델의 market_service 가 호출하는 API 용) ─────────────
+class MarketProduct(Base):
+    __tablename__ = "market_product"
+
+    product_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    mart_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    product_name: Mapped[str] = mapped_column(String(200))
+    spec_capacity: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    spec_package: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    spec_count: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    spec_note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    price_hint: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_by_account_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+
+
+class MarketVisit(Base):
+    __tablename__ = "market_visit"
+
+    visit_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    mart_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    village_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    visit_date: Mapped[date] = mapped_column(Date)
+    arrival_time_text: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    order_deadline_at: Mapped[datetime] = ts_column()
+    visit_status: Mapped[str] = mapped_column(String(30), default="OPEN")
+    cancel_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_by_account_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    created_at: Mapped[datetime] = ts_column()
+
+
+class MarketCart(Base):
+    __tablename__ = "market_cart"
+
+    cart_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    member_id: Mapped[str] = mapped_column(String(64), index=True)
+    visit_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    submitted_request_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    created_at: Mapped[datetime] = ts_column()
+    updated_at: Mapped[datetime] = ts_column()
+
+
+class MarketCartItem(Base):
+    __tablename__ = "market_cart_item"
+
+    cart_item_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    cart_id: Mapped[str] = mapped_column(String(40), ForeignKey("market_cart.cart_id"), index=True)
+    product_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    requested_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    quantity: Mapped[int] = mapped_column(Integer)
+    unit_note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    memo: Mapped[str | None] = mapped_column(Text, nullable=True)
+    added_at: Mapped[datetime] = ts_column()
