@@ -11,17 +11,10 @@ import {
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import { SESSION_ID_KEY } from '../kioskSession';
+import KioskBar from './KioskBar';
+import TopBarActions from './TopBarActions';
 
 // A-02 · SC-01 생년월일 입력 (본인 확인 1/2)
-
-function IconHome() {
-  return (
-    <svg className="idle-icon" viewBox="0 0 72 72" aria-hidden="true">
-      <path d="M12 32.5 36 12l24 20.5V60a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4V32.5Z" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinejoin="round" />
-      <path d="M28 64V42h16v22" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
 function DigitButton({ className = '', label, onPress }) {
   return (
@@ -50,7 +43,7 @@ function NextButton({ disabled, onActivate }) {
   );
 }
 
-export default function BirthDateScreen() {
+export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
   const [digits, setDigits] = useState('');
   // VALIDATION_FAILED 등으로 이 단계로 돌아올 때 서버 user_sentences 표시
   const [error, setError] = useState('');
@@ -108,9 +101,7 @@ export default function BirthDateScreen() {
     <div className="id-shell">
       <header className="idle-topbar">
         <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <button type="button" className="idle-home-btn" aria-label="처음으로" onClick={goHome}>
-          <IconHome />
-        </button>
+        <TopBarActions onHome={goHome} homeLabel="처음으로" />
       </header>
 
       <section className="id-stage" data-geometry-lock aria-label="생년월일 입력">
@@ -138,6 +129,7 @@ export default function BirthDateScreen() {
             {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((key) => (
               <DigitButton key={key} label={key} onPress={() => append(key)} />
             ))}
+            <DigitButton className="id-key--clear" label="지우기" onPress={backspace} />
             <DigitButton className="id-key--zero" label="0" onPress={() => append('0')} />
             <NextButton disabled={!ready} onActivate={goNext} />
           </div>
@@ -150,6 +142,7 @@ export default function BirthDateScreen() {
           </AccessibleText>
         </div>
       </section>
+      <KioskBar screen="A-02" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />
     </div>
   );
 }

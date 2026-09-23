@@ -6,6 +6,7 @@ export const EMPTY_CART = {
   requestKey: '',
   qtys: {},
   memo: '',
+  memoTouched: false,
 };
 
 export function readMarketCart() {
@@ -28,6 +29,7 @@ export function withVisit(cart, visitId) {
     requestKey: cart.visitId === visitId && cart.requestKey ? cart.requestKey : newRequestKey(),
     qtys: cart.visitId === visitId ? cart.qtys : {},
     memo: cart.visitId === visitId ? cart.memo : '',
+    memoTouched: cart.visitId === visitId ? Boolean(cart.memoTouched) : false,
   };
   saveMarketCart(next);
   return next;
@@ -53,8 +55,13 @@ export function formatWon(amount) {
   return `${Number(amount).toLocaleString('ko-KR')}원`;
 }
 
+export function isPricedProduct(product) {
+  return Boolean(product) && product.expected_unit_price != null && !product.is_virtual;
+}
+
 export function cartLines(products, cart) {
   return products
+    .filter(isPricedProduct)
     .map((product) => {
       const quantity = Number(cart.qtys?.[product.product_id] || 0);
       if (quantity <= 0) return null;

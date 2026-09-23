@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { AUDIO_ON } from '../api/fallbackText';
 import { askNotice, getNotice } from '../api/kiosk';
 import {
   NOTICE_ID_KEY,
@@ -164,20 +163,79 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
         stored?.sentences?.length ? { role: 'ai', text: stored.sentences.join(' ') } : null,
       ].filter(Boolean)}
     >
-      {failed ? (
+      {failed && mode !== 'relay' ? (
         <AccessibleText className="notice-empty">공지를 불러오지 못했어요. 목록에서 다시 골라 주세요.</AccessibleText>
       ) : null}
 
       {mode === 'relay' ? (
-        <div className="notice-card notice-card--center">
-          <AccessibleText className="notice-detail-title">이장님께 전해 둘게요</AccessibleText>
-          <AccessibleText className="notice-note">확인한 뒤에 알려 드립니다. 공지에 없는 내용은 지어내지 않아요.</AccessibleText>
-          <TextButton className="notice-primary" label="확인" onActivate={() => goToScreen('C-01')} />
+        <div className="notice-detail notice-result">
+          <div className="notice-detail-head">
+            <AccessibleText className="notice-detail-title">이장님께 전해 둘게요</AccessibleText>
+            <span className="notice-badge notice-badge--relay">전달 예정</span>
+          </div>
+          <section className="notice-note-box">
+            <AccessibleText className="notice-note-label">안내</AccessibleText>
+            <AccessibleText className="notice-note">확인한 뒤에 알려 드립니다. 공지에 없는 내용은 지어내지 않아요.</AccessibleText>
+          </section>
+          <dl className="notice-fields">
+            <div className="notice-field">
+              <dt><AccessibleText as="span">질문</AccessibleText></dt>
+              <dd><AccessibleText as="span">{stored?.label || '물어본 내용'}</AccessibleText></dd>
+            </div>
+          </dl>
+          <div className="notice-result-actions notice-result-actions--single">
+            <TextButton className="notice-primary" label="확인" onActivate={() => goToScreen('C-01')} />
+          </div>
         </div>
       ) : null}
 
-      {mode !== 'relay' && notice ? (
-        <>
+      {mode === 'answer' && notice ? (
+        <div className="notice-detail notice-result">
+          <div className="notice-detail-head">
+            <AccessibleText className="notice-detail-title">{notice.title}</AccessibleText>
+            <span className="notice-badge notice-badge--done">찾은 답</span>
+          </div>
+          <dl className="notice-fields">
+            <div className="notice-field">
+              <dt><AccessibleText as="span">질문</AccessibleText></dt>
+              <dd><AccessibleText as="span">{stored?.label || '질문'}</AccessibleText></dd>
+            </div>
+          </dl>
+          <section className="notice-note-box">
+            <AccessibleText className="notice-note-label">답</AccessibleText>
+            <AccessibleText className="notice-note">{stored?.sentences?.join(' ') || '안내한 내용을 확인해 주세요.'}</AccessibleText>
+          </section>
+          <div className="notice-result-actions notice-result-actions--single">
+            <TextButton className="notice-ghost" label="공지 목록" onActivate={() => goToScreen('C-01')} />
+          </div>
+        </div>
+      ) : null}
+
+      {mode === 'no_answer' && notice ? (
+        <div className="notice-detail notice-result">
+          <div className="notice-detail-head">
+            <AccessibleText className="notice-detail-title">{notice.title}</AccessibleText>
+            <span className="notice-badge notice-badge--warn">안내 없음</span>
+          </div>
+          <dl className="notice-fields">
+            <div className="notice-field">
+              <dt><AccessibleText as="span">질문</AccessibleText></dt>
+              <dd><AccessibleText as="span">{stored?.label || '질문'}</AccessibleText></dd>
+            </div>
+          </dl>
+          <section className="notice-note-box notice-note-box--warn">
+            <AccessibleText className="notice-note-label">안내</AccessibleText>
+            <AccessibleText className="notice-note">{stored?.sentences?.join(' ') || '그 내용은 공지에 안 적혀 있어요.'}</AccessibleText>
+          </section>
+          <div className="notice-result-actions">
+            <TextButton className="notice-secondary" label="관리자에게 물어봐" onActivate={() => goToScreen('C-05')} />
+            <TextButton className="notice-ghost" label="공지 목록" onActivate={() => goToScreen('C-01')} />
+          </div>
+        </div>
+      ) : null}
+
+      {mode === 'detail' && notice ? (
+        <div className="notice-detail">
           <div className="notice-detail-head">
             <AccessibleText className="notice-detail-title">{notice.title}</AccessibleText>
             <span className="notice-badge">{groupLabel}</span>
@@ -206,64 +264,33 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
             </div>
           </dl>
 
-          {mode === 'detail' ? (
-            <section className="notice-note-box">
-              <AccessibleText className="notice-note-label">준비사항</AccessibleText>
-              <AccessibleText className="notice-note">{notice.easy_description || notice.original_text}</AccessibleText>
-            </section>
-          ) : null}
+          <section className="notice-note-box">
+            <AccessibleText className="notice-note-label">준비사항</AccessibleText>
+            <AccessibleText className="notice-note">{notice.easy_description || notice.original_text}</AccessibleText>
+          </section>
 
-          {mode === 'answer' ? (
-            <section className="notice-note-box">
-              <AccessibleText className="notice-note-label">{stored?.label || '답변'}</AccessibleText>
-              <AccessibleText className="notice-note">{stored?.sentences?.join(' ') || '안내한 내용을 확인해 주세요.'}</AccessibleText>
-            </section>
-          ) : null}
+          <AccessibleText className="notice-section-label">소리로 확인</AccessibleText>
+          <div className="notice-audio">
+            <TextButton className="notice-ghost" label="읽어주기" onActivate={() => {}} />
+            <TextButton className="notice-ghost" label="잠깐 멈춤" onActivate={() => {}} />
+            <TextButton className="notice-ghost" label="다시 듣기" onActivate={() => {}} />
+          </div>
 
-          {mode === 'no_answer' ? (
-            <section className="notice-note-box notice-note-box--warn">
-              <AccessibleText className="notice-note-label">{stored?.label || '안내'}</AccessibleText>
-              <AccessibleText className="notice-note">{stored?.sentences?.join(' ') || '그 내용은 공지에 안 적혀 있어요.'}</AccessibleText>
-            </section>
-          ) : null}
-
-          {AUDIO_ON && mode === 'detail' ? (
-            <div className="notice-audio-row">
-              <AccessibleText className="notice-section-label">소리로 확인</AccessibleText>
-            </div>
-          ) : null}
-
-          {mode === 'detail' ? (
-            <>
-              <AccessibleText className="notice-section-label">빠른 질문</AccessibleText>
-              <div className="notice-chips">
-                {QUICK_QUESTIONS.map((question) => (
-                  <ChipButton
-                    key={question.topic}
-                    label={question.label}
-                    onActivate={() => ask(question)}
-                  />
-                ))}
-              </div>
-            </>
-          ) : null}
-
-          {mode === 'no_answer' ? (
-            <TextButton
-              className="notice-secondary"
-              label="관리자에게 물어봐"
-              onActivate={() => goToScreen('C-05')}
-            />
-          ) : null}
-
-          {mode === 'answer' || mode === 'no_answer' ? (
-            <TextButton className="notice-ghost" label="공지 목록" onActivate={() => goToScreen('C-01')} />
-          ) : null}
+          <AccessibleText className="notice-section-label">빠른 질문</AccessibleText>
+          <div className="notice-chips">
+            {QUICK_QUESTIONS.map((question) => (
+              <ChipButton
+                key={question.topic}
+                label={question.label}
+                onActivate={() => ask(question)}
+              />
+            ))}
+          </div>
 
           {asOf ? (
             <AccessibleText className="notice-asof">공지 기준 {asOf}</AccessibleText>
           ) : null}
-        </>
+        </div>
       ) : null}
 
       {!notice && !failed && mode !== 'relay' ? (

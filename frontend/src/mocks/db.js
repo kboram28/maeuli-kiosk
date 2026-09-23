@@ -246,21 +246,23 @@ export const visits = [
   },
 ];
 
-// ★ 가격 화면(E-20) 시연의 핵심 데이터
-//   - 보통 상품            : expected_unit_price 있음
-//   - 기준일이 오래된 상품  : expected_price_as_of 가 옛날 → 화면에 작게 병기
-//   - 목록에 없는 물건      : is_virtual = true, expected_unit_price = null → 「가격 미정」
+// ★ 카탈로그는 단가가 있는 상품만 그린다.
+//   단가가 없는 물건(is_virtual)은 카탈로그 카드가 아니라 별도 물품 메모로 간다.
 export const products = [
-  { product_id: 'PD-501', product_name: '두부', spec_capacity: '300', spec_package: 'g', spec_count: 1, spec_note: '',
-    category: '식품', image_key: 'tofu', expected_unit_price: 1500, expected_price_as_of: day(-1), is_virtual: false },
-  { product_id: 'PD-502', product_name: '콩나물', spec_capacity: '200', spec_package: 'g', spec_count: 1, spec_note: '한 봉',
-    category: '식품', image_key: 'sprout', expected_unit_price: 1200, expected_price_as_of: day(-1), is_virtual: false },
-  { product_id: 'PD-503', product_name: '계란', spec_capacity: '', spec_package: '판', spec_count: 30, spec_note: '대란',
-    category: '식품', image_key: 'egg', expected_unit_price: 6800, expected_price_as_of: day(-14), is_virtual: false }, // ★ 2주 전 단가
-  { product_id: 'PD-504', product_name: '화장지', spec_capacity: '30', spec_package: '롤', spec_count: 1, spec_note: '',
-    category: '생활', image_key: 'tissue', expected_unit_price: 12900, expected_price_as_of: day(-1), is_virtual: false },
+  { product_id: 'PD-501', product_name: '쌀', spec_capacity: '10', spec_package: 'kg', spec_count: 1, spec_note: '',
+    category: '식품', image_key: 'rice', expected_unit_price: 32000, expected_price_as_of: day(-1), is_virtual: false },
+  { product_id: 'PD-502', product_name: '라면', spec_capacity: '', spec_package: '개입', spec_count: 5, spec_note: '',
+    category: '식품', image_key: 'ramen', expected_unit_price: 4500, expected_price_as_of: day(-1), is_virtual: false },
+  { product_id: 'PD-503', product_name: '식용유', spec_capacity: '1.8', spec_package: 'L', spec_count: 1, spec_note: '',
+    category: '식품', image_key: 'oil', expected_unit_price: 8900, expected_price_as_of: day(-1), is_virtual: false },
+  { product_id: 'PD-504', product_name: '세탁세제', spec_capacity: '', spec_package: '', spec_count: 1, spec_note: '',
+    category: '생활', image_key: 'detergent', expected_unit_price: 12000, expected_price_as_of: day(-1), is_virtual: false },
+  { product_id: 'PD-506', product_name: '달걀', spec_capacity: '', spec_package: '구', spec_count: 30, spec_note: '',
+    category: '식품', image_key: 'egg', expected_unit_price: 7500, expected_price_as_of: day(-1), is_virtual: false },
+  { product_id: 'PD-507', product_name: '화장지', spec_capacity: '24', spec_package: '롤', spec_count: 1, spec_note: '',
+    category: '생활', image_key: 'tissue', expected_unit_price: 18900, expected_price_as_of: day(-1), is_virtual: false },
   { product_id: 'PD-505', product_name: '무릎 파스', spec_capacity: '', spec_package: '통', spec_count: 1, spec_note: '주민 요청 품목',
-    category: '기타', image_key: null, expected_unit_price: null, expected_price_as_of: null, is_virtual: true }, // ★ 단가 없음
+    category: '기타', image_key: null, expected_unit_price: null, expected_price_as_of: null, is_virtual: true },
 ];
 
 // 내 주문 내역 (MVP-13). 비어 있는 상태로 시작하고 주문하면 여기 쌓인다.

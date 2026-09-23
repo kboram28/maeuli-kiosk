@@ -52,7 +52,7 @@ function runDevCheck(screen) {
     .filter((btn) => !btn.closest('.help-choice'))
     .filter((btn) => !btn.closest('.help-day'))
     .filter((btn) => !btn.closest('.help-card'))
-    .filter((btn) => !btn.closest('.idle-dock'))
+    .filter((btn) => !btn.closest('.kiosk-ai-bar') && !btn.closest('.ai-chat'))
     .filter((btn) => !(btn.closest('.id-pad') && !btn.classList.contains('id-key--next')))
     .map((btn) => btn.textContent.trim())
     .filter(Boolean);

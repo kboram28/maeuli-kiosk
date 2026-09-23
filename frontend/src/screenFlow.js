@@ -11,6 +11,10 @@ export function getScreenFromUrl(search = window.location.search) {
 
 export function goToScreen(screenCode, { replace = false } = {}) {
   const nextScreen = isValidScreen(screenCode) ? screenCode : 'A-01';
+  if (!trail.length) trail.push(nextScreen);
+  else if (replace) trail[trail.length - 1] = nextScreen;
+  else if (trail[trail.length - 1] !== nextScreen) trail.push(nextScreen);
+
   const url = new URL(window.location.href);
   url.searchParams.set('screen', nextScreen);
   const method = replace ? 'replaceState' : 'pushState';
@@ -20,9 +24,19 @@ export function goToScreen(screenCode, { replace = false } = {}) {
   return nextScreen;
 }
 
-export function getAdjacentScreen(screenCode, direction) {
-  const currentIndex = SCREEN_FLOW.indexOf(screenCode);
-  const nextIndex = currentIndex + direction;
+const trail = [getScreenFromUrl()];
 
-  return SCREEN_FLOW[nextIndex] ?? screenCode;
+export function canGoBack() {
+  return trail.length > 1;
+}
+
+export function goBack() {
+  if (trail.length < 2) return null;
+  trail.pop();
+  const prev = trail[trail.length - 1];
+  const url = new URL(window.location.href);
+  url.searchParams.set('screen', prev);
+  window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  return prev;
 }

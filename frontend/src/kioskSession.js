@@ -6,6 +6,7 @@ export const NOTICE_VERSION_KEY = 'kiosk-notice-version';
 export const NOTICE_QUESTION_KEY = 'kiosk-notice-question';
 export const HELP_DRAFT_KEY = 'kiosk-help-draft';
 export const HELP_ID_KEY = 'kiosk-help-id';
+export const HELP_CREATED_KEY = 'kiosk-help-created';
 export const HELP_APPLY_KEY = 'kiosk-help-apply';
 export const MARKET_CART_KEY = 'kiosk-market-cart';
 export const LEAVE_FROM_KEY = 'kiosk-leave-from';

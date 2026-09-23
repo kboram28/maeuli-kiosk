@@ -463,7 +463,7 @@ export const handlers = [
     await slow();
     return HttpResponse.json({
       visits,
-      products,        // ★ PD-505는 expected_unit_price = null → 화면에 「가격 미정」
+      products,        // ★ PD-505는 단가 없음 → 카탈로그가 아니라 별도 물품 메모
       sentences: [`다음 트럭은 ${visits[0].visit_date}에 와요.`],
     });
   }),

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getMarketVisits, getMyMarketRequests, submitMarketRequest } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
@@ -7,10 +7,10 @@ import {
   cartLines,
   cartTotals,
   formatWon,
+  isPricedProduct,
   productTitle,
   readMarketCart,
   saveMarketCart,
-  specLabel,
   withVisit,
 } from '../marketCart';
 import { goToScreen } from '../screenFlow';
@@ -35,37 +35,67 @@ function IconCheck() {
   );
 }
 
+function IconChevron({ direction }) {
+  const d = direction === 'left' ? 'M16 6 8 14l8 8' : 'M8 6l8 8-8 8';
+  return (
+    <svg viewBox="0 0 24 28" aria-hidden="true">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 function ProductGlyph({ imageKey }) {
-  if (imageKey === 'tofu') {
+  if (imageKey === 'rice') {
     return (
       <svg className="market-glyph" viewBox="0 0 88 72" aria-hidden="true">
-        <rect x="18" y="16" width="52" height="40" rx="8" fill="none" stroke="currentColor" strokeWidth="4" />
-        <path d="M18 32h52" fill="none" stroke="currentColor" strokeWidth="4" />
+        <path d="M28 22h32l6 38H22L28 22Z" fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round" />
+        <path d="M34 22c2-8 6-12 10-12s8 4 10 12" fill="none" stroke="currentColor" strokeWidth="4" />
+        <path d="M36 40c4 3 8 3 12 0M34 48c6 4 12 4 18 0" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
       </svg>
     );
   }
-  if (imageKey === 'sprout') {
+  if (imageKey === 'ramen') {
     return (
       <svg className="market-glyph" viewBox="0 0 88 72" aria-hidden="true">
-        <path d="M44 58V28" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
-        <path d="M44 34c-10-12-22-8-24 2 10 0 20 6 24 16" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
-        <path d="M44 30c10-12 22-8 24 2-10 0-20 6-24 16" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+        <path d="M22 30h44l-4 28H26L22 30Z" fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round" />
+        <path d="M30 30c2-10 8-16 14-16s12 6 14 16" fill="none" stroke="currentColor" strokeWidth="4" />
+        <path d="M32 42c6 4 16 4 22 0M32 50c6 4 16 4 22 0" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (imageKey === 'oil') {
+    return (
+      <svg className="market-glyph" viewBox="0 0 88 72" aria-hidden="true">
+        <path d="M36 16h16v8H36z" fill="none" stroke="currentColor" strokeWidth="4" />
+        <path d="M32 24h24l4 36H28L32 24Z" fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round" />
+        <path d="M40 36c4 6 4 12 0 16" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (imageKey === 'detergent') {
+    return (
+      <svg className="market-glyph" viewBox="0 0 88 72" aria-hidden="true">
+        <path d="M34 14h12v8H34z" fill="none" stroke="currentColor" strokeWidth="4" />
+        <rect x="26" y="22" width="36" height="36" rx="8" fill="none" stroke="currentColor" strokeWidth="4" />
+        <circle cx="44" cy="40" r="8" fill="none" stroke="currentColor" strokeWidth="3" />
       </svg>
     );
   }
   if (imageKey === 'egg') {
     return (
       <svg className="market-glyph" viewBox="0 0 88 72" aria-hidden="true">
-        <ellipse cx="44" cy="38" rx="16" ry="22" fill="none" stroke="currentColor" strokeWidth="4" />
+        <path d="M18 34h52l-6 22H24L18 34Z" fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round" />
+        <ellipse cx="32" cy="30" rx="7" ry="9" fill="none" stroke="currentColor" strokeWidth="3" />
+        <ellipse cx="44" cy="26" rx="7" ry="9" fill="none" stroke="currentColor" strokeWidth="3" />
+        <ellipse cx="56" cy="30" rx="7" ry="9" fill="none" stroke="currentColor" strokeWidth="3" />
       </svg>
     );
   }
   if (imageKey === 'tissue') {
     return (
       <svg className="market-glyph" viewBox="0 0 88 72" aria-hidden="true">
-        <rect x="16" y="22" width="18" height="32" rx="9" fill="none" stroke="currentColor" strokeWidth="4" />
-        <rect x="35" y="18" width="18" height="36" rx="9" fill="none" stroke="currentColor" strokeWidth="4" />
-        <rect x="54" y="22" width="18" height="32" rx="9" fill="none" stroke="currentColor" strokeWidth="4" />
+        <rect x="22" y="20" width="44" height="34" rx="8" fill="none" stroke="currentColor" strokeWidth="4" />
+        <path d="M36 20c2 10 14 10 16 0" fill="none" stroke="currentColor" strokeWidth="4" />
+        <path d="M44 30v16" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
       </svg>
     );
   }
@@ -94,8 +124,11 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const [requests, setRequests] = useState([]);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  // setState 는 비동기라 연타가 busy 보다 먼저 들어온다. 본인 확인과 같이 동기 잠금으로 막는다.
+  const isSubmittingRef = useRef(false);
   const [error, setError] = useState('');
   const [memoDraft, setMemoDraft] = useState(() => readMarketCart().memo || '');
+  const [page, setPage] = useState(0);
 
   const screen = SCREENS[mode] || 'D-01';
   const label = mode === 'history' ? '내 공동구매 신청내역' : '상품 카탈로그';
@@ -114,9 +147,18 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       .then((data) => {
         if (!alive) return;
         const open = (data?.visits ?? []).find((item) => item.status?.code === 'OPEN') ?? data?.visits?.[0] ?? null;
+        const all = data?.products ?? [];
         setVisit(open);
-        setProducts(data?.products ?? []);
-        if (open?.visit_id) setCart(withVisit(readMarketCart(), open.visit_id));
+        setProducts(all);
+        const base = open?.visit_id ? withVisit(readMarketCart(), open.visit_id) : readMarketCart();
+        const unpriced = all.filter((product) => !isPricedProduct(product)).map((product) => productTitle(product));
+        if (!base.memoTouched && !String(base.memo || '').trim() && unpriced.length) {
+          const next = { ...base, memo: unpriced.join('\n'), memoTouched: true };
+          saveMarketCart(next);
+          setCart(next);
+        } else if (open?.visit_id) {
+          setCart(base);
+        }
         setFailed(false);
       })
       .catch(() => {
@@ -166,7 +208,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   };
 
   const submit = async () => {
-    if (busy || !visit || !lines.length) return;
+    if (isSubmittingRef.current || !visit || !lines.length) return;
+    isSubmittingRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -176,21 +219,31 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
         items: lines.map((line) => ({ productId: line.product.product_id, quantity: line.quantity })),
         requestKey: cart.requestKey,
       });
-      updateCart({ qtys: {}, memo: '', requestKey: '' });
+      const receipt = {
+        count: totals.count,
+        amount: totals.amount,
+        visitDate: visit.visit_date,
+      };
+      updateCart({ qtys: {}, memo: '', requestKey: '', receipt });
       goToScreen('D-05');
     } catch (err) {
-      setError(err?.sentences?.[0] || '신청이 저장되지 않았어요. 본인 확인 뒤 다시 해 주세요.');
-    } finally {
+      isSubmittingRef.current = false;
       setBusy(false);
+      setError(err?.sentences?.[0] || '신청이 저장되지 않았어요. 본인 확인 뒤 다시 해 주세요.');
     }
   };
 
   const saveMemo = () => {
-    updateCart({ memo: memoDraft.trim() });
+    updateCart({ memo: memoDraft.trim(), memoTouched: true });
     goToScreen('D-01');
   };
 
-  const overlay = mode === 'cart' || mode === 'memo' || mode === 'confirm' || mode === 'done';
+  const overlay = mode !== 'catalog';
+  const catalogProducts = products.filter(isPricedProduct);
+  const pageCount = Math.max(1, Math.ceil(catalogProducts.length / 6));
+  const safePage = Math.min(page, pageCount - 1);
+  const visibleProducts = catalogProducts.slice(safePage * 6, safePage * 6 + 6);
+  const receipt = cart.receipt;
 
   return (
     <NoticeShell
@@ -201,76 +254,62 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       label={label}
       extraOverlay={extraOverlay}
     >
-      {mode === 'history' ? (
-        <>
+      <div className={`market-page${overlay ? ' is-overlay' : ''}`}>
           <div className="market-head">
-            <AccessibleText className="help-section-title">내 공동구매 신청내역</AccessibleText>
-            {visit?.status?.code === 'OPEN' ? <span className="notice-badge">주문 중</span> : null}
-          </div>
-          <div className="market-history">
-            {requests.map((item) => (
-              <article className="market-history-card" data-geometry-lock key={item.market_request_id}>
-                <AccessibleText className="help-card-title">{dateWithWeekday(item.visit_date)} 공동구매</AccessibleText>
-                <AccessibleText className="market-history-total">총 예상금액 {formatWon(item.expected_total?.amount)}</AccessibleText>
-                <AccessibleText className="help-card-meta">
-                  {(item.items ?? []).map((row) => `${row.product_name} ${row.quantity}`).join(' · ') || '담긴 상품 없음'}
-                </AccessibleText>
-                {item.expected_total?.excluded_item_count ? (
-                  <AccessibleText className="help-card-meta">가격 미정 {item.expected_total.excluded_item_count}건은 합계에서 뺐어요</AccessibleText>
-                ) : null}
-                <HelpPress className="notice-ghost" label="수정" onActivate={() => goToScreen('D-01')} />
-              </article>
-            ))}
-            {!failed && requests.length === 0 ? (
-              <AccessibleText className="notice-empty">아직 신청한 공동구매가 없어요</AccessibleText>
-            ) : null}
-            {failed ? <AccessibleText className="notice-empty">{error || '신청 내역을 불러오지 못했어요.'}</AccessibleText> : null}
-          </div>
-          <div className="market-footer">
-            <HelpPress className="notice-ghost" label="카탈로그" onActivate={() => goToScreen('D-01')} />
-            <HelpPress className="notice-primary" label="주문 종료" onActivate={() => goToScreen('A-05')} />
-          </div>
-        </>
-      ) : (
-        <div className={`market-page${overlay ? ' is-overlay' : ''}`}>
-          <div className="market-head">
-            <AccessibleText className="help-section-title">상품 카탈로그</AccessibleText>
+            <AccessibleText className="market-title">상품 카탈로그</AccessibleText>
             <HelpPress className="notice-ghost market-head-link" label="내 신청내역" onActivate={() => goToScreen('D-06')} />
           </div>
-          {visit ? (
-            <AccessibleText className="market-visit">
-              {visit.mart_name} · {toKoreanDate(visit.visit_date)} · {visit.arrival_time_text} · {visit.status?.label}
-            </AccessibleText>
-          ) : null}
-          {failed ? (
+          {failed && mode === 'catalog' ? (
             <AccessibleText className="notice-empty">상품을 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
           ) : null}
-          <div className="market-grid">
-            {products.map((product) => {
-              const qty = Number(cart.qtys?.[product.product_id] || 0);
-              const priced = product.expected_unit_price != null;
-              return (
-                <article className="market-card" data-geometry-lock key={product.product_id}>
-                  <ProductGlyph imageKey={product.image_key} />
-                  <AccessibleText className="market-name">{product.product_name}</AccessibleText>
-                  <AccessibleText className="market-spec">{specLabel(product)}</AccessibleText>
-                  <AccessibleText className={`market-price${priced ? '' : ' is-pending'}`}>
-                    {formatWon(product.expected_unit_price)}
-                  </AccessibleText>
-                  {product.expected_price_as_of ? (
-                    <AccessibleText className="market-asof">{toKoreanDate(product.expected_price_as_of)} 기준</AccessibleText>
-                  ) : null}
-                  <QtyStepper value={qty} onChange={(next) => setQty(product.product_id, next)} />
-                </article>
-              );
-            })}
-            <button type="button" className="market-card market-card--extra" data-geometry-lock onClick={() => goToScreen('D-03')}>
-              <AccessibleText as="span" className="market-name">카탈로그에 없는 물품</AccessibleText>
-              <AccessibleText as="span" className="market-spec">{memo || '메모로 남겨 주세요'}</AccessibleText>
+          <div className="market-board">
+            <button
+              type="button"
+              className="market-nav"
+              aria-label="이전 상품"
+              disabled={safePage === 0}
+              onClick={() => setPage((current) => Math.max(0, current - 1))}
+            >
+              <IconChevron direction="left" />
+            </button>
+            <div className="market-grid">
+              {visibleProducts.map((product) => {
+                const qty = Number(cart.qtys?.[product.product_id] || 0);
+                return (
+                  <article className="market-card" data-geometry-lock key={product.product_id}>
+                    <div className="market-photo">
+                      <ProductGlyph imageKey={product.image_key} />
+                    </div>
+                    <AccessibleText className="market-name">{productTitle(product)}</AccessibleText>
+                    <AccessibleText className="market-price">{formatWon(product.expected_unit_price)}</AccessibleText>
+                    <QtyStepper value={qty} onChange={(next) => setQty(product.product_id, next)} />
+                  </article>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="market-nav"
+              aria-label="다음 상품"
+              disabled={safePage >= pageCount - 1}
+              onClick={() => setPage((current) => current + 1)}
+            >
+              <IconChevron direction="right" />
             </button>
           </div>
-          <div className="market-footer">
-            <HelpPress className="notice-ghost" label={`장바구니 ${totals.count}개`} onActivate={() => goToScreen('D-02')} />
+          <div className="market-summary">
+            <HelpPress
+              className="market-summary-link"
+              label={`별도 물품 메모 ${memo ? 1 : 0}건`}
+              onActivate={() => goToScreen('D-03')}
+            />
+            <span className="market-summary-rule" aria-hidden="true" />
+            <HelpPress
+              className="market-summary-link"
+              label={`장바구니 ${totals.count}개`}
+              onActivate={() => goToScreen('D-02')}
+            />
+            <span className="market-summary-rule" aria-hidden="true" />
             <HelpPress className="notice-primary" label="신청 확인" onActivate={goConfirm} />
           </div>
 
@@ -286,9 +325,10 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                       <li className="market-line" key={line.product.product_id}>
                         <div className="market-line-copy">
                           <AccessibleText className="market-name">{productTitle(line.product)}</AccessibleText>
-                          <AccessibleText className="market-price">{formatWon(line.amount)}</AccessibleText>
+                          <AccessibleText className="market-price">단가 {formatWon(line.unit)}</AccessibleText>
                         </div>
                         <QtyStepper value={line.quantity} onChange={(next) => setQty(line.product.product_id, next)} />
+                        <AccessibleText className="market-line-amount">{formatWon(line.amount)}</AccessibleText>
                       </li>
                     ))}
                   </ul>
@@ -299,7 +339,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 </div>
                 {memo ? <AccessibleText className="help-hint">별도 물품 메모 · {memo}</AccessibleText> : null}
                 <div className="help-modal-actions">
-                  <HelpPress className="notice-ghost" label="수량 담기" onActivate={() => goToScreen('D-01')} />
+                  <HelpPress className="notice-ghost" label="계속 담기" onActivate={() => goToScreen('D-01')} />
                   <HelpPress className="notice-primary" label="신청 확인" onActivate={goConfirm} />
                 </div>
               </div>
@@ -366,7 +406,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 <AccessibleText className="help-hint">결제는 물품을 받을 때 마트에서 합니다</AccessibleText>
                 {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
                 <div className="help-modal-actions">
-                  <HelpPress className="notice-ghost" label="다시 고르기" onActivate={() => goToScreen('D-01')} />
+                  <HelpPress className="notice-ghost" label="다시 고치기" onActivate={() => goToScreen('D-02')} />
                   <HelpPress className="notice-primary" label="신청하기" disabled={busy || !lines.length} onActivate={submit} />
                 </div>
               </div>
@@ -378,15 +418,49 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               <div className="market-modal market-modal--center" data-geometry-lock>
                 <IconCheck />
                 <AccessibleText className="help-modal-title">공동구매 신청이 저장됐습니다</AccessibleText>
+                <AccessibleText className="help-modal-note">
+                  {`상품 ${receipt?.count ?? 0}개 · 총 예상금액 ${formatWon(receipt?.amount)}`}
+                </AccessibleText>
+                {receipt?.visitDate ? (
+                  <span className="notice-badge">{toKoreanDate(receipt.visitDate)} 마감</span>
+                ) : null}
                 <div className="help-modal-actions">
                   <HelpPress className="notice-ghost" label="내역 확인" onActivate={() => goToScreen('D-06')} />
-                  <HelpPress className="notice-primary" label="이어서 주문" onActivate={() => goToScreen('D-01')} />
+                  <HelpPress className="notice-primary" label="이용 종료" onActivate={() => goToScreen('F-03')} />
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {mode === 'history' ? (
+            <div className="market-overlay">
+              <div className="market-modal market-modal--history" data-geometry-lock>
+                <div className="market-history-head">
+                  <AccessibleText className="help-modal-title">내 공동구매 신청내역</AccessibleText>
+                  <button type="button" className="market-edit" disabled>수정</button>
+                </div>
+                <div className="market-history">
+                  {requests.map((item) => (
+                    <article className="market-history-card" data-geometry-lock key={item.market_request_id}>
+                      <AccessibleText className="market-history-title">{dateWithWeekday(item.visit_date)} 공동구매</AccessibleText>
+                      <AccessibleText className="market-history-meta">상품 {(item.items ?? []).length}개</AccessibleText>
+                      <AccessibleText className="market-history-total">총 예상금액 {formatWon(item.expected_total?.amount)}</AccessibleText>
+                      {item.status?.label ? <span className="notice-badge">{item.status.label}</span> : null}
+                    </article>
+                  ))}
+                  {!failed && requests.length === 0 ? (
+                    <AccessibleText className="notice-empty">아직 신청한 공동구매가 없어요</AccessibleText>
+                  ) : null}
+                  {failed ? <AccessibleText className="notice-empty">{error || '신청 내역을 불러오지 못했어요.'}</AccessibleText> : null}
+                </div>
+                <AccessibleText className="help-hint">별도 물품 메모는 상품목록과 분리하여 표시합니다</AccessibleText>
+                <div className="help-modal-actions">
+                  <HelpPress className="notice-ghost" label="닫기" onActivate={() => goToScreen('D-01')} />
                 </div>
               </div>
             </div>
           ) : null}
         </div>
-      )}
     </NoticeShell>
   );
 }

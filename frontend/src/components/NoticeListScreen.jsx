@@ -11,28 +11,29 @@ import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳�
 
 function IconOffice() {
   return (
-    <svg className="notice-group-icon" viewBox="0 0 48 48" aria-hidden="true">
-      <path d="M12 40V14l12-8 12 8v26" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round" />
-      <path d="M20 40v-12h8v12" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round" />
-      <path d="M20 20h2M26 20h2M20 26h2M26 26h2" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+    <svg className="notice-group-icon" viewBox="0 0 140 140" aria-hidden="true">
+      <path fill="currentColor" d="M18 52 70 16l52 36v10H18V52Z" />
+      <path fill="currentColor" d="M28 66h12v42H28V66Zm24 0h12v42H52V66Zm24 0h12v42H76V66Zm24 0h12v42h-12V66Z" />
+      <path fill="currentColor" d="M16 112h108v12H16v-12Z" />
     </svg>
   );
 }
 
 function IconSpeaker() {
   return (
-    <svg className="notice-group-icon" viewBox="0 0 48 48" aria-hidden="true">
-      <path d="M14 20v10l10-4h6a8 8 0 0 0 0-12h-6L14 20Z" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round" />
-      <path d="M36 18c4 3 4 11 0 14" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+    <svg className="notice-group-icon" viewBox="0 0 140 140" aria-hidden="true">
+      <path fill="currentColor" d="M18 52h28l34-24v84L46 88H18V52Z" />
+      <path fill="currentColor" d="M52 88h10l8 28H58L52 88Z" />
+      <path fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" d="M96 48c14 10 14 34 0 44M108 36c22 16 22 52 0 68" />
     </svg>
   );
 }
 
 function IconDoc() {
   return (
-    <svg className="notice-row-icon" viewBox="0 0 36 36" aria-hidden="true">
-      <rect x="8" y="6" width="20" height="24" rx="2" fill="none" stroke="currentColor" strokeWidth="2" />
-      <path d="M12 14h12M12 20h12M12 26h8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    <svg className="notice-row-icon" viewBox="0 0 100 100" aria-hidden="true">
+      <path fill="currentColor" d="M28 14h32l16 16v56H28V14Zm32 4v14h14" />
+      <path fill="#f5f6f6" d="M40 46h28v6H40v-6Zm0 14h28v6H40v-6Zm0 14h18v6H40v-6Z" />
     </svg>
   );
 }
@@ -94,6 +95,7 @@ export default function NoticeListScreen({ fontSizeMode, onToggleFontSize }) {
       onToggleFontSize={onToggleFontSize}
       label="공지 목록"
     >
+      <div className="notice-list">
       <section className="notice-group">
         <div className="notice-group-head">
           <IconOffice />
@@ -127,6 +129,7 @@ export default function NoticeListScreen({ fontSizeMode, onToggleFontSize }) {
           <AccessibleText className="notice-empty">지금 볼 공지가 없어요</AccessibleText>
         ) : null}
       </section>
+      </div>
 
       {failed ? (
         <AccessibleText className="notice-empty">공지를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>

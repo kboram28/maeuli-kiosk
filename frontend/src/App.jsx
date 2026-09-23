@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityContext, useAutoFit } from './AccessibleText';
-import PrototypeNavigator from './PrototypeNavigator';
 import { getScreenFromUrl, goToScreen } from './screenFlow';
 import { ROUTES } from './flowRoutes';
 import useFlowNavigation from './useFlowNavigation';
@@ -21,12 +20,12 @@ function A01Screen({ fontSizeMode, onToggleFontSize }) {
   return <IdleScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
-function A02Screen() {
-  return <BirthDateScreen />;
+function A02Screen({ fontSizeMode, onToggleFontSize }) {
+  return <BirthDateScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
-function A03Screen() {
-  return <PinScreen />;
+function A03Screen({ fontSizeMode, onToggleFontSize }) {
+  return <PinScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
 function A04Screen({ fontSizeMode, onToggleFontSize }) {
@@ -223,7 +222,6 @@ export default function App() {
           </AccessibilityContext.Provider>
         </main>
       </div>
-      <PrototypeNavigator currentScreen={screen} />
     </div>
   );
 }

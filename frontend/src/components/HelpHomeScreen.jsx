@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getHelpRequests, getMyHelpApplications } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
-import { dateWithWeekday, slotLabel } from '../helpFormat';
-import { HELP_ID_KEY } from '../kioskSession';
+import { slotLabel, toKoreanDate } from '../helpFormat';
+import { HELP_CREATED_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import HelpCalendar, { marksFromRequests } from './HelpCalendar';
+import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
 
 function IconRecruit() {
@@ -42,17 +43,16 @@ function HelpTile({ label, caption, icon, onActivate }) {
       {...handlers}
     >
       {icon}
-      <AccessibleText as="span">{label}</AccessibleText>
-      {caption ? <AccessibleText as="span" className="help-tile-caption">{caption}</AccessibleText> : null}
+      <span>{label}</span>
+      {caption ? <span className="help-tile-caption">{caption}</span> : null}
     </button>
   );
 }
 
-export default function HelpHomeScreen({ mode = 'home', fontSizeMode, onToggleFontSize }) {
+export function HelpBoard({ onMine }) {
   const [items, setItems] = useState([]);
   const [mine, setMine] = useState([]);
   const [failed, setFailed] = useState(false);
-  const isMine = mode === 'mine';
 
   useEffect(() => {
     let alive = true;
@@ -74,9 +74,138 @@ export default function HelpHomeScreen({ mode = 'home', fontSizeMode, onToggleFo
     return () => { alive = false; };
   }, []);
 
-  const openCount = items.filter((item) => item.status?.code === 'RECRUITING').length;
+  const recruiting = items.filter((item) => item.status?.code !== 'FULL' && item.status?.code !== 'COMPLETED');
+  const headcount = recruiting.reduce((sum, item) => sum + (Number(item.headcount) || 0), 0);
+  const applied = recruiting.reduce((sum, item) => sum + (Number(item.applied_count) || 0), 0);
+  const left = Math.max(headcount - applied, 0);
   const mineIds = new Set(mine.map((item) => item.help_request_id));
   const marks = marksFromRequests(items, mineIds);
+
+  return (
+    <>
+      <div className="help-tiles">
+        <HelpTile
+          label="모집하기"
+          caption={`모집인원 ${headcount}명 / 잔여 ${left}석`}
+          icon={<IconRecruit />}
+          onActivate={() => goToScreen('E-02')}
+        />
+        <HelpTile
+          label="함께하기"
+          caption={`참여인원 ${applied}명 / 대기인원 ${left}명`}
+          icon={<IconTogether />}
+          onActivate={() => goToScreen('E-06')}
+        />
+      </div>
+      <HelpCalendar marks={marks} onMine={onMine || (() => goToScreen('E-10'))} />
+      {failed ? (
+        <AccessibleText className="notice-empty">품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
+      ) : null}
+    </>
+  );
+}
+
+function readCreatedIds() {
+  try {
+    const ids = JSON.parse(window.sessionStorage.getItem(HELP_CREATED_KEY) || '[]');
+    return new Set(Array.isArray(ids) ? ids : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function openDetail(requestId) {
+  if (!requestId) return;
+  window.sessionStorage.setItem(HELP_ID_KEY, requestId);
+  goToScreen('E-07');
+}
+
+function MinePopup() {
+  const [tab, setTab] = useState('recruit');
+  const [recruit, setRecruit] = useState([]);
+  const [together, setTogether] = useState([]);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    ensureSession()
+      .then(() => Promise.all([
+        getHelpRequests({ limit: 20, include_full: true }),
+        getMyHelpApplications({ limit: 20 }).catch(() => ({ items: [] })),
+      ]))
+      .then(([list, myList]) => {
+        if (!alive) return;
+        const created = readCreatedIds();
+        setRecruit((list?.items ?? []).filter((item) => created.has(item.help_request_id)));
+        setTogether((myList?.items ?? []).filter((item) => item.status?.code !== 'CANCELLED'));
+        setFailed(false);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setFailed(true);
+      });
+    return () => { alive = false; };
+  }, []);
+
+  const rows = tab === 'recruit' ? recruit : together;
+
+  return (
+    <div className="help-scrim">
+      <div className="help-popup help-popup--mine" data-geometry-lock>
+        <div className="help-mine-head">
+          <AccessibleText className="help-modal-title">내 품앗이</AccessibleText>
+          <button type="button" className="help-mine-edit" disabled>수정</button>
+        </div>
+        <div className="help-mine-tabs">
+          <HelpPress
+            className={tab === 'recruit' ? 'notice-primary' : 'notice-ghost'}
+            label="내가 모집한 일"
+            onActivate={() => setTab('recruit')}
+          />
+          <HelpPress
+            className={tab === 'together' ? 'notice-primary' : 'notice-ghost'}
+            label="내가 함께할 일"
+            onActivate={() => setTab('together')}
+          />
+        </div>
+        <div className="help-mine-list">
+          {rows.map((item) => (
+            <button
+              type="button"
+              className="help-mine-card"
+              key={item.application_id || item.help_request_id}
+              onClick={() => openDetail(item.help_request_id)}
+            >
+              <AccessibleText className="help-mine-title">{item.task}</AccessibleText>
+              <span className={`help-status${item.status?.code === 'IN_PROGRESS' ? ' help-status--progress' : ''}`}>
+                {item.status?.label || '확인 중'}
+              </span>
+              <AccessibleText className="help-mine-meta">
+                {toKoreanDate(item.work_date)} {slotLabel(item.time_slot?.code)}
+              </AccessibleText>
+              <AccessibleText className="help-mine-more">상세 내용을 눌러 확인</AccessibleText>
+            </button>
+          ))}
+          {!failed && rows.length === 0 ? (
+            <AccessibleText className="notice-empty">
+              {tab === 'recruit' ? '아직 모집한 품앗이가 없어요' : '아직 함께할 품앗이가 없어요'}
+            </AccessibleText>
+          ) : null}
+          {failed ? (
+            <AccessibleText className="notice-empty">품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
+          ) : null}
+        </div>
+        <AccessibleText className="help-hint">※ MVP 시연에서는 조회만 가능하며 수정은 다음 단계에서 연결합니다</AccessibleText>
+        <div className="help-mine-close">
+          <HelpPress className="notice-ghost" label="닫기" onActivate={() => goToScreen('E-01')} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function HelpHomeScreen({ mode = 'home', fontSizeMode, onToggleFontSize }) {
+  const isMine = mode === 'mine';
 
   return (
     <NoticeShell
@@ -86,52 +215,10 @@ export default function HelpHomeScreen({ mode = 'home', fontSizeMode, onToggleFo
       onToggleFontSize={onToggleFontSize}
       label={isMine ? '내 품앗이' : '품앗이 홈'}
     >
-      <div className="help-tiles">
-        <HelpTile
-          label="모집하기"
-          caption={mine.length ? `내 신청 ${mine.length}건` : '사람을 모아요'}
-          icon={<IconRecruit />}
-          onActivate={() => goToScreen('E-02')}
-        />
-        <HelpTile
-          label="함께하기"
-          caption={openCount ? `함께할 일 ${openCount}개` : '일손을 보태요'}
-          icon={<IconTogether />}
-          onActivate={() => goToScreen('E-06')}
-        />
+      <div className="help-home">
+        <HelpBoard />
+        {isMine ? <MinePopup /> : null}
       </div>
-
-      {isMine ? (
-        <section className="help-list">
-          <AccessibleText className="help-section-title">내 품앗이</AccessibleText>
-          {mine.map((item) => (
-            <button
-              key={item.application_id}
-              type="button"
-              className="help-card"
-              data-geometry-lock
-              onClick={() => {
-                window.sessionStorage.setItem(HELP_ID_KEY, item.help_request_id);
-                goToScreen('E-07');
-              }}
-            >
-              <AccessibleText className="help-card-title">{item.task}</AccessibleText>
-              <AccessibleText className="help-card-meta">
-                {dateWithWeekday(item.work_date)} {slotLabel(item.time_slot?.code)} · {item.place}
-              </AccessibleText>
-            </button>
-          ))}
-          {!failed && mine.length === 0 ? (
-            <AccessibleText className="notice-empty">아직 신청한 품앗이가 없어요</AccessibleText>
-          ) : null}
-        </section>
-      ) : (
-        <HelpCalendar marks={marks} onMine={() => goToScreen('E-10')} />
-      )}
-
-      {failed ? (
-        <AccessibleText className="notice-empty">품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
-      ) : null}
     </NoticeShell>
   );
 }

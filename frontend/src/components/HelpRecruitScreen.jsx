@@ -1,13 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { createHelpRequest } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
 import { dateWithWeekday, isoPlus, slotLabel } from '../helpFormat';
-import { HELP_DRAFT_KEY } from '../kioskSession';
+import { HELP_CREATED_KEY, HELP_DRAFT_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import HelpCalendar from './HelpCalendar';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
+import { HelpBoard } from './HelpHomeScreen';
 
 const TASKS = ['마을회관 주변 제초', '고추 따기', '짐 나르기', '벼 말리기'];
 const PLACES = ['마을회관 앞', '마을회관 앞 밭', '느티나무 옆 창고', '경로당'];
@@ -40,43 +41,36 @@ function saveDraft(draft) {
   window.sessionStorage.setItem(HELP_DRAFT_KEY, JSON.stringify(draft));
 }
 
-function FieldChips({ label, options, value, onChange }) {
+function nextOption(options, current) {
+  const index = options.indexOf(current);
+  return options[(index + 1) % options.length];
+}
+
+function OptionRow({ label, value, onActivate }) {
+  const Tag = onActivate ? 'button' : 'div';
   return (
-    <div className="help-field">
-      <AccessibleText className="help-field-label">{label}</AccessibleText>
-      <div className="help-chips">
-        {options.map((option) => {
-          const selected = value === option;
-          return (
-            <HelpPress
-              key={option}
-              className={`help-choice${selected ? ' is-selected' : ''}`}
-              label={option}
-              onActivate={() => onChange(option)}
-            />
-          );
-        })}
-      </div>
-    </div>
+    <Tag type={onActivate ? 'button' : undefined} className="help-option" onClick={onActivate}>
+      <span className="help-option-chip">{label}</span>
+      <AccessibleText as="span" className="help-option-value">{value}</AccessibleText>
+      <span className="help-option-radio" aria-hidden="true" />
+    </Tag>
   );
 }
 
-function OverlayCard({ title, note, children, actions }) {
+function IconCheck() {
   return (
-    <div className="help-overlay">
-      <div className="help-modal" data-geometry-lock>
-        <AccessibleText className="help-modal-title">{title}</AccessibleText>
-        {note ? <AccessibleText className="help-modal-note">{note}</AccessibleText> : null}
-        {children}
-        <div className="help-modal-actions">{actions}</div>
-      </div>
-    </div>
+    <svg className="help-check" viewBox="0 0 180 180" aria-hidden="true">
+      <circle cx="90" cy="90" r="78" fill="none" stroke="currentColor" strokeWidth="8" />
+      <path d="M52 92l26 26 50-54" fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
 export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeMode, onToggleFontSize }) {
   const [draft, setDraft] = useState(readDraft);
   const [saving, setSaving] = useState(false);
+  // setState 는 비동기라 연타가 saving 보다 먼저 들어온다. 본인 확인과 같이 동기 잠금으로 막는다.
+  const isSubmittingRef = useRef(false);
   const [error, setError] = useState('');
 
   const update = (patch) => {
@@ -88,13 +82,15 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
 
   const screen = step === 1 ? 'E-02' : step === 2 ? 'E-03' : step === 'confirm' ? 'E-04' : 'E-05';
   const label = step === 1 ? '모집 신청 1' : step === 2 ? '모집 신청 2' : step === 'confirm' ? '모집 최종 확인' : '모집 완료';
+  const popup = step === 'confirm' || step === 'done';
 
   const submit = async () => {
-    if (saving) return;
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     setSaving(true);
     try {
       await ensureSession();
-      await createHelpRequest({
+      const created = await createHelpRequest({
         task: draft.task,
         taskType: 'ETC',
         workDate: draft.workDate,
@@ -103,11 +99,23 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
         headcount: draft.headcount,
         equipment: draft.equipment,
       });
+      if (created?.help_request_id) {
+        let ids = [];
+        try {
+          ids = JSON.parse(window.sessionStorage.getItem(HELP_CREATED_KEY) || '[]');
+        } catch {
+          ids = [];
+        }
+        window.sessionStorage.setItem(
+          HELP_CREATED_KEY,
+          JSON.stringify([...(Array.isArray(ids) ? ids : []), created.help_request_id]),
+        );
+      }
       goToScreen('E-05');
     } catch (err) {
-      setError(err?.sentences?.[0] || '모집을 올리지 못했어요. 본인 확인 뒤 다시 해 주세요.');
-    } finally {
+      isSubmittingRef.current = false;
       setSaving(false);
+      setError(err?.sentences?.[0] || '모집을 올리지 못했어요. 본인 확인 뒤 다시 해 주세요.');
     }
   };
 
@@ -129,61 +137,99 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
       label={label}
       extraOverlay={extraOverlay}
     >
-      {step === 1 || step === 2 ? (
-        <>
-          <AccessibleText className="help-section-title">모집 내용 입력</AccessibleText>
-          {step === 1 ? (
-            <>
-              <FieldChips label="할 일" options={TASKS} value={draft.task} onChange={(task) => update({ task })} />
-              <FieldChips label="시간" options={TIMES.map((item) => item.label)} value={slotLabel(draft.timeSlot)} onChange={(labelValue) => update({ timeSlot: TIMES.find((item) => item.label === labelValue)?.code })} />
-              <FieldChips label="장소" options={PLACES} value={draft.place} onChange={(place) => update({ place })} />
-              <HelpCalendar
-                selectedDate={draft.workDate}
-                onSelectDate={(workDate) => update({ workDate })}
-              />
-              <HelpPress className="notice-primary" label="다음" onActivate={() => goToScreen('E-03')} />
-            </>
-          ) : (
-            <>
-              <FieldChips label="모집" options={COUNTS.map((count) => `${count}명`)} value={`${draft.headcount}명`} onChange={(value) => update({ headcount: Number(value.replace('명', '')) })} />
-              <FieldChips label="준비물" options={GEAR} value={draft.equipment} onChange={(equipment) => update({ equipment })} />
-              <HelpPress className="notice-primary" label="확인" onActivate={() => goToScreen('E-04')} />
-            </>
-          )}
-        </>
-      ) : null}
+      <div className={`help-screen${popup ? ' is-covered' : ''}`}>
+        {popup ? <HelpBoard /> : null}
 
-      {step === 'confirm' ? (
-        <OverlayCard
-          title="모집 내용을 확인해주세요"
-          note="잘못된 내용은 다시 고칠 수 있습니다"
-          actions={(
-            <>
-              <HelpPress className="notice-ghost" label="고칠래요" onActivate={() => goToScreen('E-02')} />
-              <HelpPress className="notice-primary" label="확인" disabled={saving} onActivate={submit} />
-            </>
-          )}
-        >
-          <dl className="notice-fields">
-            {summary.map(([name, value]) => (
-              <div className="notice-field" key={name}>
-                <dt><AccessibleText as="span">{name}</AccessibleText></dt>
-                <dd><AccessibleText as="span">{value}</AccessibleText></dd>
+        {step === 1 ? (
+          <>
+            <section className="help-form">
+              <div className="help-form-head">
+                <AccessibleText className="help-form-title">품앗이 모집 신청</AccessibleText>
+                <span className="notice-badge">1 / 2</span>
               </div>
-            ))}
-          </dl>
-          <AccessibleText className="help-hint">바로 ‘모집 중’으로 표시됩니다</AccessibleText>
-          {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
-        </OverlayCard>
-      ) : null}
+              <AccessibleText className="help-form-guide">어떤 도움을, 언제 받을지 먼저 알려주세요</AccessibleText>
+              <OptionRow label="할 일" value={draft.task} onActivate={() => update({ task: nextOption(TASKS, draft.task) })} />
+              <OptionRow label="날짜" value={dateWithWeekday(draft.workDate)} />
+              <OptionRow
+                label="시간"
+                value={slotLabel(draft.timeSlot)}
+                onActivate={() => update({
+                  timeSlot: nextOption(TIMES.map((item) => item.code), draft.timeSlot),
+                })}
+              />
+              <div className="help-form-actions">
+                <HelpPress className="notice-ghost" label="취소" onActivate={() => goToScreen('E-01')} />
+                <HelpPress className="notice-primary" label="다음" onActivate={() => goToScreen('E-03')} />
+              </div>
+            </section>
+            <HelpCalendar selectedDate={draft.workDate} onSelectDate={(workDate) => update({ workDate })} />
+          </>
+        ) : null}
 
-      {step === 'done' ? (
-        <OverlayCard
-          title="모집이 올라갔어요"
-          note="함께할 분이 신청하면 알려 드립니다"
-          actions={<HelpPress className="notice-primary" label="확인" onActivate={() => goToScreen('E-01')} />}
-        />
-      ) : null}
+        {step === 2 ? (
+          <>
+            <section className="help-form">
+              <div className="help-form-head">
+                <AccessibleText className="help-form-title">품앗이 모집 신청</AccessibleText>
+                <span className="notice-badge">2 / 2</span>
+              </div>
+              <AccessibleText className="help-form-guide">장소와 필요한 인원을 확인해주세요</AccessibleText>
+              <OptionRow label="장소" value={draft.place} onActivate={() => update({ place: nextOption(PLACES, draft.place) })} />
+              <OptionRow
+                label="인원"
+                value={`${draft.headcount}명`}
+                onActivate={() => update({ headcount: nextOption(COUNTS, draft.headcount) })}
+              />
+              <OptionRow label="준비물" value={draft.equipment} onActivate={() => update({ equipment: nextOption(GEAR, draft.equipment) })} />
+              <div className="help-form-actions">
+                <HelpPress className="notice-ghost" label="이전" onActivate={() => goToScreen('E-02')} />
+                <HelpPress className="notice-primary" label="신청 확인" onActivate={() => goToScreen('E-04')} />
+              </div>
+            </section>
+            <HelpCalendar selectedDate={draft.workDate} />
+          </>
+        ) : null}
+
+        {step === 'confirm' ? (
+          <div className="help-scrim">
+            <div className="help-popup" data-geometry-lock>
+              <AccessibleText className="help-modal-title">모집 내용을 확인해주세요</AccessibleText>
+              <AccessibleText className="help-modal-note">잘못된 내용은 다시 고칠 수 있습니다</AccessibleText>
+              <dl className="notice-fields">
+                {summary.map(([name, value]) => (
+                  <div className="notice-field" key={name}>
+                    <dt><AccessibleText as="span">{name}</AccessibleText></dt>
+                    <dd><AccessibleText as="span">{value}</AccessibleText></dd>
+                  </div>
+                ))}
+              </dl>
+              <AccessibleText className="help-hint">등록하면 바로 ‘모집 중’으로 표시됩니다</AccessibleText>
+              {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
+              <div className="help-modal-actions">
+                <HelpPress className="notice-ghost" label="다시 고치기" onActivate={() => goToScreen('E-02')} />
+                <HelpPress className="notice-primary" label="모집 시작" disabled={saving} onActivate={submit} />
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {step === 'done' ? (
+          <div className="help-scrim">
+            <div className="help-popup help-popup--center" data-geometry-lock>
+              <IconCheck />
+              <AccessibleText className="help-modal-title">품앗이 모집을 시작했습니다</AccessibleText>
+              <AccessibleText className="help-modal-note">
+                {dateWithWeekday(draft.workDate)} {slotLabel(draft.timeSlot)} · {draft.place}
+              </AccessibleText>
+              <span className="help-status">현재 상태 모집 중</span>
+              <div className="help-modal-actions">
+                <HelpPress className="notice-ghost" label="내역 확인" onActivate={() => goToScreen('E-10')} />
+                <HelpPress className="notice-primary" label="이용 종료" onActivate={() => goToScreen('F-03')} />
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
     </NoticeShell>
   );
 }
