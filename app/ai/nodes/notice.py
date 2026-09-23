@@ -113,7 +113,10 @@ def village_info_agent_node(state: AppState):
 
     # 아직 목록이 없다면 Backend/Mock에서 가져옴
     if not notice_list:
-        notice_list = fetch_notice_list()
+        # [백엔드 수정] 백엔드 공지 API 는 세션이 필요해서 session_id / session_token 을 함께 전달
+        notice_list = fetch_notice_list(
+            state.get("session_id"), state.get("session_token")
+        )
 
     notice_catalog = build_notice_catalog(notice_list)
 
@@ -175,7 +178,10 @@ def browse_notices_node(state: AppState):
     notices = state.get("notice_list", [])
 
     if not notices:
-        notices = fetch_notice_list()
+        # [백엔드 수정] 세션 정보 전달 (백엔드 공지 API 인증용)
+        notices = fetch_notice_list(
+            state.get("session_id"), state.get("session_token")
+        )
 
     lines = ["현재 등록된 마을 소식이에요."]
 
@@ -227,8 +233,14 @@ RAG_SYSTEM = '''
 
 #     response.raise_for_status()
 #     return response.json()
-def ask_notice_question(notice_id: str, question: str) -> dict:  # 모의 데이터 사용
-    notice = fetch_notice_detail(notice_id)
+# [백엔드 수정] session_id / session_token 인자 추가 (백엔드 공지 API 인증용, 기본값 None 이라 기존 호출과 호환)
+def ask_notice_question(
+    notice_id: str,
+    question: str,
+    session_id: str | None = None,
+    session_token: str | None = None,
+) -> dict:  # 모의 데이터 사용
+    notice = fetch_notice_detail(notice_id, session_id, session_token)
 
     if notice is None:
         return {
@@ -270,7 +282,9 @@ def question_notice_node(state: AppState):
 
     result = ask_notice_question(
         notice_id,
-        question
+        question,
+        state.get("session_id"),      # [백엔드 수정]
+        state.get("session_token"),   # [백엔드 수정]
     )
 
     if result.get("error"):

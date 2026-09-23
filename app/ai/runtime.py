@@ -7,6 +7,7 @@ def chat_once(  # 텍스트/음성
     member_id: int, text: str, thread_id: str,
     session_token: str | None = None, 
     user_profile: dict | None = None,
+    session_id: str | None = None,  # [백엔드 수정] 백엔드 공지 API 호출용 세션 ID 추가
 ):
     result = app.invoke(
         {
@@ -14,6 +15,7 @@ def chat_once(  # 텍스트/음성
             "user_message": text,
             "member_id": member_id,
             "session_token": session_token,
+            "session_id": session_id,  # [백엔드 수정]
             "user_profile": user_profile,
             "response": "",
         },
