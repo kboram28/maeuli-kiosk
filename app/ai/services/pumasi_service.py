@@ -4,6 +4,8 @@ import requests
 from app.ai.state import AppState
 
 from app.core.config import settings
+# [백엔드 수정] 세션 토큰 헤더 / 백엔드 오류 -> 사용자 문장 변환 공통 도구
+from app.ai.services.backend_client import auth_headers, check_response
 from app.ai.mocks.mock_data import (
     MOCK_PUMASI_HELP_REQUEST_LIST,
     MOCK_PUMASI_HELP_APPLICATION
@@ -18,13 +20,18 @@ def fetch_pumasi_list() -> list[dict]:
     # 백엔드 연동
     response = requests.get(
         f"{settings.backend_base_url}/help-requests",
+        headers=auth_headers(),
         timeout=settings.backend_timeout
     )
-    response.raise_for_status()
+    check_response(response)  # [백엔드 수정]
     return response.json()
 
 # 로그인 회원의 품앗이 지원 내역 조회
 def fetch_my_pumasi_applications(member_id: str) -> list[dict]:
+    # [백엔드 수정] 비회원(member_id 없음)은 지원 내역이 없다. 회원 전용 API 를 호출하지 않는다.
+    if not member_id:
+        return []
+
     # 모의 데이터 사용
     if settings.use_mock:
         return [
@@ -36,13 +43,12 @@ def fetch_my_pumasi_applications(member_id: str) -> list[dict]:
     # 백엔드 연동
     response = requests.get(
         f"{settings.backend_base_url}/help-applications",
-        params={
-            "member_id": member_id
-        },
+        # [백엔드 수정] 회원은 세션 토큰으로 정해지므로 member_id 는 보내지 않는다
+        headers=auth_headers(),
         timeout=settings.backend_timeout
     )
 
-    response.raise_for_status()
+    check_response(response)
     return response.json()
 
 # 품앗이 인원 모집하기
@@ -91,10 +97,8 @@ def create_pumasi_request(
         }
     
     # 백엔드 연동
-    headers = {}
-
-    if session_token:
-        headers["Authorization"] = f"Bearer {session_token}"
+    # [백엔드 수정] 세션 토큰은 /ai/chat 이 설정한 현재 대화의 토큰을 사용 (session_token 인자는 하위 호환용)
+    headers = auth_headers()
 
     response = requests.post(
         f"{settings.backend_base_url}/help-requests",
@@ -111,7 +115,7 @@ def create_pumasi_request(
         timeout=settings.backend_timeout
     )
 
-    response.raise_for_status()
+    check_response(response)
 
     return {
         "success": True,
@@ -120,6 +124,10 @@ def create_pumasi_request(
 
 # 사용자가 품앗이 지원할 때 기존에 지원했던 품앗이와 시간대가 겹치는지 확인
 def fetch_my_confirmed_pumasi_schedule(member_id: str) -> list[dict]:
+    # [백엔드 수정] 비회원은 확정된 일정이 없다
+    if not member_id:
+        return []
+
     # 모의 데이터 사용
     if settings.use_mock:
         all_pumasi = fetch_pumasi_list()
@@ -151,13 +159,13 @@ def fetch_my_confirmed_pumasi_schedule(member_id: str) -> list[dict]:
     response = requests.get(
         f"{settings.backend_base_url}/help-applications/my",
         params={
-            "member_id": member_id,
             "status": "CONFIRMED"
         },
+        headers=auth_headers(),  # [백엔드 수정] 회원은 세션 토큰으로 정해짐
         timeout=settings.backend_timeout
     )
 
-    response.raise_for_status()
+    check_response(response)
     return response.json()
 
 # 품앗이 지원 충돌 시 기존에 있던 지원 내역 제거할 경우
@@ -219,18 +227,55 @@ def cancel_existing_pumasi_application(state: AppState, help_request_id: str):
 
     application_id = target_application["application_id"]
 
-    # 실제 endpoint는 백엔드 API 명세 확정 후 변경
     response = requests.patch(
         f"{settings.backend_base_url}/help-applications/{application_id}/cancel",
-        json={
-            "member_id": member_id
-        },
+        headers=auth_headers(),  # [백엔드 수정]
         timeout=settings.backend_timeout
     )
 
-    response.raise_for_status()
+    check_response(response)
 
     return {
         "success": True,
         "application_id": application_id
     }
+
+
+# ============================================================
+# [백엔드 수정] 품앗이 지원 / 지원 변경을 실제 백엔드에 저장 (USE_MOCK=false 일 때 사용)
+# 예전에는 nodes/pumasi.py 에 주석으로만 있었고, 실제로는 Mock 데이터에만 저장되고 있었음.
+# 실패하면 BackendUserError 를 던지고, 메시지는 사용자에게 그대로 보여줄 문장이다.
+# ============================================================
+def apply_pumasi_via_backend(selected: dict) -> dict:
+    """POST /help-requests/{id}/applications — 회원 세션 필요."""
+    response = requests.post(
+        f"{settings.backend_base_url}/help-requests/"
+        f"{selected['help_request_id']}/applications",
+        json={
+            "mode": "submit",
+            "request_version": selected["request_version"],
+            "confirmed": True,
+            "replace_application_id": None,
+            "note": None,
+        },
+        headers=auth_headers(),
+        timeout=settings.backend_timeout,
+    )
+    check_response(response)
+    return response.json()
+
+
+def change_pumasi_via_backend(old_help_request_id: str, selected: dict) -> dict:
+    """POST /help-applications/change — 기존 지원 취소와 새 지원을 한 번에 처리 (중간 실패 시 원상 유지)."""
+    response = requests.post(
+        f"{settings.backend_base_url}/help-applications/change",
+        json={
+            "old_help_request_id": old_help_request_id,
+            "new_help_request_id": selected["help_request_id"],
+            "request_version": selected["request_version"],
+        },
+        headers=auth_headers(),
+        timeout=settings.backend_timeout,
+    )
+    check_response(response)
+    return response.json()

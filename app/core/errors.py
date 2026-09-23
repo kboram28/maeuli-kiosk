@@ -65,6 +65,12 @@ def device_unauthorized() -> AppError:
                     "connect_operator", ["담당자에게 말씀해 주세요."])
 
 
+def member_only() -> AppError:
+    """비회원(본인 확인 전) 세션이 회원 전용 기능을 호출했을 때."""
+    return AppError("MEMBER_ONLY", 403, "본인 확인이 끝난 회원만 사용할 수 있음", "reprompt",
+                    ["본인 확인을 하시면", "이용할 수 있어요."])
+
+
 def validation_failed(field_errors: list[dict],
                       message: str = "필수값 누락 또는 형식 오류") -> AppError:
     return AppError("VALIDATION_FAILED", 400, message, "reprompt",

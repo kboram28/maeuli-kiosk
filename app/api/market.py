@@ -5,7 +5,8 @@
 #   GET  /api/market/visits      방문 일정 목록
 #   GET  /api/market/cart        회원 장바구니 조회 (없으면 cart=null, items=[])
 #   POST /api/market/cart/items  장바구니에 상품 담기 (같은 상품이면 수량 증가)
-# 회원 ID(member_id)는 모델·회원 ID 형식 차이를 허용하기 위해 문자열로 받는다.
+# 상품·방문 일정 조회는 비회원도 볼 수 있고, 장바구니(조회/담기)는 본인 확인이 끝난 회원만 쓸 수 있다.
+# 장바구니 주인은 요청의 member_id 가 아니라 세션의 회원으로 정한다.
 # ============================================================
 
 import uuid
@@ -18,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
 from app.core.errors import AppError
+from app.core.kiosk import require_member
 from app.models.mvp import MarketCart, MarketCartItem, MarketProduct, MarketVisit
 
 
@@ -74,7 +76,7 @@ class CartWithItemsOut(BaseModel):
 
 
 class CartItemIn(BaseModel):
-    member_id: str
+    member_id: str | None = None   # 무시됨: 회원은 세션으로 정한다 (모델 호환용으로만 남김)
     visit_id: str | None = None
     # 상품 번호 또는 목록에 없는 물건의 직접 입력 이름 중 하나는 있어야 한다 (프론트 질문 E-29)
     product_id: str | None = None
@@ -119,8 +121,9 @@ async def _open_cart(db: AsyncSession, member_id: str,
 
 
 @router.get("/cart", response_model=CartWithItemsOut, summary="회원 장바구니 조회")
-async def get_cart(member_id: str, db: AsyncSession = Depends(get_session)):
-    cart = await _open_cart(db, member_id)
+async def get_cart(member: dict = Depends(require_member),
+                   db: AsyncSession = Depends(get_session)):
+    cart = await _open_cart(db, member["member_id"])
     if cart is None:
         return CartWithItemsOut(cart=None, items=[])
     items = (await db.execute(
@@ -133,7 +136,9 @@ async def get_cart(member_id: str, db: AsyncSession = Depends(get_session)):
 
 @router.post("/cart/items", response_model=CartItemAddedOut, status_code=201,
              summary="장바구니에 상품 담기")
-async def add_cart_item(data: CartItemIn, db: AsyncSession = Depends(get_session)):
+async def add_cart_item(data: CartItemIn, member: dict = Depends(require_member),
+                        db: AsyncSession = Depends(get_session)):
+    member_id = member["member_id"]
     errors = []
     if data.quantity < 1:
         errors.append({"field": "quantity", "reason": "invalid"})
@@ -150,10 +155,10 @@ async def add_cart_item(data: CartItemIn, db: AsyncSession = Depends(get_session
                            ["찾는 상품이 없어요."])
 
     now = datetime.now(timezone.utc)
-    cart = await _open_cart(db, data.member_id, data.visit_id, by_visit=True)
+    cart = await _open_cart(db, member_id, data.visit_id, by_visit=True)
     if cart is None:
         cart = MarketCart(cart_id=f"cart_{uuid.uuid4().hex[:8]}",
-                          member_id=data.member_id, visit_id=data.visit_id,
+                          member_id=member_id, visit_id=data.visit_id,
                           created_at=now, updated_at=now)
         db.add(cart)
         await db.flush()

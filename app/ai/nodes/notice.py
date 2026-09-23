@@ -222,17 +222,6 @@ RAG_SYSTEM = '''
 - 근거에 없는 내용은 추측하지 않는다.
 '''
 
-# def ask_notice_question(notice_id: str, question: str) -> dict:  # 백엔드와 연동시
-#     response = requests.post(
-#         f"{settings.backend_base_url}/notices/{notice_id}/questions",
-#         json={
-#             "question": question
-#         },
-#         timeout=10
-#     )
-
-#     response.raise_for_status()
-#     return response.json()
 # [백엔드 수정] session_id / session_token 인자 추가 (백엔드 공지 API 인증용, 기본값 None 이라 기존 호출과 호환)
 def ask_notice_question(
     notice_id: str,

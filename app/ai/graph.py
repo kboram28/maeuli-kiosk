@@ -282,7 +282,9 @@ builder.add_conditional_edges(
     route_after_pumasi_request,
     {
         "check": "check_request",
-        "confirm": "confirm_pumasi_request"
+        "confirm": "confirm_pumasi_request",
+        # [백엔드 수정] 비회원의 모집 요청은 안내 문구로 바로 종료 (다음 노드가 응답을 덮어쓰지 않도록)
+        "end": END,
     }
 )
 builder.add_conditional_edges(

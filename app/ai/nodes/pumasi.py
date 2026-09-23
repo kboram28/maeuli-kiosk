@@ -19,7 +19,12 @@ from app.ai.services.pumasi_service import (
     fetch_my_confirmed_pumasi_schedule,
     create_pumasi_request,
     cancel_existing_pumasi_application,
+    # [백엔드 수정] 실제 백엔드에 지원 / 지원 변경을 저장하는 함수
+    apply_pumasi_via_backend,
+    change_pumasi_via_backend,
 )
+# [백엔드 수정] 백엔드 오류(마감, 중복 지원, 회원 전용 등)를 사용자 문장으로 안내하기 위한 예외
+from app.ai.services.backend_client import BackendUserError
 
 
 class PumasiDecision(BaseModel):
@@ -261,6 +266,13 @@ class PumasiApplyDecision(BaseModel):
 
 def pumasi_apply_node(state: AppState):
     text = state.get("user_message", "")
+
+    # [백엔드 수정] 비회원(본인 확인 전)은 품앗이 목록만 볼 수 있고 지원은 회원 전용이다.
+    if not state.get("member_id"):
+        return {
+            "response": "품앗이 지원은 본인 확인을 하신 뒤에 할 수 있어요. 목록은 볼 수 있어요.",
+            "action": "PUMASI_APPLY_MEMBER_ONLY"
+        }
 
     # 최종 확인 응답이 들어온 경우
     if state.get("action") == "pumasi_apply_confirm":
@@ -527,6 +539,26 @@ def connect_backend_pumasi_apply(state: AppState):  # 모의 데이터 이용
     request_version = selected["request_version"]
 
     # ======================================================
+    # [백엔드 수정] 백엔드용: USE_MOCK=false 이면 실제 백엔드에 지원을 저장한다.
+    # (회원 세션이 아니면 백엔드가 회원 전용 오류를 돌려주고, 그 안내 문장을 그대로 응답한다)
+    # ======================================================
+    if not settings.use_mock:
+        try:
+            apply_pumasi_via_backend(selected)
+        except BackendUserError as e:
+            return {
+                "response": e.message,
+                "action": "PUMASI_APPLY_FAILED",
+                "selected_pumasi": None,
+                "pumasi_apply_phase": None,
+            }
+
+        return {
+            "response": f"{selected['task']} 품앗이에 지원이 완료됐어요.",
+            "action": "PUMASI_APPLY_COMPLETED",
+        }
+
+    # ======================================================
     # 모의 데이터용
     # ======================================================
 
@@ -606,67 +638,6 @@ def connect_backend_pumasi_apply(state: AppState):  # 모의 데이터 이용
         ),
         "action": "PUMASI_APPLY_COMPLETED"
     }
-# def connect_backend_pumasi_apply(state: AppState):  # 백엔드 API 이용
-#     selected = state.get("selected_pumasi")
-#     member_id = state.get("member_id")
-
-#     if not selected or not member_id:
-#         return {
-#             "response": "품앗이 지원 정보를 확인할 수 없습니다.",
-#             "action": "PUMASI_APPLY_FAILED"
-#         }
-
-#     help_request_id = selected["help_request_id"]
-#     request_version = selected["request_version"]
-
-    # ======================================================
-    # 백엔드용
-    # ======================================================
-    
-#     session_token = state.get("session_token")
-    
-#     if not session_token:
-#         return {
-#             "response": "로그인 정보를 확인할 수 없습니다.",
-#             "action": "PUMASI_APPLY_FAILED"
-#         }
-    
-#     try:
-#         response = requests.post(
-#             f"{settings.backend_base_url}/help-requests/"
-#             f"{help_request_id}/applications",
-#             json={
-#                 "mode": "submit",
-#                 "request_version": request_version,
-#                 "confirmed": True,
-#                 "replace_application_id": None,
-#                 "note": None
-#             },
-#             headers={
-#                 "Authorization": f"Bearer {session_token}"
-#             },
-#             timeout=5
-#         )
-    
-#         response.raise_for_status()
-#         result = response.json()
-    
-#         return {
-#             "response": (
-#                 f"{selected['task']} 품앗이에 "
-#                 "지원이 완료됐어요."
-#             ),
-#             "action": "PUMASI_APPLY_COMPLETED",
-#             # 필요하면 추후 State에 저장
-#             # "pumasi_application_result": result
-#         }
-    
-#     except requests.RequestException:
-#         return {
-#             "response": "지원 저장 중 문제가 생겼어요. 다시 시도해 주세요.",
-#             "action": "PUMASI_APPLY_FAILED"
-#         }
-
 
 # 품앗이 일정 충돌 있음
 class PumasiApplyConflictDecision(BaseModel):
@@ -776,21 +747,31 @@ def connect_backend_pumasi_apply_conflict(state: AppState):
             "action": "PUMASI_APPLY_FAILED"
         }
 
-    # 실제 Backend 연동 예시
-    # response = requests.post(
-    #     f"{settings.backend_base_url}/help-applications/change",
-    #     json={
-    #         "member_id": member_id,
-    #         "old_help_request_id": conflict["help_request_id"],
-    #         "new_help_request_id": selected["help_request_id"],
-    #         "request_version": selected["request_version"]
-    #     },
-    #     timeout=5
-    # )
-    #
-    # response.raise_for_status()
+    # [백엔드 수정] USE_MOCK=false 이면 백엔드의 '지원 변경' API 한 번으로 처리한다.
+    # (기존 지원 취소와 새 지원이 하나로 처리되어 중간에 실패해도 기존 지원이 유지됨)
+    if not settings.use_mock:
+        try:
+            change_pumasi_via_backend(conflict["help_request_id"], selected)
+        except BackendUserError as e:
+            return {
+                "response": e.message,
+                "action": "PUMASI_APPLY_FAILED",
+                "conflicting_pumasi": None,
+                "pumasi_apply_confirm_conflict": None,
+                "pumasi_apply_phase": None,
+                "selected_pumasi": None,
+            }
 
-    # 현재 Mock 처리
+        return {
+            "response": f"{selected['task']} 품앗이로 지원을 변경했어요.",
+            "action": "PUMASI_APPLY_COMPLETED",
+            "conflicting_pumasi": None,
+            "pumasi_apply_confirm_conflict": None,
+            "pumasi_apply_phase": None,
+            "selected_pumasi": None,
+        }
+
+    # 모의 데이터 처리
     cancel_result = cancel_existing_pumasi_application(
         state,
         conflict["help_request_id"]
@@ -932,6 +913,16 @@ PUMASI_REQUEST_CONFIRM_SYSTEM = """
 def pumasi_request_node(state: AppState):
     text = state.get("user_message", "").strip()
 
+    # [백엔드 수정] 비회원(본인 확인 전)은 품앗이 모집을 등록할 수 없다 (회원 전용)
+    if not state.get("member_id"):
+        return {
+            "response": "품앗이 모집은 본인 확인을 하신 뒤에 할 수 있어요.",
+            "action": "PUMASI_REQUEST_MEMBER_ONLY",
+            "pumasi_request_state": None,
+            "pumasi_missing_fields": None,
+            "pumasi_confirm": None
+        }
+
     # 모집 요청 최종 확인 응답
     if state.get("action") == "pumasi_confirm":
         return {
@@ -1001,6 +992,10 @@ def pumasi_request_node(state: AppState):
     }
 
 def route_after_pumasi_request(state: AppState):
+    # [백엔드 수정] 비회원(본인 확인 전)이면 안내 후 종료
+    if state.get("action") == "PUMASI_REQUEST_MEMBER_ONLY":
+        return "end"
+
     if (state.get("action") == "pumasi_confirm" and state.get("pumasi_confirm") is not None):
         return "confirm"
 
@@ -1113,7 +1108,17 @@ def pumasi_request_missing_node(state: AppState):
 def connect_backend_pumasi_request_node(state: AppState):
     request = state.get("pumasi_request_state") or {}
 
-    result = create_pumasi_request(request)
+    # [백엔드 수정] 회원 전용 등 백엔드 오류는 안내 문장으로 응답하고 입력 중이던 상태를 정리한다
+    try:
+        result = create_pumasi_request(request)
+    except BackendUserError as e:
+        return {
+            "response": e.message,
+            "action": "PUMASI_REQUEST_FAILED",
+            "pumasi_request_state": None,
+            "pumasi_missing_fields": None,
+            "pumasi_confirm": None
+        }
 
     if not result["success"]:
         return {

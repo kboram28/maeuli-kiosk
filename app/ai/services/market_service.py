@@ -3,6 +3,8 @@ import uuid
 import requests
 
 from app.core.config import settings
+# [백엔드 수정] 세션 토큰 헤더 / 백엔드 오류 -> 사용자 문장 변환 공통 도구
+from app.ai.services.backend_client import auth_headers, check_response
 from app.ai.mocks.mock_data import (
     MOCK_MARKET_VISIT_LIST,
     MOCK_MARKET_PRODUCT_LIST,
@@ -26,7 +28,7 @@ def fetch_market_product_list() -> list[dict]:
         f"{settings.backend_base_url}/market/products",
         timeout=settings.backend_timeout
     )
-    response.raise_for_status()
+    check_response(response)  # [백엔드 수정]
     return response.json()
 
 # 장바구니에 저장
@@ -125,19 +127,15 @@ def save_market_cart_item(
         "memo": None,
     }
 
-    headers = {}
-
-    if session_token:
-        headers["Authorization"] = f"Bearer {session_token}"
-
+    # [백엔드 수정] 세션 토큰은 /ai/chat 이 설정한 현재 대화의 토큰을 사용 (session_token 인자는 하위 호환용)
     response = requests.post(
         f"{settings.backend_base_url}/market/cart/items",
         json=payload,
-        headers=headers,
+        headers=auth_headers(),
         timeout=settings.backend_timeout,
     )
 
-    response.raise_for_status()
+    check_response(response)
 
     return response.json()
 
@@ -171,25 +169,17 @@ def fetch_market_cart(
         }
 
     # 백엔드 연동
-    headers = {}
-
-    if session_token:
-        headers["Authorization"] = f"Bearer {session_token}"
+    # [백엔드 수정] 비회원은 장바구니가 없다. 장바구니 주인은 세션 토큰으로 정해지므로 member_id 는 보내지 않는다.
+    if not member_id:
+        return None
 
     response = requests.get(
         f"{settings.backend_base_url}/market/cart",
-        params={
-            "member_id": member_id
-        },
-        headers=headers,
+        headers=auth_headers(),
         timeout=settings.backend_timeout
     )
 
-    # # 장바구니가 없는 경우
-    # if response.status_code == 404:
-    #     return None
-
-    response.raise_for_status()
+    check_response(response)
 
     data = response.json()
 
@@ -211,5 +201,5 @@ def fetch_market_visit_list() -> list[dict]:
         f"{settings.backend_base_url}/market/visits",
         timeout=settings.backend_timeout
     )
-    response.raise_for_status()
+    check_response(response)  # [백엔드 수정]
     return response.json()

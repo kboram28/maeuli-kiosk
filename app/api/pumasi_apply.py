@@ -2,7 +2,8 @@
 # [백엔드 연동 추가]
 # 품앗이 모집 생성 / 지원 / 지원 내역 조회 / 취소 / 변경 API
 # 모델(AI)이 app/ai/services/pumasi_service.py 에서 호출한다.
-# 신청자 ID(member_id)는 모델·회원 ID 형식 차이를 허용하기 위해 문자열로 받는다.
+# [회원 전용] 모두 본인 확인이 끝난 회원 세션(Authorization: Bearer)이 필요하다.
+# 신청자는 요청에 적힌 member_id 가 아니라 세션의 회원으로 정한다 (다른 사람 이름으로 지원하는 것을 막기 위함).
 # ============================================================
 
 from datetime import date, datetime, timezone
@@ -19,6 +20,7 @@ from app.api.pumasi import (
 )
 from app.core.db import get_session
 from app.core.errors import AppError
+from app.core.kiosk import require_member
 from app.models.mvp import HelpApplication, HelpRequest
 
 
@@ -53,7 +55,7 @@ class HelpApplyIn(BaseModel):
 
 
 class HelpChangeIn(BaseModel):
-    member_id: str
+    member_id: str | None = None   # 무시됨: 회원은 세션으로 정한다 (모델 호환용으로만 남김)
     old_help_request_id: str
     new_help_request_id: str
     request_version: int | None = None
@@ -185,6 +187,7 @@ async def _cancel(db: AsyncSession, application: HelpApplication) -> None:
 @router.post("/help-requests", response_model=PumasiHelpRequestOut, status_code=201,
              tags=["pumasi"], summary="품앗이 모집 생성")
 async def create_help_request(data: HelpRequestCreateIn,
+                              member: dict = Depends(require_member),
                               db: AsyncSession = Depends(get_session)):
     if data.headcount < 1:
         raise AppError("VALIDATION_FAILED", 400, "headcount는 1 이상이어야 함", "reprompt",
@@ -217,12 +220,9 @@ async def create_help_request(data: HelpRequestCreateIn,
              response_model=PumasiApplicationOut, status_code=201,
              tags=["pumasi"], summary="품앗이 지원")
 async def apply_help_request(help_request_id: str, data: HelpApplyIn,
+                             member: dict = Depends(require_member),
                              db: AsyncSession = Depends(get_session)):
-    if not data.member_id:
-        raise AppError("VALIDATION_FAILED", 400, "member_id 필수", "reprompt",
-                       ["입력한 내용을 다시 확인해 주세요."],
-                       field_errors=[{"field": "member_id", "reason": "missing"}])
-    application = await _apply(db, help_request_id, data.member_id,
+    application = await _apply(db, help_request_id, member["member_id"],
                                data.request_version, data.note,
                                data.replace_application_id)
     await db.commit()
@@ -231,10 +231,11 @@ async def apply_help_request(help_request_id: str, data: HelpApplyIn,
 
 @router.get("/help-applications", response_model=list[PumasiApplicationOut],
             tags=["pumasi"], summary="품앗이 지원 내역 조회")
-async def list_help_applications(member_id: str, status: str | None = None,
+async def list_help_applications(status: str | None = None,
+                                 member: dict = Depends(require_member),
                                  db: AsyncSession = Depends(get_session)):
     stmt = select(HelpApplication).where(
-        HelpApplication.applicant_member_id == member_id)
+        HelpApplication.applicant_member_id == member["member_id"])
     if status:
         stmt = stmt.where(HelpApplication.application_status == status)
     rows = (await db.execute(stmt.order_by(HelpApplication.applied_at))).scalars().all()
@@ -243,12 +244,13 @@ async def list_help_applications(member_id: str, status: str | None = None,
 
 @router.get("/help-applications/my", response_model=list[PumasiHelpRequestOut],
             tags=["pumasi"], summary="내 확정 품앗이 일정 조회")
-async def my_help_schedule(member_id: str, status: str = "CONFIRMED",
+async def my_help_schedule(status: str = "CONFIRMED",
+                           member: dict = Depends(require_member),
                            db: AsyncSession = Depends(get_session)):
     stmt = (select(HelpRequest)
             .join(HelpApplication,
                   HelpApplication.help_request_id == HelpRequest.help_request_id)
-            .where(HelpApplication.applicant_member_id == member_id,
+            .where(HelpApplication.applicant_member_id == member["member_id"],
                    HelpApplication.application_status == status)
             .order_by(HelpRequest.work_date))
     rows = (await db.execute(stmt)).scalars().all()
@@ -258,15 +260,17 @@ async def my_help_schedule(member_id: str, status: str = "CONFIRMED",
 @router.post("/help-applications/change", response_model=PumasiApplicationOut,
              tags=["pumasi"], summary="품앗이 지원 변경(기존 취소 후 신규 지원)")
 async def change_help_application(data: HelpChangeIn,
+                                  member: dict = Depends(require_member),
                                   db: AsyncSession = Depends(get_session)):
+    member_id = member["member_id"]
     old = (await db.execute(select(HelpApplication).where(
-        HelpApplication.applicant_member_id == data.member_id,
+        HelpApplication.applicant_member_id == member_id,
         HelpApplication.help_request_id == data.old_help_request_id,
         HelpApplication.application_status == "CONFIRMED",
     ).with_for_update())).scalar_one_or_none()
     if old is None:
         raise _not_found("기존 지원 내역")
-    new = await _apply(db, data.new_help_request_id, data.member_id,
+    new = await _apply(db, data.new_help_request_id, member_id,
                        data.request_version, None, old.application_id)
     await _cancel(db, old)
     await db.commit()
@@ -278,11 +282,11 @@ async def change_help_application(data: HelpChangeIn,
               tags=["pumasi"], summary="품앗이 지원 취소")
 async def cancel_help_application(application_id: str,
                                   data: HelpCancelIn | None = None,
+                                  member: dict = Depends(require_member),
                                   db: AsyncSession = Depends(get_session)):
     application = await db.get(HelpApplication, application_id, with_for_update=True)
-    if application is None or (
-            data and data.member_id
-            and application.applicant_member_id != data.member_id):
+    # 내 지원 내역이 아니면 '없는 내역' 으로 처리 (남의 지원을 취소하거나 존재 여부를 알아내지 못하게)
+    if application is None or application.applicant_member_id != member["member_id"]:
         raise _not_found("지원 내역")
     if application.application_status != "CONFIRMED":
         raise _conflict("ALREADY_CANCELLED", "이미 취소된 지원", "이미 취소된 지원이에요.")

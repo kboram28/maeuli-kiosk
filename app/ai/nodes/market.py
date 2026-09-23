@@ -138,6 +138,17 @@ def market_order_node(state: AppState):  # 상품 주문 노드
                 f' / 약 {product["price_hint"]:,}원'
             )
 
+        # [백엔드 수정] 비회원(본인 확인 전)은 상품만 볼 수 있고 주문(장바구니)은 회원 전용이다.
+        # 주문 대화를 끝까지 진행한 뒤 실패하지 않도록 시작 단계에서 안내하고 주문 흐름을 열지 않는다.
+        if not state.get("member_id"):
+            lines.append("주문은 본인 확인을 하신 뒤에 할 수 있어요.")
+
+            return {
+                "response": "\n".join(lines),
+                "action": "OPEN_MARKET_PRODUCT_LIST",
+                "active_flow": None,
+            }
+
         lines.append("어떤 상품을 주문하시겠어요?")
 
         return {
@@ -377,9 +388,10 @@ def connect_backend_market_node(state: AppState):
     saved_items = []
 
     if not member_id:  # if not member_id or not visit_id:
+        # [백엔드 수정] 비회원이면 원인을 알 수 있게 안내 (회원 전용 기능)
         return {
             "action": "MARKET_ORDER_FAILED",
-            "response": "장터 주문 정보를 확인할 수 없어요."
+            "response": "주문은 본인 확인을 하신 뒤에 할 수 있어요."
         }
     
     if not items:
