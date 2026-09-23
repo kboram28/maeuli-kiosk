@@ -28,7 +28,7 @@ def route_after_touch(state: AppState):
 
 # # 에이전트 감독관 # #
 class SupervisorDecision(BaseModel):
-    route: Literal["village_info", "market", "pumasi", "other", "exit"] = Field(
+    route: Literal["village_info", "market", "pumasi", "other", "exit_check"] = Field(
         description="사용자 요청을 처리할 담당 영역"
     )
 
@@ -43,7 +43,7 @@ SUPERVISOR_SYSTEM = '''
 - 마을 소식, 공지, 복지, 행사, 건강검진, 지원금, 공동수거 등 마을정보 관련 요청 -> village_info
 - 이동장터, 장보기, 물건 주문, 장터 방문 일정 등 장터 관련 요청 -> market
 - 품앗이, 일손 돕기, 도움 요청, 품앗이 참여, 품앗이 목록 조회 등 품앗이 관련 요청 -> pumasi
-- 대화를 끝내려는 요청 -> exit
+- 대화를 끝내려는 요청 -> exit_check
 - 그 밖의 요청 -> other
 
 종료 표현은 정확히 같은 문장일 필요가 없다.
@@ -53,6 +53,14 @@ SUPERVISOR_SYSTEM = '''
 def supervisor_node(state: AppState):
     text = state.get("user_message", "").strip()
 
+    # 종료 확인 질문에 대한 답변을 기다리는 중이면 일반 의도 분류를 하지 않고 종료 확인 노드로 보낸다.
+    if state.get("exit_confirm_pending"):
+        return {
+            "selected_agent": "exit_check",
+            "should_end": False,
+        }
+
+    # # 에이전트 라우팅 # #
     current_notice_id = state.get("current_notice_id")
     active_flow = state.get("active_flow")
 
@@ -75,11 +83,11 @@ def supervisor_node(state: AppState):
         },
     ])
 
-    # 2. 종료는 최우선
-    if decision.route == "exit":
+    # 2. 종료 의사
+    if decision.route == "exit_check":
         return {
-            "selected_agent": "exit",
-            "should_end": True,
+            "selected_agent": "exit_check",
+            "should_end": False,
             "active_flow": None,
         }
 
@@ -109,6 +117,72 @@ def route_after_supervisor(state: AppState):
 
 
 # # 대화 세선 종료 # #
+# 종료할지 말지 결정
+class ExitConfirmDecision(BaseModel):
+    decision: Literal["confirm", "reject"] = Field(
+        description="사용자가 서비스 종료에 최종 동의하는지 여부"
+    )
+
+exit_confirm_model = model.with_structured_output(ExitConfirmDecision)
+
+EXIT_SYSTEM = """
+너는 사용자가 서비스 종료 확인 질문에 답한 내용을 판단하는 에이전트다.
+
+판단 기준:
+- confirm:
+  사용자가 종료에 명확히 동의한 경우
+  예: 그래, 응, 네, 끝내, 종료해, 이제 갈게, 그만할래, 맞아
+
+- reject:
+  사용자가 종료를 원하지 않거나 계속 이용하겠다고 한 경우
+  또는 종료 의사가 명확하지 않은 경우
+  예: 아니, 계속할래, 잠깐만, 더 볼래, 아직 아니야, 무슨 말이야, 잘 모르겠어
+"""
+
+# 종료 여부 확인 노드
+def confirm_end_session_node(state: AppState):
+    # 1. 종료 의사를 밝히면 우산 종료 여부만 묻는다
+    if not state.get("exit_confirm_pending"):  # 실행 도중에는 exit_confirm_pending가 False
+        return {
+            "response": "종료하시겠어요?",
+            "exit_confirm_pending": True,  # 종료할건지 물어보는 단계니까 True
+            "exit_confirm_decision": None,
+        }
+
+    # 2. 이제 사용자가 종료 여부를 밝힐 시간
+    text = state.get("user_message", "").strip()
+
+    decision = exit_confirm_model.invoke([
+        SystemMessage(content=EXIT_SYSTEM),
+        HumanMessage(content=text)
+    ])
+
+    if decision.decision == "confirm":  # 사용자가 종료 수락
+        return {
+            "exit_confirm_pending": False,
+            "exit_confirm_decision": "exit",  # 종료 결정
+        }
+
+    return {  # 종료를 거절
+        "response": "네, 계속 이용하시면 돼요.",
+        "exit_confirm_pending": False,
+        "exit_confirm_decision": "continue", # 계속 대화 진행
+    }
+
+def route_after_confirm_end_session(state: AppState):  # (라우팅 함수) 종료 여부 확인
+    # 아직 "종료하시겠어요?"에 대한 답변을 기다리는 상태
+    if state.get("exit_confirm_pending"):
+        return "wait"
+
+    # 사용자가 종료 의사를 밝힘
+    decision = state.get("exit_confirm_decision")
+
+    if decision == "exit":  # 종료
+        return "exit"
+    
+    return "continue"  # 계속 진행
+
+# 대화 종료 노드
 def end_session_node(state: AppState):
     return {
         "response": "네, 알겠어요. 다음에 또 말씀해 주세요.",
