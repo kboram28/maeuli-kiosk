@@ -1,5 +1,3 @@
-
-
 from typing import TypedDict, Optional
 from app.ai.mocks.mock_data import (
     MOCK_USER_LIST, 

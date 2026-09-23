@@ -9,5 +9,9 @@ class Settings(BaseSettings):
     cors_origins: list[str] = []
     api_prefix: str = "/api/v1"
 
+    use_mock: bool = True
+    backend_base_url: str = ""
+    backend_timeout: int = 5
+
 
 settings = Settings()

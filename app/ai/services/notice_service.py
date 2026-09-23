@@ -1,3 +1,6 @@
+import requests
+
+from app.core.config import settings
 from app.ai.mocks.mock_data import (
     MOCK_NOTICE_LIST,
     MOCK_NOTICE_VERSIONS,
@@ -30,15 +33,18 @@ def get_mock_notices():  # 모의 데이터 용
 
     return result
 
-# def fetch_notice_list():  # 백엔드와 연동시
-#     response = requests.get(
-#         f"{BACKEND_BASE_URL}/notices",
-#         timeout=5
-#     )
-#     response.raise_for_status()
-#     return response.json()
-def fetch_notice_list():  # 모의 데이터 사용
-    return get_mock_notices()
+def fetch_notice_list():
+    # 모의 데이터 사용
+    if settings.use_mock:
+        return get_mock_notices()
+
+    # 백엔드 연동
+    response = requests.get(
+        f"{settings.backend_base_url}/notices",
+        timeout=settings.backend_timeout
+    )
+    response.raise_for_status()
+    return response.json()
 
 
 # 공지 내용 불러오기
@@ -85,12 +91,15 @@ def get_mock_notice_versions(notice_id: str):
         "created_at": version["created_at"],
     }
 
-# def fetch_notice_detail(notice_id: str):  # 백엔드와 연동시
-#     response = requests.get(
-#         f"{BACKEND_BASE_URL}/notices/{notice_id}",
-#         timeout=5
-#     )
-#     response.raise_for_status()
-#     return response.json()
-def fetch_notice_detail(notice_id: str):  # 모의 데이터 사용
-    return get_mock_notice_versions(notice_id)
+def fetch_notice_detail(notice_id: str):
+    # 모의 데이터 사용
+    if settings.use_mock:
+        return get_mock_notice_versions(notice_id)
+
+    # 백엔드 연동
+    response = requests.get(
+        f"{settings.backend_base_url}/notices/{notice_id}",
+        timeout=settings.backend_timeout
+    )
+    response.raise_for_status()
+    return response.json()
