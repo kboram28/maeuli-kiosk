@@ -3,6 +3,7 @@ import json
 from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
+from app.core.config import settings
 from app.ai.state import AppState
 from app.ai.llm import model
 from app.ai.services.notice_service import (
@@ -217,7 +218,7 @@ RAG_SYSTEM = '''
 
 # def ask_notice_question(notice_id: str, question: str) -> dict:  # 백엔드와 연동시
 #     response = requests.post(
-#         f"{BACKEND_BASE_URL}/notices/{notice_id}/questions",
+#         f"{settings.backend_base_url}/notices/{notice_id}/questions",
 #         json={
 #             "question": question
 #         },

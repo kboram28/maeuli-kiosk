@@ -1,7 +1,4 @@
 from datetime import datetime
-
-# [백엔드 연동 추가]
-# FastAPI 백엔드 API 호출
 import requests
 
 from app.ai.state import AppState
@@ -18,24 +15,12 @@ def fetch_pumasi_list() -> list[dict]:
     if settings.use_mock:
         return [pumasi.copy() for pumasi in MOCK_PUMASI_HELP_REQUEST_LIST]
 
-
-    # ============================================================
-    # [백엔드 연동 추가]
-    # Mock을 사용하지 않는 경우 실제 백엔드 API에서
-    # 품앗이 모집 목록을 조회
-    # GET /api/help-requests
-    # ============================================================
+    # 백엔드 연동
     response = requests.get(
         f"{settings.backend_base_url}/help-requests",
         timeout=settings.backend_timeout
     )
-
-    # [백엔드 연동 추가]
-    # HTTP 오류 발생 시 예외 처리    
     response.raise_for_status()
-
-    # [백엔드 연동 추가]
-    # 백엔드 API 응답을 모델에서 사용할 수 있도록 반환    
     return response.json()
 
 # 로그인 회원의 품앗이 지원 내역 조회
@@ -48,11 +33,7 @@ def fetch_my_pumasi_applications(member_id: str) -> list[dict]:
             if application.get("applicant_member_id") == member_id
         ]
     
-    # ============================================================
-    # [백엔드 연동 추가]
-    # 실제 백엔드에서 회원의 품앗이 신청 내역 조회
-    # GET /api/help-applications
-    # ============================================================
+    # 백엔드 연동
     response = requests.get(
         f"{settings.backend_base_url}/help-applications",
         params={
@@ -61,10 +42,7 @@ def fetch_my_pumasi_applications(member_id: str) -> list[dict]:
         timeout=settings.backend_timeout
     )
 
-    # [백엔드 연동 추가]
     response.raise_for_status()
-
-    # [백엔드 연동 추가]    
     return response.json()
 
 # 품앗이 인원 모집하기
@@ -112,14 +90,7 @@ def create_pumasi_request(
             "request": new_request
         }
     
-    # ============================================================
-    # [백엔드 연동 추가]
-    # 실제 백엔드에 품앗이 모집 생성 요청
-    # POST /api/help-requests
-    # ============================================================
-
-    # [백엔드 연동 추가]
-    # 세션 토큰이 있는 경우 인증 정보 전달
+    # 백엔드 연동
     headers = {}
 
     if session_token:
@@ -147,23 +118,12 @@ def create_pumasi_request(
         "request": response.json()
     }
 
-
-# ============================================================
-# [백엔드 연동 추가]
-# 실제 백엔드에서 CONFIRMED 상태의
-# 품앗이 일정을 조회
-# GET /api/help-applications/my
-# ============================================================
 # 사용자가 품앗이 지원할 때 기존에 지원했던 품앗이와 시간대가 겹치는지 확인
 def fetch_my_confirmed_pumasi_schedule(member_id: str) -> list[dict]:
     # 모의 데이터 사용
     if settings.use_mock:
         all_pumasi = fetch_pumasi_list()
-        
-        # ============================================================
-        # [백엔드 연동 추가]
-        # 백엔드에서 현재 회원의 품앗이 신청 내역 조회
-        # ============================================================
+
         applications = fetch_my_pumasi_applications(member_id)
 
         result = []

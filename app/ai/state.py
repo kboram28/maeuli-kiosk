@@ -20,10 +20,8 @@ class AppState(TypedDict, total=False):
     # Backend API 인증용
     session_token: str
 
-    # Supervisor 결과
+    # # Supervisor # #
     selected_agent: str
-    should_end: bool
-
     active_flow: Optional[str]  # 현재 활성 기능. 특정 기능이 완전히 끝나거나 빠져나오면 None
 
     # # 마을 정보 # #
@@ -55,14 +53,19 @@ class AppState(TypedDict, total=False):
     conflicting_pumasi: Optional[dict]
     pumasi_apply_confirm_conflict: Optional[str]  # "change" | "keep"
     pumasi_apply_phase: Optional[str]
-    work_date: Optional[str]
+    work_date: Optional[str] = None
 
     # 품앗이 신청
     pumasi_request_state: Optional[dict]
     pumasi_missing_fields: Optional[list]
     pumasi_confirm: Optional[str]  # "confirm" | "reject" | "modify"
 
+    # # 종료 결정 # #
+    exit_confirm_decision: Literal["exit", "continue"]
+    should_end: bool  # 평소에는 False
+    exit_confirm_pending: bool  # 중단할지 말지 확인 기다리기
 
+    
     # Frontend/Backend가 읽을 값
     action: Optional[str]
     response: str

@@ -21,5 +21,8 @@ class Settings(BaseSettings):
     # 백엔드 API 요청 timeout 설정(초)
     backend_timeout: int = 5
 
+    # [백엔드 수정] 병합 시 use_mock / backend_base_url / backend_timeout 가 중복 선언되어
+    # 위쪽(주석이 있는) 선언만 남기고 중복 블록을 제거함
+
 
 settings = Settings()

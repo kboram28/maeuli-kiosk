@@ -1,3 +1,14 @@
+import json
+from pathlib import Path
+
+_MOCKS_DIR = Path(__file__).parent
+
+
+def _load_mock_json(filename: str):
+    with open(_MOCKS_DIR / filename, encoding="utf-8") as f:
+        return json.load(f)
+
+
 # # 사용자 정보 # #
 # {
 #     'member_id': '',  # (id PK) 회원 식별자
@@ -64,198 +75,10 @@ MOCK_USER_LIST = [
 
 # # 마을 정보 # #
 # 공지사항 목록
-MOCK_NOTICE_LIST = [
-    {
-        "notice_id": "n_001",
-        "category": "WELFARE",
-        "provider_org": "영암군청(가상)",
-        "publish_status": "PUBLISHED",
-        "current_version_no": 3,
-        "published_version_no": 3,
-        "publish_start": "2026-09-15T09:00:00",
-        "publish_end": "2026-11-30T23:59:59",
-        "entry_mode": "DIRECT",
-        "created_by_account_id": "acct_mock_001",
-        "updated_at": "2026-09-15T09:00:00",
-    },
-    {
-        "notice_id": "n_002",
-        "category": "NOTICE",
-        "provider_org": "테스트용 보건소",
-        "publish_status": "PUBLISHED",
-        "current_version_no": 1,
-        "published_version_no": 1,
-        "publish_start": "2026-09-16T09:00:00",
-        "publish_end": "2026-09-25T23:59:59",
-        "entry_mode": "DIRECT",
-        "created_by_account_id": "acct_mock_001",
-        "updated_at": "2026-09-16T09:00:00",
-    },
-    {
-        "notice_id": "n_003",
-        "category": "LOCAL",
-        "provider_org": "테스트용 마을",
-        "publish_status": "PUBLISHED",
-        "current_version_no": 1,
-        "published_version_no": 1,
-        "publish_start": "2026-09-16T09:00:00",
-        "publish_end": "2026-09-28T23:59:59",
-        "entry_mode": "DIRECT",
-        "created_by_account_id": "acct_mock_001",
-        "updated_at": "2026-09-16T09:00:00",
-    },
-    {
-        "notice_id": "n_004",
-        "category": "LOCAL",
-        "provider_org": "테스트용 마을",
-        "publish_status": "PUBLISHED",
-        "current_version_no": 1,
-        "published_version_no": 1,
-        "publish_start": "2026-09-16T09:00:00",
-        "publish_end": "2026-10-05T23:59:59",
-        "entry_mode": "DIRECT",
-        "created_by_account_id": "acct_mock_001",
-        "updated_at": "2026-09-16T09:00:00",
-    },
-]
+MOCK_NOTICE_LIST = _load_mock_json("MOCK_NOTICE_LIST.json")
 
 # 공지사항별 상세정보
-MOCK_NOTICE_VERSIONS = {
-    "n_001": {
-        "notice_id": "n_001",
-        "version_no": 3,
-        "title": "어르신 난방비 지원",
-        "original_text": (
-            "만 65세 이상 단독 가구를 대상으로 난방비 10만 원을 지원합니다. "
-            "신분증을 지참하여 ○○면사무소 민원실에 방문해 신청할 수 있으며, "
-            "신청 기한은 2026년 11월 30일까지입니다."
-        ),
-        "easy_description": (
-            "만 65세 이상 혼자 사시는 어르신께 난방비 10만 원을 지원해요. "
-            "신분증을 가지고 ○○면사무소에 가서 신청하시면 돼요."
-        ),
-        "info_type": "복지 지원",
-        "source": "영암군청(가상)",
-        "as_of": "2026-09-15",
-        "event_date": None,
-        "event_place": "○○면사무소 민원실",
-        "application_deadline": "2026-11-30T23:59:59",
-        "preparation": "신분증",
-        "cost": None,
-        "contact": "○○면사무소 민원실",
-        "operating_hours": None,
-        "target_conditions": "만 65세 이상 단독 가구",
-
-        # 추가
-        "how_to_apply": "신분증을 지참하여 ○○면사무소 민원실에 방문 신청",
-
-        "review_status": "REVIEWED",
-        "reviewed_by_account_id": "acct_mock_001",
-        "reviewed_at": "2026-09-15T09:00:00",
-        "created_at": "2026-09-15T09:00:00",
-    },
-
-    "n_002": {
-        "notice_id": "n_002",
-        "version_no": 1,
-        "title": "마을회관 무료 건강검진 안내",
-        "original_text": (
-            "2026년 9월 25일 오전 9시부터 12시까지 마을회관에서 "
-            "마을 주민을 대상으로 무료 건강검진을 실시합니다. "
-            "혈압·혈당 측정과 건강상담을 받을 수 있습니다."
-        ),
-        "easy_description": (
-            "9월 25일 오전 9시부터 낮 12시까지 마을회관에서 "
-            "무료로 혈압과 혈당을 검사하고 건강상담도 해드려요."
-        ),
-        "info_type": "건강검진",
-        "source": "테스트용 보건소 공지",
-        "as_of": "2026-09-16",
-        "event_date": "2026-09-25",
-        "event_place": "마을회관",
-        "application_deadline": None,
-        "preparation": None,
-        "cost": "무료",
-        "contact": None,
-        "operating_hours": "09:00~12:00",
-        "target_conditions": "마을 주민",
-
-        # 별도 신청 절차가 없는 경우
-        "how_to_apply": None,
-
-        "review_status": "REVIEWED",
-        "reviewed_by_account_id": "acct_mock_001",
-        "reviewed_at": "2026-09-16T09:00:00",
-        "created_at": "2026-09-16T09:00:00",
-    },
-
-    "n_003": {
-        "notice_id": "n_003",
-        "version_no": 1,
-        "title": "추석맞이 마을 한마당 안내",
-        "original_text": (
-            "2026년 9월 28일 오전 10시 마을회관 앞마당에서 "
-            "추석맞이 마을 한마당 행사를 개최합니다. "
-            "점심식사, 윷놀이, 주민 장기자랑이 진행되며 "
-            "마을 주민 누구나 참여할 수 있습니다."
-        ),
-        "easy_description": (
-            "9월 28일 오전 10시에 마을회관 앞에서 추석 행사를 열어요. "
-            "점심도 먹고 윷놀이와 장기자랑도 합니다."
-        ),
-        "info_type": "마을 행사",
-        "source": "테스트용 마을 공지",
-        "as_of": "2026-09-16",
-        "event_date": "2026-09-28",
-        "event_place": "마을회관 앞마당",
-        "application_deadline": None,
-        "preparation": None,
-        "cost": None,
-        "contact": None,
-        "operating_hours": "10:00~",
-        "target_conditions": "마을 주민 누구나",
-
-        "how_to_apply": None,
-
-        "review_status": "REVIEWED",
-        "reviewed_by_account_id": "acct_mock_001",
-        "reviewed_at": "2026-09-16T09:00:00",
-        "created_at": "2026-09-16T09:00:00",
-    },
-
-    "n_004": {
-        "notice_id": "n_004",
-        "version_no": 1,
-        "title": "농업 폐기물 공동수거 안내",
-        "original_text": (
-            "2026년 10월 5일 마을 공동집하장에서 "
-            "폐비닐과 빈 농약병 등 농업 폐기물을 공동 수거합니다. "
-            "품목별로 구분하여 오전 9시까지 배출해 주세요."
-        ),
-        "easy_description": (
-            "10월 5일에 폐비닐과 빈 농약병을 함께 수거해요. "
-            "종류별로 나눠서 오전 9시까지 마을 공동집하장에 가져다 놓으시면 됩니다."
-        ),
-        "info_type": "생활·환경",
-        "source": "테스트용 마을 공지",
-        "as_of": "2026-09-16",
-        "event_date": "2026-10-05",
-        "event_place": "마을 공동집하장",
-        "application_deadline": None,
-        "preparation": "폐비닐과 빈 농약병을 품목별로 구분",
-        "cost": None,
-        "contact": None,
-        "operating_hours": "09:00까지 배출",
-        "target_conditions": "마을 주민",
-
-        "how_to_apply": None,
-
-        "review_status": "REVIEWED",
-        "reviewed_by_account_id": "acct_mock_001",
-        "reviewed_at": "2026-09-16T09:00:00",
-        "created_at": "2026-09-16T09:00:00",
-    },
-}
+MOCK_NOTICE_VERSIONS = _load_mock_json("MOCK_NOTICE_VERSIONS.json")
 
 # # 장터 # #
 # {

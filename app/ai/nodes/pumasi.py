@@ -1,10 +1,18 @@
+from datetime import datetime  # [백엔드 수정] datetime 사용하는데 import 누락 -> 추가
 from typing import Literal, Optional
 from pydantic import BaseModel
 from langchain_core.messages import SystemMessage, HumanMessage
 
 from app.ai.state import AppState
 
+from app.core.config import settings
 from app.ai.llm import model
+
+# [백엔드 수정] 모의 데이터 상수를 사용하지만 import 가 누락되어 NameError 발생 -> 추가
+from app.ai.mocks.mock_data import (
+    MOCK_PUMASI_HELP_REQUEST_LIST,
+    MOCK_PUMASI_HELP_APPLICATION,
+)
 from app.ai.services.pumasi_service import (
     fetch_my_pumasi_applications,
     fetch_pumasi_list,
@@ -625,7 +633,7 @@ def connect_backend_pumasi_apply(state: AppState):  # 모의 데이터 이용
     
 #     try:
 #         response = requests.post(
-#             f"{BACKEND_BASE_URL}/help-requests/"
+#             f"{settings.backend_base_url}/help-requests/"
 #             f"{help_request_id}/applications",
 #             json={
 #                 "mode": "submit",
@@ -770,7 +778,7 @@ def connect_backend_pumasi_apply_conflict(state: AppState):
 
     # 실제 Backend 연동 예시
     # response = requests.post(
-    #     f"{BACKEND_BASE_URL}/help-applications/change",
+    #     f"{settings.backend_base_url}/help-applications/change",
     #     json={
     #         "member_id": member_id,
     #         "old_help_request_id": conflict["help_request_id"],

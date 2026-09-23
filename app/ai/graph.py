@@ -1,29 +1,30 @@
-
 from langgraph.graph import StateGraph, START, END
+
+# [백엔드 수정] MemorySaver import 누락으로 NameError 발생 -> 추가
 from langgraph.checkpoint.memory import MemorySaver
 
 from app.ai.state import AppState
 
 from app.ai.nodes.supervisor import (
-    route_input_mode,
-    touch_router,
-    route_after_touch,
     supervisor_node,
+    touch_router, 
+    confirm_end_session_node, 
+    end_session_node, 
+    # [백엔드 수정] 아래 3개 라우팅 함수는 그래프에서 사용하지만 import 가 누락되어 NameError 발생 -> 추가
+    route_input_mode,
+    route_after_touch,
     route_after_supervisor,
-    end_session_node,
+    route_after_confirm_end_session,
 )
-
 from app.ai.nodes.community import (
     community_chat_node,
 )
-
 from app.ai.nodes.notice import (
     village_info_agent_node,
     route_village_info,
     browse_notices_node,
     question_notice_node,
 )
-
 from app.ai.nodes.market import (
     market_node,
     route_after_market,
@@ -37,7 +38,6 @@ from app.ai.nodes.market import (
     confirm_market,
     connect_backend_market_node,
 )
-
 from app.ai.nodes.pumasi import (
     pumasi_node,
     route_after_pumasi,
@@ -60,210 +60,90 @@ from app.ai.nodes.pumasi import (
     confirm_pumasi_request,
     pumasi_request_missing_node,
     connect_backend_pumasi_request_node,
+)
+# [백엔드 수정] connect_backend_pumasi_apply / connect_backend_pumasi_apply_conflict 는
+# pumasi_service.py 가 아니라 app/ai/nodes/pumasi.py 에 정의되어 있어 ImportError 가 발생함
+# (feature/model 33b6900 기준으로 서버가 기동되지 않음). import 위치를 nodes.pumasi 로 변경.
+from app.ai.nodes.pumasi import (
     connect_backend_pumasi_apply,
     connect_backend_pumasi_apply_conflict,
-)
-
-from app.ai.services.pumasi_service import (
-    fetch_my_pumasi_applications,
-    fetch_pumasi_list,
-    fetch_my_confirmed_pumasi_schedule,
-    create_pumasi_request,
-    cancel_existing_pumasi_application,
 )
 
 
 builder = StateGraph(AppState)
 
-
-# =========================
-# 노드 생성
-# =========================
-
+# # # 노드 생성 # # #
 builder.add_node("touch_router", touch_router)
 builder.add_node("supervisor", supervisor_node)
 
 
-# =========================
-# 마을 정보
-# =========================
-
+# # 마을 정보 # #
 builder.add_node("village_info", village_info_agent_node)
 builder.add_node("browse_notices", browse_notices_node)
 builder.add_node("question_notice", question_notice_node)
 
 
-# =========================
-# 경로당 일상 대화
-# =========================
-
+# # 경로당 일상 대화 # #
 builder.add_node("community_chat", community_chat_node)
 
 
-# =========================
-# 장터 구매
-# =========================
-
+# # 장터 구매 # #
 builder.add_node("market", market_node)
-builder.add_conditional_edges(
-    "market",
-    route_after_market,
-    {
-        "MARKET_VISIT": "market_visit",
-        "MARKET_CART": "market_cart",
-        "MARKET_PURCHASE": "market_order",
-    },
-)
 
+# 방문 장터 조회
 builder.add_node("market_visit", market_visit_node)
-builder.add_node("market_cart", market_cart_node)
-builder.add_node("market_order", market_order_node)
 
+# 장터 장바구니
+builder.add_node("market_cart", market_cart_node)
+
+# 장터 구매
+builder.add_node("market_order", market_order_node)
 builder.add_node("check_order", check_order_node)
 builder.add_node("confirm_market", confirm_market_node)
 builder.add_node("connect_backend_market", connect_backend_market_node)
 
 
-builder.add_conditional_edges(
-    "market_order",
-    route_after_market_order,
-    {
-        "check": "check_order",
-        "confirm": "confirm_market",
-        "wait": END,
-    },
-)
-
-builder.add_conditional_edges(
-    "check_order",
-    check_order_required_fields,
-    {
-        "missing": "market_order",
-        "enough": "confirm_market",
-    },
-)
-
-builder.add_conditional_edges(
-    "confirm_market",
-    confirm_market,
-    {
-        "confirm": "connect_backend_market",
-        "reject": "market_order",
-        "wait": END,
-    },
-)
-
-builder.add_edge("connect_backend_market", END)
-builder.add_edge("market_visit", END)
-builder.add_edge("market_cart", END)
-
-
-# =========================
-# 품앗이
-# =========================
-
+# # 품앗이 # #
 builder.add_node("pumasi", pumasi_node)
 
 # 품앗이 목록
 builder.add_node("pumasi_list", pumasi_list_node)
 
-# 품앗이 지원
-builder.add_node("pumasi_apply", pumasi_apply_node)
-builder.add_node("select_pumasi_apply", select_pumasi_apply_node)
+# 품앗이 지원하기
+builder.add_node("pumasi_apply", pumasi_apply_node)  # 지원 페이지
 
-# 지원 확정
-builder.add_node(
-    "confirm_pumasi_apply",
-    confirm_pumasi_apply_node,
-)
+builder.add_node("select_pumasi_apply", select_pumasi_apply_node)  # 품앗이 선택 기능
+builder.add_node("confirm_pumasi_apply", confirm_pumasi_apply_node)  # (충돌 X) 지원한 품앗이 확정
+builder.add_node("connect_backend_pumasi_apply", connect_backend_pumasi_apply)  # 지원 정보 백엔드에 전달
 
-# 지원 정보 백엔드 전달
-builder.add_node(
-    "connect_backend_pumasi_apply",
-    connect_backend_pumasi_apply,
-)
+builder.add_node("check_pumasi_apply_conflict", check_pumasi_apply_conflict_node)  # 품앗이 선택 기능
+builder.add_node("handle_pumasi_apply_conflict", handle_pumasi_apply_conflict_node)  # 품앗이 지원 충돌 시 처리
+builder.add_node("keep_pumasi_apply_conflict", keep_pumasi_apply_conflict_node)
+builder.add_node("connect_backend_pumasi_apply_conflict", connect_backend_pumasi_apply_conflict)  # 지금 걸로 교체하면 백엔드로 정보 전달
 
-# 품앗이 지원 충돌 확인
-builder.add_node(
-    "check_pumasi_apply_conflict",
-    check_pumasi_apply_conflict_node,
-)
-
-# 충돌 처리
-builder.add_node(
-    "handle_pumasi_apply_conflict",
-    handle_pumasi_apply_conflict_node,
-)
-
-builder.add_node(
-    "keep_pumasi_apply_conflict",
-    keep_pumasi_apply_conflict_node,
-)
-
-# 충돌 상황의 백엔드 전달
-builder.add_node(
-    "connect_backend_pumasi_apply_conflict",
-    connect_backend_pumasi_apply_conflict,
-)
-
-
-# =========================
 # 품앗이 요청 등록
-# =========================
-
 builder.add_node("pumasi_request", pumasi_request_node)
 builder.add_node("check_request", check_request_node)
-
-builder.add_node(
-    "confirm_pumasi_request",
-    confirm_pumasi_request_node,
-)
-
-builder.add_node(
-    "pumasi_request_missing",
-    pumasi_request_missing_node,
-)
-
-builder.add_node(
-    "connect_backend_pumasi_request",
-    connect_backend_pumasi_request_node,
-)
+builder.add_node("confirm_pumasi_request", confirm_pumasi_request_node)
+builder.add_node("pumasi_request_missing", pumasi_request_missing_node)
+builder.add_node("connect_backend_pumasi_request", connect_backend_pumasi_request_node)
 
 
-# =========================
-# 대화 세션 종료
-# =========================
-
-builder.add_node("end_session", end_session_node)
+# # 대화 세션 종료 # #
+builder.add_node("confirm_end_session", confirm_end_session_node)  # 종료 전 확인
+builder.add_node("end_session", end_session_node)  # 종료 결정
 
 
-# =========================
-# 그래프 시작점
-# =========================
-
-# 입력 방식에 따른 첫 번째 분기
+# # # 엣지 연결 # # #
+# builder.add_edge(START, "supervisor")
 builder.add_conditional_edges(
     START,
     route_input_mode,
     {
         "touch": "touch_router",
-        "ai": "supervisor",
-    },
+        "ai": "supervisor"
+    }
 )
-
-# 터치 입력 이후 기능 분기
-builder.add_conditional_edges(
-    "touch_router",
-    route_after_touch,
-    {
-        "village_info": "village_info",
-        "market": "market",
-        "pumasi": "pumasi",
-        "other": "supervisor",
-    },
-)
-
-# 음성·텍스트 입력 이후 기능 분기
 builder.add_conditional_edges(
     "supervisor",
     route_after_supervisor,
@@ -271,12 +151,26 @@ builder.add_conditional_edges(
         "village_info": "village_info",
         "market": "market",
         "pumasi": "pumasi",
-        "exit": "end_session",
         "other": "community_chat",
+        "exit_check": "confirm_end_session",
     },
 )
+builder.add_conditional_edges(
+    "touch_router",
+    route_after_touch,
+    {
+        "village_info": "village_info",
+        "pumasi": "pumasi",
+        "market": "market",
+        "other": "community_chat",
+    }
+)
+
+# # 일상 대화 # #
+builder.add_edge("community_chat", END)
 
 
+# # 마을 정보 # #
 builder.add_conditional_edges(
     "village_info",
     route_village_info,
@@ -285,18 +179,148 @@ builder.add_conditional_edges(
         "NOTICE_QUESTION": "question_notice",
     },
 )
+builder.add_edge("browse_notices", END)
+builder.add_edge("question_notice", END)
 
 
-# =========================
-# 그래프 완성
-# =========================
+# # 장터 # #
+builder.add_conditional_edges(
+    "market",
+    route_after_market,
+    {
+        "MARKET_PURCHASE": "market_order",
+        "MARKET_VISIT": "market_visit",
+        "MARKET_CART": "market_cart",
+    },
+)
+builder.add_conditional_edges(
+    "market_order",
+    route_after_market_order,
+    {
+        "wait": END,
+        "check": "check_order",
+        "confirm": "confirm_market",
+    }
+)
+builder.add_conditional_edges(
+    "check_order",
+    check_order_required_fields,
+    {
+        "enough": "confirm_market",
+        "missing": END
+    }
+)
+builder.add_conditional_edges(
+    "confirm_market",
+    confirm_market,
+    {
+        "confirm": "connect_backend_market",
+        "reject": "market_order",
+        "wait": END
+    }
+)
+builder.add_edge("connect_backend_market", END)
+builder.add_edge("market_visit", END)
+builder.add_edge("market_cart", END)
 
-memory = MemorySaver()
 
-graph = builder.compile(
-    checkpointer=memory,
+# # 품앗이 # #
+builder.add_conditional_edges(
+    "pumasi",
+    route_after_pumasi,
+    {
+        "PUMASI_REQUEST": "pumasi_request",
+        "PUMASI_LIST": "pumasi_list",
+        "PUMASI_APPLY": "pumasi_apply"
+    }
 )
 
-app = graph
+# 품앗이 지원
+builder.add_conditional_edges(  # 지원 의사를 밝힘
+    "pumasi_apply",
+    route_after_pumasi_apply,
+    {
+        "selected": "select_pumasi_apply",
+        "end": END
+    }
+)
+builder.add_edge("select_pumasi_apply", "check_pumasi_apply_conflict")  # 품앗이 선택에서 충돌이 있는지 확인
+builder.add_conditional_edges(
+    "check_pumasi_apply_conflict",
+    is_conflict_pumasi,
+    {
+        "normal": "confirm_pumasi_apply",  # 충돌이 없으면 -> 그냥 확정할지 말지
+        "conflict": "handle_pumasi_apply_conflict"  # 충돌이 있으면 -> 교체할지 말지
+    }
+)
+builder.add_conditional_edges(  # 확인 질문을 보여준 뒤 사용자 응답 대기
+    "confirm_pumasi_apply",
+    route_after_confirm_pumasi_apply,
+    {
+        "confirm": "connect_backend_pumasi_apply",
+        "reject": END,
+        "wait": END
+    }
+)
+builder.add_edge("connect_backend_pumasi_apply", END)
+builder.add_conditional_edges(  # 확인 질문을 보여준 뒤 사용자 응답 대기
+    "handle_pumasi_apply_conflict",
+    route_after_confirm_pumasi_apply_conflict,
+    {
+        "change": "connect_backend_pumasi_apply_conflict",
+        "keep": "keep_pumasi_apply_conflict",
+        "wait": END
+    }
+)
+builder.add_edge("keep_pumasi_apply_conflict", END)
+builder.add_edge("connect_backend_pumasi_apply_conflict", END)
+
+# 품앗이 요청 등록
+# builder.add_edge("pumasi_request", "check_request")  # 조건부 엣지로 변경 예정
+builder.add_conditional_edges(
+    "pumasi_request",
+    route_after_pumasi_request,
+    {
+        "check": "check_request",
+        "confirm": "confirm_pumasi_request"
+    }
+)
+builder.add_conditional_edges(
+    "check_request",
+    check_request_required_fields,
+    {
+        "enough": "confirm_pumasi_request",
+        "missing": "pumasi_request_missing"
+    }
+)
+builder.add_edge("pumasi_request_missing",  END)
+builder.add_conditional_edges(
+    "confirm_pumasi_request",
+    confirm_pumasi_request,
+    {
+        "confirm": "connect_backend_pumasi_request",
+        "reject": END,
+        "wait": END
+    }
+)
+builder.add_edge("connect_backend_pumasi_request", END)
+
+
+# 대화 세션 종료 # #
+builder.add_conditional_edges(
+    "confirm_end_session",
+    route_after_confirm_end_session,
+    {
+        "wait": END,  # "종료하시겠어요?" 출력 후 사용자 다음 입력 대기
+        "exit": "end_session",  # 종료 노드로
+        "continue": END,  # 종료 안하고 그냥 진행
+    },
+)
+builder.add_edge("end_session", END)
+
+
+# # # 그래프 완성 # # #
+memory = MemorySaver()
+app = builder.compile(checkpointer=memory)
 
 print("AI 워크플로우가 생성되었습니다.")
