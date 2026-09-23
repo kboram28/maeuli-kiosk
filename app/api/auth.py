@@ -162,6 +162,12 @@ _LEVEL_RANK = {"account": 3, "30min": 2, "1min": 1}
 async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
                           state: dict = Depends(require_session),
                           db: AsyncSession = Depends(get_session)):
+    # [보안 E-25] 이미 본인확인이 끝난 세션에서 다시 확인하면 세션의 회원이 바뀌는 문제를 막는다.
+    # 회원을 바꾸려면 대화를 종료하고 새 세션을 시작해야 한다.
+    if state.get("identity_status") == "verified":
+        raise AppError("ALREADY_VERIFIED", 409, "이미 본인 확인이 끝난 세션", "none",
+                       ["이미 확인이 끝났어요."])
+
     now = utcnow()
     device_id = uuid.UUID(state["device_id"])
     village_id = uuid.UUID(state["village_id"])
