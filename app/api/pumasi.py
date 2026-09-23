@@ -12,10 +12,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
+from app.core.kiosk import is_member, optional_session
 from app.models.mvp import HelpRequest
 
 
 router = APIRouter()
+
+# 비회원에게 장소 대신 보여주는 문구
+PLACE_HIDDEN_TEXT = "장소는 본인 확인 후 볼 수 있어요"
 
 
 class PumasiTimeSlot(BaseModel):
@@ -52,8 +56,12 @@ class PumasiHelpRequestOut(BaseModel):
     summary="품앗이 모집 목록 조회",
 )
 async def get_help_requests(
+    session: dict | None = Depends(optional_session),
     db: AsyncSession = Depends(get_session),
 ):
+    # [회원/비회원] 비회원(본인 확인 전)도 목록은 볼 수 있지만 자세한 장소(place)는 가려서 보여준다.
+    show_place = is_member(session)
+
     result = await db.execute(
         select(HelpRequest).order_by(HelpRequest.work_date.asc())
     )
@@ -69,7 +77,7 @@ async def get_help_requests(
                 code=row.time_slot_code,
                 label=row.time_slot_label,
             ),
-            place=row.place,
+            place=row.place if show_place else PLACE_HIDDEN_TEXT,
             task=row.task,
             task_type=row.task_type,
             equipment=row.equipment,
