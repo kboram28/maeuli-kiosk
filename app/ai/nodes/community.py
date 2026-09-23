@@ -1,4 +1,5 @@
 from app.ai.state import AppState
+from app.ai.llm import model
 
 COMMUNITY_CHAT_SYSTEM = """
 너는 M-AI(마을이)의 경로당 대화를 담당하는 에이전트야.

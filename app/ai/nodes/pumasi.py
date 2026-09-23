@@ -8,11 +8,9 @@ from app.ai.llm import model
 from app.ai.services.pumasi_service import (
     fetch_my_pumasi_applications,
     fetch_pumasi_list,
-    fetch_my_confirmed_pumasi_schedule, 
-    create_pumasi_request, 
-    connect_backend_pumasi_apply,
-    connect_backend_pumasi_apply_conflict, 
-    cancel_existing_pumasi_application, 
+    fetch_my_confirmed_pumasi_schedule,
+    create_pumasi_request,
+    cancel_existing_pumasi_application,
 )
 
 

@@ -2,6 +2,7 @@ from app.ai.state import AppState
 from pydantic import BaseModel, Field
 from typing import Literal
 
+from app.ai.llm import model
 
 # # 입력 방식 인식: 음성/텍스트, 터치 # #
 def route_input_mode(state: AppState):

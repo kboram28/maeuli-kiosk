@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://redis:6379/0"
     cors_origins: list[str] = []
     api_prefix: str = "/api/v1"
+    tts_url: str = "http://tts:8001"
 
 
 settings = Settings()

@@ -13,6 +13,15 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  tts:
+    build:
+      context: ./tts
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+
   db:
     image: pgvector/pgvector:pg16
     environment:
