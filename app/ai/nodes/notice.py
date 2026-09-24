@@ -1,5 +1,6 @@
 import re
 import json
+import requests
 from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
@@ -10,6 +11,7 @@ from app.ai.services.notice_service import (
     fetch_notice_list,
     fetch_notice_detail,
 )
+from app.ai.services.backend_client import BackendUserError  # [AI 추가] 260925
 
 
 class VillageDecision(BaseModel):
@@ -113,10 +115,31 @@ def village_info_agent_node(state: AppState):
 
     # 아직 목록이 없다면 Backend/Mock에서 가져옴
     if not notice_list:
-        # [백엔드 수정] 백엔드 공지 API 는 세션이 필요해서 session_id / session_token 을 함께 전달
-        notice_list = fetch_notice_list(
-            state.get("session_id"), state.get("session_token")
-        )
+        # # [백엔드 수정] 백엔드 공지 API 는 세션이 필요해서 session_id / session_token 을 함께 전달
+        # notice_list = fetch_notice_list(
+        #     state.get("session_id"), state.get("session_token")
+        # )
+        # [AI 수정] 260925 
+        try:
+            notice_list = fetch_notice_list(
+                state.get("session_id"),
+                state.get("session_token")
+            )
+
+        except BackendUserError as e:
+            return {
+                "response": e.message,
+                "action": "NOTICE_API_ERROR",
+                "notice_list": [],
+            }
+
+        except requests.RequestException:
+            return {
+                "response": "마을 소식을 불러오는 중 문제가 생겼어요. 잠시 후 다시 이용해 주세요.",
+                "action": "NOTICE_API_ERROR",
+                "notice_list": [],
+            }
+        
 
     notice_catalog = build_notice_catalog(notice_list)
 
@@ -178,10 +201,30 @@ def browse_notices_node(state: AppState):
     notices = state.get("notice_list", [])
 
     if not notices:
-        # [백엔드 수정] 세션 정보 전달 (백엔드 공지 API 인증용)
-        notices = fetch_notice_list(
-            state.get("session_id"), state.get("session_token")
-        )
+        # # [백엔드 수정] 세션 정보 전달 (백엔드 공지 API 인증용)
+        # notices = fetch_notice_list(
+        #     state.get("session_id"), state.get("session_token")
+        # )
+        # [AI 수정] 260925
+        try:
+            notices = fetch_notice_list(
+                state.get("session_id"),
+                state.get("session_token")
+            )
+
+        except BackendUserError as e:
+            return {
+                "action": "NOTICE_API_ERROR",
+                "response": e.message,
+                "notice_list": [],
+            }
+
+        except requests.RequestException:
+            return {
+                "action": "NOTICE_API_ERROR",
+                "response": "마을 소식을 불러오는 중 문제가 생겼어요. 잠시 후 다시 이용해 주세요.",
+                "notice_list": [],
+            }
 
     lines = ["현재 등록된 마을 소식이에요."]
 
@@ -269,12 +312,26 @@ def question_notice_node(state: AppState):
             "response": "어떤 마을 소식에 대해 물으시는지 먼저 골라 주세요.",
         }
 
-    result = ask_notice_question(
-        notice_id,
-        question,
-        state.get("session_id"),      # [백엔드 수정]
-        state.get("session_token"),   # [백엔드 수정]
-    )
+    # [AI 수정] 260925
+    try:
+        result = ask_notice_question(
+            notice_id,
+            question,
+            state.get("session_id"),      # [백엔드 수정]
+            state.get("session_token"),   # [백엔드 수정]
+        )
+    
+    except BackendUserError as e:
+        return {
+            "action": "NOTICE_API_ERROR",
+            "response": e.message,
+        }
+
+    except requests.RequestException:
+        return {
+            "action": "NOTICE_API_ERROR",
+            "response": "공지 내용을 확인하는 중 문제가 생겼어요. 잠시 후 다시 이용해 주세요.",
+        }
 
     if result.get("error"):
         return {

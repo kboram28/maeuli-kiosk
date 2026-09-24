@@ -67,8 +67,11 @@ def fetch_market_product_list(session_token: str | None = None) -> list[dict]:
                 "user_message": _get_error_message(response),
             }
 
-        # [백엔드 수정] 명세 v15 응답은 {products: [...], next_cursor} 모양이라 상품 목록만 꺼낸다
-        return response.json()["products"]
+        # # [백엔드 수정] 명세 v15 응답은 {products: [...], next_cursor} 모양이라 상품 목록만 꺼낸다
+        # return response.json()["products"]
+        # [AI 수정] 260925
+        data = response.json()
+        return data.get("products", [])
 
     except requests.RequestException:
         return {
@@ -239,6 +242,19 @@ def fetch_market_cart(
 
         # 장바구니가 없는 경우
         if response.status_code == 404:
+            # [AI 추가] 260925
+            try:
+                data = response.json()
+            except ValueError:
+                return None
+
+            if data.get("user_sentences"):
+                return {
+                    "success": False,
+                    "error_code": data.get("error_code"),
+                    "user_message": _get_error_message(response),
+                }
+
             return None
 
         if response.status_code >= 400:
@@ -277,8 +293,11 @@ def fetch_market_visit_list(session_token: str | None = None) -> list[dict]:
                 "user_message": _get_error_message(response),
             }
 
-        # [백엔드 수정] 명세 v15 응답은 {visits: [...], sentences: [...], products: [...]} 모양이라 방문 일정만 꺼낸다
-        return response.json()["visits"]
+        # # [백엔드 수정] 명세 v15 응답은 {visits: [...], sentences: [...], products: [...]} 모양이라 방문 일정만 꺼낸다
+        # return response.json()["visits"]
+        # [AI 수정] 260925
+        data = response.json()
+        return data.get("visits", [])
 
     except requests.RequestException:
         return {

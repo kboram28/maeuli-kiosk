@@ -12,24 +12,6 @@ from app.ai.mocks.mock_data import (
 )
 
 
-def check_response(response) -> dict | None:
-    if response.status_code in (401, 403, 404, 409):
-        try:
-            error_data = response.json()
-        except ValueError:
-            error_data = {}
-
-        return {
-            "success": False,
-            "error_code": error_data.get("error_code"),
-            "user_sentences": error_data.get("user_sentences") or [],
-            "message": error_data.get("message"),
-        }
-
-    response.raise_for_status()
-    return None
-
-
 # 품앗이 모집 목록 조회.
 def fetch_pumasi_list() -> list[dict]:
     # 모의 데이터 사용

@@ -1,7 +1,10 @@
 import requests
 
 from app.core.config import settings
-from app.ai.services.backend_client import auth_headers  # [백엔드 수정]
+from app.ai.services.backend_client import (
+    auth_headers,  # [백엔드 수정]
+    check_response,  # [AI 추가] 260925 
+)
 from app.ai.mocks.mock_data import (
     MOCK_NOTICE_LIST,
     MOCK_NOTICE_VERSIONS,
@@ -83,7 +86,10 @@ def fetch_notice_list(
         headers=_backend_notice_headers(session_token),
         timeout=settings.backend_timeout
     )
-    response.raise_for_status()
+
+    check_response(response)  # [AI 수정] 260925
+    # response.raise_for_status()
+
     return [_to_model_notice_item(i) for i in response.json().get("items", [])]
 
 
@@ -158,9 +164,10 @@ def fetch_notice_detail(
         timeout=settings.backend_timeout
     )
     # [백엔드 수정] 410(공지 내려감) 등은 '없는 공지'로 처리
-    if response.status_code in (404, 410):
-        return None
-    response.raise_for_status()
+    check_response(response)  # [AI 수정] 260925
+    # if response.status_code in (404, 410):
+    #     return None
+    # response.raise_for_status()
 
     d = response.json()
     category = d.get("category")

@@ -463,7 +463,8 @@ def connect_backend_market_node(state: AppState):
             session_token=session_token
         )
 
-        if not result["success"]:
+        # [AI 수정] 260925
+        if result.get("success") is False:
             return {
                 "action": "MARKET_CART_SAVE_FAILED",
                 "response": result.get(
