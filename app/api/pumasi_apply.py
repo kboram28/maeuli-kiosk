@@ -52,13 +52,21 @@ class HelpApplyIn(BaseModel):
 
 class HelpChangeIn(BaseModel):
     member_id: str | None = None   # 무시됨: 회원은 세션으로 정한다 (모델 호환용으로만 남김)
-    old_help_request_id: str
+    # 바꿀 기존 지원. 지원 번호(old_application_id) 또는 그 지원의 모집 번호(old_help_request_id) 중 하나를 보낸다.
+    old_application_id: str | None = None
+    old_help_request_id: str | None = None
     new_help_request_id: str
+    # 새로 지원할 '모집'의 버전 (지원서의 버전이 아니다). 모집 정보가 그 사이 바뀌었는지 확인하는 값
     request_version: int | None = None
 
 
 class HelpCancelIn(BaseModel):
     member_id: str | None = None
+
+
+class MyScheduleItemOut(PumasiHelpRequestOut):
+    """내 확정 일정: 모집 정보 + 그 모집에 낸 내 지원 번호(충돌 시 기존 지원을 바꾸는 데 필요)."""
+    application_id: str
 
 
 class PumasiApplicationOut(BaseModel):
@@ -167,6 +175,39 @@ async def _cancel(db: AsyncSession, application: HelpApplication) -> None:
         _refresh_status(req)
 
 
+async def _find_my_confirmed(db: AsyncSession, member_id: str, *,
+                             application_id: str | None = None,
+                             help_request_id: str | None = None) -> HelpApplication:
+    """내가 낸 확정(CONFIRMED) 지원을 지원 번호 또는 모집 번호로 찾는다. 없거나 남의 것이면 '없음'."""
+    stmt = select(HelpApplication).where(
+        HelpApplication.applicant_member_id == member_id,
+        HelpApplication.application_status == "CONFIRMED")
+    if application_id:
+        stmt = stmt.where(HelpApplication.application_id == application_id)
+    elif help_request_id:
+        stmt = stmt.where(HelpApplication.help_request_id == help_request_id)
+    else:
+        raise AppError("VALIDATION_FAILED", 400, "기존 지원 정보 필요", "reprompt",
+                       ["입력한 내용을 다시 확인해 주세요."],
+                       field_errors=[{"field": "old_application_id", "reason": "missing"}])
+    old = (await db.execute(stmt.with_for_update())).scalars().first()
+    if old is None:
+        raise _not_found("기존 지원 내역")
+    return old
+
+
+async def _replace(db: AsyncSession, member_id: str, old: HelpApplication,
+                   new_help_request_id: str, request_version: int | None,
+                   note: str | None) -> HelpApplication:
+    """한 트랜잭션에서 새 지원을 만들고 기존 지원을 취소한다. 새 지원이 실패하면 기존 지원은 그대로 남는다."""
+    if old.help_request_id == new_help_request_id:
+        raise _conflict("ALREADY_APPLIED", "같은 모집으로는 바꿀 수 없음", "이미 지원한 품앗이예요.")
+    new = await _apply(db, new_help_request_id, member_id, request_version, note,
+                       old.application_id)
+    await _cancel(db, old)
+    return new
+
+
 @router.post("/help-requests", response_model=PumasiHelpRequestOut, status_code=201,
              tags=["pumasi"], summary="품앗이 모집 생성")
 async def create_help_request(data: HelpRequestCreateIn,
@@ -206,9 +247,16 @@ async def create_help_request(data: HelpRequestCreateIn,
 async def apply_help_request(help_request_id: str, data: HelpApplyIn,
                              member: dict = Depends(require_member),
                              db: AsyncSession = Depends(get_session)):
-    application = await _apply(db, help_request_id, member["member_id"],
-                               data.request_version, data.note,
-                               data.replace_application_id)
+    member_id = member["member_id"]
+    if data.replace_application_id:
+        # 명세(API-HLP-05): 겹치는 기존 지원을 이 지원으로 바꾼다 = 기존 지원 취소 + 새 지원을 한 트랜잭션으로
+        old = await _find_my_confirmed(db, member_id,
+                                       application_id=data.replace_application_id)
+        application = await _replace(db, member_id, old, help_request_id,
+                                     data.request_version, data.note)
+    else:
+        application = await _apply(db, help_request_id, member_id,
+                                   data.request_version, data.note)
     await db.commit()
     return _to_app_out(application)
 
@@ -226,19 +274,20 @@ async def list_help_applications(status: str | None = None,
     return [_to_app_out(r) for r in rows]
 
 
-@router.get("/help-applications/my", response_model=list[PumasiHelpRequestOut],
+@router.get("/help-applications/my", response_model=list[MyScheduleItemOut],
             tags=["pumasi"], summary="내 확정 품앗이 일정 조회")
 async def my_help_schedule(status: str = "CONFIRMED",
                            member: dict = Depends(require_member),
                            db: AsyncSession = Depends(get_session)):
-    stmt = (select(HelpRequest)
+    stmt = (select(HelpRequest, HelpApplication.application_id)
             .join(HelpApplication,
                   HelpApplication.help_request_id == HelpRequest.help_request_id)
             .where(HelpApplication.applicant_member_id == member["member_id"],
                    HelpApplication.application_status == status)
             .order_by(HelpRequest.work_date))
-    rows = (await db.execute(stmt)).scalars().all()
-    return [_to_request_out(r) for r in rows]
+    rows = (await db.execute(stmt)).all()
+    return [MyScheduleItemOut(**_to_request_out(r).model_dump(), application_id=aid)
+            for r, aid in rows]
 
 
 @router.post("/help-applications/change", response_model=PumasiApplicationOut,
@@ -247,20 +296,18 @@ async def change_help_application(data: HelpChangeIn,
                                   member: dict = Depends(require_member),
                                   db: AsyncSession = Depends(get_session)):
     member_id = member["member_id"]
-    old = (await db.execute(select(HelpApplication).where(
-        HelpApplication.applicant_member_id == member_id,
-        HelpApplication.help_request_id == data.old_help_request_id,
-        HelpApplication.application_status == "CONFIRMED",
-    ).with_for_update())).scalar_one_or_none()
-    if old is None:
-        raise _not_found("기존 지원 내역")
-    new = await _apply(db, data.new_help_request_id, member_id,
-                       data.request_version, None, old.application_id)
-    await _cancel(db, old)
+    old = await _find_my_confirmed(db, member_id,
+                                   application_id=data.old_application_id,
+                                   help_request_id=data.old_help_request_id)
+    new = await _replace(db, member_id, old, data.new_help_request_id,
+                         data.request_version, None)
     await db.commit()
     return _to_app_out(new)
 
 
+@router.post("/help-applications/{application_id}/cancellations",
+             response_model=PumasiApplicationOut,
+             tags=["pumasi"], summary="품앗이 지원 취소 (명세 경로)")
 @router.patch("/help-applications/{application_id}/cancel",
               response_model=PumasiApplicationOut,
               tags=["pumasi"], summary="품앗이 지원 취소")
