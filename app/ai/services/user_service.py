@@ -5,7 +5,7 @@ from app.ai.mocks.mock_data import (
 
 
 class AuthenticatedUserProfile(TypedDict):
-    member_id: int
+    member_id: str
     village_id: int
     name: str
     birth_date: str
@@ -28,7 +28,7 @@ def mock_authenticate_user(user_index: int = 0) -> dict:  # 모의 데이터용
     }
 
 # 사용자 조회 함수
-def mock_fetch_user_profile(member_id: int) -> AuthenticatedUserProfile:
+def mock_fetch_user_profile(member_id: str) -> AuthenticatedUserProfile:
     """
     Mock 회원정보 조회.
     인증이 완료된 member_id로 AI에 필요한 회원정보만 반환한다.

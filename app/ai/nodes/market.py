@@ -102,12 +102,24 @@ def market_order_node(state: AppState):  # 상품 주문 노드
     text = state.get("user_message", "").strip()
     phase = state.get("market_order_phase")
 
+    session_token = state.get("session_token")
+
     if phase == "confirming":
         return {}
 
     # 최초 진입
     if phase is None:
-        products = fetch_market_product_list()
+        products = fetch_market_product_list(session_token)
+
+        if isinstance(products, dict) and products.get("success") is False:
+            return {
+                "action": "MARKET_SERVICE_ERROR",
+                "response": products.get(
+                    "user_message",
+                    "장터 상품 정보를 불러오지 못했어요."
+                )
+            }
+            # [백엔드 수정] 위 return 딕셔너리의 닫는 괄호(})가 빠져 문법 오류(서버 기동 불가)였음 -> 추가
 
         if not products:
             return {
@@ -295,12 +307,23 @@ def confirm_market_node(state: AppState):
     order = state.get("market_order_state", {})
     items = order.get("items", [])
 
+    session_token = state.get("session_token")
+
     # 아직 확인 질문을 하지 않은 상태
     if phase != "confirming":
         lines = ["다음 상품을 주문하시겠어요?"]
         total_price = 0
 
-        products = fetch_market_product_list()
+        products = fetch_market_product_list(session_token)
+
+        if isinstance(products, dict) and products.get("success") is False:
+            return {
+                "action": "MARKET_SERVICE_ERROR",
+                "response": products.get(
+                    "user_message",
+                    "장터 상품 정보를 불러오지 못했어요."
+                )
+            }
 
         for item in items:
             product_name = item["product"]
@@ -383,7 +406,18 @@ def connect_backend_market_node(state: AppState):
     member_id = state.get("member_id")
     visit_id = state.get("visit_id")
 
-    products = fetch_market_product_list()
+    session_token = state.get("session_token")
+
+    products = fetch_market_product_list(session_token)
+
+    if isinstance(products, dict) and products.get("success") is False:
+        return {
+            "action": "MARKET_SERVICE_ERROR",
+            "response": products.get(
+                "user_message",
+                "장터 상품 정보를 불러오지 못했어요."
+            )
+        }
 
     saved_items = []
 
@@ -426,12 +460,16 @@ def connect_backend_market_node(state: AppState):
             visit_id=visit_id,
             product=product,
             quantity=quantity,
+            session_token=session_token
         )
 
         if not result["success"]:
             return {
                 "action": "MARKET_CART_SAVE_FAILED",
-                "response": "장바구니 저장에 실패했어요."
+                "response": result.get(
+                    "user_message",
+                    "장바구니 저장에 실패했어요."
+                ),
             }
 
         saved_items.append(
@@ -452,7 +490,17 @@ def connect_backend_market_node(state: AppState):
 
 # # 장터 방문 리스트 # #
 def market_visit_node(state: AppState):  # 방문 장터 확인 노드
-    markets = fetch_market_visit_list()
+    session_token = state.get("session_token")
+    markets = fetch_market_visit_list(session_token)
+
+    if isinstance(markets, dict) and markets.get("success") is False:
+        return {
+            "action": "MARKET_SERVICE_ERROR",
+            "response": markets.get(
+                "user_message",
+                "이동장터 일정을 불러오지 못했어요."
+            )
+        }
 
     if not markets:
         return {
@@ -482,8 +530,21 @@ def market_visit_node(state: AppState):  # 방문 장터 확인 노드
 # # 장터 장바구니 조회 # #
 def market_cart_node(state: AppState):
     member_id = state.get("member_id")
+    session_token = state.get("session_token")
 
-    cart_data = fetch_market_cart(member_id)
+    cart_data = fetch_market_cart(
+        member_id=member_id,
+        session_token=session_token,
+    )
+
+    if isinstance(cart_data, dict) and cart_data.get("success") is False:
+        return {
+            "action": "MARKET_SERVICE_ERROR",
+            "response": cart_data.get(
+                "user_message",
+                "장바구니를 불러오지 못했어요."
+            )
+        }
 
     if not cart_data:
         return {
@@ -502,7 +563,16 @@ def market_cart_node(state: AppState):
     lines = []
     total_cart_price = 0
 
-    products = fetch_market_product_list()
+    products = fetch_market_product_list(session_token)
+
+    if isinstance(products, dict) and products.get("success") is False:
+        return {
+            "action": "MARKET_SERVICE_ERROR",
+            "response": products.get(
+                "user_message",
+                "장터 상품 정보를 불러오지 못했어요."
+            )
+        }
 
     for i, item in enumerate(cart_items, start=1):
         product = next(
