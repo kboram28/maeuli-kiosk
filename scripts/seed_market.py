@@ -46,10 +46,13 @@ async def main() -> None:
                 spec_note=p.get("spec_note") or None,
                 price_hint=p.get("price_hint"),
                 is_active=bool(p.get("is_active", True)),
-                updated_by_account_id=p.get("updated_by_account_id")))
+                updated_by_account_id=p.get("updated_by_account_id"),
+                image_key=p["product_id"], is_virtual=True,   # 가상 자료 (명세: is_virtual 로 표시)
+                expected_price_as_of=datetime.now(timezone.utc)))
         for v in MOCK_MARKET_VISIT_LIST:
             s.add(MarketVisit(
                 visit_id=v["visit_id"], mart_id=v.get("mart_id"),
+                mart_name=f"가상마트({v.get('mart_id')})",   # 마트 정보 테이블이 생기기 전까지의 가상 이름
                 village_id=village_id or v.get("village_id"),
                 visit_date=date.fromisoformat(v["visit_date"]) + shift,
                 arrival_time_text=v.get("arrival_time_text"),

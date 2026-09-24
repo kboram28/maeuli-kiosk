@@ -284,6 +284,11 @@ class MarketProduct(Base):
     price_hint: Mapped[int | None] = mapped_column(Integer, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     updated_by_account_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # 명세 v15 API-MKT-02 응답 필드
+    category: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    image_key: Mapped[str | None] = mapped_column(String(60), nullable=True)   # 상품 코드와 같은 파일명
+    expected_price_as_of: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_virtual: Mapped[bool] = mapped_column(Boolean, default=True)            # 가상 자료 표시
 
 
 class MarketVisit(Base):
@@ -354,3 +359,7 @@ class MarketRequestItem(Base):
     memo: Mapped[str | None] = mapped_column(Text, nullable=True)
     # 주문한 시점의 예상 단가 (이후 가격이 바뀌어도 주문 내역은 그대로)
     unit_price_hint: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 명세 v15 3.5: REQUESTED(요청 접수) · SENT · READY · OUT_OF_STOCK · CANCELLED · RECEIVED · NOT_RECEIVED
+    item_status: Mapped[str] = mapped_column(String(30), default="REQUESTED")
+    item_version: Mapped[int] = mapped_column(Integer, default=1)   # 수량 변경 등 동시 수정 확인용
+    mart_note: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -56,6 +56,8 @@ def fetch_market_product_list(session_token: str | None = None) -> list[dict]:
     try:
         response = requests.get(
             f"{settings.backend_base_url}/market/products",
+            # [백엔드 수정] 명세 v15: 기본 4개씩 주므로 전체 상품 목록이 필요한 모델은 limit 를 크게 보낸다
+            params={"limit": 100},
             headers=_auth_headers(session_token),
             timeout=settings.backend_timeout
         )
@@ -65,7 +67,8 @@ def fetch_market_product_list(session_token: str | None = None) -> list[dict]:
                 "user_message": _get_error_message(response),
             }
 
-        return response.json()
+        # [백엔드 수정] 명세 v15 응답은 {products: [...], next_cursor} 모양이라 상품 목록만 꺼낸다
+        return response.json()["products"]
 
     except requests.RequestException:
         return {
@@ -271,11 +274,11 @@ def fetch_market_visit_list(session_token: str | None = None) -> list[dict]:
         if response.status_code >= 400:
             return {
                 "success": False,
-                # "error_code": response.json().get("error_code"),
                 "user_message": _get_error_message(response),
             }
 
-        return response.json()
+        # [백엔드 수정] 명세 v15 응답은 {visits: [...], sentences: [...], products: [...]} 모양이라 방문 일정만 꺼낸다
+        return response.json()["visits"]
 
     except requests.RequestException:
         return {
