@@ -1,30 +1,26 @@
-from datetime import datetime  # [백엔드 수정] datetime 사용하는데 import 누락 -> 추가
 from typing import Literal, Optional
 from pydantic import BaseModel
+from datetime import datetime
+import requests
 from langchain_core.messages import SystemMessage, HumanMessage
 
 from app.ai.state import AppState
-
 from app.core.config import settings
 from app.ai.llm import model
-
-# [백엔드 수정] 모의 데이터 상수를 사용하지만 import 가 누락되어 NameError 발생 -> 추가
-from app.ai.mocks.mock_data import (
-    MOCK_PUMASI_HELP_REQUEST_LIST,
-    MOCK_PUMASI_HELP_APPLICATION,
-)
+# [백엔드 수정] 백엔드 오류(회원 전용 등)를 사용자 문장으로 안내하고, 단말 키(X-Kiosk-Key)를 함께 보내기 위한 도구
+from app.ai.services.backend_client import BackendUserError, auth_headers
 from app.ai.services.pumasi_service import (
     fetch_my_pumasi_applications,
     fetch_pumasi_list,
     fetch_my_confirmed_pumasi_schedule,
     create_pumasi_request,
-    cancel_existing_pumasi_application,
-    # [백엔드 수정] 실제 백엔드에 지원 / 지원 변경을 저장하는 함수
-    apply_pumasi_via_backend,
-    change_pumasi_via_backend,
+    change_pumasi_application,  # 260924 추가
+    # cancel_existing_pumasi_application,  # 품앗이 취소 기능 적용시 필요
 )
-# [백엔드 수정] 백엔드 오류(마감, 중복 지원, 회원 전용 등)를 사용자 문장으로 안내하기 위한 예외
-from app.ai.services.backend_client import BackendUserError
+from app.ai.mocks.mock_data import (
+    MOCK_PUMASI_HELP_REQUEST_LIST,
+    MOCK_PUMASI_HELP_APPLICATION,
+)
 
 
 class PumasiDecision(BaseModel):
@@ -101,8 +97,7 @@ def pumasi_node(state: AppState):
             "active_flow": "pumasi"
         }
 
-    # 1. 이미 지원 목록을 보여준 상태
-    # 다음 발화는 지원할 품앗이를 고르는 단계
+    # 1. 이미 지원 목록을 보여준 상태 -> 다음 발화는 지원할 품앗이를 고르는 단계
     if state.get("action") == "PUMASI_APPLY_LIST":
         return {
             "pumasi_intent": "PUMASI_APPLY",
@@ -220,7 +215,7 @@ def pumasi_list_node(state: AppState):
 
     # 내 지원 목록
     my_applications = fetch_my_pumasi_applications(member_id)
-
+    
     lines.append("")
     lines.append("[내 품앗이 지원 내역]")
 
@@ -259,7 +254,7 @@ def pumasi_list_node(state: AppState):
     }
 
 
-# 품앗이 지원
+# # 품앗이 지원 # #
 class PumasiApplyDecision(BaseModel):
     has_target: bool  # False: 그냥 "품앗이 지원하고 싶다", True: 특정 품앗이를 지목
     help_request_id: str | None = None  # help_request_id: 지목한 품앗이가 목록에 존재하면 그 ID
@@ -418,7 +413,7 @@ def route_after_pumasi_apply(state: AppState):  # (라우팅 함수) 품앗이 �
 
     return "end"
 
-
+# 품앗이 지원 최종 확인 단계
 class PumasiApplyConfirmDecision(BaseModel):
     decision: Literal["confirm", "reject"]
 
@@ -448,8 +443,16 @@ def select_pumasi_apply_node(state: AppState):  # 품앗이 지원 항목 선택
         "selected_pumasi": selected
     }
 
-# 선택한 품앗이가 일정이 충돌하는지 확인
-def check_pumasi_apply_conflict_node(state: AppState):
+def is_same_or_overlapping_slot(slot1: str, slot2: str) -> bool:  # 겹치는 시간대 확인 함수 (260924 추가)
+    if slot1 == slot2:
+        return True
+
+    if "ALL_DAY" in (slot1, slot2):
+        return True
+
+    return False
+
+def check_pumasi_apply_conflict_node(state: AppState):  # 선택한 품앗이가 일정이 충돌하는지 확인
     selected = state.get("selected_pumasi")
     member_id = state.get("member_id")
 
@@ -465,8 +468,10 @@ def check_pumasi_apply_conflict_node(state: AppState):
             item for item in my_schedule
             if (
                 item["work_date"] == selected["work_date"]
-                and item["time_slot"]["code"]
-                    == selected["time_slot"]["code"]
+                and is_same_or_overlapping_slot(
+                    item["time_slot"]["code"],
+                    selected["time_slot"]["code"]
+                )
                 and item["help_request_id"]
                     != selected["help_request_id"]
             )
@@ -478,15 +483,13 @@ def check_pumasi_apply_conflict_node(state: AppState):
         "conflicting_pumasi": conflict_request
     }
 
-# (라우팅 함수) 품앗이 일정이 충돌하는지 확인
-def is_conflict_pumasi(state: AppState):
+def is_conflict_pumasi(state: AppState):  # (라우팅 함수) 품앗이 일정이 충돌하는지 확인
     if state.get("conflicting_pumasi") is not None:
         return "conflict"
 
     return "normal"
 
-# 선택한 품앗이 확정 (충돌 없음)
-def confirm_pumasi_apply_node(state: AppState):
+def confirm_pumasi_apply_node(state: AppState):  # 선택한 품앗이 확정 (충돌 없음)
     selected = state.get("selected_pumasi")
 
     if not selected:
@@ -537,107 +540,149 @@ def connect_backend_pumasi_apply(state: AppState):  # 모의 데이터 이용
 
     help_request_id = selected["help_request_id"]
     request_version = selected["request_version"]
+    
+    # 모의 데이터용
+    if settings.use_mock:
+        # 이미 같은 품앗이에 지원했는지 확인
+        duplicated = any(
+            application.get("help_request_id") == help_request_id
+            and application.get("applicant_member_id") == member_id
+            and application.get("application_status") == "CONFIRMED"
+            for application in MOCK_PUMASI_HELP_APPLICATION
+        )
 
-    # ======================================================
-    # [백엔드 수정] 백엔드용: USE_MOCK=false 이면 실제 백엔드에 지원을 저장한다.
-    # (회원 세션이 아니면 백엔드가 회원 전용 오류를 돌려주고, 그 안내 문장을 그대로 응답한다)
-    # ======================================================
-    if not settings.use_mock:
-        try:
-            apply_pumasi_via_backend(selected)
-        except BackendUserError as e:
+        if duplicated:
             return {
-                "response": e.message,
-                "action": "PUMASI_APPLY_FAILED",
-                "selected_pumasi": None,
-                "pumasi_apply_phase": None,
+                "response": "이미 이 품앗이에 지원하셨어요.",
+                "action": "PUMASI_APPLY_DUPLICATE"
+            }
+
+        # 저장 직전 최신 모집 상태 확인
+        current_request = next(
+            (
+                item
+                for item in MOCK_PUMASI_HELP_REQUEST_LIST
+                if item["help_request_id"] == help_request_id
+            ),
+            None
+        )
+
+        if current_request is None:
+            return {
+                "response": "해당 품앗이를 찾을 수 없습니다.",
+                "action": "PUMASI_APPLY_FAILED"
+            }
+
+        if (
+            current_request["request_status"]["code"] != "RECRUITING"
+            or current_request["applied_count"] >= current_request["headcount"]
+        ):
+            return {
+                "response": "아쉽지만 지금은 이 품앗이에 지원할 수 없어요.",
+                "action": "PUMASI_APPLY_UNAVAILABLE"
+            }
+
+        now = datetime.now().astimezone().isoformat()
+
+        new_application = {
+            "application_id": (
+                f"HA{len(MOCK_PUMASI_HELP_APPLICATION) + 1:03d}"
+            ),
+            "help_request_id": help_request_id,
+            "applicant_member_id": member_id,
+            "applied_request_version": current_request["request_version"],
+            "application_status": "CONFIRMED",
+            "note": None,
+            "replaced_application_id": None,
+            "cancelled_at": None,
+            "applied_at": now,
+            "updated_at": now,
+        }
+
+        MOCK_PUMASI_HELP_APPLICATION.append(new_application)
+
+        # 모집 지원 인원 증가
+        current_request["applied_count"] += 1
+        current_request["request_version"] += 1
+
+        # 정원이 찼으면 상태도 갱신
+        if current_request["applied_count"] >= current_request["headcount"]:
+            current_request["request_status"] = {
+                "code": "FULL",
+                "label": "모집 완료"
             }
 
         return {
-            "response": f"{selected['task']} 품앗이에 지원이 완료됐어요.",
-            "action": "PUMASI_APPLY_COMPLETED",
+            "response": (
+                f"{current_request['task']} 품앗이에 "
+                "지원이 완료됐어요."
+            ),
+            "action": "PUMASI_APPLY_COMPLETED"
         }
 
-    # ======================================================
-    # 모의 데이터용
-    # ======================================================
-
-    # 이미 같은 품앗이에 지원했는지 확인
-    duplicated = any(
-        application.get("help_request_id") == help_request_id
-        and application.get("applicant_member_id") == member_id
-        and application.get("application_status") == "CONFIRMED"
-        for application in MOCK_PUMASI_HELP_APPLICATION
-    )
-
-    if duplicated:
+    # 백엔드용
+    session_token = state.get("session_token")
+    
+    if not session_token:
         return {
-            "response": "이미 이 품앗이에 지원하셨어요.",
-            "action": "PUMASI_APPLY_DUPLICATE"
-        }
-
-    # 저장 직전 최신 모집 상태 확인
-    current_request = next(
-        (
-            item
-            for item in MOCK_PUMASI_HELP_REQUEST_LIST
-            if item["help_request_id"] == help_request_id
-        ),
-        None
-    )
-
-    if current_request is None:
-        return {
-            "response": "해당 품앗이를 찾을 수 없습니다.",
+            "response": "로그인 정보를 확인할 수 없습니다.",
             "action": "PUMASI_APPLY_FAILED"
         }
+    
+    try:
+        response = requests.post(
+            f"{settings.backend_base_url}/help-requests/"
+            f"{help_request_id}/applications",
+            json={
+                "member_id": member_id,  # 260924 추가
+                "mode": "submit",
+                "request_version": request_version,
+                "confirmed": True,
+                "replace_application_id": None,
+                "note": None
+            },
+            # [백엔드 수정] 세션 토큰 + 단말 키(X-Kiosk-Key). 백엔드는 세션이 발급된 단말의 키도 함께 검사한다.
+            headers={**auth_headers(), "Authorization": f"Bearer {session_token}"},
+            timeout=5
+        )
 
-    if (
-        current_request["request_status"]["code"] != "RECRUITING"
-        or current_request["applied_count"] >= current_request["headcount"]
-    ):
+        # 404 / 409는 마감, 기한 경과, 중복 지원, 버전 불일치 등 사용자에게 안내할 수 있는 업무 오류 (260924 추가)
+        # [백엔드 수정] 401/403(비회원의 지원 시도, 세션 문제)도 안내 문장이 오므로 같은 방식으로 처리
+        if response.status_code in (401, 403, 404, 409):
+            error_data = response.json()
+
+            user_sentences = error_data.get("user_sentences") or []
+
+            return {
+                "response": (
+                    "\n".join(user_sentences)
+                    if user_sentences
+                    else error_data.get(
+                        "message",
+                        "품앗이 지원을 처리하지 못했어요."
+                    )
+                ),
+                "action": "PUMASI_APPLY_FAILED"
+            }
+
+        # 그 외 HTTP 오류만 예외 처리
+        response.raise_for_status()
+        result = response.json()
+    
         return {
-            "response": "아쉽지만 지금은 이 품앗이에 지원할 수 없어요.",
-            "action": "PUMASI_APPLY_UNAVAILABLE"
+            "response": (
+                f"{selected['task']} 품앗이에 지원이 완료됐어요."
+            ),
+            "action": "PUMASI_APPLY_COMPLETED",
+            # 필요하면 추후 State에 저장
+            # "pumasi_application_result": result
         }
-
-    now = datetime.now().astimezone().isoformat()
-
-    new_application = {
-        "application_id": (
-            f"HA{len(MOCK_PUMASI_HELP_APPLICATION) + 1:03d}"
-        ),
-        "help_request_id": help_request_id,
-        "applicant_member_id": member_id,
-        "applied_request_version": current_request["request_version"],
-        "application_status": "CONFIRMED",
-        "note": None,
-        "replaced_application_id": None,
-        "cancelled_at": None,
-        "applied_at": now,
-        "updated_at": now,
-    }
-
-    MOCK_PUMASI_HELP_APPLICATION.append(new_application)
-
-    # 모집 지원 인원 증가
-    current_request["applied_count"] += 1
-    current_request["request_version"] += 1
-
-    # 정원이 찼으면 상태도 갱신
-    if current_request["applied_count"] >= current_request["headcount"]:
-        current_request["request_status"] = {
-            "code": "FULL",
-            "label": "모집 완료"
+    
+    except requests.RequestException:
+        return {
+            "response": "지원 저장 중 문제가 생겼어요. 다시 시도해 주세요.",
+            "action": "PUMASI_APPLY_FAILED"
         }
-
-    return {
-        "response": (
-            f"{current_request['task']} 품앗이에 "
-            "지원이 완료됐어요."
-        ),
-        "action": "PUMASI_APPLY_COMPLETED"
-    }
 
 # 품앗이 일정 충돌 있음
 class PumasiApplyConflictDecision(BaseModel):
@@ -736,63 +781,68 @@ def route_after_confirm_pumasi_apply_conflict(state: AppState):  # (라우팅 �
 
     return "wait"
 
-def connect_backend_pumasi_apply_conflict(state: AppState):
+def connect_backend_pumasi_apply_conflict(state: AppState):  # 260924 수정
     conflict = state.get("conflicting_pumasi")
     selected = state.get("selected_pumasi")
     member_id = state.get("member_id")
+    session_token = state.get("session_token")
 
-    if not conflict or not selected:
+    if not conflict or not selected or not member_id:
         return {
             "response": "품앗이 변경 정보를 확인할 수 없습니다.",
             "action": "PUMASI_APPLY_FAILED"
         }
 
-    # [백엔드 수정] USE_MOCK=false 이면 백엔드의 '지원 변경' API 한 번으로 처리한다.
-    # (기존 지원 취소와 새 지원이 하나로 처리되어 중간에 실패해도 기존 지원이 유지됨)
-    if not settings.use_mock:
-        try:
-            change_pumasi_via_backend(conflict["help_request_id"], selected)
-        except BackendUserError as e:
-            return {
-                "response": e.message,
-                "action": "PUMASI_APPLY_FAILED",
-                "conflicting_pumasi": None,
-                "pumasi_apply_confirm_conflict": None,
-                "pumasi_apply_phase": None,
-                "selected_pumasi": None,
-            }
+    old_application_id = conflict.get("application_id")
 
+    if not old_application_id:
         return {
-            "response": f"{selected['task']} 품앗이로 지원을 변경했어요.",
-            "action": "PUMASI_APPLY_COMPLETED",
-            "conflicting_pumasi": None,
-            "pumasi_apply_confirm_conflict": None,
-            "pumasi_apply_phase": None,
-            "selected_pumasi": None,
-        }
-
-    # 모의 데이터 처리
-    cancel_result = cancel_existing_pumasi_application(
-        state,
-        conflict["help_request_id"]
-    )
-
-    if not cancel_result["success"]:
-        return {
-            "response": "기존 품앗이 지원을 변경하지 못했습니다.",
+            "response": "기존 품앗이 지원 정보를 확인할 수 없습니다.",
             "action": "PUMASI_APPLY_FAILED"
         }
 
-    result = connect_backend_pumasi_apply(state)
+    try:
+        result = change_pumasi_application(
+            member_id=member_id,
+            old_application_id=old_application_id,
+            new_help_request_id=selected["help_request_id"],
+            request_version=selected["request_version"],
+            session_token=session_token
+        )
 
-    result["response"] = (f"{selected['task']} 품앗이로 지원을 변경했어요.")
+    except requests.RequestException:
+        return {
+            "response": "품앗이 지원 변경 중 문제가 생겼어요.",
+            "action": "PUMASI_APPLY_FAILED"
+        }
 
-    result["conflicting_pumasi"] = None
-    result["pumasi_apply_confirm_conflict"] = None
-    result["pumasi_apply_phase"] = None
-    result["selected_pumasi"] = None
+    if not result.get("success"):  # 260924 수정
+        user_sentences = result.get("user_sentences") or []
 
-    return result
+        return {
+            "response": (
+                "\n".join(user_sentences)
+                if user_sentences
+                else result.get(
+                    "message",
+                    "품앗이 지원을 변경하지 못했습니다."
+                )
+            ),
+            "action": "PUMASI_APPLY_FAILED"
+        }
+
+    return {
+        "response": (
+            f"{selected['task']} 품앗이로 지원을 변경했어요."
+        ),
+        "action": "PUMASI_APPLY_COMPLETED",
+
+        # 충돌 관련 state 정리
+        "conflicting_pumasi": None,
+        "pumasi_apply_confirm_conflict": None,
+        "pumasi_apply_phase": None,
+        "selected_pumasi": None
+    }
 
 def keep_pumasi_apply_conflict_node(state: AppState):  # 기존에 지원했던 품앗이 유지를 명시하는 노드
     conflict = state.get("conflicting_pumasi")
