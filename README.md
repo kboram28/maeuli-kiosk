@@ -1,21 +1,42 @@
 # M-AI 마을이 백엔드
 
-## 로컬 실행
+## 로컬 실행 (처음부터)
 1. Docker Desktop 실행
-2. `cp .env.example .env` (Windows: 복사 후 이름 변경)
-3. `.env`의 POSTGRES_PASSWORD와 DATABASE_URL 속 비밀번호를 같은 값으로 수정
+2. `.env.example` 을 복사해서 `.env` 로 만든다 (Windows: 복사 후 이름 변경). **`.env` 는 커밋하지 않는다.**
+3. `.env` 수정
+   - `POSTGRES_PASSWORD` 와 `DATABASE_URL` 속 비밀번호를 같은 값으로
+   - `OPENAI_API_KEY` 에 본인 키 입력 (AI 대화에 필요. 키를 코드나 `.env.example` 에 적어 커밋하지 않는다)
+   - `USE_MOCK=false` (모델이 실제 백엔드 API 를 호출), `BACKEND_BASE_URL=http://localhost:8000/api`
 4. `docker compose up --build -d`
-5. `docker compose run --rm api alembic upgrade head`
-6. `docker compose run --rm api python scripts/seed.py`
-7. https://localhost/docs 접속
+5. DB 만들기: `docker compose exec api alembic upgrade head`
+6. 시드 데이터를 **이 순서대로** 넣는다 (`seed` 가 회원·마을·단말을 먼저 만들고, 나머지는 그 위에 얹는다)
+   ```
+   docker compose exec api python -m scripts.seed          # 마을, 단말, 주민(가상), 관리자 1명, 설정값
+   docker compose exec api python -m scripts.seed_notices  # 공지 200건 (모델의 Mock 공지 JSON 을 DB 로)
+   docker compose exec api python -m scripts.seed_market   # 상품 20개, 방문 일정 3개 (날짜는 오늘 기준으로 이동)
+   docker compose exec api python -m scripts.seed_pumasi   # 품앗이 모집 5건 (날짜는 오늘 기준으로 이동)
+   docker compose exec api python -m scripts.seed_admin    # 관리자 3역할 계정
+   ```
+   - `seed` 를 다시 실행하면 앞선 데이터가 지워지므로, 다시 실행했다면 나머지 시드도 이어서 다시 실행한다.
+   - 시연 날짜가 지나면 `seed_pumasi`, `seed_market` 을 다시 실행해 날짜를 오늘 기준으로 맞춘다.
+7. 확인: http://localhost:8000/api/health , API 문서: http://localhost:8000/api/docs
 
-## 규칙
-- 업무 API는 모두 `/api/v1/`로 시작 (`/api/health`만 예외)
-- 오류 응답: `error_code` / `message` / `details`
-- 성공 응답은 감싸지 않음
-- 시각은 UTC 저장, 응답은 ISO 8601
-- 스키마 변경 시 반드시 `alembic revision --autogenerate` 실행
+## 브랜치 규칙
+- 모든 작업의 기준은 `develop`. 작업 시작 전에 `develop` 을 먼저 받는다 (`git fetch && git merge origin/develop`).
+- `app/ai` 는 모델 담당, `app/api` `app/core` `app/models` `alembic` `scripts` 는 백엔드 담당.
+  서로의 영역을 고칠 때는 `# [백엔드 수정]` 처럼 눈에 띄는 주석으로 표시한다.
+- DB 스키마 변경(`alembic`)은 백엔드에서만 만든다 (마이그레이션 순서를 하나로 유지).
+- 새로 추가한 API 는 명세서 v15 (`app/ai/api_specification/`) 와 다르지 않은지 확인한다.
 
-## 테스트 계정
-- 주민 PIN: 1234
-- 관리자: admin / admin1234
+## API 규칙 (명세서 v15)
+- 모든 경로는 `/api/...` 로 시작한다.
+- 키오스크 API 는 `X-Kiosk-Key` (단말 키) 와 `Authorization: Bearer {세션 토큰}` 을 함께 보낸다.
+  세션은 마지막 호출 + 10분 뒤 만료되고, 세션을 만든 단말이 아닌 곳에서 쓰면 `SESSION_INVALID` 이다.
+- 비회원(본인 확인 전)은 공지, 품앗이 목록, 장터 상품·방문 일정을 볼 수 있다. 지원, 모집 등록, 장바구니, 주문은 회원만 (`IDENTITY_NOT_VERIFIED`).
+- 오류 응답: `error_code` / `message` / `next_action` / `user_sentences` (어르신께 읽어 줄 문장)
+- 성공 응답은 감싸지 않는다. 시각은 UTC 로 저장하고 응답은 ISO 8601.
+
+## 테스트 계정 (개발용 가상 자료)
+- 주민 (생년월일 / 번호): 박순자 1951-07-04 / 5182 · 이만석 1945-11-28 / 6039 · 김영수 1948-03-12 / 3947 · 김영수 1953-02-09 / 8261
+- 단말 키: `dev-kiosk-key`
+- 관리자: `admin / admin1234` (지자체) · `head / head1234` (이장님) · `mart / mart1234` (마트)
