@@ -428,6 +428,39 @@ async def my_help_applications(status: str | None = None, limit: int = 20,
         applied_at=a.applied_at) for a, r in rows]}
 
 
+# ── 내 품앗이 기록: 받은 도움 / 준 도움 (API-HLP-04) ───────────────
+@router.get("/me/help-balance", tags=["pumasi"], summary="API-HLP-04 내 품앗이 기록")
+async def my_help_balance(limit: int = 4, member: dict = Depends(require_member),
+                          db: AsyncSession = Depends(get_session)):
+    """받은 도움(내 모집에 참여 완료된 지원 수) · 준 도움(내가 참여 완료한 지원 수) · 갚을 품앗이.
+    완료 처리(결과 보고) 전의 지원은 세지 않는다. 상대방의 이름은 알 수 없어 counterpart_display_name 은 null."""
+    me = member["member_id"]
+    given_rows = (await db.execute(
+        select(HelpApplication, HelpRequest)
+        .join(HelpRequest, HelpRequest.help_request_id == HelpApplication.help_request_id)
+        .where(HelpApplication.applicant_member_id == me,
+               HelpApplication.application_status == "ATTENDED"))).all()
+    received_rows = (await db.execute(
+        select(HelpApplication, HelpRequest)
+        .join(HelpRequest, HelpRequest.help_request_id == HelpApplication.help_request_id)
+        .where(HelpRequest.requester_member_id == me,
+               HelpApplication.application_status == "ATTENDED"))).all()
+    received, given = len(received_rows), len(given_rows)
+    to_give = max(received - given, 0)
+
+    recent = [(r.work_date, r.help_request_id, "helper", r.task) for _, r in given_rows] + \
+             [(r.work_date, r.help_request_id, "requester", r.task) for _, r in received_rows]
+    recent.sort(reverse=True)
+    sentence = ("갚을 품앗이가 없어요." if to_give == 0 else f"갚을 품앗이가 {to_give}번 있어요.")
+    return {
+        "received": received, "given": given, "to_give": to_give,
+        "recent": [{"help_request_id": hid, "role": role, "counterpart_display_name": None,
+                    "work_date": wd.isoformat(), "task": task}
+                   for wd, hid, role, task in recent[:max(1, min(limit, 20))]],
+        "sentences": [sentence],
+    }
+
+
 # ── 내가 등록한 모집 (내 기록) ────────────────────────────────
 @router.get("/me/help-requests", response_model=dict, tags=["pumasi"],
             summary="내가 등록한 품앗이 모집 (내 기록)")
