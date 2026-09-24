@@ -11,6 +11,25 @@ from app.ai.mocks.mock_data import (
     MOCK_PUMASI_HELP_APPLICATION
 )
 
+
+def check_response(response) -> dict | None:
+    if response.status_code in (401, 403, 404, 409):
+        try:
+            error_data = response.json()
+        except ValueError:
+            error_data = {}
+
+        return {
+            "success": False,
+            "error_code": error_data.get("error_code"),
+            "user_sentences": error_data.get("user_sentences") or [],
+            "message": error_data.get("message"),
+        }
+
+    response.raise_for_status()
+    return None
+
+
 # 품앗이 모집 목록 조회.
 def fetch_pumasi_list() -> list[dict]:
     # 모의 데이터 사용
@@ -29,29 +48,58 @@ def fetch_pumasi_list() -> list[dict]:
     return response.json()
 
 # 로그인 회원의 품앗이 지원 내역 조회
-def fetch_my_pumasi_applications(member_id: str) -> list[dict]:
+def fetch_my_pumasi_applications(
+    member_id: str, 
+    session_token: str | None = None, 
+) -> list[dict]:
     # [백엔드 수정] 비회원(member_id 없음)은 지원 내역이 없다. 회원 전용 API 를 호출하지 않는다.
     if not member_id:
-        return []
+        return {
+            "success": False,
+            "user_sentences": ["본인 확인을 하신 뒤에 볼 수 있어요."],
+        }
 
     # 모의 데이터 사용
     if settings.use_mock:
-        return [
-            application.copy()
-            for application in MOCK_PUMASI_HELP_APPLICATION
-            if application.get("applicant_member_id") == member_id
-        ]
+        return {
+            "success": True,
+            "data": [
+                application.copy()
+                for application in MOCK_PUMASI_HELP_APPLICATION
+                if application.get("applicant_member_id") == member_id
+            ],
+        }
     
     # 백엔드 연동
-    response = requests.get(
-        f"{settings.backend_base_url}/help-applications",
-        # [백엔드 수정] 회원은 세션 토큰으로 정해지므로 member_id 는 보내지 않는다
-        headers=auth_headers(),
-        timeout=settings.backend_timeout
-    )
+    headers = auth_headers()
 
-    check_response(response)
-    return response.json()
+    if session_token:
+        headers["Authorization"] = f"Bearer {session_token}"
+    try:
+        response = requests.get(
+            f"{settings.backend_base_url}/help-applications",
+            # [백엔드 수정] 회원은 세션 토큰으로 정해지므로 member_id 는 보내지 않는다
+            headers=auth_headers(),
+            timeout=settings.backend_timeout
+        )
+
+        error = check_response(response)
+
+        if error:
+            return error
+        
+        return {
+            "success": True, 
+            "data": response.json(), 
+        }
+
+    except requests.RequestException:
+        return {
+            "success": False,
+            "user_sentences": [
+                "품앗이 지원 내역을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+            ],
+        }
 
 # 품앗이 인원 모집하기
 def create_pumasi_request(
