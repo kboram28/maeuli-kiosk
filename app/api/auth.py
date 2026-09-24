@@ -117,7 +117,7 @@ async def start_session(body: SessionStartIn,
                 target_id=str(session.session_id))
     await db.commit()
 
-    ttl = await get_config_int(db, "session.ttl_minutes") * 60
+    ttl = await get_config_int(db, "session.server_idle_minutes") * 60
     token = secrets.token_urlsafe(32)
     skey = session_key(session.session_id)
     await redis_client.hset(skey, mapping={
@@ -125,6 +125,10 @@ async def start_session(body: SessionStartIn,
         "device_id": str(device.device_id),
         "village_id": str(device.village_id),
         "identity_status": "unverified",
+        # [인증 강화] 사용할 때마다 만료 시간을 이 값만큼 다시 늘리기 위해 저장
+        "ttl_sec": str(ttl),
+        # [인증 강화] 이 세션을 시작한 단말의 키 해시. 다른 단말의 키로는 이 세션을 쓸 수 없게 한다
+        "device_key_hash": device.device_key_hash,
     })
     await redis_client.expire(skey, ttl)
     await redis_client.set(token_key(token), str(session.session_id), ex=ttl)
@@ -251,11 +255,12 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
         village = await db.get(Village, village_id)
         await db.commit()
 
-        ttl = await get_config_int(db, "session.ttl_minutes") * 60
+        ttl = await get_config_int(db, "session.server_idle_minutes") * 60
         skey = session_key(session_id)
         await redis_client.hset(skey, mapping={"identity_status": "verified",
                                                "member_id": str(member.member_id)})
         await redis_client.expire(skey, ttl)
+        await redis_client.expire(token_key(state["token"]), ttl)
 
         return VerifyOut(
             identity_status="verified",
@@ -378,6 +383,10 @@ async def end_session(session_id: uuid.UUID,
 
     # 세션 저장소와 토큰을 지워서 다음 사람이 앞 사람 내역을 볼 수 없게 합니다
     await redis_client.delete(session_key(session_id), token_key(state["token"]))
+
+    # 모델(AI)이 기억하던 이 세션의 대화 기록도 함께 지운다
+    from app.ai.runtime import clear_session_threads
+    clear_session_threads(str(session_id))
 
     return {
         "status": "END",

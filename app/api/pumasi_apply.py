@@ -13,11 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.pumasi import (
-    PumasiHelpRequestOut,
-    PumasiRequestStatus,
-    PumasiTimeSlot,
-)
+from app.api.pumasi import PumasiHelpRequestOut, build_help_request_out
 from app.core.db import get_session
 from app.core.errors import AppError
 from app.core.kiosk import require_member
@@ -79,21 +75,8 @@ class PumasiApplicationOut(BaseModel):
 
 
 def _to_request_out(row: HelpRequest) -> PumasiHelpRequestOut:
-    return PumasiHelpRequestOut(
-        help_request_id=row.help_request_id,
-        request_version=row.request_version,
-        work_date=row.work_date,
-        time_slot=PumasiTimeSlot(code=row.time_slot_code, label=row.time_slot_label),
-        place=row.place,
-        task=row.task,
-        task_type=row.task_type,
-        equipment=row.equipment,
-        headcount=row.headcount,
-        applied_count=row.applied_count,
-        request_status=PumasiRequestStatus(
-            code=row.request_status_code, label=row.request_status_label),
-        apply_deadline_at=row.apply_deadline_at,
-    )
+    # 이 파일의 API 는 모집 등록자 본인 또는 지원한 본인만 호출하므로 세부 장소를 보여줘도 된다
+    return build_help_request_out(row, can_see_place=True)
 
 
 def _to_app_out(row: HelpApplication) -> PumasiApplicationOut:
@@ -210,6 +193,7 @@ async def create_help_request(data: HelpRequestCreateIn,
         request_status_code="RECRUITING",
         request_status_label="모집 중",
         apply_deadline_at=data.apply_deadline_at,
+        requester_member_id=member["member_id"],  # 세부 장소를 등록자 본인에게 보여주기 위해 저장
     )
     db.add(row)
     await db.commit()

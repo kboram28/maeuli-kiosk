@@ -5,7 +5,8 @@ from app.models import AppConfig
 
 # DB에 값이 없을 때 쓰는 기본값
 DEFAULTS: dict[str, str] = {
-    "session.ttl_minutes": "30",
+    "session.ttl_minutes": "30",            # (더 이상 만료 계산에 쓰지 않음. 하위 호환용)
+    "session.server_idle_minutes": "10",    # 마지막 호출 + 10분이 지나면 세션 만료 (키오스크 꺼짐/연결 끊김 안전망)
     "identity.lock_short_count": "5",       # 같은 단말 5회 → 1분
     "identity.lock_short_minutes": "1",
     "identity.lock_long_count": "10",       # 같은 단말 10회 → 30분

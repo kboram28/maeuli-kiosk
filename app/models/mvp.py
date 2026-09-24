@@ -244,6 +244,8 @@ class HelpRequest(Base):
     request_status_label: Mapped[str] = mapped_column(String(30))
 
     apply_deadline_at: Mapped[datetime] = ts_column()
+    # 모집을 등록한 회원. 세부 장소(place_detail)를 요청자 본인에게 보여주기 위해 저장 (시드 데이터는 없음)
+    requester_member_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 class HelpApplication(Base):
     """품앗이 지원 내역. 신청자 ID는 모델(AI)·회원 ID 형식 차이를 허용하기 위해 문자열로 저장한다."""
@@ -317,3 +319,32 @@ class MarketCartItem(Base):
     unit_note: Mapped[str | None] = mapped_column(String(200), nullable=True)
     memo: Mapped[str | None] = mapped_column(Text, nullable=True)
     added_at: Mapped[datetime] = ts_column()
+
+
+# ── 장터 주문 (장바구니를 주문으로 확정한 결과) ─────────────────
+class MarketRequest(Base):
+    __tablename__ = "market_request"
+
+    request_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    member_id: Mapped[str] = mapped_column(String(64), index=True)
+    visit_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # 같은 장바구니는 한 번만 주문으로 만들기 위해 유일하게 둔다 (중복 제출 방지)
+    cart_id: Mapped[str] = mapped_column(String(40), unique=True)
+    request_status: Mapped[str] = mapped_column(String(30), default="SUBMITTED")
+    submitted_at: Mapped[datetime] = ts_column()
+
+
+class MarketRequestItem(Base):
+    __tablename__ = "market_request_item"
+
+    request_item_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    request_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("market_request.request_id"), index=True)
+    product_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    product_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    requested_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    quantity: Mapped[int] = mapped_column(Integer)
+    unit_note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    memo: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 주문한 시점의 예상 단가 (이후 가격이 바뀌어도 주문 내역은 그대로)
+    unit_price_hint: Mapped[int | None] = mapped_column(Integer, nullable=True)

@@ -16,6 +16,12 @@ current_session_token: ContextVar[str | None] = ContextVar(
 )
 
 
+# [인증 강화] 백엔드는 세션이 발급된 단말의 키(X-Kiosk-Key)도 함께 요구하므로, /ai/chat 이 받은 단말 키를 그대로 전달한다.
+current_kiosk_key: ContextVar[str | None] = ContextVar(
+    "current_kiosk_key", default=None
+)
+
+
 class BackendUserError(Exception):
     """백엔드가 사용자에게 알려 주라고 한 오류. message 를 그대로 응답 문장으로 쓴다."""
 
@@ -30,8 +36,14 @@ class MemberOnlyError(BackendUserError):
 
 
 def auth_headers() -> dict:
+    headers = {}
     token = current_session_token.get()
-    return {"Authorization": f"Bearer {token}"} if token else {}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    kiosk_key = current_kiosk_key.get()
+    if kiosk_key:
+        headers["X-Kiosk-Key"] = kiosk_key
+    return headers
 
 
 def check_response(response: requests.Response) -> requests.Response:

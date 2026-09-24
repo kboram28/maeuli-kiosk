@@ -3,10 +3,19 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.ai.runtime import chat_once
-from app.ai.services.backend_client import BackendUserError, current_session_token
+from app.ai.services.backend_client import (
+    BackendUserError,
+    current_kiosk_key,
+    current_session_token,
+)
 from app.api.tts import TtsOut, synthesize
 from app.core.errors import AppError
-from app.core.kiosk import authorization_scheme, get_session_by_token, is_member
+from app.core.kiosk import (
+    authorization_scheme,
+    get_session_by_token,
+    is_member,
+    x_kiosk_key_scheme,
+)
 
 
 router = APIRouter(
@@ -37,12 +46,16 @@ class AIChatOut(BaseModel):
 
 
 @router.post("/chat", response_model=AIChatOut)
-async def chat(data: AIChatIn, authorization: str | None = Depends(authorization_scheme)):
+async def chat(
+    data: AIChatIn,
+    authorization: str | None = Depends(authorization_scheme),
+    x_kiosk_key: str | None = Depends(x_kiosk_key_scheme),
+):
     # 1) 세션 확인: 토큰(본문 또는 헤더)으로 세션을 찾는다. 세션이 없으면 비회원 대화.
     token = data.session_token or (
         authorization[7:].strip() if authorization and authorization.startswith("Bearer ") else None
     )
-    state = await get_session_by_token(f"Bearer {token}") if token else None
+    state = await get_session_by_token(f"Bearer {token}", x_kiosk_key) if token else None
     if state and data.session_id and state["session_id"] != data.session_id:
         state = None  # 토큰과 세션 ID 가 짝이 맞지 않으면 세션으로 인정하지 않음
 
@@ -57,6 +70,7 @@ async def chat(data: AIChatIn, authorization: str | None = Depends(authorization
 
     def run():
         current_session_token.set(state["token"] if state else None)
+        current_kiosk_key.set(x_kiosk_key)
         return chat_once(
             member_id=member_id,
             text=data.message,

@@ -3,6 +3,7 @@
 X-Kiosk-Key로 단말을 확인하고, 그 단말의 마을을 정합니다.
 키가 없거나 폐기된 키 → 401 DEVICE_UNAUTHORIZED
 """
+import logging
 import secrets
 import uuid
 
@@ -28,6 +29,9 @@ from app.core.errors import device_unauthorized, member_only, session_invalid
 from app.core.redis_client import redis_client
 from app.core.security import hash_device_key
 from app.models import KioskDevice
+
+
+logger = logging.getLogger(__name__)
 
 
 def session_key(session_id) -> str:
@@ -63,23 +67,65 @@ async def get_device(
     return device
 
 
+def _device_matches(state: dict, x_kiosk_key: str | None) -> bool:
+    """[인증 강화] 모든 키오스크 API 는 X-Kiosk-Key 를 함께 보낸다. 세션은 발급한 단말에 묶여 있어서
+    단말 키가 없거나 다른 단말의 키면 이 세션을 인정하지 않는다.
+    (다른 마을 단말에서 발급된 세션 토큰이 이 단말에서 쓰이는 것을 막는다.)
+    예전 세션(해시 없음)은 검사하지 않는다."""
+    saved = state.get("device_key_hash")
+    if not saved:
+        return True
+    if not x_kiosk_key:
+        return False
+    return secrets.compare_digest(hash_device_key(x_kiosk_key), saved)
+
+
+async def _log_device_mismatch(session_id) -> None:
+    """[인증 강화] 다른 단말에서 세션을 쓰려 한 시도를 audit_log 에 남긴다. 기록 실패가 요청을 막지 않게 한다."""
+    try:
+        from app.core.audit import write_audit
+        from app.core.db import SessionLocal
+        async with SessionLocal() as db:
+            write_audit(db, stage="SAVE", actor_type="SYSTEM", result="FAILURE",
+                        session_id=uuid.UUID(str(session_id)), target_type="kiosk_session",
+                        target_id=str(session_id), error_code="SESSION_INVALID")
+            await db.commit()
+    except Exception:
+        logger.warning("단말 불일치 기록 실패 session_id=%s", session_id, exc_info=True)
+
+
+async def _touch(session_id, token: str, state: dict) -> None:
+    """[인증 강화] 세션을 쓸 때마다 만료 시간을 처음 정해진 시간만큼 다시 늘린다.
+    (대화 도중에 세션이 갑자기 끊기지 않게 하고, 오래 안 쓰면 그대로 만료되게 함)"""
+    ttl = int(state.get("ttl_sec") or 1800)
+    await redis_client.expire(session_key(session_id), ttl)
+    await redis_client.expire(token_key(token), ttl)
+
+
 async def require_session(
     session_id: uuid.UUID,
     authorization: str | None = Depends(authorization_scheme),
+    x_kiosk_key: str | None = Depends(x_kiosk_key_scheme),
 ) -> dict:
     """경로의 session_id와 Bearer 세션 토큰이 짝이 맞는지 확인하고 세션 상태를 돌려줍니다."""
     token = parse_bearer(authorization)
     state = await redis_client.hgetall(session_key(session_id))
     if not state or not token or not secrets.compare_digest(state.get("token", ""), token):
         raise session_invalid()
+    if not _device_matches(state, x_kiosk_key):
+        await _log_device_mismatch(session_id)
+        raise session_invalid()
+    await _touch(session_id, token, state)
     return state
 
 
 # ── 회원 / 비회원 구분 ────────────────────────────────────────
 # 세션을 시작하면(SES-01) 비회원(identity_status=unverified) 이고,
 # 본인 확인(ACC-03)에 성공하면 회원(verified) 이 된다.
-async def get_session_by_token(authorization: str | None) -> dict | None:
-    """Bearer 세션 토큰으로 세션 상태를 찾는다. 없거나 만료되었으면 None."""
+async def get_session_by_token(
+    authorization: str | None, x_kiosk_key: str | None = None
+) -> dict | None:
+    """Bearer 세션 토큰으로 세션 상태를 찾는다. 없거나 만료되었거나 다른 단말의 세션이면 None."""
     token = parse_bearer(authorization)
     if not token:
         return None
@@ -89,6 +135,10 @@ async def get_session_by_token(authorization: str | None) -> dict | None:
     state = await redis_client.hgetall(session_key(session_id))
     if not state or not secrets.compare_digest(state.get("token", ""), token):
         return None
+    if not _device_matches(state, x_kiosk_key):
+        await _log_device_mismatch(session_id)
+        return None
+    await _touch(session_id, token, state)
     return {**state, "session_id": session_id}
 
 
@@ -99,16 +149,18 @@ def is_member(state: dict | None) -> bool:
 
 async def optional_session(
     authorization: str | None = Depends(authorization_scheme),
+    x_kiosk_key: str | None = Depends(x_kiosk_key_scheme),
 ) -> dict | None:
     """세션이 있으면 상태를, 없으면 None 을 돌려준다 (비회원도 볼 수 있는 API 용)."""
-    return await get_session_by_token(authorization)
+    return await get_session_by_token(authorization, x_kiosk_key)
 
 
 async def require_member(
     authorization: str | None = Depends(authorization_scheme),
+    x_kiosk_key: str | None = Depends(x_kiosk_key_scheme),
 ) -> dict:
     """본인 확인이 끝난 회원 세션만 통과. 세션이 없으면 401, 비회원이면 403 MEMBER_ONLY."""
-    state = await get_session_by_token(authorization)
+    state = await get_session_by_token(authorization, x_kiosk_key)
     if state is None:
         raise session_invalid()
     if not is_member(state):

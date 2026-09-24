@@ -3,8 +3,8 @@ import uuid
 import requests
 
 from app.core.config import settings
-# [백엔드 수정] 세션 토큰 헤더 / 백엔드 오류 -> 사용자 문장 변환 공통 도구
-from app.ai.services.backend_client import auth_headers, check_response
+# [백엔드 수정] 세션 토큰과 함께 단말 키(X-Kiosk-Key)도 보내기 위한 공통 헤더 도구
+from app.ai.services.backend_client import auth_headers
 from app.ai.mocks.mock_data import (
     MOCK_MARKET_VISIT_LIST,
     MOCK_MARKET_PRODUCT_LIST,
@@ -12,9 +12,38 @@ from app.ai.mocks.mock_data import (
     MOCK_MARKET_CART_ITEM,
 )
 
+
+def _auth_headers(session_token: str | None) -> dict:
+    # [백엔드 수정] 백엔드는 세션이 발급된 단말의 키(X-Kiosk-Key)도 함께 요구한다.
+    # /ai/chat 이 대화마다 설정한 세션 토큰과 단말 키(backend_client.auth_headers)를 쓰고,
+    # 인자로 받은 session_token 이 있으면 그 값을 우선한다.
+    headers = auth_headers()
+
+    if session_token:
+        headers["Authorization"] = f"Bearer {session_token}"
+
+    return headers
+
+def _get_error_message(response) -> str:
+    try:
+        data = response.json()
+    except Exception:
+        return "서비스 연결 중 문제가 발생했어요. 잠시 후 다시 시도해 주세요."
+
+    sentences = data.get("user_sentences")
+
+    if isinstance(sentences, list):
+        return " ".join(sentences)
+
+    if isinstance(sentences, str):
+        return sentences
+
+    return "서비스 연결 중 문제가 발생했어요. 잠시 후 다시 시도해 주세요."
+
+
 # # 장터 구매 # #
 # 상품 불러오기
-def fetch_market_product_list() -> list[dict]:
+def fetch_market_product_list(session_token: str | None = None) -> list[dict]:
     # 모의 데이터 사용
     if settings.use_mock:
         return [
@@ -24,12 +53,26 @@ def fetch_market_product_list() -> list[dict]:
         ]
 
     # 백엔드 연동
-    response = requests.get(
-        f"{settings.backend_base_url}/market/products",
-        timeout=settings.backend_timeout
-    )
-    check_response(response)  # [백엔드 수정]
-    return response.json()
+    try:
+        response = requests.get(
+            f"{settings.backend_base_url}/market/products",
+            headers=_auth_headers(session_token),
+            timeout=settings.backend_timeout
+        )
+        if response.status_code >= 400:
+            return {
+                "success": False,
+                "user_message": _get_error_message(response),
+            }
+
+        return response.json()
+
+    except requests.RequestException:
+        return {
+            "success": False,
+            "error_code": "BACKEND_UNAVAILABLE",
+            "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
+        }
 
 # 장바구니에 저장
 def save_market_cart_item(
@@ -127,17 +170,29 @@ def save_market_cart_item(
         "memo": None,
     }
 
-    # [백엔드 수정] 세션 토큰은 /ai/chat 이 설정한 현재 대화의 토큰을 사용 (session_token 인자는 하위 호환용)
-    response = requests.post(
-        f"{settings.backend_base_url}/market/cart/items",
-        json=payload,
-        headers=auth_headers(),
-        timeout=settings.backend_timeout,
-    )
+    try:
+        response = requests.post(
+            f"{settings.backend_base_url}/market/cart/items",
+            json=payload,
+            headers=_auth_headers(session_token),
+            timeout=settings.backend_timeout,
+        )
 
-    check_response(response)
+        if response.status_code >= 400:
+            return {
+                "success": False,
+                # "error_code": response.json().get("error_code"),
+                "user_message": _get_error_message(response),
+            }
 
-    return response.json()
+        return response.json()
+
+    except requests.RequestException:
+        return {
+            "success": False,
+            "error_code": "BACKEND_UNAVAILABLE",
+            "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
+        }
 
 # 장바구니에 담기
 def fetch_market_cart(
@@ -169,37 +224,62 @@ def fetch_market_cart(
         }
 
     # 백엔드 연동
-    # [백엔드 수정] 비회원은 장바구니가 없다. 장바구니 주인은 세션 토큰으로 정해지므로 member_id 는 보내지 않는다.
-    if not member_id:
-        return None
+    # [백엔드 수정] 장바구니 주인은 세션으로 정해지므로 member_id 는 보내지 않는다.
+    # 비회원이면 백엔드가 회원 전용 오류(MEMBER_ONLY)와 안내 문장("본인 확인을 하시면 이용할 수 있어요")을
+    # 돌려주고, 아래 오류 처리가 그 문장을 user_message 로 전달한다.
+    try:
+        response = requests.get(
+            f"{settings.backend_base_url}/market/cart",
+            headers=_auth_headers(session_token),
+            timeout=settings.backend_timeout
+        )
 
-    response = requests.get(
-        f"{settings.backend_base_url}/market/cart",
-        headers=auth_headers(),
-        timeout=settings.backend_timeout
-    )
+        # 장바구니가 없는 경우
+        if response.status_code == 404:
+            return None
 
-    check_response(response)
+        if response.status_code >= 400:
+            return {
+                "success": False,
+                "user_message": _get_error_message(response),
+            }
 
-    data = response.json()
-
-    return {
-        "cart": data.get("cart"),
-        "items": data.get("items", []),
-    }
+        return response.json()
+    
+    except requests.RequestException:
+        return {
+            "success": False,
+            "error_code": "BACKEND_UNAVAILABLE",
+            "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
+        }
 
 
 # # 장터 방문 리스트 # #
 # 이동장터 방문 일정 목록 조회.
-def fetch_market_visit_list() -> list[dict]:
+def fetch_market_visit_list(session_token: str | None = None) -> list[dict]:
     # 모의 데이터 사용
     if settings.use_mock:
         return [market.copy() for market in MOCK_MARKET_VISIT_LIST]
 
     # 백엔드 연동
-    response = requests.get(
-        f"{settings.backend_base_url}/market/visits",
-        timeout=settings.backend_timeout
-    )
-    check_response(response)  # [백엔드 수정]
-    return response.json()
+    try:
+        response = requests.get(
+            f"{settings.backend_base_url}/market/visits",
+            headers=_auth_headers(session_token),
+            timeout=settings.backend_timeout
+        )
+        if response.status_code >= 400:
+            return {
+                "success": False,
+                # "error_code": response.json().get("error_code"),
+                "user_message": _get_error_message(response),
+            }
+
+        return response.json()
+
+    except requests.RequestException:
+        return {
+            "success": False,
+            "error_code": "BACKEND_UNAVAILABLE",
+            "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
+        }
