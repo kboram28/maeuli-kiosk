@@ -1,52 +1,111 @@
 # ============================================================
-# [백엔드 연동 추가]
-# 장터(이동장터) API — 모델(AI)의 app/ai/services/market_service.py 가 호출한다.
-#   GET  /api/market/products    상품 목록
-#   GET  /api/market/visits      방문 일정 목록
-#   GET  /api/market/cart        회원 장바구니 조회 (없으면 cart=null, items=[])
-#   POST /api/market/cart/items  장바구니에 상품 담기 (같은 상품이면 수량 증가)
-# 상품·방문 일정 조회는 비회원도 볼 수 있고, 장바구니(조회/담기)는 본인 확인이 끝난 회원만 쓸 수 있다.
+# 장터(공동구매) API — 명세서 v15 5.9 MKT
+#   GET    /api/market/visits                  다음 방문 일정 (+ 상품 목록)  MVP-11 = API-MKT-01·02
+#   GET    /api/market/products                자주 찾는 품목               API-MKT-02
+#   POST   /api/market/cart/items              장바구니 담기                API-MKT-16
+#   GET    /api/market/cart                    장바구니 보기                API-MKT-17
+#   PATCH  /api/market/cart/items/{id}         장바구니 수량 변경           API-MKT-18
+#   DELETE /api/market/cart/items/{id}         장바구니 한 줄 빼기          API-MKT-18
+#   DELETE /api/market/cart                    장바구니 비우기              API-MKT-18
+# 모델(AI)의 app/ai/services/market_service.py 도 같은 API 를 쓴다.
+#
+# 상품·방문 일정 조회는 비회원도 볼 수 있다(유효한 세션은 필요). 장바구니는 본인 확인이 끝난 회원만 쓴다.
 # 장바구니 주인은 요청의 member_id 가 아니라 세션의 회원으로 정한다.
+# 예상 단가는 참고용이다(실제 가격과 다를 수 있음).
 # ============================================================
 
 import uuid
 from datetime import date, datetime, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
 from app.core.errors import AppError
-from app.core.kiosk import optional_session, require_member
+from app.core.kiosk import require_member, require_valid_session
+from app.core.time import now_kst, weekday_label
 from app.models.mvp import MarketCart, MarketCartItem, MarketProduct, MarketVisit
 
 
 router = APIRouter(prefix="/market", tags=["market"])
 
+VISIT_STATUS_LABELS = {"OPEN": "요청 받는 중", "CLOSED": "요청 마감",
+                       "DONE": "방문 완료", "CANCELLED": "방문 취소"}
+ITEM_STATUS_LABELS = {"REQUESTED": "요청 접수", "SENT": "마트 전달", "READY": "준비 완료",
+                      "OUT_OF_STOCK": "품절 — 요청 취소", "CANCELLED": "취소",
+                      "RECEIVED": "수령 완료", "NOT_RECEIVED": "미수령"}
+EXPECTED_TOTAL_LABEL = "예상 가격"
+
+
+# ── 출력 모양 ─────────────────────────────────────────────────
+class StatusOut(BaseModel):
+    code: str
+    label: str
+
 
 class ProductOut(BaseModel):
     product_id: str
-    mart_id: str | None
     product_name: str
     spec_capacity: str | None
     spec_package: str | None
     spec_count: str | None
     spec_note: str | None
-    price_hint: int | None
-    is_active: bool
+    category: str | None
+    image_key: str | None
+    expected_unit_price: int | None      # 마트가 입력한 예상 단가(원). 값이 없으면 화면이 '가격 미정'으로 표시
+    expected_price_as_of: datetime | None
+    is_virtual: bool
+    # ↓ 모델 호환용 (기존 이름)
+    mart_id: str | None = None
+    price_hint: int | None = None
+    is_active: bool = True
 
 
 class VisitOut(BaseModel):
     visit_id: str
-    mart_id: str | None
-    village_id: str | None
+    mart_name: str | None
     visit_date: date
     arrival_time_text: str | None
     order_deadline_at: datetime
-    visit_status: str
-    cancel_reason: str | None
+    status: StatusOut
+    # ↓ 모델 호환용 (기존 이름)
+    mart_id: str | None = None
+    village_id: str | None = None
+    visit_status: str | None = None
+    cancel_reason: str | None = None
+
+
+class VisitsOut(BaseModel):
+    visits: list[VisitOut]
+    sentences: list[str]                 # "다음 트럭은 금요일에 와요."
+    products: list[ProductOut]           # MVP-11: 방문 일정과 상품 목록을 함께
+
+
+class ProductsOut(BaseModel):
+    products: list[ProductOut]
+    next_cursor: str | None
+
+
+class ExpectedTotalOut(BaseModel):
+    amount: int
+    label: str
+    excluded_item_count: int             # 예상 단가를 몰라서 합계에서 뺀 품목 수
+
+
+class CartItemOut(BaseModel):
+    cart_item_id: str
+    cart_id: str
+    product_id: str | None
+    product_name: str | None
+    requested_name: str | None           # 목록에 없는 물건(free_text)
+    quantity: int
+    unit_note: str | None
+    memo: str | None
+    expected_unit_price: int | None
+    expected_amount: int | None
+    added_at: datetime
 
 
 class CartOut(BaseModel):
@@ -59,30 +118,26 @@ class CartOut(BaseModel):
     updated_at: datetime
 
 
-class CartItemOut(BaseModel):
-    cart_item_id: str
-    cart_id: str
-    product_id: str | None
-    requested_name: str | None
-    quantity: int
-    unit_note: str | None
-    memo: str | None
-    added_at: datetime
-
-
 class CartWithItemsOut(BaseModel):
     cart: CartOut | None
     items: list[CartItemOut]
+    expected_total: ExpectedTotalOut
 
 
 class CartItemIn(BaseModel):
     member_id: str | None = None   # 무시됨: 회원은 세션으로 정한다 (모델 호환용으로만 남김)
-    visit_id: str | None = None
-    # 상품 번호 또는 목록에 없는 물건의 직접 입력 이름 중 하나는 있어야 한다 (프론트 질문 E-29)
+    visit_id: str | None = None    # 없으면 가장 가까운 OPEN 방문
     product_id: str | None = None
+    # 목록에 없는 물건은 product_id 대신 free_text(주민이 말한 이름)를 보낸다 (5.9.2). requested_name 도 같은 뜻.
+    free_text: str | None = None
     requested_name: str | None = None
     quantity: int
     unit_note: str | None = None
+    memo: str | None = None
+
+
+class CartItemPatchIn(BaseModel):
+    quantity: int | None = None
     memo: str | None = None
 
 
@@ -91,63 +146,210 @@ class CartItemAddedOut(BaseModel):
     cart_id: str
     cart_item_id: str
     quantity: int
+    item: CartItemOut
 
 
-@router.get("/products", response_model=list[ProductOut], summary="장터 상품 목록")
-async def list_products(db: AsyncSession = Depends(get_session)):
-    rows = (await db.execute(
-        select(MarketProduct).where(MarketProduct.is_active.is_(True))
-        .order_by(MarketProduct.product_id))).scalars().all()
-    return [ProductOut.model_validate(r, from_attributes=True) for r in rows]
+# ── 공통 도구 (주문 API 도 함께 쓴다) ──────────────────────────────
+def visit_status(visit: MarketVisit) -> StatusOut:
+    """방문 상태. 요청 받는 중(OPEN)이어도 요청 마감 시각이 지나면 요청 마감(CLOSED)."""
+    code = visit.visit_status
+    if code == "OPEN" and visit.order_deadline_at < datetime.now(timezone.utc):
+        code = "CLOSED"
+    return StatusOut(code=code, label=VISIT_STATUS_LABELS.get(code, code))
 
 
-@router.get("/visits", response_model=list[VisitOut], summary="장터 방문 일정 목록")
-async def list_visits(session: dict | None = Depends(optional_session),
+def amount(unit_price: int | None, quantity: int) -> int | None:
+    return unit_price * quantity if unit_price is not None else None
+
+
+def total_of(lines: list[tuple[int | None, int]]) -> ExpectedTotalOut:
+    """[(예상 단가, 수량)] -> 예상 가격 합계. 단가를 모르는 품목은 합계에서 빼고 개수만 알려 준다."""
+    total = sum(p * q for p, q in lines if p is not None)
+    return ExpectedTotalOut(amount=total, label=EXPECTED_TOTAL_LABEL,
+                            excluded_item_count=sum(1 for p, _ in lines if p is None))
+
+
+def visit_out(v: MarketVisit) -> VisitOut:
+    return VisitOut(
+        visit_id=v.visit_id, mart_name=v.mart_name, visit_date=v.visit_date,
+        arrival_time_text=v.arrival_time_text, order_deadline_at=v.order_deadline_at,
+        status=visit_status(v),
+        mart_id=v.mart_id, village_id=v.village_id, visit_status=v.visit_status,
+        cancel_reason=v.cancel_reason)
+
+
+def product_out(p: MarketProduct) -> ProductOut:
+    return ProductOut(
+        product_id=p.product_id, product_name=p.product_name,
+        spec_capacity=p.spec_capacity, spec_package=p.spec_package,
+        spec_count=p.spec_count, spec_note=p.spec_note, category=p.category,
+        image_key=p.image_key or p.product_id, expected_unit_price=p.price_hint,
+        expected_price_as_of=p.expected_price_as_of, is_virtual=p.is_virtual,
+        mart_id=p.mart_id, price_hint=p.price_hint, is_active=p.is_active)
+
+
+def _visit_not_open() -> AppError:
+    return AppError("VISIT_NOT_OPEN", 409, "요청을 받지 않는 방문 일정", "reprompt",
+                    ["지금은 요청을 받는 방문 일정이 없어요."])
+
+
+def deadline_passed() -> AppError:
+    return AppError("ORDER_DEADLINE_PASSED", 409, "공동구매 요청 마감 이후", "connect_operator",
+                    ["방문 날 마트 직원에게", "말씀해 주세요."])
+
+
+async def open_visit_for(db: AsyncSession, visit_id: str | None, village_id: str | None) -> MarketVisit:
+    """요청을 받는 방문 일정을 찾는다. visit_id 가 없으면 이 마을에서 가장 가까운 OPEN 방문."""
+    if visit_id:
+        visit = await db.get(MarketVisit, visit_id)
+        if visit is None:
+            raise AppError("RESOURCE_NOT_FOUND", 404, "방문 일정을 찾을 수 없음", "retry",
+                           ["찾는 내용이 없어요."])
+    else:
+        stmt = (select(MarketVisit)
+                .where(MarketVisit.visit_status == "OPEN",
+                       MarketVisit.order_deadline_at > datetime.now(timezone.utc))
+                .order_by(MarketVisit.visit_date))
+        if village_id:
+            stmt = stmt.where(MarketVisit.village_id == village_id)
+        visit = (await db.execute(stmt.limit(1))).scalar_one_or_none()
+        if visit is None:
+            raise _visit_not_open()
+    if visit.visit_status != "OPEN":
+        raise _visit_not_open()
+    if visit.order_deadline_at < datetime.now(timezone.utc):
+        raise deadline_passed()
+    return visit
+
+
+# ── 방문 일정 · 상품 ──────────────────────────────────────────
+async def _active_products(db: AsyncSession, q: str | None = None, category: str | None = None):
+    stmt = select(MarketProduct).where(MarketProduct.is_active.is_(True)).order_by(MarketProduct.product_id)
+    if q:
+        stmt = stmt.where(MarketProduct.product_name.contains(q))
+    if category:
+        stmt = stmt.where(MarketProduct.category == category)
+    return (await db.execute(stmt)).scalars().all()
+
+
+@router.get("/visits", response_model=VisitsOut,
+            summary="API-MKT-01 다음 방문 일정 + 상품 목록 (MVP-11)")
+async def list_visits(limit: int = Query(default=4, ge=1, le=20),
+                      session: dict = Depends(require_valid_session),
                       db: AsyncSession = Depends(get_session)):
-    stmt = select(MarketVisit).order_by(MarketVisit.visit_date)
-    # 세션이 있으면 그 단말의 마을에 오는 일정만 보여준다 (다른 마을 일정이 섞이지 않게)
-    if session:
-        stmt = stmt.where(MarketVisit.village_id == session["village_id"])
-    rows = (await db.execute(stmt)).scalars().all()
-    return [VisitOut.model_validate(r, from_attributes=True) for r in rows]
+    today = now_kst().date()
+    # 이 단말의 마을에 올 방문 중 오늘 이후 것만, 가까운 순 (다른 마을 일정이 섞이지 않게)
+    stmt = (select(MarketVisit)
+            .where(MarketVisit.village_id == session["village_id"],
+                   MarketVisit.visit_status != "CANCELLED",   # 취소된 방문은 '다음 트럭'으로 보여주지 않는다
+                   MarketVisit.visit_date >= today)
+            .order_by(MarketVisit.visit_date).limit(limit))
+    visits = (await db.execute(stmt)).scalars().all()
+    sentences = []
+    if visits:
+        v = visits[0]
+        days = (v.visit_date - today).days
+        when = "오늘" if days == 0 else f"{weekday_label(v.visit_date)}"
+        sentences.append(f"다음 트럭은 {when}에 와요.")
+    else:
+        sentences.append("예정된 트럭 방문이 아직 없어요.")
+    products = (await _active_products(db))[:100]
+    return VisitsOut(visits=[visit_out(v) for v in visits], sentences=sentences,
+                     products=[product_out(p) for p in products])
 
 
-async def _open_cart(db: AsyncSession, member_id: str,
-                     visit_id: str | None = None, by_visit: bool = False):
-    stmt = select(MarketCart).where(
-        MarketCart.member_id == member_id,
-        MarketCart.submitted_request_id.is_(None))
+@router.get("/products", response_model=ProductsOut, summary="API-MKT-02 자주 찾는 품목")
+async def list_products(q: str | None = None, category: str | None = None,
+                        limit: int = Query(default=4, ge=1, le=100),
+                        cursor: str | None = None,
+                        session: dict = Depends(require_valid_session),
+                        db: AsyncSession = Depends(get_session)):
+    rows = await _active_products(db, q, category)
+    start = int(cursor) if cursor and cursor.isdigit() else 0
+    page = rows[start:start + limit]
+    nxt = str(start + limit) if start + limit < len(rows) else None
+    return ProductsOut(products=[product_out(p) for p in page], next_cursor=nxt)
+
+
+# ── 장바구니 ─────────────────────────────────────────────────
+async def _open_cart(db: AsyncSession, member_id: str, visit_id: str | None = None,
+                     by_visit: bool = False) -> MarketCart | None:
+    stmt = select(MarketCart).where(MarketCart.member_id == member_id,
+                                    MarketCart.submitted_request_id.is_(None))
     if by_visit:
         stmt = stmt.where(MarketCart.visit_id == visit_id) if visit_id \
             else stmt.where(MarketCart.visit_id.is_(None))
+    elif visit_id:
+        stmt = stmt.where(MarketCart.visit_id == visit_id)
     return (await db.execute(
         stmt.order_by(MarketCart.updated_at.desc()).limit(1))).scalar_one_or_none()
 
 
-@router.get("/cart", response_model=CartWithItemsOut, summary="회원 장바구니 조회")
-async def get_cart(member: dict = Depends(require_member),
+async def _clear_if_expired(db: AsyncSession, cart: MarketCart) -> bool:
+    """장바구니는 방문 일정의 요청 마감 시각까지만 유지한다. 마감이 지났으면 비우고 True."""
+    visit = await db.get(MarketVisit, cart.visit_id) if cart.visit_id else None
+    if visit and visit.order_deadline_at < datetime.now(timezone.utc):
+        await db.execute(delete(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id))
+        cart.expires_at = visit.order_deadline_at
+        await db.commit()
+        return True
+    return False
+
+
+async def _cart_item_out(db: AsyncSession, item: MarketCartItem) -> CartItemOut:
+    product = await db.get(MarketProduct, item.product_id) if item.product_id else None
+    unit = product.price_hint if product else None
+    return CartItemOut(
+        cart_item_id=item.cart_item_id, cart_id=item.cart_id, product_id=item.product_id,
+        product_name=product.product_name if product else None,
+        requested_name=item.requested_name, quantity=item.quantity,
+        unit_note=item.unit_note, memo=item.memo, expected_unit_price=unit,
+        expected_amount=amount(unit, item.quantity), added_at=item.added_at)
+
+
+async def _my_cart_item(db: AsyncSession, member_id: str, cart_item_id: str) -> MarketCartItem:
+    item = await db.get(MarketCartItem, cart_item_id, with_for_update=True)
+    cart = await db.get(MarketCart, item.cart_id) if item else None
+    if item is None or cart is None or cart.submitted_request_id:
+        raise AppError("RESOURCE_NOT_FOUND", 404, "장바구니 품목을 찾을 수 없음", "retry",
+                       ["찾는 내용이 없어요."])
+    if cart.member_id != member_id:
+        raise AppError("OWNER_MISMATCH", 403, "본인 소유가 아닌 장바구니", "none",
+                       ["내 장바구니가 아니에요."])
+    return item
+
+
+@router.get("/cart", response_model=CartWithItemsOut, summary="API-MKT-17 장바구니 보기")
+async def get_cart(visit_id: str | None = None,
+                   member: dict = Depends(require_member),
                    db: AsyncSession = Depends(get_session)):
-    cart = await _open_cart(db, member["member_id"])
-    if cart is None:
-        return CartWithItemsOut(cart=None, items=[])
+    empty = CartWithItemsOut(cart=None, items=[], expected_total=total_of([]))
+    cart = await _open_cart(db, member["member_id"], visit_id)
+    if cart is None or await _clear_if_expired(db, cart):
+        return empty
     items = (await db.execute(
         select(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id)
         .order_by(MarketCartItem.added_at))).scalars().all()
+    outs = [await _cart_item_out(db, i) for i in items]
     return CartWithItemsOut(
-        cart=CartOut.model_validate(cart, from_attributes=True),
-        items=[CartItemOut.model_validate(i, from_attributes=True) for i in items])
+        cart=CartOut.model_validate(cart, from_attributes=True), items=outs,
+        expected_total=total_of([(o.expected_unit_price, o.quantity) for o in outs]))
 
 
 @router.post("/cart/items", response_model=CartItemAddedOut, status_code=201,
-             summary="장바구니에 상품 담기")
+             summary="API-MKT-16 장바구니 담기")
 async def add_cart_item(data: CartItemIn, member: dict = Depends(require_member),
                         db: AsyncSession = Depends(get_session)):
     member_id = member["member_id"]
+    free_text = (data.free_text or data.requested_name or "").strip() or None
+
     errors = []
     if data.quantity < 1:
         errors.append({"field": "quantity", "reason": "invalid"})
-    if not data.product_id and not (data.requested_name or "").strip():
+    if not data.product_id and not free_text:
         errors.append({"field": "product_id", "reason": "missing"})
+    if data.product_id and free_text:
+        errors.append({"field": "free_text", "reason": "product_id_and_free_text_both"})
     if errors:
         raise AppError("VALIDATION_FAILED", 400, "필수값 누락 또는 형식 오류", "reprompt",
                        ["입력한 내용을 다시 확인해 주세요."], field_errors=errors)
@@ -158,32 +360,73 @@ async def add_cart_item(data: CartItemIn, member: dict = Depends(require_member)
             raise AppError("RESOURCE_NOT_FOUND", 404, "상품을 찾을 수 없음", "retry",
                            ["찾는 상품이 없어요."])
 
+    # 요청을 받는 방문 일정(없으면 가장 가까운 OPEN 방문)에 담는다. 장바구니는 방문 일정별로 하나.
+    visit = await open_visit_for(db, data.visit_id, member["village_id"])
+
     now = datetime.now(timezone.utc)
-    cart = await _open_cart(db, member_id, data.visit_id, by_visit=True)
+    cart = await _open_cart(db, member_id, visit.visit_id, by_visit=True)
     if cart is None:
-        cart = MarketCart(cart_id=f"cart_{uuid.uuid4().hex[:8]}",
-                          member_id=member_id, visit_id=data.visit_id,
-                          created_at=now, updated_at=now)
+        cart = MarketCart(cart_id=f"cart_{uuid.uuid4().hex[:8]}", member_id=member_id,
+                          visit_id=visit.visit_id, created_at=now, updated_at=now)
         db.add(cart)
         await db.flush()
     else:
         cart.updated_at = now
 
-    # 같은 상품이 이미 담겨 있으면 수량 증가 (직접 입력 물건은 같은 이름이면 증가)
+    # 같은 품목을 다시 담으면 수량을 더한다 (목록에 없는 물건은 같은 이름이면 더함)
     same = select(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id)
     same = same.where(MarketCartItem.product_id == data.product_id) if data.product_id \
-        else same.where(MarketCartItem.requested_name == data.requested_name.strip())
+        else same.where(MarketCartItem.requested_name == free_text)
     item = (await db.execute(same.limit(1))).scalar_one_or_none()
     if item:
         item.quantity += data.quantity
     else:
         item = MarketCartItem(
             cart_item_id=f"cart_item_{uuid.uuid4().hex[:8]}", cart_id=cart.cart_id,
-            product_id=data.product_id,
-            requested_name=(data.requested_name or "").strip() or None,
-            quantity=data.quantity, unit_note=data.unit_note, memo=data.memo,
-            added_at=now)
+            product_id=data.product_id, requested_name=free_text,
+            quantity=data.quantity, unit_note=data.unit_note, memo=data.memo, added_at=now)
         db.add(item)
     await db.commit()
-    return CartItemAddedOut(success=True, cart_id=cart.cart_id,
-                            cart_item_id=item.cart_item_id, quantity=item.quantity)
+    return CartItemAddedOut(success=True, cart_id=cart.cart_id, cart_item_id=item.cart_item_id,
+                            quantity=item.quantity, item=await _cart_item_out(db, item))
+
+
+@router.patch("/cart/items/{cart_item_id}", response_model=CartItemOut,
+              summary="API-MKT-18 장바구니 수량·메모 변경")
+async def patch_cart_item(cart_item_id: str, data: CartItemPatchIn,
+                          member: dict = Depends(require_member),
+                          db: AsyncSession = Depends(get_session)):
+    item = await _my_cart_item(db, member["member_id"], cart_item_id)
+    if data.quantity is not None:
+        if data.quantity < 1:
+            raise AppError("VALIDATION_FAILED", 400, "수량은 1 이상이어야 함", "reprompt",
+                           ["수량은 1개 이상이어야 해요."],
+                           field_errors=[{"field": "quantity", "reason": "invalid"}])
+        item.quantity = data.quantity
+    if data.memo is not None:
+        item.memo = data.memo
+    await db.commit()
+    return await _cart_item_out(db, item)
+
+
+@router.delete("/cart/items/{cart_item_id}", summary="API-MKT-18 장바구니 한 줄 빼기")
+async def delete_cart_item(cart_item_id: str, member: dict = Depends(require_member),
+                           db: AsyncSession = Depends(get_session)):
+    item = await _my_cart_item(db, member["member_id"], cart_item_id)
+    await db.delete(item)
+    await db.commit()
+    return {"deleted": True, "cart_item_id": cart_item_id}
+
+
+@router.delete("/cart", summary="API-MKT-18 장바구니 비우기")
+async def clear_cart(visit_id: str | None = None, member: dict = Depends(require_member),
+                     db: AsyncSession = Depends(get_session)):
+    cart = await _open_cart(db, member["member_id"], visit_id)
+    removed = 0
+    if cart:
+        removed = len((await db.execute(
+            select(MarketCartItem.cart_item_id).where(MarketCartItem.cart_id == cart.cart_id)
+        )).scalars().all())
+        await db.execute(delete(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id))
+        await db.commit()
+    return {"cleared": True, "removed_count": removed}

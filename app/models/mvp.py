@@ -46,6 +46,17 @@ class AdminAccount(Base):
     region_code: Mapped[str | None] = mapped_column(String(30), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = ts_column(default=utcnow)
+    display_name: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    mart_id: Mapped[str | None] = mapped_column(String(30), nullable=True)   # 마트 담당자의 소속 마트
+
+
+class AccountVillage(Base):
+    """이장님·마트 담당자에게 부여된 담당(거래) 마을 (명세 v15 ACCOUNT_VILLAGE)."""
+    __tablename__ = "account_village"
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("admin_account.account_id"), primary_key=True)
+    village_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("village.village_id"), primary_key=True)
 
 
 class AppConfig(Base):
@@ -174,6 +185,18 @@ class NoticeVersion(Base):
     publish_start: Mapped[datetime] = ts_column(default=utcnow)
     as_of: Mapped[datetime] = ts_column(default=utcnow)
     created_at: Mapped[datetime] = ts_column(default=utcnow)
+    # 명세 v15 API-NTC-02 fields{}: 공지 원문에 적힌 항목. 값이 없으면 null (화면이 '안내 없음'으로 표시)
+    event_date: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    event_place: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    application_deadline: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    preparation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cost: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    contact: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    operating_hours: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    target_conditions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    how_to_apply: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    info_type: Mapped[str | None] = mapped_column(String(60), nullable=True)
 
 
 class NoticeTargetVillage(Base):
@@ -246,6 +269,11 @@ class HelpRequest(Base):
     apply_deadline_at: Mapped[datetime] = ts_column()
     # 모집을 등록한 회원. 세부 장소(place_detail)를 요청자 본인에게 보여주기 위해 저장 (시드 데이터는 없음)
     requester_member_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # place 는 누구나 보는 '공개 장소', place_detail 은 요청자 본인과 지원한 본인만 보는 '세부 위치' (명세 v15 MVP-08)
+    place_detail: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    other_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 결과 보고(완료 처리)한 시각. 보고 후 7일 안에만 정정할 수 있다 (명세 API-HLP-12)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 class HelpApplication(Base):
     """품앗이 지원 내역. 신청자 ID는 모델(AI)·회원 ID 형식 차이를 허용하기 위해 문자열로 저장한다."""
@@ -279,6 +307,11 @@ class MarketProduct(Base):
     price_hint: Mapped[int | None] = mapped_column(Integer, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     updated_by_account_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # 명세 v15 API-MKT-02 응답 필드
+    category: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    image_key: Mapped[str | None] = mapped_column(String(60), nullable=True)   # 상품 코드와 같은 파일명
+    expected_price_as_of: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_virtual: Mapped[bool] = mapped_column(Boolean, default=True)            # 가상 자료 표시
 
 
 class MarketVisit(Base):
@@ -286,6 +319,7 @@ class MarketVisit(Base):
 
     visit_id: Mapped[str] = mapped_column(String(30), primary_key=True)
     mart_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    mart_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     village_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
     visit_date: Mapped[date] = mapped_column(Date)
     arrival_time_text: Mapped[str | None] = mapped_column(String(200), nullable=True)
@@ -348,3 +382,7 @@ class MarketRequestItem(Base):
     memo: Mapped[str | None] = mapped_column(Text, nullable=True)
     # 주문한 시점의 예상 단가 (이후 가격이 바뀌어도 주문 내역은 그대로)
     unit_price_hint: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 명세 v15 3.5: REQUESTED(요청 접수) · SENT · READY · OUT_OF_STOCK · CANCELLED · RECEIVED · NOT_RECEIVED
+    item_status: Mapped[str] = mapped_column(String(30), default="REQUESTED")
+    item_version: Mapped[int] = mapped_column(Integer, default=1)   # 수량 변경 등 동시 수정 확인용
+    mart_note: Mapped[str | None] = mapped_column(Text, nullable=True)

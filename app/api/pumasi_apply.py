@@ -1,30 +1,48 @@
 # ============================================================
-# [백엔드 연동 추가]
-# 품앗이 모집 생성 / 지원 / 지원 내역 조회 / 취소 / 변경 API
-# 모델(AI)이 app/ai/services/pumasi_service.py 에서 호출한다.
-# [회원 전용] 모두 본인 확인이 끝난 회원 세션(Authorization: Bearer)이 필요하다.
+# 품앗이 모집 등록 / 지원 / 취소 / 변경 / 내 지원 내역 / 결과 보고 API (명세서 v15)
+#   POST /api/help-requests                              모집 등록          (MVP-15 = API-HLP-02)
+#   POST /api/help-requests/{id}/applications            지원·미리보기      (MVP-09 = API-HLP-05)
+#   GET  /api/me/help-applications                       내 지원 내역        (MVP-10)
+#   POST /api/help-applications/{id}/cancellations       지원 취소          (MVP-14 = API-HLP-07)
+#   POST /api/help-requests/{id}/completion              결과 보고·정정      (MVP-16 = API-HLP-12)
+#   (모델 호환) GET /help-applications, GET /help-applications/my,
+#              POST /help-applications/change, PATCH /help-applications/{id}/cancel
+# [회원 전용] 모두 본인 확인이 끝난 회원 세션(Authorization: Bearer + X-Kiosk-Key)이 필요하다.
 # 신청자는 요청에 적힌 member_id 가 아니라 세션의 회원으로 정한다 (다른 사람 이름으로 지원하는 것을 막기 위함).
 # ============================================================
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.pumasi import PumasiHelpRequestOut, build_help_request_out
+from app.api.pumasi import (
+    APPLICATION_ACTIVE,
+    PumasiHelpRequestOut,
+    PumasiStatus,
+    PumasiTimeSlot,
+    STATUS_LABELS,
+    application_status_out,
+    build_help_request_out,
+    effective_status,
+)
 from app.core.db import get_session
 from app.core.errors import AppError
 from app.core.kiosk import require_member
+from app.core.time import KST, now_kst
 from app.models.mvp import HelpApplication, HelpRequest
 
 
 router = APIRouter()
 
 TIME_SLOT_LABELS = {"MORNING": "오전", "AFTERNOON": "오후", "ALL_DAY": "종일"}
+CORRECTION_DAYS = 7   # 결과 보고 후 이 기간 안에만 정정할 수 있다 (API-HLP-12)
 
 
+# ── 입력 ─────────────────────────────────────────────────────
 class TimeSlotIn(BaseModel):
     code: str
     label: str | None = None
@@ -34,34 +52,73 @@ class HelpRequestCreateIn(BaseModel):
     work_date: date
     time_slot: TimeSlotIn | str
     place: str
+    place_detail: str | None = None
     task: str
     task_type: str = "ETC"
     equipment: str | None = None
+    other_notes: str | None = None
     headcount: int
-    apply_deadline_at: datetime
+    # 명세는 서버가 정한다(작업일 하루 전 18:00). 모델 호환을 위해 보내오면 그 값을 쓴다.
+    apply_deadline_at: datetime | None = None
+    confirmed: bool | None = None
 
 
 class HelpApplyIn(BaseModel):
-    member_id: str | None = None
-    mode: str = "submit"
+    member_id: str | None = None   # 무시됨: 회원은 세션으로 정한다 (모델 호환용으로만 남김)
+    mode: Literal["preview", "submit"] = "submit"
     request_version: int | None = None
-    confirmed: bool = True
+    confirmed: bool | None = None
     replace_application_id: str | None = None
     note: str | None = None
 
 
 class HelpChangeIn(BaseModel):
-    member_id: str | None = None   # 무시됨: 회원은 세션으로 정한다 (모델 호환용으로만 남김)
-    # 바꿀 기존 지원. 지원 번호(old_application_id) 또는 그 지원의 모집 번호(old_help_request_id) 중 하나를 보낸다.
+    member_id: str | None = None   # 무시됨
+    # 바꿀 기존 지원. 지원 번호(old_application_id) 또는 그 지원의 모집 번호(old_help_request_id) 중 하나
     old_application_id: str | None = None
     old_help_request_id: str | None = None
     new_help_request_id: str
-    # 새로 지원할 '모집'의 버전 (지원서의 버전이 아니다). 모집 정보가 그 사이 바뀌었는지 확인하는 값
+    # 새로 지원할 '모집'의 버전 (지원서의 버전이 아니다)
     request_version: int | None = None
 
 
 class HelpCancelIn(BaseModel):
-    member_id: str | None = None
+    member_id: str | None = None   # 무시됨
+    reason: str | None = None
+
+
+class AttendanceIn(BaseModel):
+    application_id: str
+    attended: bool
+
+
+class CompletionIn(BaseModel):
+    mode: Literal["report", "correct"] = "report"
+    results: list[AttendanceIn]
+    confirmed: bool | None = None
+
+
+# ── 출력 ─────────────────────────────────────────────────────
+class RequestBriefOut(BaseModel):
+    applied_count: int
+    headcount: int
+    status: PumasiStatus
+
+
+class PumasiApplicationOut(BaseModel):
+    application_id: str
+    status: PumasiStatus                   # 명세: APPLIED / CANCELLED / ATTENDED / NO_SHOW
+    replaced_application_id: str | None
+    request: RequestBriefOut
+    # ↓ 모델 호환용 (기존 필드)
+    help_request_id: str
+    applicant_member_id: str
+    applied_request_version: int
+    application_status: str                # 내부 코드 (CONFIRMED = 명세의 APPLIED)
+    note: str | None
+    cancelled_at: datetime | None
+    applied_at: datetime
+    updated_at: datetime
 
 
 class MyScheduleItemOut(PumasiHelpRequestOut):
@@ -69,46 +126,30 @@ class MyScheduleItemOut(PumasiHelpRequestOut):
     application_id: str
 
 
-class PumasiApplicationOut(BaseModel):
+class MyApplicationItemOut(BaseModel):
     application_id: str
     help_request_id: str
-    applicant_member_id: str
-    applied_request_version: int
-    application_status: str
-    note: str | None
-    replaced_application_id: str | None
-    cancelled_at: datetime | None
+    task: str
+    work_date: date
+    time_slot: PumasiTimeSlot
+    place: str
+    status: PumasiStatus
     applied_at: datetime
-    updated_at: datetime
 
 
-def _to_request_out(row: HelpRequest) -> PumasiHelpRequestOut:
-    # 이 파일의 API 는 모집 등록자 본인 또는 지원한 본인만 호출하므로 세부 장소를 보여줘도 된다
-    return build_help_request_out(row, can_see_place=True)
-
-
-def _to_app_out(row: HelpApplication) -> PumasiApplicationOut:
-    return PumasiApplicationOut(
-        application_id=row.application_id,
-        help_request_id=row.help_request_id,
-        applicant_member_id=row.applicant_member_id,
-        applied_request_version=row.applied_request_version,
-        application_status=row.application_status,
-        note=row.note,
-        replaced_application_id=row.replaced_application_id,
-        cancelled_at=row.cancelled_at,
-        applied_at=row.applied_at,
-        updated_at=row.updated_at,
-    )
-
-
+# ── 공통 도구 ─────────────────────────────────────────────────
 def _not_found(what: str) -> AppError:
     return AppError("RESOURCE_NOT_FOUND", 404, f"{what}을(를) 찾을 수 없음",
                     "retry", ["찾는 내용이 없어요."])
 
 
-def _conflict(code: str, message: str, sentence: str) -> AppError:
-    return AppError(code, 409, message, "reprompt", [sentence])
+def _err(code: str, http: int, message: str, sentence: str, action: str = "reprompt",
+         **kw) -> AppError:
+    return AppError(code, http, message, action, [sentence], **kw)
+
+
+def _confirmation_required() -> AppError:
+    return _err("CONFIRMATION_REQUIRED", 400, "사용자 확인이 필요함", "확인해 주세요.")
 
 
 async def _next_id(db: AsyncSession, column, prefix: str) -> str:
@@ -119,69 +160,73 @@ async def _next_id(db: AsyncSession, column, prefix: str) -> str:
 
 
 def _refresh_status(req: HelpRequest) -> None:
-    if req.applied_count >= req.headcount:
-        req.request_status_code, req.request_status_label = "CLOSED", "모집 완료"
-    else:
-        req.request_status_code, req.request_status_label = "RECRUITING", "모집 중"
+    """지원 인원이 바뀔 때 모집 중 ⇄ 모집 완료를 다시 정한다 (취소·완료된 모집은 그대로)."""
+    if req.request_status_code in ("CANCELLED", "COMPLETED"):
+        return
+    code = "FULL" if req.applied_count >= req.headcount else "RECRUITING"
+    req.request_status_code, req.request_status_label = code, STATUS_LABELS[code]
 
 
-async def _apply(db: AsyncSession, help_request_id: str, member_id: str,
-                 request_version: int | None, note: str | None,
-                 replaced: str | None = None) -> HelpApplication:
-    req = await db.get(HelpRequest, help_request_id, with_for_update=True)
-    if req is None:
-        raise _not_found("품앗이 모집")
-    if request_version is not None and request_version != req.request_version:
-        raise AppError("VERSION_CONFLICT", 409, "모집 정보가 변경됨", "reprompt",
-                       ["모집 내용이 바뀌었어요."], latest_version=req.request_version)
-    if req.request_status_code != "RECRUITING" or req.applied_count >= req.headcount:
-        raise _conflict("REQUEST_CLOSED", "모집이 마감됨", "이미 마감된 품앗이예요.")
-    if req.apply_deadline_at < datetime.now(timezone.utc):
-        raise _conflict("DEADLINE_PASSED", "신청 기한 경과", "신청 기간이 지났어요.")
-    dup = (await db.execute(select(HelpApplication).where(
-        HelpApplication.help_request_id == help_request_id,
-        HelpApplication.applicant_member_id == member_id,
-        HelpApplication.application_status == "CONFIRMED"))).scalar_one_or_none()
-    if dup is not None:
-        raise _conflict("ALREADY_APPLIED", "이미 지원함", "이미 지원한 품앗이예요.")
-
-    now = datetime.now(timezone.utc)
-    application = HelpApplication(
-        application_id=await _next_id(db, HelpApplication.application_id, "HA"),
-        help_request_id=help_request_id,
-        applicant_member_id=member_id,
-        applied_request_version=req.request_version,
-        application_status="CONFIRMED",
-        note=note,
-        replaced_application_id=replaced,
-        applied_at=now,
-        updated_at=now,
-    )
-    db.add(application)
-    req.applied_count += 1
-    _refresh_status(req)
-    await db.flush()
-    return application
+def _slots_overlap(a: str, b: str) -> bool:
+    """같은 시간대이거나 종일(ALL_DAY)이면 겹친다."""
+    return a == b or "ALL_DAY" in (a, b)
 
 
-async def _cancel(db: AsyncSession, application: HelpApplication) -> None:
-    req = await db.get(HelpRequest, application.help_request_id, with_for_update=True)
-    now = datetime.now(timezone.utc)
-    application.application_status = "CANCELLED"
-    application.cancelled_at = now
-    application.updated_at = now
-    if req is not None:
-        req.applied_count = max(0, req.applied_count - 1)
-        _refresh_status(req)
+def _brief(req: HelpRequest, application_id: str | None) -> dict:
+    return {
+        "application_id": application_id,
+        "help_request_id": req.help_request_id,
+        "work_date": req.work_date.isoformat(),
+        "time_slot": {"code": req.time_slot_code, "label": req.time_slot_label},
+        "place": req.place,
+        "task": req.task,
+        "requester_display_name": None,   # 요청자 이름은 주지 않는다
+    }
+
+
+async def _app_out(db: AsyncSession, application: HelpApplication) -> PumasiApplicationOut:
+    req = await db.get(HelpRequest, application.help_request_id)
+    return PumasiApplicationOut(
+        application_id=application.application_id,
+        status=application_status_out(application.application_status),
+        replaced_application_id=application.replaced_application_id,
+        request=RequestBriefOut(applied_count=req.applied_count, headcount=req.headcount,
+                                status=effective_status(req)),
+        help_request_id=application.help_request_id,
+        applicant_member_id=application.applicant_member_id,
+        applied_request_version=application.applied_request_version,
+        application_status=application.application_status,
+        note=application.note, cancelled_at=application.cancelled_at,
+        applied_at=application.applied_at, updated_at=application.updated_at)
+
+
+async def _conflicts(db: AsyncSession, member_id: str, req: HelpRequest) -> list[tuple]:
+    """같은 날 겹치는 시간대에 내가 이미 지원(APPLIED)한 것들 [(지원, 모집)]. 이 모집에 이미 지원한 것도 포함."""
+    rows = (await db.execute(
+        select(HelpApplication, HelpRequest)
+        .join(HelpRequest, HelpRequest.help_request_id == HelpApplication.help_request_id)
+        .where(HelpApplication.applicant_member_id == member_id,
+               HelpApplication.application_status == APPLICATION_ACTIVE,
+               HelpRequest.work_date == req.work_date))).all()
+    return [(a, r) for a, r in rows if _slots_overlap(r.time_slot_code, req.time_slot_code)]
+
+
+def _slot_duplicate(existing: tuple, req: HelpRequest) -> AppError:
+    a, r = existing
+    same = r.help_request_id == req.help_request_id
+    return _err("SLOT_DUPLICATE_APPLICATION", 409,
+                "같은 날 같은 시간대에 이미 지원한 품앗이가 있음",
+                "이미 지원한 품앗이예요." if same else "같은 시간에 이미 지원한 품앗이가 있어요.",
+                details={"existing": _brief(r, a.application_id), "new": _brief(req, None)})
 
 
 async def _find_my_confirmed(db: AsyncSession, member_id: str, *,
                              application_id: str | None = None,
                              help_request_id: str | None = None) -> HelpApplication:
-    """내가 낸 확정(CONFIRMED) 지원을 지원 번호 또는 모집 번호로 찾는다. 없거나 남의 것이면 '없음'."""
+    """내가 낸 지원(APPLIED)을 지원 번호 또는 모집 번호로 찾는다. 없거나 남의 것이면 '없음'."""
     stmt = select(HelpApplication).where(
         HelpApplication.applicant_member_id == member_id,
-        HelpApplication.application_status == "CONFIRMED")
+        HelpApplication.application_status == APPLICATION_ACTIVE)
     if application_id:
         stmt = stmt.where(HelpApplication.application_id == application_id)
     elif help_request_id:
@@ -196,102 +241,211 @@ async def _find_my_confirmed(db: AsyncSession, member_id: str, *,
     return old
 
 
+async def _cancel(db: AsyncSession, application: HelpApplication) -> None:
+    req = await db.get(HelpRequest, application.help_request_id, with_for_update=True)
+    now = datetime.now(timezone.utc)
+    application.application_status = "CANCELLED"
+    application.cancelled_at = now
+    application.updated_at = now
+    if req is not None:
+        req.applied_count = max(0, req.applied_count - 1)
+        _refresh_status(req)
+
+
+async def _apply(db: AsyncSession, help_request_id: str, member_id: str,
+                 request_version: int | None, note: str | None,
+                 replace_application_id: str | None = None) -> HelpApplication:
+    """지원 저장. 모집 행을 잠그고 상태·마감·버전·본인 모집·인원·겹침을 검사한다."""
+    req = await db.get(HelpRequest, help_request_id, with_for_update=True)
+    if req is None:
+        raise _not_found("품앗이 모집")
+
+    status = effective_status(req).code
+    if status in ("CANCELLED", "COMPLETED"):
+        raise _err("HELP_NOT_OPEN", 409, "모집 중이 아닌 품앗이", "지금은 지원할 수 없는 품앗이예요.")
+    if status == "CLOSED":
+        raise _err("HELP_DEADLINE_PASSED", 409, "지원 마감이 지남", "마감이 지났어요.", "none")
+    if request_version is not None and request_version != req.request_version:
+        raise AppError("VERSION_CONFLICT", 409, "모집 정보가 변경됨", "reprompt",
+                       ["모집 내용이 바뀌었어요."], latest_version=req.request_version)
+    if req.requester_member_id and req.requester_member_id == member_id:
+        raise _err("SELF_PARTICIPATION", 422, "자기 품앗이 모집에는 지원할 수 없음",
+                   "내가 만든 품앗이에는 지원할 수 없어요.")
+    if status == "FULL":
+        raise _err("HELP_FULL", 409, "정원이 이미 참", "인원이 다 찼어요.")
+
+    # 같은 날 겹치는 시간대에 이미 지원한 것이 있으면, 새 지원으로 바꾸겠다고 고른 것(replace)만 허용한다
+    for existing in await _conflicts(db, member_id, req):
+        if existing[0].application_id != replace_application_id:
+            raise _slot_duplicate(existing, req)
+
+    now = datetime.now(timezone.utc)
+    application = HelpApplication(
+        application_id=await _next_id(db, HelpApplication.application_id, "HA"),
+        help_request_id=help_request_id, applicant_member_id=member_id,
+        applied_request_version=req.request_version, application_status=APPLICATION_ACTIVE,
+        note=note, replaced_application_id=replace_application_id,
+        applied_at=now, updated_at=now)
+    db.add(application)
+    req.applied_count += 1
+    _refresh_status(req)
+    await db.flush()
+    return application
+
+
 async def _replace(db: AsyncSession, member_id: str, old: HelpApplication,
                    new_help_request_id: str, request_version: int | None,
                    note: str | None) -> HelpApplication:
     """한 트랜잭션에서 새 지원을 만들고 기존 지원을 취소한다. 새 지원이 실패하면 기존 지원은 그대로 남는다."""
     if old.help_request_id == new_help_request_id:
-        raise _conflict("ALREADY_APPLIED", "같은 모집으로는 바꿀 수 없음", "이미 지원한 품앗이예요.")
+        raise _err("SLOT_DUPLICATE_APPLICATION", 409, "같은 모집으로는 바꿀 수 없음",
+                   "이미 지원한 품앗이예요.")
     new = await _apply(db, new_help_request_id, member_id, request_version, note,
                        old.application_id)
     await _cancel(db, old)
     return new
 
 
+# ── 모집 등록 (MVP-15) ────────────────────────────────────────
 @router.post("/help-requests", response_model=PumasiHelpRequestOut, status_code=201,
-             tags=["pumasi"], summary="품앗이 모집 생성")
+             tags=["pumasi"], summary="API-HLP-02 품앗이 모집 등록 (MVP-15)")
 async def create_help_request(data: HelpRequestCreateIn,
                               member: dict = Depends(require_member),
                               db: AsyncSession = Depends(get_session)):
+    if data.confirmed is False:
+        raise _confirmation_required()
     if data.headcount < 1:
         raise AppError("VALIDATION_FAILED", 400, "headcount는 1 이상이어야 함", "reprompt",
                        ["인원은 1명 이상이어야 해요."],
                        field_errors=[{"field": "headcount", "reason": "invalid"}])
+    if data.work_date <= now_kst().date():
+        raise _err("INVALID_WORK_DATE", 422, "작업일은 내일 이후여야 함",
+                   "작업 날짜는 내일 이후로 정해 주세요.")
+
     slot = (data.time_slot if isinstance(data.time_slot, TimeSlotIn)
             else TimeSlotIn(code=data.time_slot))
+    # 지원 마감은 작업일 하루 전 18:00 (KST). 보내오면 그 값을 쓴다.
+    deadline = data.apply_deadline_at or datetime.combine(
+        data.work_date - timedelta(days=1), time(18, 0), tzinfo=KST)
+
     row = HelpRequest(
         help_request_id=await _next_id(db, HelpRequest.help_request_id, "HR"),
-        request_version=1,
-        work_date=data.work_date,
+        request_version=1, work_date=data.work_date,
         time_slot_code=slot.code,
         time_slot_label=slot.label or TIME_SLOT_LABELS.get(slot.code, slot.code),
-        place=data.place,
-        task=data.task,
-        task_type=data.task_type,
-        equipment=data.equipment,
-        headcount=data.headcount,
-        applied_count=0,
-        request_status_code="RECRUITING",
-        request_status_label="모집 중",
-        apply_deadline_at=data.apply_deadline_at,
-        requester_member_id=member["member_id"],  # 세부 장소를 등록자 본인에게 보여주기 위해 저장
+        place=data.place, place_detail=data.place_detail,
+        task=data.task, task_type=data.task_type,
+        equipment=data.equipment, other_notes=data.other_notes,
+        headcount=data.headcount, applied_count=0,
+        request_status_code="RECRUITING", request_status_label=STATUS_LABELS["RECRUITING"],
+        apply_deadline_at=deadline,
+        requester_member_id=member["member_id"],
     )
     db.add(row)
     await db.commit()
-    return _to_request_out(row)
+    return build_help_request_out(row, can_see_place_detail=True)
 
 
+# ── 지원 / 미리보기 (MVP-09) ──────────────────────────────────
 @router.post("/help-requests/{help_request_id}/applications",
-             response_model=PumasiApplicationOut, status_code=201,
-             tags=["pumasi"], summary="품앗이 지원")
-async def apply_help_request(help_request_id: str, data: HelpApplyIn,
+             response_model=None, status_code=201,
+             tags=["pumasi"], summary="API-HLP-05 품앗이 지원·미리보기 (MVP-09)")
+async def apply_help_request(help_request_id: str, data: HelpApplyIn, response: Response,
                              member: dict = Depends(require_member),
                              db: AsyncSession = Depends(get_session)):
     member_id = member["member_id"]
+
+    if data.mode == "preview":
+        # 저장하지 않고, 지원할 수 있는지와 겹치는 지원이 있는지만 알려 준다 (5.8.1 ①)
+        req = await db.get(HelpRequest, help_request_id)
+        if req is None:
+            raise _not_found("품앗이 모집")
+        status = effective_status(req).code
+        conflicts = await _conflicts(db, member_id, req)
+        first = conflicts[0] if conflicts else None
+        response.status_code = 200   # 미리보기는 저장하지 않으므로 200
+        return {
+            "mode": "preview",
+            "checks": {
+                "slot_duplicate": bool(conflicts),
+                "capacity_ok": req.applied_count < req.headcount,
+                "deadline_ok": status not in ("CLOSED", "CANCELLED", "COMPLETED"),
+            },
+            "conflict": ({"existing": _brief(first[1], first[0].application_id),
+                          "new": _brief(req, None)} if first else None),
+        }
+
+    if data.confirmed is False:
+        raise _confirmation_required()
+
     if data.replace_application_id:
-        # 명세(API-HLP-05): 겹치는 기존 지원을 이 지원으로 바꾼다 = 기존 지원 취소 + 새 지원을 한 트랜잭션으로
-        old = await _find_my_confirmed(db, member_id,
-                                       application_id=data.replace_application_id)
+        # 명세(5.8.1 ②-A): 겹치는 기존 지원을 이 지원으로 바꾼다 = 기존 지원 취소 + 새 지원을 한 트랜잭션으로
+        old = await _find_my_confirmed(db, member_id, application_id=data.replace_application_id)
         application = await _replace(db, member_id, old, help_request_id,
                                      data.request_version, data.note)
     else:
         application = await _apply(db, help_request_id, member_id,
                                    data.request_version, data.note)
     await db.commit()
-    return _to_app_out(application)
+    return await _app_out(db, application)
 
 
+# ── 내 지원 내역 (MVP-10) ─────────────────────────────────────
+@router.get("/me/help-applications", response_model=dict, tags=["pumasi"],
+            summary="MVP-10 내 지원 내역")
+async def my_help_applications(status: str | None = None, limit: int = 20,
+                               member: dict = Depends(require_member),
+                               db: AsyncSession = Depends(get_session)):
+    stmt = (select(HelpApplication, HelpRequest)
+            .join(HelpRequest, HelpRequest.help_request_id == HelpApplication.help_request_id)
+            .where(HelpApplication.applicant_member_id == member["member_id"])
+            .order_by(HelpApplication.applied_at.desc()))
+    if status:
+        stmt = stmt.where(HelpApplication.application_status ==
+                          (APPLICATION_ACTIVE if status == "APPLIED" else status))
+    rows = (await db.execute(stmt.limit(max(1, min(limit, 100))))).all()
+    return {"items": [MyApplicationItemOut(
+        application_id=a.application_id, help_request_id=r.help_request_id, task=r.task,
+        work_date=r.work_date,
+        time_slot=PumasiTimeSlot(code=r.time_slot_code, label=r.time_slot_label),
+        place=r.place, status=application_status_out(a.application_status),
+        applied_at=a.applied_at) for a, r in rows]}
+
+
+# ── 모델 호환: 기존 경로 ──────────────────────────────────────
 @router.get("/help-applications", response_model=list[PumasiApplicationOut],
-            tags=["pumasi"], summary="품앗이 지원 내역 조회")
+            tags=["pumasi"], summary="품앗이 지원 내역 조회 (모델 호환)")
 async def list_help_applications(status: str | None = None,
                                  member: dict = Depends(require_member),
                                  db: AsyncSession = Depends(get_session)):
     stmt = select(HelpApplication).where(
         HelpApplication.applicant_member_id == member["member_id"])
     if status:
-        stmt = stmt.where(HelpApplication.application_status == status)
+        stmt = stmt.where(HelpApplication.application_status ==
+                          (APPLICATION_ACTIVE if status == "APPLIED" else status))
     rows = (await db.execute(stmt.order_by(HelpApplication.applied_at))).scalars().all()
-    return [_to_app_out(r) for r in rows]
+    return [await _app_out(db, r) for r in rows]
 
 
 @router.get("/help-applications/my", response_model=list[MyScheduleItemOut],
-            tags=["pumasi"], summary="내 확정 품앗이 일정 조회")
+            tags=["pumasi"], summary="내 확정 품앗이 일정 조회 (모델 호환)")
 async def my_help_schedule(status: str = "CONFIRMED",
                            member: dict = Depends(require_member),
                            db: AsyncSession = Depends(get_session)):
-    stmt = (select(HelpRequest, HelpApplication.application_id)
-            .join(HelpApplication,
-                  HelpApplication.help_request_id == HelpRequest.help_request_id)
-            .where(HelpApplication.applicant_member_id == member["member_id"],
-                   HelpApplication.application_status == status)
-            .order_by(HelpRequest.work_date))
-    rows = (await db.execute(stmt)).all()
-    return [MyScheduleItemOut(**_to_request_out(r).model_dump(), application_id=aid)
+    status = APPLICATION_ACTIVE if status == "APPLIED" else status
+    rows = (await db.execute(
+        select(HelpRequest, HelpApplication.application_id)
+        .join(HelpApplication, HelpApplication.help_request_id == HelpRequest.help_request_id)
+        .where(HelpApplication.applicant_member_id == member["member_id"],
+               HelpApplication.application_status == status)
+        .order_by(HelpRequest.work_date))).all()
+    # 내 일정이므로 세부 위치도 보여도 된다(내가 지원한 모집)
+    return [MyScheduleItemOut(**build_help_request_out(r, True).model_dump(), application_id=aid)
             for r, aid in rows]
 
 
 @router.post("/help-applications/change", response_model=PumasiApplicationOut,
-             tags=["pumasi"], summary="품앗이 지원 변경(기존 취소 후 신규 지원)")
+             tags=["pumasi"], summary="품앗이 지원 변경 (모델 호환: 기존 취소 후 신규 지원)")
 async def change_help_application(data: HelpChangeIn,
                                   member: dict = Depends(require_member),
                                   db: AsyncSession = Depends(get_session)):
@@ -302,25 +456,95 @@ async def change_help_application(data: HelpChangeIn,
     new = await _replace(db, member_id, old, data.new_help_request_id,
                          data.request_version, None)
     await db.commit()
-    return _to_app_out(new)
+    return await _app_out(db, new)
 
 
+# ── 지원 취소 (MVP-14) ────────────────────────────────────────
 @router.post("/help-applications/{application_id}/cancellations",
              response_model=PumasiApplicationOut,
-             tags=["pumasi"], summary="품앗이 지원 취소 (명세 경로)")
+             tags=["pumasi"], summary="API-HLP-07 품앗이 지원 취소 (MVP-14)")
 @router.patch("/help-applications/{application_id}/cancel",
               response_model=PumasiApplicationOut,
-              tags=["pumasi"], summary="품앗이 지원 취소")
+              tags=["pumasi"], summary="품앗이 지원 취소 (모델 호환)")
 async def cancel_help_application(application_id: str,
                                   data: HelpCancelIn | None = None,
                                   member: dict = Depends(require_member),
                                   db: AsyncSession = Depends(get_session)):
     application = await db.get(HelpApplication, application_id, with_for_update=True)
-    # 내 지원 내역이 아니면 '없는 내역' 으로 처리 (남의 지원을 취소하거나 존재 여부를 알아내지 못하게)
-    if application is None or application.applicant_member_id != member["member_id"]:
+    if application is None:
         raise _not_found("지원 내역")
-    if application.application_status != "CONFIRMED":
-        raise _conflict("ALREADY_CANCELLED", "이미 취소된 지원", "이미 취소된 지원이에요.")
+    if application.applicant_member_id != member["member_id"]:
+        raise _err("OWNER_MISMATCH", 403, "본인 소유가 아닌 지원", "내 지원만 취소할 수 있어요.", "none")
+    if application.application_status != APPLICATION_ACTIVE:
+        raise _err("ALREADY_PROCESSED", 409, "이미 처리된 지원", "이미 처리된 지원이에요.", "none")
+    req = await db.get(HelpRequest, application.help_request_id)
+    if effective_status(req).code in ("CLOSED", "COMPLETED"):
+        raise _err("HELP_DEADLINE_PASSED", 409, "지원 마감 이후에는 취소할 수 없음",
+                   "마감이 지났어요.", "none")
     await _cancel(db, application)
     await db.commit()
-    return _to_app_out(application)
+    return await _app_out(db, application)
+
+
+# ── 결과 보고 / 정정 (MVP-16) ─────────────────────────────────
+@router.post("/help-requests/{help_request_id}/completion", tags=["pumasi"],
+             summary="API-HLP-12 품앗이 결과 보고·정정 (MVP-16)")
+async def complete_help_request(help_request_id: str, data: CompletionIn,
+                                member: dict = Depends(require_member),
+                                db: AsyncSession = Depends(get_session)):
+    req = await db.get(HelpRequest, help_request_id, with_for_update=True)
+    if req is None:
+        raise _not_found("품앗이 모집")
+    # 결과 보고는 모집을 등록한 요청자만 한다
+    if not req.requester_member_id or req.requester_member_id != member["member_id"]:
+        raise _err("OWNER_MISMATCH", 403, "요청자만 결과를 보고할 수 있음",
+                   "내가 만든 품앗이만 보고할 수 있어요.", "none")
+    if data.confirmed is not True:
+        raise _confirmation_required()
+
+    def invalid(field: str, reason: str) -> AppError:
+        return AppError("VALIDATION_FAILED", 400, "필수값 누락 또는 형식 오류", "reprompt",
+                        ["입력한 내용을 다시 확인해 주세요."],
+                        field_errors=[{"field": field, "reason": reason}])
+
+    now = datetime.now(timezone.utc)
+    apps = (await db.execute(
+        select(HelpApplication).where(HelpApplication.help_request_id == help_request_id)
+    )).scalars().all()
+    by_id = {a.application_id: a for a in apps}
+    given = {r.application_id: r.attended for r in data.results}
+    if len(given) != len(data.results):
+        raise invalid("results", "duplicate_application_id")
+
+    if data.mode == "report":
+        if req.request_status_code == "COMPLETED":
+            raise _err("ALREADY_PROCESSED", 409, "이미 완료 처리된 품앗이",
+                       "이미 결과를 보고했어요.", "none")
+        if req.request_status_code == "CANCELLED":
+            raise _err("HELP_NOT_OPEN", 409, "취소된 품앗이", "취소된 품앗이예요.")
+        active = {a.application_id for a in apps if a.application_status == APPLICATION_ACTIVE}
+        # 지원(APPLIED) 상태인 지원 전부에 대해 참석 여부를 받아야 한다
+        if set(given) != active:
+            raise invalid("results", "must_cover_all_applied_applications")
+    else:
+        if req.request_status_code != "COMPLETED" or req.completed_at is None:
+            raise invalid("mode", "not_completed_yet")
+        if now - req.completed_at > timedelta(days=CORRECTION_DAYS):
+            raise invalid("mode", "correction_window_passed")
+        reported = {a.application_id for a in apps if a.application_status in ("ATTENDED", "NO_SHOW")}
+        if not set(given) <= reported:
+            raise invalid("results", "unknown_application_id")
+
+    for application_id, attended in given.items():
+        a = by_id[application_id]
+        a.application_status = "ATTENDED" if attended else "NO_SHOW"
+        a.updated_at = now
+    if data.mode == "report":
+        req.request_status_code = "COMPLETED"
+        req.request_status_label = STATUS_LABELS["COMPLETED"]
+        req.completed_at = now
+    await db.commit()
+
+    counted = [{"application_id": a.application_id} for a in apps
+               if a.application_status == "ATTENDED"]
+    return {"status": "COMPLETED", "counted": counted}

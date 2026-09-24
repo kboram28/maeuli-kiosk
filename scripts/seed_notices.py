@@ -63,6 +63,14 @@ async def main() -> None:
                 easy_description=v.get("easy_description"),
                 publish_start=to_dt(n.get("publish_start")),
                 as_of=to_dt(v.get("as_of")),
+                # 명세 v15 fields{}: 값이 없으면 null
+                event_date=v.get("event_date"), event_place=v.get("event_place"),
+                application_deadline=v.get("application_deadline"),
+                preparation=v.get("preparation"), cost=v.get("cost"),
+                contact=v.get("contact"), operating_hours=v.get("operating_hours"),
+                target_conditions=v.get("target_conditions"),
+                how_to_apply=v.get("how_to_apply"), source=v.get("source"),
+                info_type=v.get("info_type"),
             ))
             for vid in village_ids:
                 s.add(NoticeTargetVillage(notice_id=nid, village_id=vid))

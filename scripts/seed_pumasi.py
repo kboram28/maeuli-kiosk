@@ -27,6 +27,8 @@ async def main() -> None:
         await s.execute(delete(HelpRequest))
         for r in MOCK_PUMASI_HELP_REQUEST_LIST:
             full = r["applied_count"] >= r["headcount"]
+            # 데모용 가상 세부 위치 (공개 장소 place 는 그대로). 요청자·지원한 본인에게만 보이는지 확인하는 데 쓴다.
+            detail = f"{r['place']} 입구 쪽 (가상 세부 위치)"
             deadline = datetime.fromisoformat(r["apply_deadline_at"]) + shift
             s.add(HelpRequest(
                 help_request_id=r["help_request_id"],
@@ -34,11 +36,11 @@ async def main() -> None:
                 work_date=date.fromisoformat(r["work_date"]) + shift,
                 time_slot_code=r["time_slot"]["code"],
                 time_slot_label=r["time_slot"]["label"],
-                place=r["place"], task=r["task"],
+                place=r["place"], place_detail=detail, task=r["task"],
                 task_type=r.get("task_type", "ETC"),
                 equipment=r.get("equipment"),
                 headcount=r["headcount"], applied_count=r["applied_count"],
-                request_status_code="CLOSED" if full else "RECRUITING",
+                request_status_code="FULL" if full else "RECRUITING",
                 request_status_label="모집 완료" if full else "모집 중",
                 apply_deadline_at=deadline.astimezone(timezone.utc),
             ))

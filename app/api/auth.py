@@ -43,7 +43,8 @@ class SessionStartIn(BaseModel):
 
 
 class SessionEndIn(BaseModel):
-    end_reason: Literal["button", "speech", "no_response", "leave"] = "button"
+    # 명세 v15 API-SES-05: button · speech · no_response · no_touch · leave
+    end_reason: Literal["button", "speech", "no_response", "no_touch", "leave"] = "button"
     confirmed: bool = False   # 저장 안 된 초안이 있을 때 종료 재확인 결과
 
 

@@ -11,6 +11,7 @@ from sqlalchemy import delete, select
 
 from app.core.db import SessionLocal
 from app.core.security import hash_device_key, hash_secret
+from app.models.mvp import AccountVillage
 from app.models import (AdminAccount, AppConfig, AuditLog, DeviceMemberLock, IdentityAttempt,
                         InfoChangeRequest, KioskDevice, KioskSession, Member, Village)
 
@@ -45,7 +46,7 @@ async def main() -> None:
     async with SessionLocal() as s:
         # 1) 정리 — 참조하는 쪽부터
         for model in (IdentityAttempt, DeviceMemberLock, AuditLog, InfoChangeRequest,
-                      KioskSession, Member, KioskDevice, AppConfig, AdminAccount, Village):
+                      KioskSession, Member, KioskDevice, AppConfig, AccountVillage, AdminAccount, Village):
             await s.execute(delete(model))
         await s.commit()
 

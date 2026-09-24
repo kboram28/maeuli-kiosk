@@ -1,0 +1,131 @@
+# ============================================================
+# 관리자 API — 명세서 v15
+#   POST /api/admin/auth/sessions   관리자 로그인          API-ACC-01
+#   GET  /api/admin/me/permissions  허용 메뉴·동작 조회     API-ACC-02
+#   GET  /api/admin/villages        담당 마을 목록          API-ACC-05
+# 역할 3종: LOCAL_GOV(지자체 담당자) · VILLAGE_HEAD(이장님) · MART_STAFF(마트 담당자)
+# ============================================================
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.admin_auth import (
+    ROLE_ACTIONS,
+    ROLE_LABELS,
+    ROLE_MENUS,
+    accessible_villages,
+    issue_admin_token,
+    require_admin,
+    scope_of,
+)
+from app.core.audit import write_audit
+from app.core.db import get_session
+from app.core.errors import AppError, account_disabled, validation_failed
+from app.core.security import verify_secret
+from app.models.mvp import AdminAccount
+
+router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+class AdminLoginIn(BaseModel):
+    login_id: str | None = None
+    password: str | None = None
+
+
+class ScopeOut(BaseModel):
+    region_codes: list[str]
+    village_ids: list[str]
+    mart_id: str | None
+
+
+class AdminLoginOut(BaseModel):
+    admin_token: str
+    expires_at: datetime
+    role: str
+    scope: ScopeOut
+    display_name: str
+
+
+class RoleOut(BaseModel):
+    code: str
+    label: str
+
+
+class PermissionsOut(BaseModel):
+    role: RoleOut
+    scope: ScopeOut
+    menus: list[str]
+    actions: list[str]
+
+
+class VillageOut(BaseModel):
+    village_id: str
+    village_name: str
+    sigungu_code: str
+    eupmyeon_code: str
+    is_virtual: bool
+
+
+class VillagesOut(BaseModel):
+    items: list[VillageOut]
+
+
+@router.post("/auth/sessions", response_model=AdminLoginOut, summary="API-ACC-01 관리자 로그인")
+async def admin_login(body: AdminLoginIn, db: AsyncSession = Depends(get_session)):
+    errors = [{"field": f, "reason": "missing"} for f in ("login_id", "password")
+              if not getattr(body, f)]
+    if errors:
+        raise validation_failed(errors, "아이디·비밀번호 누락")
+
+    account = (await db.execute(
+        select(AdminAccount).where(AdminAccount.login_id == body.login_id))).scalar_one_or_none()
+    if account is None or not verify_secret(body.password, account.password_hash):
+        write_audit(db, stage="DENIED", actor_type="ADMIN", result="FAILURE",
+                    account_id=account.account_id if account else None,
+                    target_type="admin_account", error_code="ADMIN_AUTH_FAILED")
+        await db.commit()
+        raise AppError("ADMIN_AUTH_FAILED", 401, "관리자 아이디·비밀번호 불일치", "reprompt",
+                       ["아이디나 비밀번호가 맞지 않아요."])
+    if not account.is_active:
+        raise account_disabled()
+
+    token, expires_at = await issue_admin_token(account)
+    scope = await scope_of(db, account)
+    write_audit(db, stage="SAVE", actor_type="ADMIN", result="SUCCESS",
+                account_id=account.account_id, target_type="admin_account",
+                target_id=str(account.account_id))
+    await db.commit()
+    return AdminLoginOut(admin_token=token, expires_at=expires_at, role=account.role,
+                         scope=ScopeOut(**scope),
+                         display_name=account.display_name or account.login_id)
+
+
+@router.get("/me/permissions", response_model=PermissionsOut,
+            summary="API-ACC-02 허용 메뉴·동작 조회")
+async def my_permissions(account: AdminAccount = Depends(require_admin),
+                         db: AsyncSession = Depends(get_session)):
+    return PermissionsOut(
+        role=RoleOut(code=account.role, label=ROLE_LABELS.get(account.role, account.role)),
+        scope=ScopeOut(**await scope_of(db, account)),
+        menus=ROLE_MENUS.get(account.role, []),
+        actions=ROLE_ACTIONS.get(account.role, []))
+
+
+@router.get("/villages", response_model=VillagesOut, summary="API-ACC-05 담당 마을 목록")
+async def admin_villages(keyword: str | None = Query(default=None, description="마을 이름 일부"),
+                         include_virtual: bool = Query(default=True, description="가상 마을 포함 여부"),
+                         account: AdminAccount = Depends(require_admin),
+                         db: AsyncSession = Depends(get_session)):
+    villages = await accessible_villages(db, account)
+    if keyword:
+        villages = [v for v in villages if keyword in v.village_name]
+    if not include_virtual:
+        villages = [v for v in villages if not v.is_virtual]
+    villages.sort(key=lambda v: v.village_name)   # 가나다순. 담당 마을이 없으면 빈 목록
+    return VillagesOut(items=[VillageOut(
+        village_id=str(v.village_id), village_name=v.village_name,
+        sigungu_code=v.sigungu_code, eupmyeon_code=v.eupmyeon_code,
+        is_virtual=v.is_virtual) for v in villages])

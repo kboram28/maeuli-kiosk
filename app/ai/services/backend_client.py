@@ -60,7 +60,8 @@ def check_response(response: requests.Response) -> requests.Response:
     sentences = body.get("user_sentences")
     message = " ".join(sentences) if sentences else None
 
-    if code == "MEMBER_ONLY" or (response.status_code == 401 and code == "SESSION_INVALID"):
+    # [백엔드 수정] 명세 v15 의 오류 코드 이름은 IDENTITY_NOT_VERIFIED (예전 이름 MEMBER_ONLY 도 함께 인정)
+    if code in ("IDENTITY_NOT_VERIFIED", "MEMBER_ONLY") or             (response.status_code == 401 and code == "SESSION_INVALID"):
         raise MemberOnlyError(
             message or "본인 확인을 하시면 이용할 수 있어요.", code
         )

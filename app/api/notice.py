@@ -1,5 +1,16 @@
+# ============================================================
+# 공지 API — 명세서 v15
+#   GET  /api/notices                             유효 공지 목록      MVP-03 = API-NTC-01
+#   GET  /api/notices/{noticeId}                  공지 내용           MVP-04 = API-NTC-02
+#   POST /api/notices/{noticeId}/playback-events  읽기 기록·버전 확인  MVP-05 = API-NTC-03
+#   POST /api/notices/{noticeId}/questions        공지 추가 질문       MVP-06 = API-NTC-04
+# 본인 확인은 필요 없다(비회원도 볼 수 있다). 다만 유효한 세션 토큰(Authorization: Bearer + X-Kiosk-Key)은 필요하다.
+# 마을은 세션을 시작한 단말의 마을로 정한다.
+# ============================================================
+import re
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
@@ -7,8 +18,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
-from app.core.kiosk import require_session
-from app.models.mvp import Notice, NoticeTargetVillage, NoticeVersion
+from app.core.errors import AppError, notice_unavailable
+from app.core.kiosk import require_valid_session
+from app.models.mvp import (
+    Notice,
+    NoticeEvent,
+    NoticeQna,
+    NoticeTargetVillage,
+    NoticeVersion,
+)
 
 router = APIRouter()
 
@@ -19,6 +37,8 @@ CATEGORY_LABELS = {
     "NOTICE": "공지사항",
     "LOCAL": "지역별 소식",
 }
+
+NOT_STATED = "not_stated"   # 공지에 안내되어 있지 않은 항목 (화면이 '공지에 안내되어 있지 않아요'로 표시)
 
 
 class NoticeCategory(BaseModel):
@@ -33,6 +53,7 @@ class NoticeItem(BaseModel):
     title: str
     publish_start: datetime
     as_of: datetime
+    event_date: str | None = None    # 공지 원문에 명시된 일정 (MVP-03)
 
 
 class NoticeListOut(BaseModel):
@@ -40,260 +61,245 @@ class NoticeListOut(BaseModel):
     next_cursor: str | None
     is_empty: bool
 
+
 class NoticeDetailOut(BaseModel):
     notice_id: uuid.UUID
     version_no: int
     latest_version_no: int
+    changed: bool
     category: NoticeCategory
     title: str
     easy_description: str | None
     original_text: str | None
+    text_kind: Literal["easy_description", "original_text"]   # 화면에 보여줄 본문이 어느 쪽인지 (구분 표시)
     provider_org: str
     as_of: datetime
-    changed: bool
+    fields: dict[str, str]           # 항목: 값 또는 not_stated (NTC-02)
+    # MVP-04 는 같은 항목을 위쪽에 하나씩 나열한다. 값이 없으면 null.
+    event_date: str | None = None
+    event_place: str | None = None
+    application_deadline: str | None = None
+    target_conditions: str | None = None
+    preparation: str | None = None
+    cost: str | None = None
+    how_to_apply: str | None = None
+    contact: str | None = None
+    operating_hours: str | None = None
+    source: str | None = None
+    read_sentences: list[str]        # TTS 로 읽어 줄 문장들
 
-@router.get(
-    "/notices",
-    response_model=NoticeListOut,
-    tags=["notice"],
-    summary="API-NTC-01 유효 공지 목록",
-)
-async def get_notices(
-    category: str | None = Query(default=None),
-    limit: int = Query(default=5, ge=1, le=20),
-    cursor: str | None = Query(default=None),
-    state: dict = Depends(require_session),
-    db: AsyncSession = Depends(get_session),
-):
-    village_id = uuid.UUID(state["village_id"])
 
-    query = (
-        select(Notice, NoticeVersion)
-        .join(
-            NoticeVersion,
-            NoticeVersion.notice_id == Notice.notice_id,
-        )
-        .join(
-            NoticeTargetVillage,
-            NoticeTargetVillage.notice_id == Notice.notice_id,
-        )
-        .where(
-            NoticeTargetVillage.village_id == village_id,
-            Notice.status == "PUBLISHED",
-        )
-        .order_by(
-            NoticeVersion.publish_start.desc(),
-            NoticeVersion.version_no.desc(),
-        )
-    )
+FIELD_NAMES = ["event_date", "event_place", "application_deadline", "target_conditions",
+               "preparation", "cost", "how_to_apply", "contact", "operating_hours", "source"]
 
+
+def _category(code: str) -> NoticeCategory:
+    return NoticeCategory(code=code, label=CATEGORY_LABELS.get(code, code))
+
+
+def _sentences(text: str | None, limit: int = 30) -> list[str]:
+    if not text:
+        return []
+    parts = re.split(r"(?<=[.!?。])\s+|\n+", text.strip())
+    return [p.strip() for p in parts if p.strip()][:limit]
+
+
+async def _village_notices(db: AsyncSession, village_id: uuid.UUID, category: str | None):
+    """이 마을에 공개된(게시 중, 게시 시작 후) 공지의 최신 버전들, 게시 시작이 최근인 순."""
+    stmt = (select(Notice, NoticeVersion)
+            .join(NoticeVersion, NoticeVersion.notice_id == Notice.notice_id)
+            .join(NoticeTargetVillage, NoticeTargetVillage.notice_id == Notice.notice_id)
+            .where(NoticeTargetVillage.village_id == village_id,
+                   Notice.status == "PUBLISHED",
+                   NoticeVersion.publish_start <= datetime.now(timezone.utc)))
     if category:
-        query = query.where(
-            NoticeVersion.category_code == category
-        )
-
-    # 현재 cursor 규격은 v14에 구체적으로 정의되어 있지 않으므로
-    # 임의의 cursor 해석은 하지 않는다.
-    # limit까지만 반환한다.
-    result = await db.execute(query.limit(limit + 1))
-    rows = result.all()
-
-    has_next = len(rows) > limit
-    rows = rows[:limit]
-
-    items = [
-        NoticeItem(
-            notice_id=notice.notice_id,
-            version_no=version.version_no,
-            category=NoticeCategory(
-                code=version.category_code,
-                label=CATEGORY_LABELS.get(
-                    version.category_code,
-                    version.category_code,
-                ),
-            ),
-            title=version.title,
-            publish_start=version.publish_start,
-            as_of=version.as_of,
-        )
-        for notice, version in rows
-    ]
-
-    return NoticeListOut(
-        items=items,
-        next_cursor=None if not has_next else "next",
-        is_empty=len(items) == 0,
-    )
+        stmt = stmt.where(NoticeVersion.category_code == category)
+    latest: dict[uuid.UUID, tuple] = {}
+    for notice, version in (await db.execute(stmt)).all():
+        cur = latest.get(notice.notice_id)
+        if cur is None or version.version_no > cur[1].version_no:
+            latest[notice.notice_id] = (notice, version)
+    return sorted(latest.values(), key=lambda nv: (nv[1].publish_start, nv[1].version_no), reverse=True)
 
 
-class NoticeDetailOut(BaseModel):
-    notice_id: uuid.UUID
+async def _published_notice(db: AsyncSession, notice_id: uuid.UUID, village_id: uuid.UUID) -> Notice:
+    """이 마을에 공개된 게시 중 공지. 없거나 내려갔으면 NOTICE_UNAVAILABLE(410)."""
+    notice = (await db.execute(
+        select(Notice).join(NoticeTargetVillage, NoticeTargetVillage.notice_id == Notice.notice_id)
+        .where(Notice.notice_id == notice_id, NoticeTargetVillage.village_id == village_id,
+               Notice.status == "PUBLISHED"))).scalar_one_or_none()
+    if notice is None:
+        raise notice_unavailable()
+    return notice
+
+
+async def _versions(db: AsyncSession, notice_id: uuid.UUID, version_no: int):
+    version = (await db.execute(select(NoticeVersion).where(
+        NoticeVersion.notice_id == notice_id, NoticeVersion.version_no == version_no)
+    )).scalar_one_or_none()
+    latest = (await db.execute(select(NoticeVersion.version_no).where(
+        NoticeVersion.notice_id == notice_id).order_by(NoticeVersion.version_no.desc()).limit(1)
+    )).scalar_one_or_none()
+    return version, latest
+
+
+# ── 공지 목록 (MVP-03) ────────────────────────────────────────
+@router.get("/notices", response_model=NoticeListOut,
+            tags=["notice"], summary="API-NTC-01 유효 공지 목록 (MVP-03)")
+async def get_notices(
+    category: str | None = Query(default=None, description="BUS | WELFARE | NOTICE | LOCAL"),
+    limit: int = Query(default=4, ge=1, le=20),
+    cursor: str | None = Query(default=None),
+    session: dict = Depends(require_valid_session),
+    db: AsyncSession = Depends(get_session),
+):
+    rows = await _village_notices(db, uuid.UUID(session["village_id"]), category)
+    start = int(cursor) if cursor and cursor.isdigit() else 0
+    page = rows[start:start + limit]
+    items = [NoticeItem(
+        notice_id=n.notice_id, version_no=v.version_no, category=_category(v.category_code),
+        title=v.title, publish_start=v.publish_start, as_of=v.as_of, event_date=v.event_date)
+        for n, v in page]
+    return NoticeListOut(items=items,
+                         next_cursor=str(start + limit) if start + limit < len(rows) else None,
+                         is_empty=len(rows) == 0)
+
+
+# ── 공지 내용 (MVP-04) ────────────────────────────────────────
+@router.get("/notices/{noticeId}", response_model=NoticeDetailOut,
+            tags=["notice"], summary="API-NTC-02 공지 내용 (MVP-04)")
+async def get_notice_detail(
+    noticeId: uuid.UUID,
+    version_no: int = Query(..., description="목록에서 고른 버전"),
+    session: dict = Depends(require_valid_session),
+    db: AsyncSession = Depends(get_session),
+):
+    notice = await _published_notice(db, noticeId, uuid.UUID(session["village_id"]))
+    version, latest = await _versions(db, noticeId, version_no)
+    if version is None:
+        raise notice_unavailable(latest)
+
+    values = {name: getattr(version, name) for name in FIELD_NAMES}
+    body_kind = "easy_description" if version.easy_description else "original_text"
+    body = version.easy_description or version.original_text
+    return NoticeDetailOut(
+        notice_id=notice.notice_id, version_no=version.version_no, latest_version_no=latest,
+        changed=version.version_no != latest, category=_category(version.category_code),
+        title=version.title, easy_description=version.easy_description,
+        original_text=version.original_text, text_kind=body_kind,
+        provider_org=notice.provider_org, as_of=version.as_of,
+        fields={k: (v if v else NOT_STATED) for k, v in values.items()},
+        read_sentences=[version.title, *_sentences(body)],
+        **values)
+
+
+# ── 읽기 기록 · 버전 확인 (MVP-05) ─────────────────────────────
+class PlaybackEventIn(BaseModel):
     version_no: int
-    latest_version_no: int
-    category: NoticeCategory
-    title: str
-    easy_description: str | None
-    original_text: str | None
-    provider_org: str
-    as_of: datetime
-    changed: bool
+    # MVP-05: start · pause · resume · replay · complete · fail   /   NTC-03: start · complete · stop · fail
+    event: Literal["start", "pause", "resume", "replay", "complete", "stop", "fail"]
+    sentence_index: int | None = None
+    error_code: str | None = None
 
 
-@router.get(
-    "/notices/{noticeId}",
-    response_model=NoticeDetailOut,
-    tags=["notice"],
-    summary="API-NTC-02 공지 상세 조회",
-)
-async def get_notice_detail(
-    noticeId: uuid.UUID,
-    version_no: int = Query(...),
-    state: dict = Depends(require_session),
+@router.post("/notices/{noticeId}/playback-events", tags=["notice"],
+             summary="API-NTC-03 공지 읽기 기록·버전 확인 (MVP-05)")
+async def record_playback_event(
+    noticeId: uuid.UUID, data: PlaybackEventIn,
+    session: dict = Depends(require_valid_session),
     db: AsyncSession = Depends(get_session),
 ):
-    village_id = uuid.UUID(state["village_id"])
-
-    # 해당 공지가 현재 키오스크 마을에 공개되어 있는지 확인
-    notice_result = await db.execute(
-        select(Notice)
-        .join(
-            NoticeTargetVillage,
-            NoticeTargetVillage.notice_id == Notice.notice_id,
-        )
-        .where(
-            Notice.notice_id == noticeId,
-            NoticeTargetVillage.village_id == village_id,
-            Notice.status == "PUBLISHED",
-        )
-    )
-    notice = notice_result.scalar_one_or_none()
-
-    if notice is None:
-        from app.core.errors import notice_unavailable
-        raise notice_unavailable()
-
-    # 요청한 버전 조회
-    version_result = await db.execute(
-        select(NoticeVersion).where(
-            NoticeVersion.notice_id == noticeId,
-            NoticeVersion.version_no == version_no,
-        )
-    )
-    version = version_result.scalar_one_or_none()
-
+    if data.sentence_index is not None and data.sentence_index < 0:
+        raise AppError("VALIDATION_FAILED", 400, "필수값 누락 또는 형식 오류", "reprompt",
+                       ["입력한 내용을 다시 확인해 주세요."],
+                       field_errors=[{"field": "sentence_index", "reason": "invalid"}])
+    await _published_notice(db, noticeId, uuid.UUID(session["village_id"]))
+    version, latest = await _versions(db, noticeId, data.version_no)
     if version is None:
-        from app.core.errors import notice_unavailable
-        raise notice_unavailable()
+        raise notice_unavailable(latest)
 
-    # 최신 버전 번호 조회
-    latest_result = await db.execute(
-        select(NoticeVersion.version_no)
-        .where(NoticeVersion.notice_id == noticeId)
-        .order_by(NoticeVersion.version_no.desc())
-        .limit(1)
-    )
-    latest_version_no = latest_result.scalar_one()
+    db.add(NoticeEvent(
+        notice_event_id=uuid.uuid4(), notice_id=noticeId,
+        notice_version_id=version.notice_version_id,
+        session_id=uuid.UUID(session["session_id"]), event_type=data.event,
+        sentence_index=data.sentence_index))
+    await db.commit()
 
-    return NoticeDetailOut(
-        notice_id=notice.notice_id,
-        version_no=version.version_no,
-        latest_version_no=latest_version_no,
-        category=NoticeCategory(
-            code=version.category_code,
-            label=CATEGORY_LABELS.get(
-                version.category_code,
-                version.category_code,
-            ),
-        ),
-        title=version.title,
-        easy_description=version.easy_description,
-        original_text=version.original_text,
-        provider_org=notice.provider_org,
-        as_of=version.as_of,
-        changed=version.version_no != latest_version_no,
-    )
+    # 읽는 도중 공지가 새 버전으로 바뀌었으면 읽기를 멈추게 한다 (게시 중단은 위에서 NOTICE_UNAVAILABLE)
+    return {"recorded": True, "latest_version_no": latest, "latest_version": latest,
+            "stop_required": data.version_no != latest}
 
 
-@router.get(
-    "/notices/{noticeId}",
-    response_model=NoticeDetailOut,
-    tags=["notice"],
-    summary="API-NTC-02 공지 상세 조회",
-)
-async def get_notice_detail(
-    noticeId: uuid.UUID,
-    version_no: int = Query(...),
-    state: dict = Depends(require_session),
+# ── 공지 추가 질문 (MVP-06) ────────────────────────────────────
+class NoticeQuestionIn(BaseModel):
+    version_no: int
+    topic: Literal["when", "where", "preparation", "how_to_apply", "eligibility"] | None = None
+    question_text: str | None = None
+
+
+TOPIC_FIELDS = {
+    "when": ("event_date", "application_deadline"),
+    "where": ("event_place",),
+    "preparation": ("preparation",),
+    "how_to_apply": ("how_to_apply",),
+    "eligibility": ("target_conditions",),
+}
+TOPIC_KEYWORDS = {
+    "when": ("언제", "날짜", "몇 시", "시간", "기한", "마감"),
+    "where": ("어디", "장소", "위치"),
+    "preparation": ("준비", "가져", "챙"),
+    "how_to_apply": ("신청", "접수", "어떻게"),
+    "eligibility": ("대상", "누구", "조건", "자격"),
+}
+FIELD_LABELS = {"event_date": "일정", "application_deadline": "신청 마감", "event_place": "장소",
+                "preparation": "준비물", "how_to_apply": "신청 방법", "target_conditions": "대상"}
+
+
+@router.post("/notices/{noticeId}/questions", tags=["notice"],
+             summary="API-NTC-04 공지 추가 질문 (MVP-06) — 등록된 항목과 검토된 질문·답 안에서만 답함")
+async def ask_notice_question(
+    noticeId: uuid.UUID, data: NoticeQuestionIn,
+    session: dict = Depends(require_valid_session),
     db: AsyncSession = Depends(get_session),
 ):
-    village_id = uuid.UUID(state["village_id"])
-
-    # 1. 현재 키오스크 마을에서 접근 가능한 공지인지 확인
-    notice_result = await db.execute(
-        select(Notice)
-        .join(
-            NoticeTargetVillage,
-            NoticeTargetVillage.notice_id == Notice.notice_id,
-        )
-        .where(
-            Notice.notice_id == noticeId,
-            NoticeTargetVillage.village_id == village_id,
-            Notice.status == "PUBLISHED",
-        )
-    )
-
-    notice = notice_result.scalar_one_or_none()
-
-    if notice is None:
-        from app.core.errors import notice_unavailable
-
-        raise notice_unavailable()
-
-    # 2. 요청한 공지 버전 조회
-    version_result = await db.execute(
-        select(NoticeVersion).where(
-            NoticeVersion.notice_id == noticeId,
-            NoticeVersion.version_no == version_no,
-        )
-    )
-
-    version = version_result.scalar_one_or_none()
-
+    if not data.topic and not (data.question_text or "").strip():
+        raise AppError("NOTICE_NOT_SELECTED", 400, "topic 또는 question_text 가 필요함", "reprompt",
+                       ["무엇이 궁금하신지 말씀해 주세요."])
+    await _published_notice(db, noticeId, uuid.UUID(session["village_id"]))
+    version, latest = await _versions(db, noticeId, data.version_no)
     if version is None:
-        from app.core.errors import notice_unavailable
+        raise notice_unavailable(latest)
 
-        raise notice_unavailable()
+    contact = version.contact
+    topic = data.topic
+    question = (data.question_text or "").strip()
 
-    # 3. 해당 공지의 최신 버전 번호 조회
-    latest_result = await db.execute(
-        select(NoticeVersion.version_no)
-        .where(
-            NoticeVersion.notice_id == noticeId,
-        )
-        .order_by(
-            NoticeVersion.version_no.desc(),
-        )
-        .limit(1)
-    )
+    # 1) 검토된 질문·답(notice_qna)에 같은 질문이 있으면 그 답을 쓴다
+    if question:
+        qnas = (await db.execute(select(NoticeQna).where(
+            NoticeQna.notice_id == noticeId,
+            NoticeQna.notice_version_id == version.notice_version_id))).scalars().all()
+        for qna in qnas:
+            if qna.question.strip() == question or qna.question.strip() in question:
+                return {"result": "answered", "answer_text": qna.answer,
+                        "evidence": {"qna_id": str(qna.notice_qna_id), "version_no": version.version_no},
+                        "contact": contact, "read_sentences": _sentences(qna.answer)}
+        # 2) 질문 말에서 주제를 찾는다
+        if not topic:
+            topic = next((t for t, words in TOPIC_KEYWORDS.items()
+                          if any(w in question for w in words)), None)
 
-    latest_version_no = latest_result.scalar_one()
+    # 3) 주제에 해당하는 등록 항목이 있으면 그 값을 그대로 답한다 (없는 내용은 만들지 않는다)
+    if topic:
+        for field in TOPIC_FIELDS[topic]:
+            value = getattr(version, field)
+            if value:
+                answer = f"{FIELD_LABELS[field]}은(는) {value}"
+                return {"result": "answered", "answer_text": answer,
+                        "evidence": {"field": field, "version_no": version.version_no},
+                        "contact": contact, "read_sentences": _sentences(answer)}
 
-    # 4. 상세 정보 반환
-    return NoticeDetailOut(
-        notice_id=notice.notice_id,
-        version_no=version.version_no,
-        latest_version_no=latest_version_no,
-        category=NoticeCategory(
-            code=version.category_code,
-            label=CATEGORY_LABELS.get(
-                version.category_code,
-                version.category_code,
-            ),
-        ),
-        title=version.title,
-        easy_description=version.easy_description,
-        original_text=version.original_text,
-        provider_org=notice.provider_org,
-        as_of=version.as_of,
-        changed=version.version_no != latest_version_no,
-    )
+    # 4) 자료가 없다: 없다는 사실과 문의처를 준다
+    answer = "공지에 안내되어 있지 않아요." + (f" 자세한 내용은 {contact}에 문의해 주세요." if contact else "")
+    return {"result": "no_answer", "answer_text": answer, "evidence": None,
+            "contact": contact, "read_sentences": _sentences(answer)}

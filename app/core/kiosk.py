@@ -166,3 +166,15 @@ async def require_member(
     if not is_member(state):
         raise member_only()
     return state
+
+
+
+async def require_valid_session(
+    authorization: str | None = Depends(authorization_scheme),
+    x_kiosk_key: str | None = Depends(x_kiosk_key_scheme),
+) -> dict:
+    """비회원(본인 확인 전)도 쓸 수 있지만 유효한 세션은 필요한 API 용 (명세: SESSION_INVALID)."""
+    state = await get_session_by_token(authorization, x_kiosk_key)
+    if state is None:
+        raise session_invalid()
+    return state
