@@ -65,6 +65,19 @@ def device_unauthorized() -> AppError:
                     "connect_operator", ["담당자에게 말씀해 주세요."])
 
 
+# ── 관리자 API 공통 오류 (명세 v15 2.4) ──────────────────────
+def admin_token_expired() -> AppError:
+    return AppError("ADMIN_TOKEN_EXPIRED", 401, "관리자 토큰이 없거나 만료됨", "none")
+
+
+def account_disabled() -> AppError:
+    return AppError("ACCOUNT_DISABLED", 403, "폐기되었거나 권한이 회수된 계정", "none")
+
+
+def permission_denied() -> AppError:
+    return AppError("PERMISSION_DENIED", 403, "역할 또는 행위 권한이 없음", "none")
+
+
 def member_only() -> AppError:
     """비회원(본인 확인 전) 세션이 회원 전용 기능을 호출했을 때."""
     # 명세 v15 2.3: IDENTITY_NOT_VERIFIED (403) — 본인 확인 전이라 개인 조회·저장 불가

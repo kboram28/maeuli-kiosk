@@ -46,6 +46,17 @@ class AdminAccount(Base):
     region_code: Mapped[str | None] = mapped_column(String(30), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = ts_column(default=utcnow)
+    display_name: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    mart_id: Mapped[str | None] = mapped_column(String(30), nullable=True)   # 마트 담당자의 소속 마트
+
+
+class AccountVillage(Base):
+    """이장님·마트 담당자에게 부여된 담당(거래) 마을 (명세 v15 ACCOUNT_VILLAGE)."""
+    __tablename__ = "account_village"
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("admin_account.account_id"), primary_key=True)
+    village_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("village.village_id"), primary_key=True)
 
 
 class AppConfig(Base):
