@@ -23,13 +23,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.market import (
     ITEM_STATUS_LABELS,
     ExpectedTotalOut,
+    open_visit_for,
     StatusOut,
     amount,
     deadline_passed,
     total_of,
     visit_status,
 )
+from app.api.drafts import match_market_items
 from app.core.db import get_session
+from app.core.drafts import load_draft, save_draft
 from app.core.errors import AppError, validation_failed
 from app.core.kiosk import require_member
 from app.core.time import weekday_label
@@ -169,28 +172,56 @@ async def submit_market_request(data: MarketRequestIn, response: Response,
         raise AppError("CONFIRMATION_REQUIRED", 400, "confirmed 가 없음", "reprompt",
                        ["확인해 주세요."])
 
-    # 음성 경로의 초안(draft) 기능은 아직 없다 → 없는 초안으로 처리
+    draft = None
     if data.draft_id:
-        raise AppError("RESOURCE_NOT_FOUND", 404, "초안을 찾을 수 없음(초안 기능 미구현)",
-                       "retry", ["찾는 내용이 없어요."])
+        # ── 음성 경로: 초안을 확인한 뒤 저장한다. 초안 내용을 장바구니로 옮겨 같은 방식으로 요청을 만든다 ──
+        draft = await load_draft(member["session_id"], data.draft_id)
+        if draft is None or draft["type"] != "market_request":
+            raise AppError("RESOURCE_NOT_FOUND", 404, "초안이 만료되었거나 없음", "retry",
+                           ["처음부터 다시 말씀해 주세요."])
+        if draft["status"] == "submitted":
+            # 같은 draft_id 로 다시 확정해도 처음 결과를 돌려준다
+            existing = await db.get(MarketRequest, draft["result"]["id"])
+            response.status_code = 200
+            return await _request_out(db, existing)
+        lines = await match_market_items(db, draft["items"])
+        if not lines or any(l["match"] not in ("matched", "free_text") for l in lines):
+            raise AppError("DRAFT_INCOMPLETE", 422, "모호한 품목이 남아 있음", "reprompt",
+                           ["빠진 내용이 있어요."])
+        # 확인하는 사이 마감되었으면 ORDER_DEADLINE_PASSED
+        visit = await open_visit_for(db, draft.get("visit_id"), member["village_id"])
+        now0 = datetime.now(timezone.utc)
+        cart = MarketCart(cart_id=f"cart_{uuid.uuid4().hex[:8]}", member_id=member_id,
+                          visit_id=visit.visit_id, created_at=now0, updated_at=now0)
+        db.add(cart)
+        await db.flush()
+        for l in lines:
+            db.add(MarketCartItem(
+                cart_item_id=f"cart_item_{uuid.uuid4().hex[:8]}", cart_id=cart.cart_id,
+                product_id=l["product"]["product_id"] if l["match"] == "matched" else None,
+                requested_name=l["requested_name"] if l["match"] == "free_text" else None,
+                quantity=l["quantity"], unit_note=l.get("package_unit"),
+                memo=draft.get("memo"), added_at=now0))
+        await db.flush()
+    else:
+        # ── 터치 경로: 장바구니를 요청으로 옮긴다 ──
+        cart = await db.get(MarketCart, data.cart_id, with_for_update=True)
+        if cart is None:
+            raise AppError("RESOURCE_NOT_FOUND", 404, "장바구니를 찾을 수 없음", "retry",
+                           ["장바구니가 없어요."])
+        if cart.member_id != member_id:
+            raise AppError("OWNER_MISMATCH", 403, "다른 사람의 장바구니", "none",
+                           ["내 장바구니가 아니에요."])
 
-    cart = await db.get(MarketCart, data.cart_id, with_for_update=True)
-    if cart is None:
-        raise AppError("RESOURCE_NOT_FOUND", 404, "장바구니를 찾을 수 없음", "retry",
-                       ["장바구니가 없어요."])
-    if cart.member_id != member_id:
-        raise AppError("OWNER_MISMATCH", 403, "다른 사람의 장바구니", "none",
-                       ["내 장바구니가 아니에요."])
+        # 같은 cart_id 가 다시 오면 처음 만든 요청을 그대로 돌려준다
+        if cart.submitted_request_id:
+            existing = await db.get(MarketRequest, cart.submitted_request_id)
+            response.status_code = 200
+            return await _request_out(db, existing)
 
-    # 같은 cart_id 가 다시 오면 처음 만든 요청을 그대로 돌려준다
-    if cart.submitted_request_id:
-        existing = await db.get(MarketRequest, cart.submitted_request_id)
-        response.status_code = 200
-        return await _request_out(db, existing)
-
-    if cart.expires_at and cart.expires_at < datetime.now(timezone.utc):
-        raise AppError("RESOURCE_NOT_FOUND", 404, "장바구니가 만료됨", "retry",
-                       ["장바구니가 없어요."])
+        if cart.expires_at and cart.expires_at < datetime.now(timezone.utc):
+            raise AppError("RESOURCE_NOT_FOUND", 404, "장바구니가 만료됨", "retry",
+                           ["장바구니가 없어요."])
 
     items = (await db.execute(
         select(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id)
@@ -230,6 +261,12 @@ async def submit_market_request(data: MarketRequestIn, response: Response,
     cart.updated_at = now
     await db.execute(delete(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id))
     await db.commit()
+
+    if draft is not None:
+        draft["status"] = "submitted"
+        draft["result"] = {"type": "market_request", "id": request.request_id,
+                           "status": "SUBMITTED", "created_at": now.isoformat()}
+        await save_draft(member["session_id"], draft, int(member.get("ttl_sec") or 600))
     return await _request_out(db, request)
 
 

@@ -15,6 +15,7 @@
    docker compose exec api python -m scripts.seed_notices  # 공지 200건 (모델의 Mock 공지 JSON 을 DB 로)
    docker compose exec api python -m scripts.seed_market   # 상품 20개, 방문 일정 3개 (날짜는 오늘 기준으로 이동)
    docker compose exec api python -m scripts.seed_pumasi   # 품앗이 모집 5건 (날짜는 오늘 기준으로 이동)
+   docker compose exec api python -m scripts.seed_welfare  # 복지 정보 (복지 종류 공지에서 만든 가상 자료. seed_notices 다음에)
    docker compose exec api python -m scripts.seed_admin    # 관리자 3역할 계정
    ```
    - `seed` 를 다시 실행하면 앞선 데이터가 지워지므로, 다시 실행했다면 나머지 시드도 이어서 다시 실행한다.
@@ -26,6 +27,8 @@
 - `app/ai` 는 모델 담당, `app/api` `app/core` `app/models` `alembic` `scripts` 는 백엔드 담당.
   서로의 영역을 고칠 때는 `# [백엔드 수정]` 처럼 눈에 띄는 주석으로 표시한다.
 - DB 스키마 변경(`alembic`)은 백엔드에서만 만든다 (마이그레이션 순서를 하나로 유지).
+- 음성·대화 경로의 초안 API(`PUT /api/sessions/{id}/drafts/...`)는 모델이 slots 만 넘기면 백엔드가 검사·확인 문구를 만든다.
+  확정은 `POST /api/help-requests`, `POST /api/market/requests` 에 `draft_id` + `confirmed:true`.
 - 새로 추가한 API 는 명세서 v15 (`app/ai/api_specification/`) 와 다르지 않은지 확인한다.
 
 ## API 규칙 (명세서 v15)

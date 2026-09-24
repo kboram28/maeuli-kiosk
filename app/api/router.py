@@ -1,6 +1,6 @@
 ﻿from fastapi import APIRouter
 
-from app.api import welfare, admin, ai, auth, idle, market, market_request, notice, pumasi, pumasi_apply, tts
+from app.api import drafts, welfare, admin, ai, auth, idle, market, market_request, notice, pumasi, pumasi_apply, tts
 
 # [백엔드 연동 추가]
 # 품앗이 API 라우터 등록
@@ -17,3 +17,4 @@ api_router.include_router(market_request.router)
 api_router.include_router(tts.router)
 api_router.include_router(admin.router)
 api_router.include_router(welfare.router)
+api_router.include_router(drafts.router)

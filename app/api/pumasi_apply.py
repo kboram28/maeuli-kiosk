@@ -29,7 +29,9 @@ from app.api.pumasi import (
     build_help_request_out,
     effective_status,
 )
+from app.api.drafts import help_deadline, normalize_help
 from app.core.db import get_session
+from app.core.drafts import load_draft, save_draft
 from app.core.errors import AppError
 from app.core.kiosk import require_member
 from app.core.time import KST, now_kst
@@ -49,15 +51,17 @@ class TimeSlotIn(BaseModel):
 
 
 class HelpRequestCreateIn(BaseModel):
-    work_date: date
-    time_slot: TimeSlotIn | str
-    place: str
+    # 터치 경로는 항목을 직접 보내고, 음성 경로는 초안 번호(draft_id)만 보낸다. 한 요청에 둘을 섞으면 VALIDATION_FAILED.
+    draft_id: str | None = None
+    work_date: date | None = None
+    time_slot: TimeSlotIn | str | None = None
+    place: str | None = None
     place_detail: str | None = None
-    task: str
+    task: str | None = None
     task_type: str = "ETC"
     equipment: str | None = None
     other_notes: str | None = None
-    headcount: int
+    headcount: int | None = None
     # 명세는 서버가 정한다(작업일 하루 전 18:00). 모델 호환을 위해 보내오면 그 값을 쓴다.
     apply_deadline_at: datetime | None = None
     confirmed: bool | None = None
@@ -323,43 +327,93 @@ async def _replace(db: AsyncSession, member_id: str, old: HelpApplication,
 
 
 # ── 모집 등록 (MVP-15) ────────────────────────────────────────
-@router.post("/help-requests", response_model=PumasiHelpRequestOut, status_code=201,
-             tags=["pumasi"], summary="API-HLP-02 품앗이 모집 등록 (MVP-15)")
-async def create_help_request(data: HelpRequestCreateIn,
+@router.post("/help-requests", response_model=None, status_code=201,
+             tags=["pumasi"], summary="API-HLP-02 품앗이 모집 확정 (MVP-15)")
+async def create_help_request(data: HelpRequestCreateIn, response: Response,
                               member: dict = Depends(require_member),
                               db: AsyncSession = Depends(get_session)):
     if data.confirmed is False:
         raise _confirmation_required()
-    if data.headcount < 1:
-        raise AppError("VALIDATION_FAILED", 400, "headcount는 1 이상이어야 함", "reprompt",
-                       ["인원은 1명 이상이어야 해요."],
-                       field_errors=[{"field": "headcount", "reason": "invalid"}])
-    if data.work_date <= now_kst().date():
-        raise _err("INVALID_WORK_DATE", 422, "작업일은 내일 이후여야 함",
-                   "작업 날짜는 내일 이후로 정해 주세요.")
 
-    slot = (data.time_slot if isinstance(data.time_slot, TimeSlotIn)
-            else TimeSlotIn(code=data.time_slot))
-    # 지원 마감은 작업일 하루 전 18:00 (KST). 보내오면 그 값을 쓴다.
-    deadline = data.apply_deadline_at or datetime.combine(
-        data.work_date - timedelta(days=1), time(18, 0), tzinfo=KST)
+    direct = {"work_date": data.work_date, "time_slot": data.time_slot, "place": data.place,
+              "task": data.task, "headcount": data.headcount}
+    draft = None
 
+    if data.draft_id:
+        # ── 음성 경로: 초안을 확인한 뒤 저장한다 ──
+        if any(v is not None for v in direct.values()):
+            raise AppError("VALIDATION_FAILED", 400, "draft_id 와 항목을 함께 보낼 수 없음", "reprompt",
+                           ["입력한 내용을 다시 확인해 주세요."],
+                           field_errors=[{"field": "draft_id", "reason": "draft_id_and_fields_both"}])
+        if data.confirmed is not True:
+            raise _confirmation_required()
+        draft = await load_draft(member["session_id"], data.draft_id)
+        if draft is None or draft["type"] != "help_request":
+            raise _err("RESOURCE_NOT_FOUND", 404, "초안이 만료되었거나 없음",
+                       "처음부터 다시 말씀해 주세요.", "retry")
+        if draft["status"] == "submitted":
+            # 같은 draft_id 로 다시 확정해도 처음 결과를 돌려준다
+            existing = await db.get(HelpRequest, draft["result"]["id"])
+            response.status_code = 200
+            return {**build_help_request_out(existing, True).model_dump(mode="json"),
+                    "sentences": ["모집 글을 올렸어요."]}
+        norm, invalid, missing = normalize_help(draft["slots"], now_kst().date())
+        if any(i["field"] == "work_date" for i in invalid):
+            raise _err("INVALID_WORK_DATE", 422, "확인하는 사이 날짜가 지나 마감을 둘 수 없음",
+                       "작업 날짜를 다시 정해 주세요.")
+        if missing or invalid:
+            raise _err("DRAFT_INCOMPLETE", 422, "필수값이 남아 있음", "빠진 내용이 있어요.")
+        values = dict(work_date=norm["work_date"], slot=TimeSlotIn(code=norm["time_slot"]),
+                      place=norm["place"], place_detail=norm["place_detail"], task=norm["task"],
+                      task_type=norm["task_type"], equipment=norm["equipment"] or "없음",
+                      other_notes=norm["other_notes"], headcount=norm["headcount"],
+                      deadline=help_deadline(norm["work_date"]))
+    else:
+        # ── 터치 경로: 항목을 직접 보낸다 ──
+        errors = [{"field": k, "reason": "missing"} for k, v in direct.items() if v in (None, "")]
+        if errors:
+            raise AppError("VALIDATION_FAILED", 400, "필수값 누락 또는 형식 오류", "reprompt",
+                           ["입력한 내용을 다시 확인해 주세요."], field_errors=errors)
+        if data.headcount < 1:
+            raise AppError("VALIDATION_FAILED", 400, "headcount는 1 이상이어야 함", "reprompt",
+                           ["인원은 1명 이상이어야 해요."],
+                           field_errors=[{"field": "headcount", "reason": "invalid"}])
+        if data.work_date <= now_kst().date():
+            raise _err("INVALID_WORK_DATE", 422, "작업일은 내일 이후여야 함",
+                       "작업 날짜는 내일 이후로 정해 주세요.")
+        slot = (data.time_slot if isinstance(data.time_slot, TimeSlotIn)
+                else TimeSlotIn(code=data.time_slot))
+        values = dict(work_date=data.work_date, slot=slot, place=data.place,
+                      place_detail=data.place_detail, task=data.task, task_type=data.task_type,
+                      equipment=data.equipment, other_notes=data.other_notes,
+                      headcount=data.headcount,
+                      # 지원 마감은 작업일 하루 전 18:00 (KST). 보내오면 그 값을 쓴다.
+                      deadline=data.apply_deadline_at or help_deadline(data.work_date))
+
+    slot = values["slot"]
     row = HelpRequest(
         help_request_id=await _next_id(db, HelpRequest.help_request_id, "HR"),
-        request_version=1, work_date=data.work_date,
+        request_version=1, work_date=values["work_date"],
         time_slot_code=slot.code,
         time_slot_label=slot.label or TIME_SLOT_LABELS.get(slot.code, slot.code),
-        place=data.place, place_detail=data.place_detail,
-        task=data.task, task_type=data.task_type,
-        equipment=data.equipment, other_notes=data.other_notes,
-        headcount=data.headcount, applied_count=0,
+        place=values["place"], place_detail=values["place_detail"],
+        task=values["task"], task_type=values["task_type"],
+        equipment=values["equipment"], other_notes=values["other_notes"],
+        headcount=values["headcount"], applied_count=0,
         request_status_code="RECRUITING", request_status_label=STATUS_LABELS["RECRUITING"],
-        apply_deadline_at=deadline,
+        apply_deadline_at=values["deadline"],
         requester_member_id=member["member_id"],
     )
     db.add(row)
     await db.commit()
-    return build_help_request_out(row, can_see_place_detail=True)
+
+    if draft is not None:
+        draft["status"] = "submitted"
+        draft["result"] = {"type": "help_request", "id": row.help_request_id, "status": "RECRUITING",
+                           "created_at": datetime.now(timezone.utc).isoformat()}
+        await save_draft(member["session_id"], draft, int(member.get("ttl_sec") or 600))
+    return {**build_help_request_out(row, can_see_place_detail=True).model_dump(mode="json"),
+            "sentences": ["모집 글을 올렸어요."]}
 
 
 # ── 지원 / 미리보기 (MVP-09) ──────────────────────────────────
