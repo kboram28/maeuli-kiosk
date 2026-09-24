@@ -22,6 +22,16 @@
    - 시연 날짜가 지나면 `seed_pumasi`, `seed_market` 을 다시 실행해 날짜를 오늘 기준으로 맞춘다.
 7. 확인: http://localhost:8000/api/health , API 문서: http://localhost:8000/api/docs
 
+## 명세서 ↔ API 대조 점검
+명세서를 고치거나 API 를 추가한 뒤에 돌려서, 명세에는 있는데 아직 없는 API(MVP 우선순위 A/B 순서), 방식이 다른 API,
+서버에만 있는 API 를 찾는다. 경로·방식·우선순위만 비교하고 응답 필드는 사람이 확인한다.
+```
+# 명세서 파일(.docx/.md)을 프로젝트 폴더에 복사한 뒤
+docker compose exec api python -m scripts.check_spec 명세서.docx
+docker compose exec api python -m scripts.check_spec 명세서.docx --md report.md   # 보고서 저장
+docker compose exec api python -m scripts.check_spec 명세서.docx --strict          # MVP A 미구현이면 종료 코드 1
+```
+
 ## 브랜치 규칙
 - 모든 작업의 기준은 `develop`. 작업 시작 전에 `develop` 을 먼저 받는다 (`git fetch && git merge origin/develop`).
 - `app/ai` 는 모델 담당, `app/api` `app/core` `app/models` `alembic` `scripts` 는 백엔드 담당.

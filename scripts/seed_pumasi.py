@@ -14,7 +14,7 @@ from sqlalchemy import delete
 from app.ai.mocks.mock_data import MOCK_PUMASI_HELP_REQUEST_LIST
 from app.core.db import SessionLocal
 from app.core.time import KST
-from app.models.mvp import HelpApplication, HelpRequest
+from app.models.mvp import HelpApplication, HelpRequest, HelpRequestEvent, Village
 
 
 async def main() -> None:
@@ -23,6 +23,11 @@ async def main() -> None:
     shift = timedelta(days=(today + timedelta(days=1) - first).days)
 
     async with SessionLocal() as s:
+        # 모집은 첫 번째 마을에 올라온 것으로 둔다 (이장님이 담당 마을의 현황을 볼 수 있게)
+        village = (await s.execute(Village.__table__.select())).first()
+        village_id = str(village.village_id) if village else None
+
+        await s.execute(delete(HelpRequestEvent))
         await s.execute(delete(HelpApplication))
         await s.execute(delete(HelpRequest))
         for r in MOCK_PUMASI_HELP_REQUEST_LIST:
@@ -43,6 +48,7 @@ async def main() -> None:
                 request_status_code="FULL" if full else "RECRUITING",
                 request_status_label="모집 완료" if full else "모집 중",
                 apply_deadline_at=deadline.astimezone(timezone.utc),
+                village_id=village_id, updated_at=datetime.now(timezone.utc),
             ))
         await s.commit()
         print(f"품앗이 모집 {len(MOCK_PUMASI_HELP_REQUEST_LIST)}건을 넣었습니다. (날짜 {shift.days}일 이동, 오늘={today})")
