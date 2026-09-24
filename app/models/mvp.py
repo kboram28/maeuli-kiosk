@@ -386,3 +386,21 @@ class MarketRequestItem(Base):
     item_status: Mapped[str] = mapped_column(String(30), default="REQUESTED")
     item_version: Mapped[int] = mapped_column(Integer, default=1)   # 수량 변경 등 동시 수정 확인용
     mart_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+# ── 복지 정보 (명세서 v15 MVP-17) ─────────────────────────────
+class WelfareProgram(Base):
+    """일반적인 대상 조건과 신청 방법 안내. 개인 조건과 자동 비교하는 맞춤 안내(G5)는 MVP 밖이다."""
+    __tablename__ = "welfare_program"
+
+    program_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    title: Mapped[str] = mapped_column(String(300))
+    target_summary: Mapped[str | None] = mapped_column(Text, nullable=True)   # 원문에 적힌 대상 조건
+    how_to_apply: Mapped[str | None] = mapped_column(Text, nullable=True)
+    application_start: Mapped[date | None] = mapped_column(Date, nullable=True)
+    application_end: Mapped[date | None] = mapped_column(Date, nullable=True)
+    contact_org: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    contact_phone: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    contact_place: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    as_of: Mapped[datetime] = ts_column()
+    is_virtual: Mapped[bool] = mapped_column(Boolean, default=True)

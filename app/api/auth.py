@@ -369,8 +369,17 @@ async def end_session(session_id: uuid.UUID,
     """저장된 것과 저장되지 않은 것을 알려준 뒤 세션을 끝내고 개인 화면·초안을 지웁니다."""
     body = body or SessionEndIn()
 
-    # 초안(draft) 기능이 아직 없어서 CONFIRMATION_REQUIRED가 생길 일이 없습니다.
-    # 초안을 붙일 때: 확정 안 된 초안이 있고 confirmed=false면 400 CONFIRMATION_REQUIRED.
+    # 저장하지 않은 초안이 있는데 종료 버튼(button·speech)을 눌렀고 재확인(confirmed)이 없으면 400 CONFIRMATION_REQUIRED.
+    # no_response · no_touch · leave 는 키오스크가 재확인 없이 보내며, 저장 안 된 초안은 버린다.
+    from app.core.drafts import delete_session_drafts, list_drafts
+    drafts = await list_drafts(session_id)
+    unsaved = [{"draft_id": d["draft_id"], "type": d["type"]} for d in drafts
+               if d["status"] != "submitted"]
+    saved = [d["result"] for d in drafts if d["status"] == "submitted" and d.get("result")]
+    if unsaved and body.end_reason in ("button", "speech") and not body.confirmed:
+        raise AppError("CONFIRMATION_REQUIRED", 400, "저장하지 않은 초안이 있음", "reprompt",
+                       ["저장하지 않은 내용이 있어요.", "그래도 끝낼까요?"],
+                       details={"unsaved_drafts": unsaved})
 
     member_id = uuid.UUID(state["member_id"]) if state.get("member_id") else None
 
@@ -384,6 +393,7 @@ async def end_session(session_id: uuid.UUID,
 
     # 세션 저장소와 토큰을 지워서 다음 사람이 앞 사람 내역을 볼 수 없게 합니다
     await redis_client.delete(session_key(session_id), token_key(state["token"]))
+    await delete_session_drafts(session_id)   # 초안은 세션과 함께 지운다
 
     # 모델(AI)이 기억하던 이 세션의 대화 기록도 함께 지운다
     from app.ai.runtime import clear_session_threads
@@ -391,7 +401,7 @@ async def end_session(session_id: uuid.UUID,
 
     return {
         "status": "END",
-        "saved_items": [],
-        "unsaved_drafts": [],
+        "saved_items": saved,          # 이번 사용에서 확정되어 저장된 것 (품앗이 모집·공동구매 요청)
+        "unsaved_drafts": unsaved,     # 확정하지 않아 버린 초안
         "sentences": ["이용해 주셔서 고마워요."],
     }
