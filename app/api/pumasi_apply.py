@@ -11,6 +11,8 @@
 # 신청자는 요청에 적힌 member_id 가 아니라 세션의 회원으로 정한다 (다른 사람 이름으로 지원하는 것을 막기 위함).
 # ============================================================
 
+import json
+import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
@@ -35,7 +37,7 @@ from app.core.drafts import load_draft, save_draft
 from app.core.errors import AppError
 from app.core.kiosk import require_member
 from app.core.time import KST, now_kst
-from app.models.mvp import HelpApplication, HelpRequest
+from app.models.mvp import HelpApplication, HelpRequest, HelpRequestEvent
 
 
 router = APIRouter()
@@ -172,6 +174,16 @@ def _confirmation_required() -> AppError:
     return _err("CONFIRMATION_REQUIRED", 400, "사용자 확인이 필요함", "확인해 주세요.")
 
 
+def record_event(db: AsyncSession, help_request_id: str, change_type: str,
+                 member_id: str | None, reason: str | None = None, detail: dict | None = None) -> None:
+    """모집 변경 이력을 남긴다 (내 품앗이 상세의 change_history)."""
+    db.add(HelpRequestEvent(
+        event_id=f"hre_{uuid.uuid4().hex[:12]}", help_request_id=help_request_id,
+        occurred_at=datetime.now(timezone.utc), change_type=change_type,
+        changed_by_member_id=member_id, reason=reason,
+        detail=json.dumps(detail, ensure_ascii=False, default=str) if detail else None))
+
+
 async def _next_id(db: AsyncSession, column, prefix: str) -> str:
     ids = (await db.execute(select(column))).scalars().all()
     nums = [int(i[len(prefix):]) for i in ids
@@ -185,6 +197,7 @@ def _refresh_status(req: HelpRequest) -> None:
         return
     code = "FULL" if req.applied_count >= req.headcount else "RECRUITING"
     req.request_status_code, req.request_status_label = code, STATUS_LABELS[code]
+    req.updated_at = datetime.now(timezone.utc)   # 인원이 바뀐 시각 (현황 화면 갱신 판단용)
 
 
 def _slots_overlap(a: str, b: str) -> bool:
@@ -403,8 +416,11 @@ async def create_help_request(data: HelpRequestCreateIn, response: Response,
         request_status_code="RECRUITING", request_status_label=STATUS_LABELS["RECRUITING"],
         apply_deadline_at=values["deadline"],
         requester_member_id=member["member_id"],
+        village_id=member["village_id"], updated_at=datetime.now(timezone.utc),
     )
     db.add(row)
+    await db.flush()
+    record_event(db, row.help_request_id, "CREATED", member["member_id"])
     await db.commit()
 
     if draft is not None:
@@ -674,6 +690,9 @@ async def complete_help_request(help_request_id: str, data: CompletionIn,
         req.request_status_code = "COMPLETED"
         req.request_status_label = STATUS_LABELS["COMPLETED"]
         req.completed_at = now
+    req.updated_at = now
+    record_event(db, help_request_id, "COMPLETED" if data.mode == "report" else "CORRECTED",
+                 member["member_id"])
     await db.commit()
 
     counted = [{"application_id": a.application_id} for a in apps

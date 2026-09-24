@@ -274,6 +274,10 @@ class HelpRequest(Base):
     other_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     # 결과 보고(완료 처리)한 시각. 보고 후 7일 안에만 정정할 수 있다 (명세 API-HLP-12)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # 이 모집이 올라온 마을 (이장님이 담당 마을의 모집·지원 현황을 볼 때 쓴다)
+    village_id: Mapped[str | None] = mapped_column(String(60), nullable=True, index=True)
+    # 지원·취소·수정·완료로 마지막으로 바뀐 시각 (현황 화면이 다시 그릴지 판단할 때 쓴다)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 class HelpApplication(Base):
     """품앗이 지원 내역. 신청자 ID는 모델(AI)·회원 ID 형식 차이를 허용하기 위해 문자열로 저장한다."""
@@ -404,3 +408,18 @@ class WelfareProgram(Base):
     contact_place: Mapped[str | None] = mapped_column(String(200), nullable=True)
     as_of: Mapped[datetime] = ts_column()
     is_virtual: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class HelpRequestEvent(Base):
+    """모집 변경 이력 (명세 v15 HELP_REQUEST_EVENT). 내 품앗이 상세의 change_history 로 본다."""
+    __tablename__ = "help_request_event"
+
+    event_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    help_request_id: Mapped[str] = mapped_column(
+        String(30), ForeignKey("help_request.help_request_id"), index=True)
+    occurred_at: Mapped[datetime] = ts_column()
+    # CREATED · CHANGED · HEADCOUNT_REDUCED · CANCELLED · COMPLETED · CORRECTED
+    change_type: Mapped[str] = mapped_column(String(40))
+    changed_by_member_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)   # 바뀐 항목(JSON 문자열)
