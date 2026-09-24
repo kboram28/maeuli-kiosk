@@ -174,6 +174,18 @@ class NoticeVersion(Base):
     publish_start: Mapped[datetime] = ts_column(default=utcnow)
     as_of: Mapped[datetime] = ts_column(default=utcnow)
     created_at: Mapped[datetime] = ts_column(default=utcnow)
+    # 명세 v15 API-NTC-02 fields{}: 공지 원문에 적힌 항목. 값이 없으면 null (화면이 '안내 없음'으로 표시)
+    event_date: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    event_place: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    application_deadline: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    preparation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cost: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    contact: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    operating_hours: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    target_conditions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    how_to_apply: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    info_type: Mapped[str | None] = mapped_column(String(60), nullable=True)
 
 
 class NoticeTargetVillage(Base):

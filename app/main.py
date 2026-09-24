@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -10,11 +11,15 @@ from app.core.app_config import get_config
 from app.core.db import SessionLocal, engine
 from app.core.errors import register_error_handlers
 from app.core.redis_client import redis_client
+from app.core.session_reaper import reaper_loop
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # 만료된 세션을 1분마다 end_reason=no_response 로 끝낸다 (명세서 v15 「세션 만료」)
+    reaper = asyncio.create_task(reaper_loop())
     yield
+    reaper.cancel()
     await engine.dispose()
     await redis_client.aclose()
 

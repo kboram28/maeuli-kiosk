@@ -77,7 +77,9 @@ def fetch_notice_list(
     # 백엔드 연동
     response = requests.get(
         f"{settings.backend_base_url}/notices",
-        params={"session_id": session_id},
+        # [백엔드 수정] 명세 v15: 세션은 Authorization 헤더만으로 확인한다(session_id 쿼리 불필요).
+        # 기본 4개씩 주므로 모델이 목록 전체를 보도록 limit 를 크게 보낸다.
+        params={"limit": 20},
         headers=_backend_notice_headers(session_token),
         timeout=settings.backend_timeout
     )
@@ -150,7 +152,7 @@ def fetch_notice_detail(
     # 백엔드 연동
     response = requests.get(
         f"{settings.backend_base_url}/notices/{notice_id}",
-        params={"session_id": session_id, "version_no": notice["versionNo"]},
+        params={"version_no": notice["versionNo"]},  # [백엔드 수정] session_id 쿼리 불필요(헤더로 확인)
         headers=_backend_notice_headers(session_token),
         timeout=settings.backend_timeout
     )
