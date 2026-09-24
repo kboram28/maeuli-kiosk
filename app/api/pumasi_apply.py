@@ -490,12 +490,13 @@ async def my_help_applications(status: str | None = None, limit: int = 20,
         stmt = stmt.where(HelpApplication.application_status ==
                           (APPLICATION_ACTIVE if status == "APPLIED" else status))
     rows = (await db.execute(stmt.limit(max(1, min(limit, 100))))).all()
-    return {"items": [MyApplicationItemOut(
+    items = [MyApplicationItemOut(
         application_id=a.application_id, help_request_id=r.help_request_id, task=r.task,
         work_date=r.work_date,
         time_slot=PumasiTimeSlot(code=r.time_slot_code, label=r.time_slot_label),
         place=r.place, status=application_status_out(a.application_status),
-        applied_at=a.applied_at) for a, r in rows]}
+        applied_at=a.applied_at) for a, r in rows]
+    return {"items": items, "is_empty": len(items) == 0}
 
 
 # ── 내 품앗이 기록: 받은 도움 / 준 도움 (API-HLP-04) ───────────────

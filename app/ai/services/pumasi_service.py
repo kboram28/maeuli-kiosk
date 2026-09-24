@@ -26,7 +26,8 @@ def fetch_pumasi_list() -> list[dict]:
         timeout=settings.backend_timeout
     )
     check_response(response)  # [백엔드 수정]
-    return response.json()
+    # [백엔드 수정] 명세 v15 MVP-07 응답은 {personalized, items: [...], next_cursor, is_empty} 모양이라 목록만 꺼낸다
+    return response.json()["items"]
 
 # 로그인 회원의 품앗이 지원 내역 조회
 def fetch_my_pumasi_applications(member_id: str) -> list[dict]:

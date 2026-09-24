@@ -82,6 +82,23 @@ class PumasiHelpRequestOut(BaseModel):
     request_status: PumasiStatus        # 모델 호환용 (status 와 같은 값)
     apply_deadline_at: datetime
     my_application_status: PumasiStatus | None = None   # 본인 확인 후, 내가 지원한 적이 있을 때만
+    # 본인 확인 후에만 (명세 HLP-03): 모집자 이름과, 나를 도와준 분의 모집인지
+    requester_display_name: str | None = None
+    helped_me: bool | None = None
+
+
+class HelpBalanceOut(BaseModel):
+    received: int
+    given: int
+    to_give: int
+
+
+class PumasiListOut(BaseModel):
+    personalized: bool                       # 본인 확인 후이면 true
+    items: list[PumasiHelpRequestOut]
+    help_balance: HelpBalanceOut | None = None   # 본인 확인 후에만
+    next_cursor: str | None = None
+    is_empty: bool
 
 
 def effective_status(row: HelpRequest) -> PumasiStatus:
@@ -148,9 +165,23 @@ def build_help_request_out(row: HelpRequest, can_see_place_detail: bool,
     )
 
 
+async def help_balance_counts(db: AsyncSession, member_id: str) -> tuple[int, int]:
+    """(받은 도움, 준 도움): 내 모집에 참여 완료(ATTENDED)된 지원 수 / 내가 참여 완료한 지원 수."""
+    given = (await db.execute(
+        select(HelpApplication.application_id)
+        .where(HelpApplication.applicant_member_id == member_id,
+               HelpApplication.application_status == "ATTENDED"))).scalars().all()
+    received = (await db.execute(
+        select(HelpApplication.application_id)
+        .join(HelpRequest, HelpRequest.help_request_id == HelpApplication.help_request_id)
+        .where(HelpRequest.requester_member_id == member_id,
+               HelpApplication.application_status == "ATTENDED"))).scalars().all()
+    return len(received), len(given)
+
+
 @router.get(
     "/help-requests",
-    response_model=list[PumasiHelpRequestOut],
+    response_model=PumasiListOut,
     tags=["pumasi"],
     summary="API-HLP-03 품앗이 모집 목록 (MVP-07)",
 )
@@ -160,6 +191,7 @@ async def get_help_requests(
     time_slot: str | None = Query(default=None),
     include_full: bool = Query(default=False, description="true 면 인원이 다 찬 모집도 함께 준다"),
     limit: int = Query(default=50, ge=1, le=100),
+    cursor: str | None = Query(default=None),
     session: dict | None = Depends(optional_session),
     db: AsyncSession = Depends(get_session),
 ):
@@ -175,12 +207,53 @@ async def get_help_requests(
 
     # 기본은 '지금 지원할 수 있는 모집(모집 중)'만. include_full=true 면 모집 완료(인원 참)도 포함한다.
     allowed = {"RECRUITING", "FULL"} if include_full else {"RECRUITING"}
-    rows = [r for r in rows if effective_status(r).code in allowed][:limit]
+    rows = [r for r in rows if effective_status(r).code in allowed]
 
     visible = await visible_place_ids(db, session)
     mine = await my_application_statuses(db, session)
-    return [build_help_request_out(r, r.help_request_id in visible, mine.get(r.help_request_id))
-            for r in rows]
+    verified = is_member(session)
+
+    helped_me_ids: set[str] = set()
+    names: dict[str, str] = {}
+    balance = None
+    if verified:
+        me = session["member_id"]
+        # 나를 도와준 분 = 내 모집에 참여 완료(ATTENDED)한 지원자
+        helped_me_ids = set((await db.execute(
+            select(HelpApplication.applicant_member_id)
+            .join(HelpRequest, HelpRequest.help_request_id == HelpApplication.help_request_id)
+            .where(HelpRequest.requester_member_id == me,
+                   HelpApplication.application_status == "ATTENDED"))).scalars().all())
+        received, given = await help_balance_counts(db, me)
+        balance = HelpBalanceOut(received=received, given=given, to_give=max(received - given, 0))
+        # 모집자 이름 (본인 확인 후에만 준다)
+        from app.models.mvp import Member
+        import uuid as _uuid
+        ids = []
+        for r in rows:
+            try:
+                ids.append(_uuid.UUID(r.requester_member_id)) if r.requester_member_id else None
+            except ValueError:
+                pass
+        if ids:
+            names = {str(i): n for i, n in (await db.execute(
+                select(Member.member_id, Member.name).where(Member.member_id.in_(ids)))).all()}
+        # 정렬: ① 나를 도와준 분의 모집 → ② 나머지. 같은 그룹 안에서는 작업일 순 (이미 작업일 순으로 정렬됨)
+        rows.sort(key=lambda r: 0 if r.requester_member_id in helped_me_ids else 1)
+
+    start = int(cursor) if cursor and cursor.isdigit() else 0
+    page = rows[start:start + limit]
+    items = []
+    for r in page:
+        out = build_help_request_out(r, r.help_request_id in visible, mine.get(r.help_request_id))
+        if verified:
+            out.requester_display_name = names.get(r.requester_member_id or "")
+            out.helped_me = r.requester_member_id in helped_me_ids
+        items.append(out)
+    return PumasiListOut(
+        personalized=verified, items=items, help_balance=balance,
+        next_cursor=str(start + limit) if start + limit < len(rows) else None,
+        is_empty=len(rows) == 0)
 
 
 @router.get(
