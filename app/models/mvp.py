@@ -246,6 +246,11 @@ class HelpRequest(Base):
     apply_deadline_at: Mapped[datetime] = ts_column()
     # 모집을 등록한 회원. 세부 장소(place_detail)를 요청자 본인에게 보여주기 위해 저장 (시드 데이터는 없음)
     requester_member_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # place 는 누구나 보는 '공개 장소', place_detail 은 요청자 본인과 지원한 본인만 보는 '세부 위치' (명세 v15 MVP-08)
+    place_detail: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    other_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 결과 보고(완료 처리)한 시각. 보고 후 7일 안에만 정정할 수 있다 (명세 API-HLP-12)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 class HelpApplication(Base):
     """품앗이 지원 내역. 신청자 ID는 모델(AI)·회원 ID 형식 차이를 허용하기 위해 문자열로 저장한다."""
@@ -286,6 +291,7 @@ class MarketVisit(Base):
 
     visit_id: Mapped[str] = mapped_column(String(30), primary_key=True)
     mart_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    mart_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     village_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
     visit_date: Mapped[date] = mapped_column(Date)
     arrival_time_text: Mapped[str | None] = mapped_column(String(200), nullable=True)

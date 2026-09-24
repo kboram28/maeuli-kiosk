@@ -20,6 +20,8 @@ def fetch_pumasi_list() -> list[dict]:
     # 백엔드 연동
     response = requests.get(
         f"{settings.backend_base_url}/help-requests",
+        # [백엔드 수정] 명세 v15 는 기본으로 '지원할 수 있는 모집'만 준다. 모델 화면은 정원 마감 건도 보여주므로 함께 요청
+        params={"include_full": "true"},
         headers=auth_headers(),  # [백엔드 수정] 회원이면 등록/지원한 모집의 세부 장소가 함께 온다
         timeout=settings.backend_timeout
     )
