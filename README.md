@@ -32,6 +32,13 @@ docker compose exec api python -m scripts.check_spec 명세서.docx --md report.
 docker compose exec api python -m scripts.check_spec 명세서.docx --strict          # MVP A 미구현이면 종료 코드 1
 ```
 
+### 시연 시나리오 스모크 테스트
+공지·품앗이(지원·취소·모집 등록·취소)·장터(장바구니·주문)와 회원/비회원 구분을 실제 API 로 한 번씩 호출해 본다.
+병합 뒤나 시연 전에 돌리고, 만든 자료는 마지막에 되돌리므로 여러 번 돌려도 된다. 하나라도 실패하면 종료 코드 1.
+```
+docker compose exec api python -m scripts.smoke_test
+```
+
 ## 브랜치 규칙
 - 모든 작업의 기준은 `develop`. 작업 시작 전에 `develop` 을 먼저 받는다 (`git fetch && git merge origin/develop`).
 - `app/ai` 는 모델 담당, `app/api` `app/core` `app/models` `alembic` `scripts` 는 백엔드 담당.
