@@ -131,6 +131,7 @@ def get_mock_notice_versions(notice_id: str):
         "created_at": version["created_at"],
     }
 
+# [백엔드 수정] session_id / session_token 인자 추가 (백엔드 공지 API 인증용, 기본값 None 이라 기존 호출과 호환)
 def fetch_notice_detail(
     notice_id: str,
     session_id: str | None = None,

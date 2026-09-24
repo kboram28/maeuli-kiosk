@@ -126,6 +126,22 @@ class MyScheduleItemOut(PumasiHelpRequestOut):
     application_id: str
 
 
+class MyRequestItemOut(BaseModel):
+    """내가 등록한 모집 한 건 (내 기록). 지원자 이름·연락처는 주지 않고 인원 수만 준다."""
+    help_request_id: str
+    task: str
+    task_type: str
+    work_date: date
+    time_slot: PumasiTimeSlot
+    place: str
+    place_detail: str | None     # 내가 등록한 것이므로 세부 위치도 보인다
+    headcount: int
+    applied_count: int
+    remaining_count: int
+    status: PumasiStatus
+    apply_deadline_at: datetime
+
+
 class MyApplicationItemOut(BaseModel):
     application_id: str
     help_request_id: str
@@ -410,6 +426,34 @@ async def my_help_applications(status: str | None = None, limit: int = 20,
         time_slot=PumasiTimeSlot(code=r.time_slot_code, label=r.time_slot_label),
         place=r.place, status=application_status_out(a.application_status),
         applied_at=a.applied_at) for a, r in rows]}
+
+
+# ── 내가 등록한 모집 (내 기록) ────────────────────────────────
+@router.get("/me/help-requests", response_model=dict, tags=["pumasi"],
+            summary="내가 등록한 품앗이 모집 (내 기록)")
+async def my_help_requests(status: str | None = None, limit: int = 20,
+                           member: dict = Depends(require_member),
+                           db: AsyncSession = Depends(get_session)):
+    """모집을 등록하면 '내 기록'에서 내가 등록한 기록을 볼 수 있다. 최근 작업일부터."""
+    rows = (await db.execute(
+        select(HelpRequest).where(HelpRequest.requester_member_id == member["member_id"])
+        .order_by(HelpRequest.work_date.desc(), HelpRequest.help_request_id.desc())
+    )).scalars().all()
+    items = []
+    for r in rows:
+        st = effective_status(r)
+        if status and st.code != status:
+            continue
+        items.append(MyRequestItemOut(
+            help_request_id=r.help_request_id, task=r.task, task_type=r.task_type,
+            work_date=r.work_date,
+            time_slot=PumasiTimeSlot(code=r.time_slot_code, label=r.time_slot_label),
+            place=r.place, place_detail=r.place_detail, headcount=r.headcount,
+            applied_count=r.applied_count,
+            remaining_count=max(0, r.headcount - r.applied_count),
+            status=st, apply_deadline_at=r.apply_deadline_at))
+    limit = max(1, min(limit, 100))
+    return {"total_count": len(items), "items": items[:limit]}
 
 
 # ── 모델 호환: 기존 경로 ──────────────────────────────────────

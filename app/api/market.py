@@ -1,6 +1,6 @@
 # ============================================================
 # 장터(공동구매) API — 명세서 v15 5.9 MKT
-#   GET    /api/market/visits                  다음 방문 일정 (+ 상품 목록)  MVP-11 = API-MKT-01·02
+#   GET    /api/market/visits                  다음 방문 일정(일정만)        MVP-11 = API-MKT-01
 #   GET    /api/market/products                자주 찾는 품목               API-MKT-02
 #   POST   /api/market/cart/items              장바구니 담기                API-MKT-16
 #   GET    /api/market/cart                    장바구니 보기                API-MKT-17
@@ -78,9 +78,9 @@ class VisitOut(BaseModel):
 
 
 class VisitsOut(BaseModel):
+    """방문 일정만 준다. 상품 목록은 GET /api/market/products 로 따로 받는다 (팀 결정)."""
     visits: list[VisitOut]
     sentences: list[str]                 # "다음 트럭은 금요일에 와요."
-    products: list[ProductOut]           # MVP-11: 방문 일정과 상품 목록을 함께
 
 
 class ProductsOut(BaseModel):
@@ -233,7 +233,7 @@ async def _active_products(db: AsyncSession, q: str | None = None, category: str
 
 
 @router.get("/visits", response_model=VisitsOut,
-            summary="API-MKT-01 다음 방문 일정 + 상품 목록 (MVP-11)")
+            summary="API-MKT-01 다음 방문 일정 (MVP-11) — 일정만, 상품은 /market/products")
 async def list_visits(limit: int = Query(default=4, ge=1, le=20),
                       session: dict = Depends(require_valid_session),
                       db: AsyncSession = Depends(get_session)):
@@ -253,9 +253,7 @@ async def list_visits(limit: int = Query(default=4, ge=1, le=20),
         sentences.append(f"다음 트럭은 {when}에 와요.")
     else:
         sentences.append("예정된 트럭 방문이 아직 없어요.")
-    products = (await _active_products(db))[:100]
-    return VisitsOut(visits=[visit_out(v) for v in visits], sentences=sentences,
-                     products=[product_out(p) for p in products])
+    return VisitsOut(visits=[visit_out(v) for v in visits], sentences=sentences)
 
 
 @router.get("/products", response_model=ProductsOut, summary="API-MKT-02 자주 찾는 품목")
