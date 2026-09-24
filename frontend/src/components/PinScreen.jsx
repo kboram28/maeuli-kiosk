@@ -10,6 +10,7 @@ import {
   getBirthDigits,
   setIdentityScreenError,
 } from '../kiosk/identityDraft';
+import { clearAfterLogin } from '../guestAccess';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import { MEMBER_NAME_KEY, SESSION_ID_KEY } from '../kioskSession';
@@ -69,6 +70,7 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
 
   const goHome = () => {
     clearIdentityDraft();
+    clearAfterLogin();
     goToScreen('A-01');
   };
 

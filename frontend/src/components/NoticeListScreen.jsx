@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getNotices } from '../api/kiosk';
+import { goIfMember, isMember } from '../guestAccess';
 import { NOTICE_ID_KEY, NOTICE_VERSION_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
@@ -42,7 +43,7 @@ function isVillageNotice(item) {
   return item?.category?.code === 'LOCAL';
 }
 
-function NoticeRow({ title, onActivate }) {
+function NoticeRow({ title, locked, onActivate }) {
   const { pressed, handlers } = usePressFeedback(onActivate);
 
   return (
@@ -55,6 +56,7 @@ function NoticeRow({ title, onActivate }) {
     >
       <IconDoc />
       <AccessibleText as="span">{title}</AccessibleText>
+      {locked ? <span className="notice-lock">본인 확인</span> : null}
     </button>
   );
 }
@@ -79,9 +81,16 @@ export default function NoticeListScreen({ fontSizeMode, onToggleFontSize }) {
     return () => { alive = false; };
   }, []);
 
+  const member = isMember();
+  const locked = (item) => Boolean(item.member_only) && !member;
+
   const openNotice = (item) => {
     window.sessionStorage.setItem(NOTICE_ID_KEY, item.notice_id);
     window.sessionStorage.setItem(NOTICE_VERSION_KEY, String(item.version_no));
+    if (locked(item)) {
+      goIfMember('C-02');
+      return;
+    }
     goToScreen('C-02');
   };
 
@@ -105,6 +114,7 @@ export default function NoticeListScreen({ fontSizeMode, onToggleFontSize }) {
           <NoticeRow
             key={item.notice_id}
             title={item.title}
+            locked={locked(item)}
             onActivate={() => openNotice(item)}
           />
         ))}
@@ -122,6 +132,7 @@ export default function NoticeListScreen({ fontSizeMode, onToggleFontSize }) {
           <NoticeRow
             key={item.notice_id}
             title={item.title}
+            locked={locked(item)}
             onActivate={() => openNotice(item)}
           />
         ))}

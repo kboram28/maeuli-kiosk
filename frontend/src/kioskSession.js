@@ -10,4 +10,5 @@ export const HELP_CREATED_KEY = 'kiosk-help-created';
 export const HELP_APPLY_KEY = 'kiosk-help-apply';
 export const MARKET_CART_KEY = 'kiosk-market-cart';
 export const LEAVE_FROM_KEY = 'kiosk-leave-from';
+export const AFTER_LOGIN_KEY = 'kiosk-after-login';
 // VILLAGE_ID는 두지 않는다 — 마을은 서버가 단말 키(X-Kiosk-Key)로 정한다 (2026-09-21 백엔드 확인)

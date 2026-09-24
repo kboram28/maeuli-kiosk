@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getIdlePanel } from '../api/kiosk';
+import { goToScreen } from '../screenFlow';
 import KioskBar from './KioskBar';
 import TopBarActions from './TopBarActions';
 
@@ -95,6 +96,8 @@ function buildSlides(panel) {
       icon: <IconNotice />,
       title: noticeTitle,
       lines: noticeLines.filter(Boolean),
+      chip: '화면을 누르면 공지로 이동',
+      screen: 'C-01',
     },
     {
       id: 'help',
@@ -102,6 +105,7 @@ function buildSlides(panel) {
       title: '오늘 품앗이 현황',
       lines: [`모집 중 ${helpOpen}건`, '오전과 오후 일정을 확인해보세요'],
       chip: '화면을 누르면 품앗이로 이동',
+      screen: 'E-01',
     },
     {
       id: 'market',
@@ -109,6 +113,7 @@ function buildSlides(panel) {
       title: '공동구매 신청 현황',
       lines: marketLines,
       chip: '화면을 누르면 공동구매로 이동',
+      screen: 'D-01',
     },
   ];
 }
@@ -139,7 +144,18 @@ function IdleCarousel({ panel, failed }) {
 
   return (
     <section className="idle-stage" data-geometry-lock aria-label="대기 화면">
-      <div className={`idle-hero${slide.id === 'notice' ? ' idle-hero--notice' : ' idle-hero--status'}`}>
+      <div
+        className={`idle-hero${slide.id === 'notice' ? ' idle-hero--notice' : ' idle-hero--status'}`}
+        role="button"
+        tabIndex={0}
+        onClick={() => goToScreen(slide.screen)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            goToScreen(slide.screen);
+          }
+        }}
+      >
         {slide.icon}
         <AccessibleText className="idle-hero-title">{slide.title}</AccessibleText>
         {slide.lines.map((line) => (

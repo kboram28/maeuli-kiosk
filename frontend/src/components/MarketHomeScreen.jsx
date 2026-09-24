@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getMarketVisits, getMyMarketRequests, submitMarketRequest } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
+import { goIfMember, isMember } from '../guestAccess';
 import { dateWithWeekday, toKoreanDate } from '../helpFormat';
 import {
   cartLines,
@@ -132,6 +133,11 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
 
   const screen = SCREENS[mode] || 'D-01';
   const label = mode === 'history' ? '내 공동구매 신청내역' : '상품 카탈로그';
+  const member = isMember();
+
+  useEffect(() => {
+    if (!member && mode !== 'catalog') goIfMember(screen);
+  }, [member, mode, screen]);
 
   const updateCart = (patch) => {
     const next = { ...cart, ...patch };
@@ -257,7 +263,10 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       <div className={`market-page${overlay ? ' is-overlay' : ''}`}>
           <div className="market-head">
             <AccessibleText className="market-title">상품 카탈로그</AccessibleText>
-            <HelpPress className="notice-ghost market-head-link" label="내 신청내역" onActivate={() => goToScreen('D-06')} />
+            <div className="market-head-actions">
+              {member ? null : <span className="notice-lock">본인 확인</span>}
+              <HelpPress className="notice-ghost market-head-link" label="내 신청내역" onActivate={() => goIfMember('D-06')} />
+            </div>
           </div>
           {failed && mode === 'catalog' ? (
             <AccessibleText className="notice-empty">상품을 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
@@ -281,8 +290,10 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                       <ProductGlyph imageKey={product.image_key} />
                     </div>
                     <AccessibleText className="market-name">{productTitle(product)}</AccessibleText>
-                    <AccessibleText className="market-price">{formatWon(product.expected_unit_price)}</AccessibleText>
-                    <QtyStepper value={qty} onChange={(next) => setQty(product.product_id, next)} />
+                    <AccessibleText className="market-price">
+                      {member ? formatWon(product.expected_unit_price) : `예상 약 ${formatWon(product.expected_unit_price)}`}
+                    </AccessibleText>
+                    {member ? <QtyStepper value={qty} onChange={(next) => setQty(product.product_id, next)} /> : null}
                   </article>
                 );
               })}
@@ -297,6 +308,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               <IconChevron direction="right" />
             </button>
           </div>
+          {member ? (
           <div className="market-summary">
             <HelpPress
               className="market-summary-link"
@@ -312,6 +324,11 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             <span className="market-summary-rule" aria-hidden="true" />
             <HelpPress className="notice-primary" label="신청 확인" onActivate={goConfirm} />
           </div>
+          ) : (
+            <p className="market-guest-note">
+              <AccessibleText as="span">주문하려면 [내 신청내역]을 눌러 본인 확인을 해 주세요</AccessibleText>
+            </p>
+          )}
 
           {mode === 'cart' ? (
             <div className="market-overlay">

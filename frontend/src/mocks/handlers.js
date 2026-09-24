@@ -213,6 +213,7 @@ export const handlers = [
       items: list.map((n) => ({
         notice_id: n.notice_id, version_no: n.version_no, category: n.category,
         title: n.title, publish_start: n.publish_start, as_of: n.as_of,
+        ...(n.member_only ? { member_only: true } : {}),
       })),
       next_cursor: null,
       is_empty: list.length === 0,              // ★ 정상적으로 없는 것 — 오류가 아니다

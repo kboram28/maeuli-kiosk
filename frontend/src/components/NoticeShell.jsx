@@ -1,5 +1,6 @@
 import AccessibleText from '../AccessibleText';
 import { hasUnsavedWork, rememberLeaveFrom } from '../draftGuard';
+import { goIfMember } from '../guestAccess';
 import { goToScreen } from '../screenFlow';
 import KioskBar from './KioskBar';
 import TopBarActions from './TopBarActions';
@@ -22,7 +23,7 @@ export default function NoticeShell({
       goToScreen('F-02');
       return;
     }
-    goToScreen('A-05');
+    goIfMember('A-05');
   };
 
   return (

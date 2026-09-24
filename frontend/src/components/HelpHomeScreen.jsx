@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getHelpRequests, getMyHelpApplications } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
+import { goIfMember, isMember } from '../guestAccess';
 import { slotLabel, toKoreanDate } from '../helpFormat';
 import { HELP_CREATED_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
@@ -31,7 +32,7 @@ function IconTogether() {
   );
 }
 
-function HelpTile({ label, caption, icon, onActivate }) {
+function HelpTile({ label, caption, guestHint, icon, onActivate }) {
   const { pressed, handlers } = usePressFeedback(onActivate);
 
   return (
@@ -45,6 +46,7 @@ function HelpTile({ label, caption, icon, onActivate }) {
       {icon}
       <span>{label}</span>
       {caption ? <span className="help-tile-caption">{caption}</span> : null}
+      {guestHint ? <span className="help-tile-lock">본인 확인 후 이용</span> : null}
     </button>
   );
 }
@@ -74,6 +76,7 @@ export function HelpBoard({ onMine }) {
     return () => { alive = false; };
   }, []);
 
+  const member = isMember();
   const recruiting = items.filter((item) => item.status?.code !== 'FULL' && item.status?.code !== 'COMPLETED');
   const headcount = recruiting.reduce((sum, item) => sum + (Number(item.headcount) || 0), 0);
   const applied = recruiting.reduce((sum, item) => sum + (Number(item.applied_count) || 0), 0);
@@ -86,18 +89,20 @@ export function HelpBoard({ onMine }) {
       <div className="help-tiles">
         <HelpTile
           label="모집하기"
-          caption={`모집인원 ${headcount}명 / 잔여 ${left}석`}
+          caption={member ? `모집인원 ${headcount}명 / 잔여 ${left}석` : '일손이 필요할 때'}
+          guestHint={!member}
           icon={<IconRecruit />}
-          onActivate={() => goToScreen('E-02')}
+          onActivate={() => goIfMember('E-02')}
         />
         <HelpTile
           label="함께하기"
-          caption={`참여인원 ${applied}명 / 대기인원 ${left}명`}
+          caption={member ? `참여인원 ${applied}명 / 대기인원 ${left}명` : `모집 중 ${recruiting.length}건`}
+          guestHint={!member}
           icon={<IconTogether />}
-          onActivate={() => goToScreen('E-06')}
+          onActivate={() => goIfMember('E-06')}
         />
       </div>
-      <HelpCalendar marks={marks} onMine={onMine || (() => goToScreen('E-10'))} />
+      <HelpCalendar marks={marks} onMine={onMine || (() => goIfMember('E-10'))} />
       {failed ? (
         <AccessibleText className="notice-empty">품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
       ) : null}
@@ -206,6 +211,10 @@ function MinePopup() {
 
 export default function HelpHomeScreen({ mode = 'home', fontSizeMode, onToggleFontSize }) {
   const isMine = mode === 'mine';
+
+  useEffect(() => {
+    if (isMine && !isMember()) goIfMember('E-10');
+  }, [isMine]);
 
   return (
     <NoticeShell

@@ -8,6 +8,7 @@ import {
   consumeIdentityScreenError,
   setBirthDigits,
 } from '../kiosk/identityDraft';
+import { clearAfterLogin } from '../guestAccess';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import { SESSION_ID_KEY } from '../kioskSession';
@@ -81,6 +82,7 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
 
   const goHome = () => {
     clearIdentityDraft();
+    clearAfterLogin();
     goToScreen('A-01');
   };
 

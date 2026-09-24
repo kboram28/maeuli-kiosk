@@ -41,6 +41,7 @@ export const members = [
 export const notices = [
   {
     notice_id: 'NTC-101', version_no: 3,
+    member_only: true,
     category: { code: 'WELFARE', label: '복지 혜택' },
     title: '어르신 독감 예방접종 안내',
     publish_start: at(-2, '09:00:00'),
@@ -86,6 +87,7 @@ export const notices = [
   },
   {
     notice_id: 'NTC-103', version_no: 1,
+    member_only: true,
     category: { code: 'WELFARE', label: '복지 혜택' },
     title: '어르신 건강검진 안내',
     publish_start: at(-4, '09:00:00'),
