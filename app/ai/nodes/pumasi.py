@@ -537,6 +537,9 @@ def connect_backend_pumasi_apply(state: AppState):  # 모의 데이터 이용
             "response": "품앗이 지원 정보를 확인할 수 없습니다.",
             "action": "PUMASI_APPLY_FAILED"
         }
+    
+    # [AI 추가] 260925
+    member_id = str(member_id)  # 다른 타입이더라도 무조건 문자열로 받을 수 있도록
 
     help_request_id = selected["help_request_id"]
     request_version = selected["request_version"]
@@ -792,7 +795,10 @@ def connect_backend_pumasi_apply_conflict(state: AppState):  # 260924 수정
             "response": "품앗이 변경 정보를 확인할 수 없습니다.",
             "action": "PUMASI_APPLY_FAILED"
         }
-
+    
+    # [AI 추가] 260925
+    member_id = str(member_id)  # 다른 타입이더라도 무조건 문자열로 받을 수 있도록
+    
     old_application_id = conflict.get("application_id")
 
     if not old_application_id:
