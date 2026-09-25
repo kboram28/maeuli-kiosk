@@ -214,12 +214,18 @@ def pumasi_list_node(state: AppState):
             )
 
     # 내 지원 목록
-    my_applications = fetch_my_pumasi_applications(member_id)
-    
+    # [백엔드 수정] fetch_my_pumasi_applications 가 {success, data | user_sentences} 를 돌려주도록 바뀌어서
+    # 그대로 반복하면 딕셔너리 키(문자열)를 지원 내역으로 읽어 500 이 났다. data 만 꺼내 쓰고, 실패면 안내 문장을 보여 준다.
+    my_result = fetch_my_pumasi_applications(member_id)
+    my_applications = my_result.get("data", []) if my_result.get("success") else []
+
     lines.append("")
     lines.append("[내 품앗이 지원 내역]")
 
-    if not my_applications:
+    if not my_result.get("success"):
+        lines.extend(my_result.get("user_sentences") or ["지원 내역을 불러오지 못했어요."])
+
+    elif not my_applications:
         lines.append("현재 지원한 품앗이가 없어요.")
 
     else:

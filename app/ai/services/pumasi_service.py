@@ -5,7 +5,7 @@ from app.ai.state import AppState
 
 from app.core.config import settings
 # [백엔드 수정] 세션 토큰 + 단말 키(X-Kiosk-Key) 헤더, 백엔드 오류 -> 사용자 문장 변환 도구
-from app.ai.services.backend_client import auth_headers, check_response
+from app.ai.services.backend_client import auth_headers, check_response, BackendUserError  # [백엔드 수정] BackendUserError 추가
 from app.ai.mocks.mock_data import (
     MOCK_PUMASI_HELP_REQUEST_LIST,
     MOCK_PUMASI_HELP_APPLICATION
@@ -66,11 +66,13 @@ def fetch_my_pumasi_applications(
             timeout=settings.backend_timeout
         )
 
-        error = check_response(response)
+        # [백엔드 수정] check_response 는 성공이면 응답 객체를(성공 응답은 bool 로 True 라서 오류로 오인됨),
+        # 실패면 BackendUserError 를 던진다. 반환값을 오류로 보지 않고 예외로 받아 사용자 문장으로 바꾼다.
+        try:
+            check_response(response)
+        except BackendUserError as e:
+            return {"success": False, "user_sentences": [e.message]}
 
-        if error:
-            return error
-        
         return {
             "success": True, 
             "data": response.json(), 
@@ -168,7 +170,8 @@ def fetch_my_confirmed_pumasi_schedule(member_id: str) -> list[dict]:
     if settings.use_mock:
         all_pumasi = fetch_pumasi_list()
 
-        applications = fetch_my_pumasi_applications(member_id)
+        # [백엔드 수정] 반환값이 {success, data} 로 바뀌어서 data 만 꺼낸다
+        applications = fetch_my_pumasi_applications(member_id).get("data", [])
 
         result = []
 
@@ -408,7 +411,8 @@ def cancel_existing_pumasi_application(state: AppState, help_request_id: str):
 
     # 백엔드 연동
     # 현재 CONFIRMED 지원 내역 조회
-    applications = fetch_my_pumasi_applications(member_id)
+    # [백엔드 수정] 반환값이 {success, data} 로 바뀌어서 data 만 꺼낸다
+    applications = fetch_my_pumasi_applications(member_id).get("data", [])
 
     target_application = next(
         (
