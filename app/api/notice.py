@@ -254,6 +254,11 @@ TOPIC_KEYWORDS = {
 FIELD_LABELS = {"event_date": "일정", "application_deadline": "신청 마감", "event_place": "장소",
                 "preparation": "준비물", "how_to_apply": "신청 방법", "target_conditions": "대상"}
 
+def _both_shapes(out: dict) -> dict:
+    """명세 요약 카드(result, read_sentences)와 본문(result_type, answer_sentences)의 모양을 함께 준다.
+    두 모양이 명세 안에서 서로 달라 정리되기 전까지, 프론트가 어느 쪽을 읽어도 되게 한다."""
+    return {**out, "result_type": out["result"], "answer_sentences": out["read_sentences"]}
+
 
 @router.post("/notices/{noticeId}/questions", tags=["notice"],
              summary="API-NTC-04 공지 추가 질문 (MVP-06) — 등록된 항목과 검토된 질문·답 안에서만 답함")
@@ -281,9 +286,9 @@ async def ask_notice_question(
             NoticeQna.notice_version_id == version.notice_version_id))).scalars().all()
         for qna in qnas:
             if qna.question.strip() == question or qna.question.strip() in question:
-                return {"result": "answered", "answer_text": qna.answer,
+                return _both_shapes({"result": "answered", "answer_text": qna.answer,
                         "evidence": {"qna_id": str(qna.notice_qna_id), "version_no": version.version_no},
-                        "contact": contact, "read_sentences": _sentences(qna.answer)}
+                        "contact": contact, "read_sentences": _sentences(qna.answer)})
         # 2) 질문 말에서 주제를 찾는다
         if not topic:
             topic = next((t for t, words in TOPIC_KEYWORDS.items()
@@ -295,11 +300,11 @@ async def ask_notice_question(
             value = getattr(version, field)
             if value:
                 answer = f"{FIELD_LABELS[field]}은(는) {value}"
-                return {"result": "answered", "answer_text": answer,
+                return _both_shapes({"result": "answered", "answer_text": answer,
                         "evidence": {"field": field, "version_no": version.version_no},
-                        "contact": contact, "read_sentences": _sentences(answer)}
+                        "contact": contact, "read_sentences": _sentences(answer)})
 
     # 4) 자료가 없다: 없다는 사실과 문의처를 준다
     answer = "공지에 안내되어 있지 않아요." + (f" 자세한 내용은 {contact}에 문의해 주세요." if contact else "")
-    return {"result": "no_answer", "answer_text": answer, "evidence": None,
-            "contact": contact, "read_sentences": _sentences(answer)}
+    return _both_shapes({"result": "no_answer", "answer_text": answer, "evidence": None,
+            "contact": contact, "read_sentences": _sentences(answer)})

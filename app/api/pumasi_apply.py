@@ -664,12 +664,26 @@ async def complete_help_request(help_request_id: str, data: CompletionIn,
     if len(given) != len(data.results):
         raise invalid("results", "duplicate_application_id")
 
+    def result_of() -> dict:
+        # 명세 본문(attended_count, no_show_count)과 요약 카드(counted[])의 모양을 함께 준다
+        attended = [a for a in apps if a.application_status == "ATTENDED"]
+        return {"status": {"code": "COMPLETED", "label": STATUS_LABELS["COMPLETED"]},
+                "counted": [{"application_id": a.application_id} for a in attended],
+                "attended_count": len(attended),
+                "no_show_count": sum(1 for a in apps if a.application_status == "NO_SHOW")}
+
     if data.mode == "report":
         if req.request_status_code == "COMPLETED":
+            # [명세 API-HLP-12] 같은 내용의 report 재요청은 오류 없이 처음 결과를 돌려준다
+            reported = {a.application_id: a.application_status == "ATTENDED" for a in apps
+                        if a.application_status in ("ATTENDED", "NO_SHOW")}
+            if given == reported:
+                return result_of()
             raise _err("ALREADY_PROCESSED", 409, "이미 완료 처리된 품앗이",
                        "이미 결과를 보고했어요.", "none")
         if req.request_status_code == "CANCELLED":
-            raise _err("HELP_NOT_OPEN", 409, "취소된 품앗이", "취소된 품앗이예요.")
+            # [명세 API-HLP-12] 취소된 모집은 ALREADY_PROCESSED
+            raise _err("ALREADY_PROCESSED", 409, "취소된 품앗이", "취소된 품앗이예요.", "none")
         active = {a.application_id for a in apps if a.application_status == APPLICATION_ACTIVE}
         # 지원(APPLIED) 상태인 지원 전부에 대해 참석 여부를 받아야 한다
         if set(given) != active:
@@ -678,7 +692,9 @@ async def complete_help_request(help_request_id: str, data: CompletionIn,
         if req.request_status_code != "COMPLETED" or req.completed_at is None:
             raise invalid("mode", "not_completed_yet")
         if now - req.completed_at > timedelta(days=CORRECTION_DAYS):
-            raise invalid("mode", "correction_window_passed")
+            # [명세 API-HLP-12] 정정 기간(7일)이 지난 correct 는 ALREADY_PROCESSED
+            raise _err("ALREADY_PROCESSED", 409, "정정 기간이 지남",
+                       "결과를 고칠 수 있는 기간이 지났어요.", "none")
         reported = {a.application_id for a in apps if a.application_status in ("ATTENDED", "NO_SHOW")}
         if not set(given) <= reported:
             raise invalid("results", "unknown_application_id")
@@ -696,6 +712,4 @@ async def complete_help_request(help_request_id: str, data: CompletionIn,
                  member["member_id"])
     await db.commit()
 
-    counted = [{"application_id": a.application_id} for a in apps
-               if a.application_status == "ATTENDED"]
-    return {"status": "COMPLETED", "counted": counted}
+    return result_of()

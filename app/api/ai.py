@@ -29,7 +29,8 @@ class AIChatIn(BaseModel):
     # 회원 여부와 회원 ID 는 세션 토큰의 본인 확인 상태로만 정한다 (클라이언트가 보낸 값을 믿지 않음).
     member_id: str | int | None = None
     message: str
-    thread_id: str
+    # 대화 이름. 안 보내면 세션당 하나의 대화로 이어진다 (프론트가 따로 만들지 않아도 됨)
+    thread_id: str | None = None
     # 세션 시작(SES-01)에서 받은 값. Authorization: Bearer 헤더로 보내도 된다.
     session_id: str | None = None
     session_token: str | None = None
@@ -63,7 +64,7 @@ async def chat(
     member_id = state["member_id"] if member else None   # 비회원은 None
 
     # 2) 대화 기록(thread)은 세션별로 분리한다 → 다른 사람이 같은 thread_id 를 써도 기록이 섞이지 않음
-    thread_id = f"{state['session_id']}:{data.thread_id}" if state else f"anon:{data.thread_id}"
+    thread_id = f"{state['session_id']}:{data.thread_id or 'main'}" if state else f"anon:{data.thread_id or 'main'}"
 
     # 3) 모델은 동기 코드라 스레드에서 실행하고, 이 대화의 세션 토큰을 모델의 백엔드 호출에 전달한다
     from fastapi.concurrency import run_in_threadpool
