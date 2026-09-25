@@ -95,6 +95,7 @@
   --color-warn-surface: var(--c-orange-100);
   --color-caution-surface: var(--c-amber-150);
   --color-danger: var(--c-red-600);
+  --color-success: var(--c-green-600);        /* AI 상태: 듣는 중·완료 */
   --color-fill: var(--c-gray-100);            /* 카드·말풍선 채움 #f5f6f6 */
   --color-line: var(--c-gray-300);            /* 구분선·기본 버튼 테두리 #dde1e4 */
   --color-primary-surface: var(--c-blue-150); /* 주요 버튼 #dce8f8 */

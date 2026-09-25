@@ -623,6 +623,13 @@ button {
   color: var(--color-accent);
 }
 
+.kiosk-ai-status--idle { color: var(--color-text); }
+.kiosk-ai-status--listen,
+.kiosk-ai-status--done { color: var(--color-success); }
+.kiosk-ai-status--process { color: var(--color-warn); }
+.kiosk-ai-status--speak { color: var(--color-accent); }
+.kiosk-ai-status--recheck { color: var(--color-danger); }
+
 .kiosk-ai-icon {
   width: 120px;
   height: 120px;

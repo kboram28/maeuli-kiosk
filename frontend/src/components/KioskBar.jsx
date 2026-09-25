@@ -5,12 +5,22 @@ import HelpPress from './HelpPress';
 
 const DEFAULT_LINES = [{ role: 'ai', text: '화면의 버튼을 눌러 주세요.' }];
 
-function IconAudio() {
+/* Figma v0.4 AIState. 누르면 다음 상태로만 바뀌고 화면은 이동하지 않는다. */
+const AI_STATES = [
+  { id: 'idle', label: '대기' },
+  { id: 'listen', label: '듣는 중' },
+  { id: 'process', label: '처리 중' },
+  { id: 'speak', label: '말하는 중' },
+  { id: 'done', label: '완료' },
+  { id: 'recheck', label: '다시 확인' },
+];
+
+function IconAiStatus() {
   return (
     <svg className="kiosk-ai-icon" viewBox="0 0 72 72" aria-hidden="true">
-      <path d="M22 20c-12 10-12 30 0 40" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
-      <circle cx="36" cy="40" r="5" fill="currentColor" />
-      <path d="M50 20c12 10 12 30 0 40" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+      <path d="M24 16c-12 10-12 30 0 40" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
+      <circle cx="36" cy="36" r="8" fill="currentColor" />
+      <path d="M48 16c12 10 12 30 0 40" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
     </svg>
   );
 }
@@ -30,9 +40,13 @@ function IconChat() {
  */
 export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines }) {
   const [open, setOpen] = useState(false);
+  const [statusIndex, setStatusIndex] = useState(0);
   const chat = (lines && lines.length ? lines : DEFAULT_LINES).filter((line) => line?.text);
+  const status = AI_STATES[statusIndex];
 
-  const handleAudio = () => {
+  const cycleStatus = () => {
+    setStatusIndex((current) => (current + 1) % AI_STATES.length);
+    // 소리 크기 동작은 지우지 않고, 소리를 켤 때만 같이 보낸다.
     if (!AUDIO_ON) return;
     window.dispatchEvent(new CustomEvent('kiosk-action', {
       detail: { screen, label: '소리 크게' },
@@ -73,12 +87,12 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
       <footer className="kiosk-ai-bar">
         <button
           type="button"
-          className="kiosk-ai-btn"
-          aria-label="소리 크게"
-          onClick={handleAudio}
+          className={`kiosk-ai-btn kiosk-ai-status kiosk-ai-status--${status.id}`}
+          aria-label={`AI 상태 ${status.label}`}
+          onClick={cycleStatus}
         >
-          <IconAudio />
-          <span className="idle-sr-only">소리 크게</span>
+          <IconAiStatus />
+          <span className="idle-sr-only">{status.label}</span>
         </button>
         <button
           type="button"
