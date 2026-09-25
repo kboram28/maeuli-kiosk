@@ -1,0 +1,36 @@
+---
+description: API 호출·오류·재시도·버전 필드 규칙 (src/api)
+globs: frontend/src/api/**, frontend/src/mocks/**
+alwaysApply: false
+---
+# API 계층 규칙
+
+## client.js (fetch 래퍼 하나)
+- 헤더는 client.js 한 곳에서만 붙인다: `Authorization: Bearer`, `X-Kiosk-Key`, `X-Request-Id`, 저장 요청의 `Idempotency-Key`.
+- 화면·컴포넌트에서 fetch를 직접 부르지 않는다. `kiosk.js`나 `admin.js`의 함수를 거친다.
+- 서버는 +09:00 시각을 준다. 표시 형식은 프론트가 Intl로 만든다.
+
+## 오류 처리
+- 오류 응답은 `error_code + next_action + user_sentences` 구조다.
+- `next_action`이 어떤 팝업을 띄울지 정한다. 값이 없으면 아무것도 하지 않는다.
+- 화면에 보여 줄 문장은 서버의 `user_sentences`를 우선 쓴다. 오류 문구를 새로 지어내지 않는다(매핑표 v5.2 기준).
+- 잠금은 `details.lock_level`로 안내를 나눈다(단말 5회 1분, 10회 30분, 합계 15회 계정 잠금). 잠김 문구는 서버가 준다.
+
+## 재시도 (retryPolicy.js)
+- 자동 재시도는 서버가 `next_action='retry'`를 줄 때만 1회 한다.
+- 조회는 자동 1회 뒤 [다시 불러오기] 버튼을 보여 준다.
+- 저장은 반드시 같은 `request_key`로 재시도한다. 재시도할 때 새 키를 만들지 않는다.
+- `VERSION_CONFLICT`는 자동으로 다시 요청하지 않는다. 최신 내용을 다시 불러와서 사람이 확인한 뒤에만 보낸다.
+
+## 버전 필드 (version.js)
+- 요청에는 자원 종류와 상관없이 `expected_version` 하나로 보낸다.
+- 응답 필드 이름은 자원마다 다르다: 품앗이 `request_version`, 공지 `version_no`, 품목 `item_version`, 사업 `program_version`. `readVersion()`과 `withVersion()`으로만 다룬다.
+- `VERSION_CONFLICT`의 `latest_version`은 이름을 그대로 둔다.
+- 요청 `replace_application_id`와 응답 `replaced_application_id`는 이름이 다른 것이 맞다. 통일하지 않는다.
+
+## 목록
+- 키오스크는 `limit=5`로 카드 5장과 [다음] 버튼(cursor 방식), 관리자는 `limit=20`.
+
+## MSW 목 데이터
+- 필드 이름은 BE v14 명세와 한 글자도 다르지 않게 쓴다.
+- 가격이 없는 품목은 `expected_unit_price: null`로 둔다. 0을 넣지 않는다.

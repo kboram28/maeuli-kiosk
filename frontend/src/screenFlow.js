@@ -1,0 +1,82 @@
+export const SCREEN_FLOW = ['A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'C-01', 'C-02', 'C-03', 'C-04', 'C-05', 'E-01', 'E-02', 'E-03', 'E-04', 'E-05', 'E-06', 'E-07', 'E-08', 'E-09', 'E-10', 'D-01', 'D-02', 'D-03', 'D-04', 'D-05', 'D-06', 'F-02', 'F-03'];
+
+// Figma v0.4 화면 이름(S-xx) → 코드 화면. ?screen=S-19 처럼 열 수 있다.
+const FIGMA_TO_SCREEN = {
+  'S-00': 'A-05',
+  'S-01': 'A-01',
+  'S-02': 'A-01',
+  'S-03': 'A-01',
+  'S-04': 'C-01',
+  'S-05': 'C-02',
+  'S-06': 'A-02',
+  'S-07': 'A-03',
+  'S-08': 'A-04',
+  'S-09': 'E-01',
+  'S-10': 'E-02',
+  'S-11': 'E-03',
+  'S-12': 'E-04',
+  'S-13': 'E-05',
+  'S-14': 'E-06',
+  'S-14a': 'E-06',
+  'S-15': 'E-07',
+  'S-16': 'E-08',
+  'S-17': 'E-09',
+  'S-18': 'E-10',
+  'S-19': 'D-01',
+  'S-20': 'D-02',
+  'S-21': 'D-03',
+  'S-22': 'D-04',
+  'S-23': 'D-05',
+  'S-24': 'D-06',
+  'S-26': 'F-03',
+  'S-27': 'F-02',
+  'S-28': 'A-05',
+};
+
+export function isValidScreen(screenCode) {
+  return SCREEN_FLOW.includes(screenCode);
+}
+
+export function resolveScreen(screenCode) {
+  if (!screenCode) return 'A-01';
+  const figma = FIGMA_TO_SCREEN[screenCode];
+  if (figma) return figma;
+  return isValidScreen(screenCode) ? screenCode : 'A-01';
+}
+
+export function getScreenFromUrl(search = window.location.search) {
+  const screenCode = new URLSearchParams(search).get('screen');
+  return resolveScreen(screenCode);
+}
+
+export function goToScreen(screenCode, { replace = false } = {}) {
+  const nextScreen = resolveScreen(screenCode);
+  if (!trail.length) trail.push(nextScreen);
+  else if (replace) trail[trail.length - 1] = nextScreen;
+  else if (trail[trail.length - 1] !== nextScreen) trail.push(nextScreen);
+
+  const url = new URL(window.location.href);
+  url.searchParams.set('screen', nextScreen);
+  const method = replace ? 'replaceState' : 'pushState';
+
+  window.history[method]({}, '', `${url.pathname}${url.search}${url.hash}`);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  return nextScreen;
+}
+
+const trail = [getScreenFromUrl()];
+
+export function canGoBack() {
+  return trail.length > 1;
+}
+
+export function goBack() {
+  if (trail.length < 2) return null;
+  trail.pop();
+  const prev = trail[trail.length - 1];
+  const url = new URL(window.location.href);
+  url.searchParams.set('screen', prev);
+  window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  return prev;
+}

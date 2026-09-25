@@ -1,0 +1,162 @@
+/* 디자인 토큰 — 색·글씨 크기·모서리·굵기를 여기 한 곳에서 관리한다.
+   화면 전체 톤을 바꿀 때는 styles.css 를 뒤지지 말고 이 파일의 값만 고친다.
+
+   두 층으로 나눠 둔다.
+   1) 팔레트(--c-*)  : 실제 색값. 이름에 역할이 없어서 아무 데나 쓸 수 있다.
+   2) 의미(--color-*): "본문 글씨"처럼 쓰임새로 부른 이름. styles.css 는 주로 이쪽을 쓴다.
+   → 톤을 바꿀 때는 팔레트 값을 고치거나, 의미 토큰이 가리키는 팔레트를 바꿔 끼운다.
+
+   ⚠ 비슷한 색이 갈라져 있다 (의도한 것인지 확인 필요).
+     회색 : #ececec · #e7e8e7 · #e8e8e8 · #e4e4e4
+    파랑 : #1d4e89 · #2f5f9a
+     지금은 합치지 않고 그대로 둔다. */
+
+:root {
+  /* ── 팔레트: 무채색 ───────────────────────────────────── */
+  --c-white: #ffffff;
+  --c-gray-50: #f7f7f7;
+  --c-gray-100: #f5f6f6; /* Figma 채움 */
+  --c-gray-200: #ececec;
+  --c-gray-230: #e8e8e8;
+  --c-gray-240: #e7e8e7;
+  --c-gray-250: #e4e4e4;
+  --c-gray-300: #dde1e4; /* Figma 선 */
+  --c-gray-350: #d0d0d0;
+  --c-gray-400: #c8c8c8;
+  --c-gray-450: #9a9a9a;
+  --c-gray-500: #8a8a8a;
+  --c-gray-600: #6b7278; /* Figma 보조 글씨 */
+  --c-gray-700: #4a4a4a;
+  --c-gray-900: #222222; /* Figma 본문 */
+
+  /* ── 팔레트: 녹색 (키오스크 바탕색 계열) ───────────────── */
+  --c-green-100: #edf4ef;
+  --c-green-150: #dceee0;
+  --c-green-200: #bfd6c8;
+  --c-green-500: #4a5a52;
+  --c-green-600: #1c7a5b;
+  --c-green-700: #2f6b3a;
+  --c-green-900: #16241e;
+
+  /* ── 팔레트: 파랑 (강조·안내) ──────────────────────────── */
+  --c-blue-100: #e7eef8;
+  --c-blue-150: #dce8f8; /* Figma 주요 버튼 바탕 */
+  --c-blue-200: #c5d7ee;
+  --c-blue-300: #9db8d9;
+  --c-blue-600: #2f5f9a;
+  --c-blue-700: #1d4e89;
+
+  /* ── 팔레트: 주황·황토 (주의) ─────────────────────────── */
+  --c-orange-100: #fff4e8;
+  --c-orange-700: #b3540f;
+  --c-amber-100: #f7efe4;
+  --c-amber-150: #fbf0c9; /* Figma 주의 버튼 바탕 */
+  --c-amber-200: #e7d7b0;
+  --c-amber-700: #8a6a1a;
+
+  /* ── 팔레트: 빨강 (오류) ──────────────────────────────── */
+  --c-red-600: #b42318;
+
+  /* ── 팔레트: 반투명 (그림자·덮개) ─────────────────────── */
+  --c-ink-a12: rgba(17, 17, 17, 0.12);
+  --c-ink-a16: rgba(17, 17, 17, 0.16);
+  --c-ink-a22: rgba(17, 17, 17, 0.22);
+  --c-ink-a28: rgba(17, 17, 17, 0.28);
+  --c-green-a92: rgba(22, 36, 30, 0.92);
+  --c-black-a18: rgba(0, 0, 0, 0.18);
+  --c-white-a25: rgba(255, 255, 255, 0.25);
+  --c-white-a35: rgba(255, 255, 255, 0.35);
+
+  /* ── 의미: 글씨 ───────────────────────────────────────── */
+  --color-text: var(--c-gray-900);            /* 본문 — 가장 많이 쓴다 */
+  --color-text-muted: var(--c-gray-600);      /* 보조 설명 */
+  --color-text-faint: var(--c-gray-500);      /* 더 흐린 안내 */
+  --color-text-disabled: var(--c-gray-450);   /* 누를 수 없는 것 */
+  --color-text-deep: var(--c-green-900);      /* 진한 녹색 글씨 */
+
+  /* ── 의미: 바탕 ───────────────────────────────────────── */
+  --color-surface: var(--c-white);            /* 기본 바탕 */
+  --color-surface-sunken: var(--c-gray-100);  /* 한 단계 눌린 바탕 */
+  --color-surface-muted: var(--c-gray-240);   /* 흐린 바탕 */
+  --color-ink-fill: var(--c-gray-900);        /* 어두운 바탕 (글씨색과 같은 값) */
+  --color-stage: var(--c-green-900);          /* 키오스크 화면 바깥 무대 */
+  --color-frame: var(--c-green-100);          /* 키오스크 화면 안쪽 바탕 */
+
+  /* ── 의미: 테두리 ─────────────────────────────────────── */
+  --color-border: var(--c-gray-300);
+  --color-border-light: var(--c-gray-200);
+  --color-border-accent: var(--c-green-200);
+
+  /* ── 의미: 강조·상태 ──────────────────────────────────── */
+  --color-accent: var(--c-blue-700);
+  --color-accent-surface: var(--c-blue-150);
+  --color-accent-surface-soft: var(--c-blue-100);
+  --color-warn: var(--c-orange-700);
+  --color-warn-surface: var(--c-orange-100);
+  --color-caution-surface: var(--c-amber-150);
+  --color-danger: var(--c-red-600);
+  --color-fill: var(--c-gray-100);            /* 카드·말풍선 채움 #f5f6f6 */
+  --color-line: var(--c-gray-300);            /* 구분선·기본 버튼 테두리 #dde1e4 */
+  --color-primary-surface: var(--c-blue-150); /* 주요 버튼 #dce8f8 */
+  --color-primary-border: #9bb8dc;
+  --color-caution-border: #e9d79a;
+  --color-success-surface: #ddefd9;           /* 모집중·완료 */
+  --color-neutral-surface: #eff0f1;           /* 종료·빈 칸 */
+  --color-scrim: rgb(154 160 165 / 55%);      /* 팝업 가림판 */
+  --section-home: #4e5a64;
+  --section-notice: #2e7da8;
+  --section-identity: #a5711b;
+  --section-help: #3e8e5f;
+  --section-market: #9b5c2b;
+  --section-common: #5a6a75;
+
+  /* ── 글꼴 ─────────────────────────────────────────────── */
+  /* Jua 는 굵기가 400 하나뿐이다. :root 의 font-synthesis: none 때문에
+     Jua 로 그린 글씨는 font-weight: 700 을 줘도 굵어지지 않는다(가짜 굵게를 막아 둔 설정).
+     Jua 자체가 두툼한 글꼴이라 제목 무게는 그대로 살아난다. */
+  --font-base: 'Noto Sans KR', sans-serif;
+  --font-display: 'Jua', 'Noto Sans KR', sans-serif;
+
+  /* ── 글씨 크기 ────────────────────────────────────────── */
+  /* 32px·28px 가 가장 많이 쓰인다 (각 15곳). 32인치 세로 키오스크라 전체가 크다. */
+  --fs-topbar: 96px; /* 상단바 제목 — Figma v0.4 TopBar */
+  --fs-display-1: 62px;
+  --fs-display-2: 56px;
+  --fs-display-3: 50px;
+  --fs-heading-1: 48px;
+  --fs-heading-2: 44px;
+  --fs-heading-3: 40px;
+  --fs-heading-4: 36px;
+  --fs-body-1: 32px;
+  --fs-body-2: 30px;
+  --fs-body-3: 28px;
+  --fs-body-4: 26px;
+  --fs-label-1: 24px;
+  --fs-label-2: 22px;
+  --fs-label-3: 20px;
+  --fs-caption-1: 16px;
+  --fs-caption-2: 15px;
+
+  /* ── 글씨 굵기 ────────────────────────────────────────── */
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-bold: 700;
+
+  /* ── 행간 ─────────────────────────────────────────────── */
+  --lh-text: 1.55;
+
+  /* ── 모서리 ───────────────────────────────────────────── */
+  /* 값 그대로 이름을 붙였다. 쓰임새가 정해지면 이름을 바꿔도 된다. */
+  --radius-6: 6px;
+  --radius-10: 10px;
+  --radius-16: 16px;
+  --radius-20: 20px;
+  --radius-22: 22px;
+  --radius-24: 24px;
+  --radius-28: 28px;
+  --radius-32: 32px;
+  --radius-36: 36px;
+  --radius-40: 40px; /* 프레임 모서리 */
+  --radius-pill: 999px;
+  --radius-circle: 50%;
+}

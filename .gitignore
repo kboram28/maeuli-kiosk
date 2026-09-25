@@ -5,9 +5,7 @@ __pycache__/
 .DS_Store
 web/
 *.wav
-
-graph_diff.txt
-graph_local_diff.txt
+*.zip
 
 graph_diff.txt
 graph_local_diff.txt

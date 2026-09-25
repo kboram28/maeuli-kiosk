@@ -1,0 +1,15 @@
+# 프론트만 Docker로 띄운다. 백엔드는 BACKEND_URL(원격 터널 등)로 Vite 프록시.
+# 사용: docker compose -f compose.dev.yml up -d --build
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    ports:
+      - "5173:5173"
+    volumes:
+      # 소스 수정이 컨테이너에 바로 반영되도록 마운트
+      - .:/app
+      # 호스트 node_modules가 덮어쓰지 않도록 익명 볼륨으로 분리
+      - /app/node_modules
+    env_file: .env.docker

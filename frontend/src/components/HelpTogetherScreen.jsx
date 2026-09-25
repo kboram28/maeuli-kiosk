@@ -1,0 +1,328 @@
+import { useEffect, useRef, useState } from 'react';
+import AccessibleText from '../AccessibleText';
+import { getHelpRequest, getHelpRequests, getMyHelpApplications, previewHelpApplication, submitHelpApplication } from '../api/kiosk';
+import { ensureSession } from '../ensureSession';
+import { dateWithWeekday, slotLabel, toKoreanDate } from '../helpFormat';
+import { HELP_APPLY_KEY, HELP_ID_KEY } from '../kioskSession';
+import { goToScreen } from '../screenFlow';
+import HelpCalendar, { marksFromRequests } from './HelpCalendar';
+import { HelpBoard } from './HelpHomeScreen';
+import HelpPress from './HelpPress';
+import NoticeShell from './NoticeShell';
+
+function remainingText(item) {
+  const left = Math.max((item.headcount ?? 0) - (item.applied_count ?? 0), 0);
+  return `${left}명 남음`;
+}
+
+function isoDay(value) {
+  return String(value || '').slice(0, 10);
+}
+
+export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSize }) {
+  const [items, setItems] = useState([]);
+  const [detail, setDetail] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // setState 는 비동기라 연타가 busy 보다 먼저 들어온다. 본인 확인과 같이 동기 잠금으로 막는다.
+  const isSubmittingRef = useRef(false);
+  const [error, setError] = useState('');
+  const [page, setPage] = useState(0);
+  const [pickedDate, setPickedDate] = useState(null);
+
+  const screen = mode === 'list' ? 'E-06' : mode === 'detail' ? 'E-07' : mode === 'confirm' ? 'E-08' : 'E-09';
+  const label = mode === 'list' ? '함께하기 목록' : mode === 'detail' ? '함께하기 상세' : mode === 'confirm' ? '지원 최종 확인' : '지원 완료';
+
+  useEffect(() => {
+    let alive = true;
+    ensureSession()
+      .then(() => getHelpRequests({ limit: 20 }))
+      .then((data) => {
+        if (!alive) return;
+        setItems(data?.items ?? []);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setFailed(true);
+      });
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (mode === 'list') return undefined;
+    const requestId = window.sessionStorage.getItem(HELP_ID_KEY);
+    if (!requestId) {
+      goToScreen('E-06');
+      return undefined;
+    }
+
+    let alive = true;
+    ensureSession()
+      .then(() => getHelpRequest(requestId))
+      .then((data) => {
+        if (!alive) return;
+        setDetail(data);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setFailed(true);
+      });
+    return () => { alive = false; };
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode !== 'confirm') return undefined;
+    try {
+      setPreview(JSON.parse(window.sessionStorage.getItem(HELP_APPLY_KEY) || 'null'));
+    } catch {
+      setPreview(null);
+    }
+    return undefined;
+  }, [mode]);
+
+  const openDetail = (item) => {
+    window.sessionStorage.setItem(HELP_ID_KEY, item.help_request_id);
+    goToScreen('E-07');
+  };
+
+  const startApply = async () => {
+    if (isSubmittingRef.current || !detail) return;
+    isSubmittingRef.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await ensureSession();
+      const res = await previewHelpApplication(detail.help_request_id, { requestVersion: detail.request_version });
+      window.sessionStorage.setItem(HELP_APPLY_KEY, JSON.stringify(res));
+      goToScreen('E-08');
+    } catch (err) {
+      isSubmittingRef.current = false;
+      setBusy(false);
+      setError(err?.sentences?.[0] || '지금 신청할 수 없어요. 본인 확인 뒤 다시 해 주세요.');
+    }
+  };
+
+  const finishApply = async (replaceApplicationId) => {
+    if (isSubmittingRef.current || !detail) return;
+    isSubmittingRef.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await ensureSession();
+      let replaceId = replaceApplicationId;
+      if (preview?.checks?.slot_duplicate && !replaceId) {
+        const mine = await getMyHelpApplications({ limit: 20 });
+        const existingId = preview?.conflict?.existing?.help_request_id;
+        replaceId = mine?.items?.find((item) => item.help_request_id === existingId)?.application_id;
+      }
+      await submitHelpApplication(detail.help_request_id, {
+        requestVersion: detail.request_version,
+        replaceApplicationId: replaceId,
+      });
+      goToScreen('E-09');
+    } catch (err) {
+      isSubmittingRef.current = false;
+      setBusy(false);
+      setError(err?.sentences?.[0] || '신청하지 못했어요. 다시 눌러 주세요.');
+    }
+  };
+
+  const marks = marksFromRequests(items);
+  const conflict = preview?.checks?.slot_duplicate;
+
+  return (
+    <NoticeShell
+      screen={screen}
+      brand="품앗이"
+      fontSizeMode={fontSizeMode}
+      onToggleFontSize={onToggleFontSize}
+      label={label}
+    >
+      {mode === 'list' ? (
+        <>
+          <section className="help-carousel">
+            <div className="help-form-head">
+              <AccessibleText className="help-form-title">
+                {pickedDate ? `${toKoreanDate(pickedDate)} 품앗이를 먼저 보여드려요` : '함께할 품앗이를 골라주세요'}
+              </AccessibleText>
+              {pickedDate ? (
+                <HelpPress className="notice-ghost" label="전체 보기" onActivate={() => { setPickedDate(null); setPage(0); }} />
+              ) : null}
+            </div>
+            <div className="help-carousel-row">
+              <button
+                type="button"
+                className="help-cal-nav"
+                aria-label="이전 품앗이"
+                disabled={page === 0}
+                onClick={() => setPage((current) => Math.max(0, current - 1))}
+              >
+                <span aria-hidden="true">‹</span>
+              </button>
+              <div className="help-carousel-cards">
+                {([...items].sort((a, b) => {
+                  if (!pickedDate) return 0;
+                  const aHit = isoDay(a.work_date) === pickedDate ? 0 : 1;
+                  const bHit = isoDay(b.work_date) === pickedDate ? 0 : 1;
+                  return aHit - bHit;
+                })).slice(page * 3, page * 3 + 3).map((item) => (
+                  <article
+                    className={`help-pick${pickedDate && isoDay(item.work_date) === pickedDate ? ' is-picked' : ''}`}
+                    key={item.help_request_id}
+                  >
+                    <AccessibleText className="help-pick-title">{item.task}</AccessibleText>
+                    <AccessibleText className="help-pick-meta">{toKoreanDate(item.work_date)}</AccessibleText>
+                    <AccessibleText className="help-pick-meta">{slotLabel(item.time_slot?.code)}</AccessibleText>
+                    <span className="help-status">{remainingText(item)}</span>
+                    <HelpPress className="notice-ghost" label="보기" onActivate={() => openDetail(item)} />
+                  </article>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="help-cal-nav"
+                aria-label="다음 품앗이"
+                disabled={(page + 1) * 3 >= items.length}
+                onClick={() => setPage((current) => current + 1)}
+              >
+                <span aria-hidden="true">›</span>
+              </button>
+            </div>
+            {!failed && items.length === 0 ? (
+              <AccessibleText className="notice-empty">지금 함께할 품앗이가 없어요</AccessibleText>
+            ) : null}
+          </section>
+          <HelpCalendar
+            marks={marks}
+            selectedDate={pickedDate}
+            onSelectDate={(iso) => { setPickedDate(iso); setPage(0); }}
+            onMine={() => goToScreen('E-10')}
+          />
+        </>
+      ) : null}
+
+      {mode === 'detail' && detail ? (
+        <>
+          <section className="help-form">
+            <div className="help-form-head">
+              <AccessibleText className="help-form-title">{detail.task}</AccessibleText>
+              <span className="help-status">{remainingText(detail)}</span>
+            </div>
+            <div className="help-option">
+              <span className="help-option-chip">언제</span>
+              <AccessibleText as="span" className="help-option-value">{dateWithWeekday(detail.work_date)}</AccessibleText>
+            </div>
+            <div className="help-option">
+              <span className="help-option-chip">어디</span>
+              <AccessibleText as="span" className="help-option-value">{detail.place_detail ? `${detail.place} (${detail.place_detail})` : detail.place}</AccessibleText>
+            </div>
+            <div className="help-option">
+              <span className="help-option-chip">할 일</span>
+              <AccessibleText as="span" className="help-option-value">{detail.task}</AccessibleText>
+            </div>
+            <div className="help-time-row">
+              <AccessibleText className="help-form-guide">참여할 시간</AccessibleText>
+              {['MORNING', 'AFTERNOON', 'ALL_DAY'].map((code) => (
+                <span
+                  key={code}
+                  className={`help-time${detail.time_slot?.code === code || (!detail.time_slot?.code && code === 'MORNING') ? ' is-selected' : ''}`}
+                >
+                  {slotLabel(code)}
+                </span>
+              ))}
+            </div>
+            {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
+            <div className="help-form-actions">
+              <HelpPress className="notice-primary" label="함께하기" disabled={busy} onActivate={startApply} />
+            </div>
+          </section>
+          <HelpCalendar marks={marks} onMine={() => goToScreen('E-10')} />
+        </>
+      ) : null}
+
+      {mode === 'confirm' ? (
+        <div className="help-screen is-covered">
+          <HelpBoard />
+          <div className="help-scrim">
+          <div className="help-popup" data-geometry-lock>
+            <AccessibleText className="help-modal-title">
+              {conflict ? '두 품앗이의 시간이 겹쳐요' : '함께하기 전 확인해주세요'}
+            </AccessibleText>
+            <AccessibleText className="help-modal-note">
+              {conflict ? '참여할 품앗이 하나를 골라 주세요' : '맞으면 확인을 눌러 주세요'}
+            </AccessibleText>
+            {conflict ? (
+              <div className="help-conflict">
+                <AccessibleText className="help-conflict-item">지금: {preview?.conflict?.existing?.task} · {slotLabel(preview?.conflict?.existing?.time_slot?.code)}</AccessibleText>
+                <AccessibleText className="help-conflict-item">바꿀 일: {preview?.conflict?.new?.task} · {slotLabel(preview?.conflict?.new?.time_slot?.code)}</AccessibleText>
+              </div>
+            ) : (
+              <dl className="notice-fields">
+                <div className="notice-field">
+                  <dt><AccessibleText as="span">할 일</AccessibleText></dt>
+                  <dd><AccessibleText as="span">{detail?.task}</AccessibleText></dd>
+                </div>
+                <div className="notice-field">
+                  <dt><AccessibleText as="span">날짜</AccessibleText></dt>
+                  <dd><AccessibleText as="span">{dateWithWeekday(detail?.work_date)}</AccessibleText></dd>
+                </div>
+                <div className="notice-field">
+                  <dt><AccessibleText as="span">시간</AccessibleText></dt>
+                  <dd><AccessibleText as="span">{slotLabel(detail?.time_slot?.code)}</AccessibleText></dd>
+                </div>
+                <div className="notice-field">
+                  <dt><AccessibleText as="span">장소</AccessibleText></dt>
+                  <dd><AccessibleText as="span">{detail?.place}</AccessibleText></dd>
+                </div>
+              </dl>
+            )}
+            {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
+            <div className="help-modal-actions">
+              {conflict ? (
+                <>
+                  <HelpPress className="notice-ghost" label="그대로 둘래요" onActivate={() => goToScreen('E-07')} />
+                  <HelpPress className="notice-primary" label="이걸로 바꿀래요" disabled={busy} onActivate={() => finishApply()} />
+                </>
+              ) : (
+                <>
+                  <HelpPress className="notice-ghost" label="다시 보기" onActivate={() => goToScreen('E-07')} />
+                  <HelpPress className="notice-primary" label="신청하기" disabled={busy} onActivate={() => finishApply()} />
+                </>
+              )}
+            </div>
+          </div>
+          </div>
+        </div>
+      ) : null}
+
+      {mode === 'done' ? (
+        <div className="help-screen is-covered">
+          <HelpBoard />
+          <div className="help-scrim">
+            <div className="help-popup help-popup--center" data-geometry-lock>
+              <svg className="help-check" viewBox="0 0 180 180" aria-hidden="true">
+                <circle cx="90" cy="90" r="78" fill="none" stroke="currentColor" strokeWidth="8" />
+                <path d="M52 92l26 26 50-54" fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <AccessibleText className="help-modal-title">함께하기 신청이 완료됐습니다</AccessibleText>
+              <AccessibleText className="help-modal-note">
+                {detail?.task ? `${detail.task} · ${dateWithWeekday(detail.work_date)} ${slotLabel(detail.time_slot?.code)}` : '내 품앗이에서 다시 볼 수 있어요'}
+              </AccessibleText>
+              <span className="help-status">현재 상태 참여 예정</span>
+              <div className="help-modal-actions">
+                <HelpPress className="notice-ghost" label="내역 확인" onActivate={() => goToScreen('E-10')} />
+                <HelpPress className="notice-primary" label="이용 종료" onActivate={() => goToScreen('F-03')} />
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {failed ? (
+        <AccessibleText className="notice-empty">품앗이를 불러오지 못했어요. 목록에서 다시 골라 주세요.</AccessibleText>
+      ) : null}
+    </NoticeShell>
+  );
+}

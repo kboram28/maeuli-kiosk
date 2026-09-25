@@ -1,0 +1,227 @@
+import { useEffect, useState } from 'react';
+import { AccessibilityContext, useAutoFit } from './AccessibleText';
+import { getScreenFromUrl, goToScreen } from './screenFlow';
+import { ROUTES } from './flowRoutes';
+import useFlowNavigation from './useFlowNavigation';
+import IdleScreen from './components/IdleScreen';
+import BirthDateScreen from './components/BirthDateScreen';
+import PinScreen from './components/PinScreen';
+import IdentityConfirmedScreen from './components/IdentityConfirmedScreen';
+import HomeMenuScreen from './components/HomeMenuScreen';
+import NoticeListScreen from './components/NoticeListScreen';
+import NoticeDetailScreen from './components/NoticeDetailScreen';
+import HelpHomeScreen from './components/HelpHomeScreen';
+import HelpRecruitScreen from './components/HelpRecruitScreen';
+import HelpTogetherScreen from './components/HelpTogetherScreen';
+import MarketHomeScreen from './components/MarketHomeScreen';
+import LeaveDraftScreen from './components/LeaveDraftScreen';
+
+function A01Screen({ fontSizeMode, onToggleFontSize }) {
+  return <IdleScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function A02Screen({ fontSizeMode, onToggleFontSize }) {
+  return <BirthDateScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function A03Screen({ fontSizeMode, onToggleFontSize }) {
+  return <PinScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function A04Screen({ fontSizeMode, onToggleFontSize }) {
+  return <IdentityConfirmedScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function A05Screen({ fontSizeMode, onToggleFontSize }) {
+  return <HomeMenuScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function C01Screen({ fontSizeMode, onToggleFontSize }) {
+  return <NoticeListScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function C02Screen({ fontSizeMode, onToggleFontSize }) {
+  return <NoticeDetailScreen mode="detail" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function C03Screen({ fontSizeMode, onToggleFontSize }) {
+  return <NoticeDetailScreen mode="answer" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function C04Screen({ fontSizeMode, onToggleFontSize }) {
+  return <NoticeDetailScreen mode="no_answer" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function C05Screen({ fontSizeMode, onToggleFontSize }) {
+  return <NoticeDetailScreen mode="relay" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function E01Screen({ fontSizeMode, onToggleFontSize }) {
+  return <HelpHomeScreen mode="home" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function E02Screen({ fontSizeMode, onToggleFontSize }) {
+  return <HelpRecruitScreen step={1} fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function E03Screen({ fontSizeMode, onToggleFontSize }) {
+  return <HelpRecruitScreen step={2} fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function E04Screen({ fontSizeMode, onToggleFontSize }) {
+  return <HelpRecruitScreen step="confirm" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function E05Screen({ fontSizeMode, onToggleFontSize }) {
+  return <HelpRecruitScreen step="done" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function E06Screen({ fontSizeMode, onToggleFontSize }) {
+  return <HelpTogetherScreen mode="list" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function E07Screen({ fontSizeMode, onToggleFontSize }) {
+  return <HelpTogetherScreen mode="detail" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function E08Screen({ fontSizeMode, onToggleFontSize }) {
+  return <HelpTogetherScreen mode="confirm" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function E09Screen({ fontSizeMode, onToggleFontSize }) {
+  return <HelpTogetherScreen mode="done" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function E10Screen({ fontSizeMode, onToggleFontSize }) {
+  return <HelpHomeScreen mode="mine" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function D01Screen({ fontSizeMode, onToggleFontSize }) {
+  return <MarketHomeScreen mode="catalog" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function D02Screen({ fontSizeMode, onToggleFontSize }) {
+  return <MarketHomeScreen mode="cart" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function D03Screen({ fontSizeMode, onToggleFontSize }) {
+  return <MarketHomeScreen mode="memo" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function D04Screen({ fontSizeMode, onToggleFontSize }) {
+  return <MarketHomeScreen mode="confirm" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function D05Screen({ fontSizeMode, onToggleFontSize }) {
+  return <MarketHomeScreen mode="done" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function D06Screen({ fontSizeMode, onToggleFontSize }) {
+  return <MarketHomeScreen mode="history" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function F02Screen({ fontSizeMode, onToggleFontSize }) {
+  return <LeaveDraftScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function F03Screen({ fontSizeMode, onToggleFontSize }) {
+  return <HomeMenuScreen mode="end" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+/* 화면 코드 → 컴포넌트 매핑 (새 화면은 여기에만 추가) */
+const SCREENS = {
+  'A-01': A01Screen,
+  'A-02': A02Screen,
+  'A-03': A03Screen,
+  'A-04': A04Screen,
+  'A-05': A05Screen,
+  'C-01': C01Screen,
+  'C-02': C02Screen,
+  'C-03': C03Screen,
+  'C-04': C04Screen,
+  'C-05': C05Screen,
+  'E-01': E01Screen,
+  'E-02': E02Screen,
+  'E-03': E03Screen,
+  'E-04': E04Screen,
+  'E-05': E05Screen,
+  'E-06': E06Screen,
+  'E-07': E07Screen,
+  'E-08': E08Screen,
+  'E-09': E09Screen,
+  'E-10': E10Screen,
+  'D-01': D01Screen,
+  'D-02': D02Screen,
+  'D-03': D03Screen,
+  'D-04': D04Screen,
+  'D-05': D05Screen,
+  'D-06': D06Screen,
+  'F-02': F02Screen,
+  'F-03': F03Screen,
+};
+
+export default function App() {
+  const FONT_SIZE_STORAGE_KEY = 'kiosk-font-size';
+  const [scale, setScale] = useState(1);
+  const [screen, setScreen] = useState(getScreenFromUrl());
+  const [fontSizeMode, setFontSizeMode] = useState(() => (
+    window.localStorage.getItem(FONT_SIZE_STORAGE_KEY) === 'large' ? 'large' : 'normal'
+  ));
+
+  const toggleFontSize = () => {
+    setFontSizeMode((currentMode) => currentMode === 'large' ? 'normal' : 'large');
+  };
+
+  useEffect(() => {
+    const handleScreenChange = () => setScreen(getScreenFromUrl());
+
+    if (new URLSearchParams(window.location.search).get('screen') !== screen) {
+      goToScreen(screen, { replace: true });
+    }
+
+    window.addEventListener('popstate', handleScreenChange);
+    return () => window.removeEventListener('popstate', handleScreenChange);
+  }, [screen]);
+
+  useEffect(() => {
+    const updateScale = () => {
+      setScale(Math.min(window.innerWidth / 1080, window.innerHeight / 1920));
+    };
+
+    updateScale();
+    window.addEventListener('resize', updateScale);
+    return () => window.removeEventListener('resize', updateScale);
+  }, []);
+
+  useEffect(() => {
+    window.localStorage.setItem(FONT_SIZE_STORAGE_KEY, fontSizeMode);
+  }, [fontSizeMode]);
+
+  // 글씨 크게: 박스 크기 고정 + 박스 단위 자동 맞춤 (AccessibleText.jsx)
+  useAutoFit(fontSizeMode, screen);
+
+  // 화면 전환 연결: 버튼 kiosk-action 이벤트 + 본문 빈 곳 터치('@tap') 처리
+  useFlowNavigation(screen);
+
+  // 화면 코드에 맞는 컴포넌트 (없으면 A-01). 함수 호출 대신 JSX로 렌더링해야 React가 화면을 구분함
+  const CurrentScreen = SCREENS[screen] ?? A01Screen;
+
+  // 이 화면에 '@tap' 연결이 있으면 본문에 손가락 커서만 표시 (보이는 디자인은 그대로)
+  const hasTapRoute = Boolean(ROUTES[screen]?.['@tap']);
+
+  return (
+    <div className="kiosk-stage">
+      <div className="kiosk-frame-holder" style={{ width: 1080 * scale, height: 1920 * scale }}>
+        <main
+          className={`kiosk-frame screen-${screen}${fontSizeMode === 'large' ? ' font-size-large' : ''}${hasTapRoute ? ' has-tap-route' : ''}`}
+          data-node-id="4:2"
+          style={{ transform: `scale(${scale})` }}
+        >
+          <AccessibilityContext.Provider value={fontSizeMode}>
+            <CurrentScreen fontSizeMode={fontSizeMode} onToggleFontSize={toggleFontSize} />
+          </AccessibilityContext.Provider>
+        </main>
+      </div>
+    </div>
+  );
+}

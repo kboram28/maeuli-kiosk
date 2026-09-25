@@ -1,0 +1,56 @@
+import AccessibleText from '../AccessibleText';
+import { discardUnsaved, readLeaveFrom } from '../draftGuard';
+import { goToScreen } from '../screenFlow';
+import HelpPress from './HelpPress';
+import HelpRecruitScreen from './HelpRecruitScreen';
+import MarketHomeScreen from './MarketHomeScreen';
+
+function LeaveOverlay({ onStay, onLeave }) {
+  return (
+    <div className="home-modal-layer" role="presentation">
+      <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="leave-title">
+        <AccessibleText id="leave-title" className="home-modal-title">작성 중인 내용이 있습니다</AccessibleText>
+        <AccessibleText className="home-modal-guide">지금 나가면 입력한 내용이 사라집니다</AccessibleText>
+        <div className="common-modal-actions">
+          <HelpPress className="notice-ghost common-outline" label="계속 작성" onActivate={onStay} />
+          <HelpPress className="notice-primary common-warn" label="나가기" onActivate={onLeave} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function LeaveDraftScreen({ fontSizeMode, onToggleFontSize }) {
+  const from = readLeaveFrom();
+  const overlay = (
+    <LeaveOverlay
+      onStay={() => goToScreen(from)}
+      onLeave={() => {
+        discardUnsaved(from);
+        goToScreen('A-05');
+      }}
+    />
+  );
+
+  if (from.startsWith('D')) {
+    const mode = from === 'D-02' ? 'cart' : from === 'D-03' ? 'memo' : from === 'D-04' ? 'confirm' : 'catalog';
+    return (
+      <MarketHomeScreen
+        mode={mode}
+        extraOverlay={overlay}
+        fontSizeMode={fontSizeMode}
+        onToggleFontSize={onToggleFontSize}
+      />
+    );
+  }
+
+  const step = from === 'E-03' ? 2 : from === 'E-04' ? 'confirm' : 1;
+  return (
+    <HelpRecruitScreen
+      step={step}
+      extraOverlay={overlay}
+      fontSizeMode={fontSizeMode}
+      onToggleFontSize={onToggleFontSize}
+    />
+  );
+}

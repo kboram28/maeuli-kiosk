@@ -1,0 +1,7 @@
+# 모든 텍스트 파일은 LF로 고정 — 윈도우에서 작업해도 서버(리눅스)와 같은 줄바꿈 유지
+* text=auto eol=lf
+
+# 이미지·폰트는 줄바꿈 변환 대상이 아님 (바이너리로 취급)
+*.png   binary
+*.svg   text eol=lf
+*.woff2 binary
