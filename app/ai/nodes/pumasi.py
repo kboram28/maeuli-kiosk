@@ -8,7 +8,7 @@ from app.ai.state import AppState
 from app.core.config import settings
 from app.ai.llm import model
 # [백엔드 수정] 백엔드 오류(회원 전용 등)를 사용자 문장으로 안내하고, 단말 키(X-Kiosk-Key)를 함께 보내기 위한 도구
-from app.ai.services.backend_client import BackendUserError, auth_headers
+from app.ai.services.backend_client import BackendUserError, auth_headers, check_response
 from app.ai.services.pumasi_service import (
     fetch_my_pumasi_applications,
     fetch_pumasi_list,
@@ -537,6 +537,9 @@ def connect_backend_pumasi_apply(state: AppState):  # 모의 데이터 이용
             "response": "품앗이 지원 정보를 확인할 수 없습니다.",
             "action": "PUMASI_APPLY_FAILED"
         }
+    
+    # [AI 추가] 260925
+    member_id = str(member_id)  # 다른 타입이더라도 무조건 문자열로 받을 수 있도록
 
     help_request_id = selected["help_request_id"]
     request_version = selected["request_version"]
@@ -792,7 +795,10 @@ def connect_backend_pumasi_apply_conflict(state: AppState):  # 260924 수정
             "response": "품앗이 변경 정보를 확인할 수 없습니다.",
             "action": "PUMASI_APPLY_FAILED"
         }
-
+    
+    # [AI 추가] 260925
+    member_id = str(member_id)  # 다른 타입이더라도 무조건 문자열로 받을 수 있도록
+    
     old_application_id = conflict.get("application_id")
 
     if not old_application_id:
@@ -809,6 +815,13 @@ def connect_backend_pumasi_apply_conflict(state: AppState):  # 260924 수정
             request_version=selected["request_version"],
             session_token=session_token
         )
+
+    # [AI] 260925 추가
+    except BackendUserError as e:
+        return {
+            "response": e.message,
+            "action": "PUMASI_APPLY_FAILED"
+        }
 
     except requests.RequestException:
         return {
