@@ -98,6 +98,7 @@ def save_market_cart_item(
                 c for c in MOCK_MARKET_CART
                 if c["member_id"] == member_id
                 and c["visit_id"] == visit_id
+                and not c.get("submitted_request_id")  # 주문 확정된 장바구니는 다시 쓰지 않는다
             ),
             None
         )
@@ -211,6 +212,7 @@ def fetch_market_cart(
             cart
             for cart in MOCK_MARKET_CART
             if cart.get("member_id") == member_id
+            and not cart.get("submitted_request_id")
         ]
 
         if not carts:
@@ -270,6 +272,94 @@ def fetch_market_cart(
             "success": False,
             "error_code": "BACKEND_UNAVAILABLE",
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
+        }
+
+# [AI 추가] 260927
+def submit_market_request(
+    cart_id: str,
+    session_token: str | None = None
+):
+    """장바구니 내용을 최종 주문으로 확정한다."""
+
+    if settings.use_mock:
+        cart = next(
+            (c for c in MOCK_MARKET_CART if c["cart_id"] == cart_id),
+            None
+        )
+
+        if cart is None:
+            return {
+                "success": False,
+                "user_message": "장바구니가 없어요.",
+            }
+
+        # 같은 cart_id 로 다시 보내도 새 주문을 만들지 않는다 (백엔드와 같게)
+        if not cart.get("submitted_request_id"):
+            cart["submitted_request_id"] = f"mreq_{uuid.uuid4().hex[:10]}"
+
+        items = []
+        for cart_item in MOCK_MARKET_CART_ITEM:
+            if cart_item["cart_id"] != cart_id:
+                continue
+
+            product = next(
+                (
+                    p for p in MOCK_MARKET_PRODUCT_LIST
+                    if p["product_id"] == cart_item.get("product_id")
+                ),
+                {}
+            )
+            unit_price = product.get("price_hint")
+
+            items.append({
+                "product_name": product.get("product_name"),
+                "requested_name": cart_item.get("requested_name"),
+                "quantity": cart_item["quantity"],
+                "expected_unit_price": unit_price,
+                "expected_amount": (
+                    unit_price * cart_item["quantity"]
+                    if unit_price is not None else None
+                ),
+            })
+
+        return {
+            "market_request_id": cart["submitted_request_id"],
+            "cart_id": cart_id,
+            "items": items,
+            "expected_total": {
+                "amount": sum(i["expected_amount"] or 0 for i in items),
+            },
+        }
+
+    payload = {
+        "cart_id": cart_id,
+        "confirmed": True,
+    }
+
+    try:
+        response = requests.post(
+            f"{settings.backend_base_url}/market/requests",
+            json=payload,
+            headers=_auth_headers(session_token),
+            timeout=settings.backend_timeout,
+        )
+
+        if response.status_code >= 400:
+            return {
+                "success": False,
+                "user_message": _get_error_message(response),
+            }
+
+        return response.json()
+
+    except requests.RequestException:
+        return {
+            "success": False,
+            "error_code": "BACKEND_UNAVAILABLE",
+            "user_message": (
+                "주문을 확정하는 중 문제가 발생했어요. "
+                "잠시 후 다시 시도해 주세요."
+            ),
         }
 
 
