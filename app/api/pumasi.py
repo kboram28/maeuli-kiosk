@@ -15,7 +15,7 @@ from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
@@ -203,6 +203,10 @@ async def get_help_requests(
         stmt = stmt.where(HelpRequest.task_type == task_type)
     if time_slot:
         stmt = stmt.where(HelpRequest.time_slot_code == time_slot)
+    # 단말이 속한 마을의 모집만 준다 (세션이 있을 때. 마을이 정해지지 않은 모집은 모두에게 보인다)
+    if session and session.get("village_id"):
+        stmt = stmt.where(or_(HelpRequest.village_id == str(session["village_id"]),
+                              HelpRequest.village_id.is_(None)))
     rows = (await db.execute(stmt)).scalars().all()
 
     # 기본은 '지금 지원할 수 있는 모집(모집 중)'만. include_full=true 면 모집 완료(인원 참)도 포함한다.

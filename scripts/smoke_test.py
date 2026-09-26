@@ -121,11 +121,15 @@ def scenario_market(c: httpx.Client) -> None:
                 check(again.status_code in (200, 201), "같은 장바구니 재확정은 처음 결과를 돌려줌", f"{again.status_code}")
                 mine = c.get("/me/market-requests", headers=h)
                 check(mine.status_code == 200, "내 주문 내역", f"{mine.status_code}")
-                for req in mine.json().get("requests", mine.json().get("items", [])):
-                    for it in req.get("items", []):
-                        if (it.get("status") or {}).get("code") in ("REQUESTED", "SUBMITTED", "PENDING"):
-                            c.patch(f"/market/request-items/{it['item_id']}", headers=h,
-                                    json={"expected_version": it.get("item_version", 1), "action": "cancel", "confirmed": True})
+                # 응답은 방문(visits)별로 묶여 있다. 테스트가 넣은 주문 항목을 취소해 자료가 쌓이지 않게 한다.
+                left = 0
+                for visit in mine.json().get("visits", []):
+                    for it in visit.get("items", []):
+                        if (it.get("status") or {}).get("code") == "REQUESTED":
+                            cx = c.patch(f"/market/request-items/{it['item_id']}", headers=h,
+                                         json={"expected_version": it["item_version"], "action": "cancel", "confirmed": True})
+                            left += cx.status_code != 200
+                check(left == 0, "주문 항목 취소(정리)", f"{left}건 취소 실패")
     end(c, sid, h)
 
 
