@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { clearAfterLogin, consumeAfterLogin } from '../guestAccess';
+import { consumeAfterLogin } from '../guestAccess';
 import { MEMBER_NAME_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import KioskBar from './KioskBar';
@@ -27,12 +27,6 @@ export default function IdentityConfirmedScreen({ fontSizeMode, onToggleFontSize
     goToScreen(consumeAfterLogin('A-05'));
   };
 
-  const goHome = () => {
-    left.current = true;
-    clearAfterLogin();
-    goToScreen('A-01');
-  };
-
   useEffect(() => {
     const timer = window.setTimeout(goNext, AUTO_NEXT_MS);
     return () => window.clearTimeout(timer);
@@ -44,7 +38,7 @@ export default function IdentityConfirmedScreen({ fontSizeMode, onToggleFontSize
     <div className="idle-shell">
       <header className="idle-topbar">
         <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <TopBarActions onHome={goHome} homeLabel="처음으로" />
+        <TopBarActions />
       </header>
 
       <section

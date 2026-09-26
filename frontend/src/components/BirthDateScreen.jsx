@@ -80,7 +80,8 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
     setDigits((current) => current.slice(0, -1));
   };
 
-  const goHome = () => {
+  // 취소하면 이어가려던 화면(함께하기 등)도 버리고 대기 화면으로 돌아간다
+  const cancelAndLeave = () => {
     clearIdentityDraft();
     clearAfterLogin();
     goToScreen('A-01');
@@ -103,7 +104,7 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
     <div className="id-shell">
       <header className="idle-topbar">
         <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <TopBarActions onHome={goHome} homeLabel="처음으로" />
+        <TopBarActions />
       </header>
 
       <section className="id-stage" data-geometry-lock aria-label="생년월일 입력">
@@ -136,7 +137,7 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
             <NextButton disabled={!ready} onActivate={goNext} />
           </div>
 
-          <button type="button" className="id-cancel" onClick={goHome}>
+          <button type="button" className="id-cancel" onClick={cancelAndLeave}>
             <AccessibleText as="span">취소하고 돌아가기</AccessibleText>
           </button>
           <AccessibleText className="id-footnote">

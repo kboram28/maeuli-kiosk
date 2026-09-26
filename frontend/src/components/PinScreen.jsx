@@ -68,12 +68,6 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
     setDigits((current) => current.slice(0, -1));
   };
 
-  const goHome = () => {
-    clearIdentityDraft();
-    clearAfterLogin();
-    goToScreen('A-01');
-  };
-
   const submit = async () => {
     // PIN 은 문자열 그대로 — Number 변환 금지(앞자리 0 유지)
     // 동기 가드를 먼저 — StrictMode·연타·키+포인터 중복에도 ACC-03 는 1회만
@@ -160,7 +154,7 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
     <div className="id-shell">
       <header className="idle-topbar">
         <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <TopBarActions onHome={goHome} homeLabel="처음으로" />
+        <TopBarActions />
       </header>
 
       <section className="id-stage" data-geometry-lock aria-label="비밀번호 입력">
@@ -214,7 +208,16 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
             <ConfirmButton disabled={!ready} busy={busy} onActivate={submit} />
           </div>
 
-          <button type="button" className="id-cancel" onClick={goHome} disabled={inputLocked}>
+          <button
+            type="button"
+            className="id-cancel"
+            onClick={() => {
+              clearIdentityDraft();
+              clearAfterLogin();
+              goToScreen('A-01');
+            }}
+            disabled={inputLocked}
+          >
             <AccessibleText as="span">취소하고 돌아가기</AccessibleText>
           </button>
           <AccessibleText className="id-footnote">

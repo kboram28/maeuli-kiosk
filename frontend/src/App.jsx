@@ -15,6 +15,7 @@ import HelpRecruitScreen from './components/HelpRecruitScreen';
 import HelpTogetherScreen from './components/HelpTogetherScreen';
 import MarketHomeScreen from './components/MarketHomeScreen';
 import LeaveDraftScreen from './components/LeaveDraftScreen';
+import WelfareScreen from './components/WelfareScreen';
 
 function A01Screen({ fontSizeMode, onToggleFontSize }) {
   return <IdleScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
@@ -120,6 +121,14 @@ function D06Screen({ fontSizeMode, onToggleFontSize }) {
   return <MarketHomeScreen mode="history" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
+function W01Screen({ fontSizeMode, onToggleFontSize }) {
+  return <WelfareScreen mode="list" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function W02Screen({ fontSizeMode, onToggleFontSize }) {
+  return <WelfareScreen mode="detail" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
 function F02Screen({ fontSizeMode, onToggleFontSize }) {
   return <LeaveDraftScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
@@ -156,6 +165,8 @@ const SCREENS = {
   'D-04': D04Screen,
   'D-05': D05Screen,
   'D-06': D06Screen,
+  'W-01': W01Screen,
+  'W-02': W02Screen,
   'F-02': F02Screen,
   'F-03': F03Screen,
 };

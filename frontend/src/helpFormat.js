@@ -39,3 +39,30 @@ export function slotLabel(code) {
   if (code === 'ALL_DAY') return '하루';
   return '오전';
 }
+
+/** 목·금처럼 짧은 요일. 날짜로 계산하고 화면 문구에 요일을 적지 않는다. */
+export function weekdayShort(isoDate) {
+  if (!isoDate) return '';
+  const day = new Date(`${String(isoDate).slice(0, 10)}T00:00:00+09:00`).getDay();
+  return ['일', '월', '화', '수', '목', '금', '토'][day];
+}
+
+function shiftIso(iso, days) {
+  const [year, month, day] = String(iso).slice(0, 10).split('-').map(Number);
+  const moved = new Date(Date.UTC(year, month - 1, day + days));
+  const mm = String(moved.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(moved.getUTCDate()).padStart(2, '0');
+  return `${moved.getUTCFullYear()}-${mm}-${dd}`;
+}
+
+/** 지원 취소 마감은 작업일 전날 저녁 6시(한국 시간). */
+export function helpCancelDeadline(workDate) {
+  const date = shiftIso(workDate, -1);
+  return { date, at: Date.parse(`${date}T18:00:00+09:00`) };
+}
+
+/** 지원 완료이고 마감 전일 때만 신청 취소를 연다. */
+export function canCancelHelp(item, now = new Date()) {
+  if (item?.status?.code !== 'APPLIED' || !item.work_date) return false;
+  return now.getTime() < helpCancelDeadline(item.work_date).at;
+}

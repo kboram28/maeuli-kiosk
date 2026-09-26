@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getIdlePanel } from '../api/kiosk';
+import { formatMarketSummary } from '../marketSummary';
 import { goToScreen } from '../screenFlow';
 import KioskBar from './KioskBar';
 import TopBarActions from './TopBarActions';
@@ -81,14 +82,8 @@ function buildSlides(panel) {
 
   const helpOpen = panel.help_open_count ?? 0;
 
-  const visit = panel.next_visit;                    // 없으면 null
-  // 마감은 order_deadline_at이다 — 방문일(visit_date)과 다르다
-  const marketLines = visit
-    ? [
-        `다음 장날 ${dateWithWeekday(visit.visit_date)}`,
-        `${dateWithWeekday(visit.order_deadline_at?.slice(0, 10))} 마감 · ${visit.days_left}일 남았어요`,
-      ]
-    : ['다음 장날이 아직 안 정해졌어요'];
+  // 홈 공동구매 칸과 같은 문구. 방문일이 없으면 줄을 만들지 않는다.
+  const marketLines = formatMarketSummary(panel.next_visit);
 
   return [
     {
@@ -110,7 +105,7 @@ function buildSlides(panel) {
     {
       id: 'market',
       icon: <IconMarket />,
-      title: '공동구매 신청 현황',
+      title: '공동구매',
       lines: marketLines,
       chip: '화면을 누르면 공동구매로 이동',
       screen: 'D-01',
