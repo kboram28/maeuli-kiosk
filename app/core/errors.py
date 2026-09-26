@@ -97,8 +97,8 @@ def notice_unavailable(
         "NOTICE_UNAVAILABLE",
         410,
         "요청한 공지를 확인할 수 없습니다.",
-        "retry",
-        ["해당 공지를 확인할 수 없습니다. 다시 시도해 주세요."],
+        "none",   # 다시 시도해도 소용없다. 화면은 공지 목록으로 안내한다 (Figma P-06)
+        ["지금은 볼 수 없는 공지예요.", "다른 공지를 보여드릴게요."],
         latest_version=latest_version,
     )
 

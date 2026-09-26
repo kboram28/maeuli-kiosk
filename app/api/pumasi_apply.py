@@ -170,6 +170,18 @@ def _err(code: str, http: int, message: str, sentence: str, action: str = "repro
     return AppError(code, http, message, action, [sentence], **kw)
 
 
+# 키오스크 팝업(Figma P-07 · P-08)에 그대로 쓰는 문장이다. 제목과 버튼 이름은 화면이 정한다.
+def _help_not_open() -> AppError:
+    return AppError("HELP_NOT_OPEN", 409, "모집 중이 아닌 품앗이", "reprompt",
+                    ["지금은 참여할 수 없는 품앗이예요.", "다른 모집을 확인해 주세요."])
+
+
+def _help_deadline_passed(message: str) -> AppError:
+    # 마감 뒤에는 앱에서 바꿀 수 없어 이장님께 안내한다 (명세 API-HLP-05·07: connect_operator)
+    return AppError("HELP_DEADLINE_PASSED", 409, message, "connect_operator",
+                    ["신청하거나 취소할 수 있는 시간이 지났어요.", "이장님께 말씀해 주세요."])
+
+
 def _confirmation_required() -> AppError:
     return _err("CONFIRMATION_REQUIRED", 400, "사용자 확인이 필요함", "확인해 주세요.")
 
@@ -295,9 +307,9 @@ async def _apply(db: AsyncSession, help_request_id: str, member_id: str,
 
     status = effective_status(req).code
     if status in ("CANCELLED", "COMPLETED"):
-        raise _err("HELP_NOT_OPEN", 409, "모집 중이 아닌 품앗이", "지금은 지원할 수 없는 품앗이예요.")
+        raise _help_not_open()
     if status == "CLOSED":
-        raise _err("HELP_DEADLINE_PASSED", 409, "지원 마감이 지남", "마감이 지났어요.", "none")
+        raise _help_deadline_passed("지원 마감이 지남")
     if request_version is not None and request_version != req.request_version:
         raise AppError("VERSION_CONFLICT", 409, "모집 정보가 변경됨", "reprompt",
                        ["모집 내용이 바뀌었어요."], latest_version=req.request_version)
@@ -627,8 +639,7 @@ async def cancel_help_application(application_id: str,
         raise _err("ALREADY_PROCESSED", 409, "이미 처리된 지원", "이미 처리된 지원이에요.", "none")
     req = await db.get(HelpRequest, application.help_request_id)
     if effective_status(req).code in ("CLOSED", "COMPLETED"):
-        raise _err("HELP_DEADLINE_PASSED", 409, "지원 마감 이후에는 취소할 수 없음",
-                   "마감이 지났어요.", "none")
+        raise _help_deadline_passed("지원 마감 이후에는 취소할 수 없음")
     await _cancel(db, application)
     await db.commit()
     return await _app_out(db, application)
