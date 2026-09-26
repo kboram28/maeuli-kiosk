@@ -10,6 +10,16 @@ from app.ai.services.market_service import (
     fetch_market_cart
 )
 
+
+# [AI 추가] 260926
+def _unit_of(product: dict | None) -> str:
+    # 수량 단위는 포장 단위(spec_package: 판·팩·포대·병 등)를 쓴다.
+    # spec_count 는 포장 안의 개수(예: 계란 "30구")라서 단위로 쓰지 않는다.
+    package = (product or {}).get("spec_package")
+    if isinstance(package, str) and package.strip():
+        return package.strip()
+    return "개"  # 값이 없으면 "개".
+
 # # 장터 라우팅 # #
 class MarketDecision(BaseModel):
     intent: Literal["MARKET_PURCHASE", "MARKET_VISIT", "MARKET_CART"]  # 장터 구매, 방문온 장터, 장바구니
@@ -343,12 +353,12 @@ def confirm_market_node(state: AppState):
                 total_price += subtotal
 
                 lines.append(
-                    f"- {product_name} {quantity}개 "
+                    f"- {product_name} {quantity}{_unit_of(product)} "  # [AI 수정] 260926
                     f"(약 {subtotal:,}원)"
                 )
             else:
                 lines.append(
-                    f"- {product_name} {quantity}개"
+                    f"- {product_name} {quantity}{_unit_of(product)}"  # [AI 수정] 260926
                 )
 
         if total_price:
@@ -474,7 +484,7 @@ def connect_backend_market_node(state: AppState):
             }
 
         saved_items.append(
-            f"{product_name} {quantity}개"
+            f"{product_name} {quantity}{_unit_of(product)}"  # [AI 수정] 260926
         )
 
     return {
@@ -594,14 +604,15 @@ def market_cart_node(state: AppState):
             total_cart_price += item_total
 
             lines.append(
-                f"{i}. {product_name} - {quantity}개 "
+                f"{i}. {product_name} - {quantity}{_unit_of(product)} "  # [AI 수정] 260926
                 f"/ 약 {item_total:,}원"
             )
         else:
             product_name = item.get("requested_name", "상품")
 
+            # 장바구니 항목에 상품 정보가 함께 온 경우 그 포장 단위를 쓴다
             lines.append(
-                f"{i}. {product_name} - {quantity}개"
+                f"{i}. {product_name} - {quantity}{_unit_of(item.get('product') or item)}"  # [AI 수정] 260926
             )
 
     response = (
