@@ -31,19 +31,21 @@ from app.api.pumasi import (
     build_help_request_out,
     effective_status,
 )
-from app.api.drafts import help_deadline, normalize_help
+from app.api.drafts import normalize_help
+from app.core.app_config import get_config_bool
+from app.core.help_rules import (correctable_until, correctable_until_map, deadline_hour_label,
+                                 deadline_passed, display_names, help_deadline_for)
 from app.core.db import get_session
 from app.core.drafts import load_draft, save_draft
 from app.core.errors import AppError
 from app.core.kiosk import require_member
-from app.core.time import KST, now_kst
+from app.core.time import KST, now_kst, to_kst_iso
 from app.models.mvp import HelpApplication, HelpRequest, HelpRequestEvent
 
 
 router = APIRouter()
 
 TIME_SLOT_LABELS = {"MORNING": "오전", "AFTERNOON": "오후", "ALL_DAY": "종일"}
-CORRECTION_DAYS = 7   # 결과 보고 후 이 기간 안에만 정정할 수 있다 (API-HLP-12)
 
 
 # ── 입력 ─────────────────────────────────────────────────────
@@ -146,6 +148,7 @@ class MyRequestItemOut(BaseModel):
     remaining_count: int
     status: PumasiStatus
     apply_deadline_at: datetime
+    correctable_until: str | None = None   # 결과 정정 기한 (한국 시간 +09:00). 결과 보고 전이면 null
 
 
 class MyApplicationItemOut(BaseModel):
@@ -157,6 +160,7 @@ class MyApplicationItemOut(BaseModel):
     place: str
     status: PumasiStatus
     applied_at: datetime
+    apply_deadline_at: str           # 모집에 저장된 지원 마감 시각 그대로 (다시 계산하지 않음, 한국 시간 +09:00)
 
 
 # ── 공통 도구 ─────────────────────────────────────────────────
@@ -176,10 +180,14 @@ def _help_not_open() -> AppError:
                     ["지금은 참여할 수 없는 품앗이예요.", "다른 모집을 확인해 주세요."])
 
 
-def _help_deadline_passed(message: str) -> AppError:
-    # 마감 뒤에는 앱에서 바꿀 수 없어 이장님께 안내한다 (명세 API-HLP-05·07: connect_operator)
-    return AppError("HELP_DEADLINE_PASSED", 409, message, "connect_operator",
-                    ["신청하거나 취소할 수 있는 시간이 지났어요.", "이장님께 말씀해 주세요."])
+async def _deadline_error(db: AsyncSession, cancelling: bool) -> AppError:
+    """지원 마감(작업일 하루 전 마감 시각) 뒤. 이장님은 품앗이에 관여하지 않으므로 안내는 none."""
+    at = await deadline_hour_label(db)
+    if cancelling:
+        return AppError("HELP_DEADLINE_PASSED", 409, "지원 마감 이후에는 취소할 수 없음", "none",
+                        [f"작업일 전날 {at}가 지나 취소할 수 없어요."])
+    return AppError("HELP_DEADLINE_PASSED", 409, "지원 마감이 지남", "none",
+                    [f"작업일 전날 {at}에 마감됐어요.", "다른 모집을 확인해 주세요."])
 
 
 def _confirmation_required() -> AppError:
@@ -309,7 +317,7 @@ async def _apply(db: AsyncSession, help_request_id: str, member_id: str,
     if status in ("CANCELLED", "COMPLETED"):
         raise _help_not_open()
     if status == "CLOSED":
-        raise _help_deadline_passed("지원 마감이 지남")
+        raise await _deadline_error(db, cancelling=False)
     if request_version is not None and request_version != req.request_version:
         raise AppError("VERSION_CONFLICT", 409, "모집 정보가 변경됨", "reprompt",
                        ["모집 내용이 바뀌었어요."], latest_version=req.request_version)
@@ -392,7 +400,7 @@ async def create_help_request(data: HelpRequestCreateIn, response: Response,
                       place=norm["place"], place_detail=norm["place_detail"], task=norm["task"],
                       task_type=norm["task_type"], equipment=norm["equipment"] or "없음",
                       other_notes=norm["other_notes"], headcount=norm["headcount"],
-                      deadline=help_deadline(norm["work_date"]))
+                      deadline=await help_deadline_for(db, norm["work_date"]))
     else:
         # ── 터치 경로: 항목을 직접 보낸다 ──
         errors = [{"field": k, "reason": "missing"} for k, v in direct.items() if v in (None, "")]
@@ -413,7 +421,7 @@ async def create_help_request(data: HelpRequestCreateIn, response: Response,
                       equipment=data.equipment, other_notes=data.other_notes,
                       headcount=data.headcount,
                       # 지원 마감은 작업일 하루 전 18:00 (KST). 보내오면 그 값을 쓴다.
-                      deadline=data.apply_deadline_at or help_deadline(data.work_date))
+                      deadline=data.apply_deadline_at or await help_deadline_for(db, data.work_date))
 
     slot = values["slot"]
     row = HelpRequest(
@@ -507,7 +515,7 @@ async def my_help_applications(status: str | None = None, limit: int = 20,
         work_date=r.work_date,
         time_slot=PumasiTimeSlot(code=r.time_slot_code, label=r.time_slot_label),
         place=r.place, status=application_status_out(a.application_status),
-        applied_at=a.applied_at) for a, r in rows]
+        applied_at=a.applied_at, apply_deadline_at=r.apply_deadline_at.astimezone(KST).isoformat()) for a, r in rows]   # 저장값 그대로(초 미만 포함)
     return {"items": items, "is_empty": len(items) == 0}
 
 
@@ -569,7 +577,12 @@ async def my_help_requests(status: str | None = None, limit: int = 20,
             remaining_count=max(0, r.headcount - r.applied_count),
             status=st, apply_deadline_at=r.apply_deadline_at))
     limit = max(1, min(limit, 100))
-    return {"total_count": len(items), "items": items[:limit]}
+    total = len(items)
+    items = items[:limit]
+    until = await correctable_until_map(db, [i.help_request_id for i in items])   # 한 번에 (N+1 방지)
+    for i in items:
+        i.correctable_until = to_kst_iso(until[i.help_request_id])
+    return {"total_count": total, "items": items}
 
 
 # ── 모델 호환: 기존 경로 ──────────────────────────────────────
@@ -630,16 +643,18 @@ async def cancel_help_application(application_id: str,
                                   data: HelpCancelIn | None = None,
                                   member: dict = Depends(require_member),
                                   db: AsyncSession = Depends(get_session)):
-    application = await db.get(HelpApplication, application_id, with_for_update=True)
+    application = await db.get(HelpApplication, application_id)
     if application is None:
         raise _not_found("지원 내역")
+    # 모집 행을 먼저 잠근다 (같은 모집의 지원·마감·취소가 동시에 들어와도 순서대로 처리)
+    req = await db.get(HelpRequest, application.help_request_id, with_for_update=True)
+    await db.refresh(application, with_for_update=True)
     if application.applicant_member_id != member["member_id"]:
         raise _err("OWNER_MISMATCH", 403, "본인 소유가 아닌 지원", "내 지원만 취소할 수 있어요.", "none")
     if application.application_status != APPLICATION_ACTIVE:
         raise _err("ALREADY_PROCESSED", 409, "이미 처리된 지원", "이미 처리된 지원이에요.", "none")
-    req = await db.get(HelpRequest, application.help_request_id)
-    if effective_status(req).code in ("CLOSED", "COMPLETED"):
-        raise _help_deadline_passed("지원 마감 이후에는 취소할 수 없음")
+    if req.request_status_code == "COMPLETED" or deadline_passed(req.apply_deadline_at):
+        raise await _deadline_error(db, cancelling=True)
     await _cancel(db, application)
     await db.commit()
     return await _app_out(db, application)
@@ -675,13 +690,20 @@ async def complete_help_request(help_request_id: str, data: CompletionIn,
     if len(given) != len(data.results):
         raise invalid("results", "duplicate_application_id")
 
-    def result_of() -> dict:
-        # 명세 본문(attended_count, no_show_count)과 요약 카드(counted[])의 모양을 함께 준다
+    async def result_of() -> dict:
+        # 명세 본문(attended_count, no_show_count, results[])과 요약 카드(counted[])의 모양을 함께 준다
         attended = [a for a in apps if a.application_status == "ATTENDED"]
+        reported = [a for a in apps if a.application_status in ("ATTENDED", "NO_SHOW")]
+        names = await display_names(db, [a.applicant_member_id for a in reported])
         return {"status": {"code": "COMPLETED", "label": STATUS_LABELS["COMPLETED"]},
-                "counted": [{"application_id": a.application_id} for a in attended],
+                "mode": data.mode,
                 "attended_count": len(attended),
-                "no_show_count": sum(1 for a in apps if a.application_status == "NO_SHOW")}
+                "no_show_count": sum(1 for a in apps if a.application_status == "NO_SHOW"),
+                "results": [{"application_id": a.application_id,
+                             "applicant_display_name": names.get(a.applicant_member_id, "이웃"),
+                             "attended": a.application_status == "ATTENDED"} for a in reported],
+                "correctable_until": to_kst_iso(await correctable_until(db, help_request_id)),
+                "counted": [{"application_id": a.application_id} for a in attended]}
 
     if data.mode == "report":
         if req.request_status_code == "COMPLETED":
@@ -689,12 +711,16 @@ async def complete_help_request(help_request_id: str, data: CompletionIn,
             reported = {a.application_id: a.application_status == "ATTENDED" for a in apps
                         if a.application_status in ("ATTENDED", "NO_SHOW")}
             if given == reported:
-                return result_of()
+                return await result_of()
             raise _err("ALREADY_PROCESSED", 409, "이미 완료 처리된 품앗이",
                        "이미 결과를 보고했어요.", "none")
         if req.request_status_code == "CANCELLED":
             # [명세 API-HLP-12] 취소된 모집은 ALREADY_PROCESSED
             raise _err("ALREADY_PROCESSED", 409, "취소된 품앗이", "취소된 품앗이예요.", "none")
+        # 작업일 전에는 결과를 보고할 수 없다. 시연 서버만 설정값으로 끌 수 있다.
+        if (now_kst().date() < req.work_date
+                and not await get_config_bool(db, "help.allow_completion_before_work_date")):
+            raise invalid("work_date", "before_work_date")
         active = {a.application_id for a in apps if a.application_status == APPLICATION_ACTIVE}
         # 지원(APPLIED) 상태인 지원 전부에 대해 참석 여부를 받아야 한다
         if set(given) != active:
@@ -702,8 +728,9 @@ async def complete_help_request(help_request_id: str, data: CompletionIn,
     else:
         if req.request_status_code != "COMPLETED" or req.completed_at is None:
             raise invalid("mode", "not_completed_yet")
-        if now - req.completed_at > timedelta(days=CORRECTION_DAYS):
-            # [명세 API-HLP-12] 정정 기간(7일)이 지난 correct 는 ALREADY_PROCESSED
+        until = await correctable_until(db, help_request_id)
+        if until is not None and now_kst() > until:
+            # [명세 API-HLP-12] 정정 기간이 지난 correct 는 ALREADY_PROCESSED
             raise _err("ALREADY_PROCESSED", 409, "정정 기간이 지남",
                        "결과를 고칠 수 있는 기간이 지났어요.", "none")
         reported = {a.application_id for a in apps if a.application_status in ("ATTENDED", "NO_SHOW")}
@@ -723,4 +750,4 @@ async def complete_help_request(help_request_id: str, data: CompletionIn,
                  member["member_id"])
     await db.commit()
 
-    return result_of()
+    return await result_of()

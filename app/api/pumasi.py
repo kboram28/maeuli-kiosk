@@ -15,6 +15,7 @@ from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
+from app.core.help_rules import deadline_passed
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -106,7 +107,7 @@ def effective_status(row: HelpRequest) -> PumasiStatus:
     RECRUITING ⇄ FULL 은 인원으로, 지원 마감 시각이 지나면 CLOSED. 취소·완료는 그대로."""
     code = row.request_status_code
     if code not in ("CANCELLED", "COMPLETED"):
-        if row.apply_deadline_at < datetime.now(timezone.utc):
+        if deadline_passed(row.apply_deadline_at):      # 마감 정각부터 마감 (지원·취소 공통)
             code = "CLOSED"
         elif row.applied_count >= row.headcount:
             code = "FULL"

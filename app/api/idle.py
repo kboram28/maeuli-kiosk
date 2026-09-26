@@ -9,7 +9,8 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.notice import CATEGORY_LABELS
+from app.api.notice import CATEGORY_LABELS, _village_notices
+from app.api.welfare import listed_programs
 from app.core.app_config import get_config_int
 from app.core.db import get_session
 from app.core.kiosk import get_device
@@ -88,6 +89,9 @@ async def idle_panel(device: KioskDevice = Depends(get_device),
         "notice": await _latest_notice(db, device.village_id),
         "next_visit": await _next_visit(db, device.village_id, today),
         "help_open_count": await _help_open_count(db),
+        # 공개 집계(개인 정보 없음). 공지·복지 목록 API 와 같은 조건으로 센다.
+        "notice_count": len(await _village_notices(db, device.village_id, None)),
+        "welfare_program_count": len(await listed_programs(db)),
         "greeting_sentences": ["화면을 누르면 시작돼요."],
         "refresh_after_sec": await get_config_int(db, "idle.refresh_after_sec"),
     }

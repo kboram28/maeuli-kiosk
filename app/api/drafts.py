@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.market import open_visit_for, product_out, weekday_label
 from app.core.db import get_session
+from app.core.help_rules import help_deadline_for
 from app.core.drafts import expires_at, load_draft, new_draft_id, save_draft
 from app.core.errors import AppError, session_invalid
 from app.core.kiosk import require_member
@@ -118,11 +119,6 @@ def normalize_help(slots: dict, today: date) -> tuple[dict, list[dict], list[str
     return norm, invalid, missing
 
 
-def help_deadline(work_date: date) -> datetime:
-    """지원 마감: 작업일 하루 전 18:00 (KST)."""
-    return datetime.combine(work_date - timedelta(days=1), time(18, 0), tzinfo=KST)
-
-
 def _help_confirm(norm: dict) -> dict:
     wd: date = norm["work_date"]
     slot = TIME_SLOT_LABELS[norm["time_slot"]]
@@ -142,7 +138,8 @@ def _help_confirm(norm: dict) -> dict:
 @router.put("/sessions/{session_id}/drafts/help-request",
             summary="API-HLP-01 품앗이 모집 초안 작성")
 async def put_help_draft(session_id: uuid.UUID, body: HelpDraftIn,
-                         member: dict = Depends(require_member)):
+                         member: dict = Depends(require_member),
+                         db: AsyncSession = Depends(get_session)):
     sid = _session_guard(session_id, member)
     draft = None
     if body.draft_id:
@@ -175,7 +172,8 @@ async def put_help_draft(session_id: uuid.UUID, body: HelpDraftIn,
         "reprompt": ({"sentences": [HELP_REPROMPTS[first]]} if first else None),
         "confirm": _help_confirm(norm) if complete else None,
         "normalized": {**norm, "work_date": norm["work_date"].isoformat() if norm["work_date"] else None},
-        "apply_deadline_at": to_kst_iso(help_deadline(norm["work_date"])) if norm["work_date"] else None,
+        "apply_deadline_at": (to_kst_iso(await help_deadline_for(db, norm["work_date"]))
+                              if norm["work_date"] else None),
         "expires_at": to_kst_iso(expires_at(ttl)),
     }
 

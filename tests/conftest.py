@@ -1,0 +1,165 @@
+"""통합 테스트 공통 도구.
+
+떠 있는 서버(기본 http://localhost:8000/api)와 DB 를 실제로 쓴다. 컨테이너 안에서 실행한다:
+  docker compose exec api python -m pytest
+테스트가 만든 자료는 각 테스트가 되돌린다. 시연 모집(HR-DEMO01)은 테스트 뒤에 보고 전 상태로 돌려놓는다.
+"""
+import asyncio
+import os
+import uuid
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta, timezone
+
+import httpx
+import pytest
+from sqlalchemy import delete, select
+
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from app.core.config import settings
+from app.models import AppConfig, Member
+from app.models.mvp import HelpApplication, HelpRequest, HelpRequestEvent
+
+BASE = os.environ.get("TEST_BASE_URL", "http://localhost:8000/api")
+KIOSK = {"X-Kiosk-Key": "dev-kiosk-key"}
+PARK = ("1951-07-04", "5182")     # 박순자
+LEE = ("1945-11-28", "6039")      # 이만석
+KIM = ("1948-03-12", "3947")      # 김영수
+
+
+def db_run(coro_fn):
+    """DB 를 직접 만지는 도우미: db_run(async def f(s): ...)
+    호출마다 새 이벤트 루프를 쓰므로 연결 풀을 두지 않는다(NullPool)."""
+    async def _go():
+        engine = create_async_engine(settings.database_url, poolclass=NullPool)
+        try:
+            async with async_sessionmaker(engine, expire_on_commit=False)() as s:
+                return await coro_fn(s)
+        finally:
+            await engine.dispose()
+    return asyncio.run(_go())
+
+
+class Kiosk:
+    """세션 하나. 회원이면 본인 확인까지 한다."""
+    def __init__(self, client: httpx.Client, who: tuple[str, str] | None):
+        self.c = client
+        b = client.post("/sessions", json={}, headers=KIOSK).json()
+        self.session_id = b["session_id"]
+        self.h = {**KIOSK, "Authorization": "Bearer " + b["session_token"]}
+        if who:
+            r = client.post(f"/sessions/{self.session_id}/identity/verification",
+                            json={"birth_date": who[0], "pin": who[1]}, headers=self.h)
+            assert r.status_code == 200, r.text
+
+    def get(self, path, **kw): return self.c.get(path, headers=self.h, **kw)
+    def post(self, path, **kw): return self.c.post(path, headers=self.h, **kw)
+    def patch(self, path, **kw): return self.c.patch(path, headers=self.h, **kw)
+    def delete(self, path, **kw): return self.c.delete(path, headers=self.h, **kw)
+
+    def end(self):
+        self.c.post(f"/sessions/{self.session_id}/end", json={"end_reason": "user_end"}, headers=self.h)
+
+
+@pytest.fixture(scope="session")
+def client():
+    with httpx.Client(base_url=BASE, timeout=30) as c:
+        yield c
+
+
+@contextmanager
+def _kiosk(client, who):
+    k = Kiosk(client, who)
+    try:
+        yield k
+    finally:
+        k.end()
+
+
+@pytest.fixture
+def kiosk(client):
+    """kiosk(PARK) → 박순자로 본인 확인한 세션. kiosk(None) → 비회원."""
+    opened: list[Kiosk] = []
+
+    def make(who=None):
+        k = Kiosk(client, who)
+        opened.append(k)
+        return k
+    yield make
+    for k in opened:
+        k.end()
+
+
+def member_id(who: tuple[str, str]) -> str:
+    async def f(s):
+        return str((await s.execute(select(Member.member_id).where(
+            Member.birth_date == date.fromisoformat(who[0])))).scalars().first())
+    return db_run(f)
+
+
+@pytest.fixture
+def make_request():
+    """DB 에 모집과 지원을 직접 만든다 (마감 시각을 마음대로 정하기 위해). 테스트가 끝나면 지운다."""
+    created: list[str] = []
+
+    def make(requester, applicants=(), deadline_in_sec=3600, work_days=3, status="RECRUITING"):
+        rid = "HR-T" + uuid.uuid4().hex[:8]
+        now = datetime.now(timezone.utc)
+        ids = []
+        requester_id = member_id(requester)              # 비동기 안에서 db_run 을 부르지 않도록 미리 구한다
+        applicant_ids = [member_id(w) for w in applicants]
+
+        async def f(s):
+            s.add(HelpRequest(
+                help_request_id=rid, request_version=1, work_date=date.today() + timedelta(days=work_days),
+                time_slot_code="MORNING", time_slot_label="오전", place="테스트 장소", task="테스트 일손",
+                task_type="ETC", headcount=5, applied_count=len(applicants),
+                request_status_code=status, request_status_label="x",
+                apply_deadline_at=now + timedelta(seconds=deadline_in_sec),
+                requester_member_id=requester_id, updated_at=now))
+            await s.flush()
+            for who_id in applicant_ids:
+                aid = f"HA-T{uuid.uuid4().hex[:8]}"
+                ids.append(aid)
+                s.add(HelpApplication(application_id=aid, help_request_id=rid,
+                                      applicant_member_id=who_id, applied_request_version=1,
+                                      application_status="CONFIRMED", applied_at=now, updated_at=now))
+            await s.commit()
+        db_run(f)
+        created.append(rid)
+        return rid, ids
+    yield make
+
+    async def cleanup(s):
+        for rid in created:
+            await s.execute(delete(HelpRequestEvent).where(HelpRequestEvent.help_request_id == rid))
+            await s.execute(delete(HelpApplication).where(HelpApplication.help_request_id == rid))
+            await s.execute(delete(HelpRequest).where(HelpRequest.help_request_id == rid))
+        await s.commit()
+    db_run(cleanup)
+
+
+def set_config(key: str, value: str | None):
+    async def f(s):
+        row = await s.get(AppConfig, key)
+        if value is None:
+            if row:
+                await s.delete(row)
+        elif row:
+            row.config_value = value
+        else:
+            s.add(AppConfig(config_key=key, config_value=value, description=key))
+        await s.commit()
+    db_run(f)
+
+
+@pytest.fixture
+def demo_completion():
+    """결과 보고 시연 모집을 보고 전 상태로 두고 시작하고, 끝나면 다시 되돌린다."""
+    from scripts.demo_completion import reset_demo_completion
+    async def reset(s): return await reset_demo_completion(s)
+    db_run(reset)
+    yield "HR-DEMO01"
+    db_run(reset)
+    set_config("help.allow_completion_before_work_date", None)

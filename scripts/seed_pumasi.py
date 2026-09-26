@@ -15,6 +15,7 @@ from app.ai.mocks.mock_data import MOCK_PUMASI_HELP_REQUEST_LIST
 from app.core.db import SessionLocal
 from app.core.time import KST
 from app.models.mvp import HelpApplication, HelpRequest, HelpRequestEvent, Village
+from scripts.demo_completion import reset_demo_completion
 
 
 async def main() -> None:
@@ -52,6 +53,8 @@ async def main() -> None:
             ))
         await s.commit()
         print(f"품앗이 모집 {len(MOCK_PUMASI_HELP_REQUEST_LIST)}건을 넣었습니다. (날짜 {shift.days}일 이동, 오늘={today})")
+        # 결과 보고 시연용 모집 1건 (작업일 9/30 고정 — 날짜를 옮기지 않는다)
+        print(await reset_demo_completion(s))
 
 
 if __name__ == "__main__":

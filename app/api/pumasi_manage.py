@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.drafts import help_deadline
+from app.core.help_rules import correctable_until, display_names as _display_names, help_deadline_for
 from app.api.pumasi import (
     APPLICATION_ACTIVE,
     STATUS_LABELS,
@@ -48,20 +48,6 @@ def _not_a_party() -> AppError:
 def _not_found() -> AppError:
     return AppError("RESOURCE_NOT_FOUND", 404, "품앗이 모집을 찾을 수 없음", "retry",
                     ["찾는 내용이 없어요."])
-
-
-async def _display_names(db: AsyncSession, member_ids: list[str]) -> dict[str, str]:
-    """회원 ID -> 표시 이름. 회원 ID 가 UUID 가 아니면(모델 Mock 등) 건너뛴다."""
-    ids = []
-    for m in set(member_ids):
-        try:
-            ids.append(uuid.UUID(m))
-        except (ValueError, TypeError):
-            pass
-    if not ids:
-        return {}
-    rows = (await db.execute(select(Member.member_id, Member.name).where(Member.member_id.in_(ids)))).all()
-    return {str(i): n for i, n in rows}
 
 
 def _underfilled(row: HelpRequest) -> bool:
@@ -115,6 +101,7 @@ async def my_help_request_detail(help_request_id: str,
 
     request = build_help_request_out(row, can_see_place_detail=True).model_dump(mode="json")
     request["underfilled"] = _underfilled(row)
+    request["correctable_until"] = to_kst_iso(await correctable_until(db, help_request_id))
     out: dict = {"request": request}
 
     if is_requester:
@@ -237,7 +224,7 @@ async def change_help_request(help_request_id: str, body: HelpChangeRequestIn,
     if new_date != req.work_date:
         changed["work_date"] = new_date.isoformat()
         req.work_date = new_date
-        req.apply_deadline_at = help_deadline(new_date)    # 작업일을 바꾸면 마감 시각을 다시 계산
+        req.apply_deadline_at = await help_deadline_for(db, new_date)    # 작업일을 바꾸면 마감 시각을 다시 계산
     if new_slot != req.time_slot_code:
         changed["time_slot"] = new_slot
         req.time_slot_code, req.time_slot_label = new_slot, TIME_SLOT_LABELS[new_slot]
