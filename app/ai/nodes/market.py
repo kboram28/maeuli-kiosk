@@ -297,20 +297,21 @@ market_confirm_model = model.with_structured_output(
     MarketConfirmDecision
 )
 
+# [AI 수정] 260927
 MARKET_CONFIRM_SYSTEM = """
 너는 이동장터 주문 최종 확인 응답을 분류한다.
 
 - confirm:
   현재 주문 내용을 그대로 확정
-  예: 네, 응, 그래, 그렇게 해, 주문해줘
+  예: 네, 응, 그래, 그렇게 해, 주문해줘, 확정해줘
 
 - modify:
   상품이나 수량을 변경
-  예: 3개로 바꿔줘, 사과 말고 배로 해줘
+  예: 3개로 바꿔줘, 1개로 줄여줘, 사과 말고 배로 해줘/바꿔줘
 
 - reject:
   주문 자체를 취소
-  예: 안 할래, 취소해줘
+  예: 안 할래, 안 살래, 취소해줘
 """
 
 def confirm_market_node(state: AppState):
