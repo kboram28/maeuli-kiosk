@@ -18,6 +18,10 @@ services:
       context: ./tts
       dockerfile: Dockerfile
     restart: unless-stopped
+    # [백엔드 수정] 합성한 wav 파일을 컨테이너 재시작 뒤에도 남겨서, 문장 캐시(app_config: tts.cache_ttl_hours)가
+    # 가리키는 파일이 없어지지 않게 한다.
+    volumes:
+      - tts_audio:/app/audio
     dns:
       - 8.8.8.8
       - 1.1.1.1
@@ -61,3 +65,4 @@ volumes:
   redisdata: {}
   caddy_data: {}
   caddy_config: {}
+  tts_audio: {}

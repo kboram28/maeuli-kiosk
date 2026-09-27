@@ -38,6 +38,7 @@ CONFIG = [
     ("identity.lock_long_minutes", "30", "단말 2차 잠금 시간(분)"),
     ("identity.account_lock_total", "15", "계정 잠금 합계 실패 횟수"),
     ("idle.refresh_after_sec", "60", "대기 화면 갱신 간격(초)"),
+    ("tts.cache_ttl_hours", "168", "같은 문장·속도의 음성 재사용 기간(시간)"),
     ("help.apply_deadline_hour", "18", "품앗이 지원 마감 시각(작업일 하루 전, KST 시)"),
     ("help.result_correction_days", "7", "결과 보고 후 정정 가능 기간(일)"),
     ("help.allow_completion_before_work_date", "false", "true 면 작업일 전에도 결과 보고 (시연 서버 전용)"),
