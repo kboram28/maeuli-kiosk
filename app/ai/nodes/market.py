@@ -7,8 +7,19 @@ from app.ai.services.market_service import (
     fetch_market_product_list, 
     save_market_cart_item, 
     fetch_market_visit_list, 
-    fetch_market_cart
+    fetch_market_cart,
+    submit_market_request,
 )
+
+
+# [AI 추가] 260926
+def _unit_of(product: dict | None) -> str:
+    # 수량 단위는 포장 단위(spec_package: 판·팩·포대·병 등)를 쓴다.
+    # spec_count 는 포장 안의 개수(예: 계란 "30구")라서 단위로 쓰지 않는다.
+    package = (product or {}).get("spec_package")
+    if isinstance(package, str) and package.strip():
+        return package.strip()
+    return "개"  # 값이 없으면 "개".
 
 # # 장터 라우팅 # #
 class MarketDecision(BaseModel):
@@ -343,12 +354,12 @@ def confirm_market_node(state: AppState):
                 total_price += subtotal
 
                 lines.append(
-                    f"- {product_name} {quantity}개 "
+                    f"- {product_name} {quantity}{_unit_of(product)} "  # [AI 수정] 260926
                     f"(약 {subtotal:,}원)"
                 )
             else:
                 lines.append(
-                    f"- {product_name} {quantity}개"
+                    f"- {product_name} {quantity}{_unit_of(product)}"  # [AI 수정] 260926
                 )
 
         if total_price:
@@ -420,6 +431,7 @@ def connect_backend_market_node(state: AppState):
         }
 
     saved_items = []
+    cart_id = None
 
     if not member_id:  # if not member_id or not visit_id:
         # [백엔드 수정] 비회원이면 원인을 알 수 있게 안내 (회원 전용 기능)
@@ -473,16 +485,68 @@ def connect_backend_market_node(state: AppState):
                 ),
             }
 
+        cart_id = result.get("cart_id") or cart_id
+
         saved_items.append(
-            f"{product_name} {quantity}개"
+            f"{product_name} {quantity}{_unit_of(product)}"  # [AI 수정] 260926
         )
 
+    # [AI 추가] 260927 확인 질문에 "응"이라고 답했으므로 담은 장바구니를 바로 주문으로 확정한다
+    if not cart_id:
+        return {
+            "action": "MARKET_ORDER_FAILED",
+            "response": (
+                ", ".join(saved_items)
+                + "를 장바구니에 담았지만 주문 확정은 하지 못했어요. "
+                "잠시 후 다시 시도해 주세요."
+            ),
+            "market_order_phase": None,
+            "market_order_state": {},
+            "market_confirm": None,
+        }
+
+    request = submit_market_request(
+        cart_id=cart_id,
+        session_token=session_token,
+    )
+
+    if request.get("success") is False:
+        # 실패 안내는 백엔드의 user_sentences 를 그대로 읽어 준다 (예: 주문 마감이 지난 경우)
+        return {
+            "action": "MARKET_ORDER_FAILED",
+            "response": request.get(
+                "user_message",
+                "주문을 확정하지 못했어요."
+            ),
+            "market_order_phase": None,
+            "market_order_state": {},
+            "market_confirm": None,
+        }
+
+    # 장바구니에 전에 담아 둔 물건도 함께 주문되므로 응답의 items 로 안내한다.
+    # 응답의 package_unit 은 규격을 합친 문자열이라 단위는 상품 목록의 spec_package 로 찾는다.
+    ordered_items = []
+    for ordered in request.get("items") or []:
+        if ordered.get("status", {}).get("code") in ("CANCELLED", "OUT_OF_STOCK"):
+            continue
+
+        name = ordered.get("product_name") or ordered.get("requested_name") or "상품"
+        product = next(
+            (p for p in products if p.get("product_name") == ordered.get("product_name")),
+            None
+        )
+        ordered_items.append(f"{name} {ordered.get('quantity', 0)}{_unit_of(product)}")
+
+    lines = [", ".join(ordered_items or saved_items) + " 주문했어요."]
+
+    total_amount = (request.get("expected_total") or {}).get("amount")
+    if total_amount:
+        lines.append(f"예상 합계는 약 {total_amount:,}원이에요.")
+    lines.append("가격은 조금 달라질 수 있어요.")
+
     return {
-        "action": "MARKET_CART_SAVED",
-        "response": (
-            ", ".join(saved_items)
-            + "를 장바구니에 담았어요."
-        ),
+        "action": "MARKET_REQUEST_SUBMITTED",
+        "response": " ".join(lines),
         "market_order_phase": None,
         "market_order_state": {},
         "market_confirm": None,
@@ -594,14 +658,15 @@ def market_cart_node(state: AppState):
             total_cart_price += item_total
 
             lines.append(
-                f"{i}. {product_name} - {quantity}개 "
+                f"{i}. {product_name} - {quantity}{_unit_of(product)} "  # [AI 수정] 260926
                 f"/ 약 {item_total:,}원"
             )
         else:
             product_name = item.get("requested_name", "상품")
 
+            # 장바구니 항목에 상품 정보가 함께 온 경우 그 포장 단위를 쓴다
             lines.append(
-                f"{i}. {product_name} - {quantity}개"
+                f"{i}. {product_name} - {quantity}{_unit_of(item.get('product') or item)}"  # [AI 수정] 260926
             )
 
     response = (
