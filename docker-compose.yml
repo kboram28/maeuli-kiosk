@@ -22,9 +22,8 @@ services:
     # 가리키는 파일이 없어지지 않게 한다.
     volumes:
       - tts_audio:/app/audio
-    dns:
-      - 8.8.8.8
-      - 1.1.1.1
+    # [백엔드 수정] 8.8.8.8/1.1.1.1로 직접 DNS 질의를 막는 네트워크(예: 네이버클라우드)가 있어서 지웠다.
+    # Docker 기본 DNS(127.0.0.11 → 호스트의 resolver)가 어디서나 더 안전하게 동작한다.
 
   db:
     image: pgvector/pgvector:pg16
