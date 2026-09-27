@@ -19,6 +19,15 @@ app.mount("/audio", StaticFiles(directory=AUDIO_DIR), name="audio")
 
 tts = TTS(language="KR", device="cpu")
 
+# [백엔드 수정] 첫 문장 합성은 내부 준비 과정(문장 분석 등) 때문에 유독 느리다(약 20초 이상).
+# 컨테이너가 뜰 때 미리 한 번 짧게 합성해서, 첫 실제 요청이 그 지연을 겪지 않게 한다.
+try:
+    _warmup_path = AUDIO_DIR / "_warmup.wav"
+    tts.tts_to_file("안녕하세요.", 0, str(_warmup_path), speed=1.0)
+    _warmup_path.unlink(missing_ok=True)
+except Exception:
+    pass  # 예열은 실패해도 서버 시작을 막지 않는다. 첫 요청이 조금 느려질 뿐이다.
+
 
 class SpeechRequest(BaseModel):
     text: str

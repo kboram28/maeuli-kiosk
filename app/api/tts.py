@@ -6,6 +6,9 @@
 # /ai/chat 도 같은 함수(synthesize)로 응답 문장을 음성으로 만들 수 있다.
 # ============================================================
 
+import asyncio
+import hashlib
+import json
 import re
 
 import requests
@@ -13,8 +16,11 @@ from fastapi import APIRouter
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from app.core.app_config import get_config_int
 from app.core.config import settings
+from app.core.db import SessionLocal
 from app.core.errors import AppError
+from app.core.redis_client import redis_client
 
 
 router = APIRouter(tags=["tts"])
@@ -57,9 +63,33 @@ def synthesize(text: str, speed: float = 1.0) -> TtsOut:
         raise AppError("SPEECH_SYNTHESIS_FAILED", 502, "음성 합성 실패", "none")
 
 
+def _cache_key(text: str, speed: float) -> str:
+    digest = hashlib.sha256(f"{speed}:{text}".encode()).hexdigest()
+    return f"tts:cache:{digest}"
+
+
+async def get_speech(text: str, speed: float = 1.0) -> TtsOut:
+    """문장 음성 합성. 같은 문장·속도는 다시 합성하지 않고 캐시에서 바로 돌려준다.
+
+    음성 합성 서버는 문장 하나를 만드는 데도 시간이 걸리고 메모리를 크게 쓰므로(모델이 상주),
+    공지·안내처럼 반복되는 문장을 매번 새로 만들지 않는 것이 시연 서버의 안정성에 중요하다.
+    """
+    key = _cache_key(text, speed)
+    cached = await redis_client.get(key)
+    if cached:
+        return TtsOut(**json.loads(cached))
+
+    out = await asyncio.to_thread(synthesize, text, speed)
+
+    async with SessionLocal() as db:
+        ttl_hours = await get_config_int(db, "tts.cache_ttl_hours")
+    await redis_client.set(key, out.model_dump_json(), ex=ttl_hours * 3600)
+    return out
+
+
 @router.post("/tts", response_model=TtsOut, summary="문장 음성 합성")
-def create_speech(data: TtsIn):
-    return synthesize(data.text, data.speed)
+async def create_speech(data: TtsIn):
+    return await get_speech(data.text, data.speed)
 
 
 @router.get("/audio/{filename}", summary="합성된 음성 파일")

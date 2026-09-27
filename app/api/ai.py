@@ -8,7 +8,7 @@ from app.ai.services.backend_client import (
     current_kiosk_key,
     current_session_token,
 )
-from app.api.tts import TtsOut, synthesize
+from app.api.tts import TtsOut, get_speech
 from app.core.errors import AppError
 from app.core.kiosk import (
     authorization_scheme,
@@ -97,7 +97,7 @@ async def chat(
     audio = None
     if data.tts and response_text:
         try:
-            audio = await run_in_threadpool(synthesize, response_text)
+            audio = await get_speech(response_text)
         except AppError:
             audio = None
 
