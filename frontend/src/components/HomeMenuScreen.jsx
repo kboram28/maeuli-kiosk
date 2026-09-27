@@ -1,7 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
+import {
+  getHelpRequests, getIdlePanel, getMyHelpApplications, getMyMarketRequests, getNotices, getWelfarePrograms,
+} from '../api/kiosk';
+import { isMember } from '../guestAccess';
+import { slotLabel, toKoreanDate, weekdayShort } from '../helpFormat';
 import { MEMBER_NAME_KEY } from '../kioskSession';
+import { formatMarketSummary, formatVisitDay } from '../marketSummary';
 import { goToScreen } from '../screenFlow';
+import { ensureSession } from '../ensureSession';
 import { finishSession } from '../sessionEnd';
 import usePressFeedback from '../usePressFeedback';
 import HelpPress from './HelpPress';
@@ -87,7 +94,7 @@ function IconUtility() {
   );
 }
 
-function MenuTile({ label, icon, onActivate }) {
+function MenuTile({ label, caption, icon, onActivate }) {
   const { pressed, handlers } = usePressFeedback(onActivate);
 
   return (
@@ -100,6 +107,7 @@ function MenuTile({ label, icon, onActivate }) {
     >
       {icon}
       <AccessibleText as="span">{label}</AccessibleText>
+      {caption ? <AccessibleText as="span" className="home-tile-caption">{caption}</AccessibleText> : null}
     </button>
   );
 }
@@ -119,48 +127,180 @@ function CloseButton({ onActivate }) {
   );
 }
 
-const STATS = [
-  {
-    id: 'notice',
-    icon: <IconNoticeMini />,
-    title: '공지·지원',
-    lines: ['안 읽은 공지 2건', '맞춤 지원금 1건'],
-  },
-  {
-    id: 'help',
-    icon: <IconHelpMini />,
-    title: '내 품앗이',
-    lines: ['신청 1건', '남은 시간 2시간', '완료 예정 오후 4시'],
-  },
-  {
-    id: 'market',
-    icon: <IconMarketMini />,
-    title: '공동구매',
-    lines: ['마감 3일 전', '내 상품 4개'],
-  },
-];
+const STAT_ICONS = {
+  notice: <IconNoticeMini />,
+  help: <IconHelpMini />,
+  market: <IconMarketMini />,
+};
+
+/** next_cursor가 있으면 이번 페이지 길이를 전체 개수로 쓰면 안 된다. */
+function countListed(res) {
+  if (!res) return null;
+  if (res.next_cursor) return null;
+  if (res.is_empty) return 0;
+  return Array.isArray(res.items) ? res.items.length : null;
+}
+
+const SLOT_RANK = { MORNING: 0, ALL_DAY: 1, AFTERNOON: 2 };
+
+/** 오늘 이후 모집 중 가장 가까운 일정. 지난 날짜는 가까운 일정으로 쓰지 않는다. */
+function nearestRecruit(items) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+  return [...(items || [])]
+    .filter((item) => item.work_date && item.work_date >= today)
+    .sort((a, b) => (
+      a.work_date.localeCompare(b.work_date)
+      || (SLOT_RANK[a.time_slot?.code] ?? 9) - (SLOT_RANK[b.time_slot?.code] ?? 9)
+    ))[0] || null;
+}
+
+function countLine(count, label) {
+  if (count == null) return null;
+  return `${label} ${count}건`;
+}
+
+function countRequests(res) {
+  if (!res || res.next_cursor) return null;
+  if (res.is_empty) return 0;
+  return Array.isArray(res.requests) ? res.requests.length : null;
+}
+
+/** 지원 완료만 센다. 다음 페이지가 있으면 이번 페이지 길이를 전체로 쓰지 않는다. */
+function appliedCount(res) {
+  if (!res || res.next_cursor) return null;
+  if (res.is_empty) return 0;
+  if (!Array.isArray(res.items)) return null;
+  return res.items.filter((item) => item.status?.code === 'APPLIED').length;
+}
+
+function nearestApplied(items) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+  return [...(items || [])]
+    .filter((item) => item.status?.code === 'APPLIED' && item.work_date && item.work_date >= today)
+    .sort((a, b) => (
+      a.work_date.localeCompare(b.work_date)
+      || (SLOT_RANK[a.time_slot?.code] ?? 9) - (SLOT_RANK[b.time_slot?.code] ?? 9)
+    ))[0] || null;
+}
+
+function memberHelpLines(res) {
+  const lines = [countLine(appliedCount(res), '지원 완료')].filter(Boolean);
+  const nearest = nearestApplied(res?.items);
+  if (!nearest?.work_date) return lines;
+  const when = nearest.time_slot?.label || (nearest.time_slot?.code ? slotLabel(nearest.time_slot.code) : '');
+  lines.push([toKoreanDate(nearest.work_date), weekdayShort(nearest.work_date), when].filter(Boolean).join(' '));
+  return lines;
+}
+
+/**
+ * 회원·비회원이 같은 3칸 카드를 쓴다. mode로 칸 제목과 줄만 바꾼다.
+ * 비회원은 /api/me/... 를 부르지 않고, 없는 값은 줄을 만들지 않는다.
+ */
+function summaryCards(cardMode, data) {
+  const marketLines = formatMarketSummary(data.panel?.next_visit);
+
+  if (cardMode === 'guest') {
+    const noticeLines = [
+      countLine(data.noticeCount, '새 공지'),
+      countLine(data.welfareCount, '지원 사업'),
+    ].filter(Boolean);
+    const helpLines = [
+      countLine(data.panel ? (data.panel.help_open_count ?? null) : null, '모집 중'),
+    ].filter(Boolean);
+    const nearest = data.nearest;
+    if (nearest?.work_date) helpLines.push(`다음 일 ${toKoreanDate(nearest.work_date)}`);
+    return [
+      { id: 'notice', title: '공지·지원', lines: noticeLines },
+      { id: 'help', title: '품앗이', lines: helpLines },
+      { id: 'market', title: '공동구매', lines: marketLines },
+    ];
+  }
+
+  const noticeLines = data.latestNoticeTitle ? [`최근 공지 ${data.latestNoticeTitle}`] : [];
+  return [
+    { id: 'notice', title: '공지', lines: noticeLines },
+    { id: 'help', title: '내 품앗이', lines: memberHelpLines(data.helpApps) },
+    {
+      id: 'market',
+      title: '공동구매',
+      lines: [countLine(countRequests(data.marketReqs), '요청 접수'), formatVisitDay(data.panel?.next_visit)].filter(Boolean),
+    },
+  ];
+}
 
 const TILES = [
   { id: 'notice', label: '공지', icon: <IconNotice /> },
   { id: 'help', label: '품앗이', icon: <IconHelp /> },
   { id: 'market', label: '공동구매', icon: <IconMarket /> },
-  { id: 'utility', label: '편의기능', icon: <IconUtility /> },
+  { id: 'utility', label: '편의기능', caption: '준비 중', icon: <IconUtility /> },
 ];
 
 export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize }) {
   const [name] = useState(() => window.sessionStorage.getItem(MEMBER_NAME_KEY) || '');
   const [utilityOpen, setUtilityOpen] = useState(false);
   const [ending, setEnding] = useState(false);
+  const [cardData, setCardData] = useState({
+    panel: null, noticeCount: null, welfareCount: null, nearest: null,
+    latestNoticeTitle: '', helpApps: null, marketReqs: null,
+  });
   const endOpen = mode === 'end';
+  const cardMode = isMember() ? 'member' : 'guest';
 
-  const goHome = () => goToScreen('F-03');
-  const greeting = name ? `${name} 님, 안녕하세요!` : '안녕하세요!';
+  useEffect(() => {
+    let alive = true;
+    // 비회원 칸은 세션만 있으면 되는 목록을 쓴다. 본인 확인(/api/me)은 부르지 않는다.
+    const load = async () => {
+      const panel = await getIdlePanel().catch(() => null);
+      if (cardMode !== 'guest') {
+        // 회원 칸만 /api/me 를 본다. 실패하면 그 줄은 비운다.
+        const [notices, helpApps, marketReqs] = await Promise.all([
+          getNotices({ limit: 5 }).catch(() => null),
+          getMyHelpApplications({ limit: 20 }).catch(() => null),
+          getMyMarketRequests({ limit: 20 }).catch(() => null),
+        ]);
+        if (!alive) return;
+        setCardData({
+          panel,
+          noticeCount: null,
+          welfareCount: null,
+          nearest: null,
+          latestNoticeTitle: notices?.items?.[0]?.title || '',
+          helpApps,
+          marketReqs,
+        });
+        return;
+      }
+      await ensureSession().catch(() => {});
+      const [notices, welfare, help] = await Promise.all([
+        getNotices({ limit: 50 }).catch(() => null),
+        getWelfarePrograms({ limit: 50 }).catch(() => null),
+        getHelpRequests({ limit: 50, include_full: false }).catch(() => null),
+      ]);
+      if (!alive) return;
+      setCardData({
+        panel,
+        noticeCount: countListed(notices),
+        welfareCount: countListed(welfare),
+        nearest: nearestRecruit(help?.items),
+        latestNoticeTitle: '',
+        helpApps: null,
+        marketReqs: null,
+      });
+    };
+    load();
+    return () => { alive = false; };
+  }, [cardMode]);
+
+  const greeting = cardMode === 'guest'
+    ? '어서 오세요! 마을 소식이에요'
+    : (name ? `${name} 님, 안녕하세요!` : '안녕하세요!');
+  const stats = summaryCards(cardMode, cardData);
 
   const confirmEnd = async () => {
     if (ending) return;
     setEnding(true);
     await finishSession();
-    goToScreen('A-01');
+    goToScreen('A-01', { reset: true });
   };
 
   const handleTile = (label) => {
@@ -177,17 +317,17 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
     <div className="idle-shell">
       <header className="idle-topbar">
         <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <TopBarActions onHome={goHome} homeLabel="이용 종료" />
+        <TopBarActions />
       </header>
 
       <section className="home-stage" data-geometry-lock aria-label="로그인 후 메뉴">
-        <section className="home-summary" data-geometry-lock aria-label="내 현황">
-          <AccessibleText className="home-hello">{greeting}</AccessibleText>
+        <section className="home-summary" data-geometry-lock aria-label={cardMode === 'guest' ? '마을 소식' : '내 현황'}>
+          <AccessibleText className={`home-hello${cardMode === 'guest' ? ' home-hello--guest' : ''}`}>{greeting}</AccessibleText>
           <div className="home-stats">
-            {STATS.map((stat) => (
+            {stats.map((stat) => (
               <div className="home-stat" key={stat.id}>
                 <div className="home-stat-head">
-                  {stat.icon}
+                  {STAT_ICONS[stat.id]}
                   <AccessibleText className="home-stat-title">{stat.title}</AccessibleText>
                 </div>
                 {stat.lines.map((line) => (
@@ -196,6 +336,9 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
               </div>
             ))}
           </div>
+          {cardMode === 'guest' ? (
+            <AccessibleText className="home-guest-note">자세히 보기·신청은 본인 확인 후</AccessibleText>
+          ) : null}
         </section>
 
         <div className="home-grid">
@@ -203,6 +346,7 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
             <MenuTile
               key={tile.id}
               label={tile.label}
+              caption={tile.caption}
               icon={tile.icon}
               onActivate={() => handleTile(tile.label)}
             />
@@ -226,8 +370,12 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
           <div className="home-modal-layer" role="presentation">
             <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="utility-title">
               <AccessibleText id="utility-title" className="home-modal-title">편의기능</AccessibleText>
-              <AccessibleText className="home-modal-guide">다음 단계에서 준비됩니다</AccessibleText>
-              <AccessibleText className="home-modal-caption">현재 MVP에서는 화면 구성만 확인합니다</AccessibleText>
+              <AccessibleText className="home-modal-guide">쓰실 기능을 골라 주세요</AccessibleText>
+              <div className="home-menu-list">
+                <HelpPress className="home-menu-option" label="복지 정보" onActivate={() => goToScreen('W-01')} />
+                <HelpPress className="home-menu-option" label="택시 부르기 · 준비 중" disabled onActivate={() => {}} />
+                <HelpPress className="home-menu-option" label="영상 통화 · 준비 중" disabled onActivate={() => {}} />
+              </div>
               <CloseButton onActivate={() => setUtilityOpen(false)} />
             </div>
           </div>

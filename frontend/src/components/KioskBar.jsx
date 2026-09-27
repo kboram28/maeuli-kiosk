@@ -1,56 +1,31 @@
 import { useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { AUDIO_ON } from '../api/fallbackText';
+import backIcon from '../assets/dock/back.svg';
+import homeIcon from '../assets/dock/home.svg';
+import textIcon from '../assets/dock/text.svg';
+import { hasUnsavedWork, rememberLeaveFrom } from '../draftGuard';
+import { canGoBack, getScreenFromUrl, goBack, goToScreen } from '../screenFlow';
 import HelpPress from './HelpPress';
 
 const DEFAULT_LINES = [{ role: 'ai', text: '화면의 버튼을 눌러 주세요.' }];
 
-/* Figma v0.4 AIState. 누르면 다음 상태로만 바뀌고 화면은 이동하지 않는다. */
-const AI_STATES = [
-  { id: 'idle', label: '대기' },
-  { id: 'listen', label: '듣는 중' },
-  { id: 'process', label: '처리 중' },
-  { id: 'speak', label: '말하는 중' },
-  { id: 'done', label: '완료' },
-  { id: 'recheck', label: '다시 확인' },
-];
-
-function IconAiStatus() {
-  return (
-    <svg className="kiosk-ai-icon" viewBox="0 0 72 72" aria-hidden="true">
-      <path d="M24 16c-12 10-12 30 0 40" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
-      <circle cx="36" cy="36" r="8" fill="currentColor" />
-      <path d="M48 16c12 10 12 30 0 40" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function IconChat() {
-  return (
-    <svg className="kiosk-ai-icon" viewBox="0 0 72 72" aria-hidden="true">
-      <path d="M16 18h40a8 8 0 0 1 8 8v22a8 8 0 0 1-8 8H34l-12 10v-10H16a8 8 0 0 1-8-8V26a8 8 0 0 1 8-8Z" fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round" />
-      <path d="M26 38h4M36 38h4M46 38h4" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 /**
- * 하단 AI바 + AI 대화창.
+ * 하단 바. 뒤로가기 · 홈으로 · 문자로 표시.
  * 글씨 크게는 하단 버튼이 아니라 대화창 안에만 둔다.
  */
 export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines }) {
   const [open, setOpen] = useState(false);
-  const [statusIndex, setStatusIndex] = useState(0);
   const chat = (lines && lines.length ? lines : DEFAULT_LINES).filter((line) => line?.text);
-  const status = AI_STATES[statusIndex];
+  const current = screen || getScreenFromUrl();
+  const backEnabled = canGoBack();
 
-  const cycleStatus = () => {
-    setStatusIndex((current) => (current + 1) % AI_STATES.length);
-    // 소리 크기 동작은 지우지 않고, 소리를 켤 때만 같이 보낸다.
-    if (!AUDIO_ON) return;
-    window.dispatchEvent(new CustomEvent('kiosk-action', {
-      detail: { screen, label: '소리 크게' },
-    }));
+  const goHome = () => {
+    if (hasUnsavedWork(current)) {
+      rememberLeaveFrom(current);
+      goToScreen('F-02');
+      return;
+    }
+    goToScreen('A-05');
   };
 
   return (
@@ -87,22 +62,27 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
       <footer className="kiosk-ai-bar">
         <button
           type="button"
-          className={`kiosk-ai-btn kiosk-ai-status kiosk-ai-status--${status.id}`}
-          aria-label={`AI 상태 ${status.label}`}
-          onClick={cycleStatus}
+          className="kiosk-dock-btn"
+          aria-label="뒤로가기"
+          disabled={!backEnabled || undefined}
+          onClick={goBack}
         >
-          <IconAiStatus />
-          <span className="idle-sr-only">{status.label}</span>
+          <img src={backIcon} alt="" width="104" height="104" />
+          <span>뒤로가기</span>
+        </button>
+        <button type="button" className="kiosk-dock-btn kiosk-dock-btn--home" aria-label="홈으로" onClick={goHome}>
+          <img src={homeIcon} alt="" width="126.88" height="126.88" />
+          <span>홈으로</span>
         </button>
         <button
           type="button"
-          className={`kiosk-ai-btn${open ? ' is-selected' : ''}`}
-          aria-label="AI 대화창"
+          className={`kiosk-dock-btn${open ? ' is-selected' : ''}`}
+          aria-label="문자로 표시"
           aria-pressed={open}
-          onClick={() => setOpen((current) => !current)}
+          onClick={() => setOpen((currentOpen) => !currentOpen)}
         >
-          <IconChat />
-          <span className="idle-sr-only">AI 대화창</span>
+          <img src={textIcon} alt="" width="104.4" height="104.4" />
+          <span>문자로 표시</span>
         </button>
       </footer>
     </>

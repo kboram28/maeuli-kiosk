@@ -1,4 +1,4 @@
-export const SCREEN_FLOW = ['A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'C-01', 'C-02', 'C-03', 'C-04', 'C-05', 'E-01', 'E-02', 'E-03', 'E-04', 'E-05', 'E-06', 'E-07', 'E-08', 'E-09', 'E-10', 'D-01', 'D-02', 'D-03', 'D-04', 'D-05', 'D-06', 'F-02', 'F-03'];
+export const SCREEN_FLOW = ['A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'C-01', 'C-02', 'C-03', 'C-04', 'C-05', 'E-01', 'E-02', 'E-03', 'E-04', 'E-05', 'E-06', 'E-07', 'E-08', 'E-09', 'E-10', 'D-01', 'D-02', 'D-03', 'D-04', 'D-05', 'D-06', 'W-01', 'W-02', 'F-02', 'F-03'];
 
 // Figma v0.4 화면 이름(S-xx) → 코드 화면. ?screen=S-19 처럼 열 수 있다.
 const FIGMA_TO_SCREEN = {
@@ -31,6 +31,8 @@ const FIGMA_TO_SCREEN = {
   'S-26': 'F-03',
   'S-27': 'F-02',
   'S-28': 'A-05',
+  'S-30': 'W-01',
+  'S-31': 'W-02',
 };
 
 export function isValidScreen(screenCode) {
@@ -49,9 +51,12 @@ export function getScreenFromUrl(search = window.location.search) {
   return resolveScreen(screenCode);
 }
 
-export function goToScreen(screenCode, { replace = false } = {}) {
+export function goToScreen(screenCode, { replace = false, reset = false } = {}) {
   const nextScreen = resolveScreen(screenCode);
-  if (!trail.length) trail.push(nextScreen);
+  if (reset) {
+    trail.length = 0;
+    trail.push(nextScreen);
+  } else if (!trail.length) trail.push(nextScreen);
   else if (replace) trail[trail.length - 1] = nextScreen;
   else if (trail[trail.length - 1] !== nextScreen) trail.push(nextScreen);
 

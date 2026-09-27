@@ -1,7 +1,4 @@
 import AccessibleText from '../AccessibleText';
-import { hasUnsavedWork, rememberLeaveFrom } from '../draftGuard';
-import { goIfMember } from '../guestAccess';
-import { goToScreen } from '../screenFlow';
 import KioskBar from './KioskBar';
 import TopBarActions from './TopBarActions';
 
@@ -17,20 +14,11 @@ export default function NoticeShell({
   extraOverlay = null,
   children,
 }) {
-  const goHome = () => {
-    if (hasUnsavedWork(screen)) {
-      rememberLeaveFrom(screen);
-      goToScreen('F-02');
-      return;
-    }
-    goIfMember('A-05');
-  };
-
   return (
     <div className="idle-shell">
       <header className="idle-topbar">
         <AccessibleText className="idle-brand">{brand}</AccessibleText>
-        <TopBarActions onHome={goHome} homeLabel="메뉴로" />
+        <TopBarActions />
       </header>
 
       <section className="notice-stage" data-geometry-lock aria-label={label}>
