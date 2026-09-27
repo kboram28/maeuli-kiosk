@@ -13,4 +13,5 @@ langchain-openai
 langchain-teddynote
 pydantic
 python-dotenv
-requestspytest
+requests
+pytest
