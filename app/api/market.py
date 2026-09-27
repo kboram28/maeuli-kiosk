@@ -308,12 +308,15 @@ async def _cart_item_out(db: AsyncSession, item: MarketCartItem) -> CartItemOut:
 async def _my_cart_item(db: AsyncSession, member_id: str, cart_item_id: str) -> MarketCartItem:
     item = await db.get(MarketCartItem, cart_item_id, with_for_update=True)
     cart = await db.get(MarketCart, item.cart_id) if item else None
-    if item is None or cart is None or cart.submitted_request_id:
+    if item is None or cart is None:
         raise AppError("RESOURCE_NOT_FOUND", 404, "장바구니 품목을 찾을 수 없음", "retry",
                        ["찾는 내용이 없어요."])
     if cart.member_id != member_id:
         raise AppError("OWNER_MISMATCH", 403, "본인 소유가 아닌 장바구니", "none",
                        ["내 장바구니가 아니에요."])
+    if cart.submitted_request_id:      # 이미 주문된 장바구니의 줄은 고칠 수 없다
+        raise AppError("ALREADY_PROCESSED", 409, "이미 주문된 장바구니", "none",
+                       ["이미 주문한 장바구니예요."])
     return item
 
 
@@ -416,9 +419,12 @@ async def delete_cart_item(cart_item_id: str, member: dict = Depends(require_mem
     return {"deleted": True, "cart_item_id": cart_item_id}
 
 
-@router.delete("/cart", summary="API-MKT-18 장바구니 비우기")
+@router.delete("/cart", summary="API-MKT-20 장바구니 전체 비우기")
 async def clear_cart(visit_id: str | None = None, member: dict = Depends(require_member),
                      db: AsyncSession = Depends(get_session)):
+    """그 방문일의 제출 전 장바구니에서 줄을 모두 지운다. 장바구니(cart_id)는 남긴다.
+    장바구니가 없거나 이미 비어 있어도 200 (같은 요청을 여러 번 보내도 결과가 같다).
+    이미 주문된 장바구니는 건드리지 않는다."""
     cart = await _open_cart(db, member["member_id"], visit_id)
     removed = 0
     if cart:
@@ -426,5 +432,7 @@ async def clear_cart(visit_id: str | None = None, member: dict = Depends(require
             select(MarketCartItem.cart_item_id).where(MarketCartItem.cart_id == cart.cart_id)
         )).scalars().all())
         await db.execute(delete(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id))
+        cart.updated_at = datetime.now(timezone.utc)
         await db.commit()
-    return {"cleared": True, "removed_count": removed}
+    return {"cart_id": cart.cart_id if cart else None, "items": [],
+            "cleared": True, "removed_count": removed}

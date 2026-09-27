@@ -256,10 +256,10 @@ async def submit_market_request(data: MarketRequestIn, response: Response,
             unit_price_hint=product.price_hint if product else None,
             item_status="REQUESTED", item_version=1))
 
-    # 요청 번호를 장바구니에 남기고 장바구니는 비운다
+    # 요청 번호를 장바구니에 남기고 장바구니를 닫는다. 줄은 지우지 않는다(닫힌 장바구니는 열린 장바구니 조회에
+    # 나오지 않고, 그 줄을 고치려 하면 ALREADY_PROCESSED 로 알려 준다). 다음에 담으면 새 장바구니가 생긴다.
     cart.submitted_request_id = request.request_id
     cart.updated_at = now
-    await db.execute(delete(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id))
     await db.commit()
 
     if draft is not None:

@@ -55,14 +55,19 @@ def _sentences(*texts: str | None, limit: int = 30) -> list[str]:
     return out[:limit]
 
 
+async def listed_programs(db: AsyncSession) -> list[WelfareProgram]:
+    """복지 정보 목록(MVP-17)에 나가는 사업들. 대기 화면의 건수(welfare_program_count)도 이 함수로 센다."""
+    return (await db.execute(select(WelfareProgram).order_by(
+        WelfareProgram.as_of.desc(), WelfareProgram.program_id))).scalars().all()
+
+
 @router.get("/welfare-programs", response_model=WelfareListOut,
             summary="MVP-17 복지 정보 목록 (일반 안내)")
 async def list_welfare_programs(limit: int = Query(default=4, ge=1, le=20),
                                 cursor: str | None = None,
                                 session: dict = Depends(require_valid_session),
                                 db: AsyncSession = Depends(get_session)):
-    rows = (await db.execute(select(WelfareProgram).order_by(
-        WelfareProgram.as_of.desc(), WelfareProgram.program_id))).scalars().all()
+    rows = await listed_programs(db)
     start = int(cursor) if cursor and cursor.isdigit() else 0
     page = rows[start:start + limit]
     return WelfareListOut(

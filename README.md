@@ -60,3 +60,23 @@ docker compose exec api python -m scripts.smoke_test
 - 주민 (생년월일 / 번호): 박순자 1951-07-04 / 5182 · 이만석 1945-11-28 / 6039 · 김영수 1948-03-12 / 3947 · 김영수 1953-02-09 / 8261
 - 단말 키: `dev-kiosk-key`
 - 관리자: `admin / admin1234` (지자체) · `head / head1234` (이장님) · `mart / mart1234` (마트)
+
+### 자동 테스트 (pytest)
+떠 있는 서버와 DB 를 실제로 쓰는 통합 테스트. 컨테이너 안에서 실행한다. 테스트가 만든 자료는 스스로 되돌린다.
+```
+docker compose exec api python -m pytest
+docker compose exec api python -m pytest tests/test_completion.py    # 파일 하나만
+```
+
+### 결과 보고 시연 (10/1)
+`seed_pumasi` 가 시연 모집 1건(HR-DEMO01: 김영수가 올림, 작업일 9/30, 지원자 박순자·이만석)을 함께 넣는다.
+리허설 뒤 결과 보고 전 상태로 되돌리려면(여러 번 돌려도 같은 결과):
+```
+docker compose exec api python -m scripts.reset_demo_completion
+```
+작업일 전에는 결과 보고가 거절된다(명세). 시연 서버에서만 열려면:
+```
+docker compose exec api python -m scripts.set_config help.allow_completion_before_work_date true
+docker compose exec api python -m scripts.set_config help.allow_completion_before_work_date false   # 운영 기본값
+docker compose exec api python -m scripts.set_config                                                # 설정값 보기
+```

@@ -13,6 +13,9 @@ DEFAULTS: dict[str, str] = {
     "identity.lock_long_minutes": "30",
     "identity.account_lock_total": "15",    # 30분 잠금 이후 합계 15회 이상 → 계정 잠금
     "idle.refresh_after_sec": "60",
+    "help.apply_deadline_hour": "18",       # 지원 마감: 작업일 하루 전 이 시각(KST, 시)
+    "help.result_correction_days": "7",     # 결과 보고 후 이 기간(일) 안에만 정정할 수 있다
+    "help.allow_completion_before_work_date": "false",   # true 면 작업일 전에도 결과 보고 (시연 서버 전용)
     "seed.version": "unknown",
 }
 
@@ -27,3 +30,7 @@ async def get_config_int(db: AsyncSession, key: str) -> int:
         return int(await get_config(db, key))
     except ValueError:
         return int(DEFAULTS[key])
+
+
+async def get_config_bool(db: AsyncSession, key: str) -> bool:
+    return (await get_config(db, key)).strip().lower() in ("true", "1", "yes", "y")
