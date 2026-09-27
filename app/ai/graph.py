@@ -97,7 +97,7 @@ builder.add_node("market_visit", market_visit_node)
 # 장터 장바구니
 builder.add_node("market_cart", market_cart_node)
 
-# 장터 주문 내역
+# 장터 주문 내역 (260927)
 builder.add_node("market_history", market_history_node)
 
 # 장터 구매
@@ -195,7 +195,7 @@ builder.add_conditional_edges(
         "MARKET_PURCHASE": "market_order",
         "MARKET_VISIT": "market_visit",
         "MARKET_CART": "market_cart",
-        "MARKET_HISTORY": "market_history",
+        "MARKET_HISTORY": "market_history",  # (260927)
     },
 )
 builder.add_conditional_edges(
@@ -227,7 +227,7 @@ builder.add_conditional_edges(
 builder.add_edge("connect_backend_market", END)
 builder.add_edge("market_visit", END)
 builder.add_edge("market_cart", END)
-builder.add_edge("market_history", END)
+builder.add_edge("market_history", END)  # (260927)
 
 
 # # 품앗이 # #

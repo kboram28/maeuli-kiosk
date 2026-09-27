@@ -38,6 +38,7 @@ class SupervisorDecision(BaseModel):
 
 supervisor_model = model.with_structured_output(SupervisorDecision)
 
+# [AI 수정] 260927
 SUPERVISOR_SYSTEM = '''
 너는 농촌 고령자용 AI 키오스크의 감독관 에이전트다.
 

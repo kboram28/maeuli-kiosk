@@ -734,11 +734,29 @@ def market_history_node(state: AppState):
 
     for visit in visits:
         header = _visit_date_text(visit.get("visit_date")) + " 방문"
-        if visit.get("mart_name"):
-            header += f" ({visit['mart_name']})"
+        details = [
+            x for x in [
+                visit.get("mart_name"),
+                (visit.get("status") or {}).get("label"),  # 예: 요청 받는 중, 요청 마감
+            ]
+            if x
+        ]
+        if details:
+            header += f" ({', '.join(details)})"
         lines.append(header)
 
-        for item in visit["items"]:
+        # 취소·품절(품절은 요청 취소로 처리됨) 품목은 산 것처럼 들리지 않게 목록에서 뺀다
+        live_items = [
+            item for item in visit["items"]
+            if (item.get("status") or {}).get("code") not in ("CANCELLED", "OUT_OF_STOCK")
+        ]
+        cancelled_count = len(visit["items"]) - len(live_items)
+
+        if not live_items:
+            lines.append("이 날 주문한 물건은 모두 취소되었어요.")
+            continue
+
+        for item in live_items:
             name = item.get("product_name") or item.get("requested_name") or "상품"
             product = next(
                 (p for p in products if p.get("product_name") == item.get("product_name")),
@@ -748,12 +766,23 @@ def market_history_node(state: AppState):
             line = f"- {name} {item.get('quantity', 0)}{_unit_of(product)}"
             if label:
                 line += f" ({label})"
+            if item.get("mart_note"):
+                line += f" - 마트 메모: {item['mart_note']}"
             lines.append(line)
 
+        if cancelled_count:
+            lines.append(f"취소되거나 품절된 {cancelled_count}개 품목은 빼고 알려 드렸어요.")
+
         # 취소·품절 품목은 백엔드가 합계에서 이미 뺐다
-        total_amount = (visit.get("expected_total") or {}).get("amount")
+        expected_total = visit.get("expected_total") or {}
+        total_amount = expected_total.get("amount")
         if total_amount:
             lines.append(f"예상 합계는 약 {total_amount:,}원이에요.")
+
+        # 단가를 모르는 품목은 합계에 들어가지 않으므로 알려 준다
+        excluded = expected_total.get("excluded_item_count") or 0
+        if excluded:
+            lines.append(f"가격을 모르는 {excluded}개 품목은 합계에서 뺐어요.")
 
     return {
         "action": "OPEN_MARKET_HISTORY",
