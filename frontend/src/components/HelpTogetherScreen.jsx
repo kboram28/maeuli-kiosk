@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getHelpRequest, getHelpRequests, getMyHelpApplications, previewHelpApplication, submitHelpApplication } from '../api/kiosk';
+import { clearAiHandoff, readAiHandoff } from '../demo/aiHandoff';
 import { ensureSession } from '../ensureSession';
 import { needsIdentity, reopenIdentity } from '../guestAccess';
 import { dateWithWeekday, slotLabel, toKoreanDate } from '../helpFormat';
@@ -76,6 +77,32 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
 
   useEffect(() => {
     if (mode === 'list') return undefined;
+    const handoff = readAiHandoff();
+    // AI가 저장한 지원은 화면에 남은 번호 대신 서버에서 모집과 내 지원 상태를 다시 읽는다.
+    if (mode === 'done' && handoff?.load === 'helpApplied' && handoff.id) {
+      let alive = true;
+      Promise.all([
+        getHelpRequest(handoff.id),
+        getMyHelpApplications({ limit: 20 }),
+      ]).then(([request, mine]) => {
+        if (!alive) return;
+        const mineItem = (mine?.items || []).find((item) => item.help_request_id === handoff.id);
+        if (!request && !mineItem) {
+          goToScreen('E-10');
+          return;
+        }
+        clearAiHandoff();
+        setDetail(request || mineItem);
+        if (mineItem?.status) {
+          setPreview({ result: { status: mineItem.status } });
+        }
+      }).catch((err) => {
+        if (!alive) return;
+        if (needsIdentity(err)) reopenIdentity('E-09');
+        else goToScreen('E-10');
+      });
+      return () => { alive = false; };
+    }
     const requestId = window.sessionStorage.getItem(HELP_ID_KEY);
     if (!requestId) {
       goToScreen('E-06');

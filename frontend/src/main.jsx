@@ -28,9 +28,25 @@ async function boot() {
     console.info('[MSW] 가짜 서버 사용 중');
   }
 
+  const demoOn = import.meta.env.VITE_DEMO === 'true';
+  // 조종 창은 시연 모드에서만 연다. 끄면 이 분기는 빌드에서 빠진다.
+  if (demoOn && window.location.pathname === '/operator') {
+    const { default: OperatorPage } = await import('./operator/OperatorPage.jsx');
+    createRoot(document.getElementById('root')).render(
+      <StrictMode>
+        <OperatorPage />
+      </StrictMode>,
+    );
+    return;
+  }
+
+  const DemoBridge = demoOn
+    ? (await import('./demo/DemoBridge.jsx')).default
+    : null;
+
   createRoot(document.getElementById('root')).render(
     <StrictMode>
-      <App />
+      <App DemoBridge={DemoBridge} />
     </StrictMode>,
   );
 }

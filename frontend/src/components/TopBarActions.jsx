@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AUDIO_ON } from '../api/fallbackText';
 import statusDone from '../assets/ai-status/done.svg';
 import statusIdle from '../assets/ai-status/idle.svg';
@@ -22,6 +22,15 @@ const AI_STATES = [
 function AiStatusButton() {
   const [statusIndex, setStatusIndex] = useState(0);
   const status = AI_STATES[statusIndex];
+
+  useEffect(() => {
+    const onStatus = (event) => {
+      const index = AI_STATES.findIndex((item) => item.id === event.detail?.id);
+      if (index >= 0) setStatusIndex(index);
+    };
+    window.addEventListener('kiosk-ai-status', onStatus);
+    return () => window.removeEventListener('kiosk-ai-status', onStatus);
+  }, []);
 
   const cycleStatus = () => {
     setStatusIndex((current) => (current + 1) % AI_STATES.length);

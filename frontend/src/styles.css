@@ -56,6 +56,21 @@ button {
   font: inherit;
 }
 
+.kiosk-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 220px;
+  z-index: 6;
+  max-width: 760px;
+  padding: 18px 28px;
+  border-radius: var(--radius-24);
+  background: var(--color-ink-fill);
+  color: var(--color-surface);
+  font-size: 32px;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
 .kiosk-stage {
   display: grid;
   width: 100vw;
@@ -71,6 +86,7 @@ button {
 
 .kiosk-frame {
   --frame-accent: var(--section-home);
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 0 0 1080px;
@@ -527,7 +543,7 @@ button {
 }
 
 .idle-hero--notice .idle-hero-title {
-  font-size: 128px;
+  font-size: 100px;
   line-height: 1.15;
 }
 
@@ -1091,10 +1107,16 @@ button {
 
 .home-stat-line {
   margin: 0;
+  padding-left: 22px;
   color: var(--c-gray-700);
   font-size: 32px;
   font-weight: var(--fw-regular);
   line-height: 45px;
+}
+
+.home-stat-line--due {
+  color: var(--color-danger);
+  font-weight: var(--fw-medium);
 }
 
 .home-grid {
@@ -3196,7 +3218,10 @@ button {
 }
 
 .market-modal--history {
+  box-sizing: border-box;
   width: min(920px, 100%);
+  height: min(1500px, 100%);
+  overflow: hidden;
 }
 
 .market-line-amount {
@@ -3232,6 +3257,16 @@ button {
   font-size: 28px;
   font-weight: var(--fw-regular);
   line-height: 1.35;
+}
+
+.market-sub-due {
+  color: var(--color-danger);
+  font-weight: var(--fw-medium);
+}
+
+.help-modal-note.market-sub-due {
+  color: var(--color-danger);
+  font-weight: var(--fw-medium);
 }
 
 .market-chip-row {
@@ -3291,18 +3326,51 @@ button {
 
 .market-history-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 90px auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 12px;
   align-items: center;
+  min-height: 72px;
 }
 
-.market-history-item span {
+.market-history-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.market-history-name {
+  min-width: 0;
   font-size: 32px;
 }
 
+.market-history-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.market-history-item .market-step--mini {
+  width: 56px;
+  min-width: 56px;
+  height: 56px;
+  border-radius: var(--radius-pill);
+}
+
+.market-history-count {
+  min-width: 84px;
+  color: var(--color-text);
+  font-size: 32px;
+  font-weight: var(--fw-medium);
+  text-align: center;
+}
+
 .market-status {
-  justify-self: end;
-  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 56px;
   padding: 8px 16px;
   border-radius: var(--radius-pill);
   background: var(--color-success-surface);
