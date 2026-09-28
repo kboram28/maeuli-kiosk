@@ -33,7 +33,7 @@ def start(client: httpx.Client, verified: bool) -> tuple[str, dict]:
 
 
 def end(client: httpx.Client, sid: str, headers: dict) -> None:
-    client.post(f"/sessions/{sid}/end", json={"end_reason": "user_end"}, headers=headers)
+    client.post(f"/sessions/{sid}/end", json={"end_reason": "button"}, headers=headers)
 
 
 def scenario_notice(c: httpx.Client) -> None:
