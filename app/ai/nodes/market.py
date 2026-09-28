@@ -551,6 +551,8 @@ def connect_backend_market_node(state: AppState):
     return {
         "action": "MARKET_REQUEST_SUBMITTED",
         "response": " ".join(lines),
+        # [백엔드 수정] 화면 이동(D-05) 뒤 프론트가 바로 조회할 수 있게
+        "market_request_id": request.get("market_request_id"),
         "market_order_phase": None,
         "market_order_state": {},
         "market_confirm": None,
