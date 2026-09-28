@@ -38,7 +38,7 @@ class SupervisorDecision(BaseModel):
 
 supervisor_model = model.with_structured_output(SupervisorDecision)
 
-# [AI 수정] 260927
+# [AI 수정] 260927, 260928
 SUPERVISOR_SYSTEM = '''
 너는 농촌 고령자용 AI 키오스크의 감독관 에이전트다.
 
@@ -50,6 +50,8 @@ SUPERVISOR_SYSTEM = '''
 - 품앗이, 일손 돕기, 도움 요청, 품앗이 참여, 품앗이 목록 조회 등 품앗이 관련 요청 -> pumasi
 - "내가 지원한 거", "지원한 일 취소", "지원 내역"처럼 본인이 일손을 돕겠다고 지원한 것에 대한 요청 -> pumasi
   (지원금·복지 지원 제도를 묻는 것은 village_info)
+- 품앗이 기능을 쓰는 중에 "장소가 마을회관인 것만 보여줘", "25일 거만", "이번 주 걸로"처럼
+  장소·날짜·기간 조건으로 목록을 추려 달라는 요청 -> pumasi  (마을회관 같은 장소 이름이 나와도 village_info 가 아니다)
 - 대화를 끝내려는 요청 -> exit_check
 - 그 밖의 요청 -> other
 
@@ -57,7 +59,7 @@ SUPERVISOR_SYSTEM = '''
 예: 그만하자, 끝, 됐어, 수고혀, 이제 갈란다, 이제 가볼게 등.
 '''
 
-# 사용자의 답을 기다리는 단계 (이때 "됐어", "아니" 같은 말은 종료가 아니라 질문에 대한 답이다)
+# 사용자의 답을 기다리는 단계 (이때 "됐어", "아니" 같은 말은 종료가 아니라 질문에 대한 답이다) [AI 추가] 260928
 WAITING_ACTIONS = {
     # 품앗이 지원
     "PUMASI_APPLY_LIST": "품앗이 지원: 지원할 품앗이를 고르는 중",
@@ -73,7 +75,7 @@ WAITING_ACTIONS = {
 
 def supervisor_node(state: AppState):
     text = state.get("user_message", "").strip()
-    waiting = WAITING_ACTIONS.get(state.get("action"))
+    waiting = WAITING_ACTIONS.get(state.get("action"))  # [AI 추가] 260928
 
     # 종료 확인 질문에 대한 답변을 기다리는 중이면 일반 의도 분류를 하지 않고 종료 확인 노드로 보낸다.
     if state.get("exit_confirm_pending"):
@@ -86,7 +88,7 @@ def supervisor_node(state: AppState):
     current_notice_id = state.get("current_notice_id")
     active_flow = state.get("active_flow")
 
-    # 1. 우선 현재 발화의 의도를 판단
+    # 1. 우선 현재 발화의 의도를 판단 [AI 수정] 260928
     decision = supervisor_model.invoke([
         {"role": "system", "content": SUPERVISOR_SYSTEM},
         {
@@ -121,10 +123,10 @@ def supervisor_node(state: AppState):
     # 3. 명확하게 다른 기능을 요청했다면 그쪽으로 전환
     if decision.route in ["village_info", "market", "pumasi"]:
         # 다른 기능으로 넘어가면 이전 기능에서 진행 중이던 단계(action 등)를 비운다.
-        # 남겨 두면 나중에 그 기능으로 돌아왔을 때 끝나지 않은 단계(예: 품앗이 취소 확인)에서 이어진다.
-        reset = flow_state_reset() if decision.route != active_flow else {}
+        # 나중에 그 기능으로 돌아왔을 때 끝나지 않은 단계(예: 품앗이 취소 확인)에서 이어지는 현상 방지 목적
+        reset = flow_state_reset() if decision.route != active_flow else {}  # [AI 수정] 260928
         return {
-            **reset,
+            **reset,  # [AI 수정] 260928
             "selected_agent": decision.route,
             "should_end": False,
             "active_flow": decision.route,
@@ -213,7 +215,7 @@ def route_after_confirm_end_session(state: AppState):  # (라우팅 함수) 종�
     
     return "continue"  # 계속 진행
 
-# 기능별로 진행 중이던 단계를 비우는 값 (기능 전환, 대화 종료 때 사용)
+# 기능별로 진행 중이던 단계를 비우는 값 (기능 전환, 대화 종료 때 사용) [AI 추가] 260928
 def flow_state_reset() -> dict:
     return {
         "action": None,

@@ -1,6 +1,6 @@
 from typing import Literal, Optional
 from pydantic import BaseModel
-from datetime import datetime
+from datetime import date, datetime  # [AI 추가] 260928
 import requests
 from langchain_core.messages import SystemMessage, HumanMessage
 
@@ -25,10 +25,11 @@ from app.ai.mocks.mock_data import (
 
 
 class PumasiDecision(BaseModel):
-    intent: Literal["PUMASI_REQUEST", "PUMASI_APPLY", "PUMASI_LIST", "PUMASI_CANCEL"]
+    intent: Literal["PUMASI_REQUEST", "PUMASI_APPLY", "PUMASI_LIST", "PUMASI_CANCEL"]  # [AI 수정] 260928
 
 pumasi_router_model = model.with_structured_output(PumasiDecision)
 
+# [AI 수정] 260928
 PUMASI_SYSTEM = """
 너는 품앗이 요청을 분류하는 에이전트다.
 
@@ -67,6 +68,9 @@ PUMASI_SYSTEM = """
 - "품앗이 지원 내역 보여줘" -> PUMASI_LIST
 - "내가 지원한 내역 보여줘" -> PUMASI_LIST
 - "내 품앗이 참여 내역 좀 보자" -> PUMASI_LIST
+- "장소가 마을회관인 것만 보여줘" -> PUMASI_LIST
+- "25일부터 30일까지 있는 품앗이 보여줘" -> PUMASI_LIST
+- "이번 주 오후에 하는 거 있나?" -> PUMASI_LIST
 
 [PUMASI_APPLY]
 - "고추 따는 거 내가 할게" -> PUMASI_APPLY
@@ -109,14 +113,14 @@ def pumasi_node(state: AppState):
     text = state.get("user_message", "").strip()
 
     # 지원 취소 진행 중: 취소할 품앗이를 고르는 단계 ("내가 지원한 고추 따기" 같은 답이 지원 내역 조회로 가지 않도록 가장 먼저 본다)
-    if state.get("action") == "PUMASI_CANCEL_LIST":
+    if state.get("action") == "PUMASI_CANCEL_LIST":  # [AI 추가] 260928
         return {
             "pumasi_intent": "PUMASI_CANCEL",
             "active_flow": "pumasi"
         }
 
     # 지원 취소 진행 중: "정말 취소할까요?" 에 대한 답
-    if state.get("action") == "pumasi_cancel_confirm":
+    if state.get("action") == "pumasi_cancel_confirm":  # [AI 추가] 260928
         decision = pumasi_cancel_confirm_model.invoke([
             SystemMessage(content=PUMASI_CANCEL_CONFIRM_SYSTEM),
             HumanMessage(content=text)
@@ -199,6 +203,113 @@ def route_after_pumasi(state: AppState):  # "PUMASI_REQUEST", "PUMASI_APPLY", "P
     return state.get("pumasi_intent")
 
 
+# # 품앗이 목록 검색 조건 # # [AI 추가] 260928
+# "장소가 마을회관인 것만", "25일 거", "이번 주 오후에 있는 거" 처럼 조건을 말하면 목록을 추려서 보여준다.
+TIME_SLOT_LABELS = {"MORNING": "오전", "AFTERNOON": "오후", "ALL_DAY": "종일"}
+WEEKDAYS = "월화수목금토일"
+
+class PumasiListFilter(BaseModel):
+    place: Optional[str] = None  # 장소에 들어가는 말 (예: "마을회관")
+    task: Optional[str] = None  # 할 일에 들어가는 말 (예: "고추")
+    date_from: Optional[str] = None  # YYYY-MM-DD (이 날부터)
+    date_to: Optional[str] = None  # YYYY-MM-DD (이 날까지)
+    time_slot: Optional[Literal["MORNING", "AFTERNOON", "ALL_DAY"]] = None
+
+pumasi_list_filter_model = model.with_structured_output(PumasiListFilter)
+
+PUMASI_LIST_FILTER_SYSTEM = """
+너는 사용자가 품앗이 목록을 어떤 조건으로 추려 보고 싶은지 추출한다.
+
+- place: 장소 조건. 장소 이름만 뽑는다.
+  "장소가 마을회관인 것만 보여줘" -> "마을회관"
+- task: 할 일 조건. 일의 핵심 단어만 뽑는다.
+  "고추 따는 거만" -> "고추", "감자 캐는 일 있나" -> "감자"
+- date_from, date_to: 작업 날짜 조건. 반드시 YYYY-MM-DD 로 쓴다.
+  하루만 말하면 두 값을 같은 날로 쓴다. ("25일 거" -> 둘 다 이번 달 25일)
+  기간이면 시작일과 끝나는 날을 쓴다. ("25일부터 30일까지", "이번 주", "다음 주")
+  한쪽만 말하면 그쪽만 쓴다. ("25일 이후" -> date_from 만, "30일까지" -> date_to 만)
+  이번 주·다음 주는 월요일부터 일요일까지로 본다.
+- time_slot: 오전/아침이면 MORNING, 오후면 AFTERNOON, 종일/하루 종일이면 ALL_DAY.
+
+"품앗이", "지원", "목록", "보여줘" 같은 말은 조건이 아니다.
+사용자가 말하지 않은 조건은 추측하지 말고 null 로 둔다.
+"""
+
+def extract_pumasi_list_filter(text: str) -> PumasiListFilter:
+    today = now_kst().date()
+    found = pumasi_list_filter_model.invoke([
+        SystemMessage(content=PUMASI_LIST_FILTER_SYSTEM),
+        HumanMessage(content=(
+            f"오늘: {today.isoformat()} ({WEEKDAYS[today.weekday()]}요일)\n"
+            f"사용자 발화: {text}"
+        ))
+    ])
+
+    # 날짜 형식이 틀리면 그 조건은 버린다. 시작일과 끝나는 날이 뒤바뀌었으면 바로잡는다.
+    def valid_day(value):
+        try:
+            return date.fromisoformat(str(value)[:10]).isoformat() if value else None
+        except ValueError:
+            return None
+
+    found.date_from, found.date_to = valid_day(found.date_from), valid_day(found.date_to)
+    if found.date_from and found.date_to and found.date_from > found.date_to:
+        found.date_from, found.date_to = found.date_to, found.date_from
+
+    found.place = (found.place or "").strip() or None
+    found.task = (found.task or "").strip() or None
+    return found
+
+def has_list_filter(f: PumasiListFilter | None) -> bool:
+    return bool(f and (f.place or f.task or f.date_from or f.date_to or f.time_slot))
+
+def _compact(value) -> str:  # "마을 회관" 과 "마을회관" 을 같게 보도록 공백을 뺀다
+    return "".join(str(value or "").split())
+
+def matches_list_filter(item: dict, f: PumasiListFilter) -> bool:
+    if f.place and _compact(f.place) not in _compact(item.get("place")) + _compact(item.get("place_detail")):
+        return False
+
+    if f.task and _compact(f.task) not in _compact(item.get("task")):
+        return False
+
+    if f.time_slot and (item.get("time_slot") or {}).get("code") != f.time_slot:
+        return False
+
+    work_day = str(item.get("work_date", ""))[:10]
+    if f.date_from and work_day < f.date_from:
+        return False
+    if f.date_to and work_day > f.date_to:
+        return False
+
+    return True
+
+def _korean_day(iso_day: str) -> str:
+    d = date.fromisoformat(iso_day)
+    return f"{d.month}월 {d.day}일"
+
+def describe_list_filter(f: PumasiListFilter) -> str:  # 예: "마을회관, 9월 25일~9월 30일, 오후"
+    parts = []
+    if f.place:
+        parts.append(f.place)
+    if f.task:
+        parts.append(f.task)
+
+    if f.date_from and f.date_from == f.date_to:
+        parts.append(_korean_day(f.date_from))
+    elif f.date_from and f.date_to:
+        parts.append(f"{_korean_day(f.date_from)}~{_korean_day(f.date_to)}")
+    elif f.date_from:
+        parts.append(f"{_korean_day(f.date_from)} 이후")
+    elif f.date_to:
+        parts.append(f"{_korean_day(f.date_to)}까지")
+
+    if f.time_slot:
+        parts.append(TIME_SLOT_LABELS[f.time_slot])
+
+    return ", ".join(parts)
+
+
 # 품앗이 목록
 def pumasi_list_node(state: AppState):
     all_pumasi = fetch_pumasi_list()
@@ -210,47 +321,25 @@ def pumasi_list_node(state: AppState):
     # 내 지원 내역만 요청한 경우: 전체 품앗이 목록 없이 지원 내역만 보여준다
     my_only = is_my_application_request(text)
 
-    # 시간대 필터
-    selected_time_slot = None
+    # 검색 조건 (장소, 할 일, 날짜·기간, 시간대) [AI 추가] 260928
+    list_filter = extract_pumasi_list_filter(text)
+    filtered = has_list_filter(list_filter)
 
-    if any(word in text for word in ["아침", "오전"]):
-        selected_time_slot = "MORNING"
-
-    elif any(word in text for word in ["오후"]):
-        selected_time_slot = "AFTERNOON"
-
-    elif any(word in text for word in ["종일", "하루 종일", "풀타임"]):
-        selected_time_slot = "ALL_DAY"
-
-    if selected_time_slot:
-        pumasi = [
-            p for p in pumasi
-            if p["time_slot"]["code"] == selected_time_slot
-        ]
+    if filtered:
+        pumasi = [p for p in pumasi if matches_list_filter(p, list_filter)]
 
     # 전체 품앗이 목록
     if my_only:
         lines = []
-
-    elif selected_time_slot:
-        selected_label = {
-            "MORNING": "오전",
-            "AFTERNOON": "오후",
-            "ALL_DAY": "종일"
-        }[selected_time_slot]
-
-        lines = [
-            f"{selected_label}에 가능한 품앗이 목록이에요."
-        ]
+    elif filtered:
+        lines = [f"{describe_list_filter(list_filter)} 조건에 맞는 품앗이 목록이에요."]
     else:
         lines = ["품앗이 목록이에요."]
 
     if my_only:
         pass
-
     elif not pumasi:
         lines.append("해당 조건의 품앗이가 없어요.")
-
     else:
         for i, p in enumerate(pumasi, 1):
             lines.append(
@@ -271,6 +360,7 @@ def pumasi_list_node(state: AppState):
         application
         for application in (my_result.get("data", []) if my_result.get("success") else [])
         if str(application.get("work_date", ""))[:10] >= today
+        and (not filtered or matches_list_filter(application, list_filter))  # [AI 추가] 260928
     ]
 
     if my_only:
@@ -281,10 +371,8 @@ def pumasi_list_node(state: AppState):
 
     if not my_result.get("success"):
         lines.extend(my_result.get("user_sentences") or ["지원 내역을 불러오지 못했어요."])
-
     elif not my_applications:
-        lines.append("현재 지원한 품앗이가 없어요.")
-
+        lines.append("해당 조건으로 지원한 품앗이가 없어요." if filtered else "현재 지원한 품앗이가 없어요.")  # [AI 수정] 260928
     else:
         for i, application in enumerate(my_applications, 1):
             lines.append(
@@ -310,6 +398,7 @@ def pumasi_list_node(state: AppState):
 class PumasiApplyDecision(BaseModel):
     has_target: bool  # False: 그냥 "품앗이 지원하고 싶다", True: 특정 품앗이를 지목
     help_request_id: str | None = None  # help_request_id: 지목한 품앗이가 목록에 존재하면 그 ID
+    wants_filter: bool = False  # True: 장소·날짜 등 조건으로 목록을 추려 달라는 요청 [AI 추가] 260928
 
 def pumasi_apply_node(state: AppState):
     text = state.get("user_message", "")
@@ -354,12 +443,20 @@ def pumasi_apply_node(state: AppState):
     ]
 
     # LLM에게 비교할 품앗이 목록 제공
-    task_list = "\n".join(
-        f"- {item['help_request_id']}: {item['task']} "
+    task_list = "\n".join(  # [AI 수정] 260928
+        f"- {item['help_request_id']}: {item['task']} / {item['work_date']} / "
+        f"{item['time_slot']['label']} / {item['place']} "
         f"(상태: {item['request_status']['code']})"
         for item in all_list
     )
 
+    # 화면에 번호를 붙여 보여준 목록 ("2번 할게" 를 알아듣기 위해) [AI 추가] 260928
+    shown_list = (state.get("pumasi_help_request_list") or []) if state.get("action") == "PUMASI_APPLY_LIST" else []
+    shown_text = "\n".join(
+        f"{i}번: {item['help_request_id']}" for i, item in enumerate(shown_list, start=1)
+    ) or "(없음)"
+
+    # [AI 수정] 260928
     prompt = f"""
 사용자가 품앗이 지원에 대해 말하고 있다.
 
@@ -369,17 +466,25 @@ def pumasi_apply_node(state: AppState):
 현재 품앗이:
 {task_list}
 
+사용자에게 번호를 붙여 보여준 목록:
+{shown_text}
+
 판단:
 1. 사용자가 단순히 품앗이에 지원하고 싶다고만 말하면
    has_target=false
 
-2. 특정 품앗이 항목을 지목하고 있다면
+2. 사용자가 장소, 할 일, 날짜, 기간, 시간대 같은 조건으로
+   목록을 추려서 보여 달라고 하면 ("마을회관인 것만 보여줘", "25일 거 있나", "이번 주 걸로")
+   has_target=false, wants_filter=true
+
+3. 특정 품앗이 항목 하나를 골라 지원하려고 하면
    has_target=true
 
-3. 특정 품앗이가 현재 목록의 항목과 의미상 일치하면
+4. 특정 품앗이가 현재 목록의 항목과 의미상 일치하면
    해당 help_request_id를 반환한다.
+   번호("2번", "첫 번째")로 말하면 번호를 붙여 보여준 목록에서 찾는다.
 
-4. 특정 품앗이를 말했지만 목록에 해당하는 항목이 없으면
+5. 특정 품앗이를 말했지만 목록에 해당하는 항목이 없으면
    has_target=true,
    help_request_id=null
 """
@@ -388,8 +493,23 @@ def pumasi_apply_node(state: AppState):
         PumasiApplyDecision
     ).invoke(prompt)
 
-    # 1. 특정 항목을 말하지 않은 경우 → 지원 가능 목록
-    if not decision.has_target:
+    # 1. 특정 항목을 말하지 않은 경우 → 지원 가능 목록 (조건을 말했으면 그 조건으로 추린다)
+    if not decision.has_target or decision.wants_filter:  # [AI 수정] 260928
+        list_filter = extract_pumasi_list_filter(text) if decision.wants_filter else None  # [AI 추가] 260928
+        filtered = has_list_filter(list_filter)
+
+        if filtered:
+            available_list = [item for item in available_list if matches_list_filter(item, list_filter)]
+
+            if not available_list:
+                return {
+                    "response": (
+                        f"{describe_list_filter(list_filter)} 조건에 맞는 지원 가능한 품앗이가 없어요.\n"
+                        "다른 조건으로 찾아보시겠어요?"
+                    ),
+                    "pumasi_help_request_list": [],
+                    "action": "PUMASI_APPLY_LIST"
+                }
 
         if not available_list:
             return {
@@ -397,7 +517,11 @@ def pumasi_apply_node(state: AppState):
                 "pumasi_help_request_list": []
             }
 
-        lines = ["지금 지원할 수 있는 품앗이입니다."]
+        lines = [
+            f"{describe_list_filter(list_filter)} 조건으로 지원할 수 있는 품앗이입니다."
+            if filtered
+            else "지금 지원할 수 있는 품앗이입니다."
+        ]
 
         for i, item in enumerate(available_list, start=1):
             remaining = item["headcount"] - item["applied_count"]
