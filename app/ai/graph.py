@@ -61,6 +61,11 @@ from app.ai.nodes.pumasi import (
     confirm_pumasi_request,
     pumasi_request_missing_node,
     connect_backend_pumasi_request_node,
+    pumasi_cancel_node,
+    route_after_pumasi_cancel,
+    check_cancel_node,
+    route_after_check_cancel,
+    connect_backend_pumasi_cancel_node,
 )
 # [백엔드 수정] connect_backend_pumasi_apply / connect_backend_pumasi_apply_conflict 는
 # pumasi_service.py 가 아니라 app/ai/nodes/pumasi.py 에 정의되어 있어 ImportError 가 발생함
@@ -131,6 +136,11 @@ builder.add_node("check_request", check_request_node)
 builder.add_node("confirm_pumasi_request", confirm_pumasi_request_node)
 builder.add_node("pumasi_request_missing", pumasi_request_missing_node)
 builder.add_node("connect_backend_pumasi_request", connect_backend_pumasi_request_node)
+
+# 품앗이 지원 취소 (260928)
+builder.add_node("pumasi_cancel", pumasi_cancel_node)  # 취소할 품앗이 목록 / 선택
+builder.add_node("check_cancel", check_cancel_node)  # 정말 취소할지 확인
+builder.add_node("connect_backend_pumasi_cancel", connect_backend_pumasi_cancel_node)  # 취소를 백엔드에 전달
 
 
 # # 대화 세션 종료 # #
@@ -237,7 +247,8 @@ builder.add_conditional_edges(
     {
         "PUMASI_REQUEST": "pumasi_request",
         "PUMASI_LIST": "pumasi_list",
-        "PUMASI_APPLY": "pumasi_apply"
+        "PUMASI_APPLY": "pumasi_apply",
+        "PUMASI_CANCEL": "pumasi_cancel"
     }
 )
 
@@ -280,6 +291,26 @@ builder.add_conditional_edges(  # 확인 질문을 보여준 뒤 사용자 응�
 )
 builder.add_edge("keep_pumasi_apply_conflict", END)
 builder.add_edge("connect_backend_pumasi_apply_conflict", END)
+
+# 품앗이 지원 취소
+builder.add_conditional_edges(  # 취소할 품앗이가 정해졌거나 확인 답이 왔으면 check_cancel, 아니면 (목록 표시 등) 종료
+    "pumasi_cancel",
+    route_after_pumasi_cancel,
+    {
+        "check": "check_cancel",
+        "end": END
+    }
+)
+builder.add_conditional_edges(  # 확인 질문을 보여준 뒤 사용자 응답 대기
+    "check_cancel",
+    route_after_check_cancel,
+    {
+        "confirm": "connect_backend_pumasi_cancel",
+        "reject": END,
+        "wait": END
+    }
+)
+builder.add_edge("connect_backend_pumasi_cancel", END)
 
 # 품앗이 요청 등록
 # builder.add_edge("pumasi_request", "check_request")  # 조건부 엣지로 변경 예정

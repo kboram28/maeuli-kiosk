@@ -16,7 +16,7 @@ from app.ai.services.pumasi_service import (
     fetch_my_confirmed_pumasi_schedule,
     create_pumasi_request,
     change_pumasi_application,  # 260924 추가
-    # cancel_existing_pumasi_application,  # 품앗이 취소 기능 적용시 필요
+    cancel_existing_pumasi_application,  # 품앗이 지원 취소 (260928)
 )
 from app.ai.mocks.mock_data import (
     MOCK_PUMASI_HELP_REQUEST_LIST,
@@ -25,7 +25,7 @@ from app.ai.mocks.mock_data import (
 
 
 class PumasiDecision(BaseModel):
-    intent: Literal["PUMASI_REQUEST", "PUMASI_APPLY", "PUMASI_LIST"]
+    intent: Literal["PUMASI_REQUEST", "PUMASI_APPLY", "PUMASI_LIST", "PUMASI_CANCEL"]
 
 pumasi_router_model = model.with_structured_output(PumasiDecision)
 
@@ -48,11 +48,15 @@ PUMASI_SYSTEM = """
   - 현재 등록된 품앗이 모집 목록을 조회하거나,
   - 사용자가 본인이 지원한 품앗이 내역을 확인하려는 경우.
 
+- PUMASI_CANCEL:
+  - 사용자가 지원한 품앗이 목록 중에서 취소하고 싶은 것이 있을 경우.
+
 중요:
 - "모집", "사람 구해줘", "도와줄 사람 필요해", "올려줘", "요청 등록" 등은
   새로운 품앗이 요청을 만드는 것이므로 PUMASI_REQUEST다.
 - "지원할래", "내가 할게", "참여할래" 등은
   다른 사람의 품앗이에 참여하는 것이므로 PUMASI_APPLY다.
+- "취소할래", "안할래" 등은 지원했던 품앗이를 취소하는 것이므로 PUMASI_CANCEL이다.
 
 예시:
 
@@ -77,6 +81,11 @@ PUMASI_SYSTEM = """
 - "내일 일손 좀 구해야겠어" -> PUMASI_REQUEST
 - "품앗이 요청 하나 등록할래" -> PUMASI_REQUEST
 - "마을회관 청소 도와줄 사람 모집해줘" -> PUMASI_REQUEST
+
+[PUMASI_CANCEL]
+- "내일 밭일하겠다고 한거 그냥 안할래" -> PUMASI_CANCEL
+- "품앗이 지원한거 취소할레" -> PUMASI_CANCEL
+- "지금 몸상태가 안좋아서 오늘은 쉴래" -> PUMASI_CANCEL
 """
 
 # 내 지원 내역 조회 요청 키워드 (이 경우 전체 품앗이 목록 없이 내 지원 내역만 보여준다)
@@ -90,14 +99,39 @@ MY_APPLICATION_KEYWORDS = [
     "참여내역",
 ]
 
+# 지원 취소 의사 키워드 ("내가 지원한 거 취소할래" 가 지원 내역 조회로 가지 않도록)
+CANCEL_KEYWORDS = ["취소", "안 할래", "안할래", "빠질래"]
+
 def is_my_application_request(text: str) -> bool:
     return any(keyword in text for keyword in MY_APPLICATION_KEYWORDS)
 
 def pumasi_node(state: AppState):
     text = state.get("user_message", "").strip()
 
-    # 0. 사용자가 명시적으로 목록/지원내역 조회를 요청한 경우
-    if is_my_application_request(text) or "품앗이 목록" in text:
+    # 지원 취소 진행 중: 취소할 품앗이를 고르는 단계 ("내가 지원한 고추 따기" 같은 답이 지원 내역 조회로 가지 않도록 가장 먼저 본다)
+    if state.get("action") == "PUMASI_CANCEL_LIST":
+        return {
+            "pumasi_intent": "PUMASI_CANCEL",
+            "active_flow": "pumasi"
+        }
+
+    # 지원 취소 진행 중: "정말 취소할까요?" 에 대한 답
+    if state.get("action") == "pumasi_cancel_confirm":
+        decision = pumasi_cancel_confirm_model.invoke([
+            SystemMessage(content=PUMASI_CANCEL_CONFIRM_SYSTEM),
+            HumanMessage(content=text)
+        ])
+
+        return {
+            "pumasi_intent": "PUMASI_CANCEL",
+            "pumasi_cancel_confirm": decision.decision,
+            "active_flow": "pumasi"
+        }
+
+    # 0. 사용자가 명시적으로 목록/지원내역 조회를 요청한 경우 (취소 의사가 담긴 말은 제외)
+    if (is_my_application_request(text) or "품앗이 목록" in text) and not any(
+        keyword in text for keyword in CANCEL_KEYWORDS
+    ):
         return {
             "pumasi_intent": "PUMASI_LIST",
             "active_flow": "pumasi"
@@ -161,7 +195,7 @@ def pumasi_node(state: AppState):
         "active_flow": "pumasi"
     }
 
-def route_after_pumasi(state: AppState):  # "PUMASI_REQUEST", "PUMASI_APPLY", "PUMASI_LIST"
+def route_after_pumasi(state: AppState):  # "PUMASI_REQUEST", "PUMASI_APPLY", "PUMASI_LIST", "PUMASI_CANCEL"
     return state.get("pumasi_intent")
 
 
@@ -1213,4 +1247,242 @@ def connect_backend_pumasi_request_node(state: AppState):
         "pumasi_request_state": None,
         "pumasi_missing_fields": None,
         "pumasi_confirm": None
+    }
+
+
+# # 품앗이 지원 취소 # # (260928)
+# 흐름 (턴마다 START 에서 다시 시작하므로 action 으로 단계를 이어간다)
+# 1턴: "지원한거 취소할래" -> pumasi_cancel (지원 중인 품앗이 목록 표시, action=PUMASI_CANCEL_LIST)
+# 2턴: "고추 따기" / "첫 번째" -> pumasi_cancel (선택) -> check_cancel (정말 취소할지 질문, action=pumasi_cancel_confirm)
+# 3턴: "응" / "아니" -> pumasi_node 에서 confirm/reject 분류 -> pumasi_cancel -> check_cancel
+#       -> confirm: connect_backend_pumasi_cancel / reject: 취소하지 않고 끝
+class PumasiCancelSelectDecision(BaseModel):
+    help_request_id: str | None = None  # 목록에서 지목한 품앗이의 ID. 못 찾으면 None
+    stop: bool = False  # 취소를 그만두겠다는 뜻이면 True
+
+pumasi_cancel_select_model = model.with_structured_output(PumasiCancelSelectDecision)
+
+class PumasiCancelConfirmDecision(BaseModel):
+    decision: Literal["confirm", "reject"]
+
+pumasi_cancel_confirm_model = model.with_structured_output(PumasiCancelConfirmDecision)
+
+PUMASI_CANCEL_CONFIRM_SYSTEM = """
+너는 "이 품앗이 지원을 정말 취소할까요?" 라는 질문에 대한 사용자 응답을 분류한다.
+
+- confirm:
+  지원을 취소하는 데 동의한다. 예: "응", "그래", "취소해", "빼줘", "안 할래"
+
+- reject:
+  취소하지 않고 지원을 그대로 둔다. 예: "아니", "그냥 둬", "할게", "안 취소해"
+"""
+
+def my_cancelable_applications(member_id: str) -> dict:
+    """취소할 수 있는 내 지원 = 지원 완료(APPLIED) 상태이고 작업일이 아직 지나지 않은 것."""
+    result = fetch_my_pumasi_application_items(member_id)
+    if not result.get("success"):
+        return result
+
+    today = now_kst().date().isoformat()
+    return {
+        "success": True,
+        "data": [
+            application
+            for application in result.get("data", [])
+            if application.get("status", {}).get("code") == "APPLIED"
+            and str(application.get("work_date", ""))[:10] >= today
+        ],
+    }
+
+def select_cancel_target(text: str, cancel_list: list[dict]) -> PumasiCancelSelectDecision:
+    task_list = "\n".join(
+        f"{i}. {item['help_request_id']}: {item['task']} / {item['work_date']} / "
+        f"{item['time_slot']['label']} / {item['place']}"
+        for i, item in enumerate(cancel_list, start=1)
+    )
+
+    prompt = f"""
+사용자가 지원했던 품앗이 중 취소할 것을 고르고 있다.
+
+사용자 발화:
+{text}
+
+지원 중인 품앗이 (번호. ID: 내용):
+{task_list}
+
+판단:
+1. 사용자가 번호("첫 번째", "2번")나 내용·날짜·장소로 목록의 항목을 지목하면
+   그 항목의 help_request_id 를 반환한다.
+2. 어느 항목인지 알 수 없으면 help_request_id=null.
+3. 취소를 그만두겠다는 뜻("됐어", "그냥 둘래", "안 취소할래")이면 stop=true.
+"""
+    return pumasi_cancel_select_model.invoke(prompt)
+
+def pumasi_cancel_node(state: AppState):  # 취소할 품앗이 목록을 보여주고, 사용자가 고른 품앗이를 찾는다
+    text = state.get("user_message", "").strip()
+    action = state.get("action")
+
+    if not state.get("member_id"):
+        return {
+            "response": "품앗이 지원 취소는 본인 확인을 하신 뒤에 할 수 있어요.",
+            "action": "PUMASI_CANCEL_MEMBER_ONLY"
+        }
+
+    # 3턴: "정말 취소할까요?" 에 대한 답이 들어온 경우 -> check_cancel 에서 처리
+    if action == "pumasi_cancel_confirm":
+        return {}
+
+    # 2턴: 목록을 보여준 뒤 사용자가 취소할 품앗이를 고르는 경우
+    if action == "PUMASI_CANCEL_LIST":
+        cancel_list = state.get("pumasi_cancel_list") or []
+        decision = select_cancel_target(text, cancel_list)
+
+        if decision.stop:
+            return {
+                "response": "알겠어요. 품앗이 지원은 그대로 둘게요.",
+                "action": "PUMASI_CANCEL_KEPT",
+                "pumasi_cancel_list": [],
+                "selected_pumasi_cancel": None
+            }
+
+        selected = next(
+            (item for item in cancel_list if item["help_request_id"] == decision.help_request_id),
+            None
+        )
+        if selected is None:
+            return {
+                "response": "어떤 품앗이를 취소할지 잘 모르겠어요. 목록에서 번호나 이름으로 말씀해 주세요.",
+                "action": "PUMASI_CANCEL_LIST"
+            }
+
+        return {
+            "selected_pumasi_cancel": selected,
+            "action": "PUMASI_CANCEL_SELECTED"
+        }
+
+    # 1턴: 취소 의사를 밝힌 경우 -> 지원 중인 품앗이 목록
+    result = my_cancelable_applications(state.get("member_id"))
+    if not result.get("success"):
+        return {
+            "response": "\n".join(result.get("user_sentences") or ["지원 내역을 불러오지 못했어요."]),
+            "action": "PUMASI_CANCEL_FAILED"
+        }
+
+    cancel_list = result["data"]
+    if not cancel_list:
+        return {
+            "response": "지금 취소할 수 있는 품앗이 지원이 없어요.",
+            "action": "PUMASI_CANCEL_EMPTY",
+            "pumasi_cancel_list": []
+        }
+
+    # 발화에서 이미 특정 품앗이를 지목했다면 목록 없이 바로 확인 질문으로 간다 ("고추 따기 지원한거 취소할래")
+    decision = select_cancel_target(text, cancel_list)
+    selected = next(
+        (item for item in cancel_list if item["help_request_id"] == decision.help_request_id),
+        None
+    )
+    if selected is not None:
+        return {
+            "pumasi_cancel_list": cancel_list,
+            "selected_pumasi_cancel": selected,
+            "action": "PUMASI_CANCEL_SELECTED"
+        }
+
+    lines = ["지원하신 품앗이예요."]
+    for i, item in enumerate(cancel_list, start=1):
+        lines.append(
+            f"{i}. {item['task']} / "
+            f"{item['work_date']} / "
+            f"{item['time_slot']['label']} / "
+            f"{item['place']}"
+        )
+    lines.append("어떤 품앗이 지원을 취소하시겠어요?")
+
+    return {
+        "pumasi_cancel_list": cancel_list,
+        "selected_pumasi_cancel": None,
+        "response": "\n".join(lines),
+        "action": "PUMASI_CANCEL_LIST"
+    }
+
+def route_after_pumasi_cancel(state: AppState):  # (라우팅 함수) 취소할 품앗이가 정해졌거나 확인 답이 왔으면 check_cancel
+    if state.get("action") in ("PUMASI_CANCEL_SELECTED", "pumasi_cancel_confirm"):
+        return "check"
+
+    return "end"
+
+def check_cancel_node(state: AppState):  # 선택한 품앗이 지원을 취소할 것인지 묻는 노드
+    selected = state.get("selected_pumasi_cancel")
+
+    if not selected:
+        return {
+            "response": "취소할 품앗이를 확인할 수 없어요.",
+            "action": "PUMASI_CANCEL_FAILED",
+            "pumasi_cancel_confirm": None
+        }
+
+    # 3턴: 확인 질문에 대한 답
+    if state.get("action") == "pumasi_cancel_confirm":
+        if state.get("pumasi_cancel_confirm") == "reject":
+            return {
+                "response": f"알겠어요. '{selected['task']}' 품앗이 지원은 그대로 둘게요.",
+                "action": "PUMASI_CANCEL_KEPT",
+                "pumasi_cancel_list": [],
+                "selected_pumasi_cancel": None
+            }
+
+        return {}  # confirm -> connect_backend_pumasi_cancel
+
+    # 2턴: 확인 질문
+    return {
+        "response": (
+            f"'{selected['task']}' 품앗이 지원을 정말 취소할까요?\n"
+            f"날짜: {selected['work_date']}\n"
+            f"시간: {selected['time_slot']['label']}\n"
+            f"장소: {selected['place']}"
+        ),
+        "action": "pumasi_cancel_confirm",
+        "pumasi_cancel_confirm": None
+    }
+
+def route_after_check_cancel(state: AppState):  # (라우팅 함수) 취소 확정 / 거절 / 답 대기
+    if state.get("action") == "pumasi_cancel_confirm" and state.get("pumasi_cancel_confirm") == "confirm":
+        return "confirm"
+
+    if state.get("action") == "PUMASI_CANCEL_KEPT":
+        return "reject"
+
+    return "wait"
+
+def connect_backend_pumasi_cancel_node(state: AppState):  # 품앗이 취소 사항을 백엔드에 전달
+    selected = state.get("selected_pumasi_cancel")
+    clear = {
+        "pumasi_cancel_list": [],
+        "selected_pumasi_cancel": None,
+        "pumasi_cancel_confirm": None
+    }
+
+    try:
+        result = cancel_existing_pumasi_application(state, selected["help_request_id"])
+    except BackendUserError as e:  # 마감 지남, 이미 처리된 지원 등
+        return {**clear, "response": e.message, "action": "PUMASI_CANCEL_FAILED"}
+    except requests.RequestException:
+        return {
+            **clear,
+            "response": "품앗이 지원을 취소하지 못했어요. 잠시 후 다시 시도해 주세요.",
+            "action": "PUMASI_CANCEL_FAILED"
+        }
+
+    if not result.get("success"):
+        return {
+            **clear,
+            "response": result.get("message") or "취소할 품앗이 지원 내역을 찾지 못했어요.",
+            "action": "PUMASI_CANCEL_FAILED"
+        }
+
+    return {
+        **clear,
+        "response": f"'{selected['task']}' 품앗이 지원을 취소했어요.",
+        "action": "PUMASI_CANCEL_COMPLETED"
     }

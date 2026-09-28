@@ -60,6 +60,11 @@ class AppState(TypedDict, total=False):
     pumasi_missing_fields: Optional[list]
     pumasi_confirm: Optional[str]  # "confirm" | "reject" | "modify"
 
+    # 품앗이 지원 취소
+    pumasi_cancel_list: list[dict]  # 취소할 수 있는 내 지원 목록 (지원 완료 + 작업일 안 지남)
+    selected_pumasi_cancel: Optional[dict]
+    pumasi_cancel_confirm: Optional[str]  # "confirm" | "reject"
+
     # # 종료 결정 # #
     exit_confirm_decision: Literal["exit", "continue"]
     should_end: bool  # 평소에는 False
