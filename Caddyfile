@@ -1,3 +1,13 @@
 {$API_DOMAIN} {
-    reverse_proxy api:8000
+    # [백엔드 수정] 프론트(빌드된 정적 파일)를 같은 주소에서 함께 서빙한다.
+    # /api 는 그대로 백엔드로, 나머지는 프론트 정적 파일로 — VITE_API_BASE 를 안 정해도(빈 값)
+    # 프론트가 자기 자신과 같은 주소로 /api 를 부르므로 그대로 맞는다(CORS 불필요).
+    handle /api/* {
+        reverse_proxy api:8000
+    }
+    handle {
+        root * /srv/frontend
+        try_files {path} /index.html
+        file_server
+    }
 }

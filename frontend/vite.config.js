@@ -34,6 +34,9 @@ export default defineConfig({
     host: true,       // 0.0.0.0 — Docker 포트 매핑으로 호스트에서 접속
     port: 5173,
     strictPort: true, // 포트 점유 시 다른 포트로 넘기지 않음
+    // [백엔드 수정] Vite 6은 알 수 없는 Host 헤더를 기본 차단한다(DNS 리바인딩 방지).
+    // 프론트를 Cloudflare Quick Tunnel(매번 임의 서브도메인)로 원격 팀원에게 공유할 때 막혀서 추가함.
+    allowedHosts: ['.trycloudflare.com'],
     watch: {
       // Windows(C드라이브) + Docker 볼륨에서 inotify가 안 먹을 때 폴링
       usePolling: process.env.CHOKIDAR_USEPOLLING === 'true',
