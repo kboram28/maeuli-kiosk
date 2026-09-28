@@ -80,7 +80,8 @@ class Member(Base):
     pin_hash: Mapped[str] = mapped_column(String(255))
     pin_failed_total: Mapped[int] = mapped_column(Integer, default=0)
     account_locked_at: Mapped[datetime | None] = ts_column(nullable=True)
-    name_search_key: Mapped[str] = mapped_column(String(120))
+    # [백엔드 수정] name_search_key 삭제(PM 검토): v15 에서 이름 고르기 화면이 빠지면서 이 컬럼을
+    # 쓰는 코드가 전혀 없었다(세팅도 조회도 안 함). 죽은 컬럼이라 컬럼 자체를 지웠다(마이그레이션 a1b2c3d4e5f6).
     profile_version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = ts_column(default=utcnow)
     updated_at: Mapped[datetime] = ts_column(default=utcnow, onupdate=utcnow)

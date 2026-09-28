@@ -89,7 +89,8 @@ CREATE TABLE `member` (
   `pin_hash` VARCHAR(255) NOT NULL COMMENT '비밀번호 4자리 해시',
   `pin_failed_total` INT NOT NULL DEFAULT 0 COMMENT '모든 단말 합계 실패 횟수(성공 시 0). 15회 이상이면 계정 잠금',
   `account_locked_at` DATETIME NULL COMMENT '계정 잠금 시각(모든 단말 합계 15회 이상). 지자체 담당자만 해제',
-  `name_search_key` VARCHAR(120) NOT NULL COMMENT '이름 고르기 검색용 키 — v15에서 이름 고르기 삭제로 사용처 없음, 삭제 검토',
+  -- PM 검토(2026-09-28): name_search_key 는 실제로도 쓰는 코드가 없어 삭제로 확정(운영 DB도 컬럼 제거,
+  -- 백엔드 마이그레이션 a1b2c3d4e5f6). "후속 기능" 으로 남겨둘 만큼 구체적 계획이 없어 보류 대신 삭제를 택함.
   `registration_id` CHAR(36) NULL COMMENT '현장 등록 신청에서 이어받은 건',
   `profile_version` INT NOT NULL DEFAULT 1 COMMENT '정보 버전(동시 수정 검사)',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록 시각',
@@ -139,7 +140,10 @@ CREATE TABLE `member_registration` (
   `village_id` CHAR(36) NOT NULL COMMENT '신청 마을(단말 키로 결정)',
   `name` VARCHAR(60) NOT NULL COMMENT '이름',
   `birth_date` DATE NOT NULL COMMENT '생년월일',
-  `face_embedding` BLOB NOT NULL COMMENT '얼굴 특징값(사진 원본 저장 금지) (pgvector 512차원)',
+  -- PM 검토(2026-09-28): 얼굴 인식은 G3에서 안 쓴다(얼굴 등록·확인은 G4 이후). G3 등록은 이름·생년월일만
+  -- 받으므로 NOT NULL 이면 G3 등록 자체가 막힌다. NULL 허용으로 바꾸고, 값이 있으면 반드시 생체 정보
+  -- consent(purpose='biometric', agreed=true)가 함께 있어야 한다는 조건은 애플리케이션 레벨에서 강제한다.
+  `face_embedding` BLOB NULL COMMENT '얼굴 특징값(사진 원본 저장 금지) (pgvector 512차원). G3는 미사용 — NULL. G4부터 값이 있으면 반드시 생체 동의(consent purpose=biometric)가 있어야 함',
   `registration_status` VARCHAR(30) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING·FILLING·REGISTERED·REJECTED',
   `applied_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '신청 시각',
   `processed_by_account_id` CHAR(36) NULL COMMENT '처리 담당자',
@@ -154,10 +158,15 @@ CREATE TABLE `consent` (
   `registration_id` CHAR(36) NULL COMMENT '현장 신청 단계의 동의',
   `purpose` VARCHAR(30) NOT NULL COMMENT 'welfare_matching·sms·protected_info·biometric',
   `agreed` BOOLEAN NOT NULL DEFAULT FALSE COMMENT '동의 여부',
-  `agreed_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP COMMENT '동의 시각',
+  -- PM 검토(2026-09-28): agreed_at 기본값이 CURRENT_TIMESTAMP 라서 agreed=false 인 행도 동의 시각이
+  -- 찍혔다. 기본값을 없애고(NULL), agreed=true 로 바뀌는 그 순간에만 애플리케이션이 채운다.
+  `agreed_at` DATETIME NULL COMMENT '동의 시각. agreed=true 로 바뀔 때만 채움(기본값 없음)',
   `withdrawn_at` DATETIME NULL COMMENT '철회 시각',
   `source` VARCHAR(30) NOT NULL COMMENT '동의 받은 경로',
-  PRIMARY KEY (`consent_id`)
+  PRIMARY KEY (`consent_id`),
+  -- PM 검토(2026-09-28): member_id·registration_id 중 정확히 하나만 있어야 하는데 조건이 없었다.
+  CONSTRAINT `ck_consent_exactly_one_owner`
+    CHECK ((`member_id` IS NOT NULL) <> (`registration_id` IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='목적별 동의';
 
 CREATE TABLE `consent_withdrawal` (
@@ -210,7 +219,8 @@ CREATE TABLE `kiosk_session` (
 CREATE TABLE `session_turn` (
   `turn_id` CHAR(36) NOT NULL COMMENT '턴 식별자',
   `session_id` CHAR(36) NOT NULL COMMENT '세션',
-  `input_channel` VARCHAR(30) NOT NULL DEFAULT 'VOICE' COMMENT '입력 경로 VOICE(발화)·TOUCH(화면 보조 입력)',
+  -- PM 검토(2026-09-28): 같은 턴의 kiosk_session.input_mode 는 기본값 TOUCH 인데 이 컬럼만 VOICE 였음(불일치, G3는 전부 터치).
+  `input_channel` VARCHAR(30) NOT NULL DEFAULT 'TOUCH' COMMENT '입력 경로 VOICE(발화)·TOUCH(화면 보조 입력). G3는 터치만 있어 기본값 TOUCH, 음성은 G4부터',
   `utterance_text` TEXT NULL COMMENT '발화 원문 — 실패한 턴만 저장',
   `failure_reason` VARCHAR(30) NULL COMMENT '인식 실패·의도 없음 등 실패 사유',
   `intent` VARCHAR(30) NULL COMMENT '1.4 intent 목록 중 하나',
@@ -332,7 +342,9 @@ CREATE TABLE `notice_version` (
   `how_to_apply` VARCHAR(200) NULL COMMENT '신청 방법',
   `review_status` VARCHAR(30) NOT NULL COMMENT '검토 전·검토 완료·보완 필요',
   `reviewed_by_account_id` CHAR(36) NULL COMMENT '검토자',
-  `reviewed_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP COMMENT '검토 시각',
+  -- PM 검토(2026-09-28): 기본값이 CURRENT_TIMESTAMP 라서 검토 전(초안) 상태에도 검토 시각이 찍혔다.
+  -- 기본값을 없애고(NULL), 실제로 검토(API-NTC-08)가 끝날 때만 애플리케이션이 채운다.
+  `reviewed_at` DATETIME NULL COMMENT '검토 시각. 검토가 끝났을 때만 채움(기본값 없음)',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '작성 시각',
   PRIMARY KEY (`notice_id`, `version_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='공지 버전';
@@ -632,8 +644,17 @@ CREATE TABLE `collected_source` (
   `as_of` DATE NULL COMMENT '기준일',
   `fetched_at` DATETIME NOT NULL COMMENT '가져온 시각',
   `review_status` VARCHAR(30) NOT NULL COMMENT '새 자료·검토됨·버림',
-  `converted_ref` VARCHAR(120) NULL COMMENT '공지 또는 복지 초안으로 옮긴 결과',
-  PRIMARY KEY (`collected_id`)
+  -- PM 검토(2026-09-28): converted_ref 가 자유 문자열이라 공지 버전과 외래키로 연결되지 않았다.
+  -- 옮겨간 곳이 공지(notice_version)일 수도, 복지 사업(welfare_program)일 수도 있어(둘 중 하나) 컬럼
+  -- 하나로 강제 참조는 못 하므로, 대상별 컬럼을 각각 두고 정확히 하나만(또는 미변환이면 전부 NULL) 채운다.
+  `converted_notice_id` CHAR(36) NULL COMMENT '옮겨간 공지(둘 중 하나만)',
+  `converted_version_no` INT NULL COMMENT '옮겨간 공지 버전 (converted_notice_id 와 함께)',
+  `converted_program_id` CHAR(36) NULL COMMENT '옮겨간 복지 사업(둘 중 하나만)',
+  PRIMARY KEY (`collected_id`),
+  CONSTRAINT `ck_collected_source_at_most_one_target` CHECK (
+    (`converted_notice_id` IS NULL OR `converted_program_id` IS NULL)
+    AND (`converted_notice_id` IS NULL) = (`converted_version_no` IS NULL)
+  )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='수집 자료';
 
 -- 외래키 (데이터 사전 v15 「관계·외래키」 94개)
@@ -680,6 +701,9 @@ ALTER TABLE `notice_target_village` ADD CONSTRAINT `fk_notice_target_village_vil
 ALTER TABLE `notice_version` ADD CONSTRAINT `fk_notice_version_notice_id` FOREIGN KEY (`notice_id`) REFERENCES `notice` (`notice_id`);
 ALTER TABLE `notice_version` ADD CONSTRAINT `fk_notice_version_reviewed_by_account_id` FOREIGN KEY (`reviewed_by_account_id`) REFERENCES `admin_account` (`account_id`);
 ALTER TABLE `notice_qna` ADD CONSTRAINT `fk_notice_qna_notice_id_version_no` FOREIGN KEY (`notice_id`, `version_no`) REFERENCES `notice_version` (`notice_id`, `version_no`);
+-- PM 검토(2026-09-28): 수집 자료 → 공지 버전 / 복지 사업 외래키 추가
+ALTER TABLE `collected_source` ADD CONSTRAINT `fk_collected_source_notice_id_version_no` FOREIGN KEY (`converted_notice_id`, `converted_version_no`) REFERENCES `notice_version` (`notice_id`, `version_no`);
+ALTER TABLE `collected_source` ADD CONSTRAINT `fk_collected_source_program_id` FOREIGN KEY (`converted_program_id`) REFERENCES `welfare_program` (`program_id`);
 ALTER TABLE `notice_qna` ADD CONSTRAINT `fk_notice_qna_reviewed_by_account_id` FOREIGN KEY (`reviewed_by_account_id`) REFERENCES `admin_account` (`account_id`);
 ALTER TABLE `notice_event` ADD CONSTRAINT `fk_notice_event_notice_id` FOREIGN KEY (`notice_id`) REFERENCES `notice` (`notice_id`);
 ALTER TABLE `notice_event` ADD CONSTRAINT `fk_notice_event_session_id` FOREIGN KEY (`session_id`) REFERENCES `kiosk_session` (`session_id`);

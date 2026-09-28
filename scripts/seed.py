@@ -73,7 +73,7 @@ async def main() -> None:
         for name, birth, pin in PEOPLE:
             s.add(Member(member_id=uuid.uuid4(), village_id=DEV_VILLAGE_ID, name=name,
                          birth_date=birth, registration_status="REGISTERED",
-                         pin_hash=hash_secret(pin), name_search_key=name))
+                         pin_hash=hash_secret(pin)))
         await s.commit()
 
         members = (await s.execute(
