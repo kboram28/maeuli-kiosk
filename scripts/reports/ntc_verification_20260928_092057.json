@@ -1,0 +1,850 @@
+{
+  "base_url": "http://211.233.192.254/api",
+  "generated_at": "20260928_092057",
+  "calls": [
+    {
+      "step": "00_session_start",
+      "at": "2026-09-28T09:20:57+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key"
+        },
+        "params": null,
+        "json": {}
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "session_id": "cfb13866-c7c8-4e48-8f57-799955660f97",
+          "session_token": "eZzfqPbikUJVKZVdOrwYeYnUsvxOnY0hOEds8xiZpbU",
+          "started_at": "2026-09-28T09:21:01+09:00",
+          "identity_status": "unverified",
+          "input_mode": "TOUCH",
+          "is_new_session": true
+        }
+      }
+    },
+    {
+      "step": "00_identity_verify",
+      "at": "2026-09-28T09:20:59+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/cfb13866-c7c8-4e48-8f57-799955660f97/identity/verification",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "birth_date": "1951-07-04",
+          "pin": "5182"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "identity_status": "verified",
+          "identity_method": "PIN",
+          "member": {
+            "member_id": "ac26f9b4-f34e-4020-9ea7-ad6cd75587e9",
+            "display_name": "박순자",
+            "village_name": "가상마을"
+          },
+          "personal_access": true,
+          "sentences": [
+            "박순자 님, 반가워요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "NTC-01_정상",
+      "at": "2026-09-28T09:21:01+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/notices",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "notice_id": "18bec22a-22f9-5e9f-a827-4a30e037e2c2",
+              "version_no": 1,
+              "category": {
+                "code": "LOCAL",
+                "label": "지역별 소식"
+              },
+              "title": "영암군, 외국인 주민들 '추석 전통놀이'로 하나 됐다",
+              "publish_start": "2026-09-21T09:00:00Z",
+              "as_of": "2026-09-21T00:00:00Z",
+              "event_date": null
+            },
+            {
+              "notice_id": "b7bd86a2-975b-5a0f-8d6b-cf15dbd7777d",
+              "version_no": 1,
+              "category": {
+                "code": "LOCAL",
+                "label": "지역별 소식"
+              },
+              "title": "영암군, 추석 연휴 종합상황실 운영…비상진료·교통대책 가동",
+              "publish_start": "2026-09-20T09:00:00Z",
+              "as_of": "2026-09-20T00:00:00Z",
+              "event_date": null
+            },
+            {
+              "notice_id": "46f39323-de12-5252-8248-0eebca6f6293",
+              "version_no": 1,
+              "category": {
+                "code": "NOTICE",
+                "label": "공지사항"
+              },
+              "title": "영암군, 추석 연휴 종합상황실 운영…비상진료·교통대책 가동",
+              "publish_start": "2026-09-20T09:00:00Z",
+              "as_of": "2026-09-20T00:00:00Z",
+              "event_date": null
+            },
+            {
+              "notice_id": "088698d9-2e4f-5400-bc14-03532da061ec",
+              "version_no": 1,
+              "category": {
+                "code": "LOCAL",
+                "label": "지역별 소식"
+              },
+              "title": "영암군, '사람과 기술 잇는 복지'... 100가구 대상 스마트 돌봄 가동",
+              "publish_start": "2026-09-18T09:00:00Z",
+              "as_of": "2026-09-18T00:00:00Z",
+              "event_date": null
+            }
+          ],
+          "next_cursor": "4",
+          "is_empty": false
+        }
+      }
+    },
+    {
+      "step": "NTC-01_카테고리필터",
+      "at": "2026-09-28T09:21:02+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/notices",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": {
+          "category": "NOTICE"
+        },
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "notice_id": "46f39323-de12-5252-8248-0eebca6f6293",
+              "version_no": 1,
+              "category": {
+                "code": "NOTICE",
+                "label": "공지사항"
+              },
+              "title": "영암군, 추석 연휴 종합상황실 운영…비상진료·교통대책 가동",
+              "publish_start": "2026-09-20T09:00:00Z",
+              "as_of": "2026-09-20T00:00:00Z",
+              "event_date": null
+            },
+            {
+              "notice_id": "d59633cf-ffbc-5221-af87-2446d9a3c89d",
+              "version_no": 1,
+              "category": {
+                "code": "NOTICE",
+                "label": "공지사항"
+              },
+              "title": "영암군, 농촌기본수당 사흘 만에 1만3188명 온라인 신청",
+              "publish_start": "2026-09-15T09:00:00Z",
+              "as_of": "2026-09-15T00:00:00Z",
+              "event_date": null
+            },
+            {
+              "notice_id": "53eb287d-111f-52de-b7d4-72c00e1a1ed7",
+              "version_no": 1,
+              "category": {
+                "code": "NOTICE",
+                "label": "공지사항"
+              },
+              "title": "영암군, 모든 군민에게 농촌기본수당 10만원 지급",
+              "publish_start": "2026-09-08T09:00:00Z",
+              "as_of": "2026-09-08T00:00:00Z",
+              "event_date": null
+            },
+            {
+              "notice_id": "7837ed62-8986-5dcf-88ca-2aff3d4d86e2",
+              "version_no": 1,
+              "category": {
+                "code": "NOTICE",
+                "label": "공지사항"
+              },
+              "title": "영암군, 전 군민 대상 하반기 농촌기본수당 10만원 지급…월출페이로 일...",
+              "publish_start": "2026-09-08T09:00:00Z",
+              "as_of": "2026-09-08T00:00:00Z",
+              "event_date": null
+            }
+          ],
+          "next_cursor": "4",
+          "is_empty": false
+        }
+      }
+    },
+    {
+      "step": "NTC-01_세션無",
+      "at": "2026-09-28T09:21:03+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/notices",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key"
+        },
+        "params": null,
+        "json": null
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error_code": "SESSION_INVALID",
+          "message": "세션이 없거나 이미 종료됨",
+          "next_action": "none"
+        }
+      }
+    },
+    {
+      "step": "_참고_목록조회",
+      "at": "2026-09-28T09:21:04+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/notices",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "notice_id": "18bec22a-22f9-5e9f-a827-4a30e037e2c2",
+              "version_no": 1,
+              "category": {
+                "code": "LOCAL",
+                "label": "지역별 소식"
+              },
+              "title": "영암군, 외국인 주민들 '추석 전통놀이'로 하나 됐다",
+              "publish_start": "2026-09-21T09:00:00Z",
+              "as_of": "2026-09-21T00:00:00Z",
+              "event_date": null
+            },
+            {
+              "notice_id": "b7bd86a2-975b-5a0f-8d6b-cf15dbd7777d",
+              "version_no": 1,
+              "category": {
+                "code": "LOCAL",
+                "label": "지역별 소식"
+              },
+              "title": "영암군, 추석 연휴 종합상황실 운영…비상진료·교통대책 가동",
+              "publish_start": "2026-09-20T09:00:00Z",
+              "as_of": "2026-09-20T00:00:00Z",
+              "event_date": null
+            },
+            {
+              "notice_id": "46f39323-de12-5252-8248-0eebca6f6293",
+              "version_no": 1,
+              "category": {
+                "code": "NOTICE",
+                "label": "공지사항"
+              },
+              "title": "영암군, 추석 연휴 종합상황실 운영…비상진료·교통대책 가동",
+              "publish_start": "2026-09-20T09:00:00Z",
+              "as_of": "2026-09-20T00:00:00Z",
+              "event_date": null
+            },
+            {
+              "notice_id": "088698d9-2e4f-5400-bc14-03532da061ec",
+              "version_no": 1,
+              "category": {
+                "code": "LOCAL",
+                "label": "지역별 소식"
+              },
+              "title": "영암군, '사람과 기술 잇는 복지'... 100가구 대상 스마트 돌봄 가동",
+              "publish_start": "2026-09-18T09:00:00Z",
+              "as_of": "2026-09-18T00:00:00Z",
+              "event_date": null
+            }
+          ],
+          "next_cursor": "4",
+          "is_empty": false
+        }
+      }
+    },
+    {
+      "step": "NTC-02_정상",
+      "at": "2026-09-28T09:21:05+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": {
+          "version_no": 1
+        },
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "notice_id": "18bec22a-22f9-5e9f-a827-4a30e037e2c2",
+          "version_no": 1,
+          "latest_version_no": 1,
+          "changed": false,
+          "category": {
+            "code": "LOCAL",
+            "label": "지역별 소식"
+          },
+          "title": "영암군, 외국인 주민들 '추석 전통놀이'로 하나 됐다",
+          "easy_description": null,
+          "original_text": "세한대학교가 위탁 운영하는 영암군 외국인주민지원센터는 지난 20일 센터에서 '제2회 영암군 외국인주민지원센터장배 전통놀이대회'를 열었다. 이번... 행사 참여자들은 SNS와 구두 홍보를 통해 사전 신청을 받아 모집했으며, 서로 다른 언어와 문화적 배경을 가진 주민들이 전통놀이를 매개로 자연스럽게...",
+          "text_kind": "original_text",
+          "provider_org": "영암군외국인주민지원센터",
+          "as_of": "2026-09-21T00:00:00Z",
+          "fields": {
+            "event_date": "not_stated",
+            "event_place": "not_stated",
+            "application_deadline": "not_stated",
+            "target_conditions": "not_stated",
+            "preparation": "not_stated",
+            "cost": "not_stated",
+            "how_to_apply": "행사 참여자들은 SNS와 구두 홍보를 통해 사전 신청을 받아 모집했으며, 서로 다른 언어와 문화적 배경을 가진 주민들이 전통놀이를 매개로 자연스럽게...",
+            "contact": "not_stated",
+            "operating_hours": "not_stated",
+            "source": "뉴스프리존 | https://www.newsfreezone.co.kr/news/articleView.html?idxno=710485"
+          },
+          "event_date": null,
+          "event_place": null,
+          "application_deadline": null,
+          "target_conditions": null,
+          "preparation": null,
+          "cost": null,
+          "how_to_apply": "행사 참여자들은 SNS와 구두 홍보를 통해 사전 신청을 받아 모집했으며, 서로 다른 언어와 문화적 배경을 가진 주민들이 전통놀이를 매개로 자연스럽게...",
+          "contact": null,
+          "operating_hours": null,
+          "source": "뉴스프리존 | https://www.newsfreezone.co.kr/news/articleView.html?idxno=710485",
+          "read_sentences": [
+            "영암군, 외국인 주민들 '추석 전통놀이'로 하나 됐다",
+            "세한대학교가 위탁 운영하는 영암군 외국인주민지원센터는 지난 20일 센터에서 '제2회 영암군 외국인주민지원센터장배 전통놀이대회'를 열었다.",
+            "이번...",
+            "행사 참여자들은 SNS와 구두 홍보를 통해 사전 신청을 받아 모집했으며, 서로 다른 언어와 문화적 배경을 가진 주민들이 전통놀이를 매개로 자연스럽게..."
+          ]
+        }
+      }
+    },
+    {
+      "step": "NTC-02_version_no_누락",
+      "at": "2026-09-28T09:21:06+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": null
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error_code": "VALIDATION_FAILED",
+          "message": "필수값 누락 또는 형식 오류",
+          "next_action": "reprompt",
+          "user_sentences": [
+            "입력한 내용을 다시 확인해 주세요."
+          ],
+          "field_errors": [
+            {
+              "field": "version_no",
+              "reason": "missing"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": "NTC-02_없는_공지",
+      "at": "2026-09-28T09:21:07+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/notices/00000000-0000-0000-0000-000000000000",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": {
+          "version_no": 1
+        },
+        "json": null
+      },
+      "response": {
+        "status": 410,
+        "body": {
+          "error_code": "NOTICE_UNAVAILABLE",
+          "message": "요청한 공지를 확인할 수 없습니다.",
+          "next_action": "none",
+          "user_sentences": [
+            "지금은 볼 수 없는 공지예요.",
+            "다른 공지를 보여드릴게요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "NTC-02_없는_버전",
+      "at": "2026-09-28T09:21:08+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": {
+          "version_no": 9999
+        },
+        "json": null
+      },
+      "response": {
+        "status": 410,
+        "body": {
+          "error_code": "NOTICE_UNAVAILABLE",
+          "message": "요청한 공지를 확인할 수 없습니다.",
+          "next_action": "none",
+          "user_sentences": [
+            "지금은 볼 수 없는 공지예요.",
+            "다른 공지를 보여드릴게요."
+          ],
+          "latest_version": 1
+        }
+      }
+    },
+    {
+      "step": "NTC-03_start",
+      "at": "2026-09-28T09:21:09+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2/playback-events",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "version_no": 1,
+          "event": "start",
+          "sentence_index": 0
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "recorded": true,
+          "latest_version_no": 1,
+          "latest_version": 1,
+          "stop_required": false
+        }
+      }
+    },
+    {
+      "step": "NTC-03_complete",
+      "at": "2026-09-28T09:21:10+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2/playback-events",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "version_no": 1,
+          "event": "complete",
+          "sentence_index": 5
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "recorded": true,
+          "latest_version_no": 1,
+          "latest_version": 1,
+          "stop_required": false
+        }
+      }
+    },
+    {
+      "step": "NTC-03_fail",
+      "at": "2026-09-28T09:21:11+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2/playback-events",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "version_no": 1,
+          "event": "fail",
+          "error_code": "AUDIO_DEVICE_ERROR"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "recorded": true,
+          "latest_version_no": 1,
+          "latest_version": 1,
+          "stop_required": false
+        }
+      }
+    },
+    {
+      "step": "NTC-03_sentence_index_음수",
+      "at": "2026-09-28T09:21:11+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2/playback-events",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "version_no": 1,
+          "event": "stop",
+          "sentence_index": -1
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error_code": "VALIDATION_FAILED",
+          "message": "필수값 누락 또는 형식 오류",
+          "next_action": "reprompt",
+          "user_sentences": [
+            "입력한 내용을 다시 확인해 주세요."
+          ],
+          "field_errors": [
+            {
+              "field": "sentence_index",
+              "reason": "invalid"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": "NTC-03_없는_버전",
+      "at": "2026-09-28T09:21:12+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2/playback-events",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "version_no": 9999,
+          "event": "start"
+        }
+      },
+      "response": {
+        "status": 410,
+        "body": {
+          "error_code": "NOTICE_UNAVAILABLE",
+          "message": "요청한 공지를 확인할 수 없습니다.",
+          "next_action": "none",
+          "user_sentences": [
+            "지금은 볼 수 없는 공지예요.",
+            "다른 공지를 보여드릴게요."
+          ],
+          "latest_version": 1
+        }
+      }
+    },
+    {
+      "step": "NTC-04_question_text",
+      "at": "2026-09-28T09:21:13+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2/questions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "version_no": 1,
+          "question_text": "언제 하나요?"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "result": "no_answer",
+          "answer_text": "공지에 안내되어 있지 않아요.",
+          "evidence": null,
+          "contact": null,
+          "read_sentences": [
+            "공지에 안내되어 있지 않아요."
+          ],
+          "result_type": "no_answer",
+          "answer_sentences": [
+            "공지에 안내되어 있지 않아요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "NTC-04_topic",
+      "at": "2026-09-28T09:21:14+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2/questions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "version_no": 1,
+          "topic": "where"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "result": "no_answer",
+          "answer_text": "공지에 안내되어 있지 않아요.",
+          "evidence": null,
+          "contact": null,
+          "read_sentences": [
+            "공지에 안내되어 있지 않아요."
+          ],
+          "result_type": "no_answer",
+          "answer_sentences": [
+            "공지에 안내되어 있지 않아요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "NTC-04_자료없음",
+      "at": "2026-09-28T09:21:14+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2/questions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "version_no": 1,
+          "question_text": "우주여행 신청 방법 알려줘"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "result": "answered",
+          "answer_text": "신청 방법은(는) 행사 참여자들은 SNS와 구두 홍보를 통해 사전 신청을 받아 모집했으며, 서로 다른 언어와 문화적 배경을 가진 주민들이 전통놀이를 매개로 자연스럽게...",
+          "evidence": {
+            "field": "how_to_apply",
+            "version_no": 1
+          },
+          "contact": null,
+          "read_sentences": [
+            "신청 방법은(는) 행사 참여자들은 SNS와 구두 홍보를 통해 사전 신청을 받아 모집했으며, 서로 다른 언어와 문화적 배경을 가진 주민들이 전통놀이를 매개로 자연스럽게..."
+          ],
+          "result_type": "answered",
+          "answer_sentences": [
+            "신청 방법은(는) 행사 참여자들은 SNS와 구두 홍보를 통해 사전 신청을 받아 모집했으며, 서로 다른 언어와 문화적 배경을 가진 주민들이 전통놀이를 매개로 자연스럽게..."
+          ]
+        }
+      }
+    },
+    {
+      "step": "NTC-04_topic·question_text_모두_없음",
+      "at": "2026-09-28T09:21:15+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2/questions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "version_no": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error_code": "NOTICE_NOT_SELECTED",
+          "message": "topic 또는 question_text 가 필요함",
+          "next_action": "reprompt",
+          "user_sentences": [
+            "무엇이 궁금하신지 말씀해 주세요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "NTC-04_version_no_누락",
+      "at": "2026-09-28T09:21:16+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2/questions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "question_text": "언제 하나요?"
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error_code": "VALIDATION_FAILED",
+          "message": "필수값 누락 또는 형식 오류",
+          "next_action": "reprompt",
+          "user_sentences": [
+            "입력한 내용을 다시 확인해 주세요."
+          ],
+          "field_errors": [
+            {
+              "field": "version_no",
+              "reason": "missing"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": "NTC-04_없는_공지",
+      "at": "2026-09-28T09:21:17+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/00000000-0000-0000-0000-000000000000/questions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "version_no": 1,
+          "question_text": "언제 하나요?"
+        }
+      },
+      "response": {
+        "status": 410,
+        "body": {
+          "error_code": "NOTICE_UNAVAILABLE",
+          "message": "요청한 공지를 확인할 수 없습니다.",
+          "next_action": "none",
+          "user_sentences": [
+            "지금은 볼 수 없는 공지예요.",
+            "다른 공지를 보여드릴게요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "NTC-04_없는_버전",
+      "at": "2026-09-28T09:21:18+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2/questions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "version_no": 9999,
+          "question_text": "언제 하나요?"
+        }
+      },
+      "response": {
+        "status": 410,
+        "body": {
+          "error_code": "NOTICE_UNAVAILABLE",
+          "message": "요청한 공지를 확인할 수 없습니다.",
+          "next_action": "none",
+          "user_sentences": [
+            "지금은 볼 수 없는 공지예요.",
+            "다른 공지를 보여드릴게요."
+          ],
+          "latest_version": 1
+        }
+      }
+    },
+    {
+      "step": "99_session_end",
+      "at": "2026-09-28T09:21:18+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/cfb13866-c7c8-4e48-8f57-799955660f97/end",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "end_reason": "user_end"
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error_code": "VALIDATION_FAILED",
+          "message": "필수값 누락 또는 형식 오류",
+          "next_action": "reprompt",
+          "user_sentences": [
+            "입력한 내용을 다시 확인해 주세요."
+          ],
+          "field_errors": [
+            {
+              "field": "end_reason",
+              "reason": "literal_error"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
