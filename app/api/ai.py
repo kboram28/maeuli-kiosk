@@ -43,6 +43,9 @@ ACTION_SCREEN_MAP = {
     "PUMASI_HELP_REQUEST_LIST": "E-06",
     "PUMASI_APPLY_LIST": "E-06",
     "PUMASI_APPLY_COMPLETED": "E-09",
+    # 품앗이 — 지원 취소(260928). 목록·취소 완료 모두 "내 품앗이"(E-10)에서 그대로 보인다.
+    "PUMASI_CANCEL_LIST": "E-10",
+    "PUMASI_CANCEL_COMPLETED": "E-10",
     # 장터
     "OPEN_MARKET_PRODUCT_LIST": "D-01",
     "OPEN_MARKET_VISIT_LIST": "D-01",
