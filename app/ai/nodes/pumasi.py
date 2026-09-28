@@ -6,11 +6,12 @@ from langchain_core.messages import SystemMessage, HumanMessage
 
 from app.ai.state import AppState
 from app.core.config import settings
+from app.core.time import now_kst
 from app.ai.llm import model
 # [백엔드 수정] 백엔드 오류(회원 전용 등)를 사용자 문장으로 안내하고, 단말 키(X-Kiosk-Key)를 함께 보내기 위한 도구
 from app.ai.services.backend_client import BackendUserError, auth_headers, check_response
 from app.ai.services.pumasi_service import (
-    fetch_my_pumasi_applications,
+    fetch_my_pumasi_application_items,
     fetch_pumasi_list,
     fetch_my_confirmed_pumasi_schedule,
     create_pumasi_request,
@@ -78,20 +79,25 @@ PUMASI_SYSTEM = """
 - "마을회관 청소 도와줄 사람 모집해줘" -> PUMASI_REQUEST
 """
 
+# 내 지원 내역 조회 요청 키워드 (이 경우 전체 품앗이 목록 없이 내 지원 내역만 보여준다)
+MY_APPLICATION_KEYWORDS = [
+    "지원 내역",
+    "지원내역",
+    "지원한 내역",
+    "내가 지원한",
+    "내 지원",
+    "참여 내역",
+    "참여내역",
+]
+
+def is_my_application_request(text: str) -> bool:
+    return any(keyword in text for keyword in MY_APPLICATION_KEYWORDS)
+
 def pumasi_node(state: AppState):
     text = state.get("user_message", "").strip()
 
     # 0. 사용자가 명시적으로 목록/지원내역 조회를 요청한 경우
-    if any(keyword in text for keyword in [
-        "지원 내역",
-        "지원내역",
-        "지원한 내역",
-        "내가 지원한",
-        "내 지원",
-        "참여 내역",
-        "참여내역",
-        "품앗이 목록"
-    ]):
+    if is_my_application_request(text) or "품앗이 목록" in text:
         return {
             "pumasi_intent": "PUMASI_LIST",
             "active_flow": "pumasi"
@@ -167,6 +173,9 @@ def pumasi_list_node(state: AppState):
     member_id = state.get("member_id")
     text = state.get("user_message", "").strip()
 
+    # 내 지원 내역만 요청한 경우: 전체 품앗이 목록 없이 지원 내역만 보여준다
+    my_only = is_my_application_request(text)
+
     # 시간대 필터
     selected_time_slot = None
 
@@ -186,7 +195,10 @@ def pumasi_list_node(state: AppState):
         ]
 
     # 전체 품앗이 목록
-    if selected_time_slot:
+    if my_only:
+        lines = []
+
+    elif selected_time_slot:
         selected_label = {
             "MORNING": "오전",
             "AFTERNOON": "오후",
@@ -199,7 +211,10 @@ def pumasi_list_node(state: AppState):
     else:
         lines = ["품앗이 목록이에요."]
 
-    if not pumasi:
+    if my_only:
+        pass
+
+    elif not pumasi:
         lines.append("해당 조건의 품앗이가 없어요.")
 
     else:
@@ -214,13 +229,21 @@ def pumasi_list_node(state: AppState):
             )
 
     # 내 지원 목록
-    # [백엔드 수정] fetch_my_pumasi_applications 가 {success, data | user_sentences} 를 돌려주도록 바뀌어서
-    # 그대로 반복하면 딕셔너리 키(문자열)를 지원 내역으로 읽어 500 이 났다. data 만 꺼내 쓰고, 실패면 안내 문장을 보여 준다.
-    my_result = fetch_my_pumasi_applications(member_id)
-    my_applications = my_result.get("data", []) if my_result.get("success") else []
+    # 지원 취소(CANCELLED)한 것도 그대로 보여주고, 작업일이 지난 품앗이만 목록에서 뺀다.
+    # 모집 목록(모집 중·모집 완료만 옴)과 맞춰 보지 않고, 모집 정보가 함께 오는 내 지원 내역 API 를 쓴다.
+    my_result = fetch_my_pumasi_application_items(member_id)
+    today = now_kst().date().isoformat()
+    my_applications = [
+        application
+        for application in (my_result.get("data", []) if my_result.get("success") else [])
+        if str(application.get("work_date", ""))[:10] >= today
+    ]
 
-    lines.append("")
-    lines.append("[내 품앗이 지원 내역]")
+    if my_only:
+        lines.append("내 품앗이 지원 내역이에요.")
+    else:
+        lines.append("")
+        lines.append("[내 품앗이 지원 내역]")
 
     if not my_result.get("success"):
         lines.extend(my_result.get("user_sentences") or ["지원 내역을 불러오지 못했어요."])
@@ -230,28 +253,17 @@ def pumasi_list_node(state: AppState):
 
     else:
         for i, application in enumerate(my_applications, 1):
-            request = next(
-                (
-                    p for p in all_pumasi
-                    if p.get("help_request_id")
-                    == application.get("help_request_id")
-                ),
-                None
-            )
-
-            if request is None:
-                continue
-
             lines.append(
-                f'{i}. {request["task"]} / '
-                f'{request["work_date"]} / '
-                f'{request["time_slot"]["label"]} / '
-                f'{request["place"]} / '
-                f'{application["application_status"]}'
+                f'{i}. {application["task"]} / '
+                f'{application["work_date"]} / '
+                f'{application["time_slot"]["label"]} / '
+                f'{application["place"]} / '
+                f'{application["status"]["label"]}'
             )
 
-    lines.append("")
-    lines.append("궁금한 품앗이 요청사항이 있으면 말씀해 주세요.")
+    if not my_only:
+        lines.append("")
+        lines.append("궁금한 품앗이 요청사항이 있으면 말씀해 주세요.")
 
     return {
         "pumasi_help_request_list": pumasi,
