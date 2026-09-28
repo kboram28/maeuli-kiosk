@@ -24,6 +24,34 @@ router = APIRouter(
 )
 
 
+# [백엔드 추가] STT 없이 텍스트로 시연할 때(조종 창 → 키오스크 창) 화면도 함께 넘어가 보이도록,
+# 그래프 내부 action(app/ai/nodes/*.py 의 "action": "..." 값)을 화면 코드(frontend/src/flowRoutes.js)로
+# 옮겨 준다. 중간 입력 단계(예: 장바구니 담는 중, 모집 정보 입력 중)는 그 화면이 필요로 하는 값을
+# 이 대화가 갖고 있지 않아서 뺐다 — 목록·완료처럼 그 화면이 자기 데이터를 스스로 다시 불러오는
+# 화면만 넣는다. 화면표에 없는 코드가 오면 프론트가 무시하면 된다.
+ACTION_SCREEN_MAP = {
+    # 공지
+    "OPEN_NOTICE_LIST": "C-01",
+    "ASK_NOTICE_SELECTION": "C-01",
+    "COMMUNITY_CHAT": "C-01",
+    # 품앗이 — 모집(등록)
+    "PUMASI_REQUEST_COMPLETED": "E-05",
+    # 품앗이 — 지원(참여)
+    "PUMASI_HELP_REQUEST_LIST": "E-09",
+    "PUMASI_APPLY_LIST": "E-09",
+    "PUMASI_APPLY_SELECTED": "E-09",
+    "PUMASI_APPLY_COMPLETED": "E-09",
+    # 장터
+    "OPEN_MARKET_PRODUCT_LIST": "D-01",
+    "OPEN_MARKET_VISIT_LIST": "D-01",
+    "OPEN_MARKET_CART": "D-02",
+    "MARKET_REQUEST_SUBMITTED": "D-05",
+    "OPEN_MARKET_HISTORY": "D-06",
+    # 종료
+    "END_SESSION": "F-03",
+}
+
+
 class AIChatIn(BaseModel):
     # [회원/비회원] member_id 는 무시된다(모델 호환용으로만 남김).
     # 회원 여부와 회원 ID 는 세션 토큰의 본인 확인 상태로만 정한다 (클라이언트가 보낸 값을 믿지 않음).
@@ -44,6 +72,9 @@ class AIChatOut(BaseModel):
     should_end: bool = False
     is_member: bool = False       # 이 대화가 본인 확인을 마친 회원 대화인지
     audio: TtsOut | None = None  # tts=true 요청일 때만. 합성에 실패하면 null (자막으로 대체)
+    # [백엔드 추가] 값이 있으면 프론트가 이 화면 코드로 이동해도 좋다(그 화면이 필요한 데이터는
+    # 자기가 알아서 다시 불러온다). null이면 화면은 그대로 두고 응답 문장·소리만 보여 주면 된다.
+    screen: str | None = None
 
 
 @router.post("/chat", response_model=AIChatOut)
@@ -86,12 +117,16 @@ async def chat(
         response_text = result.get("response", "")
         selected_agent = result.get("selected_agent")
         should_end = result.get("should_end", False)
+        action = result.get("action")
     except BackendUserError as e:
         # 백엔드가 사용자에게 알려 주라고 한 오류(회원 전용, 마감, 중복 지원 등)는 대화 응답으로 돌려준다
-        response_text, selected_agent, should_end = e.message, None, False
+        response_text, selected_agent, should_end, action = e.message, None, False, None
     except requests.RequestException:
         response_text = "잠시 문제가 생겼어요. 조금 뒤 다시 말씀해 주세요."
-        selected_agent, should_end = None, False
+        selected_agent, should_end, action = None, False, None
+
+    # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
+    screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
 
     # 음성 합성 실패는 대화 자체를 실패시키지 않는다
     audio = None
@@ -107,4 +142,5 @@ async def chat(
         should_end=should_end,
         is_member=member,
         audio=audio,
+        screen=screen,
     )
