@@ -3,8 +3,12 @@ import { MARKET_CART_KEY } from './kioskSession';
 
 export const EMPTY_CART = {
   visitId: '',
+  cartId: '',
   requestKey: '',
   qtys: {},
+  itemIds: {},
+  memoName: '',
+  memoItemId: '',
   memo: '',
   memoTouched: false,
 };
@@ -26,13 +30,39 @@ export function withVisit(cart, visitId) {
   const next = {
     ...EMPTY_CART,
     visitId,
+    cartId: cart.visitId === visitId ? (cart.cartId || '') : '',
     requestKey: cart.visitId === visitId && cart.requestKey ? cart.requestKey : newRequestKey(),
     qtys: cart.visitId === visitId ? cart.qtys : {},
+    itemIds: cart.visitId === visitId ? (cart.itemIds || {}) : {},
+    memoName: cart.visitId === visitId ? (cart.memoName || '') : '',
+    memoItemId: cart.visitId === visitId ? (cart.memoItemId || '') : '',
     memo: cart.visitId === visitId ? cart.memo : '',
     memoTouched: cart.visitId === visitId ? Boolean(cart.memoTouched) : false,
   };
   saveMarketCart(next);
   return next;
+}
+
+/** 서버 장바구니의 상품 줄만 화면 수량으로 옮긴다. 메모 물건은 건드리지 않는다. */
+export function applyServerCart(cart, data) {
+  const qtys = {};
+  const itemIds = {};
+  let memoItemId = '';
+  (data?.items || []).forEach((item) => {
+    if (!item?.product_id) {
+      if (item?.cart_item_id) memoItemId = item.cart_item_id;
+      return;
+    }
+    qtys[item.product_id] = Number(item.quantity) || 0;
+    if (item.cart_item_id) itemIds[item.product_id] = item.cart_item_id;
+  });
+  return {
+    ...cart,
+    cartId: data?.cart?.cart_id || data?.cart_id || cart.cartId || '',
+    memoItemId: memoItemId || cart.memoItemId || '',
+    qtys,
+    itemIds,
+  };
 }
 
 export function specLabel(product) {
@@ -55,8 +85,9 @@ export function formatWon(amount) {
   return `${Number(amount).toLocaleString('ko-KR')}원`;
 }
 
+/** 단가가 있으면 카탈로그 카드. 단가가 없는 물건만 별도 물품 메모로 보낸다. */
 export function isPricedProduct(product) {
-  return Boolean(product) && product.expected_unit_price != null && !product.is_virtual;
+  return Boolean(product) && product.expected_unit_price != null;
 }
 
 export function cartLines(products, cart) {

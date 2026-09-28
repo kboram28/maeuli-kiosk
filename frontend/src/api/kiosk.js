@@ -5,9 +5,8 @@
 //
 // ★ MVP 범위 (v14 M4장)
 //   · SES-02(대화) · SES-03(TTS) · SES-04(정보판)는 MVP 목록에 없다 → 최종
-//   · 장바구니 API(MKT-16·17·18)도 MVP에 없다 → 장바구니는 프론트 상태이고
-//     MVP-12에 items[]를 통째로 보낸다
-//   · MVP-05(공지 재생 기록)는 읽어 주기가 최종으로 가서 부르지 않는다
+//   · 상품은 GET /api/market/products. 주문은 장바구니에 담은 뒤 cart_id 로 확정한다.
+//   · MVP-05 재생 기록은 공지 상세의 읽어 주기에서 부른다
 // ★ 세션 토큰은 client.js가 자동으로 붙인다 — 함수마다 넘기지 않는다.
 // ─────────────────────────────────────────────────────────────────────────────
 import { api, setSessionToken, clearSessionToken } from './client';
@@ -57,12 +56,12 @@ export const verifyIdentity = (sessionId, { birthDate, pin }) =>
 
 /**
  * MVP-02 종료 — API-SES-05 · 화면 26 이용 종료 확인
- * MVP는 종료 버튼이라 end_reason은 'button'.
+ * 버튼을 누르면 end_reason은 'button'. 90초 무응답 경고 뒤 20초가 지나면 'no_touch'.
  * confirmed는 저장 안 된 것이 있을 때 재확인 결과(화면 27 이탈 경고).
  */
-export async function endSession(sessionId, { confirmed = true } = {}) {
+export async function endSession(sessionId, { confirmed = true, reason = 'button' } = {}) {
   const res = await api(`/api/sessions/${sessionId}/end`, {
-    method: 'POST', body: { end_reason: 'button', confirmed },
+    method: 'POST', body: { end_reason: reason, confirmed },
   });
   clearSessionToken();          // 다음 사람에게 앞사람 세션이 넘어가면 안 된다
   return res;                   // { saved_items[], unsaved_drafts[], sentences[], status:'END' }
@@ -91,13 +90,18 @@ export const getNotice = (noticeId, { versionNo }) =>
 
 /**
  * MVP-05 공지 읽기 기록 — API-NTC-03
- * ★ MVP에서는 부르지 않는다. 읽어 주기(TTS)가 최종으로 갔기 때문에 기록할 재생이 없다.
- *   최종에 읽어 주기를 붙일 때 다시 쓴다. 백엔드에도 통보해 둔 항목이다.
+ * event는 start · complete · stop · fail. fail일 때만 error_code를 붙인다.
+ * 응답 stop_required가 참이면 읽는 쪽에서 소리를 끊고 공지 변경 안내를 연다.
  */
-export const recordPlayback = (noticeId, { versionNo, event, sentenceIndex }) =>
+export const recordPlayback = (noticeId, { versionNo, event, sentenceIndex, errorCode }) =>
   api(`/api/notices/${noticeId}/playback-events`, {
     method: 'POST',
-    body: { version_no: versionNo, event, sentence_index: sentenceIndex },
+    body: {
+      version_no: versionNo,
+      event,
+      sentence_index: sentenceIndex,
+      ...(errorCode ? { error_code: errorCode } : {}),
+    },
   });
 
 /**
@@ -135,9 +139,8 @@ export const getHelpRequest = (requestId) =>
 /**
  * MVP-09 품앗이 지원 — 미리보기 — API-HLP-05 mode=preview · 화면 16 지원 최종 확인
  * 저장하지 않고 확인 문구와 검사 결과만 받는다.
- * checks.slot_duplicate가 true면 conflict{existing,new} 두 건을 함께 보여주고 고르게 한다.
- * ⚠ E-21 — conflict.existing에 application_id가 없다(백엔드 회신 대기).
- *   그때까지는 getMyHelpApplications()로 help_request_id를 맞춰 찾는다.
+ * checks.slot_duplicate가 true면 conflict{existing,new} 두 건을 나란히 보여 준다.
+ * existing.application_id로 ②-A submit의 replace_application_id를 보낸다.
  */
 export const previewHelpApplication = (requestId, { requestVersion }) =>
   api(`/api/help-requests/${requestId}/applications`, {
@@ -166,15 +169,22 @@ export const submitHelpApplication = (requestId, { requestVersion, replaceApplic
  */
 export const getMyHelpApplications = (q = {}) =>
   api('/api/me/help-applications', { query: { limit: 5, ...q } });
+
+/** 내가 모집한 품앗이. 결과 보고 지원자(applicants)가 여기 온다. */
+export const getMyHelpRequests = (q = {}) =>
+  api('/api/me/help-requests', { query: { limit: 20, ...q } });
+
+export const getMyHelpRequest = (requestId) =>
+  api(`/api/me/help-requests/${requestId}`);
   // → { items[{application_id, help_request_id, task, work_date, time_slot, place, status, applied_at}], is_empty }
 
 /**
  * MVP-14 지원 취소 — API-HLP-07 · 화면 18 내 품앗이
  * 마감 전에는 바로 취소된다. 마감 뒤에는 HELP_DEADLINE_PASSED(next_action: connect_operator).
  */
-export const cancelHelpApplication = (applicationId, { reason } = {}) =>
+export const cancelHelpApplication = (applicationId, { reason = null } = {}) =>
   api(`/api/help-applications/${applicationId}/cancellations`, {
-    method: 'POST', body: { confirmed: true, ...(reason && { reason }) },
+    method: 'POST', body: { confirmed: true, reason },
   });
   // → { status{code:'CANCELLED'}, request{applied_count,headcount,status} }
 
@@ -202,11 +212,12 @@ export const createHelpRequest = (p) =>
 /**
  * MVP-16 품앗이 결과 보고 — API-HLP-12 · 화면 18 내 품앗이(요청자)
  * results는 APPLIED 상태 지원 전부를 담아야 한다 — 빠지면 VALIDATION_FAILED.
+ * mode는 report(처음 알림) 또는 correct(7일 안 고치기).
  * @param {{application_id:string, attended:boolean}[]} results
  */
-export const reportHelpCompletion = (requestId, { results }) =>
+export const reportHelpCompletion = (requestId, { results, mode = 'report' }) =>
   api(`/api/help-requests/${requestId}/completion`, {
-    method: 'POST', body: { results, confirmed: true },
+    method: 'POST', body: { mode, results, confirmed: true },
   });
   // → { status{code:'COMPLETED'}, attended_count, no_show_count }
 
@@ -219,32 +230,58 @@ export const reportHelpCompletion = (requestId, { results }) =>
  */
 export const getMarketVisits = (q = {}) =>
   api('/api/market/visits', { query: { limit: 5, ...q } });
-  // → { visits[{visit_id, mart_name, visit_date, arrival_time_text, order_deadline_at, status}],
-  //     products[{product_id, product_name, spec_*, expected_unit_price, expected_price_as_of, is_virtual}] }
+  // → { visits[{visit_id, mart_name, visit_date, arrival_time_text, order_deadline_at, status}] }
+  // 상품 목록은 이 응답에 없다. getMarketProducts()만 쓴다.
 
-/**
- * ★ 중복 방지 키를 만든다 (MVP-12 request_key).
- * 주문 화면에 들어갈 때 딱 한 번 부르고, 성공할 때까지 같은 값을 쓴다.
- * 재시도마다 새로 만들면 주문이 두 번 들어간다 — 이 흐름에서 가장 중요한 규칙.
- */
+/** 상품 카탈로그. 방문 일정과 따로 GET /api/market/products 에서 받는다. */
+export const getMarketProducts = (q = {}) =>
+  api('/api/market/products', { query: { limit: 50, ...q } });
+
+/** 그 방문일의 서버 장바구니. 수량 기준은 이 응답이다. */
+export const getMarketCart = (visitId) =>
+  api('/api/market/cart', { query: { visit_id: visitId } });
+
+/** 상품 또는 별도 물품을 서버 장바구니에 담는다. 별도 물품은 상품 번호 없이 이름만 보낸다. */
+export const addMarketCartItem = ({ visitId, productId, quantity, requestedName, freeText }) =>
+  api('/api/market/cart/items', {
+    method: 'POST',
+    body: {
+      visit_id: visitId,
+      quantity,
+      ...(productId ? { product_id: productId } : {}),
+      ...(requestedName ? { requested_name: requestedName } : {}),
+      ...(freeText ? { free_text: freeText } : {}),
+    },
+  });
+
+/** 이미 담긴 줄의 수량만 바꾼다. */
+export const patchMarketCartItem = (cartItemId, quantity) =>
+  api(`/api/market/cart/items/${cartItemId}`, {
+    method: 'PATCH',
+    body: { quantity },
+  });
+
+/** 수량을 0으로 내리면 그 줄을 지운다. */
+export const deleteMarketCartItem = (cartItemId) =>
+  api(`/api/market/cart/items/${cartItemId}`, { method: 'DELETE' });
+
+/** 그 방문일의 서버 장바구니를 비운다. 방문일 없이 부르면 화면이 요청을 만들지 않는다. */
+export const clearMarketCart = (visitId) =>
+  api('/api/market/cart', { method: 'DELETE', query: { visit_id: visitId } });
+  // → { products[{product_id, product_name, spec_*, expected_unit_price, is_virtual}], next_cursor }
+
+/** 화면이 같은 방문의 장바구니를 구분하려고 쓰는 키. 주문 본문에는 넣지 않는다. */
 export const newRequestKey = () =>
   (crypto.randomUUID?.() ?? `rk-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 /**
- * MVP-12 주문 신청 — API-MKT-04 · 화면 22 신청 최종 확인 → 23 완료
- * ★ MVP에는 장바구니 API가 없다. 화면이 들고 있던 items를 통째로 보낸다.
- * @param {{productId:string, quantity:number}[]} items
- * @param {string} requestKey  newRequestKey()로 만들어 화면이 보관하고 있던 값
+ * API-MKT-04 주문 확정. 담긴 장바구니를 요청으로 만든다.
+ * 본문은 cart_id 와 confirmed 만 보낸다. visit_id 와 items 는 넣지 않는다.
  */
-export const submitMarketRequest = ({ visitId, items, requestKey }) =>
+export const submitMarketRequest = ({ cartId }) =>
   api('/api/market/requests', {
     method: 'POST',
-    body: {
-      visit_id: visitId,
-      items: items.map((i) => ({ product_id: i.productId, quantity: i.quantity })),
-      confirmed: true,
-      request_key: requestKey,
-    },
+    body: { cart_id: cartId, confirmed: true },
   });
   // → { market_request_id, visit{}, items[{...expected_unit_price, expected_amount}],
   //     expected_total{amount, label:'예상 가격', excluded_item_count}, requested_at }
@@ -255,7 +292,7 @@ export const submitMarketRequest = ({ visitId, items, requestKey }) =>
  */
 export const getMyMarketRequests = (q = {}) =>
   api('/api/me/market-requests', { query: q });
-  // → { requests[{market_request_id, visit_date, items[], expected_total{}}], is_empty }
+  // → { total_request_count, visits[{visit_id, visit_date, items[], expected_total}] }
 
 // ═══ 복지 정보 ═══════════════════════════════════════════════════════════════
 

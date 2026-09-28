@@ -5,19 +5,29 @@
 // ★ 지금은 응답을 snake_case 그대로 돌려준다 (백엔드 명세 v14의 필드 이름).
 //   기술스택 문서의 camelCase 변환(caseConvert.js)은 화면이 몇 개 붙은 뒤에 넣는다 —
 //   지금 반쪽만 바꾸면 어느 쪽 이름인지 헷갈려 버그가 난다.
-// ★ 세션 토큰은 메모리에만 둔다. localStorage에 넣지 않는다(개인정보).
-//   새로고침하면 세션이 끊기는 게 맞다 — 키오스크는 한 사람이 한 번 쓰고 끝이다.
+// ★ 세션 토큰은 이 탭의 sessionStorage에 둔다. 새로고침해도 같은 화면·같은 세션으로 이어진다.
+//   localStorage에는 넣지 않는다. 탭을 닫거나 이용 종료하면 지운다.
 // ─────────────────────────────────────────────────────────────────────────────
+
+import { SESSION_TOKEN_KEY } from '../kioskSession';
 
 const BASE = import.meta.env.VITE_API_BASE ?? '';               // 같은 주소면 비워 둔다
 const KIOSK_KEY = import.meta.env.VITE_KIOSK_KEY ?? 'dev-kiosk-key';
 
-// ── 세션 토큰 (메모리) ───────────────────────────────────────────────────────
-let sessionToken = null;
+// ── 세션 토큰 ────────────────────────────────────────────────────────────────
+// 새로고침하면 모듈 변수가 비므로, 이 탭에 남겨 둔 토큰을 다시 읽는다.
+let sessionToken = window.sessionStorage.getItem(SESSION_TOKEN_KEY);
 
-export const setSessionToken = (t) => { sessionToken = t; };
+export const setSessionToken = (t) => {
+  sessionToken = t || null;
+  if (sessionToken) window.sessionStorage.setItem(SESSION_TOKEN_KEY, sessionToken);
+  else window.sessionStorage.removeItem(SESSION_TOKEN_KEY);
+};
 export const getSessionToken = () => sessionToken;
-export const clearSessionToken = () => { sessionToken = null; };
+export const clearSessionToken = () => {
+  sessionToken = null;
+  window.sessionStorage.removeItem(SESSION_TOKEN_KEY);
+};
 
 /** 서버가 준 오류를 그대로 담는다. 화면은 code와 nextAction만 보고 판단한다. */
 export class ApiError extends Error {

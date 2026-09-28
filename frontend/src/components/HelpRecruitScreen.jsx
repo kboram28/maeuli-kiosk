@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { createHelpRequest } from '../api/kiosk';
+import { createHelpRequest, getMyHelpRequests } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
-import { dateWithWeekday, isoPlus, slotLabel } from '../helpFormat';
+import { needsIdentity, reopenIdentity } from '../guestAccess';
+import { dateWithWeekday, findRecruitOverlap, isFutureWorkDate, isoPlus, slotLabel } from '../helpFormat';
 import { HELP_CREATED_KEY, HELP_DRAFT_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import HelpCalendar from './HelpCalendar';
@@ -46,13 +47,21 @@ function nextOption(options, current) {
   return options[(index + 1) % options.length];
 }
 
-function OptionRow({ label, value, onActivate }) {
+function OptionRow({ label, value, hint, invalid, onActivate }) {
   const Tag = onActivate ? 'button' : 'div';
   return (
-    <Tag type={onActivate ? 'button' : undefined} className="help-option" onClick={onActivate}>
+    <Tag
+      type={onActivate ? 'button' : undefined}
+      className={`help-option${invalid ? ' is-invalid' : ''}`}
+      onClick={onActivate}
+    >
       <span className="help-option-chip">{label}</span>
-      <AccessibleText as="span" className="help-option-value">{value}</AccessibleText>
-      <span className="help-option-radio" aria-hidden="true" />
+      <span className="help-option-value">
+        <AccessibleText as="span">{value}</AccessibleText>
+        {hint ? <AccessibleText as="span" className="help-option-hint">{hint}</AccessibleText> : null}
+        {invalid ? <span className="help-option-radio" aria-hidden="true" /> : null}
+      </span>
+      {invalid ? null : <span className="help-option-radio" aria-hidden="true" />}
     </Tag>
   );
 }
@@ -72,6 +81,7 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
   // setState 는 비동기라 연타가 saving 보다 먼저 들어온다. 본인 확인과 같이 동기 잠금으로 막는다.
   const isSubmittingRef = useRef(false);
   const [error, setError] = useState('');
+  const [duplicate, setDuplicate] = useState(null);
 
   const update = (patch) => {
     const next = { ...draft, ...patch };
@@ -84,12 +94,28 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
   const label = step === 1 ? '모집 신청 1' : step === 2 ? '모집 신청 2' : step === 'confirm' ? '모집 최종 확인' : '모집 완료';
   const popup = step === 'confirm' || step === 'done';
 
+  const guardDuplicate = async () => {
+    await ensureSession();
+    const mine = await getMyHelpRequests({ limit: 50 });
+    const overlap = findRecruitOverlap(mine?.items ?? mine?.requests ?? [], {
+      workDate: draft.workDate,
+      timeSlot: draft.timeSlot,
+    });
+    if (!overlap) return false;
+    setDuplicate(overlap);
+    return true;
+  };
+
   const submit = async () => {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
     setSaving(true);
     try {
-      await ensureSession();
+      if (await guardDuplicate()) {
+        isSubmittingRef.current = false;
+        setSaving(false);
+        return;
+      }
       const created = await createHelpRequest({
         task: draft.task,
         taskType: 'ETC',
@@ -115,9 +141,24 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
     } catch (err) {
       isSubmittingRef.current = false;
       setSaving(false);
+      if (err?.code === 'INVALID_WORK_DATE') {
+        setError('내일부터 고를 수 있어요');
+        goToScreen('E-02');
+        return;
+      }
+      if (err?.code === 'SLOT_DUPLICATE_REQUEST' || /겹|중복/.test((err?.sentences || []).join(' '))) {
+        setDuplicate({ task: draft.task, work_date: draft.workDate, time_slot: { code: draft.timeSlot } });
+        return;
+      }
+      if (needsIdentity(err)) {
+        reopenIdentity('E-04');
+        return;
+      }
       setError(err?.sentences?.[0] || '모집을 올리지 못했어요. 본인 확인 뒤 다시 해 주세요.');
     }
   };
+
+  const dateOk = isFutureWorkDate(draft.workDate);
 
   const summary = useMemo(() => ([
     ['할 일', draft.task],
@@ -147,19 +188,36 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
                 <AccessibleText className="help-form-title">품앗이 모집 신청</AccessibleText>
                 <span className="notice-badge">1 / 2</span>
               </div>
-              <AccessibleText className="help-form-guide">어떤 도움을, 언제 받을지 먼저 알려주세요</AccessibleText>
+              <AccessibleText className={`help-form-guide${dateOk ? '' : ' is-error'}`}>
+                {dateOk
+                  ? '어떤 도움을, 언제 받을지 먼저 알려주세요'
+                  : '오늘이나 지난 날짜는 고를 수 없어요. 내일 이후로 골라 주세요.'}
+              </AccessibleText>
               <OptionRow label="할 일" value={draft.task} onActivate={() => update({ task: nextOption(TASKS, draft.task) })} />
-              <OptionRow label="날짜" value={dateWithWeekday(draft.workDate)} />
               <OptionRow
-                label="시간"
-                value={slotLabel(draft.timeSlot)}
-                onActivate={() => update({
-                  timeSlot: nextOption(TIMES.map((item) => item.code), draft.timeSlot),
-                })}
+                label="날짜"
+                value={dateWithWeekday(draft.workDate)}
+                invalid={!dateOk}
+                hint={dateOk ? '' : '내일부터 고를 수 있어요'}
               />
+              <div className="help-option help-option--time">
+                <span className="help-option-chip">시간</span>
+                <div className="help-time-row">
+                  {TIMES.map((item) => (
+                    <button
+                      key={item.code}
+                      type="button"
+                      className={`help-time${draft.timeSlot === item.code ? ' is-selected' : ''}`}
+                      onClick={() => update({ timeSlot: item.code })}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="help-form-actions">
                 <HelpPress className="notice-ghost" label="취소" onActivate={() => goToScreen('E-01')} />
-                <HelpPress className="notice-primary" label="다음" onActivate={() => goToScreen('E-03')} />
+                <HelpPress className="notice-primary" label="다음" disabled={!dateOk} onActivate={() => goToScreen('E-03')} />
               </div>
             </section>
             <HelpCalendar selectedDate={draft.workDate} onSelectDate={(workDate) => update({ workDate })} />
@@ -174,6 +232,7 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
                 <span className="notice-badge">2 / 2</span>
               </div>
               <AccessibleText className="help-form-guide">장소와 필요한 인원을 확인해주세요</AccessibleText>
+              {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
               <OptionRow label="장소" value={draft.place} onActivate={() => update({ place: nextOption(PLACES, draft.place) })} />
               <OptionRow
                 label="인원"
@@ -183,7 +242,19 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
               <OptionRow label="준비물" value={draft.equipment} onActivate={() => update({ equipment: nextOption(GEAR, draft.equipment) })} />
               <div className="help-form-actions">
                 <HelpPress className="notice-ghost" label="이전" onActivate={() => goToScreen('E-02')} />
-                <HelpPress className="notice-primary" label="신청 확인" onActivate={() => goToScreen('E-04')} />
+                <HelpPress
+                  className="notice-primary"
+                  label="신청 확인"
+                  onActivate={async () => {
+                    try {
+                      if (await guardDuplicate()) return;
+                      goToScreen('E-04');
+                    } catch (err) {
+                      if (needsIdentity(err)) reopenIdentity('E-03');
+                      else setError(err?.sentences?.[0] || '모집 내역을 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+                    }
+                  }}
+                />
               </div>
             </section>
             <HelpCalendar selectedDate={draft.workDate} />
@@ -208,6 +279,21 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
               <div className="help-modal-actions">
                 <HelpPress className="notice-ghost" label="다시 고치기" onActivate={() => goToScreen('E-02')} />
                 <HelpPress className="notice-primary" label="모집 시작" disabled={saving} onActivate={submit} />
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {duplicate ? (
+          <div className="help-scrim">
+            <div className="help-popup help-popup--center" data-geometry-lock role="dialog" aria-modal="true">
+              <AccessibleText className="help-modal-title">같은 시간에 모집한 일이 있어요</AccessibleText>
+              <AccessibleText className="help-modal-note">같은 날 같은 시간에는 모집을 한 번만 할 수 있어요</AccessibleText>
+              <AccessibleText className="help-modal-note">
+                {[duplicate.task, dateWithWeekday(duplicate.work_date), slotLabel(duplicate.time_slot?.code)].filter(Boolean).join(' · ')}
+              </AccessibleText>
+              <div className="help-modal-actions">
+                <HelpPress className="notice-primary" label="날짜 다시 고르기" onActivate={() => { setDuplicate(null); goToScreen('E-02'); }} />
               </div>
             </div>
           </div>

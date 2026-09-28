@@ -15,6 +15,7 @@ import HelpRecruitScreen from './components/HelpRecruitScreen';
 import HelpTogetherScreen from './components/HelpTogetherScreen';
 import MarketHomeScreen from './components/MarketHomeScreen';
 import LeaveDraftScreen from './components/LeaveDraftScreen';
+import SessionTimeout from './components/SessionTimeout';
 import WelfareScreen from './components/WelfareScreen';
 
 function A01Screen({ fontSizeMode, onToggleFontSize }) {
@@ -230,6 +231,7 @@ export default function App() {
         >
           <AccessibilityContext.Provider value={fontSizeMode}>
             <CurrentScreen fontSizeMode={fontSizeMode} onToggleFontSize={toggleFontSize} />
+            <SessionTimeout />
           </AccessibilityContext.Provider>
         </main>
       </div>

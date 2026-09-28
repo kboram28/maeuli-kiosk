@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { cancelHelpApplication, getHelpRequests, getMyHelpApplications } from '../api/kiosk';
+import { cancelHelpApplication, getHelpRequests, getMyHelpApplications, getMyHelpRequests } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
 import { goIfMember, isMember } from '../guestAccess';
-import { canCancelHelp, helpCancelDeadline, slotLabel, toKoreanDate } from '../helpFormat';
+import { canCancelHelp, canCorrectHelpResult, helpCancelDeadline, isPastWorkDate, slotLabel, toKoreanDate, toKstMonthDay } from '../helpFormat';
 import { HELP_CREATED_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import HelpCalendar, { marksFromRequests } from './HelpCalendar';
 import HelpPress from './HelpPress';
+import HelpResultReport from './HelpResultReport';
 import NoticeShell from './NoticeShell';
 
 function IconRecruit() {
@@ -134,13 +135,14 @@ function togetherCopy(item) {
     return { badge: '참여 완료', line: '작업이 끝났어요', meta, cancel: false };
   }
   if (canCancelHelp(item)) {
-    const deadline = helpCancelDeadline(item.work_date);
+    const deadline = helpCancelDeadline(item);
+    const untilDay = deadline?.date ? toKoreanDate(deadline.date) : toKstMonthDay(item.apply_deadline_at);
     return {
       badge: '지원 완료',
       line: '지원 완료 · 취소할 수 있어요',
       meta,
       cancel: true,
-      until: `${toKoreanDate(deadline.date)} 저녁 6시까지`,
+      until: untilDay ? `${untilDay} 저녁 6시까지` : '',
     };
   }
   if (item.status?.code === 'APPLIED') {
@@ -157,20 +159,31 @@ function MinePopup() {
   const [reloadKey, setReloadKey] = useState(0);
   const [confirmItem, setConfirmItem] = useState(null);
   const [errorKind, setErrorKind] = useState('');
+  const [errorText, setErrorText] = useState('');
   const [toast, setToast] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  const [reportItem, setReportItem] = useState(null);
 
   useEffect(() => {
     let alive = true;
     ensureSession()
       .then(() => Promise.all([
-        getHelpRequests({ limit: 20, include_full: true }),
+        getMyHelpRequests({ limit: 20 }).catch(() => ({ items: [] })),
         getMyHelpApplications({ limit: 20 }).catch(() => ({ items: [] })),
       ]))
-      .then(([list, myList]) => {
+      .then(async ([mineRequests, myList]) => {
         if (!alive) return;
-        const created = readCreatedIds();
-        setRecruit((list?.items ?? []).filter((item) => created.has(item.help_request_id)));
+        const fromServer = mineRequests?.items ?? mineRequests?.requests ?? [];
+        let recruitItems = fromServer;
+        if (!recruitItems.length) {
+          const created = readCreatedIds();
+          if (created.size) {
+            const list = await getHelpRequests({ limit: 20, include_full: true });
+            recruitItems = (list?.items ?? []).filter((item) => created.has(item.help_request_id));
+          }
+        }
+        if (!alive) return;
+        setRecruit(recruitItems);
         setTogether((myList?.items ?? []).filter((item) => item.status?.code !== 'CANCELLED'));
         setFailed(false);
       })
@@ -183,7 +196,7 @@ function MinePopup() {
 
   useEffect(() => {
     if (!toast) return undefined;
-    const timer = window.setTimeout(() => setToast(''), 2000);
+    const timer = window.setTimeout(() => setToast(''), 4000);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -191,12 +204,13 @@ function MinePopup() {
     if (!confirmItem || cancelling) return;
     setCancelling(true);
     try {
-      await cancelHelpApplication(confirmItem.application_id);
+      await cancelHelpApplication(confirmItem.application_id, { reason: null });
       setConfirmItem(null);
       setToast('신청을 취소했어요');
       setReloadKey((key) => key + 1);
     } catch (error) {
       setConfirmItem(null);
+      setErrorText(error?.sentences?.[0] || '');
       if (error?.code === 'HELP_DEADLINE_PASSED') setErrorKind('deadline');
       else if (error?.code === 'ALREADY_PROCESSED') setErrorKind('processed');
       else setErrorKind('failed');
@@ -228,21 +242,27 @@ function MinePopup() {
         </div>
         <div className="help-mine-list">
           {tab === 'recruit' ? rows.map((item) => (
-            <button
-              type="button"
-              className="help-mine-card"
-              key={item.application_id || item.help_request_id}
-              onClick={() => openDetail(item.help_request_id)}
-            >
-              <AccessibleText className="help-mine-title">{item.task}</AccessibleText>
-              <span className={`help-status${item.status?.code === 'IN_PROGRESS' ? ' help-status--progress' : ''}`}>
-                {item.status?.label || '확인 중'}
-              </span>
-              <AccessibleText className="help-mine-meta">
-                {toKoreanDate(item.work_date)} {item.time_slot?.code ? slotLabel(item.time_slot.code) : ''}
-              </AccessibleText>
-              <AccessibleText className="help-mine-more">상세 내용을 눌러 확인</AccessibleText>
-            </button>
+            <article className="help-mine-card" key={item.help_request_id}>
+              <button type="button" className="help-mine-open" onClick={() => openDetail(item.help_request_id)}>
+                <AccessibleText className="help-mine-title">{item.task}</AccessibleText>
+                <span className={`help-status${item.status?.code === 'IN_PROGRESS' ? ' help-status--progress' : ''}`}>
+                  {item.status?.label || '확인 중'}
+                </span>
+                <AccessibleText className="help-mine-meta">
+                  {toKoreanDate(item.work_date)} {item.time_slot?.code ? slotLabel(item.time_slot.code) : ''}
+                </AccessibleText>
+                <AccessibleText className="help-mine-more">상세 내용을 눌러 확인</AccessibleText>
+              </button>
+              {isPastWorkDate(item.work_date) && item.status?.code !== 'COMPLETED' ? (
+                <HelpPress className="notice-primary help-mine-report" label="결과 알리기" onActivate={() => setReportItem({ item, correcting: false })} />
+              ) : null}
+              {canCorrectHelpResult(item) ? (
+                <HelpPress className="notice-ghost help-mine-report" label="고치기" onActivate={() => setReportItem({ item, correcting: true })} />
+              ) : null}
+              {canCorrectHelpResult(item) && toKstMonthDay(item.correctable_until) ? (
+                <AccessibleText className="help-mine-until">{toKstMonthDay(item.correctable_until)}까지</AccessibleText>
+              ) : null}
+            </article>
           )) : rows.map((item) => {
             const copy = togetherCopy(item);
             return (
@@ -290,6 +310,25 @@ function MinePopup() {
           </div>
         </div>
       ) : null}
+      {reportItem ? (
+        <HelpResultReport
+          request={reportItem.item}
+          correcting={reportItem.correcting}
+          onClose={() => setReportItem(null)}
+          onSaved={(saved) => {
+            if (!saved?.help_request_id) return;
+            setRecruit((list) => list.map((item) => (
+              item.help_request_id === saved.help_request_id
+                ? {
+                  ...item,
+                  status: { code: 'COMPLETED', label: '완료' },
+                  correctable_until: saved.correctable_until ?? null,
+                }
+                : item
+            )));
+          }}
+        />
+      ) : null}
       {errorKind ? (
         <div className="help-dialog-layer" role="presentation">
           <div className="home-modal" role="dialog" aria-modal="true">
@@ -297,17 +336,18 @@ function MinePopup() {
               {errorKind === 'processed' ? '이미 처리된 일이에요' : errorKind === 'deadline' ? '취소 마감이 지났어요' : '신청을 취소하지 못했어요'}
             </AccessibleText>
             <AccessibleText className="home-modal-guide">
-              {errorKind === 'processed'
+              {errorText || (errorKind === 'processed'
                 ? '완료된 내용을 다시 처리할 수 없어요.'
                 : errorKind === 'deadline'
                   ? '작업일 전날 저녁 6시가 지났어요.'
-                  : '잠시 뒤 다시 눌러 주세요.'}
+                  : '잠시 뒤 다시 눌러 주세요.')}
             </AccessibleText>
             <HelpPress
               className="notice-primary"
               label={errorKind === 'processed' ? '현재 상태 보기' : '확인'}
               onActivate={() => {
                 setErrorKind('');
+                setErrorText('');
                 setReloadKey((key) => key + 1);
               }}
             />

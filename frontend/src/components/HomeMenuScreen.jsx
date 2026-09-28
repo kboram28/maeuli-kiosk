@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import {
-  getHelpRequests, getIdlePanel, getMyHelpApplications, getMyMarketRequests, getNotices, getWelfarePrograms,
+  getHelpRequests, getIdlePanel, getMyHelpApplications, getMyMarketRequests, getNotices,
 } from '../api/kiosk';
 import { isMember } from '../guestAccess';
 import { slotLabel, toKoreanDate, weekdayShort } from '../helpFormat';
@@ -133,14 +133,6 @@ const STAT_ICONS = {
   market: <IconMarketMini />,
 };
 
-/** next_cursor가 있으면 이번 페이지 길이를 전체 개수로 쓰면 안 된다. */
-function countListed(res) {
-  if (!res) return null;
-  if (res.next_cursor) return null;
-  if (res.is_empty) return 0;
-  return Array.isArray(res.items) ? res.items.length : null;
-}
-
 const SLOT_RANK = { MORNING: 0, ALL_DAY: 1, AFTERNOON: 2 };
 
 /** 오늘 이후 모집 중 가장 가까운 일정. 지난 날짜는 가까운 일정으로 쓰지 않는다. */
@@ -201,8 +193,8 @@ function summaryCards(cardMode, data) {
 
   if (cardMode === 'guest') {
     const noticeLines = [
-      countLine(data.noticeCount, '새 공지'),
-      countLine(data.welfareCount, '지원 사업'),
+      countLine(data.panel?.notice_count ?? null, '공지'),
+      countLine(data.panel?.welfare_program_count ?? null, '지원 사업'),
     ].filter(Boolean);
     const helpLines = [
       countLine(data.panel ? (data.panel.help_open_count ?? null) : null, '모집 중'),
@@ -271,16 +263,12 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
         return;
       }
       await ensureSession().catch(() => {});
-      const [notices, welfare, help] = await Promise.all([
-        getNotices({ limit: 50 }).catch(() => null),
-        getWelfarePrograms({ limit: 50 }).catch(() => null),
-        getHelpRequests({ limit: 50, include_full: false }).catch(() => null),
-      ]);
+      const help = await getHelpRequests({ limit: 50, include_full: false }).catch(() => null);
       if (!alive) return;
       setCardData({
         panel,
-        noticeCount: countListed(notices),
-        welfareCount: countListed(welfare),
+        noticeCount: null,
+        welfareCount: null,
         nearest: nearestRecruit(help?.items),
         latestNoticeTitle: '',
         helpApps: null,

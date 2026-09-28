@@ -71,8 +71,12 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
   }, []);
 
   const append = (value) => {
-    setError('');
-    setDigits((current) => (current.length >= 8 ? current : `${current}${value}`));
+    setDigits((current) => {
+      if (current.length >= 8) return current;
+      const next = `${current}${value}`;
+      setError(next.length === 8 && !toApiBirthDate(next).ok ? '없는 날짜예요. 다시 눌러 주세요.' : '');
+      return next;
+    });
   };
 
   const backspace = () => {

@@ -27,18 +27,22 @@ export function marksFromRequests(items, mineIds = new Set()) {
 }
 
 function addDays(iso, days) {
-  const date = new Date(`${iso}T12:00:00+09:00`);
-  date.setDate(date.getDate() + days);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  const [year, month, day] = String(iso).slice(0, 10).split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(date.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
+function weekdayIndex(iso) {
+  const [year, month, day] = String(iso).slice(0, 10).split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+}
+
+/** 2주 창은 그 날이 속한 주의 일요일부터 연다. 칸 순서가 일~토와 같다. */
 function windowStartFor(iso) {
-  let start = `${iso.slice(0, 8)}01`;
-  while (addDays(start, 14) <= iso) start = addDays(start, 14);
-  return start;
+  return addDays(iso, -weekdayIndex(iso));
 }
 
 function IconChevron({ direction }) {
