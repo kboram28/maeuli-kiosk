@@ -1871,9 +1871,33 @@ button {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 24px;
+  gap: 28px;
   min-height: 0;
   width: 100%;
+}
+
+.help-screen > .help-form {
+  flex: 0 0 560px;
+  height: 560px;
+  gap: 10px;
+  padding: 20px 32px 8px;
+  overflow: hidden;
+}
+
+.help-screen > .help-form .help-option {
+  min-height: 84px;
+}
+
+.help-screen > .help-form .help-option--time {
+  min-height: 96px;
+  padding: 8px 16px 8px 8px;
+}
+
+.help-screen > .help-form .help-time {
+  min-height: 80px;
+  border-radius: var(--radius-pill);
+  font-size: 36px;
+  font-weight: var(--fw-medium);
 }
 
 .help-scrim {
@@ -2074,6 +2098,7 @@ button {
 
 .help-mine-card {
   display: flex;
+  flex: 0 0 auto;
   flex-direction: column;
   align-items: stretch;
   gap: 12px;
@@ -2110,7 +2135,7 @@ button {
 }
 
 .help-mine-report {
-  align-self: flex-end;
+  align-self: flex-start;
   width: auto;
   min-width: 240px;
 }
@@ -2138,23 +2163,33 @@ button {
 }
 
 .help-mine-cancel {
-  display: flex;
+  display: grid;
   grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 8px;
+  gap: 12px 16px;
+  width: 100%;
+  margin-top: 4px;
 }
 
-.help-mine-cancel .notice-ghost {
+.notice-stage .help-mine-card .notice-ghost,
+.notice-stage .help-mine-card .notice-primary {
+  width: auto;
+  max-width: 100%;
+}
+
+.notice-stage .help-mine-cancel .notice-ghost {
   min-width: 220px;
   min-height: 80px;
 }
 
 .help-mine-until {
   margin: 0;
+  min-width: 0;
   font-size: 28px;
+  line-height: 1.3;
   color: var(--color-text-muted);
+  text-align: right;
 }
 
 .notice-audio-toast {
@@ -2230,17 +2265,25 @@ button {
 
 .help-form-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
 }
 
 .help-form-title {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   color: var(--color-text);
   font-size: 48px;
   font-weight: var(--fw-medium);
   line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.help-form-head .help-status {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .help-form-guide {
@@ -2272,8 +2315,43 @@ button {
   text-align: left;
 }
 
-.help-option--time {
+.help-option--time,
+.help-option--read {
   grid-template-columns: 150px minmax(0, 1fr);
+}
+
+.help-option--read {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.help-form--together {
+  gap: 24px;
+  padding: 32px 40px 28px;
+}
+
+.help-form--together .help-option--read {
+  grid-template-columns: 140px minmax(0, 1fr);
+  column-gap: 16px;
+}
+
+.help-form--together .help-option-chip {
+  box-sizing: border-box;
+  width: 140px;
+  height: 64px;
+  min-height: 64px;
+  padding: 0 8px;
+}
+
+.help-option--read .help-option-value {
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  white-space: normal;
 }
 
 .help-option.is-invalid {
@@ -2334,6 +2412,17 @@ button {
   gap: 16px;
 }
 
+.help-form-actions--end {
+  justify-content: flex-end;
+}
+
+.help-option-note {
+  margin-left: 8px;
+  color: var(--color-text-muted);
+  font-size: 28px;
+  font-weight: var(--fw-regular);
+}
+
 .notice-stage .help-form-actions .notice-ghost,
 .notice-stage .help-form-actions .notice-primary,
 .notice-stage .help-modal-actions .notice-ghost,
@@ -2361,11 +2450,24 @@ button {
   height: 140px;
 }
 
+.help-slot-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 16px;
+  width: 100%;
+}
+
+.help-slot-row .help-form-guide {
+  white-space: nowrap;
+}
+
 .help-time-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   width: 100%;
+  min-width: 0;
 }
 
 .help-time {
@@ -2689,16 +2791,28 @@ button {
 }
 
 .help-cal-legend {
-  margin: 0 0 0 auto;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 210px;
   min-width: 210px;
-  min-height: 76px;
-  padding: 8px 20px;
+  height: 76px;
+  margin: 0 0 0 auto;
+  padding: 8px 12px;
   border: 3px solid var(--color-line);
   border-radius: 18px;
   background: var(--color-surface);
   color: var(--color-text);
   font-size: 30px;
   font-weight: var(--fw-medium);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.help-cal-legend .accessible-text {
+  width: 100%;
+  text-align: center;
 }
 
 .help-cal-grid {

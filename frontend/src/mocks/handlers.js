@@ -20,7 +20,7 @@ import {
   visits, products, marketRequests, welfarePrograms,
   sessions, TIME_SLOT, day, at,
 } from './db';
-import { slotsOverlap } from '../helpFormat';
+import { helpCancelDeadline, slotsOverlap } from '../helpFormat';
 
 const BASE = '/api';
 const mockCart = new Map();
@@ -477,11 +477,13 @@ export const handlers = [
       .filter((item) => item.requester_member_id === session.member_id)
       .map((item) => ({
         help_request_id: item.help_request_id,
+        request_version: item.request_version,
         task: item.task,
         work_date: item.work_date,
         time_slot: item.time_slot,
         place: item.place,
         status: item.status,
+        apply_deadline_at: item.apply_deadline_at,
         applicants: applications
           .filter((row) => row.help_request_id === item.help_request_id && row.status?.code === 'APPLIED')
           .map((row) => ({
@@ -725,6 +727,43 @@ export const handlers = [
       help_request_id, status: { code: 'RECRUITING', label: '모집 중' },
       apply_deadline_at: `${b.work_date}T00:00:00+09:00`,
       sentences: ['모집 글이 올라갔어요.'],
+    });
+  }),
+
+  // ── API-HLP-11 내가 올린 모집 취소 ────────────────────────────────────────
+  http.post(`${BASE}/help-requests/:requestId/changes`, async ({ request, params }) => {
+    const { err, session } = requireVerified(request);
+    if (err) return err;
+    const body = await request.json();
+    const item = helpRequests.find((row) => row.help_request_id === params.requestId);
+    if (!item || item.requester_member_id !== session.member_id) {
+      return fail(403, 'OWNER_MISMATCH', 'reprompt', ['내가 모집한 일만 취소할 수 있어요.']);
+    }
+    if (body.expected_version && body.expected_version !== item.request_version) {
+      return fail(409, 'VERSION_CONFLICT', 'retry',
+        ['그사이 내용이 바뀌었어요.', '목록을 다시 확인해 주세요.'],
+        { latest_version: item.request_version });
+    }
+    if (!body.cancel_request) {
+      return fail(400, 'VALIDATION_FAILED', 'reprompt', ['취소할 내용이 없어요.']);
+    }
+    if (item.status?.code === 'CANCELLED' || item.status?.code === 'COMPLETED') {
+      return fail(409, 'ALREADY_PROCESSED', 'none',
+        ['완료된 내용을 다시 처리할 수 없어요.', '현재 상태를 확인해 주세요.']);
+    }
+    const deadline = helpCancelDeadline(item);
+    if (deadline && Date.now() >= deadline.at) {
+      return fail(409, 'HELP_DEADLINE_PASSED', 'connect_operator',
+        ['취소 마감이 지났어요.', '이장님께 말씀해 주세요.']);
+    }
+    item.status = { code: 'CANCELLED', label: '모집 취소' };
+    item.request_version += 1;
+    await slow();
+    return HttpResponse.json({
+      help_request_id: item.help_request_id,
+      request_version: item.request_version,
+      status: item.status,
+      sentences: ['모집을 취소했어요.'],
     });
   }),
 

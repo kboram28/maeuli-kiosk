@@ -118,6 +118,16 @@ export function canCancelHelp(item, now = new Date()) {
   return now.getTime() < deadline.at;
 }
 
+/** 내가 올린 모집. 취소·완료가 아니고 마감 전일 때만 모집 취소를 연다. */
+export function canCancelRecruit(item, now = new Date()) {
+  const code = item?.status?.code;
+  if (!code || code === 'CANCELLED' || code === 'COMPLETED') return false;
+  if (isPastWorkDate(item?.work_date, now)) return false;
+  const deadline = helpCancelDeadline(item);
+  if (!deadline || Number.isNaN(deadline.at)) return false;
+  return now.getTime() < deadline.at;
+}
+
 function kstToday(now) {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Seoul',

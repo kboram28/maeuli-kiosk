@@ -186,6 +186,18 @@ export const cancelHelpApplication = (applicationId, { reason = null } = {}) =>
   api(`/api/help-applications/${applicationId}/cancellations`, {
     method: 'POST', body: { confirmed: true, reason },
   });
+
+/** API-HLP-11 내가 올린 모집 취소. expected_version 은 목록의 request_version. */
+export const cancelHelpRequest = (requestId, { expectedVersion, reason = null }) =>
+  api(`/api/help-requests/${requestId}/changes`, {
+    method: 'POST',
+    body: {
+      expected_version: expectedVersion,
+      cancel_request: true,
+      reason,
+      notify: true,
+    },
+  });
   // → { status{code:'CANCELLED'}, request{applied_count,headcount,status} }
 
 /**

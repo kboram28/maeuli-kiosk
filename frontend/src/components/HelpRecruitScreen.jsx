@@ -183,7 +183,7 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
 
         {step === 1 ? (
           <>
-            <section className="help-form">
+            <section className="help-form" data-geometry-lock>
               <div className="help-form-head">
                 <AccessibleText className="help-form-title">품앗이 모집 신청</AccessibleText>
                 <span className="notice-badge">1 / 2</span>
@@ -216,7 +216,7 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
                 </div>
               </div>
               <div className="help-form-actions">
-                <HelpPress className="notice-ghost" label="취소" onActivate={() => goToScreen('E-01')} />
+                <HelpPress className="notice-ghost" label="닫기" onActivate={() => goToScreen('E-01')} />
                 <HelpPress className="notice-primary" label="다음" disabled={!dateOk} onActivate={() => goToScreen('E-03')} />
               </div>
             </section>
@@ -226,7 +226,7 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
 
         {step === 2 ? (
           <>
-            <section className="help-form">
+            <section className="help-form" data-geometry-lock>
               <div className="help-form-head">
                 <AccessibleText className="help-form-title">품앗이 모집 신청</AccessibleText>
                 <span className="notice-badge">2 / 2</span>
