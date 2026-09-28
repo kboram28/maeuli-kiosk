@@ -61,9 +61,16 @@ def check_response(response: requests.Response) -> requests.Response:
     message = " ".join(sentences) if sentences else None
 
     # [백엔드 수정] 명세 v15 의 오류 코드 이름은 IDENTITY_NOT_VERIFIED (예전 이름 MEMBER_ONLY 도 함께 인정)
-    if code in ("IDENTITY_NOT_VERIFIED", "MEMBER_ONLY") or             (response.status_code == 401 and code == "SESSION_INVALID"):
+    if code in ("IDENTITY_NOT_VERIFIED", "MEMBER_ONLY"):
         raise MemberOnlyError(
             message or "본인 확인을 하시면 이용할 수 있어요.", code
+        )
+    # [백엔드 수정] SESSION_INVALID(세션이 없거나 끊김)를 "본인 확인을 하시면 이용할 수 있어요"로
+    # 뭉뚱그리면, 이미 본인 확인을 마친 사람에게도 마치 로그인을 안 한 것처럼 보이는 오해를 준다.
+    # (실제 사례: 지원까지 마친 회원이 세션이 끊긴 순간 이 문장을 그대로 봄) 원인이 다르므로 문장도 다르게 한다.
+    if response.status_code == 401 and code == "SESSION_INVALID":
+        raise MemberOnlyError(
+            message or "세션이 끊겼어요. 화면을 다시 시작해 주세요.", code
         )
     if message:
         raise BackendUserError(message, code)

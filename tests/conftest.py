@@ -59,7 +59,7 @@ class Kiosk:
     def delete(self, path, **kw): return self.c.delete(path, headers=self.h, **kw)
 
     def end(self):
-        self.c.post(f"/sessions/{self.session_id}/end", json={"end_reason": "user_end"}, headers=self.h)
+        self.c.post(f"/sessions/{self.session_id}/end", json={"end_reason": "button"}, headers=self.h)
 
 
 @pytest.fixture(scope="session")
