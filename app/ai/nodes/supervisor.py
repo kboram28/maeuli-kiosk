@@ -48,6 +48,8 @@ SUPERVISOR_SYSTEM = '''
 - 마을 소식, 공지, 복지, 행사, 건강검진, 지원금, 공동수거 등 마을정보 관련 요청 -> village_info
 - 이동장터, 장보기, 물건 주문, 주문 내역 확인, 장터 방문 일정 등 장터 관련 요청 -> market
 - 품앗이, 일손 돕기, 도움 요청, 품앗이 참여, 품앗이 목록 조회 등 품앗이 관련 요청 -> pumasi
+- "내가 지원한 거", "지원한 일 취소", "지원 내역"처럼 본인이 일손을 돕겠다고 지원한 것에 대한 요청 -> pumasi
+  (지원금·복지 지원 제도를 묻는 것은 village_info)
 - 대화를 끝내려는 요청 -> exit_check
 - 그 밖의 요청 -> other
 
@@ -55,8 +57,23 @@ SUPERVISOR_SYSTEM = '''
 예: 그만하자, 끝, 됐어, 수고혀, 이제 갈란다, 이제 가볼게 등.
 '''
 
+# 사용자의 답을 기다리는 단계 (이때 "됐어", "아니" 같은 말은 종료가 아니라 질문에 대한 답이다)
+WAITING_ACTIONS = {
+    # 품앗이 지원
+    "PUMASI_APPLY_LIST": "품앗이 지원: 지원할 품앗이를 고르는 중",
+    "pumasi_apply_confirm": "품앗이 지원: '이 품앗이에 지원하시겠어요?'에 대한 답을 기다리는 중 (\"됐어\", \"아니\"는 지원하지 않겠다는 답)",
+    "pumasi_apply_conflict_confirm": "품앗이 지원: 같은 시간대에 겹치는 두 품앗이 중 어느 것에 참여할지 답을 기다리는 중",
+    # 품앗이 모집 등록
+    "PUMASI_REQUEST_COLLECTING": "품앗이 모집 등록: 날짜·시간·장소·할 일 등 모집 내용을 묻고 답을 기다리는 중",
+    "pumasi_confirm": "품앗이 모집 등록: '이 내용으로 모집할까요?'에 대한 답을 기다리는 중 (\"됐어\", \"그만할게\"는 등록하지 않겠다는 답)",
+    # 품앗이 지원 취소
+    "PUMASI_CANCEL_LIST": "품앗이 지원 취소: 취소할 품앗이를 고르는 중 (\"됐어\", \"그냥 둘래\"는 취소를 그만둔다는 답)",
+    "pumasi_cancel_confirm": "품앗이 지원 취소: '정말 취소할까요?'에 대한 답을 기다리는 중",
+}
+
 def supervisor_node(state: AppState):
     text = state.get("user_message", "").strip()
+    waiting = WAITING_ACTIONS.get(state.get("action"))
 
     # 종료 확인 질문에 대한 답변을 기다리는 중이면 일반 의도 분류를 하지 않고 종료 확인 노드로 보낸다.
     if state.get("exit_confirm_pending"):
@@ -77,10 +94,15 @@ def supervisor_node(state: AppState):
             "content": f"""
 현재 보고 있는 마을 공지: {current_notice_id or "없음"}
 현재 진행 중인 기능: {active_flow or "없음"}
+답을 기다리는 질문: {waiting or "없음"}
 사용자 발화: {text}
 
 사용자가 마을정보, 장터, 품앗이 등 다른 기능을 명확하게 요청하면
 현재 진행 중인 기능과 관계없이 해당 기능으로 분류하라.
+
+답을 기다리는 질문이 있으면 "됐어", "아니", "그냥 둘래", "그만할게" 같은 짧은 답은
+대화 종료(exit_check)가 아니라 그 질문에 대한 답이므로 other로 분류하라.
+대화 자체를 끝내려는 뜻이 분명할 때(예: "이제 집에 갈란다", "오늘은 여기까지 하고 끝낼게")만 exit_check로 분류하라.
 
 반대로 '2개', '첫 번째 거', '언제까지?', '그걸로 해줘'처럼
 현재 문맥 없이는 의미가 불완전한 후속 발화는 other로 분류해도 된다.
@@ -98,7 +120,11 @@ def supervisor_node(state: AppState):
 
     # 3. 명확하게 다른 기능을 요청했다면 그쪽으로 전환
     if decision.route in ["village_info", "market", "pumasi"]:
+        # 다른 기능으로 넘어가면 이전 기능에서 진행 중이던 단계(action 등)를 비운다.
+        # 남겨 두면 나중에 그 기능으로 돌아왔을 때 끝나지 않은 단계(예: 품앗이 취소 확인)에서 이어진다.
+        reset = flow_state_reset() if decision.route != active_flow else {}
         return {
+            **reset,
             "selected_agent": decision.route,
             "should_end": False,
             "active_flow": decision.route,
@@ -187,13 +213,10 @@ def route_after_confirm_end_session(state: AppState):  # (라우팅 함수) 종�
     
     return "continue"  # 계속 진행
 
-# 대화 종료 노드
-def end_session_node(state: AppState):
+# 기능별로 진행 중이던 단계를 비우는 값 (기능 전환, 대화 종료 때 사용)
+def flow_state_reset() -> dict:
     return {
-        "response": "네, 알겠어요. 다음에 또 말씀해 주세요.",
-        "action": "END_SESSION",
-
-        "active_flow": None,
+        "action": None,
 
         # 장터
         "market_intent": None,
@@ -214,6 +237,9 @@ def end_session_node(state: AppState):
         "pumasi_request_state": None,
         "pumasi_missing_fields": [],
         "pumasi_confirm": None,
+        "pumasi_cancel_list": [],
+        "selected_pumasi_cancel": None,
+        "pumasi_cancel_confirm": None,
 
         # 마을 공지
         "village_intent": None,
@@ -221,4 +247,13 @@ def end_session_node(state: AppState):
         "current_notice_id": None,
         "question": None,
         "notice_context": {},
+    }
+
+# 대화 종료 노드
+def end_session_node(state: AppState):
+    return {
+        **flow_state_reset(),
+        "response": "네, 알겠어요. 다음에 또 말씀해 주세요.",
+        "action": "END_SESSION",
+        "active_flow": None,
     }
