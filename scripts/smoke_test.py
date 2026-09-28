@@ -73,7 +73,11 @@ def scenario_pumasi(c: httpx.Client) -> None:
         for cand in candidates:
             cand_id = cand.get("help_request_id") or cand.get("id")
             s = c.post(f"/help-requests/{cand_id}/applications", json={"mode": "submit", "confirmed": True}, headers=h)
-            if s.status_code == 422 and s.json().get("error_code") == "SELF_PARTICIPATION":
+            # [백엔드 수정] 자기 모집(SELF_PARTICIPATION)이거나, 공유 서버에 이 계정이 이미 겹치는
+            # 시간대에 지원해 둔 기록이 있으면(SLOT_DUPLICATE_APPLICATION) 다음 후보로 넘어간다.
+            if s.status_code in (422, 409) and s.json().get("error_code") in (
+                "SELF_PARTICIPATION", "SLOT_DUPLICATE_APPLICATION"
+            ):
                 continue
             hid = cand_id
             break
