@@ -43,6 +43,7 @@ class AppState(TypedDict, total=False):
     market_missing_fields: list[str]
     market_order_phase: Optional[str]
     market_confirm: Optional[str]  # confirm, modify, reject
+    market_product_list: list[dict]  # 번호를 붙여 보여준 상품 목록 (검색으로 추린 목록일 수 있다) [AI 추가] 260929
 
     # # 품앗이 # #
     # 품앗이 지원

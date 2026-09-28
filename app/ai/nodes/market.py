@@ -11,6 +11,7 @@ from app.ai.services.market_service import (
     submit_market_request,
     fetch_my_market_requests,
 )
+from app.ai.services.list_filter import compact  # 목록 검색 공통 도구 [AI 추가] 260929
 
 
 # [AI 추가] 260926
@@ -28,13 +29,14 @@ class MarketDecision(BaseModel):
 
 market_router_model = model.with_structured_output(MarketDecision)
 
-
+# [AI 수정] 260929
 MARKET_SYSTEM = """
 너는 이동장터 요청을 분류하는 에이전트다.
 
 사용자의 요청을 다음 중 하나로 분류하라.
 
-- MARKET_PURCHASE: 물건 주문, 구매, 수량 변경, 장보기 요청
+- MARKET_PURCHASE: 물건 주문, 구매, 수량 변경, 장보기 요청,
+  파는 상품을 찾거나 추려 보는 요청 (예: "라면 있어?", "세제 종류만 보여줘")
 - MARKET_VISIT: 이동장터 방문 일정, 방문 날짜, 방문 시간 등 문의
 - MARKET_CART: 주문 요청한 물품에 대한 장바구니
 - MARKET_HISTORY: 이미 확정한 주문 내역 확인 (예: 내가 뭐 주문했지, 주문 내역 알려줘)
@@ -86,9 +88,91 @@ class MarketOrderItem(BaseModel):  # 주문 정보 추출 모델
 class MarketOrderInfo(BaseModel):
     # items: list[MarketOrderItem] = []
     items: list[MarketOrderItem] = Field(default_factory=list)
+    wants_search: bool = False  # True: 주문이 아니라 상품을 찾거나 목록을 추려 달라는 말 [AI 추가] 260929
 
 market_order_model = model.with_structured_output(MarketOrderInfo)
 
+# 상품 검색 [AI 추가] 260929
+class MarketProductFilter(BaseModel):
+    keywords: list[str] = Field(default_factory=list)  # 하나라도 상품 이름에 들어가면 보여준다
+
+market_product_filter_model = model.with_structured_output(MarketProductFilter)
+
+# "라면 있어?", "세제 종류만 보여줘", "생활용품만" 처럼 말하면 상품 목록을 추려서 보여준다.
+MARKET_PRODUCT_FILTER_SYSTEM = """
+너는 사용자가 이동장터 상품 목록에서 어떤 상품을 찾는지 추출한다.
+
+- keywords: 찾는 상품을 가리키는 짧은 단어. 상품 이름에 들어갈 만한 말로 뽑는다.
+  "라면 있어?" -> ["라면"], "세제 종류 보여줘" -> ["세제"], "두부랑 계란 있나" -> ["두부", "계란"]
+  여러 개를 말하면 모두 넣는다. (하나라도 맞으면 보여준다)
+- "생활용품", "반찬거리", "마실 것"처럼 묶어서 말하면
+  함께 주는 [파는 상품] 이름 중 거기에 해당하는 상품 이름을 모두 keywords 로 쓴다.
+
+"장터", "상품", "물건", "목록", "보여줘", "주문", "뭐 있어", "종류" 같은 말은 keywords 가 아니다.
+찾는 상품을 말하지 않았으면 비워 둔다.
+"""
+
+def extract_market_product_filter(text: str, products: list[dict]) -> MarketProductFilter:
+    names = ", ".join(p.get("product_name", "") for p in products)
+    found = market_product_filter_model.invoke([
+        {"role": "system", "content": MARKET_PRODUCT_FILTER_SYSTEM},
+        {"role": "user", "content": f"[파는 상품]\n{names}\n\n사용자 발화: {text}"},
+    ])
+    found.keywords = [k.strip() for k in found.keywords if k and k.strip()]
+    return found
+
+def matches_market_product_filter(product: dict, f: MarketProductFilter) -> bool:
+    text = compact(product.get("product_name")) + compact(product.get("category")) + compact(product.get("spec_note"))
+    return any(compact(keyword) in text for keyword in f.keywords)
+
+def _product_line(i: int, product: dict) -> str:
+    specs = [
+        product.get("spec_capacity"),
+        product.get("spec_package"),
+        product.get("spec_count"),
+        product.get("spec_note")
+    ]
+
+    spec_text = " / ".join(
+        str(value)
+        for value in specs
+        if value
+    )
+
+    return (
+        f'{i}. {product["product_name"]}'
+        f' - {spec_text}'
+        f' / 약 {product["price_hint"]:,}원'
+    )
+
+def search_market_products(state: AppState, products: list[dict], text: str) -> dict | None:
+    # 상품 검색어가 있으면 추린 목록을 보여주는 응답을, 없으면 None 을 돌려준다.
+    list_filter = extract_market_product_filter(text, products)
+    if not list_filter.keywords:
+        return None
+
+    found = [p for p in products if matches_market_product_filter(p, list_filter)]
+    condition = "·".join(list_filter.keywords)
+    is_member = bool(state.get("member_id"))
+
+    if not found:
+        return {
+            "response": f"'{condition}'에 맞는 상품이 없어요.\n다른 상품을 말씀해 주세요.",
+            "action": "OPEN_MARKET_PRODUCT_LIST",
+            "market_product_list": [],
+        }
+
+    lines = [f"'{condition}'에 맞는 상품이에요."]
+    lines.extend(_product_line(i, product) for i, product in enumerate(found, 1))
+    lines.append("어떤 상품을 주문하시겠어요?" if is_member else "주문은 본인 확인을 하신 뒤에 할 수 있어요.")
+
+    return {
+        "response": "\n".join(lines),
+        "action": "OPEN_MARKET_PRODUCT_LIST",
+        "market_product_list": found,
+    }
+
+# [AI 수정] 260929
 MARKET_ORDER_SYSTEM = """
 너는 이동장터 상품 주문 정보를 추출하는 에이전트다.
 
@@ -110,6 +194,13 @@ items = [
 
 사용자가 상품만 말하고 수량을 말하지 않은 경우에는
 임의로 추측하지 않는다.
+
+사용자가 번호("2번 두 개", "첫 번째 거")로 말하면
+번호를 붙여 보여준 상품에서 그 번호의 상품 이름을 product 로 쓴다.
+
+사용자가 주문하려는 게 아니라 상품을 찾거나 목록을 추려 보고 싶어 하면
+("세제만 보여줘", "라면 종류 뭐 있어?", "마실 거 있나?")
+items 는 비우고 wants_search=true 로 한다.
 """
 
 def market_order_node(state: AppState):  # 상품 주문 노드
@@ -142,40 +233,32 @@ def market_order_node(state: AppState):  # 상품 주문 노드
                 "active_flow": "market"
             }
 
-        lines = ["현재 주문 가능한 상품이에요."]
+        # 찾는 상품을 말했으면 ("라면 있어?") 추린 목록으로 시작한다 [AI 추가] 260929
+        searched = search_market_products(state, products, text)
 
-        for i, product in enumerate(products, 1):
-            specs = [
-                product.get("spec_capacity"),
-                product.get("spec_package"),
-                product.get("spec_count"),
-                product.get("spec_note")
-            ]
-
-            spec_text = " / ".join(
-                str(value)
-                for value in specs
-                if value
-            )
-
-            lines.append(
-                f'{i}. {product["product_name"]}'
-                f' - {spec_text}'
-                f' / 약 {product["price_hint"]:,}원'
-            )
+        if searched:
+            lines = [searched["response"]]
+            shown = searched["market_product_list"]
+        else:
+            lines = ["현재 주문 가능한 상품이에요."]
+            lines.extend(_product_line(i, product) for i, product in enumerate(products, 1))  # [AI 수정] 260929
+            shown = products
 
         # [백엔드 수정] 비회원(본인 확인 전)은 상품만 볼 수 있고 주문(장바구니)은 회원 전용이다.
         # 주문 대화를 끝까지 진행한 뒤 실패하지 않도록 시작 단계에서 안내하고 주문 흐름을 열지 않는다.
         if not state.get("member_id"):
-            lines.append("주문은 본인 확인을 하신 뒤에 할 수 있어요.")
+            if not searched:  # 검색 결과에는 이미 안내 문장이 들어 있다 [AI 수정] 260929
+                lines.append("주문은 본인 확인을 하신 뒤에 할 수 있어요.")
 
             return {
                 "response": "\n".join(lines),
                 "action": "OPEN_MARKET_PRODUCT_LIST",
                 "active_flow": None,
+                "market_product_list": shown,
             }
 
-        lines.append("어떤 상품을 주문하시겠어요?")
+        if not searched:  # [AI 수정] 260929
+            lines.append("어떤 상품을 주문하시겠어요?")
 
         return {
             "response": "\n".join(lines),
@@ -183,13 +266,20 @@ def market_order_node(state: AppState):  # 상품 주문 노드
             "active_flow": "market",
             "market_order_phase": "awaiting_product",
             "market_order_state": {"items": []},
+            "market_product_list": shown,  # [AI 추가] 260929
         }
 
     # collecting 단계
     if phase == "awaiting_product":
         phase = "collecting"
-    
+
     current_order = state.get("market_order_state", {}) or {"items": []}
+
+    # 화면에 번호를 붙여 보여준 상품 ("2번 두 개" 를 알아듣기 위해) [AI 추가] 260929
+    shown_text = "\n".join(
+        f'{i}번: {p.get("product_name", "")}'
+        for i, p in enumerate(state.get("market_product_list") or [], 1)
+    ) or "(없음)"
 
     result = market_order_model.invoke([
         {"role": "system", "content": MARKET_ORDER_SYSTEM},
@@ -199,11 +289,25 @@ def market_order_node(state: AppState):  # 상품 주문 노드
 현재 주문정보:
 {current_order}
 
+사용자에게 번호를 붙여 보여준 상품:
+{shown_text}
+
 사용자 발화:
 {text}
-"""
+"""  # [AI 수정] 260929
         }
     ])
+
+    # 주문이 아니라 상품을 찾는 말이면 ("세제만 보여줘") 담아 둔 주문은 그대로 두고 목록을 추려 보여준다 [AI 추가] 260929
+    if result.wants_search:
+        products = fetch_market_product_list(session_token)
+        searched = search_market_products(state, products, text) if isinstance(products, list) else None
+
+        if searched:
+            return {
+                **searched,
+                "market_order_phase": "awaiting_product",
+            }
 
     updated_items = current_order.get("items", []).copy()
 
@@ -294,7 +398,7 @@ def route_after_market_order(state: AppState):  # 라우팅 함수
 
 # 주문 확정
 class MarketConfirmDecision(BaseModel):
-    decision: Literal["confirm", "modify", "reject"]
+    decision: Literal["confirm", "modify", "reject", "search"]  # [AI 수정] 260929 search 추가
 
 market_confirm_model = model.with_structured_output(
     MarketConfirmDecision
@@ -315,6 +419,12 @@ MARKET_CONFIRM_SYSTEM = """
 - reject:
   주문 자체를 취소
   예: 안 할래, 안 살래, 취소해줘
+
+- search:
+  주문을 확정하는 말이 아니라, 파는 상품을 찾거나 다른 상품이 있는지 묻는 말  [AI 추가] 260929
+  예: 마실 거 있나?, 세제 종류도 보여줘, 라면도 있어?
+
+주문해 달라는 뜻이 분명할 때만 confirm 이다. 물어보는 말은 confirm 이 아니다.
 """
 
 def confirm_market_node(state: AppState):
@@ -394,6 +504,20 @@ def confirm_market_node(state: AppState):
             "content": text
         }
     ])
+
+    # 확인 질문 중에 상품을 찾으면 주문은 확정하지 않고, 담아 둔 품목은 둔 채 추린 목록을 보여준다 [AI 추가] 260929
+    if result.decision == "search":
+        products = fetch_market_product_list(session_token)
+        searched = search_market_products(state, products, text) if isinstance(products, list) else None
+
+        return {
+            **(searched or {
+                "response": "찾으시는 상품을 말씀해 주세요.",
+                "action": "OPEN_MARKET_PRODUCT_LIST",
+            }),
+            "market_order_phase": "awaiting_product",  # 다음 말에서 상품을 더 담고 다시 확인한다
+            "market_confirm": None,
+        }
 
     return {
         "market_confirm": result.decision

@@ -54,6 +54,7 @@ SUPERVISOR_SYSTEM = '''
   장소·날짜·기간 조건으로 목록을 추려 달라는 요청 -> pumasi  (마을회관 같은 장소 이름이 나와도 village_info 가 아니다)
 - 마을 소식(공지)을 보는 중에 "복지 관련된 것만", "지난주에 올라온 거", "10일부터 20일까지"처럼
   키워드·분류·날짜 조건으로 공지 목록을 추려 달라는 요청 -> village_info
+- 장터에서 "라면 있어?", "세제 종류만 보여줘"처럼 파는 상품을 찾거나 추려 달라는 요청 -> market  [AI 추가] 260929
 - 대화를 끝내려는 요청 -> exit_check
 - 그 밖의 요청 -> other
 
@@ -229,6 +230,7 @@ def flow_state_reset() -> dict:
         "market_order_state": {},
         "market_missing_fields": [],
         "market_confirm": None,
+        "market_product_list": [],  # [AI 추가] 260929
 
         # 품앗이
         "pumasi_intent": None,
