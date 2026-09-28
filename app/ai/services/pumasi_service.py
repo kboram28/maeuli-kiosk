@@ -86,6 +86,84 @@ def fetch_my_pumasi_applications(
             ],
         }
 
+# 모의 데이터용 지원 상태 이름 (백엔드 명세 코드와 같게: 내부 CONFIRMED -> APPLIED)
+MOCK_APPLICATION_STATUS_LABELS = {
+    "APPLIED": "지원 완료",
+    "CANCELLED": "지원 취소",
+    "ATTENDED": "참여 완료",
+    "NO_SHOW": "불참",
+}
+
+# 로그인 회원의 품앗이 지원 내역 보기용 조회 (API MVP-10 /me/help-applications)
+# 모집 정보(작업 내용·작업일·장소)와 지원 상태 이름이 함께 와서, 모집이 마감·종료돼도 내역을 보여줄 수 있다.
+def fetch_my_pumasi_application_items(member_id: str) -> dict:
+    if not member_id:
+        return {
+            "success": False,
+            "user_sentences": ["본인 확인을 하신 뒤에 볼 수 있어요."],
+        }
+
+    # 모의 데이터 사용
+    if settings.use_mock:
+        items = []
+        for application in MOCK_PUMASI_HELP_APPLICATION:
+            if application.get("applicant_member_id") != member_id:
+                continue
+
+            request = next(
+                (
+                    r for r in MOCK_PUMASI_HELP_REQUEST_LIST
+                    if r.get("help_request_id") == application.get("help_request_id")
+                ),
+                None
+            )
+            if request is None:
+                continue
+
+            code = application.get("application_status")
+            code = "APPLIED" if code == "CONFIRMED" else code
+            items.append({
+                "application_id": application.get("application_id"),
+                "help_request_id": request["help_request_id"],
+                "task": request["task"],
+                "work_date": request["work_date"],
+                "time_slot": request["time_slot"],
+                "place": request["place"],
+                "status": {
+                    "code": code,
+                    "label": MOCK_APPLICATION_STATUS_LABELS.get(code, code),
+                },
+            })
+
+        return {"success": True, "data": items}
+
+    # 백엔드 연동
+    try:
+        response = requests.get(
+            f"{settings.backend_base_url}/me/help-applications",
+            params={"limit": 100},
+            headers=auth_headers(),
+            timeout=settings.backend_timeout
+        )
+
+        try:
+            check_response(response)
+        except BackendUserError as e:
+            return {"success": False, "user_sentences": [e.message]}
+
+        return {
+            "success": True,
+            "data": response.json().get("items", []),
+        }
+
+    except requests.RequestException:
+        return {
+            "success": False,
+            "user_sentences": [
+                "품앗이 지원 내역을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+            ],
+        }
+
 # 품앗이 인원 모집하기
 def create_pumasi_request(
     request: dict,
