@@ -5,6 +5,22 @@ export function isMember() {
   return Boolean(window.sessionStorage.getItem(MEMBER_NAME_KEY));
 }
 
+/** 토큰이 없거나 본인 확인이 깨졌을 때 회원 표시를 지운다. */
+export function clearMemberMark() {
+  window.sessionStorage.removeItem(MEMBER_NAME_KEY);
+}
+
+/** 회원 전용 요청이 거절되면 본인 확인으로 보내고, 끝나면 returnScreen으로 돌아온다. */
+export function reopenIdentity(returnScreen) {
+  clearMemberMark();
+  if (returnScreen) window.sessionStorage.setItem(AFTER_LOGIN_KEY, returnScreen);
+  goToScreen('A-02');
+}
+
+export function needsIdentity(error) {
+  return error?.code === 'IDENTITY_NOT_VERIFIED' || error?.code === 'SESSION_INVALID';
+}
+
 export function clearAfterLogin() {
   window.sessionStorage.removeItem(AFTER_LOGIN_KEY);
 }

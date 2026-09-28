@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getHelpRequest, getHelpRequests, getMyHelpApplications, previewHelpApplication, submitHelpApplication } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
+import { needsIdentity, reopenIdentity } from '../guestAccess';
 import { dateWithWeekday, slotLabel, toKoreanDate } from '../helpFormat';
 import { HELP_APPLY_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
@@ -19,6 +20,28 @@ function isoDay(value) {
   return String(value || '').slice(0, 10);
 }
 
+function conflictPlace(item) {
+  const name = item?.requester_display_name;
+  const place = typeof item?.place === 'string' ? item.place : '';
+  return [name ? `${name}님` : '', place].filter(Boolean).join(' ');
+}
+
+function ConflictCard({ kind, item }) {
+  const when = item?.time_slot?.label || (item?.time_slot?.code ? slotLabel(item.time_slot.code) : '');
+  const place = conflictPlace(item);
+  return (
+    <article className={`help-conflict-card help-conflict-card--${kind}`}>
+      <AccessibleText className="help-conflict-label">
+        {kind === 'now' ? '지금 신청한 일' : '새로 신청할 일'}
+      </AccessibleText>
+      <AccessibleText className="help-conflict-task">{item?.task || '품앗이'}</AccessibleText>
+      {item?.work_date ? <AccessibleText className="help-conflict-line">{dateWithWeekday(item.work_date)}</AccessibleText> : null}
+      {when ? <AccessibleText className="help-conflict-line">{when}</AccessibleText> : null}
+      {place ? <AccessibleText className="help-conflict-line">{place}</AccessibleText> : null}
+    </article>
+  );
+}
+
 export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSize }) {
   const [items, setItems] = useState([]);
   const [detail, setDetail] = useState(null);
@@ -28,6 +51,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
   // setState 는 비동기라 연타가 busy 보다 먼저 들어온다. 본인 확인과 같이 동기 잠금으로 막는다.
   const isSubmittingRef = useRef(false);
   const [error, setError] = useState('');
+  const [block, setBlock] = useState('');
   const [page, setPage] = useState(0);
   const [pickedDate, setPickedDate] = useState(null);
 
@@ -73,7 +97,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
   }, [mode]);
 
   useEffect(() => {
-    if (mode !== 'confirm') return undefined;
+    if (mode !== 'confirm' && mode !== 'done') return undefined;
     try {
       setPreview(JSON.parse(window.sessionStorage.getItem(HELP_APPLY_KEY) || 'null'));
     } catch {
@@ -100,6 +124,14 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     } catch (err) {
       isSubmittingRef.current = false;
       setBusy(false);
+      if (needsIdentity(err)) {
+        reopenIdentity('E-07');
+        return;
+      }
+      if (err?.code === 'HELP_FULL') {
+        setBlock('full');
+        return;
+      }
       setError(err?.sentences?.[0] || '지금 신청할 수 없어요. 본인 확인 뒤 다시 해 주세요.');
     }
   };
@@ -111,20 +143,52 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     setError('');
     try {
       await ensureSession();
-      let replaceId = replaceApplicationId;
+      let replaceId = replaceApplicationId || preview?.conflict?.existing?.application_id;
       if (preview?.checks?.slot_duplicate && !replaceId) {
         const mine = await getMyHelpApplications({ limit: 20 });
         const existingId = preview?.conflict?.existing?.help_request_id;
         replaceId = mine?.items?.find((item) => item.help_request_id === existingId)?.application_id;
       }
-      await submitHelpApplication(detail.help_request_id, {
+      const created = await submitHelpApplication(detail.help_request_id, {
         requestVersion: detail.request_version,
         replaceApplicationId: replaceId,
       });
+      const nextPreview = {
+        ...(preview || {}),
+        result: {
+          replaced_application_id: created?.replaced_application_id || null,
+          applied_count: created?.request?.applied_count ?? created?.applied_count ?? null,
+        },
+      };
+      window.sessionStorage.setItem(HELP_APPLY_KEY, JSON.stringify(nextPreview));
       goToScreen('E-09');
     } catch (err) {
       isSubmittingRef.current = false;
       setBusy(false);
+      if (needsIdentity(err)) {
+        reopenIdentity('E-08');
+        return;
+      }
+      if (err?.code === 'SLOT_DUPLICATE_APPLICATION') {
+        const conflict = err.details?.existing ? err.details : err.details?.conflict;
+        if (conflict?.existing) {
+          const next = {
+            checks: { ...(preview?.checks || {}), slot_duplicate: true },
+            conflict,
+          };
+          window.sessionStorage.setItem(HELP_APPLY_KEY, JSON.stringify(next));
+          setPreview(next);
+          return;
+        }
+      }
+      if (err?.code === 'HELP_FULL' && (replaceApplicationId || preview?.checks?.slot_duplicate)) {
+        setBlock('replace');
+        return;
+      }
+      if (err?.code === 'HELP_FULL') {
+        setBlock('full');
+        return;
+      }
       setError(err?.sentences?.[0] || '신청하지 못했어요. 다시 눌러 주세요.');
     }
   };
@@ -246,17 +310,17 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
         <div className="help-screen is-covered">
           <HelpBoard />
           <div className="help-scrim">
-          <div className="help-popup" data-geometry-lock>
+          <div className={`help-popup${conflict ? ' help-popup--conflict' : ''}`} data-geometry-lock>
             <AccessibleText className="help-modal-title">
-              {conflict ? '두 품앗이의 시간이 겹쳐요' : '함께하기 전 확인해주세요'}
+              {conflict ? '같은 시간에 신청한 일이 있어요' : '함께하기 전 확인해주세요'}
             </AccessibleText>
             <AccessibleText className="help-modal-note">
-              {conflict ? '참여할 품앗이 하나를 골라 주세요' : '맞으면 확인을 눌러 주세요'}
+              {conflict ? '두 품앗이의 시간이 겹쳐요. 하나를 골라 주세요.' : '맞으면 확인을 눌러 주세요'}
             </AccessibleText>
             {conflict ? (
               <div className="help-conflict">
-                <AccessibleText className="help-conflict-item">지금: {preview?.conflict?.existing?.task} · {slotLabel(preview?.conflict?.existing?.time_slot?.code)}</AccessibleText>
-                <AccessibleText className="help-conflict-item">바꿀 일: {preview?.conflict?.new?.task} · {slotLabel(preview?.conflict?.new?.time_slot?.code)}</AccessibleText>
+                <ConflictCard kind="now" item={preview?.conflict?.existing} />
+                <ConflictCard kind="new" item={preview?.conflict?.new} />
               </div>
             ) : (
               <dl className="notice-fields">
@@ -282,7 +346,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
             <div className="help-modal-actions">
               {conflict ? (
                 <>
-                  <HelpPress className="notice-ghost" label="그대로 둘래요" onActivate={() => goToScreen('E-07')} />
+                  <HelpPress className="notice-ghost" label="그대로 둘래요" onActivate={() => goToScreen('E-06')} />
                   <HelpPress className="notice-primary" label="이걸로 바꿀래요" disabled={busy} onActivate={() => finishApply()} />
                 </>
               ) : (
@@ -310,11 +374,39 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
               <AccessibleText className="help-modal-note">
                 {detail?.task ? `${detail.task} · ${dateWithWeekday(detail.work_date)} ${slotLabel(detail.time_slot?.code)}` : '내 품앗이에서 다시 볼 수 있어요'}
               </AccessibleText>
+              {preview?.result?.replaced_application_id ? (
+                <AccessibleText className="help-modal-note">이전 신청은 취소되고 이 품앗이로 바뀌었어요</AccessibleText>
+              ) : null}
               <span className="help-status">현재 상태 참여 예정</span>
               <div className="help-modal-actions">
                 <HelpPress className="notice-ghost" label="내역 확인" onActivate={() => goToScreen('E-10')} />
                 <HelpPress className="notice-primary" label="이용 종료" onActivate={() => goToScreen('F-03')} />
               </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {block ? (
+        <div className="help-scrim">
+          <div className="help-popup help-popup--center" data-geometry-lock role="dialog" aria-modal="true">
+            <AccessibleText className="help-modal-title">
+              {block === 'replace' ? '기존 신청은 그대로예요' : '모집 인원이 다 찼어요'}
+            </AccessibleText>
+            <AccessibleText className="help-modal-note">
+              {block === 'replace'
+                ? '바꾸는 사이에 자리가 다 찼어요. 처음 신청은 그대로 남아 있어요.'
+                : '참여할 수 있는 인원이 모두 찼어요. 다른 품앗이를 볼까요?'}
+            </AccessibleText>
+            <div className="help-modal-actions">
+              <HelpPress
+                className="notice-primary"
+                label={block === 'replace' ? '확인' : '다른 모집 보기'}
+                onActivate={() => {
+                  setBlock('');
+                  goToScreen(block === 'replace' ? 'E-10' : 'E-06');
+                }}
+              />
             </div>
           </div>
         </div>

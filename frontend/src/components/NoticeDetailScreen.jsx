@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { askNotice, getNotice } from '../api/kiosk';
+import { audioFailedMessage, readNotice, stopSpeaking } from '../noticePlayback';
 import {
   NOTICE_ID_KEY,
   NOTICE_QUESTION_KEY,
@@ -18,16 +19,23 @@ const QUICK_QUESTIONS = [
 ];
 
 
+function dateOnly(isoDate) {
+  const match = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return match ? `${match[1]}-${match[2]}-${match[3]}` : '';
+}
+
 function weekdayFromIso(isoDate) {
-  if (!isoDate) return '';
-  const day = new Date(`${isoDate}T00:00:00+09:00`).getDay();
+  const iso = dateOnly(isoDate);
+  if (!iso) return '';
+  const day = new Date(`${iso}T00:00:00+09:00`).getDay();
   return ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'][day];
 }
 
 function toKoreanDate(isoDate) {
   if (!isoDate || isoDate === 'not_stated') return '';
-  const [, m, d] = String(isoDate).split('-');
-  if (!m || !d) return isoDate;
+  const iso = dateOnly(isoDate);
+  if (!iso) return '';
+  const [, m, d] = iso.split('-');
   return `${Number(m)}월 ${Number(d)}일`;
 }
 
@@ -86,7 +94,52 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
   const [notice, setNotice] = useState(null);
   const [failed, setFailed] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [audioToast, setAudioToast] = useState('');
+  const [noticeChanged, setNoticeChanged] = useState(false);
+  const stoppedRef = useRef(false);
+  const readingRef = useRef(false);
+  const restartRef = useRef(false);
   const stored = readStoredQuestion();
+
+  useEffect(() => {
+    if (!audioToast) return undefined;
+    const timer = window.setTimeout(() => setAudioToast(''), 4000);
+    return () => window.clearTimeout(timer);
+  }, [audioToast]);
+
+  const startReading = () => {
+    if (!notice) return;
+    if (readingRef.current) {
+      restartRef.current = true;
+      stoppedRef.current = true;
+      stopSpeaking();
+      return;
+    }
+    const noticeId = window.sessionStorage.getItem(NOTICE_ID_KEY);
+    const versionNo = Number(window.sessionStorage.getItem(NOTICE_VERSION_KEY) || notice.version_no);
+    if (!noticeId || !versionNo) return;
+    stoppedRef.current = false;
+    readingRef.current = true;
+    readNotice(notice, {
+      noticeId,
+      versionNo,
+      isStopped: () => stoppedRef.current,
+      onChanged: () => setNoticeChanged(true),
+      onAudioFailed: () => setAudioToast(audioFailedMessage()),
+    }).finally(() => {
+      readingRef.current = false;
+      if (restartRef.current) {
+        restartRef.current = false;
+        startReading();
+      }
+    });
+  };
+
+  const pauseReading = () => {
+    restartRef.current = false;
+    stoppedRef.current = true;
+    stopSpeaking();
+  };
 
   useEffect(() => {
     const noticeId = window.sessionStorage.getItem(NOTICE_ID_KEY);
@@ -271,10 +324,22 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
 
           <AccessibleText className="notice-section-label">소리로 확인</AccessibleText>
           <div className="notice-audio">
-            <TextButton className="notice-ghost" label="읽어주기" onActivate={() => {}} />
-            <TextButton className="notice-ghost" label="잠깐 멈춤" onActivate={() => {}} />
-            <TextButton className="notice-ghost" label="다시 듣기" onActivate={() => {}} />
+            <TextButton className="notice-ghost" label="읽어주기" onActivate={startReading} />
+            <TextButton className="notice-ghost" label="잠깐 멈춤" onActivate={pauseReading} />
+            <TextButton className="notice-ghost" label="다시 듣기" onActivate={startReading} />
           </div>
+          {audioToast ? <AccessibleText className="notice-audio-toast">{audioToast}</AccessibleText> : null}
+          {noticeChanged ? (
+            <div className="home-modal-layer" role="presentation">
+              <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true">
+                <AccessibleText className="home-modal-title">공지가 바뀌었어요</AccessibleText>
+                <AccessibleText className="home-modal-guide">목록에서 바뀐 공지를 다시 읽어 주세요.</AccessibleText>
+                <button type="button" className="notice-primary" onClick={() => { setNoticeChanged(false); goToScreen('C-01'); }}>
+                  <AccessibleText as="span">확인</AccessibleText>
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           <AccessibleText className="notice-section-label">빠른 질문</AccessibleText>
           <div className="notice-chips">

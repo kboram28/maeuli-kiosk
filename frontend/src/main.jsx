@@ -1,7 +1,12 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { getSessionToken } from './api/client';
 import App from './App';
+import { clearMemberMark } from './guestAccess';
 import './styles.css';
+
+// 이 탭에 세션 토큰이 없을 때만 회원 이름을 지운다. 새로고침으로 토큰이 남아 있으면 유지한다.
+if (!getSessionToken()) clearMemberMark();
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MSW 목 서버는 opt-in: DEV 이고 VITE_USE_MOCK === 'true' 일 때만 켠다.

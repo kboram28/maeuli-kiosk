@@ -53,6 +53,7 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
   const [digits, setDigits] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [lock, setLock] = useState('');
   // setState 는 비동기라 같은 틱에 submit 이 두 번 들어오면 busy 검사만으로는 부족하다
   const isSubmittingRef = useRef(false);
 
@@ -113,6 +114,16 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
         return;
       }
 
+      if (err instanceof ApiError && err.code === 'IDENTITY_LOCKED') {
+        const level = String(err.details?.lock_level || '');
+        if (/account/i.test(level)) setLock('account');
+        else if (/30/.test(level)) setLock('30min');
+        else setLock('1min');
+        setDigits('');
+        setError('');
+        return;
+      }
+
       const sentences = err instanceof ApiError ? err.sentences : null;
       const message = sentences?.length
         ? sentences.join(' ')
@@ -147,8 +158,14 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
     }
   };
 
-  const inputLocked = busy;
+  const locked = lock !== '';
+  const inputLocked = busy || locked;
   const ready = isValidPin(digits) && !inputLocked;
+  const seePublic = () => {
+    clearIdentityDraft();
+    clearAfterLogin();
+    goToScreen('A-05');
+  };
 
   return (
     <div className="id-shell">
@@ -163,7 +180,9 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
             <AccessibleText className="id-title">이용 전 본인 확인</AccessibleText>
             <span className="id-step">2 / 2</span>
           </div>
-          <AccessibleText className="id-guide">비밀번호 4자리를 눌러주세요</AccessibleText>
+          <AccessibleText className="id-guide">
+            {lock === '1min' ? '잠시 뒤에 다시 해 주세요' : '비밀번호 4자리를 눌러주세요'}
+          </AccessibleText>
 
           <button
             type="button"
@@ -182,6 +201,9 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
             </span>
           </button>
           <AccessibleText className="id-example">숫자 4자리 · 다른 사람에게 보이지 않게 가려집니다</AccessibleText>
+          {lock === '1min' ? (
+            <AccessibleText className="id-error">1분 뒤에 열려요. (이 단말에서만 잠깁니다)</AccessibleText>
+          ) : null}
           {error ? <AccessibleText className="id-error">{error}</AccessibleText> : null}
 
           <div className="id-pad">
@@ -211,15 +233,34 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
           <button
             type="button"
             className="id-cancel"
-            onClick={() => {
+            onClick={locked ? seePublic : () => {
               clearIdentityDraft();
               clearAfterLogin();
               goToScreen('A-01');
             }}
-            disabled={inputLocked}
+            disabled={busy}
           >
-            <AccessibleText as="span">취소하고 돌아가기</AccessibleText>
+            <AccessibleText as="span">{locked ? '공개 정보 보기' : '취소하고 돌아가기'}</AccessibleText>
           </button>
+          {lock === '30min' || lock === 'account' ? (
+            <div className="home-modal-layer" role="presentation">
+              <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true">
+                <AccessibleText className="home-modal-title">
+                  {lock === 'account' ? '본인 확인이 잠겼어요' : '30분 동안 잠겼어요'}
+                </AccessibleText>
+                <AccessibleText className="home-modal-guide">
+                  {lock === 'account'
+                    ? '담당자에게 접수했어요. 면사무소에서 연락드릴 거예요.'
+                    : '여러 번 맞지 않아 30분 동안 잠겼어요.'}
+                </AccessibleText>
+                <div className="common-modal-actions">
+                  <button type="button" className="notice-primary" onClick={seePublic}>
+                    <AccessibleText as="span">공개 정보 보기</AccessibleText>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
           <AccessibleText className="id-footnote">
             처음 온 사람만 생년월일과 비밀번호를 한 번 확인합니다
           </AccessibleText>

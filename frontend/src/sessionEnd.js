@@ -3,10 +3,10 @@ import { endSession } from './api/kiosk';
 import { clearIdentityDraft } from './kiosk/identityDraft';
 import { SESSION_ID_KEY } from './kioskSession';
 
-export async function finishSession() {
+export async function finishSession({ reason = 'button' } = {}) {
   const sessionId = window.sessionStorage.getItem(SESSION_ID_KEY);
   try {
-    if (sessionId) await endSession(sessionId);
+    if (sessionId) await endSession(sessionId, { reason });
   } catch {
     clearSessionToken();
   }
