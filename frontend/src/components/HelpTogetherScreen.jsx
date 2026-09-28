@@ -269,36 +269,32 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
 
       {mode === 'detail' && detail ? (
         <>
-          <section className="help-form">
+          <section className="help-form help-form--together">
             <div className="help-form-head">
               <AccessibleText className="help-form-title">{detail.task}</AccessibleText>
               <span className="help-status">{remainingText(detail)}</span>
             </div>
-            <div className="help-option">
+            <div className="help-option help-option--read">
               <span className="help-option-chip">언제</span>
               <AccessibleText as="span" className="help-option-value">{dateWithWeekday(detail.work_date)}</AccessibleText>
             </div>
-            <div className="help-option">
+            <div className="help-option help-option--read">
               <span className="help-option-chip">어디</span>
               <AccessibleText as="span" className="help-option-value">{detail.place_detail ? `${detail.place} (${detail.place_detail})` : detail.place}</AccessibleText>
             </div>
-            <div className="help-option">
+            <div className="help-option help-option--read">
               <span className="help-option-chip">할 일</span>
               <AccessibleText as="span" className="help-option-value">{detail.task}</AccessibleText>
             </div>
-            <div className="help-time-row">
-              <AccessibleText className="help-form-guide">참여할 시간</AccessibleText>
-              {['MORNING', 'AFTERNOON', 'ALL_DAY'].map((code) => (
-                <span
-                  key={code}
-                  className={`help-time${detail.time_slot?.code === code || (!detail.time_slot?.code && code === 'MORNING') ? ' is-selected' : ''}`}
-                >
-                  {slotLabel(code)}
-                </span>
-              ))}
+            <div className="help-option help-option--read">
+              <span className="help-option-chip">시간</span>
+              <AccessibleText as="span" className="help-option-value">
+                {`${slotLabel(detail.time_slot?.code)} `}
+                <span className="help-option-note">(모집할 때 정해진 시간)</span>
+              </AccessibleText>
             </div>
             {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
-            <div className="help-form-actions">
+            <div className="help-form-actions help-form-actions--end">
               <HelpPress className="notice-primary" label="함께하기" disabled={busy} onActivate={startApply} />
             </div>
           </section>
