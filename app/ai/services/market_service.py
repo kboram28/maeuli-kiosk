@@ -363,6 +363,120 @@ def submit_market_request(
         }
 
 
+# [AI 추가] 260927
+# # 장터 주문 내역 # #
+def fetch_my_market_requests(session_token: str | None = None) -> dict:
+    """내 장터 주문 내역을 방문일별로 불러온다 (최근 방문일부터)."""
+
+    if settings.use_mock:
+        # 주문 확정된 장바구니를 방문일별로 묶어 명세서(API-MKT-05)와 같은 모양으로 만든다
+        # 상태 이름은 백엔드(app/api/market.py)의 VISIT_STATUS_LABELS / ITEM_STATUS_LABELS 와 같게 쓴다
+        visit_labels = {"OPEN": "요청 받는 중", "CLOSED": "요청 마감",
+                        "DONE": "방문 완료", "CANCELLED": "방문 취소"}
+        item_labels = {"REQUESTED": "요청 접수", "SENT": "마트 전달"}
+
+        submitted = [c for c in MOCK_MARKET_CART if c.get("submitted_request_id")]
+        groups: dict = {}
+        for cart in submitted:
+            groups.setdefault(cart.get("visit_id"), []).append(cart)
+
+        visits = []
+        for visit_id, carts in groups.items():
+            visit = next(
+                (v for v in MOCK_MARKET_VISIT_LIST if v["visit_id"] == visit_id),
+                {}
+            )
+
+            # 백엔드와 같게, 요청 마감 시각이 지나면 방문은 요청 마감(CLOSED), 품목은 마트 전달(SENT)
+            deadline_passed = False
+            if visit.get("order_deadline_at"):
+                deadline = datetime.fromisoformat(visit["order_deadline_at"])
+                deadline_passed = deadline < datetime.now().astimezone()
+
+            visit_code = visit.get("visit_status")
+            if visit_code == "OPEN" and deadline_passed:
+                visit_code = "CLOSED"
+            item_code = "SENT" if deadline_passed else "REQUESTED"
+
+            items = []
+            for cart in carts:
+                for cart_item in MOCK_MARKET_CART_ITEM:
+                    if cart_item["cart_id"] != cart["cart_id"]:
+                        continue
+
+                    product = next(
+                        (
+                            p for p in MOCK_MARKET_PRODUCT_LIST
+                            if p["product_id"] == cart_item.get("product_id")
+                        ),
+                        {}
+                    )
+                    unit_price = product.get("price_hint")
+                    items.append({
+                        "item_id": cart_item["cart_item_id"],
+                        "item_version": 1,
+                        "product_name": product.get("product_name"),
+                        "requested_name": cart_item.get("requested_name"),
+                        "quantity": cart_item["quantity"],
+                        "package_unit": cart_item.get("unit_note"),
+                        "expected_unit_price": unit_price,
+                        "expected_amount": (
+                            unit_price * cart_item["quantity"]
+                            if unit_price is not None else None
+                        ),
+                        "status": {"code": item_code, "label": item_labels[item_code]},
+                        "mart_note": None,
+                    })
+
+            visits.append({
+                "visit_id": visit_id,
+                "mart_name": visit.get("mart_name"),
+                "visit_date": visit.get("visit_date"),
+                "status": (
+                    {"code": visit_code, "label": visit_labels.get(visit_code, visit_code)}
+                    if visit_code else None
+                ),
+                "request_count": len(carts),
+                "items": items,
+                # 단가를 모르는 품목은 합계에서 빼고 개수만 알려 준다 (백엔드 total_of 와 같게)
+                "expected_total": {
+                    "amount": sum(i["expected_amount"] or 0 for i in items),
+                    "label": "예상 가격",
+                    "excluded_item_count": sum(
+                        1 for i in items if i["expected_unit_price"] is None
+                    ),
+                },
+            })
+
+        visits.sort(key=lambda v: v.get("visit_date") or "", reverse=True)
+        return {
+            "total_request_count": len(submitted),
+            "visits": visits[:4],  # 백엔드 기본 limit=4 와 같게 최근 방문일 4개까지
+        }
+
+    try:
+        response = requests.get(
+            f"{settings.backend_base_url}/me/market-requests",
+            headers=_auth_headers(session_token),
+            timeout=settings.backend_timeout,
+        )
+
+        if response.status_code >= 400:
+            return {
+                "success": False,
+                "user_message": _get_error_message(response),
+            }
+
+        return response.json()
+
+    except requests.RequestException:
+        return {
+            "success": False,
+            "error_code": "BACKEND_UNAVAILABLE",
+            "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
+        }
+
+
 # # 장터 방문 리스트 # #
 # 이동장터 방문 일정 목록 조회.
 def fetch_market_visit_list(session_token: str | None = None) -> list[dict]:
