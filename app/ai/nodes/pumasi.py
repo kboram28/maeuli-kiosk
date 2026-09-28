@@ -1,6 +1,6 @@
 from typing import Literal, Optional
 from pydantic import BaseModel
-from datetime import date, datetime  # [AI 추가] 260928
+from datetime import datetime  # [AI 추가] 260928
 import requests
 from langchain_core.messages import SystemMessage, HumanMessage
 
@@ -10,6 +10,9 @@ from app.core.time import now_kst
 from app.ai.llm import model
 # [백엔드 수정] 백엔드 오류(회원 전용 등)를 사용자 문장으로 안내하고, 단말 키(X-Kiosk-Key)를 함께 보내기 위한 도구
 from app.ai.services.backend_client import BackendUserError, auth_headers, check_response
+from app.ai.services.list_filter import (  # 목록 검색 공통 도구 [AI 추가] 260929
+    compact, describe_date_range, in_date_range, normalize_date_range, today_line,
+)
 from app.ai.services.pumasi_service import (
     fetch_my_pumasi_application_items,
     fetch_pumasi_list,
@@ -206,7 +209,6 @@ def route_after_pumasi(state: AppState):  # "PUMASI_REQUEST", "PUMASI_APPLY", "P
 # # 품앗이 목록 검색 조건 # # [AI 추가] 260928
 # "장소가 마을회관인 것만", "25일 거", "이번 주 오후에 있는 거" 처럼 조건을 말하면 목록을 추려서 보여준다.
 TIME_SLOT_LABELS = {"MORNING": "오전", "AFTERNOON": "오후", "ALL_DAY": "종일"}
-WEEKDAYS = "월화수목금토일"
 
 class PumasiListFilter(BaseModel):
     place: Optional[str] = None  # 장소에 들어가는 말 (예: "마을회관")
@@ -236,25 +238,12 @@ PUMASI_LIST_FILTER_SYSTEM = """
 """
 
 def extract_pumasi_list_filter(text: str) -> PumasiListFilter:
-    today = now_kst().date()
     found = pumasi_list_filter_model.invoke([
         SystemMessage(content=PUMASI_LIST_FILTER_SYSTEM),
-        HumanMessage(content=(
-            f"오늘: {today.isoformat()} ({WEEKDAYS[today.weekday()]}요일)\n"
-            f"사용자 발화: {text}"
-        ))
+        HumanMessage(content=f"{today_line()}\n사용자 발화: {text}")
     ])
 
-    # 날짜 형식이 틀리면 그 조건은 버린다. 시작일과 끝나는 날이 뒤바뀌었으면 바로잡는다.
-    def valid_day(value):
-        try:
-            return date.fromisoformat(str(value)[:10]).isoformat() if value else None
-        except ValueError:
-            return None
-
-    found.date_from, found.date_to = valid_day(found.date_from), valid_day(found.date_to)
-    if found.date_from and found.date_to and found.date_from > found.date_to:
-        found.date_from, found.date_to = found.date_to, found.date_from
+    found.date_from, found.date_to = normalize_date_range(found.date_from, found.date_to)  # [AI 수정] 260929
 
     found.place = (found.place or "").strip() or None
     found.task = (found.task or "").strip() or None
@@ -263,30 +252,17 @@ def extract_pumasi_list_filter(text: str) -> PumasiListFilter:
 def has_list_filter(f: PumasiListFilter | None) -> bool:
     return bool(f and (f.place or f.task or f.date_from or f.date_to or f.time_slot))
 
-def _compact(value) -> str:  # "마을 회관" 과 "마을회관" 을 같게 보도록 공백을 뺀다
-    return "".join(str(value or "").split())
-
 def matches_list_filter(item: dict, f: PumasiListFilter) -> bool:
-    if f.place and _compact(f.place) not in _compact(item.get("place")) + _compact(item.get("place_detail")):
+    if f.place and compact(f.place) not in compact(item.get("place")) + compact(item.get("place_detail")):
         return False
 
-    if f.task and _compact(f.task) not in _compact(item.get("task")):
+    if f.task and compact(f.task) not in compact(item.get("task")):
         return False
 
     if f.time_slot and (item.get("time_slot") or {}).get("code") != f.time_slot:
         return False
 
-    work_day = str(item.get("work_date", ""))[:10]
-    if f.date_from and work_day < f.date_from:
-        return False
-    if f.date_to and work_day > f.date_to:
-        return False
-
-    return True
-
-def _korean_day(iso_day: str) -> str:
-    d = date.fromisoformat(iso_day)
-    return f"{d.month}월 {d.day}일"
+    return in_date_range(str(item.get("work_date", ""))[:10], f.date_from, f.date_to)
 
 def describe_list_filter(f: PumasiListFilter) -> str:  # 예: "마을회관, 9월 25일~9월 30일, 오후"
     parts = []
@@ -295,14 +271,8 @@ def describe_list_filter(f: PumasiListFilter) -> str:  # 예: "마을회관, 9�
     if f.task:
         parts.append(f.task)
 
-    if f.date_from and f.date_from == f.date_to:
-        parts.append(_korean_day(f.date_from))
-    elif f.date_from and f.date_to:
-        parts.append(f"{_korean_day(f.date_from)}~{_korean_day(f.date_to)}")
-    elif f.date_from:
-        parts.append(f"{_korean_day(f.date_from)} 이후")
-    elif f.date_to:
-        parts.append(f"{_korean_day(f.date_to)}까지")
+    if days := describe_date_range(f.date_from, f.date_to):
+        parts.append(days)
 
     if f.time_slot:
         parts.append(TIME_SLOT_LABELS[f.time_slot])
