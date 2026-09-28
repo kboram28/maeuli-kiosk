@@ -1,80 +1,23 @@
-// 공지 읽어 주기. 주소는 /api/tts 그대로 두고, 이 화면에서만 부른다.
-import { api } from './api/client';
+// 공지 읽어 주기. 소리 재생은 kiosk/speech/speak.js 한 곳만 쓴다.
 import { recordPlayback } from './api/kiosk';
+import { speak, speakWasStopped, stopSpeaking } from './kiosk/speech/speak';
 
 const AUDIO_FAILED = '소리가 나오지 않아요. 글씨로 보실 수 있어요.';
-
-let currentAudio = null;
-let playToken = 0;
-let pendingReject = null;
 
 export function audioFailedMessage() {
   return AUDIO_FAILED;
 }
 
-/** 읽고 있는 소리를 바로 끊는다. 실패 토스트는 띄우지 않는다. */
-export function stopSpeaking() {
-  playToken += 1;
-  if (currentAudio) {
-    currentAudio.onended = null;
-    currentAudio.onerror = null;
-    currentAudio.pause();
-    currentAudio.src = '';
-    currentAudio = null;
-  }
-  if (pendingReject) {
-    const reject = pendingReject;
-    pendingReject = null;
-    reject(Object.assign(new Error('stopped'), { code: 'STOPPED' }));
-  }
-}
-
-function playUrl(url, token) {
-  return new Promise((resolve, reject) => {
-    if (playToken !== token) {
-      reject(Object.assign(new Error('stopped'), { code: 'STOPPED' }));
-      return;
-    }
-    const audio = new Audio(url);
-    currentAudio = audio;
-    pendingReject = reject;
-    const finish = (error) => {
-      if (pendingReject === reject) pendingReject = null;
-      if (currentAudio === audio) currentAudio = null;
-      if (playToken !== token) {
-        reject(Object.assign(new Error('stopped'), { code: 'STOPPED' }));
-        return;
-      }
-      if (error) reject(error);
-      else resolve();
-    };
-    audio.onended = () => finish(null);
-    audio.onerror = () => finish(Object.assign(new Error('play'), { code: 'AUDIO_PLAY_FAILED' }));
-    audio.play().catch((error) => finish(error));
-  });
-}
+export { stopSpeaking };
 
 /**
  * 문장을 소리로 읽는다. 성공이면 true.
- * 502처럼 소리를 못 만들면 onFail 후 false. 멈춤은 false만 돌려 실패로 세지 않는다.
+ * 공지 화면은 실패 토스트를 스스로 띄우므로 여기서는 다시 띄우지 않는다.
  */
 export async function speakSentences(sentences, { onFail } = {}) {
-  const token = playToken;
-  try {
-    for (const text of sentences) {
-      if (playToken !== token) return false;
-      const res = await api('/api/tts', { method: 'POST', body: { text, speed: 1.0 } });
-      if (playToken !== token) return false;
-      const url = res?.url || res?.audio_url;
-      if (!url) throw Object.assign(new Error('no audio'), { code: 'SPEECH_SYNTHESIS_FAILED' });
-      await playUrl(url, token);
-    }
-    return playToken === token;
-  } catch (error) {
-    if (error?.code === 'STOPPED' || playToken !== token) return false;
-    onFail?.(error);
-    return false;
-  }
+  const ok = await speak(sentences, { notify: false });
+  if (!ok && !speakWasStopped()) onFail?.();
+  return ok;
 }
 
 /** 재생 기록. 실패해도 읽기는 멈추지 않는다. */

@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { createHelpRequest, getMyHelpRequests } from '../api/kiosk';
+import { createHelpRequest, getMyHelpRequest, getMyHelpRequests } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
+import { clearAiHandoff, readAiHandoff } from '../demo/aiHandoff';
 import { needsIdentity, reopenIdentity } from '../guestAccess';
 import { dateWithWeekday, findRecruitOverlap, isFutureWorkDate, isoPlus, slotLabel } from '../helpFormat';
 import { HELP_CREATED_KEY, HELP_DRAFT_KEY } from '../kioskSession';
@@ -78,6 +79,7 @@ function IconCheck() {
 export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeMode, onToggleFontSize }) {
   const [draft, setDraft] = useState(readDraft);
   const [saving, setSaving] = useState(false);
+  const [serverRecruit, setServerRecruit] = useState(null);
   // setState 는 비동기라 연타가 saving 보다 먼저 들어온다. 본인 확인과 같이 동기 잠금으로 막는다.
   const isSubmittingRef = useRef(false);
   const [error, setError] = useState('');
@@ -159,6 +161,35 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
   };
 
   const dateOk = isFutureWorkDate(draft.workDate);
+
+  // AI가 이미 저장한 모집이면, 화면에 남은 초안 대신 서버 값을 다시 읽는다.
+  useEffect(() => {
+    if (step !== 'done') return undefined;
+    const handoff = readAiHandoff();
+    if (handoff?.load !== 'helpCreated' || !handoff.id) return undefined;
+    let alive = true;
+    getMyHelpRequest(handoff.id)
+      .then((data) => {
+        if (!alive) return;
+        const row = data?.help_request_id ? data : (data?.item || data?.request || null);
+        if (!row) {
+          goToScreen('E-10');
+          return;
+        }
+        clearAiHandoff();
+        setServerRecruit(row);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        if (needsIdentity(err)) reopenIdentity('E-05');
+        else goToScreen('E-10');
+      });
+    return () => { alive = false; };
+  }, [step]);
+
+  const doneWhen = serverRecruit
+    ? `${dateWithWeekday(serverRecruit.work_date)} ${slotLabel(serverRecruit.time_slot?.code || serverRecruit.time_slot)} · ${serverRecruit.place || ''}`
+    : `${dateWithWeekday(draft.workDate)} ${slotLabel(draft.timeSlot)} · ${draft.place}`;
 
   const summary = useMemo(() => ([
     ['할 일', draft.task],
@@ -304,9 +335,7 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
             <div className="help-popup help-popup--center" data-geometry-lock>
               <IconCheck />
               <AccessibleText className="help-modal-title">품앗이 모집을 시작했습니다</AccessibleText>
-              <AccessibleText className="help-modal-note">
-                {dateWithWeekday(draft.workDate)} {slotLabel(draft.timeSlot)} · {draft.place}
-              </AccessibleText>
+              <AccessibleText className="help-modal-note">{doneWhen}</AccessibleText>
               <span className="help-status">현재 상태 모집 중</span>
               <div className="help-modal-actions">
                 <HelpPress className="notice-ghost" label="내역 확인" onActivate={() => goToScreen('E-10')} />

@@ -247,6 +247,22 @@ export const handlers = [
     HttpResponse.json({ recorded: true, latest_version_no: 3, stop_required: false })),
 
   // 공지 읽어 주기. 목에서는 짧은 무음이라 본문은 그대로 남고 재생 기록만 남긴다.
+  // 시연 조종은 키오스크 창만 이 주소를 부른다. 목은 화면 번호만 돌려준다.
+  http.post(`${BASE}/ai/chat`, async ({ request }) => {
+    const body = await request.json();
+    const message = String(body?.message || '');
+    const screen = message.includes('공지') ? 'C-01'
+      : message.includes('장바구니') ? 'D-02'
+        : message.includes('그만') ? 'F-03'
+          : null;
+    return HttpResponse.json({
+      response: screen ? `${message} 화면으로 갈게요.` : '알겠어요.',
+      should_end: screen === 'F-03',
+      screen,
+      thread_id: body?.thread_id || 'mock-thread',
+    });
+  }),
+
   http.post(`${BASE}/tts`, async () => {
     await slow(800);
     return HttpResponse.json({
@@ -616,6 +632,7 @@ export const handlers = [
       if (line == null) excluded += 1; else amount += line;
       return {
         item_id: newId('IT'),
+        item_version: 1,
         product_name: p?.product_name ?? it.requested_name ?? '이름 미상',
         quantity: it.quantity,
         package_unit: p ? `${p.spec_capacity}${p.spec_package}` : '',
@@ -641,6 +658,29 @@ export const handlers = [
   }),
 
   // ── MVP-13 내 주문 내역 ───────────────────────────────────────────────────
+  http.patch(`${BASE}/market/request-items/:itemId`, async ({ request, params }) => {
+    const { err } = requireVerified(request);
+    if (err) return err;
+    const body = await request.json();
+    for (const saved of marketRequests) {
+      const item = (saved.items || []).find((row) => row.item_id === params.itemId);
+      if (!item) continue;
+      const version = item.item_version || 1;
+      if (body.expected_version != null && body.expected_version !== version) {
+        return fail(409, 'VERSION_CONFLICT', 'retry', ['수량이 방금 바뀌었어요.', '다시 확인해 주세요.']);
+      }
+      if (body.action === 'cancel') {
+        saved.items = saved.items.filter((row) => row.item_id !== params.itemId);
+        return HttpResponse.json({ item: { ...item, quantity: 0, status: { code: 'CANCELLED', label: '취소' } } });
+      }
+      item.quantity = body.quantity;
+      item.item_version = version + 1;
+      item.expected_amount = item.expected_unit_price == null ? null : item.expected_unit_price * item.quantity;
+      return HttpResponse.json({ item });
+    }
+    return fail(404, 'RESOURCE_NOT_FOUND', 'retry', ['신청한 품목을 찾지 못했어요.']);
+  }),
+
   http.get(`${BASE}/me/market-requests`, async ({ request }) => {
     const { err, session } = requireVerified(request);
     if (err) return err;

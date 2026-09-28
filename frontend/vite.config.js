@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // compose.dev.yml 의 env_file(.env.docker)로 들어온 값. Vite 클라이언트에 노출하지 않는다.
@@ -28,8 +28,17 @@ const apiProxy = {
   },
 };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  // .env.demo 의 VITE_DEMO. 개발 모드에서도 이 스위치만 읽는다.
+  const demoEnv = loadEnv('demo', process.cwd(), 'VITE_');
+  const modeEnv = loadEnv(mode, process.cwd(), 'VITE_');
+  const viteDemo = modeEnv.VITE_DEMO ?? demoEnv.VITE_DEMO ?? '';
+
+  return {
   plugins: [react()],
+  define: {
+    'import.meta.env.VITE_DEMO': JSON.stringify(viteDemo),
+  },
   server: {
     host: true,       // 0.0.0.0 — Docker 포트 매핑으로 호스트에서 접속
     port: 5173,
@@ -44,4 +53,5 @@ export default defineConfig({
   preview: {
     proxy: apiProxy,
   },
+  };
 });

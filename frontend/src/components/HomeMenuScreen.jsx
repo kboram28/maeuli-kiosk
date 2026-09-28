@@ -9,7 +9,7 @@ import { MEMBER_NAME_KEY } from '../kioskSession';
 import { formatMarketSummary, formatVisitDay } from '../marketSummary';
 import { goToScreen } from '../screenFlow';
 import { ensureSession } from '../ensureSession';
-import { finishSession } from '../sessionEnd';
+import { endSession } from '../kiosk/session/endSession';
 import usePressFeedback from '../usePressFeedback';
 import HelpPress from './HelpPress';
 import KioskBar from './KioskBar';
@@ -287,8 +287,11 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
   const confirmEnd = async () => {
     if (ending) return;
     setEnding(true);
-    await finishSession();
-    goToScreen('A-01', { reset: true });
+    try {
+      await endSession({ reason: 'button' });
+    } finally {
+      setEnding(false);
+    }
   };
 
   const handleTile = (label) => {
@@ -319,7 +322,12 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
                   <AccessibleText className="home-stat-title">{stat.title}</AccessibleText>
                 </div>
                 {stat.lines.map((line) => (
-                  <AccessibleText key={line} className="home-stat-line">{line}</AccessibleText>
+                  <AccessibleText
+                    key={line}
+                    className={`home-stat-line${line === '오늘 마감' || line.startsWith('마감 ') ? ' home-stat-line--due' : ''}`}
+                  >
+                    {line}
+                  </AccessibleText>
                 ))}
               </div>
             ))}
@@ -344,11 +352,11 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
         {endOpen ? (
           <div className="home-modal-layer" role="presentation">
             <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="end-title">
-              <AccessibleText id="end-title" className="home-modal-title">이용을 마칠까요?</AccessibleText>
+              <AccessibleText id="end-title" className="home-modal-title">마치실까요?</AccessibleText>
               <AccessibleText className="home-modal-guide">개인정보와 임시 입력 내용을 지우고 대기화면으로 돌아갑니다</AccessibleText>
               <div className="common-modal-actions">
                 <HelpPress className="notice-ghost common-outline" label="계속 이용" onActivate={() => goToScreen('A-05')} />
-                <HelpPress className="notice-primary" label="이용 종료" disabled={ending} onActivate={confirmEnd} />
+                <HelpPress className="notice-primary" label="마칠래요" disabled={ending} onActivate={confirmEnd} />
               </div>
             </div>
           </div>

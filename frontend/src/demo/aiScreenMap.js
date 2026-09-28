@@ -1,0 +1,19 @@
+// AI가 준 화면 번호 → 키오스크 화면. 저장은 여기서 하지 않는다.
+export const AI_SCREEN_MAP = {
+  'C-01': { to: 'S-04', member: false }, // 공지 목록
+  'E-06': { to: 'S-14', member: false }, // 품앗이 지원 목록
+  'E-09': { to: 'S-17', member: true, load: 'helpApplied', id: 'helpRequestId' }, // 지원 완료
+  'E-05': { to: 'S-13', member: true, load: 'helpCreated', id: 'helpRequestId' }, // 모집 등록 완료
+  'D-01': { to: 'S-19', member: false }, // 장터
+  'D-02': { to: 'S-20', member: true }, // 장바구니
+  'D-05': { to: 'S-23', member: true, load: 'marketOrdered', id: 'marketRequestId' }, // 주문 완료
+  'F-03': { end: true }, // 이용 종료
+  'D-06': { to: 'S-24', member: true }, // 주문 내역
+};
+
+// 완료 값을 못 찾으면 가는 내 기록 화면.
+export const AI_RECORD_FALLBACK = {
+  helpCreated: 'E-10',
+  helpApplied: 'E-10',
+  marketOrdered: 'D-06',
+};

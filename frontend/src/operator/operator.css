@@ -1,0 +1,82 @@
+/* 시연 조종 창. 키오스크 1080×1920 디자인을 따르지 않는다. */
+.operator-page {
+  box-sizing: border-box;
+  width: 420px;
+  max-width: 100%;
+  margin: 24px auto;
+  padding: 20px;
+  color: #1c1c1c;
+  font-family: 'Noto Sans KR', sans-serif;
+}
+
+.operator-page h1 {
+  margin: 0 0 12px;
+  font-size: 22px;
+}
+
+.operator-status {
+  margin: 0 0 16px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.operator-status.is-off {
+  color: #b42318;
+}
+
+.operator-status.is-on {
+  color: #1b7a3a;
+}
+
+.operator-form {
+  display: flex;
+  gap: 8px;
+}
+
+.operator-form input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid #c5c5c5;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 16px;
+}
+
+.operator-form button,
+.operator-phrases button,
+.operator-actions button {
+  height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #2a2a2a;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.operator-phrases,
+.operator-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.operator-phrases button {
+  background: #ececec;
+  color: #1c1c1c;
+}
+
+.operator-reply {
+  margin-top: 20px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f4f4f4;
+  font-size: 15px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
