@@ -104,7 +104,8 @@ def _sentences(text: str | None, limit: int = 30) -> list[str]:
     return [p.strip() for p in parts if p.strip()][:limit]
 
 
-async def _village_notices(db: AsyncSession, village_id: uuid.UUID, category: str | None):
+async def _village_notices(db: AsyncSession, village_id: uuid.UUID, category: str | None,
+                            date: str | None = None):
     """이 마을에 공개된(게시 중, 게시 시작 후) 공지의 최신 버전들, 게시 시작이 최근인 순."""
     stmt = (select(Notice, NoticeVersion)
             .join(NoticeVersion, NoticeVersion.notice_id == Notice.notice_id)
@@ -114,6 +115,9 @@ async def _village_notices(db: AsyncSession, village_id: uuid.UUID, category: st
                    NoticeVersion.publish_start <= datetime.now(timezone.utc)))
     if category:
         stmt = stmt.where(NoticeVersion.category_code == category)
+    if date:
+        # 명세 v15.2: date(선택) — 공지 원문에 명시된 일정(event_date) 기준으로 거른다
+        stmt = stmt.where(NoticeVersion.event_date == date)
     latest: dict[uuid.UUID, tuple] = {}
     for notice, version in (await db.execute(stmt)).all():
         cur = latest.get(notice.notice_id)
@@ -148,12 +152,13 @@ async def _versions(db: AsyncSession, notice_id: uuid.UUID, version_no: int):
             tags=["notice"], summary="API-NTC-01 유효 공지 목록 (MVP-03)")
 async def get_notices(
     category: str | None = Query(default=None, description="BUS | WELFARE | NOTICE | LOCAL"),
+    date: str | None = Query(default=None, description="원문에 명시된 일정(event_date) 기준으로 거르기"),
     limit: int = Query(default=4, ge=1, le=20),
     cursor: str | None = Query(default=None),
     session: dict = Depends(require_valid_session),
     db: AsyncSession = Depends(get_session),
 ):
-    rows = await _village_notices(db, uuid.UUID(session["village_id"]), category)
+    rows = await _village_notices(db, uuid.UUID(session["village_id"]), category, date)
     start = int(cursor) if cursor and cursor.isdigit() else 0
     page = rows[start:start + limit]
     items = [NoticeItem(
@@ -232,7 +237,10 @@ async def record_playback_event(
 
 # ── 공지 추가 질문 (MVP-06) ────────────────────────────────────
 class NoticeQuestionIn(BaseModel):
-    version_no: int
+    # 명세 v15.2: version_no 가 없으면(= 공지를 아직 고르지 않음) NOTICE_NOT_SELECTED,
+    # topic·question_text 가 둘 다 없으면 VALIDATION_FAILED. 그래서 version_no 를 필수로 두지 않고
+    # 아래 핸들러에서 직접 구분해서 오류를 낸다(필수로 두면 FastAPI 가 항상 VALIDATION_FAILED 로만 처리함).
+    version_no: int | None = None
     topic: Literal["when", "where", "preparation", "how_to_apply", "eligibility"] | None = None
     question_text: str | None = None
 
@@ -257,7 +265,19 @@ FIELD_LABELS = {"event_date": "일정", "application_deadline": "신청 마감",
 def _both_shapes(out: dict) -> dict:
     """명세 요약 카드(result, read_sentences)와 본문(result_type, answer_sentences)의 모양을 함께 준다.
     두 모양이 명세 안에서 서로 달라 정리되기 전까지, 프론트가 어느 쪽을 읽어도 되게 한다."""
-    return {**out, "result_type": out["result"], "answer_sentences": out["read_sentences"]}
+    return {**out, "result_type": out["result"], "answer_sentences": out["read_sentences"],
+            # 명세 v15.2: contact_method 이름과 admin_connect_option(시연 단계는 항상 false)이 빠져 있었음
+            "contact_method": out.get("contact"), "admin_connect_option": False}
+
+
+def _evidence(version: NoticeVersion, *, field: str | None = None, qna_id: str | None = None) -> dict:
+    """명세 v15.2: evidence{doc_ref, field 또는 qna_id, version_no, as_of}. doc_ref 는 공지 원문 출처(source)를 쓴다."""
+    out = {"doc_ref": version.source, "version_no": version.version_no, "as_of": version.as_of}
+    if field is not None:
+        out["field"] = field
+    if qna_id is not None:
+        out["qna_id"] = qna_id
+    return out
 
 
 @router.post("/notices/{noticeId}/questions", tags=["notice"],
@@ -267,9 +287,16 @@ async def ask_notice_question(
     session: dict = Depends(require_valid_session),
     db: AsyncSession = Depends(get_session),
 ):
+    # 명세 v15.2 오류 표: version_no 없음(공지를 안 골랐음) = NOTICE_NOT_SELECTED,
+    # topic·question_text 둘 다 없음 = VALIDATION_FAILED. (예전 코드는 이 둘이 서로 바뀌어 있었음)
+    if data.version_no is None:
+        raise AppError("NOTICE_NOT_SELECTED", 400, "version_no 가 필요함", "reprompt",
+                       ["공지를 먼저 골라 주세요."])
     if not data.topic and not (data.question_text or "").strip():
-        raise AppError("NOTICE_NOT_SELECTED", 400, "topic 또는 question_text 가 필요함", "reprompt",
-                       ["무엇이 궁금하신지 말씀해 주세요."])
+        raise AppError("VALIDATION_FAILED", 400, "topic 또는 question_text 가 필요함", "reprompt",
+                       ["무엇이 궁금하신지 말씀해 주세요."],
+                       field_errors=[{"field": "topic", "reason": "missing"},
+                                     {"field": "question_text", "reason": "missing"}])
     await _published_notice(db, noticeId, uuid.UUID(session["village_id"]))
     version, latest = await _versions(db, noticeId, data.version_no)
     if version is None:
@@ -287,7 +314,7 @@ async def ask_notice_question(
         for qna in qnas:
             if qna.question.strip() == question or qna.question.strip() in question:
                 return _both_shapes({"result": "answered", "answer_text": qna.answer,
-                        "evidence": {"qna_id": str(qna.notice_qna_id), "version_no": version.version_no},
+                        "evidence": _evidence(version, qna_id=str(qna.notice_qna_id)),
                         "contact": contact, "read_sentences": _sentences(qna.answer)})
         # 2) 질문 말에서 주제를 찾는다
         if not topic:
@@ -301,7 +328,7 @@ async def ask_notice_question(
             if value:
                 answer = f"{FIELD_LABELS[field]}은(는) {value}"
                 return _both_shapes({"result": "answered", "answer_text": answer,
-                        "evidence": {"field": field, "version_no": version.version_no},
+                        "evidence": _evidence(version, field=field),
                         "contact": contact, "read_sentences": _sentences(answer)})
 
     # 4) 자료가 없다: 없다는 사실과 문의처를 준다
