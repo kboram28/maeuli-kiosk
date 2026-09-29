@@ -32,11 +32,12 @@ export function consumeAfterLogin(fallback = 'A-05') {
 }
 
 /** 회원이면 그 화면으로, 아니면 본인 확인 뒤에 그 화면으로 간다. */
-export function goIfMember(screenCode) {
+export function goIfMember(screenCode, options) {
   if (isMember()) {
-    goToScreen(screenCode);
+    goToScreen(screenCode, options);
     return;
   }
   window.sessionStorage.setItem(AFTER_LOGIN_KEY, screenCode);
-  goToScreen('A-02');
+  // options.keepAudio 가 있으면 생년월일 화면에서도 답 소리를 이어서 읽는다.
+  goToScreen('A-02', options);
 }

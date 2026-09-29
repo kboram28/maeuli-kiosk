@@ -216,6 +216,7 @@ export const handlers = [
     return HttpResponse.json({
       items: list.map((n) => ({
         notice_id: n.notice_id, version_no: n.version_no, category: n.category,
+        origin: n.origin,
         title: n.title, publish_start: n.publish_start, as_of: n.as_of,
         ...(n.member_only ? { member_only: true } : {}),
       })),
@@ -233,7 +234,7 @@ export const handlers = [
       ['게시가 끝났거나 중단된 공지예요.', '다른 공지를 보여드릴게요.']);
     await slow();
     return HttpResponse.json({
-      category: n.category, title: n.title,
+      category: n.category, origin: n.origin, title: n.title,
       easy_description: n.easy_description, original_text: n.original_text,
       provider_org: n.provider_org, as_of: n.as_of,
       fields: n.fields,                          // ★ 값이 'not_stated'면 화면에 "안내 없음"

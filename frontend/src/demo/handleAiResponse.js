@@ -5,12 +5,7 @@ import { endSession } from '../kiosk/session/endSession';
 import { AI_RECORD_FALLBACK, AI_SCREEN_MAP } from './aiScreenMap';
 import { writeAiHandoff } from './aiHandoff';
 
-const WAIT_MS = 1500;
 let endStarted = false;
-
-function wait(ms) {
-  return new Promise((resolve) => { window.setTimeout(resolve, ms); });
-}
 
 // 클라이언트는 아직 snake_case 다. camelCase 가 오면 그것도 읽는다.
 function field(res, camel) {
@@ -27,23 +22,24 @@ function ruleFor(screen) {
   return found || null;
 }
 
-function goInternal(figmaOrCode) {
-  goToScreen(resolveScreen(figmaOrCode));
+function goInternal(figmaOrCode, audio) {
+  goToScreen(resolveScreen(figmaOrCode), audio);
 }
 
 /**
- * res.response 를 읽은 뒤에 부른다.
+ * 화면만 옮긴다. fromAi 이면 답 소리를 끊지 않는다.
  * should_end 또는 F-03 이면 종료만 하고, 표에 없는 화면은 이동하지 않는다.
  */
-export async function handleAiResponse(res) {
+export async function handleAiResponse(res, { fromAi = false } = {}) {
   const screen = field(res, 'screen');
   const shouldEnd = res?.should_end === true || res?.shouldEnd === true;
   const rule = ruleFor(screen);
+  // AI가 연 화면에서는 답을 이어서 읽게 한다.
+  const audio = fromAi ? { keepAudio: true } : {};
 
   if (shouldEnd || rule?.end || screen === 'F-03') {
     if (endStarted) return;
     endStarted = true;
-    await wait(WAIT_MS);
     try {
       await endSession({ reason: 'speech' });
     } finally {
@@ -57,21 +53,19 @@ export async function handleAiResponse(res) {
     return;
   }
 
-  await wait(WAIT_MS);
-
   const target = resolveScreen(rule.to);
   if (rule.load) {
     const id = field(res, rule.id);
     if (!id) {
-      goInternal(AI_RECORD_FALLBACK[rule.load]);
+      goInternal(AI_RECORD_FALLBACK[rule.load], audio);
       return;
     }
     writeAiHandoff({ load: rule.load, id });
   }
 
   if (rule.member && !isMember()) {
-    goIfMember(target);
+    goIfMember(target, audio);
     return;
   }
-  goToScreen(target);
+  goToScreen(target, audio);
 }

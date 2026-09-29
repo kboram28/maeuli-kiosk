@@ -1480,6 +1480,15 @@ button {
   height: 100px;
 }
 
+.notice-row-arrow {
+  display: block;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  margin-left: auto;
+  color: var(--color-text);
+}
+
 .notice-row span {
   color: var(--color-text);
   font-size: 58px;
@@ -1507,6 +1516,48 @@ button {
   color: var(--color-text-faint);
   font-size: var(--fs-body-3);
   font-weight: var(--fw-regular);
+}
+
+/* S-04e 빈 목록 · S-04f 불러오기 실패 */
+.notice-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  min-height: 980px;
+  padding: 80px 72px;
+  text-align: center;
+}
+
+.notice-state-icon {
+  width: 160px;
+  height: 160px;
+  color: var(--color-text);
+}
+
+.notice-state-title {
+  margin: 12px 0 0;
+  font-size: 52px;
+  font-weight: var(--fw-medium);
+}
+
+.notice-state-body {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--fs-body-2);
+  white-space: pre-line;
+}
+
+.notice-state-actions {
+  display: flex;
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.notice-state .notice-primary,
+.notice-state .notice-ghost {
+  min-width: 280px;
 }
 
 .notice-detail {

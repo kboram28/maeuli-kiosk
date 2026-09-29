@@ -41,7 +41,7 @@ function A05Screen({ fontSizeMode, onToggleFontSize }) {
 }
 
 function C01Screen({ fontSizeMode, onToggleFontSize }) {
-  return <NoticeListScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+  return <NoticeListScreen mode="menu" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
 function C02Screen({ fontSizeMode, onToggleFontSize }) {
@@ -58,6 +58,14 @@ function C04Screen({ fontSizeMode, onToggleFontSize }) {
 
 function C05Screen({ fontSizeMode, onToggleFontSize }) {
   return <NoticeDetailScreen mode="relay" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function C06Screen({ fontSizeMode, onToggleFontSize }) {
+  return <NoticeListScreen mode="office" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function C07Screen({ fontSizeMode, onToggleFontSize }) {
+  return <NoticeListScreen mode="village" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
 function E01Screen({ fontSizeMode, onToggleFontSize }) {
@@ -152,6 +160,8 @@ const SCREENS = {
   'C-03': C03Screen,
   'C-04': C04Screen,
   'C-05': C05Screen,
+  'C-06': C06Screen,
+  'C-07': C07Screen,
   'E-01': E01Screen,
   'E-02': E02Screen,
   'E-03': E03Screen,
