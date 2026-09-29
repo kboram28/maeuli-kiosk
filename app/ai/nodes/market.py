@@ -1053,12 +1053,6 @@ def market_history_node(state: AppState):
 
 
 # # 구매 취소 # # [AI 추가] 260929
-# 흐름 (턴마다 START 에서 다시 시작하므로 action 으로 단계를 이어간다)
-# 1턴: "주문한 거 취소할래" -> market_cancel (취소할 수 있는 주문 품목 목록 표시, action=MARKET_CANCEL_LIST)
-# 2턴: "계란" / "첫 번째" -> market_cancel (선택) -> check_market_cancel (정말 취소할지 질문, action=market_cancel_confirm)
-# 3턴: "응" / "아니" -> market_node 에서 confirm/reject 분류 -> market_cancel -> check_market_cancel
-#       -> confirm: connect_backend_market_cancel / reject: 취소하지 않고 끝
-# 1턴에서 이미 물건을 말했으면 ("계란 주문한 거 취소해줘") 목록 없이 바로 확인 질문으로 간다.
 class MarketCancelSelectDecision(BaseModel):
     item_id: Optional[str] = None  # 목록에서 지목한 주문 품목의 ID. 못 찾으면 None
     stop: bool = False  # 취소를 그만두겠다는 뜻이면 True
@@ -1069,6 +1063,13 @@ class MarketCancelConfirmDecision(BaseModel):
     decision: Literal["confirm", "reject"]
 
 market_cancel_confirm_model = model.with_structured_output(MarketCancelConfirmDecision)
+
+# 흐름 (턴마다 START 에서 다시 시작하므로 action 으로 단계를 이어간다)
+# 1턴: "주문한 거 취소할래" -> market_cancel (취소할 수 있는 주문 품목 목록 표시, action=MARKET_CANCEL_LIST)
+# 2턴: "계란" / "첫 번째" -> market_cancel (선택) -> check_market_cancel (정말 취소할지 질문, action=market_cancel_confirm)
+# 3턴: "응" / "아니" -> market_node 에서 confirm/reject 분류 -> market_cancel -> check_market_cancel
+#       -> confirm: connect_backend_market_cancel / reject: 취소하지 않고 끝
+# 1턴에서 이미 물건을 말했으면 ("계란 주문한 거 취소해줘") 목록 없이 바로 확인 질문으로 간다.
 
 MARKET_CANCEL_CONFIRM_SYSTEM = """
 너는 "이 물건 주문을 정말 취소할까요?" 라는 질문에 대한 사용자 응답을 분류한다.
