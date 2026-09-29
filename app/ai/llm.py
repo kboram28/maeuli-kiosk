@@ -11,4 +11,6 @@ model = init_chat_model(
     "gpt-5.6-luna",
     model_provider="openai",
     temperature=0,
+    # [AI 수정] 260929 라우팅·추출·짧은 답변만 하므로 추론을 끈다 (응답 속도 개선). 이 모델의 최저값은 "none" ("minimal" 미지원)
+    reasoning_effort="none",
 )
