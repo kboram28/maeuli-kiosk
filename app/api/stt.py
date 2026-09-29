@@ -1,0 +1,57 @@
+# ============================================================
+# [백엔드 연동 추가]
+# STT(음성 인식, whisper-small) 연동
+#   POST /api/stt   녹음한 소리 파일을 받아 텍스트로 바꿔 돌려줌
+# 프론트는 이 텍스트를 그대로 /api/ai/chat 의 message 로 보내면 된다(별도 엔드포인트,
+# TTS가 /api/tts 로 분리된 것과 같은 구조).
+# ============================================================
+
+import requests
+from fastapi import APIRouter, File, UploadFile
+from pydantic import BaseModel
+
+from app.core.config import settings
+from app.core.errors import AppError
+
+router = APIRouter(tags=["stt"])
+
+_STT_TIMEOUT_SEC = 30
+# 브라우저에서 녹음한 소리 파일이 너무 크면(고장·무한 녹음 등) 서버가 오래 붙잡지 않도록 막는다.
+_MAX_AUDIO_BYTES = 25 * 1024 * 1024  # 25MB
+
+
+class SttOut(BaseModel):
+    text: str
+    language: str | None = None
+    duration_sec: float | None = None
+
+
+@router.post("/stt", response_model=SttOut, summary="녹음한 소리를 글자로 바꿈")
+async def create_transcript(audio: UploadFile = File(...)):
+    content = await audio.read()
+    if not content:
+        raise AppError("VALIDATION_FAILED", 400, "소리 파일이 비어 있음", "reprompt",
+                       ["녹음이 비어 있어요. 다시 말씀해 주세요."])
+    if len(content) > _MAX_AUDIO_BYTES:
+        raise AppError("VALIDATION_FAILED", 400, "소리 파일이 너무 큼", "reprompt",
+                       ["녹음이 너무 길어요. 짧게 다시 말씀해 주세요."])
+
+    try:
+        response = requests.post(
+            f"{settings.stt_url}/transcribe",
+            files={"audio": (audio.filename or "audio.wav", content, audio.content_type or "audio/wav")},
+            timeout=_STT_TIMEOUT_SEC,
+        )
+        response.raise_for_status()
+        data = response.json()
+    except (requests.RequestException, ValueError):
+        # 명세 패턴: 음성 인식 실패는 화면이 다시 말해 달라고 안내하면 된다 (SPEECH_SYNTHESIS_FAILED 와 대칭)
+        raise AppError("SPEECH_RECOGNITION_FAILED", 502, "음성 인식 실패", "reprompt",
+                       ["잘 못 들었어요. 다시 한번 말씀해 주세요."])
+
+    text = (data.get("text") or "").strip()
+    if not text:
+        raise AppError("SPEECH_RECOGNITION_FAILED", 422, "인식된 말이 없음", "reprompt",
+                       ["잘 못 들었어요. 다시 한번 말씀해 주세요."])
+
+    return SttOut(text=text, language=data.get("language"), duration_sec=data.get("duration_sec"))

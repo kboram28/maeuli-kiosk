@@ -1,0 +1,11 @@
+# [백엔드 추가] 260929 — build_frontend.sh가 컨테이너 안에서 npm install을 돌리면서
+# frontend/node_modules가 호스트에도 생기는데, api 이미지 빌드 때 이게 통째로 딸려 들어가면서
+# (심볼릭 링크 등 때문에) 빌드가 실패하는 문제가 있었다. api 이미지에는 필요 없는 것들도 뺀다.
+.git
+.venv
+__pycache__
+*.pyc
+frontend/node_modules
+frontend/dist
+tts/MeloTTS
+stt/uploads
