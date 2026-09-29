@@ -51,6 +51,10 @@ ACTION_SCREEN_MAP = {
     # 이 대화가 화면이 필요로 하는 값(E-07/E-08)을 갖고 있지 않아 화면 이동을 안 한다.
     "PUMASI_HELP_REQUEST_LIST": "E-06",
     "PUMASI_APPLY_LIST": "E-06",
+    # [백엔드 추가] 260930 — 비회원이 "지원하고 싶어"라고 하면 "지원은 본인 확인 뒤에, 목록은
+    # 볼 수 있어요"라고 말은 하면서 화면은 안 움직이고 있었음. E-06은 본인 확인 없이도 목록을
+    # 스스로 불러오는 화면이라(GET /help-requests가 비회원도 허용), 말한 대로 화면도 보여준다.
+    "PUMASI_APPLY_MEMBER_ONLY": "E-06",
     "PUMASI_APPLY_COMPLETED": "E-09",
     # 품앗이 — 지원 취소(260928). 목록·취소 완료 모두 "내 품앗이"(E-10)에서 그대로 보인다.
     "PUMASI_CANCEL_LIST": "E-10",
