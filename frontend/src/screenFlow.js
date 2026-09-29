@@ -1,4 +1,6 @@
-export const SCREEN_FLOW = ['A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'C-01', 'C-02', 'C-03', 'C-04', 'C-05', 'E-01', 'E-02', 'E-03', 'E-04', 'E-05', 'E-06', 'E-07', 'E-08', 'E-09', 'E-10', 'D-01', 'D-02', 'D-03', 'D-04', 'D-05', 'D-06', 'W-01', 'W-02', 'F-02', 'F-03'];
+import { stopSpeaking } from './kiosk/speech/speak';
+
+export const SCREEN_FLOW = ['A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'C-01', 'C-02', 'C-03', 'C-04', 'C-05', 'C-06', 'C-07', 'E-01', 'E-02', 'E-03', 'E-04', 'E-05', 'E-06', 'E-07', 'E-08', 'E-09', 'E-10', 'D-01', 'D-02', 'D-03', 'D-04', 'D-05', 'D-06', 'W-01', 'W-02', 'F-02', 'F-03'];
 
 // Figma v0.4 화면 이름(S-xx) → 코드 화면. ?screen=S-19 처럼 열 수 있다.
 const FIGMA_TO_SCREEN = {
@@ -7,6 +9,10 @@ const FIGMA_TO_SCREEN = {
   'S-02': 'A-01',
   'S-03': 'A-01',
   'S-04': 'C-01',
+  'S-04g': 'C-01',
+  'S-04h': 'C-06',
+  'S-04i': 'C-07',
+  'S-04j': 'W-01',
   'S-05': 'C-02',
   'S-06': 'A-02',
   'S-07': 'A-03',
@@ -51,7 +57,9 @@ export function getScreenFromUrl(search = window.location.search) {
   return resolveScreen(screenCode);
 }
 
-export function goToScreen(screenCode, { replace = false, reset = false } = {}) {
+export function goToScreen(screenCode, { replace = false, reset = false, keepAudio = false } = {}) {
+  // 버튼으로 옮기면 읽고 있는 답을 끊는다. AI가 연 화면은 이어서 읽는다.
+  if (!keepAudio) stopSpeaking();
   const nextScreen = resolveScreen(screenCode);
   if (reset) {
     trail.length = 0;
@@ -76,6 +84,8 @@ export function canGoBack() {
 }
 
 export function goBack() {
+  // 뒤로가기는 사람이 누른 이동이라 소리를 끊는다.
+  stopSpeaking();
   if (trail.length < 2) return null;
   trail.pop();
   const prev = trail[trail.length - 1];

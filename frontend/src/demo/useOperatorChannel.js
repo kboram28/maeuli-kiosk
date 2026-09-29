@@ -64,10 +64,23 @@ export default function useOperatorChannel() {
         if (nextThread) window.sessionStorage.setItem(THREAD_KEY, nextThread);
         const answer = res?.response || '';
         addCaption('ai', `마을이 : ${answer}`);
-        setAiStatus('speak');
-        await speak([answer]);
-        setAiStatus('idle');
-        await handleAiResponse(res || {});
+        // 종료는 인사를 끝까지 들은 뒤에 대기 화면으로 간다.
+        const shouldEnd = res?.shouldEnd === true || res?.should_end === true || res?.screen === 'F-03';
+        if (shouldEnd) {
+          setAiStatus('speak');
+          await speak([answer]);
+          setAiStatus('idle');
+          await handleAiResponse(res || {});
+        } else {
+          // 화면을 먼저 열고, 그 위에서 답을 읽는다.
+          const moving = handleAiResponse(res || {}, { fromAi: true }).catch((error) => {
+            console.warn('[ai] 화면 이동 실패', error);
+          });
+          setAiStatus('speak');
+          await speak([answer]);
+          setAiStatus('idle');
+          await moving;
+        }
         channel.postMessage({ type: 'reply', text: answer, screen: res?.screen || null });
       } catch (error) {
         setAiStatus('idle');

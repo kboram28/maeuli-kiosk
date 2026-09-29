@@ -7,10 +7,11 @@ import {
   NOTICE_QUESTION_KEY,
   NOTICE_VERSION_KEY,
 } from '../kioskSession';
-import { goToScreen } from '../screenFlow';
+import { goBack, goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import NoticeShell from './NoticeShell';
 import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳에서
+import { isVillageNotice } from '../kiosk/notice/noticeOrigin';
 
 
 const QUICK_QUESTIONS = [
@@ -198,7 +199,8 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
   const fields = notice?.fields ?? {};
   const when = dateWithWeekday(fields.event_date);
   const asOf = dateWithWeekday(notice?.as_of);
-  const groupLabel = notice?.category?.code === 'LOCAL' ? '마을이장 공지' : '지자체 공지';
+  // 배지는 작성 주체(origin). 주제 분류 LOCAL(지역별 소식)은 이장님 공지가 아니다.
+  const groupLabel = isVillageNotice(notice) ? '마을이장 공지' : '지자체 공지';
   const screen = mode === 'detail' ? 'C-02' : mode === 'answer' ? 'C-03' : mode === 'no_answer' ? 'C-04' : 'C-05';
   const label = mode === 'detail' ? '공지 상세' : mode === 'answer' ? '공지 답변' : mode === 'no_answer' ? '공지 안내 없음' : '이장님께 전달';
 
@@ -259,7 +261,7 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
             <AccessibleText className="notice-note">{stored?.sentences?.join(' ') || '안내한 내용을 확인해 주세요.'}</AccessibleText>
           </section>
           <div className="notice-result-actions notice-result-actions--single">
-            <TextButton className="notice-ghost" label="공지 목록" onActivate={() => goToScreen('C-01')} />
+            <TextButton className="notice-ghost" label="공지 목록" onActivate={() => { if (!goBack()) goToScreen('C-01'); }} />
           </div>
         </div>
       ) : null}
@@ -282,7 +284,7 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
           </section>
           <div className="notice-result-actions">
             <TextButton className="notice-secondary" label="관리자에게 물어봐" onActivate={() => goToScreen('C-05')} />
-            <TextButton className="notice-ghost" label="공지 목록" onActivate={() => goToScreen('C-01')} />
+            <TextButton className="notice-ghost" label="공지 목록" onActivate={() => { if (!goBack()) goToScreen('C-01'); }} />
           </div>
         </div>
       ) : null}

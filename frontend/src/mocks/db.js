@@ -43,6 +43,7 @@ export const notices = [
     notice_id: 'NTC-101', version_no: 3,
     member_only: true,
     category: { code: 'WELFARE', label: '복지 혜택' },
+    origin: { code: 'LOCAL_GOV', label: '지자체' },
     title: '어르신 독감 예방접종 안내',
     publish_start: at(-2, '09:00:00'),
     event_date: day(5),
@@ -68,6 +69,7 @@ export const notices = [
   {
     notice_id: 'NTC-102', version_no: 1,
     category: { code: 'BUS', label: '버스 시간' },
+    origin: { code: 'LOCAL_GOV', label: '지자체' },
     title: '농어촌버스 시간표 변경 안내',
     publish_start: at(-5, '10:00:00'),
     event_date: day(1),
@@ -89,6 +91,7 @@ export const notices = [
     notice_id: 'NTC-103', version_no: 1,
     member_only: true,
     category: { code: 'WELFARE', label: '복지 혜택' },
+    origin: { code: 'LOCAL_GOV', label: '지자체' },
     title: '어르신 건강검진 안내',
     publish_start: at(-4, '09:00:00'),
     event_date: day(12),
@@ -113,6 +116,7 @@ export const notices = [
   {
     notice_id: 'NTC-201', version_no: 1,
     category: { code: 'LOCAL', label: '마을 공지' },
+    origin: { code: 'VILLAGE_HEAD', label: '이장님' },
     title: '9월 마을회의 안내',
     publish_start: at(-1, '09:00:00'),
     event_date: day(8),
@@ -134,6 +138,7 @@ export const notices = [
   {
     notice_id: 'NTC-202', version_no: 1,
     category: { code: 'LOCAL', label: '마을 공지' },
+    origin: { code: 'LOCAL_GOV', label: '지자체' },
     title: '경로당 청소 일정',
     publish_start: at(-3, '09:00:00'),
     event_date: day(4),
@@ -155,6 +160,7 @@ export const notices = [
   {
     notice_id: 'NTC-203', version_no: 1,
     category: { code: 'LOCAL', label: '마을 공지' },
+    origin: { code: 'LOCAL_GOV', label: '지자체' },
     title: '폭우 대비 안전 안내',
     publish_start: at(-1, '18:00:00'),
     event_date: day(0),
