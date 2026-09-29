@@ -264,6 +264,16 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
               {pickedDate ? (
                 <HelpPress className="notice-ghost" label="전체 보기" onActivate={() => { setPickedDate(null); setPage(0); }} />
               ) : null}
+              <HelpPress
+                className="notice-ghost"
+                label="닫기"
+                onActivate={() => {
+                  // 고르기 카드를 닫으면 모집하기·함께하기 홈으로 돌아간다.
+                  setPickedDate(null);
+                  setPage(0);
+                  goToScreen('E-01');
+                }}
+              />
             </div>
             <div className="help-carousel-row">
               <button
@@ -344,7 +354,8 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
               </AccessibleText>
             </div>
             {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
-            <div className="help-form-actions help-form-actions--end">
+            <div className="help-form-actions">
+              <HelpPress className="notice-ghost" label="닫기" onActivate={() => goToScreen('E-06')} />
               <HelpPress className="notice-primary" label="함께하기" disabled={busy} onActivate={startApply} />
             </div>
           </section>

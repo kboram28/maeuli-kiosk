@@ -6,7 +6,7 @@ import {
 import { isMember } from '../guestAccess';
 import { slotLabel, toKoreanDate, weekdayShort } from '../helpFormat';
 import { MEMBER_NAME_KEY } from '../kioskSession';
-import { formatMarketSummary, formatVisitDay } from '../marketSummary';
+import { formatMarketDueLine, formatMarketSummary, formatVisitDay } from '../marketSummary';
 import { goToScreen } from '../screenFlow';
 import { ensureSession } from '../ensureSession';
 import { endSession } from '../kiosk/session/endSession';
@@ -94,13 +94,14 @@ function IconUtility() {
   );
 }
 
-function MenuTile({ label, caption, icon, onActivate }) {
-  const { pressed, handlers } = usePressFeedback(onActivate);
+function MenuTile({ label, caption, icon, disabled, onActivate }) {
+  const { pressed, handlers } = usePressFeedback(onActivate, { enabled: !disabled });
 
   return (
     <button
       type="button"
       className={`home-tile${pressed ? ' is-pressed' : ''}`}
+      disabled={disabled || undefined}
       data-geometry-lock
       aria-busy={pressed || undefined}
       {...handlers}
@@ -108,21 +109,6 @@ function MenuTile({ label, caption, icon, onActivate }) {
       {icon}
       <AccessibleText as="span">{label}</AccessibleText>
       {caption ? <AccessibleText as="span" className="home-tile-caption">{caption}</AccessibleText> : null}
-    </button>
-  );
-}
-
-function CloseButton({ onActivate }) {
-  const { pressed, handlers } = usePressFeedback(onActivate);
-
-  return (
-    <button
-      type="button"
-      className={`home-modal-close${pressed ? ' is-pressed' : ''}`}
-      aria-busy={pressed || undefined}
-      {...handlers}
-    >
-      <AccessibleText as="span">닫기</AccessibleText>
     </button>
   );
 }
@@ -215,7 +201,12 @@ function summaryCards(cardMode, data) {
     {
       id: 'market',
       title: '공동구매',
-      lines: [countLine(countRequests(data.marketReqs), '요청 접수'), formatVisitDay(data.panel?.next_visit)].filter(Boolean),
+      lines: [
+        countLine(countRequests(data.marketReqs), '요청 접수'),
+        formatVisitDay(data.panel?.next_visit),
+        // 방문일 아래 마감. 글씨는 홈 칸에서 빨간 줄로 그린다.
+        formatMarketDueLine(data.panel?.next_visit),
+      ].filter(Boolean),
     },
   ];
 }
@@ -224,12 +215,11 @@ const TILES = [
   { id: 'notice', label: '공지', icon: <IconNotice /> },
   { id: 'help', label: '품앗이', icon: <IconHelp /> },
   { id: 'market', label: '공동구매', icon: <IconMarket /> },
-  { id: 'utility', label: '편의기능', caption: '준비 중', icon: <IconUtility /> },
+  { id: 'utility', label: '편의기능', caption: '준비 중', icon: <IconUtility />, disabled: true },
 ];
 
 export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize }) {
   const [name] = useState(() => window.sessionStorage.getItem(MEMBER_NAME_KEY) || '');
-  const [utilityOpen, setUtilityOpen] = useState(false);
   const [ending, setEnding] = useState(false);
   const [cardData, setCardData] = useState({
     panel: null, noticeCount: null, welfareCount: null, nearest: null,
@@ -295,10 +285,6 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
   };
 
   const handleTile = (label) => {
-    if (label === '편의기능') {
-      setUtilityOpen(true);
-      return;
-    }
     window.dispatchEvent(new CustomEvent('kiosk-action', {
       detail: { screen: 'A-05', label },
     }));
@@ -344,6 +330,7 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
               label={tile.label}
               caption={tile.caption}
               icon={tile.icon}
+              disabled={tile.disabled}
               onActivate={() => handleTile(tile.label)}
             />
           ))}
@@ -362,20 +349,6 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
           </div>
         ) : null}
 
-        {utilityOpen && !endOpen ? (
-          <div className="home-modal-layer" role="presentation">
-            <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="utility-title">
-              <AccessibleText id="utility-title" className="home-modal-title">편의기능</AccessibleText>
-              <AccessibleText className="home-modal-guide">쓰실 기능을 골라 주세요</AccessibleText>
-              <div className="home-menu-list">
-                <HelpPress className="home-menu-option" label="복지 정보" onActivate={() => goToScreen('W-01')} />
-                <HelpPress className="home-menu-option" label="택시 부르기 · 준비 중" disabled onActivate={() => {}} />
-                <HelpPress className="home-menu-option" label="영상 통화 · 준비 중" disabled onActivate={() => {}} />
-              </div>
-              <CloseButton onActivate={() => setUtilityOpen(false)} />
-            </div>
-          </div>
-        ) : null}
       </section>
 
       <KioskBar screen="A-05" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />

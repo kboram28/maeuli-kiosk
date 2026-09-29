@@ -245,9 +245,14 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
       </div>
     );
   } else if (items && mode === 'office') {
-    body = <div className="notice-list">{section('지자체 공지', <IconOffice />, officeItems)}</div>;
+    // 그 분류에 공지가 없으면 빈 목록 화면(S-04e)을 연다.
+    body = officeItems.length === 0
+      ? <NoticeState onRetry={retry} />
+      : <div className="notice-list">{section('지자체 공지', <IconOffice />, officeItems)}</div>;
   } else if (items && mode === 'village') {
-    body = <div className="notice-list">{section('마을이장 공지', <IconSpeaker />, villageItems)}</div>;
+    body = villageItems.length === 0
+      ? <NoticeState onRetry={retry} />
+      : <div className="notice-list">{section('마을이장 공지', <IconSpeaker />, villageItems)}</div>;
   }
 
   return (
