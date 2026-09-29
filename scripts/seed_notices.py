@@ -15,7 +15,7 @@ from pathlib import Path
 from sqlalchemy import delete
 
 from app.core.db import SessionLocal
-from app.models.mvp import Notice, NoticeTargetVillage, NoticeVersion, Village
+from app.models.mvp import Notice, NoticeEvent, NoticeQna, NoticeTargetVillage, NoticeVersion, Village
 
 MOCK_DIR = Path(__file__).resolve().parent.parent / "app" / "ai" / "mocks"
 NAMESPACE = uuid.UUID("6f1c2b8e-3d54-4c1a-9d0e-5b7a1e2f3c4d")
@@ -52,6 +52,11 @@ async def main() -> None:
 
         # 이 스크립트로 넣은 공지만 지우고 다시 넣는다 (고정 UUID 로 구분)
         ids = [uuid.uuid5(NAMESPACE, n["notice_id"]) for n in notices]
+        # [백엔드 수정] 260930 — 실제로 쓰다 보면 이 공지를 읽은 기록(notice_event)·질문 기록(notice_qna)이
+        # 쌓여서 그걸 참조하는 notice_version을 못 지우고 매번 외래키 오류가 났다. 개발용 시드 스크립트라
+        # 이 기록들은 다시 만들면 되므로, 지우는 공지에 딸린 기록도 같이 지운다.
+        await s.execute(delete(NoticeEvent).where(NoticeEvent.notice_id.in_(ids)))
+        await s.execute(delete(NoticeQna).where(NoticeQna.notice_id.in_(ids)))
         await s.execute(delete(NoticeTargetVillage).where(NoticeTargetVillage.notice_id.in_(ids)))
         await s.execute(delete(NoticeVersion).where(NoticeVersion.notice_id.in_(ids)))
         await s.execute(delete(Notice).where(Notice.notice_id.in_(ids)))
