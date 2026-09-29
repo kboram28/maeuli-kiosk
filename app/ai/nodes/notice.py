@@ -464,9 +464,9 @@ def question_notice_node(state: AppState):
             "response": "해당 마을 소식을 찾지 못했어요.",
         }
 
+    # [백엔드 확인] 260929 — 여기 없는 notice/field_text 변수를 쓰는 옛 주석이라 삭제함.
+    # (위의 result["answer"]로 이미 답변을 만드는 방식으로 대체됨)
     return {
         "action": "SHOW_NOTICE_ANSWER",
         "response": result["answer"],
-        # "notice_context": notice,
-        # "response": f'{notice["title"]} 공지예요. {field_text}. 더 궁금한 내용을 물어보세요.',
     }

@@ -399,12 +399,8 @@ def pumasi_apply_node(state: AppState):
             "selected_pumasi": state.get("selected_pumasi"),
             "action": "PUMASI_APPLY_SELECTED"
         }
-    # if state.get("action") == "pumasi_apply_conflict_confirm":
-    #     return {
-    #         "selected_pumasi": state.get("selected_pumasi"),
-    #         "action": "PUMASI_APPLY_SELECTED"
-    #     }
-    
+    # [백엔드 확인] 260929 — 바로 위 pumasi_apply_phase 체크로 이미 대체된 옛 조건이라 삭제함.
+
     all_list = fetch_pumasi_list()  # 모의 데이터, 백엔드 연동
 
     # 지원 가능한 품앗이
