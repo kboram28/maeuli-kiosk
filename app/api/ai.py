@@ -39,6 +39,12 @@ ACTION_SCREEN_MAP = {
     "OPEN_NOTICE_LIST": "C-01",
     "ASK_NOTICE_SELECTION": "C-01",
     "COMMUNITY_CHAT": "C-01",
+    # [백엔드 수정] 260929 — 공지 내용을 실제로 답하는 경우(SHOW_NOTICE_ANSWER)가 화면 이동 목록에
+    # 빠져 있어서, 내용은 읽어주는데 화면은 안 넘어가는 문제가 있었음. 특정 공지의 상세 화면(C-02/C-03)은
+    # notice_id·version_no 를 화면에 같이 넘겨야 정확한데 아직 그 값을 안 실어 보내서, 일단 공지
+    # 목록(C-01)으로라도 넘어가게 해서 "전혀 안 넘어가는" 것보다 낫게 함. 정확한 상세 화면 이동은
+    # notice_id 노출 작업(할 일로 남김) 이후에 더 정확하게 만들 수 있음.
+    "SHOW_NOTICE_ANSWER": "C-01",
     # 품앗이 — 모집(등록)
     "PUMASI_REQUEST_COMPLETED": "E-05",
     # 품앗이 — 지원(참여). E-06 지원 가능 목록, E-09 지원 완료.
