@@ -684,6 +684,9 @@ async def complete_help_request(help_request_id: str, data: CompletionIn,
     now = datetime.now(timezone.utc)
     apps = (await db.execute(
         select(HelpApplication).where(HelpApplication.help_request_id == help_request_id)
+        # [백엔드 수정] 정렬 없이 조회해서 같은 보고를 다시 불러올 때 순서가 흔들리던 것.
+        # applied_at 이 같은 시드 데이터도 있어서 application_id 를 함께 정렬 기준으로 둔다.
+        .order_by(HelpApplication.applied_at, HelpApplication.application_id)
     )).scalars().all()
     by_id = {a.application_id: a for a in apps}
     given = {r.application_id: r.attended for r in data.results}

@@ -1,0 +1,20 @@
+// 「문자로 표시」에 쌓는 대화. 조종 창이 아니라 키오스크 창만 적는다.
+
+const listeners = new Set();
+let lines = [];
+
+export function addCaption(role, text) {
+  lines = [...lines, { role, text }];
+  listeners.forEach((listen) => listen(lines));
+}
+
+export function clearCaptions() {
+  lines = [];
+  listeners.forEach((listen) => listen(lines));
+}
+
+export function subscribeCaptions(listen) {
+  listeners.add(listen);
+  listen(lines);
+  return () => listeners.delete(listen);
+}

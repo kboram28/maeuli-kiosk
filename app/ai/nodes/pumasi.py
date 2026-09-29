@@ -401,12 +401,8 @@ def pumasi_apply_node(state: AppState):
             "selected_pumasi": state.get("selected_pumasi"),
             "action": "PUMASI_APPLY_SELECTED"
         }
-    # if state.get("action") == "pumasi_apply_conflict_confirm":
-    #     return {
-    #         "selected_pumasi": state.get("selected_pumasi"),
-    #         "action": "PUMASI_APPLY_SELECTED"
-    #     }
-    
+    # [백엔드 확인] 260929 — 바로 위 pumasi_apply_phase 체크로 이미 대체된 옛 조건이라 삭제함.
+
     all_list = fetch_pumasi_list()  # 모의 데이터, 백엔드 연동
 
     # 지원 가능한 품앗이
@@ -768,7 +764,8 @@ def connect_backend_pumasi_apply(state: AppState):  # 모의 데이터 이용
                 f"{current_request['task']} 품앗이에 "
                 "지원이 완료됐어요."
             ),
-            "action": "PUMASI_APPLY_COMPLETED"
+            "action": "PUMASI_APPLY_COMPLETED",
+            "help_request_id": help_request_id,  # [백엔드 수정] 화면 이동(E-09) 뒤 프론트가 바로 조회할 수 있게
         }
 
     # 백엔드용
@@ -825,8 +822,8 @@ def connect_backend_pumasi_apply(state: AppState):  # 모의 데이터 이용
                 f"{selected['task']} 품앗이에 지원이 완료됐어요."
             ),
             "action": "PUMASI_APPLY_COMPLETED",
-            # 필요하면 추후 State에 저장
-            # "pumasi_application_result": result
+            # [백엔드 수정] 화면 이동(E-09) 뒤 프론트가 바로 조회할 수 있게
+            "help_request_id": selected["help_request_id"],
         }
     
     except requests.RequestException:
@@ -997,6 +994,7 @@ def connect_backend_pumasi_apply_conflict(state: AppState):  # 260924 수정
             f"{selected['task']} 품앗이로 지원을 변경했어요."
         ),
         "action": "PUMASI_APPLY_COMPLETED",
+        "help_request_id": selected["help_request_id"],  # [백엔드 수정] 화면 이동(E-09) 뒤 프론트가 바로 조회할 수 있게
 
         # 충돌 관련 state 정리
         "conflicting_pumasi": None,
@@ -1016,6 +1014,8 @@ def keep_pumasi_apply_conflict_node(state: AppState):  # 기존에 지원했던 
             else "기존 품앗이 지원을 그대로 유지할게요."
         ),
         "action": "PUMASI_APPLY_COMPLETED",
+        # [백엔드 수정] 화면 이동(E-09) 뒤 프론트가 바로 조회할 수 있게 (기존 지원을 그대로 유지한 것)
+        "help_request_id": conflict.get("help_request_id") if conflict else None,
         "selected_pumasi": None,
         "conflicting_pumasi": None,
         "pumasi_apply_confirm_conflict": None,
@@ -1344,6 +1344,8 @@ def connect_backend_pumasi_request_node(state: AppState):
     return {
         "response": f"'{request['task']}' 품앗이 모집 요청이 등록됐어요.",
         "action": "PUMASI_REQUEST_COMPLETED",
+        # [백엔드 수정] 화면 이동(E-05) 뒤 프론트가 바로 조회할 수 있게
+        "help_request_id": result["request"].get("help_request_id"),
         "pumasi_request_state": None,
         "pumasi_missing_fields": None,
         "pumasi_confirm": None

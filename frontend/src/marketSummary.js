@@ -37,7 +37,7 @@ function dayDiff(fromIso, toIso) {
 /**
  * 공동구매 칸·대기 슬라이드가 같이 쓰는 문구.
  * 마감 시각은 방문일 3일 전 18:00(한국 시간). 서버의 order_deadline_at을 그대로 읽지 않는다.
- * 마감 당일이면 "오늘 마감", 그 시각이 지나면 마감 줄은 빼고 장날만 남긴다.
+ * 마감 당일이면 "오늘 마감", 그 시각이 지나면 마감 줄은 빼고 방문일만 남긴다.
  * @param {{ visit_date?: string } | null} nextVisit SES-06 next_visit
  * @param {Date} [now]
  * @returns {string[]}
@@ -54,13 +54,29 @@ export function formatMarketSummary(nextVisit, now = new Date()) {
   if (now.getTime() < deadlineAt) {
     lines.push(today === deadlineDate ? '오늘 마감' : `마감 ${dayDiff(today, deadlineDate)}일 전`);
   }
-  lines.push(`${toKoreanDate(visitDate)} 장날`);
+  lines.push(`${toKoreanDate(visitDate)} 방문`);
   return lines;
 }
 
-/** 장날 한 줄. 방문일이 없으면 null. */
+/** 마감일까지 남은 날. 지났으면 빈 문자열, 당일이면 "오늘 마감". */
+export function formatDeadlineCountdown(deadlineIso, now = new Date()) {
+  const day = String(deadlineIso || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return '';
+  const today = kstParts(now).date;
+  if (today > day) return '';
+  if (today === day) return '오늘 마감';
+  return `마감 ${dayDiff(today, day)}일 전`;
+}
+
+/** 방문일 아래에 붙는 마감 줄. 마감 시각이 지나면 null. */
+export function formatMarketDueLine(nextVisit, now = new Date()) {
+  const due = formatMarketSummary(nextVisit, now).find((line) => line === '오늘 마감' || line.startsWith('마감 '));
+  return due || null;
+}
+
+/** 방문일 한 줄. 방문일이 없으면 null. */
 export function formatVisitDay(nextVisit) {
   const visitDate = nextVisit?.visit_date?.slice(0, 10);
   if (!visitDate) return null;
-  return `${toKoreanDate(visitDate)} 장날`;
+  return `${toKoreanDate(visitDate)} 방문`;
 }

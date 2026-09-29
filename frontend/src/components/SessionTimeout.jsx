@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { getScreenFromUrl, goToScreen } from '../screenFlow';
-import { finishSession } from '../sessionEnd';
+import { getScreenFromUrl } from '../screenFlow';
+import { endSession } from '../kiosk/session/endSession';
 import HelpPress from './HelpPress';
 
 // P-01 사용시간 끝남 (ST-7). 활성 세션에서 90초 무응답이면 안내하고,
@@ -33,8 +33,7 @@ export default function SessionTimeout() {
     warning.current = false;
     clearTimers();
     setLeft(null);
-    finishSession({ reason: 'no_touch' }).finally(() => {
-      goToScreen('A-01', { reset: true });
+    endSession({ reason: 'no_touch' }).finally(() => {
       ending.current = false;
     });
   };

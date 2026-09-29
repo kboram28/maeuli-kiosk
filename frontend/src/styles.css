@@ -56,6 +56,21 @@ button {
   font: inherit;
 }
 
+.kiosk-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 220px;
+  z-index: 6;
+  max-width: 760px;
+  padding: 18px 28px;
+  border-radius: var(--radius-24);
+  background: var(--color-ink-fill);
+  color: var(--color-surface);
+  font-size: 32px;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
 .kiosk-stage {
   display: grid;
   width: 100vw;
@@ -71,6 +86,7 @@ button {
 
 .kiosk-frame {
   --frame-accent: var(--section-home);
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 0 0 1080px;
@@ -527,7 +543,7 @@ button {
 }
 
 .idle-hero--notice .idle-hero-title {
-  font-size: 128px;
+  font-size: 100px;
   line-height: 1.15;
 }
 
@@ -1091,10 +1107,16 @@ button {
 
 .home-stat-line {
   margin: 0;
+  padding-left: 22px;
   color: var(--c-gray-700);
   font-size: 32px;
   font-weight: var(--fw-regular);
   line-height: 45px;
+}
+
+.home-stat-line--due {
+  color: var(--color-danger);
+  font-weight: var(--fw-medium);
 }
 
 .home-grid {
@@ -1126,6 +1148,16 @@ button {
 
 .home-tile.is-pressed {
   background: var(--color-surface-muted);
+}
+
+.home-tile:disabled {
+  background: var(--color-fill);
+  color: var(--color-text-disabled);
+}
+
+.home-tile:disabled span,
+.home-tile:disabled span.home-tile-caption {
+  color: var(--color-text-disabled);
 }
 
 .home-tile-icon {
@@ -1416,11 +1448,32 @@ button {
 }
 
 .notice-group-title {
+  flex: 1 1 auto;
   margin: 0;
   color: var(--color-text);
   font-size: 88px;
   font-weight: var(--fw-regular);
   line-height: 1.2;
+}
+
+.notice-group-arrow {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+}
+
+.notice-group-arrow .notice-row-arrow {
+  width: 72px;
+  height: 72px;
+  margin-left: 0;
 }
 
 .notice-row {
@@ -1458,6 +1511,15 @@ button {
   height: 100px;
 }
 
+.notice-row-arrow {
+  display: block;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  margin-left: auto;
+  color: var(--color-text);
+}
+
 .notice-row span {
   color: var(--color-text);
   font-size: 58px;
@@ -1485,6 +1547,48 @@ button {
   color: var(--color-text-faint);
   font-size: var(--fs-body-3);
   font-weight: var(--fw-regular);
+}
+
+/* S-04e 빈 목록 · S-04f 불러오기 실패 */
+.notice-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  min-height: 980px;
+  padding: 80px 72px;
+  text-align: center;
+}
+
+.notice-state-icon {
+  width: 160px;
+  height: 160px;
+  color: var(--color-text);
+}
+
+.notice-state-title {
+  margin: 12px 0 0;
+  font-size: 52px;
+  font-weight: var(--fw-medium);
+}
+
+.notice-state-body {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--fs-body-2);
+  white-space: pre-line;
+}
+
+.notice-state-actions {
+  display: flex;
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.notice-state .notice-primary,
+.notice-state .notice-ghost {
+  min-width: 280px;
 }
 
 .notice-detail {
@@ -1871,9 +1975,33 @@ button {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 24px;
+  gap: 28px;
   min-height: 0;
   width: 100%;
+}
+
+.help-screen > .help-form {
+  flex: 0 0 560px;
+  height: 560px;
+  gap: 10px;
+  padding: 20px 32px 8px;
+  overflow: hidden;
+}
+
+.help-screen > .help-form .help-option {
+  min-height: 84px;
+}
+
+.help-screen > .help-form .help-option--time {
+  min-height: 96px;
+  padding: 8px 16px 8px 8px;
+}
+
+.help-screen > .help-form .help-time {
+  min-height: 80px;
+  border-radius: var(--radius-pill);
+  font-size: 36px;
+  font-weight: var(--fw-medium);
 }
 
 .help-scrim {
@@ -1904,6 +2032,47 @@ button {
   align-items: center;
   width: min(740px, 100%);
   text-align: center;
+}
+
+/* P-09 본인 모집. 본문 칸 780×86, 위에서 200, 아래에서 270. */
+.help-popup--self {
+  position: relative;
+  width: 780px;
+  height: 556px;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.help-popup--self .help-modal-title {
+  position: absolute;
+  top: 92px;
+  right: 0;
+  left: 0;
+  margin: 0;
+}
+
+.help-popup--self .help-modal-note {
+  position: absolute;
+  top: 200px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 780px;
+  height: 86px;
+  margin: 0;
+  font-size: var(--fs-body-1);
+  line-height: 43px;
+  white-space: pre-line;
+}
+
+.help-popup--self .help-modal-actions {
+  position: absolute;
+  top: 372px;
+  right: 0;
+  left: 0;
+  margin: 0;
 }
 
 .help-result {
@@ -2074,6 +2243,7 @@ button {
 
 .help-mine-card {
   display: flex;
+  flex: 0 0 auto;
   flex-direction: column;
   align-items: stretch;
   gap: 12px;
@@ -2110,7 +2280,7 @@ button {
 }
 
 .help-mine-report {
-  align-self: flex-end;
+  align-self: flex-start;
   width: auto;
   min-width: 240px;
 }
@@ -2138,23 +2308,33 @@ button {
 }
 
 .help-mine-cancel {
-  display: flex;
+  display: grid;
   grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 8px;
+  gap: 12px 16px;
+  width: 100%;
+  margin-top: 4px;
 }
 
-.help-mine-cancel .notice-ghost {
+.notice-stage .help-mine-card .notice-ghost,
+.notice-stage .help-mine-card .notice-primary {
+  width: auto;
+  max-width: 100%;
+}
+
+.notice-stage .help-mine-cancel .notice-ghost {
   min-width: 220px;
   min-height: 80px;
 }
 
 .help-mine-until {
   margin: 0;
+  min-width: 0;
   font-size: 28px;
+  line-height: 1.3;
   color: var(--color-text-muted);
+  text-align: right;
 }
 
 .notice-audio-toast {
@@ -2230,17 +2410,25 @@ button {
 
 .help-form-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
 }
 
 .help-form-title {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   color: var(--color-text);
   font-size: 48px;
   font-weight: var(--fw-medium);
   line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.help-form-head .help-status {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .help-form-guide {
@@ -2272,8 +2460,43 @@ button {
   text-align: left;
 }
 
-.help-option--time {
+.help-option--time,
+.help-option--read {
   grid-template-columns: 150px minmax(0, 1fr);
+}
+
+.help-option--read {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.help-form--together {
+  gap: 24px;
+  padding: 32px 40px 28px;
+}
+
+.help-form--together .help-option--read {
+  grid-template-columns: 140px minmax(0, 1fr);
+  column-gap: 16px;
+}
+
+.help-form--together .help-option-chip {
+  box-sizing: border-box;
+  width: 140px;
+  height: 64px;
+  min-height: 64px;
+  padding: 0 8px;
+}
+
+.help-option--read .help-option-value {
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  white-space: normal;
 }
 
 .help-option.is-invalid {
@@ -2334,6 +2557,17 @@ button {
   gap: 16px;
 }
 
+.help-form-actions--end {
+  justify-content: flex-end;
+}
+
+.help-option-note {
+  margin-left: 8px;
+  color: var(--color-text-muted);
+  font-size: 28px;
+  font-weight: var(--fw-regular);
+}
+
 .notice-stage .help-form-actions .notice-ghost,
 .notice-stage .help-form-actions .notice-primary,
 .notice-stage .help-modal-actions .notice-ghost,
@@ -2361,11 +2595,24 @@ button {
   height: 140px;
 }
 
+.help-slot-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 16px;
+  width: 100%;
+}
+
+.help-slot-row .help-form-guide {
+  white-space: nowrap;
+}
+
 .help-time-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   width: 100%;
+  min-width: 0;
 }
 
 .help-time {
@@ -2689,16 +2936,28 @@ button {
 }
 
 .help-cal-legend {
-  margin: 0 0 0 auto;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 210px;
   min-width: 210px;
-  min-height: 76px;
-  padding: 8px 20px;
+  height: 76px;
+  margin: 0 0 0 auto;
+  padding: 8px 12px;
   border: 3px solid var(--color-line);
   border-radius: 18px;
   background: var(--color-surface);
   color: var(--color-text);
   font-size: 30px;
   font-weight: var(--fw-medium);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.help-cal-legend .accessible-text {
+  width: 100%;
+  text-align: center;
 }
 
 .help-cal-grid {
@@ -2926,6 +3185,13 @@ button {
   min-width: 200px;
 }
 
+.notice-stage .help-popup--self .help-modal-actions .notice-primary {
+  width: 312px;
+  min-width: 312px;
+  height: 104px;
+  min-height: 104px;
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    D-01~D-06 공동구매 — Figma v0.3 03_공동구매
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -3082,7 +3348,10 @@ button {
 }
 
 .market-modal--history {
+  box-sizing: border-box;
   width: min(920px, 100%);
+  height: min(1500px, 100%);
+  overflow: hidden;
 }
 
 .market-line-amount {
@@ -3118,6 +3387,16 @@ button {
   font-size: 28px;
   font-weight: var(--fw-regular);
   line-height: 1.35;
+}
+
+.market-sub-due {
+  color: var(--color-danger);
+  font-weight: var(--fw-medium);
+}
+
+.help-modal-note.market-sub-due {
+  color: var(--color-danger);
+  font-weight: var(--fw-medium);
 }
 
 .market-chip-row {
@@ -3177,18 +3456,51 @@ button {
 
 .market-history-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 90px auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 12px;
   align-items: center;
+  min-height: 72px;
 }
 
-.market-history-item span {
+.market-history-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.market-history-name {
+  min-width: 0;
   font-size: 32px;
 }
 
+.market-history-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.market-history-item .market-step--mini {
+  width: 56px;
+  min-width: 56px;
+  height: 56px;
+  border-radius: var(--radius-pill);
+}
+
+.market-history-count {
+  min-width: 84px;
+  color: var(--color-text);
+  font-size: 32px;
+  font-weight: var(--fw-medium);
+  text-align: center;
+}
+
 .market-status {
-  justify-self: end;
-  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 56px;
   padding: 8px 16px;
   border-radius: var(--radius-pill);
   background: var(--color-success-surface);

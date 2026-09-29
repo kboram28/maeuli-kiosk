@@ -80,6 +80,35 @@ export function productTitle(product) {
   return spec ? `${product.product_name} ${spec}` : product.product_name;
 }
 
+// 카탈로그 카드에만 쓰는 표시 이름. 장바구니·신청 확인은 productTitle 을 그대로 쓴다.
+const CATALOG_TITLES = {
+  계란: '계란 15구',
+  두부: '두부 1모',
+  우유: '우유 1L',
+  봉지라면: '신라면',
+  돼지고기: '돼지고기 600g',
+  쌀: '쌀 10kg',
+  생고등어: '고등어',
+  포장김치: '김치 2kg',
+  믹스커피: '믹스커피',
+  조미김: '조미김',
+  양파: '양파 1kg',
+  감자: '감자 1kg',
+  식용유: '식용유 1.8L',
+  진간장: '진간장 1.7L',
+  참치캔: '참치캔 150g',
+  '두루마리 휴지': '두루마리 휴지',
+  '액체 세탁세제': '세탁세제 3L',
+  주방세제: '주방세제 1.2L',
+  치약: '치약 120g',
+  생수: '생수 2L',
+};
+
+export function catalogTitle(product) {
+  const name = String(product?.product_name || '').trim();
+  return CATALOG_TITLES[name] || productTitle(product);
+}
+
 export function formatWon(amount) {
   if (amount == null || Number.isNaN(amount)) return '가격 미정';
   return `${Number(amount).toLocaleString('ko-KR')}원`;

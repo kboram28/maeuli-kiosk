@@ -63,15 +63,29 @@ def scenario_pumasi(c: httpx.Client) -> None:
     r = c.get("/help-requests", headers=h)
     body = r.json() if r.status_code == 200 else {}
     check(r.status_code == 200 and body.get("personalized") is True, "회원 품앗이 목록")
-    target = next((i for i in body.get("items", [])
-                   if (i.get("status") or {}).get("code") == "RECRUITING" and not i.get("is_mine")), None)
-    if check(target is not None, "지원할 수 있는 모집이 있음"):
-        hid = target.get("help_request_id") or target.get("id")
-        p = c.post(f"/help-requests/{hid}/applications", json={"mode": "preview"}, headers=h)
-        check(p.status_code == 200, "지원 미리보기", f"{p.status_code} {p.text[:120]}")
-        s = c.post(f"/help-requests/{hid}/applications", json={"mode": "submit", "confirmed": True}, headers=h)
-        ok = s.status_code in (200, 201)
-        if check(ok, "품앗이 지원", f"{s.status_code} {s.text[:160]}"):
+    candidates = [i for i in body.get("items", []) if (i.get("status") or {}).get("code") == "RECRUITING"]
+    if check(bool(candidates), "지원할 수 있는 모집이 있음"):
+        # [백엔드 수정] 목록 응답에는 "이게 내가 만든 모집인지" 알 수 있는 값이 없어서(개인정보 보호상
+        # 요청자를 안 알려줌) 미리 걸러낼 수 없다. 자기 모집이면 SELF_PARTICIPATION(422)이 오므로
+        # 그 경우만 다음 후보로 넘어간다.
+        hid = None
+        s = None
+        for cand in candidates:
+            cand_id = cand.get("help_request_id") or cand.get("id")
+            s = c.post(f"/help-requests/{cand_id}/applications", json={"mode": "submit", "confirmed": True}, headers=h)
+            # [백엔드 수정] 자기 모집(SELF_PARTICIPATION)이거나, 공유 서버에 이 계정이 이미 겹치는
+            # 시간대에 지원해 둔 기록이 있으면(SLOT_DUPLICATE_APPLICATION) 다음 후보로 넘어간다.
+            if s.status_code in (422, 409) and s.json().get("error_code") in (
+                "SELF_PARTICIPATION", "SLOT_DUPLICATE_APPLICATION"
+            ):
+                continue
+            hid = cand_id
+            break
+        p = c.post(f"/help-requests/{hid}/applications", json={"mode": "preview"}, headers=h) if hid else None
+        if p is not None:
+            check(p.status_code == 200, "지원 미리보기", f"{p.status_code} {p.text[:120]}")
+        ok = hid is not None and s.status_code in (200, 201)
+        if check(ok, "품앗이 지원", f"{s.status_code if s else 'N/A'} {s.text[:160] if s else '지원 가능한 모집이 전부 본인 소유'}"):
             aid = s.json().get("application_id")
             mine = c.get("/me/help-applications", headers=h).json()
             check(any(x.get("application_id") == aid for x in mine.get("items", [])), "내 지원 내역에 나옴")

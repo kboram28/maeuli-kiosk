@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { getHelpRequest, getHelpRequests, getMyHelpApplications, previewHelpApplication, submitHelpApplication } from '../api/kiosk';
+import { getHelpRequest, getHelpRequests, getMyHelpApplications, getMyHelpRequests, previewHelpApplication, submitHelpApplication } from '../api/kiosk';
+import { clearAiHandoff, readAiHandoff } from '../demo/aiHandoff';
 import { ensureSession } from '../ensureSession';
 import { needsIdentity, reopenIdentity } from '../guestAccess';
 import { dateWithWeekday, slotLabel, toKoreanDate } from '../helpFormat';
-import { HELP_APPLY_KEY, HELP_ID_KEY } from '../kioskSession';
+import { HELP_APPLY_KEY, HELP_DATE_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import HelpCalendar, { marksFromRequests } from './HelpCalendar';
 import { HelpBoard } from './HelpHomeScreen';
@@ -53,7 +54,11 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
   const [error, setError] = useState('');
   const [block, setBlock] = useState('');
   const [page, setPage] = useState(0);
-  const [pickedDate, setPickedDate] = useState(null);
+  const [pickedDate, setPickedDate] = useState(() => {
+    const saved = window.sessionStorage.getItem(HELP_DATE_KEY);
+    if (saved) window.sessionStorage.removeItem(HELP_DATE_KEY);
+    return saved || null;
+  });
 
   const screen = mode === 'list' ? 'E-06' : mode === 'detail' ? 'E-07' : mode === 'confirm' ? 'E-08' : 'E-09';
   const label = mode === 'list' ? '함께하기 목록' : mode === 'detail' ? '함께하기 상세' : mode === 'confirm' ? '지원 최종 확인' : '지원 완료';
@@ -76,6 +81,32 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
 
   useEffect(() => {
     if (mode === 'list') return undefined;
+    const handoff = readAiHandoff();
+    // AI가 저장한 지원은 화면에 남은 번호 대신 서버에서 모집과 내 지원 상태를 다시 읽는다.
+    if (mode === 'done' && handoff?.load === 'helpApplied' && handoff.id) {
+      let alive = true;
+      Promise.all([
+        getHelpRequest(handoff.id),
+        getMyHelpApplications({ limit: 20 }),
+      ]).then(([request, mine]) => {
+        if (!alive) return;
+        const mineItem = (mine?.items || []).find((item) => item.help_request_id === handoff.id);
+        if (!request && !mineItem) {
+          goToScreen('E-10');
+          return;
+        }
+        clearAiHandoff();
+        setDetail(request || mineItem);
+        if (mineItem?.status) {
+          setPreview({ result: { status: mineItem.status } });
+        }
+      }).catch((err) => {
+        if (!alive) return;
+        if (needsIdentity(err)) reopenIdentity('E-09');
+        else goToScreen('E-10');
+      });
+      return () => { alive = false; };
+    }
     const requestId = window.sessionStorage.getItem(HELP_ID_KEY);
     if (!requestId) {
       goToScreen('E-06');
@@ -118,6 +149,17 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     setError('');
     try {
       await ensureSession();
+      const mine = await getMyHelpRequests({ limit: 100 }).catch((err) => {
+        if (needsIdentity(err)) throw err;
+        return null;
+      });
+      const mineIds = new Set((mine?.items || []).map((item) => item.help_request_id));
+      if (mineIds.has(detail.help_request_id)) {
+        isSubmittingRef.current = false;
+        setBusy(false);
+        setBlock('self');
+        return;
+      }
       const res = await previewHelpApplication(detail.help_request_id, { requestVersion: detail.request_version });
       window.sessionStorage.setItem(HELP_APPLY_KEY, JSON.stringify(res));
       goToScreen('E-08');
@@ -126,6 +168,10 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
       setBusy(false);
       if (needsIdentity(err)) {
         reopenIdentity('E-07');
+        return;
+      }
+      if (err?.code === 'SELF_PARTICIPATION') {
+        setBlock('self');
         return;
       }
       if (err?.code === 'HELP_FULL') {
@@ -181,6 +227,10 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
           return;
         }
       }
+      if (err?.code === 'SELF_PARTICIPATION') {
+        setBlock('self');
+        return;
+      }
       if (err?.code === 'HELP_FULL' && (replaceApplicationId || preview?.checks?.slot_duplicate)) {
         setBlock('replace');
         return;
@@ -214,6 +264,16 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
               {pickedDate ? (
                 <HelpPress className="notice-ghost" label="전체 보기" onActivate={() => { setPickedDate(null); setPage(0); }} />
               ) : null}
+              <HelpPress
+                className="notice-ghost"
+                label="닫기"
+                onActivate={() => {
+                  // 고르기 카드를 닫으면 모집하기·함께하기 홈으로 돌아간다.
+                  setPickedDate(null);
+                  setPage(0);
+                  goToScreen('E-01');
+                }}
+              />
             </div>
             <div className="help-carousel-row">
               <button
@@ -269,36 +329,33 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
 
       {mode === 'detail' && detail ? (
         <>
-          <section className="help-form">
+          <section className="help-form help-form--together">
             <div className="help-form-head">
               <AccessibleText className="help-form-title">{detail.task}</AccessibleText>
               <span className="help-status">{remainingText(detail)}</span>
             </div>
-            <div className="help-option">
+            <div className="help-option help-option--read">
               <span className="help-option-chip">언제</span>
               <AccessibleText as="span" className="help-option-value">{dateWithWeekday(detail.work_date)}</AccessibleText>
             </div>
-            <div className="help-option">
+            <div className="help-option help-option--read">
               <span className="help-option-chip">어디</span>
               <AccessibleText as="span" className="help-option-value">{detail.place_detail ? `${detail.place} (${detail.place_detail})` : detail.place}</AccessibleText>
             </div>
-            <div className="help-option">
+            <div className="help-option help-option--read">
               <span className="help-option-chip">할 일</span>
               <AccessibleText as="span" className="help-option-value">{detail.task}</AccessibleText>
             </div>
-            <div className="help-time-row">
-              <AccessibleText className="help-form-guide">참여할 시간</AccessibleText>
-              {['MORNING', 'AFTERNOON', 'ALL_DAY'].map((code) => (
-                <span
-                  key={code}
-                  className={`help-time${detail.time_slot?.code === code || (!detail.time_slot?.code && code === 'MORNING') ? ' is-selected' : ''}`}
-                >
-                  {slotLabel(code)}
-                </span>
-              ))}
+            <div className="help-option help-option--read">
+              <span className="help-option-chip">시간</span>
+              <AccessibleText as="span" className="help-option-value">
+                {`${slotLabel(detail.time_slot?.code)} `}
+                <span className="help-option-note">(모집할 때 정해진 시간)</span>
+              </AccessibleText>
             </div>
             {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
             <div className="help-form-actions">
+              <HelpPress className="notice-ghost" label="닫기" onActivate={() => goToScreen('E-06')} />
               <HelpPress className="notice-primary" label="함께하기" disabled={busy} onActivate={startApply} />
             </div>
           </section>
@@ -389,22 +446,34 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
 
       {block ? (
         <div className="help-scrim">
-          <div className="help-popup help-popup--center" data-geometry-lock role="dialog" aria-modal="true">
+          <div className={`help-popup help-popup--center${block === 'self' ? ' help-popup--self' : ''}`} data-geometry-lock role="dialog" aria-modal="true">
             <AccessibleText className="help-modal-title">
-              {block === 'replace' ? '기존 신청은 그대로예요' : '모집 인원이 다 찼어요'}
+              {block === 'self' ? '본인이 올린 모집이에요' : block === 'replace' ? '기존 신청은 그대로예요' : '모집 인원이 다 찼어요'}
             </AccessibleText>
-            <AccessibleText className="help-modal-note">
-              {block === 'replace'
-                ? '바꾸는 사이에 자리가 다 찼어요. 처음 신청은 그대로 남아 있어요.'
-                : '참여할 수 있는 인원이 모두 찼어요. 다른 품앗이를 볼까요?'}
-            </AccessibleText>
+            {block === 'self' ? (
+              <AccessibleText className="help-modal-note">
+                {'자신이 모집한 품앗이에는\n참여 신청을 할 수 없어요.'}
+              </AccessibleText>
+            ) : (
+              <AccessibleText className="help-modal-note">
+                {block === 'replace'
+                  ? '바꾸는 사이에 자리가 다 찼어요. 처음 신청은 그대로 남아 있어요.'
+                  : '참여할 수 있는 인원이 모두 찼어요. 다른 품앗이를 볼까요?'}
+              </AccessibleText>
+            )}
             <div className="help-modal-actions">
               <HelpPress
                 className="notice-primary"
                 label={block === 'replace' ? '확인' : '다른 모집 보기'}
                 onActivate={() => {
+                  const next = block;
+                  if (next === 'self') {
+                    const date = isoDay(detail?.work_date);
+                    if (date) window.sessionStorage.setItem(HELP_DATE_KEY, date);
+                  }
                   setBlock('');
-                  goToScreen(block === 'replace' ? 'E-10' : 'E-06');
+                  if (next === 'replace') goToScreen('E-10');
+                  else goToScreen('E-06');
                 }}
               />
             </div>

@@ -24,6 +24,62 @@ router = APIRouter(
 )
 
 
+# [백엔드 추가] STT 없이 텍스트로 시연할 때(조종 창 → 키오스크 창) 화면도 함께 넘어가 보이도록,
+# 그래프 내부 action(app/ai/nodes/*.py 의 "action": "..." 값)을 화면 코드(frontend/src/flowRoutes.js)로
+# 옮겨 준다. 중간 입력 단계(예: 장바구니 담는 중, 모집 정보 입력 중)는 그 화면이 필요로 하는 값을
+# 이 대화가 갖고 있지 않아서 뺐다 — 목록·완료처럼 그 화면이 자기 데이터를 스스로 다시 불러오는
+# 화면만 넣는다. 화면표에 없는 코드가 오면 프론트가 무시하면 된다.
+ACTION_SCREEN_MAP = {
+    # 본인 확인(로그인). [백엔드 수정] 260929 — 모델이 실제로 내려주는 값(OPEN_IDENTITY)에 맞춤
+    # (전에 가칭으로 적어 둔 OPEN_IDENTITY_VERIFY가 아니라 OPEN_IDENTITY였음).
+    "OPEN_IDENTITY": "A-02",
+    # 공지
+    "OPEN_NOTICE_LIST": "C-01",
+    "ASK_NOTICE_SELECTION": "C-01",
+    "COMMUNITY_CHAT": "C-01",
+    # [백엔드 수정] 260929 — 공지 내용을 실제로 답하는 경우(SHOW_NOTICE_ANSWER)가 화면 이동 목록에
+    # 빠져 있어서, 내용은 읽어주는데 화면은 안 넘어가는 문제가 있었음. 특정 공지의 상세 화면(C-02/C-03)은
+    # notice_id·version_no 를 화면에 같이 넘겨야 정확한데 아직 그 값을 안 실어 보내서, 일단 공지
+    # 목록(C-01)으로라도 넘어가게 해서 "전혀 안 넘어가는" 것보다 낫게 함. 정확한 상세 화면 이동은
+    # notice_id 노출 작업(할 일로 남김) 이후에 더 정확하게 만들 수 있음.
+    "SHOW_NOTICE_ANSWER": "C-01",
+    # 품앗이 — 모집(등록)
+    "PUMASI_REQUEST_COMPLETED": "E-05",
+    # 품앗이 — 지원(참여). E-06 지원 가능 목록, E-09 지원 완료.
+    # [백엔드 수정] E-09는 "지원 완료" 화면이라(프론트 확인), 아직 완료 전인 목록/선택 단계를
+    # 잘못 E-09로 보내던 것을 E-06(목록)으로 바로잡음. 선택만 하고 아직 확정 전(APPLY_SELECTED)은
+    # 이 대화가 화면이 필요로 하는 값(E-07/E-08)을 갖고 있지 않아 화면 이동을 안 한다.
+    "PUMASI_HELP_REQUEST_LIST": "E-06",
+    "PUMASI_APPLY_LIST": "E-06",
+    "PUMASI_APPLY_COMPLETED": "E-09",
+    # 품앗이 — 지원 취소(260928). 목록·취소 완료 모두 "내 품앗이"(E-10)에서 그대로 보인다.
+    "PUMASI_CANCEL_LIST": "E-10",
+    "PUMASI_CANCEL_COMPLETED": "E-10",
+    # [백엔드 수정] 260929 — "내가 지원한 품앗이 보여줘"처럼 내 지원 내역만 요청한 경우, 모델이
+    # PUMASI_HELP_REQUEST_LIST(지원 가능 목록, E-06)와 구분되는 값을 새로 내려주게 됨.
+    # 응답 내용(내 지원 내역)과 화면(E-10 내 품앗이)이 이제 맞게 됨.
+    "PUMASI_MY_APPLICATION_LIST": "E-10",
+    # 장터
+    "OPEN_MARKET_PRODUCT_LIST": "D-01",
+    "OPEN_MARKET_VISIT_LIST": "D-01",
+    "OPEN_MARKET_CART": "D-02",
+    # [백엔드 추가] 260929 — 상품을 담고 나서 "이대로 주문하시겠어요?" 확인 질문을 할 때(장바구니
+    # 내용을 그대로 읽어 주는 시점)도 화면 이동 목록에 빠져 있어서, 장바구니에 담기는 중간 과정이
+    # 화면에 안 보이는 문제가 있었음. D-02는 자기 데이터를 스스로 다시 불러오는 화면이라 안전하게 매핑.
+    "market_confirm": "D-02",
+    "MARKET_REQUEST_SUBMITTED": "D-05",
+    "OPEN_MARKET_HISTORY": "D-06",
+    # 장터 — 주문 취소(260929). "취소할 물건" 목록도, 방금 취소가 끝난 것도 모두 내 신청내역(D-06)에서
+    # 그대로 보인다. 품앗이 지원 취소(PUMASI_CANCEL_LIST/COMPLETED → E-10)와 같은 원칙.
+    # [백엔드 수정] 260929 — 모델이 주문 취소 목록을 내려줄 때 화면 이동 매핑이 빠져 있어서
+    # 내용은 읽어주는데 화면은 그대로였던 문제를 SHOW_NOTICE_ANSWER 건과 같은 방식으로 바로잡음.
+    "MARKET_CANCEL_LIST": "D-06",
+    "MARKET_CANCEL_COMPLETED": "D-06",
+    # 종료
+    "END_SESSION": "F-03",
+}
+
+
 class AIChatIn(BaseModel):
     # [회원/비회원] member_id 는 무시된다(모델 호환용으로만 남김).
     # 회원 여부와 회원 ID 는 세션 토큰의 본인 확인 상태로만 정한다 (클라이언트가 보낸 값을 믿지 않음).
@@ -45,6 +101,17 @@ class AIChatOut(BaseModel):
     action: str | None = None  # [AI 추가] 260929 프론트엔드에 전달할 명령. 예) OPEN_IDENTITY: 본인 확인 화면을 띄움 (생년월일·비밀번호는 화면에서 받아 ACC-03 호출)
     is_member: bool = False       # 이 대화가 본인 확인을 마친 회원 대화인지
     audio: TtsOut | None = None  # tts=true 요청일 때만. 합성에 실패하면 null (자막으로 대체)
+    # [백엔드 추가] 값이 있으면 프론트가 이 화면 코드로 이동해도 좋다(그 화면이 필요한 데이터는
+    # 자기가 알아서 다시 불러온다). null이면 화면은 그대로 두고 응답 문장·소리만 보여 주면 된다.
+    screen: str | None = None
+    # [백엔드 추가] screen이 E-05/E-09/D-05(완료 화면)일 때, 방금 실제로 저장된 건의 번호.
+    # 그 외에는 null. 완료 화면이 이 번호로 바로 조회하면 된다.
+    help_request_id: str | None = None
+    market_request_id: str | None = None
+    # [백엔드 추가] 260929 — screen이 SHOW_NOTICE_ANSWER(지금은 C-01로 매핑)일 때, 방금 답한
+    # 그 공지의 ID·버전. 있으면 공지 상세(C-02/C-03)로 정확히 이동시킬 수 있다.
+    notice_id: str | None = None
+    notice_version_no: int | None = None
 
 
 @router.post("/chat", response_model=AIChatOut)
@@ -88,12 +155,28 @@ async def chat(
         selected_agent = result.get("selected_agent")
         should_end = result.get("should_end", False)
         action = result.get("action")  # [AI 추가] 260929
+        # [백엔드 수정] 대화 기록(thread)은 세션 내내 이어지는 하나의 상태라, 완료 시점에만 한 번
+        # 채워진 값이 다음 턴들에도 그대로 남아있다. 지금 턴의 action이 실제로 그 완료일 때만 내보낸다.
+        help_request_id = result.get("help_request_id") if action in (
+            "PUMASI_REQUEST_COMPLETED", "PUMASI_APPLY_COMPLETED") else None
+        market_request_id = result.get("market_request_id") if action == "MARKET_REQUEST_SUBMITTED" else None
+        # [백엔드 추가] 260929 — 모델이 답한 공지의 ID·버전(current_notice_id/current_notice_version_no)을
+        # 실어 보내면, 지금 턴이 실제로 그 답변(SHOW_NOTICE_ANSWER)일 때만 내보낸다.
+        notice_id = result.get("current_notice_id") if action == "SHOW_NOTICE_ANSWER" else None
+        notice_version_no = result.get("current_notice_version_no") if action == "SHOW_NOTICE_ANSWER" else None
     except BackendUserError as e:
         # 백엔드가 사용자에게 알려 주라고 한 오류(회원 전용, 마감, 중복 지원 등)는 대화 응답으로 돌려준다
         response_text, selected_agent, should_end, action = e.message, None, False, None  # [AI 수정] 260929
+        help_request_id = market_request_id = None
+        notice_id = notice_version_no = None
     except requests.RequestException:
         response_text = "잠시 문제가 생겼어요. 조금 뒤 다시 말씀해 주세요."
         selected_agent, should_end, action = None, False, None  # [AI 수정] 260929
+        help_request_id = market_request_id = None
+        notice_id = notice_version_no = None
+
+    # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
+    screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
 
     # 음성 합성 실패는 대화 자체를 실패시키지 않는다
     audio = None
@@ -110,4 +193,9 @@ async def chat(
         action=action,  # [AI 추가] 260929
         is_member=member,
         audio=audio,
+        screen=screen,
+        help_request_id=help_request_id,
+        market_request_id=market_request_id,
+        notice_id=notice_id,
+        notice_version_no=notice_version_no,
     )

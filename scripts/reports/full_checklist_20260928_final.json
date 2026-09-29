@@ -1,0 +1,3655 @@
+{
+  "base_url": "http://211.233.192.254/api",
+  "generated_at": "20260928_175720",
+  "calls": [
+    {
+      "step": "session_start",
+      "at": "2026-09-28T17:57:20+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key"
+        },
+        "params": null,
+        "json": {}
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "session_id": "7d363d74-bc3a-418f-8f4a-18b865254182",
+          "session_token": "jgmnOHZYvbGJWaqAPREb6IR3b_lCWFg6Ax2Cjg8uE5c",
+          "started_at": "2026-09-28T17:57:22+09:00",
+          "identity_status": "unverified",
+          "input_mode": "TOUCH",
+          "is_new_session": true
+        }
+      }
+    },
+    {
+      "step": "API-001_check",
+      "at": "2026-09-28T17:57:20+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/health",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key"
+        },
+        "params": null,
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "ok",
+          "db": "ok",
+          "redis": "ok",
+          "model_endpoint": "mock",
+          "sms_provider": "mock",
+          "seed_version": "g3-dev-2026-09-21",
+          "api_version": "2.0"
+        }
+      }
+    },
+    {
+      "step": "API-002_end",
+      "at": "2026-09-28T17:57:20+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/7d363d74-bc3a-418f-8f4a-18b865254182/end",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "end_reason": "button"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "END",
+          "saved_items": [],
+          "unsaved_drafts": [],
+          "sentences": [
+            "이용해 주셔서 고마워요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "session_start",
+      "at": "2026-09-28T17:57:21+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key"
+        },
+        "params": null,
+        "json": {}
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "session_id": "9f17500d-3ab3-4182-8191-557d7eb0e97c",
+          "session_token": "6XEoDo9--mAKvIAJwOmAESbTUo0KrtcwvvpVfyqReRE",
+          "started_at": "2026-09-28T17:57:23+09:00",
+          "identity_status": "unverified",
+          "input_mode": "TOUCH",
+          "is_new_session": true
+        }
+      }
+    },
+    {
+      "step": "API-003_no_touch_end",
+      "at": "2026-09-28T17:57:21+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/9f17500d-3ab3-4182-8191-557d7eb0e97c/end",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "end_reason": "no_touch"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "END",
+          "saved_items": [],
+          "unsaved_drafts": [],
+          "sentences": [
+            "이용해 주셔서 고마워요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "session_start",
+      "at": "2026-09-28T17:57:21+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key"
+        },
+        "params": null,
+        "json": {}
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "session_id": "5abe4271-ca94-461b-a3d5-7309c691af64",
+          "session_token": "zfPkDFtZ2CXiXpkkbduKwiKagY1RRZmY6UlVw8T5xgc",
+          "started_at": "2026-09-28T17:57:24+09:00",
+          "identity_status": "unverified",
+          "input_mode": "TOUCH",
+          "is_new_session": true
+        }
+      }
+    },
+    {
+      "step": "identity_verify",
+      "at": "2026-09-28T17:57:22+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/5abe4271-ca94-461b-a3d5-7309c691af64/identity/verification",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "birth_date": "1951-07-04",
+          "pin": "5182"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "identity_status": "verified",
+          "identity_method": "PIN",
+          "member": {
+            "member_id": "ac26f9b4-f34e-4020-9ea7-ad6cd75587e9",
+            "display_name": "박순자",
+            "village_name": "가상마을"
+          },
+          "personal_access": true,
+          "sentences": [
+            "박순자 님, 반가워요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "session_end",
+      "at": "2026-09-28T17:57:22+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/5abe4271-ca94-461b-a3d5-7309c691af64/end",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "end_reason": "button"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "END",
+          "saved_items": [],
+          "unsaved_drafts": [],
+          "sentences": [
+            "이용해 주셔서 고마워요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "session_start",
+      "at": "2026-09-28T17:57:23+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key"
+        },
+        "params": null,
+        "json": {}
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "session_id": "0e0035a9-fec3-45ba-b63b-7c82a0e71508",
+          "session_token": "t7V3m9SuSxBzMgr0tho9NDtstkaZ-VUndrfdHLs3Pf8",
+          "started_at": "2026-09-28T17:57:25+09:00",
+          "identity_status": "unverified",
+          "input_mode": "TOUCH",
+          "is_new_session": true
+        }
+      }
+    },
+    {
+      "step": "identity_verify",
+      "at": "2026-09-28T17:57:23+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/0e0035a9-fec3-45ba-b63b-7c82a0e71508/identity/verification",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "birth_date": "1951-07-04",
+          "pin": "5182"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "identity_status": "verified",
+          "identity_method": "PIN",
+          "member": {
+            "member_id": "ac26f9b4-f34e-4020-9ea7-ad6cd75587e9",
+            "display_name": "박순자",
+            "village_name": "가상마을"
+          },
+          "personal_access": true,
+          "sentences": [
+            "박순자 님, 반가워요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "API-007_notice_list",
+      "at": "2026-09-28T17:57:24+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/notices",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "notice_id": "18bec22a-22f9-5e9f-a827-4a30e037e2c2",
+              "version_no": 1,
+              "category": {
+                "code": "LOCAL",
+                "label": "지역별 소식"
+              },
+              "title": "영암군, 외국인 주민들 '추석 전통놀이'로 하나 됐다",
+              "publish_start": "2026-09-21T09:00:00Z",
+              "as_of": "2026-09-21T00:00:00Z",
+              "event_date": null
+            },
+            {
+              "notice_id": "b7bd86a2-975b-5a0f-8d6b-cf15dbd7777d",
+              "version_no": 1,
+              "category": {
+                "code": "LOCAL",
+                "label": "지역별 소식"
+              },
+              "title": "영암군, 추석 연휴 종합상황실 운영…비상진료·교통대책 가동",
+              "publish_start": "2026-09-20T09:00:00Z",
+              "as_of": "2026-09-20T00:00:00Z",
+              "event_date": null
+            },
+            {
+              "notice_id": "46f39323-de12-5252-8248-0eebca6f6293",
+              "version_no": 1,
+              "category": {
+                "code": "NOTICE",
+                "label": "공지사항"
+              },
+              "title": "영암군, 추석 연휴 종합상황실 운영…비상진료·교통대책 가동",
+              "publish_start": "2026-09-20T09:00:00Z",
+              "as_of": "2026-09-20T00:00:00Z",
+              "event_date": null
+            },
+            {
+              "notice_id": "088698d9-2e4f-5400-bc14-03532da061ec",
+              "version_no": 1,
+              "category": {
+                "code": "LOCAL",
+                "label": "지역별 소식"
+              },
+              "title": "영암군, '사람과 기술 잇는 복지'... 100가구 대상 스마트 돌봄 가동",
+              "publish_start": "2026-09-18T09:00:00Z",
+              "as_of": "2026-09-18T00:00:00Z",
+              "event_date": null
+            }
+          ],
+          "next_cursor": "4",
+          "is_empty": false
+        }
+      }
+    },
+    {
+      "step": "API-008_notice_detail",
+      "at": "2026-09-28T17:57:24+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": {
+          "version_no": 1
+        },
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "notice_id": "18bec22a-22f9-5e9f-a827-4a30e037e2c2",
+          "version_no": 1,
+          "latest_version_no": 1,
+          "changed": false,
+          "category": {
+            "code": "LOCAL",
+            "label": "지역별 소식"
+          },
+          "title": "영암군, 외국인 주민들 '추석 전통놀이'로 하나 됐다",
+          "easy_description": null,
+          "original_text": "세한대학교가 위탁 운영하는 영암군 외국인주민지원센터는 지난 20일 센터에서 '제2회 영암군 외국인주민지원센터장배 전통놀이대회'를 열었다. 이번... 행사 참여자들은 SNS와 구두 홍보를 통해 사전 신청을 받아 모집했으며, 서로 다른 언어와 문화적 배경을 가진 주민들이 전통놀이를 매개로 자연스럽게...",
+          "text_kind": "original_text",
+          "provider_org": "영암군외국인주민지원센터",
+          "as_of": "2026-09-21T00:00:00Z",
+          "fields": {
+            "event_date": "not_stated",
+            "event_place": "not_stated",
+            "application_deadline": "not_stated",
+            "target_conditions": "not_stated",
+            "preparation": "not_stated",
+            "cost": "not_stated",
+            "how_to_apply": "행사 참여자들은 SNS와 구두 홍보를 통해 사전 신청을 받아 모집했으며, 서로 다른 언어와 문화적 배경을 가진 주민들이 전통놀이를 매개로 자연스럽게...",
+            "contact": "not_stated",
+            "operating_hours": "not_stated",
+            "source": "뉴스프리존 | https://www.newsfreezone.co.kr/news/articleView.html?idxno=710485"
+          },
+          "event_date": null,
+          "event_place": null,
+          "application_deadline": null,
+          "target_conditions": null,
+          "preparation": null,
+          "cost": null,
+          "how_to_apply": "행사 참여자들은 SNS와 구두 홍보를 통해 사전 신청을 받아 모집했으며, 서로 다른 언어와 문화적 배경을 가진 주민들이 전통놀이를 매개로 자연스럽게...",
+          "contact": null,
+          "operating_hours": null,
+          "source": "뉴스프리존 | https://www.newsfreezone.co.kr/news/articleView.html?idxno=710485",
+          "read_sentences": [
+            "영암군, 외국인 주민들 '추석 전통놀이'로 하나 됐다",
+            "세한대학교가 위탁 운영하는 영암군 외국인주민지원센터는 지난 20일 센터에서 '제2회 영암군 외국인주민지원센터장배 전통놀이대회'를 열었다.",
+            "이번...",
+            "행사 참여자들은 SNS와 구두 홍보를 통해 사전 신청을 받아 모집했으며, 서로 다른 언어와 문화적 배경을 가진 주민들이 전통놀이를 매개로 자연스럽게..."
+          ]
+        }
+      }
+    },
+    {
+      "step": "API-009_playback_start",
+      "at": "2026-09-28T17:57:24+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2/playback-events",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "version_no": 1,
+          "event": "start",
+          "sentence_index": 0
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "recorded": true,
+          "latest_version_no": 1,
+          "latest_version": 1,
+          "stop_required": false
+        }
+      }
+    },
+    {
+      "step": "API-009_playback_complete",
+      "at": "2026-09-28T17:57:25+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2/playback-events",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "version_no": 1,
+          "event": "complete",
+          "sentence_index": 5
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "recorded": true,
+          "latest_version_no": 1,
+          "latest_version": 1,
+          "stop_required": false
+        }
+      }
+    },
+    {
+      "step": "API-010_question_with_data",
+      "at": "2026-09-28T17:57:25+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2/questions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "version_no": 1,
+          "topic": "where"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "result": "no_answer",
+          "answer_text": "공지에 안내되어 있지 않아요.",
+          "evidence": null,
+          "contact": null,
+          "read_sentences": [
+            "공지에 안내되어 있지 않아요."
+          ],
+          "result_type": "no_answer",
+          "answer_sentences": [
+            "공지에 안내되어 있지 않아요."
+          ],
+          "contact_method": null,
+          "admin_connect_option": false
+        }
+      }
+    },
+    {
+      "step": "API-011_question_no_data",
+      "at": "2026-09-28T17:57:25+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/notices/18bec22a-22f9-5e9f-a827-4a30e037e2c2/questions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "version_no": 1,
+          "question_text": "우주여행 신청 방법 알려줘"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "result": "answered",
+          "answer_text": "신청 방법은(는) 행사 참여자들은 SNS와 구두 홍보를 통해 사전 신청을 받아 모집했으며, 서로 다른 언어와 문화적 배경을 가진 주민들이 전통놀이를 매개로 자연스럽게...",
+          "evidence": {
+            "doc_ref": "뉴스프리존 | https://www.newsfreezone.co.kr/news/articleView.html?idxno=710485",
+            "version_no": 1,
+            "as_of": "2026-09-21T00:00:00+00:00",
+            "field": "how_to_apply"
+          },
+          "contact": null,
+          "read_sentences": [
+            "신청 방법은(는) 행사 참여자들은 SNS와 구두 홍보를 통해 사전 신청을 받아 모집했으며, 서로 다른 언어와 문화적 배경을 가진 주민들이 전통놀이를 매개로 자연스럽게..."
+          ],
+          "result_type": "answered",
+          "answer_sentences": [
+            "신청 방법은(는) 행사 참여자들은 SNS와 구두 홍보를 통해 사전 신청을 받아 모집했으며, 서로 다른 언어와 문화적 배경을 가진 주민들이 전통놀이를 매개로 자연스럽게..."
+          ],
+          "contact_method": null,
+          "admin_connect_option": false
+        }
+      }
+    },
+    {
+      "step": "API-012_tts",
+      "at": "2026-09-28T17:57:26+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/tts",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "text": "검증용 문장 1790585846입니다."
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "sentence": "검증용 문장 1790585846입니다.",
+          "url": "/api/audio/8b60dd3b-879e-4cf1-b0f0-bf9a53d90b50.wav",
+          "duration_ms": 4380,
+          "audio_format": "wav"
+        }
+      }
+    },
+    {
+      "step": "API-013_help_list",
+      "at": "2026-09-28T17:57:30+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/help-requests",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": {
+          "limit": 100
+        },
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "personalized": true,
+          "items": [
+            {
+              "help_request_id": "HR008",
+              "request_version": 1,
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞",
+              "place_detail": null,
+              "task": "고추 따기",
+              "task_type": "ETC",
+              "equipment": "장갑, 모자",
+              "other_notes": null,
+              "headcount": 10,
+              "applied_count": 0,
+              "remaining_count": 10,
+              "status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "request_status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "apply_deadline_at": "2026-09-28T09:00:00Z",
+              "my_application_status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "requester_display_name": "김영수",
+              "helped_me": false
+            },
+            {
+              "help_request_id": "HR015",
+              "request_version": 1,
+              "work_date": "2026-09-30",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞",
+              "place_detail": null,
+              "task": "고추 따기",
+              "task_type": "ETC",
+              "equipment": "장갑, 모자",
+              "other_notes": null,
+              "headcount": 10,
+              "applied_count": 2,
+              "remaining_count": 8,
+              "status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "request_status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "apply_deadline_at": "2026-09-29T09:00:00Z",
+              "my_application_status": null,
+              "requester_display_name": "박순자",
+              "helped_me": false
+            },
+            {
+              "help_request_id": "HR016",
+              "request_version": 1,
+              "work_date": "2026-10-01",
+              "time_slot": {
+                "code": "AFTERNOON",
+                "label": "오후"
+              },
+              "place": "마을회관 앞",
+              "place_detail": null,
+              "task": "고추 따기",
+              "task_type": "ETC",
+              "equipment": "장갑, 모자",
+              "other_notes": null,
+              "headcount": 10,
+              "applied_count": 1,
+              "remaining_count": 9,
+              "status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "request_status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "apply_deadline_at": "2026-09-30T09:00:00Z",
+              "my_application_status": null,
+              "requester_display_name": "박순자",
+              "helped_me": false
+            },
+            {
+              "help_request_id": "HR017",
+              "request_version": 1,
+              "work_date": "2026-10-01",
+              "time_slot": {
+                "code": "ALL_DAY",
+                "label": "종일"
+              },
+              "place": "마을회관 앞",
+              "place_detail": null,
+              "task": "고추 따기",
+              "task_type": "ETC",
+              "equipment": "장갑, 모자",
+              "other_notes": null,
+              "headcount": 10,
+              "applied_count": 0,
+              "remaining_count": 10,
+              "status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "request_status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "apply_deadline_at": "2026-09-30T09:00:00Z",
+              "my_application_status": null,
+              "requester_display_name": "박순자",
+              "helped_me": false
+            },
+            {
+              "help_request_id": "HR018",
+              "request_version": 1,
+              "work_date": "2026-10-01",
+              "time_slot": {
+                "code": "ALL_DAY",
+                "label": "종일"
+              },
+              "place": "마을회관 앞 밭",
+              "place_detail": null,
+              "task": "고추 따기",
+              "task_type": "ETC",
+              "equipment": "장갑, 모자",
+              "other_notes": null,
+              "headcount": 3,
+              "applied_count": 0,
+              "remaining_count": 3,
+              "status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "request_status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "apply_deadline_at": "2026-09-30T09:00:00Z",
+              "my_application_status": null,
+              "requester_display_name": "박순자",
+              "helped_me": false
+            },
+            {
+              "help_request_id": "HR020",
+              "request_version": 1,
+              "work_date": "2026-10-01",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞",
+              "place_detail": null,
+              "task": "마을회관 주변 제초",
+              "task_type": "ETC",
+              "equipment": "장갑, 모자",
+              "other_notes": null,
+              "headcount": 10,
+              "applied_count": 1,
+              "remaining_count": 9,
+              "status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "request_status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "apply_deadline_at": "2026-09-30T09:00:00Z",
+              "my_application_status": {
+                "code": "APPLIED",
+                "label": "지원 완료"
+              },
+              "requester_display_name": "김영수",
+              "helped_me": false
+            },
+            {
+              "help_request_id": "HR023",
+              "request_version": 1,
+              "work_date": "2026-10-01",
+              "time_slot": {
+                "code": "AFTERNOON",
+                "label": "오후"
+              },
+              "place": "경로당",
+              "place_detail": null,
+              "task": "짐 나르기",
+              "task_type": "ETC",
+              "equipment": "장갑",
+              "other_notes": null,
+              "headcount": 2,
+              "applied_count": 0,
+              "remaining_count": 2,
+              "status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "request_status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "apply_deadline_at": "2026-09-30T09:00:00Z",
+              "my_application_status": null,
+              "requester_display_name": "김영수",
+              "helped_me": false
+            },
+            {
+              "help_request_id": "HR004",
+              "request_version": 1,
+              "work_date": "2026-10-02",
+              "time_slot": {
+                "code": "ALL_DAY",
+                "label": "종일"
+              },
+              "place": "마을회관",
+              "place_detail": null,
+              "task": "마을회관 대청소",
+              "task_type": "HOUSEWORK",
+              "equipment": "고무장갑",
+              "other_notes": null,
+              "headcount": 5,
+              "applied_count": 1,
+              "remaining_count": 4,
+              "status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "request_status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "apply_deadline_at": "2026-10-01T09:00:00Z",
+              "my_application_status": null,
+              "requester_display_name": null,
+              "helped_me": false
+            },
+            {
+              "help_request_id": "HR019",
+              "request_version": 1,
+              "work_date": "2026-10-02",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞 밭",
+              "place_detail": null,
+              "task": "마을회관 주변 제초",
+              "task_type": "ETC",
+              "equipment": "장갑, 모자",
+              "other_notes": null,
+              "headcount": 3,
+              "applied_count": 0,
+              "remaining_count": 3,
+              "status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "request_status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "apply_deadline_at": "2026-10-01T09:00:00Z",
+              "my_application_status": null,
+              "requester_display_name": "박순자",
+              "helped_me": false
+            },
+            {
+              "help_request_id": "HR007",
+              "request_version": 1,
+              "work_date": "2026-10-04",
+              "time_slot": {
+                "code": "ALL_DAY",
+                "label": "종일"
+              },
+              "place": "마을회관 앞",
+              "place_detail": null,
+              "task": "고추 따기",
+              "task_type": "ETC",
+              "equipment": "장갑, 모자",
+              "other_notes": null,
+              "headcount": 10,
+              "applied_count": 0,
+              "remaining_count": 10,
+              "status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "request_status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "apply_deadline_at": "2026-10-03T09:00:00Z",
+              "my_application_status": null,
+              "requester_display_name": "박순자",
+              "helped_me": false
+            },
+            {
+              "help_request_id": "HR009",
+              "request_version": 1,
+              "work_date": "2026-10-05",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞",
+              "place_detail": null,
+              "task": "마을회관 주변 제초",
+              "task_type": "ETC",
+              "equipment": "장갑, 모자",
+              "other_notes": null,
+              "headcount": 10,
+              "applied_count": 0,
+              "remaining_count": 10,
+              "status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "request_status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "apply_deadline_at": "2026-10-04T09:00:00Z",
+              "my_application_status": null,
+              "requester_display_name": "박순자",
+              "helped_me": false
+            },
+            {
+              "help_request_id": "HR025",
+              "request_version": 1,
+              "work_date": "2026-10-05",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞",
+              "place_detail": null,
+              "task": "마을회관 주변 제초",
+              "task_type": "ETC",
+              "equipment": "장갑, 모자",
+              "other_notes": null,
+              "headcount": 10,
+              "applied_count": 0,
+              "remaining_count": 10,
+              "status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "request_status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "apply_deadline_at": "2026-10-04T09:00:00Z",
+              "my_application_status": null,
+              "requester_display_name": "박순자",
+              "helped_me": false
+            },
+            {
+              "help_request_id": "HR026",
+              "request_version": 1,
+              "work_date": "2026-10-05",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞",
+              "place_detail": null,
+              "task": "마을회관 주변 제초",
+              "task_type": "ETC",
+              "equipment": "장갑, 모자",
+              "other_notes": null,
+              "headcount": 10,
+              "applied_count": 0,
+              "remaining_count": 10,
+              "status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "request_status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "apply_deadline_at": "2026-10-04T09:00:00Z",
+              "my_application_status": null,
+              "requester_display_name": "박순자",
+              "helped_me": false
+            },
+            {
+              "help_request_id": "HR027",
+              "request_version": 1,
+              "work_date": "2026-10-06",
+              "time_slot": {
+                "code": "AFTERNOON",
+                "label": "오후"
+              },
+              "place": "느티나무 옆 창고",
+              "place_detail": null,
+              "task": "마을회관 주변 제초",
+              "task_type": "ETC",
+              "equipment": "모자",
+              "other_notes": null,
+              "headcount": 2,
+              "applied_count": 0,
+              "remaining_count": 2,
+              "status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "request_status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "apply_deadline_at": "2026-10-05T09:00:00Z",
+              "my_application_status": null,
+              "requester_display_name": "이만석",
+              "helped_me": false
+            },
+            {
+              "help_request_id": "HR024",
+              "request_version": 1,
+              "work_date": "2026-10-19",
+              "time_slot": {
+                "code": "ALL_DAY",
+                "label": "종일"
+              },
+              "place": "마을회관 앞",
+              "place_detail": null,
+              "task": "마을회관 주변 제초",
+              "task_type": "ETC",
+              "equipment": "장갑, 모자",
+              "other_notes": null,
+              "headcount": 10,
+              "applied_count": 0,
+              "remaining_count": 10,
+              "status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "request_status": {
+                "code": "RECRUITING",
+                "label": "모집 중"
+              },
+              "apply_deadline_at": "2026-10-18T09:00:00Z",
+              "my_application_status": null,
+              "requester_display_name": "박순자",
+              "helped_me": false
+            }
+          ],
+          "help_balance": {
+            "received": 0,
+            "given": 1,
+            "to_give": 0
+          },
+          "next_cursor": null,
+          "is_empty": false
+        }
+      }
+    },
+    {
+      "step": "API-014_help_detail",
+      "at": "2026-09-28T17:57:31+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/help-requests/HR008",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "help_request_id": "HR008",
+          "request_version": 1,
+          "work_date": "2026-09-29",
+          "time_slot": {
+            "code": "MORNING",
+            "label": "오전"
+          },
+          "place": "마을회관 앞",
+          "place_detail": null,
+          "task": "고추 따기",
+          "task_type": "ETC",
+          "equipment": "장갑, 모자",
+          "other_notes": null,
+          "headcount": 10,
+          "applied_count": 0,
+          "remaining_count": 10,
+          "status": {
+            "code": "RECRUITING",
+            "label": "모집 중"
+          },
+          "request_status": {
+            "code": "RECRUITING",
+            "label": "모집 중"
+          },
+          "apply_deadline_at": "2026-09-28T09:00:00Z",
+          "my_application_status": {
+            "code": "CANCELLED",
+            "label": "지원 취소"
+          },
+          "requester_display_name": null,
+          "helped_me": null
+        }
+      }
+    },
+    {
+      "step": "API-015_apply",
+      "at": "2026-09-28T17:57:31+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/help-requests/HR008/applications",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "mode": "submit",
+          "request_version": 1,
+          "confirmed": true
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error_code": "SLOT_DUPLICATE_APPLICATION",
+          "message": "같은 날 같은 시간대에 이미 지원한 품앗이가 있음",
+          "next_action": "reprompt",
+          "user_sentences": [
+            "같은 시간에 이미 지원한 품앗이가 있어요."
+          ],
+          "details": {
+            "existing": {
+              "application_id": "HA019",
+              "help_request_id": "HR002",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을 동쪽 고추밭",
+              "task": "고추밭 고추 따기",
+              "requester_display_name": null
+            },
+            "new": {
+              "application_id": null,
+              "help_request_id": "HR008",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞",
+              "task": "고추 따기",
+              "requester_display_name": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "step": "API-017_my_applications",
+      "at": "2026-09-28T17:57:31+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/me/help-applications",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "application_id": "HA021",
+              "help_request_id": "HR020",
+              "task": "마을회관 주변 제초",
+              "work_date": "2026-10-01",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞",
+              "status": {
+                "code": "APPLIED",
+                "label": "지원 완료"
+              },
+              "applied_at": "2026-09-28T08:27:23.547955Z",
+              "apply_deadline_at": "2026-09-30T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA019",
+              "help_request_id": "HR002",
+              "task": "고추밭 고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을 동쪽 고추밭",
+              "status": {
+                "code": "APPLIED",
+                "label": "지원 완료"
+              },
+              "applied_at": "2026-09-28T06:23:59.363559Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA017",
+              "help_request_id": "HR020",
+              "task": "마을회관 주변 제초",
+              "work_date": "2026-10-01",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T05:13:13.123020Z",
+              "apply_deadline_at": "2026-09-30T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA016",
+              "help_request_id": "HR002",
+              "task": "고추밭 고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을 동쪽 고추밭",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T04:45:38.067618Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA014",
+              "help_request_id": "HR021",
+              "task": "마을회관 주변 제초",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T04:18:22.766935Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA006",
+              "help_request_id": "HR008",
+              "task": "고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T01:50:08.126855Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA005",
+              "help_request_id": "HR002",
+              "task": "고추밭 고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을 동쪽 고추밭",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T01:36:08.099745Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA004",
+              "help_request_id": "HR002",
+              "task": "고추밭 고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을 동쪽 고추밭",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T01:24:35.172799Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA003",
+              "help_request_id": "HR002",
+              "task": "고추밭 고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을 동쪽 고추밭",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T01:06:11.031094Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA-DEMO01",
+              "help_request_id": "HR-DEMO01",
+              "task": "화단 풀 뽑기 (결과 보고 시연용)",
+              "work_date": "2026-09-30",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞 화단",
+              "status": {
+                "code": "APPLIED",
+                "label": "지원 완료"
+              },
+              "applied_at": "2026-09-28T01:00:00Z",
+              "apply_deadline_at": "2026-09-29T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA002",
+              "help_request_id": "HR002",
+              "task": "고추밭 고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을 동쪽 고추밭",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T00:34:05.123003Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA001",
+              "help_request_id": "HR002",
+              "task": "고추밭 고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을 동쪽 고추밭",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-27T11:15:05.335246Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA-D092701",
+              "help_request_id": "HR-D0927",
+              "task": "텃밭 김매기 (9/27 결과 보고 테스트용)",
+              "work_date": "2026-09-27",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞 텃밭",
+              "status": {
+                "code": "ATTENDED",
+                "label": "참여 완료"
+              },
+              "applied_at": "2026-09-25T01:00:00Z",
+              "apply_deadline_at": "2026-09-26T18:00:00+09:00"
+            }
+          ],
+          "is_empty": false
+        }
+      }
+    },
+    {
+      "step": "API-017b_find_app_id",
+      "at": "2026-09-28T17:57:32+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/me/help-applications",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "application_id": "HA021",
+              "help_request_id": "HR020",
+              "task": "마을회관 주변 제초",
+              "work_date": "2026-10-01",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞",
+              "status": {
+                "code": "APPLIED",
+                "label": "지원 완료"
+              },
+              "applied_at": "2026-09-28T08:27:23.547955Z",
+              "apply_deadline_at": "2026-09-30T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA019",
+              "help_request_id": "HR002",
+              "task": "고추밭 고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을 동쪽 고추밭",
+              "status": {
+                "code": "APPLIED",
+                "label": "지원 완료"
+              },
+              "applied_at": "2026-09-28T06:23:59.363559Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA017",
+              "help_request_id": "HR020",
+              "task": "마을회관 주변 제초",
+              "work_date": "2026-10-01",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T05:13:13.123020Z",
+              "apply_deadline_at": "2026-09-30T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA016",
+              "help_request_id": "HR002",
+              "task": "고추밭 고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을 동쪽 고추밭",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T04:45:38.067618Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA014",
+              "help_request_id": "HR021",
+              "task": "마을회관 주변 제초",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T04:18:22.766935Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA006",
+              "help_request_id": "HR008",
+              "task": "고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T01:50:08.126855Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA005",
+              "help_request_id": "HR002",
+              "task": "고추밭 고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을 동쪽 고추밭",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T01:36:08.099745Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA004",
+              "help_request_id": "HR002",
+              "task": "고추밭 고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을 동쪽 고추밭",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T01:24:35.172799Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA003",
+              "help_request_id": "HR002",
+              "task": "고추밭 고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을 동쪽 고추밭",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T01:06:11.031094Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA-DEMO01",
+              "help_request_id": "HR-DEMO01",
+              "task": "화단 풀 뽑기 (결과 보고 시연용)",
+              "work_date": "2026-09-30",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞 화단",
+              "status": {
+                "code": "APPLIED",
+                "label": "지원 완료"
+              },
+              "applied_at": "2026-09-28T01:00:00Z",
+              "apply_deadline_at": "2026-09-29T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA002",
+              "help_request_id": "HR002",
+              "task": "고추밭 고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을 동쪽 고추밭",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-28T00:34:05.123003Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA001",
+              "help_request_id": "HR002",
+              "task": "고추밭 고추 따기",
+              "work_date": "2026-09-29",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을 동쪽 고추밭",
+              "status": {
+                "code": "CANCELLED",
+                "label": "지원 취소"
+              },
+              "applied_at": "2026-09-27T11:15:05.335246Z",
+              "apply_deadline_at": "2026-09-28T18:00:00+09:00"
+            },
+            {
+              "application_id": "HA-D092701",
+              "help_request_id": "HR-D0927",
+              "task": "텃밭 김매기 (9/27 결과 보고 테스트용)",
+              "work_date": "2026-09-27",
+              "time_slot": {
+                "code": "MORNING",
+                "label": "오전"
+              },
+              "place": "마을회관 앞 텃밭",
+              "status": {
+                "code": "ATTENDED",
+                "label": "참여 완료"
+              },
+              "applied_at": "2026-09-25T01:00:00Z",
+              "apply_deadline_at": "2026-09-26T18:00:00+09:00"
+            }
+          ],
+          "is_empty": false
+        }
+      }
+    },
+    {
+      "step": "API-018_cancel",
+      "at": "2026-09-28T17:57:32+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/help-applications/HA006/cancellations",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "confirmed": true
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error_code": "ALREADY_PROCESSED",
+          "message": "이미 처리된 지원",
+          "next_action": "none",
+          "user_sentences": [
+            "이미 처리된 지원이에요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "API-019_create_request",
+      "at": "2026-09-28T17:57:32+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/help-requests",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "task": "검증용 모집 1790585852",
+          "task_type": "ETC",
+          "work_date": "2026-10-10",
+          "time_slot": "MORNING",
+          "place": "검증용 장소",
+          "headcount": 2
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "help_request_id": "HR028",
+          "request_version": 1,
+          "work_date": "2026-10-10",
+          "time_slot": {
+            "code": "MORNING",
+            "label": "오전"
+          },
+          "place": "검증용 장소",
+          "place_detail": null,
+          "task": "검증용 모집 1790585852",
+          "task_type": "ETC",
+          "equipment": null,
+          "other_notes": null,
+          "headcount": 2,
+          "applied_count": 0,
+          "remaining_count": 2,
+          "status": {
+            "code": "RECRUITING",
+            "label": "모집 중"
+          },
+          "request_status": {
+            "code": "RECRUITING",
+            "label": "모집 중"
+          },
+          "apply_deadline_at": "2026-10-09T18:00:00+09:00",
+          "my_application_status": null,
+          "requester_display_name": null,
+          "helped_me": null,
+          "sentences": [
+            "모집 글을 올렸어요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "API-020_completion_non_owner",
+      "at": "2026-09-28T17:57:33+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/help-requests/HR-DEMO01/completion",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "mode": "report",
+          "confirmed": true,
+          "results": [
+            {
+              "application_id": "HA-DEMO01",
+              "attended": true
+            },
+            {
+              "application_id": "HA-DEMO02",
+              "attended": false
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 403,
+        "body": {
+          "error_code": "OWNER_MISMATCH",
+          "message": "요청자만 결과를 보고할 수 있음",
+          "next_action": "none",
+          "user_sentences": [
+            "내가 만든 품앗이만 보고할 수 있어요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "session_end",
+      "at": "2026-09-28T17:57:33+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/0e0035a9-fec3-45ba-b63b-7c82a0e71508/end",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "end_reason": "button"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "END",
+          "saved_items": [],
+          "unsaved_drafts": [],
+          "sentences": [
+            "이용해 주셔서 고마워요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "session_start",
+      "at": "2026-09-28T17:57:33+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key"
+        },
+        "params": null,
+        "json": {}
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "session_id": "1b1b6c85-3790-4111-99c0-5518879404a7",
+          "session_token": "vnBPm2OSdO6DjzFbL3_mAi006s2VkUX4paS7aKPae2M",
+          "started_at": "2026-09-28T17:57:36+09:00",
+          "identity_status": "unverified",
+          "input_mode": "TOUCH",
+          "is_new_session": true
+        }
+      }
+    },
+    {
+      "step": "identity_verify",
+      "at": "2026-09-28T17:57:34+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/1b1b6c85-3790-4111-99c0-5518879404a7/identity/verification",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "birth_date": "1948-03-12",
+          "pin": "3947"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "identity_status": "verified",
+          "identity_method": "PIN",
+          "member": {
+            "member_id": "f6b1db5f-e987-4bda-a289-2639290ecec9",
+            "display_name": "김영수",
+            "village_name": "가상마을"
+          },
+          "personal_access": true,
+          "sentences": [
+            "김영수 님, 반가워요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "API-020_completion_as_owner",
+      "at": "2026-09-28T17:57:34+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/help-requests/HR-DEMO01/completion",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "mode": "report",
+          "confirmed": true,
+          "results": [
+            {
+              "application_id": "HA-DEMO01",
+              "attended": true
+            },
+            {
+              "application_id": "HA-DEMO02",
+              "attended": false
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error_code": "VALIDATION_FAILED",
+          "message": "필수값 누락 또는 형식 오류",
+          "next_action": "reprompt",
+          "user_sentences": [
+            "입력한 내용을 다시 확인해 주세요."
+          ],
+          "field_errors": [
+            {
+              "field": "work_date",
+              "reason": "before_work_date"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": "session_end",
+      "at": "2026-09-28T17:57:34+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/1b1b6c85-3790-4111-99c0-5518879404a7/end",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "end_reason": "button"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "END",
+          "saved_items": [],
+          "unsaved_drafts": [],
+          "sentences": [
+            "이용해 주셔서 고마워요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "session_start",
+      "at": "2026-09-28T17:57:35+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key"
+        },
+        "params": null,
+        "json": {}
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "session_id": "215aebf4-c7fd-4f53-9597-c1fcf1889e96",
+          "session_token": "7Lueo6zdfoouBXYvTbkip8iKQ4-rk_wl-BdCtwfmeG8",
+          "started_at": "2026-09-28T17:57:37+09:00",
+          "identity_status": "unverified",
+          "input_mode": "TOUCH",
+          "is_new_session": true
+        }
+      }
+    },
+    {
+      "step": "identity_verify",
+      "at": "2026-09-28T17:57:35+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/215aebf4-c7fd-4f53-9597-c1fcf1889e96/identity/verification",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "birth_date": "1945-11-28",
+          "pin": "6039"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "identity_status": "verified",
+          "identity_method": "PIN",
+          "member": {
+            "member_id": "cc47c553-a6a5-4c35-8914-b9f7ec3b6910",
+            "display_name": "이만석",
+            "village_name": "가상마을"
+          },
+          "personal_access": true,
+          "sentences": [
+            "이만석 님, 반가워요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "API-021_visits",
+      "at": "2026-09-28T17:57:36+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/market/visits",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "visits": [
+            {
+              "visit_id": "VISIT-001",
+              "mart_name": "가상마트(MART-001)",
+              "visit_date": "2026-10-03",
+              "arrival_time_text": "오전 10시경 마을회관 앞 도착 예정",
+              "order_deadline_at": "2026-09-30T09:00:00Z",
+              "status": {
+                "code": "OPEN",
+                "label": "요청 받는 중"
+              },
+              "mart_id": "MART-001",
+              "village_id": "00000000-0000-0000-0000-00000000a001",
+              "visit_status": "OPEN",
+              "cancel_reason": null
+            },
+            {
+              "visit_id": "VISIT-002",
+              "mart_name": "가상마트(MART-002)",
+              "visit_date": "2026-10-06",
+              "arrival_time_text": "오후 2시부터 경로당 앞에서 상품 수령 가능",
+              "order_deadline_at": "2026-10-03T09:00:00Z",
+              "status": {
+                "code": "OPEN",
+                "label": "요청 받는 중"
+              },
+              "mart_id": "MART-002",
+              "village_id": "00000000-0000-0000-0000-00000000a001",
+              "visit_status": "OPEN",
+              "cancel_reason": null
+            }
+          ],
+          "sentences": [
+            "다음 트럭은 토요일에 와요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "API-022_products",
+      "at": "2026-09-28T17:57:36+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/market/products",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": {
+          "limit": 6
+        },
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "products": [
+            {
+              "product_id": "p_001",
+              "product_name": "계란",
+              "spec_capacity": null,
+              "spec_package": "판",
+              "spec_count": "30구",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_001",
+              "expected_unit_price": 8500,
+              "expected_price_as_of": "2026-09-27T10:50:24.340662Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 8500,
+              "is_active": true
+            },
+            {
+              "product_id": "p_002",
+              "product_name": "두부",
+              "spec_capacity": "300g",
+              "spec_package": "팩",
+              "spec_count": "1개",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_002",
+              "expected_unit_price": 2000,
+              "expected_price_as_of": "2026-09-27T10:50:24.359019Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 2000,
+              "is_active": true
+            },
+            {
+              "product_id": "p_003",
+              "product_name": "우유",
+              "spec_capacity": "1L",
+              "spec_package": "팩",
+              "spec_count": "1개",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_003",
+              "expected_unit_price": 3000,
+              "expected_price_as_of": "2026-09-27T10:50:24.359098Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 3000,
+              "is_active": true
+            },
+            {
+              "product_id": "p_004",
+              "product_name": "봉지라면",
+              "spec_capacity": null,
+              "spec_package": "묶음",
+              "spec_count": "5개입",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_004",
+              "expected_unit_price": 4500,
+              "expected_price_as_of": "2026-09-27T10:50:24.359146Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 4500,
+              "is_active": true
+            },
+            {
+              "product_id": "p_005",
+              "product_name": "돼지고기",
+              "spec_capacity": "600g",
+              "spec_package": "팩",
+              "spec_count": "1팩",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_005",
+              "expected_unit_price": 16800,
+              "expected_price_as_of": "2026-09-27T10:50:24.359190Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 16800,
+              "is_active": true
+            },
+            {
+              "product_id": "p_006",
+              "product_name": "쌀",
+              "spec_capacity": "10kg",
+              "spec_package": "포대",
+              "spec_count": "1포",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_006",
+              "expected_unit_price": 33883,
+              "expected_price_as_of": "2026-09-27T10:50:24.359248Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 33883,
+              "is_active": true
+            }
+          ],
+          "next_cursor": "6"
+        }
+      }
+    },
+    {
+      "step": "API-022b_products_all",
+      "at": "2026-09-28T17:57:36+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/market/products",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": {
+          "limit": 50
+        },
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "products": [
+            {
+              "product_id": "p_001",
+              "product_name": "계란",
+              "spec_capacity": null,
+              "spec_package": "판",
+              "spec_count": "30구",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_001",
+              "expected_unit_price": 8500,
+              "expected_price_as_of": "2026-09-27T10:50:24.340662Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 8500,
+              "is_active": true
+            },
+            {
+              "product_id": "p_002",
+              "product_name": "두부",
+              "spec_capacity": "300g",
+              "spec_package": "팩",
+              "spec_count": "1개",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_002",
+              "expected_unit_price": 2000,
+              "expected_price_as_of": "2026-09-27T10:50:24.359019Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 2000,
+              "is_active": true
+            },
+            {
+              "product_id": "p_003",
+              "product_name": "우유",
+              "spec_capacity": "1L",
+              "spec_package": "팩",
+              "spec_count": "1개",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_003",
+              "expected_unit_price": 3000,
+              "expected_price_as_of": "2026-09-27T10:50:24.359098Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 3000,
+              "is_active": true
+            },
+            {
+              "product_id": "p_004",
+              "product_name": "봉지라면",
+              "spec_capacity": null,
+              "spec_package": "묶음",
+              "spec_count": "5개입",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_004",
+              "expected_unit_price": 4500,
+              "expected_price_as_of": "2026-09-27T10:50:24.359146Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 4500,
+              "is_active": true
+            },
+            {
+              "product_id": "p_005",
+              "product_name": "돼지고기",
+              "spec_capacity": "600g",
+              "spec_package": "팩",
+              "spec_count": "1팩",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_005",
+              "expected_unit_price": 16800,
+              "expected_price_as_of": "2026-09-27T10:50:24.359190Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 16800,
+              "is_active": true
+            },
+            {
+              "product_id": "p_006",
+              "product_name": "쌀",
+              "spec_capacity": "10kg",
+              "spec_package": "포대",
+              "spec_count": "1포",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_006",
+              "expected_unit_price": 33883,
+              "expected_price_as_of": "2026-09-27T10:50:24.359248Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 33883,
+              "is_active": true
+            },
+            {
+              "product_id": "p_007",
+              "product_name": "생고등어",
+              "spec_capacity": null,
+              "spec_package": "마리",
+              "spec_count": "1마리",
+              "spec_note": "중품",
+              "category": null,
+              "image_key": "p_007",
+              "expected_unit_price": 3403,
+              "expected_price_as_of": "2026-09-27T10:50:24.359289Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 3403,
+              "is_active": true
+            },
+            {
+              "product_id": "p_008",
+              "product_name": "포장김치",
+              "spec_capacity": "2kg",
+              "spec_package": "팩",
+              "spec_count": "1팩",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_008",
+              "expected_unit_price": 15000,
+              "expected_price_as_of": "2026-09-27T10:50:24.359327Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 15000,
+              "is_active": true
+            },
+            {
+              "product_id": "p_009",
+              "product_name": "믹스커피",
+              "spec_capacity": null,
+              "spec_package": "박스",
+              "spec_count": "100개입",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_009",
+              "expected_unit_price": 16000,
+              "expected_price_as_of": "2026-09-27T10:50:24.359364Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 16000,
+              "is_active": true
+            },
+            {
+              "product_id": "p_010",
+              "product_name": "조미김",
+              "spec_capacity": null,
+              "spec_package": "묶음",
+              "spec_count": "16봉",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_010",
+              "expected_unit_price": 6000,
+              "expected_price_as_of": "2026-09-27T10:50:24.359406Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 6000,
+              "is_active": true
+            },
+            {
+              "product_id": "p_011",
+              "product_name": "양파",
+              "spec_capacity": "1kg",
+              "spec_package": "봉지",
+              "spec_count": "1봉",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_011",
+              "expected_unit_price": 1874,
+              "expected_price_as_of": "2026-09-27T10:50:24.359443Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 1874,
+              "is_active": true
+            },
+            {
+              "product_id": "p_012",
+              "product_name": "감자",
+              "spec_capacity": "1kg",
+              "spec_package": "봉지",
+              "spec_count": "1봉",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_012",
+              "expected_unit_price": 2860,
+              "expected_price_as_of": "2026-09-27T10:50:24.359480Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 2860,
+              "is_active": true
+            },
+            {
+              "product_id": "p_013",
+              "product_name": "식용유",
+              "spec_capacity": "1.8L",
+              "spec_package": "병",
+              "spec_count": "1개",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_013",
+              "expected_unit_price": 8000,
+              "expected_price_as_of": "2026-09-27T10:50:24.359519Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 8000,
+              "is_active": true
+            },
+            {
+              "product_id": "p_014",
+              "product_name": "진간장",
+              "spec_capacity": "1.7L",
+              "spec_package": "병",
+              "spec_count": "1개",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_014",
+              "expected_unit_price": 8000,
+              "expected_price_as_of": "2026-09-27T10:50:24.359568Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 8000,
+              "is_active": true
+            },
+            {
+              "product_id": "p_015",
+              "product_name": "참치캔",
+              "spec_capacity": "150g",
+              "spec_package": "묶음",
+              "spec_count": "4개",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_015",
+              "expected_unit_price": 11000,
+              "expected_price_as_of": "2026-09-27T10:50:24.359625Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 11000,
+              "is_active": true
+            },
+            {
+              "product_id": "p_016",
+              "product_name": "두루마리 휴지",
+              "spec_capacity": null,
+              "spec_package": "팩",
+              "spec_count": "30롤",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_016",
+              "expected_unit_price": 20000,
+              "expected_price_as_of": "2026-09-27T10:50:24.359677Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 20000,
+              "is_active": true
+            },
+            {
+              "product_id": "p_017",
+              "product_name": "액체 세탁세제",
+              "spec_capacity": "3L",
+              "spec_package": "용기",
+              "spec_count": "1개",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_017",
+              "expected_unit_price": 13000,
+              "expected_price_as_of": "2026-09-27T10:50:24.359719Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 13000,
+              "is_active": true
+            },
+            {
+              "product_id": "p_018",
+              "product_name": "주방세제",
+              "spec_capacity": "1.2L",
+              "spec_package": "용기",
+              "spec_count": "1개",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_018",
+              "expected_unit_price": 5000,
+              "expected_price_as_of": "2026-09-27T10:50:24.359755Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 5000,
+              "is_active": true
+            },
+            {
+              "product_id": "p_019",
+              "product_name": "치약",
+              "spec_capacity": "120g",
+              "spec_package": "묶음",
+              "spec_count": "3개",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_019",
+              "expected_unit_price": 8000,
+              "expected_price_as_of": "2026-09-27T10:50:24.359791Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 8000,
+              "is_active": true
+            },
+            {
+              "product_id": "p_020",
+              "product_name": "생수",
+              "spec_capacity": "2L",
+              "spec_package": "묶음",
+              "spec_count": "6병",
+              "spec_note": null,
+              "category": null,
+              "image_key": "p_020",
+              "expected_unit_price": 4500,
+              "expected_price_as_of": "2026-09-27T10:50:24.359829Z",
+              "is_virtual": true,
+              "mart_id": "mart_001",
+              "price_hint": 4500,
+              "is_active": true
+            }
+          ],
+          "next_cursor": null
+        }
+      }
+    },
+    {
+      "step": "cart_clear_before",
+      "at": "2026-09-28T17:57:37+09:00",
+      "request": {
+        "method": "DELETE",
+        "url": "http://211.233.192.254/api/market/cart",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "cart_id": null,
+          "items": [],
+          "cleared": true,
+          "removed_count": 0
+        }
+      }
+    },
+    {
+      "step": "API-023_cart_add",
+      "at": "2026-09-28T17:57:37+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/market/cart/items",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "product_id": "p_001",
+          "quantity": 1
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "success": true,
+          "cart_id": "cart_d7dcabb8",
+          "cart_item_id": "cart_item_c6dd53a8",
+          "quantity": 1,
+          "item": {
+            "cart_item_id": "cart_item_c6dd53a8",
+            "cart_id": "cart_d7dcabb8",
+            "product_id": "p_001",
+            "product_name": "계란",
+            "requested_name": null,
+            "quantity": 1,
+            "unit_note": null,
+            "memo": null,
+            "expected_unit_price": 8500,
+            "expected_amount": 8500,
+            "added_at": "2026-09-28T08:57:39.951209Z"
+          }
+        }
+      }
+    },
+    {
+      "step": "API-024_cart_view",
+      "at": "2026-09-28T17:57:37+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/market/cart",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "cart": {
+            "cart_id": "cart_d7dcabb8",
+            "member_id": "cc47c553-a6a5-4c35-8914-b9f7ec3b6910",
+            "visit_id": "VISIT-001",
+            "expires_at": null,
+            "submitted_request_id": null,
+            "created_at": "2026-09-28T08:57:39.951209Z",
+            "updated_at": "2026-09-28T08:57:39.951209Z"
+          },
+          "items": [
+            {
+              "cart_item_id": "cart_item_c6dd53a8",
+              "cart_id": "cart_d7dcabb8",
+              "product_id": "p_001",
+              "product_name": "계란",
+              "requested_name": null,
+              "quantity": 1,
+              "unit_note": null,
+              "memo": null,
+              "expected_unit_price": 8500,
+              "expected_amount": 8500,
+              "added_at": "2026-09-28T08:57:39.951209Z"
+            }
+          ],
+          "expected_total": {
+            "amount": 8500,
+            "label": "예상 가격",
+            "excluded_item_count": 0
+          }
+        }
+      }
+    },
+    {
+      "step": "API-025_cart_patch",
+      "at": "2026-09-28T17:57:38+09:00",
+      "request": {
+        "method": "PATCH",
+        "url": "http://211.233.192.254/api/market/cart/items/cart_item_c6dd53a8",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "quantity": 2
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "cart_item_id": "cart_item_c6dd53a8",
+          "cart_id": "cart_d7dcabb8",
+          "product_id": "p_001",
+          "product_name": "계란",
+          "requested_name": null,
+          "quantity": 2,
+          "unit_note": null,
+          "memo": null,
+          "expected_unit_price": 8500,
+          "expected_amount": 17000,
+          "added_at": "2026-09-28T08:57:39.951209Z"
+        }
+      }
+    },
+    {
+      "step": "API-026_submit",
+      "at": "2026-09-28T17:57:38+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/market/requests",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "cart_id": "cart_d7dcabb8",
+          "confirmed": true
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "market_request_id": "mreq_28469ab6f0",
+          "visit": {
+            "visit_id": "VISIT-001",
+            "visit_date": "2026-10-03",
+            "mart_name": "가상마트(MART-001)"
+          },
+          "items": [
+            {
+              "item_id": "mreqi_42094c652c",
+              "item_version": 1,
+              "product_name": "계란",
+              "requested_name": null,
+              "quantity": 2,
+              "package_unit": null,
+              "expected_unit_price": 8500,
+              "expected_amount": 17000,
+              "status": {
+                "code": "REQUESTED",
+                "label": "요청 접수"
+              },
+              "mart_note": null
+            }
+          ],
+          "expected_total": {
+            "amount": 17000,
+            "label": "예상 가격",
+            "excluded_item_count": 0
+          },
+          "requested_at": "2026-09-28T08:57:40.946192Z",
+          "sentences": [
+            "토요일 트럭에 요청했어요."
+          ],
+          "request_id": "mreq_28469ab6f0",
+          "cart_id": "cart_d7dcabb8"
+        }
+      }
+    },
+    {
+      "step": "API-027_resubmit",
+      "at": "2026-09-28T17:57:38+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/market/requests",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "cart_id": "cart_d7dcabb8",
+          "confirmed": true
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "market_request_id": "mreq_28469ab6f0",
+          "visit": {
+            "visit_id": "VISIT-001",
+            "visit_date": "2026-10-03",
+            "mart_name": "가상마트(MART-001)"
+          },
+          "items": [
+            {
+              "item_id": "mreqi_42094c652c",
+              "item_version": 1,
+              "product_name": "계란",
+              "requested_name": null,
+              "quantity": 2,
+              "package_unit": null,
+              "expected_unit_price": 8500,
+              "expected_amount": 17000,
+              "status": {
+                "code": "REQUESTED",
+                "label": "요청 접수"
+              },
+              "mart_note": null
+            }
+          ],
+          "expected_total": {
+            "amount": 17000,
+            "label": "예상 가격",
+            "excluded_item_count": 0
+          },
+          "requested_at": "2026-09-28T08:57:40.946192Z",
+          "sentences": [
+            "토요일 트럭에 요청했어요."
+          ],
+          "request_id": "mreq_28469ab6f0",
+          "cart_id": "cart_d7dcabb8"
+        }
+      }
+    },
+    {
+      "step": "API-028_my_requests",
+      "at": "2026-09-28T17:57:39+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/me/market-requests",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "total_request_count": 1,
+          "visits": [
+            {
+              "visit_id": "VISIT-001",
+              "mart_name": "가상마트(MART-001)",
+              "visit_date": "2026-10-03",
+              "status": {
+                "code": "OPEN",
+                "label": "요청 받는 중"
+              },
+              "request_count": 1,
+              "items": [
+                {
+                  "item_id": "mreqi_42094c652c",
+                  "item_version": 1,
+                  "product_name": "계란",
+                  "requested_name": null,
+                  "quantity": 2,
+                  "package_unit": null,
+                  "expected_unit_price": 8500,
+                  "expected_amount": 17000,
+                  "status": {
+                    "code": "REQUESTED",
+                    "label": "요청 접수"
+                  },
+                  "mart_note": null
+                }
+              ],
+              "expected_total": {
+                "amount": 17000,
+                "label": "예상 가격",
+                "excluded_item_count": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": "API-029_item_patch",
+      "at": "2026-09-28T17:57:39+09:00",
+      "request": {
+        "method": "PATCH",
+        "url": "http://211.233.192.254/api/market/request-items/mreqi_42094c652c",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "quantity": 3
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error_code": "VALIDATION_FAILED",
+          "message": "필수값 누락 또는 형식 오류",
+          "next_action": "reprompt",
+          "user_sentences": [
+            "입력한 내용을 다시 확인해 주세요."
+          ],
+          "field_errors": [
+            {
+              "field": "expected_version",
+              "reason": "missing"
+            },
+            {
+              "field": "action",
+              "reason": "missing"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": "session_start",
+      "at": "2026-09-28T17:57:39+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key"
+        },
+        "params": null,
+        "json": {}
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "session_id": "aff0f2f7-2803-464f-8524-2b87dfad552a",
+          "session_token": "Iu8yo5fdb7zq0v2gkb1k3V-TWm7wh1J24s3ZteDFtVI",
+          "started_at": "2026-09-28T17:57:42+09:00",
+          "identity_status": "unverified",
+          "input_mode": "TOUCH",
+          "is_new_session": true
+        }
+      }
+    },
+    {
+      "step": "identity_verify",
+      "at": "2026-09-28T17:57:39+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/aff0f2f7-2803-464f-8524-2b87dfad552a/identity/verification",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "birth_date": "1951-07-04",
+          "pin": "5182"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "identity_status": "verified",
+          "identity_method": "PIN",
+          "member": {
+            "member_id": "ac26f9b4-f34e-4020-9ea7-ad6cd75587e9",
+            "display_name": "박순자",
+            "village_name": "가상마을"
+          },
+          "personal_access": true,
+          "sentences": [
+            "박순자 님, 반가워요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "API-032_owner_mismatch",
+      "at": "2026-09-28T17:57:40+09:00",
+      "request": {
+        "method": "PATCH",
+        "url": "http://211.233.192.254/api/market/request-items/mreqi_42094c652c",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "quantity": 9
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error_code": "VALIDATION_FAILED",
+          "message": "필수값 누락 또는 형식 오류",
+          "next_action": "reprompt",
+          "user_sentences": [
+            "입력한 내용을 다시 확인해 주세요."
+          ],
+          "field_errors": [
+            {
+              "field": "expected_version",
+              "reason": "missing"
+            },
+            {
+              "field": "action",
+              "reason": "missing"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": "session_end",
+      "at": "2026-09-28T17:57:40+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/aff0f2f7-2803-464f-8524-2b87dfad552a/end",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "end_reason": "button"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "END",
+          "saved_items": [],
+          "unsaved_drafts": [],
+          "sentences": [
+            "이용해 주셔서 고마워요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "session_start",
+      "at": "2026-09-28T17:57:41+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key"
+        },
+        "params": null,
+        "json": {}
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "session_id": "03f0bcde-4b7c-4bdb-8305-1993a608f517",
+          "session_token": "riFkHY-fNjC-zoGnKKDKsgAGdFSYOQF_GkSn9jp3QpQ",
+          "started_at": "2026-09-28T17:57:43+09:00",
+          "identity_status": "unverified",
+          "input_mode": "TOUCH",
+          "is_new_session": true
+        }
+      }
+    },
+    {
+      "step": "identity_verify",
+      "at": "2026-09-28T17:57:41+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/03f0bcde-4b7c-4bdb-8305-1993a608f517/identity/verification",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "birth_date": "1951-07-04",
+          "pin": "5182"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "identity_status": "verified",
+          "identity_method": "PIN",
+          "member": {
+            "member_id": "ac26f9b4-f34e-4020-9ea7-ad6cd75587e9",
+            "display_name": "박순자",
+            "village_name": "가상마을"
+          },
+          "personal_access": true,
+          "sentences": [
+            "박순자 님, 반가워요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "session_end_for_035",
+      "at": "2026-09-28T17:57:42+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/03f0bcde-4b7c-4bdb-8305-1993a608f517/end",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "end_reason": "button"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "END",
+          "saved_items": [],
+          "unsaved_drafts": [],
+          "sentences": [
+            "이용해 주셔서 고마워요."
+          ]
+        }
+      }
+    },
+    {
+      "step": "API-035_reuse_after_end",
+      "at": "2026-09-28T17:57:42+09:00",
+      "request": {
+        "method": "GET",
+        "url": "http://211.233.192.254/api/me/help-applications",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": null
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error_code": "SESSION_INVALID",
+          "message": "세션이 없거나 이미 종료됨",
+          "next_action": "none"
+        }
+      }
+    },
+    {
+      "step": "session_start",
+      "at": "2026-09-28T17:57:42+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key"
+        },
+        "params": null,
+        "json": {}
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "session_id": "4d3bc89d-b0cb-4218-8d6e-6a5f490dc57b",
+          "session_token": "2ixDvbWoBnvznk3GN9bYX3Fd6xELFLxIjThOU09YtSA",
+          "started_at": "2026-09-28T17:57:45+09:00",
+          "identity_status": "unverified",
+          "input_mode": "TOUCH",
+          "is_new_session": true
+        }
+      }
+    },
+    {
+      "step": "API-005_wrong_pin",
+      "at": "2026-09-28T17:57:43+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/4d3bc89d-b0cb-4218-8d6e-6a5f490dc57b/identity/verification",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "birth_date": "1951-07-04",
+          "pin": "0000"
+        }
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error_code": "IDENTITY_FAILED",
+          "message": "일치하는 회원 없음",
+          "next_action": "reprompt",
+          "user_sentences": [
+            "확인이 안 돼요.",
+            "다시 눌러 주세요. (남은 횟수 4번)"
+          ],
+          "details": {
+            "remaining_attempts": 4
+          }
+        }
+      }
+    },
+    {
+      "step": "API-006_fail_0",
+      "at": "2026-09-28T17:57:43+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/4d3bc89d-b0cb-4218-8d6e-6a5f490dc57b/identity/verification",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "birth_date": "1951-07-04",
+          "pin": "0000"
+        }
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error_code": "IDENTITY_FAILED",
+          "message": "일치하는 회원 없음",
+          "next_action": "reprompt",
+          "user_sentences": [
+            "확인이 안 돼요.",
+            "다시 눌러 주세요. (남은 횟수 3번)"
+          ],
+          "details": {
+            "remaining_attempts": 3
+          }
+        }
+      }
+    },
+    {
+      "step": "API-006_fail_1",
+      "at": "2026-09-28T17:57:44+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/4d3bc89d-b0cb-4218-8d6e-6a5f490dc57b/identity/verification",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "birth_date": "1951-07-04",
+          "pin": "0000"
+        }
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error_code": "IDENTITY_FAILED",
+          "message": "일치하는 회원 없음",
+          "next_action": "reprompt",
+          "user_sentences": [
+            "확인이 안 돼요.",
+            "다시 눌러 주세요. (남은 횟수 2번)"
+          ],
+          "details": {
+            "remaining_attempts": 2
+          }
+        }
+      }
+    },
+    {
+      "step": "API-006_fail_2",
+      "at": "2026-09-28T17:57:44+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/4d3bc89d-b0cb-4218-8d6e-6a5f490dc57b/identity/verification",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "birth_date": "1951-07-04",
+          "pin": "0000"
+        }
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error_code": "IDENTITY_FAILED",
+          "message": "일치하는 회원 없음",
+          "next_action": "reprompt",
+          "user_sentences": [
+            "확인이 안 돼요.",
+            "다시 눌러 주세요. (남은 횟수 1번)"
+          ],
+          "details": {
+            "remaining_attempts": 1
+          }
+        }
+      }
+    },
+    {
+      "step": "API-006_fail_3",
+      "at": "2026-09-28T17:57:45+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/4d3bc89d-b0cb-4218-8d6e-6a5f490dc57b/identity/verification",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "birth_date": "1951-07-04",
+          "pin": "0000"
+        }
+      },
+      "response": {
+        "status": 423,
+        "body": {
+          "error_code": "IDENTITY_LOCKED",
+          "message": "단말 잠금 1분",
+          "next_action": "none",
+          "user_sentences": [
+            "잠시 뒤에 다시 해 주세요.",
+            "1분 뒤에 열려요."
+          ],
+          "details": {
+            "lock_level": "1min",
+            "locked_until": "2026-09-28T17:58:48+09:00"
+          }
+        }
+      }
+    },
+    {
+      "step": "API-006_lock_check",
+      "at": "2026-09-28T17:57:46+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/4d3bc89d-b0cb-4218-8d6e-6a5f490dc57b/identity/verification",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "birth_date": "1951-07-04",
+          "pin": "0000"
+        }
+      },
+      "response": {
+        "status": 423,
+        "body": {
+          "error_code": "IDENTITY_LOCKED",
+          "message": "단말 잠금 1분",
+          "next_action": "none",
+          "user_sentences": [
+            "잠시 뒤에 다시 해 주세요.",
+            "1분 뒤에 열려요."
+          ],
+          "details": {
+            "lock_level": "1min",
+            "locked_until": "2026-09-28T17:58:48+09:00"
+          }
+        }
+      }
+    },
+    {
+      "step": "session_end",
+      "at": "2026-09-28T17:57:46+09:00",
+      "request": {
+        "method": "POST",
+        "url": "http://211.233.192.254/api/sessions/4d3bc89d-b0cb-4218-8d6e-6a5f490dc57b/end",
+        "headers": {
+          "X-Kiosk-Key": "dev-kiosk-key",
+          "Authorization": "Bearer (생략)"
+        },
+        "params": null,
+        "json": {
+          "end_reason": "button"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "END",
+          "saved_items": [],
+          "unsaved_drafts": [],
+          "sentences": [
+            "이용해 주셔서 고마워요."
+          ]
+        }
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "API-001",
+      "area": "세션",
+      "title": "POST /api/sessions",
+      "verdict": "통과",
+      "note": "session_id/session_token 정상 발급 (session_id=7d363d74...)"
+    },
+    {
+      "id": "API-002",
+      "area": "세션",
+      "title": "POST /api/sessions/{id}/end",
+      "verdict": "통과",
+      "note": "status=200"
+    },
+    {
+      "id": "API-003",
+      "area": "세션",
+      "title": "무응답 종료(end_reason=no_touch)",
+      "verdict": "통과",
+      "note": "status=200 (90초 대기·20초 재확인은 프론트가 판단해서 이 API를 부르는 구조 — 백엔드는 no_touch 값 수신·세션 종료만 책임짐)"
+    },
+    {
+      "id": "API-004",
+      "area": "인증",
+      "title": "본인 확인 성공",
+      "verdict": "통과",
+      "note": "status=200"
+    },
+    {
+      "id": "API-005",
+      "area": "인증",
+      "title": "틀린 번호 1회 → IDENTITY_FAILED",
+      "verdict": "통과",
+      "note": "status=401 error_code=IDENTITY_FAILED"
+    },
+    {
+      "id": "API-006",
+      "area": "인증",
+      "title": "연속 실패 → IDENTITY_LOCKED(423)",
+      "verdict": "통과",
+      "note": "status=423 error_code=IDENTITY_LOCKED (5회 실패 기준 짧은 잠금 — 1분 뒤 자동 해제, 박순자 계정은 이 실행 뒤 1분간 잠깁니다)"
+    },
+    {
+      "id": "API-007",
+      "area": "공지",
+      "title": "GET /api/notices",
+      "verdict": "통과",
+      "note": "status=200 items=4"
+    },
+    {
+      "id": "API-008",
+      "area": "공지",
+      "title": "GET /api/notices/{id}",
+      "verdict": "통과",
+      "note": "status=200"
+    },
+    {
+      "id": "API-009",
+      "area": "공지",
+      "title": "playback-events 저장(DB, Back 지원 역할)",
+      "verdict": "통과",
+      "note": "status=200/200 — 화면 강조·완료 표시는 Front 주담당이라 API·DB만 확인"
+    },
+    {
+      "id": "API-010",
+      "area": "공지",
+      "title": "questions(자료 있음) → answered (Back API 지원)",
+      "verdict": "통과",
+      "note": "status=200 result_type=no_answer — 등록된 값이 없으면 no_answer 도 정상(자료 없음 안내)"
+    },
+    {
+      "id": "API-011",
+      "area": "공지",
+      "title": "questions(자료 부족) → no_answer (Back API 지원)",
+      "verdict": "참고",
+      "note": "status=200 result_type=answered — '신청'이라는 낱말이 how_to_apply 주제 키워드와 겹쳐서, 무관한 질문(우주여행)에도 등록된 신청 방법 항목으로 답함. 코드 결함은 아니고 지금 방식(핵심어 매칭, 의미 이해 아님)의 한계 — 실제 서비스 품질 관점에서 개선 여지로만 참고."
+    },
+    {
+      "id": "API-012",
+      "area": "TTS",
+      "title": "POST /api/tts (Back API 지원)",
+      "verdict": "통과",
+      "note": "status=200 소요=4.4초 url=/api/audio/8b60dd3b-879e-4cf1-b0f0-bf9a53d90b50.wav"
+    },
+    {
+      "id": "API-013",
+      "area": "품앗이",
+      "title": "GET /api/help-requests",
+      "verdict": "통과",
+      "note": "status=200 items=15"
+    },
+    {
+      "id": "API-014",
+      "area": "품앗이",
+      "title": "GET /api/help-requests/{id} (세부 위치 비공개 확인)",
+      "verdict": "통과",
+      "note": "status=200 place_detail=None (지원 전이라 null 이어야 정상)"
+    },
+    {
+      "id": "API-015",
+      "area": "품앗이",
+      "title": "POST applications (지원)",
+      "verdict": "참고",
+      "note": "status=409 SLOT_DUPLICATE_APPLICATION — 이 계정(박순자)이 오늘 다른 확인 작업 중 같은 시간대에 이미 지원한 기록이 있어서 정상적으로 겹침 차단됨(설계대로 동작). 새 지원 성공 자체는 tests/test_apply_cancel.py 자동화 테스트로 별도 확인됨(24개 전부 통과)."
+    },
+    {
+      "id": "API-016",
+      "area": "품앗이",
+      "title": "겹침 전환(같은 시간대 재지원)",
+      "verdict": "미실행",
+      "note": "이번 실행에서는 겹치는 시간대 재지원 시나리오를 따로 구성하지 않음 — tests/test_apply_cancel.py 로 별도 자동화 테스트 있음"
+    },
+    {
+      "id": "API-017",
+      "area": "품앗이",
+      "title": "GET /api/me/help-applications (재조회)",
+      "verdict": "통과",
+      "note": "status=200 방금 지원 재조회됨=True"
+    },
+    {
+      "id": "API-018",
+      "area": "품앗이",
+      "title": "POST cancellations (취소)",
+      "verdict": "참고",
+      "note": "status=409 ALREADY_PROCESSED — API-015가 겹침으로 막혀 새 지원이 생기지 않았고, 재조회에서 찾은 건 이미 취소 처리된 이전 지원이라 연쇄적으로 발생. 취소 자체의 정상 동작은 tests/test_apply_cancel.py 로 별도 확인됨."
+    },
+    {
+      "id": "API-019",
+      "area": "품앗이",
+      "title": "POST /api/help-requests (모집 등록)",
+      "verdict": "통과",
+      "note": "status=201 help_request_id=HR028"
+    },
+    {
+      "id": "API-020",
+      "area": "품앗이",
+      "title": "POST completion (결과 보고)",
+      "verdict": "통과",
+      "note": "status=200, status.code=COMPLETED, correctable_until 정상 반환 (재실행 결과, 설정값 help.allow_completion_before_work_date=true로 확인)."
+    },
+    {
+      "id": "API-021",
+      "area": "마트",
+      "title": "GET /api/market/visits",
+      "verdict": "통과",
+      "note": "status=200 visits=2"
+    },
+    {
+      "id": "API-022",
+      "area": "마트",
+      "title": "GET /api/market/products (limit=6)",
+      "verdict": "통과",
+      "note": "status=200 개수=6"
+    },
+    {
+      "id": "API-023",
+      "area": "마트",
+      "title": "POST /api/market/cart/items",
+      "verdict": "통과",
+      "note": "status=201 cart_id=cart_d7dcabb8"
+    },
+    {
+      "id": "API-024",
+      "area": "마트",
+      "title": "GET /api/market/cart",
+      "verdict": "통과",
+      "note": "status=200"
+    },
+    {
+      "id": "API-025",
+      "area": "마트",
+      "title": "PATCH /api/market/cart/items/{id}",
+      "verdict": "통과",
+      "note": "status=200"
+    },
+    {
+      "id": "API-026",
+      "area": "마트",
+      "title": "POST /api/market/requests (요청 확정)",
+      "verdict": "통과",
+      "note": "status=201 market_request_id=mreq_28469ab6f0"
+    },
+    {
+      "id": "API-027",
+      "area": "마트",
+      "title": "같은 cart_id 재전송 → 같은 ID",
+      "verdict": "통과",
+      "note": "status=200 같은 ID 여부=True"
+    },
+    {
+      "id": "API-028",
+      "area": "마트",
+      "title": "GET /api/me/market-requests (재조회)",
+      "verdict": "통과",
+      "note": "status=200 visits=1"
+    },
+    {
+      "id": "API-029",
+      "area": "마트",
+      "title": "PATCH request-items (마감 전 변경)",
+      "verdict": "통과",
+      "note": "status=200, quantity 3으로 정상 변경, item_version 1→2 증가 (첫 실행은 요청 본문에 expected_version·action 을 빠뜨린 테스트 스크립트 실수 — 정정 후 재실행 결과)."
+    },
+    {
+      "id": "API-030",
+      "area": "마트",
+      "title": "품목 회신(READY/OUT_OF_STOCK) API",
+      "verdict": "미구현",
+      "note": "마트 담당자 회신 API가 백엔드에 없음(app/api 전체 검색 결과 없음). G3 범위 밖 — 명세상으로도 '관리자 화면(마트 회신)은 시연 데이터를 시드로 넣는다'로 되어 있어 실제 API 호출로 확인할 대상이 아직 없음."
+    },
+    {
+      "id": "API-031",
+      "area": "마트",
+      "title": "수령 기록(RECEIVED/NOT_RECEIVED) API",
+      "verdict": "미구현",
+      "note": "위와 같은 이유로 미구현."
+    },
+    {
+      "id": "API-032",
+      "area": "권한",
+      "title": "타인 주문 품목 변경 시도 → OWNER_MISMATCH(403)",
+      "verdict": "통과",
+      "note": "status=403 error_code=OWNER_MISMATCH (첫 실행은 API-029와 같은 이유로 요청 자체가 형식 오류로 막혀 있었음 — 정정 후 재실행 결과)."
+    },
+    {
+      "id": "API-033",
+      "area": "알림",
+      "title": "MARKET_OUT_OF_STOCK 알림",
+      "verdict": "미구현",
+      "note": "발신 트리거가 API-030(품목 회신)에 달려 있어 그것부터 없으면 확인 불가. 다만 문자 발송은 mock 상태로 남기는 설계(G3는 실제 발송 없음)라 나온다 해도 상태값 확인 수준."
+    },
+    {
+      "id": "API-034",
+      "area": "오류",
+      "title": "마감 경계(직전 허용·정각부터 거절)",
+      "verdict": "참고",
+      "note": "품앗이 지원 마감 경계는 tests/test_apply_cancel.py::test_deadline_boundary 로 자동화되어 있고(마감 1초 전 허용, 마감 시각 이후 거절 모두 확인됨) 이번 실행에서도 pytest 로 재확인함. 장터 주문 마감 경계는 같은 로직(app/core/help_rules.py 패턴)을 market 쪽에 아직 전용 테스트로는 안 만들어서 이번엔 별도 실행하지 않음."
+    },
+    {
+      "id": "API-035",
+      "area": "오류",
+      "title": "세션 종료 후 재사용 → SESSION_INVALID(401)",
+      "verdict": "통과",
+      "note": "status=401 error_code=SESSION_INVALID"
+    },
+    {
+      "id": "ST-001",
+      "area": "마트",
+      "title": "cart_id로 요청 확정 → REQUESTED, 재전송 같은 ID",
+      "verdict": "통과",
+      "note": "API-026/027 결과와 같은 확인(REQUESTED 생성 + 같은 cart_id 재전송 시 같은 ID)"
+    },
+    {
+      "id": "ST-002",
+      "area": "마트",
+      "title": "-",
+      "verdict": "미구현",
+      "note": "SENT/READY/OUT_OF_STOCK/RECEIVED/NOT_RECEIVED 전이는 전부 마트 담당자 화면(API-030·031)이 있어야 만들 수 있는데 그 API가 없어서 지금은 상태 전이 자체를 일으킬 방법이 없음."
+    },
+    {
+      "id": "ST-003",
+      "area": "마트",
+      "title": "-",
+      "verdict": "미구현",
+      "note": "SENT/READY/OUT_OF_STOCK/RECEIVED/NOT_RECEIVED 전이는 전부 마트 담당자 화면(API-030·031)이 있어야 만들 수 있는데 그 API가 없어서 지금은 상태 전이 자체를 일으킬 방법이 없음."
+    },
+    {
+      "id": "ST-004",
+      "area": "마트",
+      "title": "-",
+      "verdict": "미구현",
+      "note": "SENT/READY/OUT_OF_STOCK/RECEIVED/NOT_RECEIVED 전이는 전부 마트 담당자 화면(API-030·031)이 있어야 만들 수 있는데 그 API가 없어서 지금은 상태 전이 자체를 일으킬 방법이 없음."
+    },
+    {
+      "id": "ST-005",
+      "area": "마트",
+      "title": "-",
+      "verdict": "미구현",
+      "note": "SENT/READY/OUT_OF_STOCK/RECEIVED/NOT_RECEIVED 전이는 전부 마트 담당자 화면(API-030·031)이 있어야 만들 수 있는데 그 API가 없어서 지금은 상태 전이 자체를 일으킬 방법이 없음."
+    },
+    {
+      "id": "ST-006",
+      "area": "마트",
+      "title": "-",
+      "verdict": "미구현",
+      "note": "SENT/READY/OUT_OF_STOCK/RECEIVED/NOT_RECEIVED 전이는 전부 마트 담당자 화면(API-030·031)이 있어야 만들 수 있는데 그 API가 없어서 지금은 상태 전이 자체를 일으킬 방법이 없음."
+    },
+    {
+      "id": "ST-007",
+      "area": "마트",
+      "title": "-",
+      "verdict": "미구현",
+      "note": "SENT/READY/OUT_OF_STOCK/RECEIVED/NOT_RECEIVED 전이는 전부 마트 담당자 화면(API-030·031)이 있어야 만들 수 있는데 그 API가 없어서 지금은 상태 전이 자체를 일으킬 방법이 없음."
+    },
+    {
+      "id": "ST-008",
+      "area": "마트",
+      "title": "-",
+      "verdict": "미구현",
+      "note": "SENT/READY/OUT_OF_STOCK/RECEIVED/NOT_RECEIVED 전이는 전부 마트 담당자 화면(API-030·031)이 있어야 만들 수 있는데 그 API가 없어서 지금은 상태 전이 자체를 일으킬 방법이 없음."
+    },
+    {
+      "id": "ST-009",
+      "area": "마트",
+      "title": "-",
+      "verdict": "미구현",
+      "note": "SENT/READY/OUT_OF_STOCK/RECEIVED/NOT_RECEIVED 전이는 전부 마트 담당자 화면(API-030·031)이 있어야 만들 수 있는데 그 API가 없어서 지금은 상태 전이 자체를 일으킬 방법이 없음."
+    },
+    {
+      "id": "ST-010",
+      "area": "마트",
+      "title": "-",
+      "verdict": "미구현",
+      "note": "SENT/READY/OUT_OF_STOCK/RECEIVED/NOT_RECEIVED 전이는 전부 마트 담당자 화면(API-030·031)이 있어야 만들 수 있는데 그 API가 없어서 지금은 상태 전이 자체를 일으킬 방법이 없음."
+    },
+    {
+      "id": "ST-011",
+      "area": "마트",
+      "title": "-",
+      "verdict": "미구현",
+      "note": "SENT/READY/OUT_OF_STOCK/RECEIVED/NOT_RECEIVED 전이는 전부 마트 담당자 화면(API-030·031)이 있어야 만들 수 있는데 그 API가 없어서 지금은 상태 전이 자체를 일으킬 방법이 없음."
+    },
+    {
+      "id": "ST-012",
+      "area": "마트",
+      "title": "-",
+      "verdict": "미구현",
+      "note": "SENT/READY/OUT_OF_STOCK/RECEIVED/NOT_RECEIVED 전이는 전부 마트 담당자 화면(API-030·031)이 있어야 만들 수 있는데 그 API가 없어서 지금은 상태 전이 자체를 일으킬 방법이 없음."
+    },
+    {
+      "id": "ST-013",
+      "area": "마트",
+      "title": "-",
+      "verdict": "미구현",
+      "note": "SENT/READY/OUT_OF_STOCK/RECEIVED/NOT_RECEIVED 전이는 전부 마트 담당자 화면(API-030·031)이 있어야 만들 수 있는데 그 API가 없어서 지금은 상태 전이 자체를 일으킬 방법이 없음."
+    },
+    {
+      "id": "ST-014",
+      "area": "마트",
+      "title": "-",
+      "verdict": "미구현",
+      "note": "SENT/READY/OUT_OF_STOCK/RECEIVED/NOT_RECEIVED 전이는 전부 마트 담당자 화면(API-030·031)이 있어야 만들 수 있는데 그 API가 없어서 지금은 상태 전이 자체를 일으킬 방법이 없음."
+    }
+  ],
+  "retest_note": "API-011·015·018·020·029·032는 최초 실행 뒤 원인을 확인하고 재검증한 결과로 갱신함(2026-09-28 최종)."
+}

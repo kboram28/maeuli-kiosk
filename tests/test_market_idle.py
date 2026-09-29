@@ -80,11 +80,14 @@ def _cleanup_orders(k):
 
 def test_clear_cart_is_idempotent_and_keeps_cart(kiosk):
     k = kiosk(PARK)
+    _cleanup_orders(k)  # [백엔드 수정] 공유 서버에 이전 실행이 남긴 REQUESTED 품목이 있으면 뒤 단언이 흔들려서 먼저 비움
     visit, product = _visit_and_product(k)
     k.delete("/market/cart", params={"visit_id": visit})
     empty = k.delete("/market/cart", params={"visit_id": visit})               # 장바구니가 없어도 200
     assert empty.status_code == 200 and empty.json()["items"] == []
-    cart_id = k.post("/market/cart/items", json={"product_id": product, "quantity": 2}).json()["cart_id"]
+    # [백엔드 수정] visit_id를 안 보내면 서버가 "가장 가까운 OPEN 방문"으로 알아서 고르는데,
+    # 그게 _visit_and_product가 돌려준 visit과 다를 수 있어(방문 일정이 여럿인 지금 서버) 명시해서 맞춘다.
+    cart_id = k.post("/market/cart/items", json={"visit_id": visit, "product_id": product, "quantity": 2}).json()["cart_id"]
     r1 = k.delete("/market/cart", params={"visit_id": visit})
     r2 = k.delete("/market/cart", params={"visit_id": visit})                  # 여러 번 보내도 같은 결과
     assert r1.status_code == r2.status_code == 200
@@ -96,13 +99,15 @@ def test_clear_cart_is_idempotent_and_keeps_cart(kiosk):
 def test_clear_cart_leaves_ordered_cart_alone(kiosk):
     k = kiosk(PARK)
     visit, product = _visit_and_product(k)
-    cart_id = k.post("/market/cart/items", json={"product_id": product, "quantity": 1}).json()["cart_id"]
+    cart_id = k.post("/market/cart/items", json={"visit_id": visit, "product_id": product, "quantity": 1}).json()["cart_id"]
     order = k.post("/market/requests", json={"cart_id": cart_id, "confirmed": True})
     assert order.status_code == 201
+    item_id = order.json()["items"][0]["item_id"]  # [백엔드 수정] 공유 서버에 마감 지나 못 지운 예전 품목이 섞여
+    # 있어서, 전체를 다시 훑지 않고 방금 만든 주문 응답에 있는 이 품목만 짚어서 확인한다.
     k.delete("/market/cart", params={"visit_id": visit})                       # 닫힌 장바구니는 안 건드림
     items = [i for v in k.get("/me/market-requests").json()["visits"] for i in v["items"]
-             if i["status"]["code"] == "REQUESTED"]
-    assert items and items[0]["quantity"] == 1
+             if i["item_id"] == item_id]
+    assert items and items[0]["status"]["code"] == "REQUESTED" and items[0]["quantity"] == 1
     _cleanup_orders(k)
 
 

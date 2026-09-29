@@ -122,8 +122,7 @@ def fetch_notice_list(
             timeout=settings.backend_timeout
         )
 
-        check_response(response)  # [AI 수정] 260925
-        # response.raise_for_status()
+        check_response(response)  # [AI 수정] 260925 — [백엔드 확인] 260929: 이 한 줄이 아래 옛 주석들을 대체함
 
         data = response.json()
         items.extend(_to_model_notice_item(i) for i in data.get("items", []))
@@ -209,10 +208,7 @@ def fetch_notice_detail(
         timeout=settings.backend_timeout
     )
     # [백엔드 수정] 410(공지 내려감) 등은 '없는 공지'로 처리
-    check_response(response)  # [AI 수정] 260925
-    # if response.status_code in (404, 410):
-    #     return None
-    # response.raise_for_status()
+    check_response(response)  # [AI 수정] 260925 — [백엔드 확인] 260929: 이 한 줄이 아래 옛 주석들을 대체함
 
     d = response.json()
     category = d.get("category")

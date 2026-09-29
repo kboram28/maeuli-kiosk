@@ -169,6 +169,10 @@ class Notice(Base):
     notice_id: Mapped[uuid.UUID] = pk()
     provider_org: Mapped[str] = mapped_column(String(120))
     status: Mapped[str] = mapped_column(String(30), default="PUBLISHED")
+    # [백엔드 추가] 260929 — 누가 올린 공지인지(LOCAL_GOV=지자체, VILLAGE_HEAD=이장님).
+    # 지금은 전부 지자체가 올리고, 이장님이 직접 올리는 기능은 아직 없다(나중에 만들 예정).
+    # 그동안은 목데이터에 이 값만 몇 건 VILLAGE_HEAD로 표시해서 "마을이장 공지" 화면 자리를 채운다.
+    source_type: Mapped[str] = mapped_column(String(30), default="LOCAL_GOV")
     created_at: Mapped[datetime] = ts_column(default=utcnow)
     updated_at: Mapped[datetime] = ts_column(default=utcnow, onupdate=utcnow)
 

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { subscribeCaptions } from '../demo/captions';
 import AccessibleText from '../AccessibleText';
 import backIcon from '../assets/dock/back.svg';
 import homeIcon from '../assets/dock/home.svg';
@@ -15,7 +16,12 @@ const DEFAULT_LINES = [{ role: 'ai', text: '화면의 버튼을 눌러 주세요
  */
 export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines }) {
   const [open, setOpen] = useState(false);
-  const chat = (lines && lines.length ? lines : DEFAULT_LINES).filter((line) => line?.text);
+  const [spoken, setSpoken] = useState([]);
+
+  useEffect(() => subscribeCaptions(setSpoken), []);
+
+  // 시연 대화가 있으면 그 문장을 문자로 표시에 보여 준다.
+  const chat = (spoken.length ? spoken : (lines && lines.length ? lines : DEFAULT_LINES)).filter((line) => line?.text);
   const current = screen || getScreenFromUrl();
   const backEnabled = canGoBack();
 

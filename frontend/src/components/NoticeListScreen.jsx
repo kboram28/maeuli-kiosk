@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { getNotices } from '../api/kiosk';
+import { getNotices, getWelfarePrograms } from '../api/kiosk';
 import { goIfMember, isMember } from '../guestAccess';
-import { NOTICE_ID_KEY, NOTICE_VERSION_KEY } from '../kioskSession';
+import { NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import NoticeShell from './NoticeShell';
 import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳에서
+import { isVillageNotice } from '../kiosk/notice/noticeOrigin';
+import HelpPress from './HelpPress';
 
 
 
@@ -39,8 +41,22 @@ function IconDoc() {
   );
 }
 
-function isVillageNotice(item) {
-  return item?.category?.code === 'LOCAL';
+function IconMegaphone() {
+  return (
+    <svg className="notice-state-icon" viewBox="0 0 140 140" aria-hidden="true">
+      <path fill="currentColor" d="M28 52h22l36-26v88L50 88H28V52Z" />
+      <path fill="currentColor" d="M58 90h8l10 26H66L58 90Z" />
+      <path fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" d="M102 50c12 8 12 32 0 40M114 38c20 14 20 50 0 64" />
+    </svg>
+  );
+}
+
+function IconArrow() {
+  return (
+    <svg className="notice-row-arrow" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" d="M18 10 32 24 18 38" />
+    </svg>
+  );
 }
 
 function NoticeRow({ title, locked, onActivate }) {
@@ -61,17 +77,77 @@ function NoticeRow({ title, locked, onActivate }) {
   );
 }
 
-export default function NoticeListScreen({ fontSizeMode, onToggleFontSize }) {
-  const [items, setItems] = useState([]);
+function GroupTitle({ icon, title, onOpen }) {
+  const { pressed, handlers } = usePressFeedback(onOpen);
+
+  return (
+    <div className="notice-group-head">
+      {icon}
+      <AccessibleText className="notice-group-title">{title}</AccessibleText>
+      <button
+        type="button"
+        className={`notice-group-arrow${pressed ? ' is-pressed' : ''}`}
+        aria-label={`${title} 전체`}
+        data-geometry-lock
+        aria-busy={pressed || undefined}
+        {...handlers}
+      >
+        <IconArrow />
+      </button>
+    </div>
+  );
+}
+
+function NoticeState({ failed, onRetry }) {
+  if (failed) {
+    return (
+      <div className="notice-state">
+        <IconMegaphone />
+        <AccessibleText className="notice-state-title">잠시 문제가 생겼어요</AccessibleText>
+        <AccessibleText className="notice-state-body">지금은 공지를 불러오지 못했어요.{'\n'}잠시 뒤 다시 시도해 주세요.</AccessibleText>
+        <div className="notice-state-actions">
+          <HelpPress className="notice-ghost" label="처음으로" onActivate={() => goToScreen('A-05')} />
+          <HelpPress className="notice-primary" label="다시 불러오기" onActivate={onRetry} />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="notice-state">
+      <IconMegaphone />
+      <AccessibleText className="notice-state-title">아직 새 공지가 없어요</AccessibleText>
+      <AccessibleText className="notice-state-body">새 소식이 오면 여기에 보여 드려요</AccessibleText>
+      <HelpPress className="notice-primary" label="처음으로" onActivate={() => goToScreen('A-05')} />
+    </div>
+  );
+}
+
+const SCREEN = {
+  menu: { code: 'C-01', label: '공지 분류' },
+  office: { code: 'C-06', label: '지자체 공지' },
+  village: { code: 'C-07', label: '마을이장 공지' },
+};
+
+export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggleFontSize }) {
+  const [items, setItems] = useState(null);
+  const [welfareLead, setWelfareLead] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let alive = true;
+    setItems(null);
+    setWelfareLead(null);
+    setFailed(false);
     ensureSession()
-      .then(() => getNotices({ limit: 20 }))
-      .then((data) => {
+      .then(() => Promise.all([
+        getNotices({ limit: 20 }),
+        mode === 'menu' ? getWelfarePrograms({ limit: 5 }).catch(() => null) : null,
+      ]))
+      .then(([data, welfare]) => {
         if (!alive) return;
         setItems(data?.items ?? []);
+        setWelfareLead(welfare?.items?.[0] || null);
         setFailed(false);
       })
       .catch(() => {
@@ -79,7 +155,7 @@ export default function NoticeListScreen({ fontSizeMode, onToggleFontSize }) {
         setFailed(true);
       });
     return () => { alive = false; };
-  }, []);
+  }, [reloadKey, mode]);
 
   const member = isMember();
   const locked = (item) => Boolean(item.member_only) && !member;
@@ -94,57 +170,99 @@ export default function NoticeListScreen({ fontSizeMode, onToggleFontSize }) {
     goToScreen('C-02');
   };
 
-  const officeItems = items.filter((item) => !isVillageNotice(item));
-  const villageItems = items.filter(isVillageNotice);
+  const openWelfare = (item) => {
+    if (!item?.program_id) return;
+    window.sessionStorage.setItem(WELFARE_ID_KEY, item.program_id);
+    goToScreen('W-02');
+  };
+
+  const list = items ?? [];
+  // 이장님 공지는 origin 으로만 가른다. 주제(category)가 LOCAL 이어도 지자체 쪽에 둔다.
+  const officeItems = list.filter((item) => !isVillageNotice(item));
+  const villageItems = list.filter(isVillageNotice);
+  const empty = !failed && items && items.length === 0;
+  const screen = SCREEN[mode] || SCREEN.menu;
+  const retry = () => setReloadKey((key) => key + 1);
+
+  const section = (title, icon, rows) => (
+    <section className="notice-group">
+      <div className="notice-group-head">
+        {icon}
+        <AccessibleText className="notice-group-title">{title}</AccessibleText>
+      </div>
+      {rows.map((item) => (
+        <NoticeRow
+          key={item.notice_id}
+          title={item.title}
+          locked={locked(item)}
+          onActivate={() => openNotice(item)}
+        />
+      ))}
+      {rows.length === 0 ? (
+        <AccessibleText className="notice-empty">지금 볼 공지가 없어요</AccessibleText>
+      ) : null}
+    </section>
+  );
+
+  let body = null;
+  if (failed) body = <NoticeState failed onRetry={retry} />;
+  else if (empty) body = <NoticeState onRetry={retry} />;
+  else if (items && mode === 'menu') {
+    body = (
+      <div className="notice-list">
+        <section className="notice-group">
+          <GroupTitle icon={<IconOffice />} title="지자체 공지" onOpen={() => goToScreen('C-06')} />
+          {officeItems[0] ? (
+            <NoticeRow
+              title={officeItems[0].title}
+              locked={locked(officeItems[0])}
+              onActivate={() => openNotice(officeItems[0])}
+            />
+          ) : (
+            <AccessibleText className="notice-empty">지금 볼 공지가 없어요</AccessibleText>
+          )}
+        </section>
+        <section className="notice-group">
+          <GroupTitle icon={<IconSpeaker />} title="마을 이장 공지" onOpen={() => goToScreen('C-07')} />
+          {villageItems[0] ? (
+            <NoticeRow
+              title={villageItems[0].title}
+              locked={locked(villageItems[0])}
+              onActivate={() => openNotice(villageItems[0])}
+            />
+          ) : (
+            <AccessibleText className="notice-empty">지금 볼 공지가 없어요</AccessibleText>
+          )}
+        </section>
+        <section className="notice-group">
+          <GroupTitle icon={<IconSpeaker />} title="복지정보" onOpen={() => goToScreen('W-01')} />
+          {welfareLead ? (
+            <NoticeRow title={welfareLead.title} onActivate={() => openWelfare(welfareLead)} />
+          ) : (
+            <AccessibleText className="notice-empty">지금 볼 공지가 없어요</AccessibleText>
+          )}
+        </section>
+      </div>
+    );
+  } else if (items && mode === 'office') {
+    // 그 분류에 공지가 없으면 빈 목록 화면(S-04e)을 연다.
+    body = officeItems.length === 0
+      ? <NoticeState onRetry={retry} />
+      : <div className="notice-list">{section('지자체 공지', <IconOffice />, officeItems)}</div>;
+  } else if (items && mode === 'village') {
+    body = villageItems.length === 0
+      ? <NoticeState onRetry={retry} />
+      : <div className="notice-list">{section('마을이장 공지', <IconSpeaker />, villageItems)}</div>;
+  }
 
   return (
     <NoticeShell
-      screen="C-01"
+      screen={screen.code}
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
-      label="공지 목록"
+      label={screen.label}
     >
-      <div className="notice-list">
-      <section className="notice-group">
-        <div className="notice-group-head">
-          <IconOffice />
-          <AccessibleText className="notice-group-title">지자체 공지</AccessibleText>
-        </div>
-        {officeItems.map((item) => (
-          <NoticeRow
-            key={item.notice_id}
-            title={item.title}
-            locked={locked(item)}
-            onActivate={() => openNotice(item)}
-          />
-        ))}
-        {!failed && officeItems.length === 0 ? (
-          <AccessibleText className="notice-empty">지금 볼 공지가 없어요</AccessibleText>
-        ) : null}
-      </section>
-
-      <section className="notice-group">
-        <div className="notice-group-head">
-          <IconSpeaker />
-          <AccessibleText className="notice-group-title">마을이장 공지</AccessibleText>
-        </div>
-        {villageItems.map((item) => (
-          <NoticeRow
-            key={item.notice_id}
-            title={item.title}
-            locked={locked(item)}
-            onActivate={() => openNotice(item)}
-          />
-        ))}
-        {!failed && villageItems.length === 0 ? (
-          <AccessibleText className="notice-empty">지금 볼 공지가 없어요</AccessibleText>
-        ) : null}
-      </section>
-      </div>
-
-      {failed ? (
-        <AccessibleText className="notice-empty">공지를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
-      ) : null}
+      {body}
     </NoticeShell>
   );
 }

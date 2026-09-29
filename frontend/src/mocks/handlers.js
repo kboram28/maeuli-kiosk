@@ -20,7 +20,7 @@ import {
   visits, products, marketRequests, welfarePrograms,
   sessions, TIME_SLOT, day, at,
 } from './db';
-import { slotsOverlap } from '../helpFormat';
+import { helpCancelDeadline, slotsOverlap } from '../helpFormat';
 
 const BASE = '/api';
 const mockCart = new Map();
@@ -216,6 +216,7 @@ export const handlers = [
     return HttpResponse.json({
       items: list.map((n) => ({
         notice_id: n.notice_id, version_no: n.version_no, category: n.category,
+        origin: n.origin,
         title: n.title, publish_start: n.publish_start, as_of: n.as_of,
         ...(n.member_only ? { member_only: true } : {}),
       })),
@@ -233,7 +234,7 @@ export const handlers = [
       ['게시가 끝났거나 중단된 공지예요.', '다른 공지를 보여드릴게요.']);
     await slow();
     return HttpResponse.json({
-      category: n.category, title: n.title,
+      category: n.category, origin: n.origin, title: n.title,
       easy_description: n.easy_description, original_text: n.original_text,
       provider_org: n.provider_org, as_of: n.as_of,
       fields: n.fields,                          // ★ 값이 'not_stated'면 화면에 "안내 없음"
@@ -247,6 +248,22 @@ export const handlers = [
     HttpResponse.json({ recorded: true, latest_version_no: 3, stop_required: false })),
 
   // 공지 읽어 주기. 목에서는 짧은 무음이라 본문은 그대로 남고 재생 기록만 남긴다.
+  // 시연 조종은 키오스크 창만 이 주소를 부른다. 목은 화면 번호만 돌려준다.
+  http.post(`${BASE}/ai/chat`, async ({ request }) => {
+    const body = await request.json();
+    const message = String(body?.message || '');
+    const screen = message.includes('공지') ? 'C-01'
+      : message.includes('장바구니') ? 'D-02'
+        : message.includes('그만') ? 'F-03'
+          : null;
+    return HttpResponse.json({
+      response: screen ? `${message} 화면으로 갈게요.` : '알겠어요.',
+      should_end: screen === 'F-03',
+      screen,
+      thread_id: body?.thread_id || 'mock-thread',
+    });
+  }),
+
   http.post(`${BASE}/tts`, async () => {
     await slow(800);
     return HttpResponse.json({
@@ -477,11 +494,13 @@ export const handlers = [
       .filter((item) => item.requester_member_id === session.member_id)
       .map((item) => ({
         help_request_id: item.help_request_id,
+        request_version: item.request_version,
         task: item.task,
         work_date: item.work_date,
         time_slot: item.time_slot,
         place: item.place,
         status: item.status,
+        apply_deadline_at: item.apply_deadline_at,
         applicants: applications
           .filter((row) => row.help_request_id === item.help_request_id && row.status?.code === 'APPLIED')
           .map((row) => ({
@@ -614,6 +633,7 @@ export const handlers = [
       if (line == null) excluded += 1; else amount += line;
       return {
         item_id: newId('IT'),
+        item_version: 1,
         product_name: p?.product_name ?? it.requested_name ?? '이름 미상',
         quantity: it.quantity,
         package_unit: p ? `${p.spec_capacity}${p.spec_package}` : '',
@@ -639,6 +659,29 @@ export const handlers = [
   }),
 
   // ── MVP-13 내 주문 내역 ───────────────────────────────────────────────────
+  http.patch(`${BASE}/market/request-items/:itemId`, async ({ request, params }) => {
+    const { err } = requireVerified(request);
+    if (err) return err;
+    const body = await request.json();
+    for (const saved of marketRequests) {
+      const item = (saved.items || []).find((row) => row.item_id === params.itemId);
+      if (!item) continue;
+      const version = item.item_version || 1;
+      if (body.expected_version != null && body.expected_version !== version) {
+        return fail(409, 'VERSION_CONFLICT', 'retry', ['수량이 방금 바뀌었어요.', '다시 확인해 주세요.']);
+      }
+      if (body.action === 'cancel') {
+        saved.items = saved.items.filter((row) => row.item_id !== params.itemId);
+        return HttpResponse.json({ item: { ...item, quantity: 0, status: { code: 'CANCELLED', label: '취소' } } });
+      }
+      item.quantity = body.quantity;
+      item.item_version = version + 1;
+      item.expected_amount = item.expected_unit_price == null ? null : item.expected_unit_price * item.quantity;
+      return HttpResponse.json({ item });
+    }
+    return fail(404, 'RESOURCE_NOT_FOUND', 'retry', ['신청한 품목을 찾지 못했어요.']);
+  }),
+
   http.get(`${BASE}/me/market-requests`, async ({ request }) => {
     const { err, session } = requireVerified(request);
     if (err) return err;
@@ -725,6 +768,43 @@ export const handlers = [
       help_request_id, status: { code: 'RECRUITING', label: '모집 중' },
       apply_deadline_at: `${b.work_date}T00:00:00+09:00`,
       sentences: ['모집 글이 올라갔어요.'],
+    });
+  }),
+
+  // ── API-HLP-11 내가 올린 모집 취소 ────────────────────────────────────────
+  http.post(`${BASE}/help-requests/:requestId/changes`, async ({ request, params }) => {
+    const { err, session } = requireVerified(request);
+    if (err) return err;
+    const body = await request.json();
+    const item = helpRequests.find((row) => row.help_request_id === params.requestId);
+    if (!item || item.requester_member_id !== session.member_id) {
+      return fail(403, 'OWNER_MISMATCH', 'reprompt', ['내가 모집한 일만 취소할 수 있어요.']);
+    }
+    if (body.expected_version && body.expected_version !== item.request_version) {
+      return fail(409, 'VERSION_CONFLICT', 'retry',
+        ['그사이 내용이 바뀌었어요.', '목록을 다시 확인해 주세요.'],
+        { latest_version: item.request_version });
+    }
+    if (!body.cancel_request) {
+      return fail(400, 'VALIDATION_FAILED', 'reprompt', ['취소할 내용이 없어요.']);
+    }
+    if (item.status?.code === 'CANCELLED' || item.status?.code === 'COMPLETED') {
+      return fail(409, 'ALREADY_PROCESSED', 'none',
+        ['완료된 내용을 다시 처리할 수 없어요.', '현재 상태를 확인해 주세요.']);
+    }
+    const deadline = helpCancelDeadline(item);
+    if (deadline && Date.now() >= deadline.at) {
+      return fail(409, 'HELP_DEADLINE_PASSED', 'connect_operator',
+        ['취소 마감이 지났어요.', '이장님께 말씀해 주세요.']);
+    }
+    item.status = { code: 'CANCELLED', label: '모집 취소' };
+    item.request_version += 1;
+    await slow();
+    return HttpResponse.json({
+      help_request_id: item.help_request_id,
+      request_version: item.request_version,
+      status: item.status,
+      sentences: ['모집을 취소했어요.'],
     });
   }),
 

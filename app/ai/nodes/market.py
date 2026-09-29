@@ -508,7 +508,7 @@ def market_order_node(state: AppState):  # 상품 주문 노드
     }
 
 # 주문 정보 확인
-def check_order_node(state: AppState):  # 주문정보가 다 모였는지 검증하는 노드
+def check_order_node(state: AppState):  # 주문정보가(물건 이름, 개수) 다 모였는지 검증하는 노드
     order = state.get("market_order_state", {}) or {}  # [AI 수정] 260929
     items = order.get("items", [])
 
@@ -814,6 +814,8 @@ def connect_backend_market_node(state: AppState):
     return {
         "action": "MARKET_REQUEST_SUBMITTED",
         "response": " ".join(lines),
+        # [백엔드 수정] 화면 이동(D-05) 뒤 프론트가 바로 조회할 수 있게
+        "market_request_id": request.get("market_request_id"),
         "market_order_phase": None,
         "market_order_state": {},
         "market_confirm": None,

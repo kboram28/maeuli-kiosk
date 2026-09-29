@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { settleUnsavedEnd } from './kiosk/session/endSession';
 import { AccessibilityContext, useAutoFit } from './AccessibleText';
 import { getScreenFromUrl, goToScreen } from './screenFlow';
 import { ROUTES } from './flowRoutes';
@@ -15,6 +16,7 @@ import HelpRecruitScreen from './components/HelpRecruitScreen';
 import HelpTogetherScreen from './components/HelpTogetherScreen';
 import MarketHomeScreen from './components/MarketHomeScreen';
 import LeaveDraftScreen from './components/LeaveDraftScreen';
+import HelpPress from './components/HelpPress';
 import SessionTimeout from './components/SessionTimeout';
 import WelfareScreen from './components/WelfareScreen';
 
@@ -39,7 +41,7 @@ function A05Screen({ fontSizeMode, onToggleFontSize }) {
 }
 
 function C01Screen({ fontSizeMode, onToggleFontSize }) {
-  return <NoticeListScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+  return <NoticeListScreen mode="menu" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
 function C02Screen({ fontSizeMode, onToggleFontSize }) {
@@ -56,6 +58,14 @@ function C04Screen({ fontSizeMode, onToggleFontSize }) {
 
 function C05Screen({ fontSizeMode, onToggleFontSize }) {
   return <NoticeDetailScreen mode="relay" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function C06Screen({ fontSizeMode, onToggleFontSize }) {
+  return <NoticeListScreen mode="office" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function C07Screen({ fontSizeMode, onToggleFontSize }) {
+  return <NoticeListScreen mode="village" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
 function E01Screen({ fontSizeMode, onToggleFontSize }) {
@@ -150,6 +160,8 @@ const SCREENS = {
   'C-03': C03Screen,
   'C-04': C04Screen,
   'C-05': C05Screen,
+  'C-06': C06Screen,
+  'C-07': C07Screen,
   'E-01': E01Screen,
   'E-02': E02Screen,
   'E-03': E03Screen,
@@ -172,7 +184,53 @@ const SCREENS = {
   'F-03': F03Screen,
 };
 
-export default function App() {
+function AudioToast() {
+  const [text, setText] = useState('');
+
+  useEffect(() => {
+    const onToast = (event) => {
+      setText(event.detail?.text || '');
+      window.setTimeout(() => setText(''), 4000);
+    };
+    window.addEventListener('kiosk-toast', onToast);
+    return () => window.removeEventListener('kiosk-toast', onToast);
+  }, []);
+
+  if (!text) return null;
+  return <div className="kiosk-toast" role="status">{text}</div>;
+}
+
+function UnsavedEndDialog() {
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const openDialog = () => setOpen(true);
+    window.addEventListener('kiosk-unsaved-end', openDialog);
+    return () => window.removeEventListener('kiosk-unsaved-end', openDialog);
+  }, []);
+
+  if (!open) return null;
+
+  const choose = (leave) => {
+    setOpen(false);
+    settleUnsavedEnd(leave);
+  };
+
+  return (
+    <div className="home-modal-layer" role="presentation">
+      <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="unsaved-end-title">
+        <p id="unsaved-end-title" className="home-modal-title">아직 저장하지 않은 내용이 있어요</p>
+        <p className="home-modal-guide">그만하실까요?</p>
+        <div className="common-modal-actions">
+          <HelpPress className="notice-ghost common-outline" label="계속할래요" onActivate={() => choose(false)} />
+          <HelpPress className="notice-primary" label="그만할래요" onActivate={() => choose(true)} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function App({ DemoBridge = null }) {
   const FONT_SIZE_STORAGE_KEY = 'kiosk-font-size';
   const [scale, setScale] = useState(1);
   const [screen, setScreen] = useState(getScreenFromUrl());
@@ -232,6 +290,9 @@ export default function App() {
           <AccessibilityContext.Provider value={fontSizeMode}>
             <CurrentScreen fontSizeMode={fontSizeMode} onToggleFontSize={toggleFontSize} />
             <SessionTimeout />
+            <UnsavedEndDialog />
+            <AudioToast />
+            {DemoBridge ? <DemoBridge /> : null}
           </AccessibilityContext.Provider>
         </main>
       </div>

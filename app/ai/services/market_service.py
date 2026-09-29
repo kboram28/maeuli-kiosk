@@ -67,9 +67,8 @@ def fetch_market_product_list(session_token: str | None = None) -> list[dict]:
                 "user_message": _get_error_message(response),
             }
 
-        # # [백엔드 수정] 명세 v15 응답은 {products: [...], next_cursor} 모양이라 상품 목록만 꺼낸다
-        # return response.json()["products"]
-        # [AI 수정] 260925
+        # [백엔드 수정] 명세 v15 응답은 {products: [...], next_cursor} 모양이라 상품 목록만 꺼낸다
+        # [AI 수정] 260925 — [백엔드 확인] 260929: 옛 response.json()["products"] 대신 안전하게 꺼내도록 대체됨
         data = response.json()
         return data.get("products", [])
 
@@ -635,9 +634,8 @@ def fetch_market_visit_list(session_token: str | None = None) -> list[dict]:
                 "user_message": _get_error_message(response),
             }
 
-        # # [백엔드 수정] 명세 v15 응답은 {visits: [...], sentences: [...], products: [...]} 모양이라 방문 일정만 꺼낸다
-        # return response.json()["visits"]
-        # [AI 수정] 260925
+        # [백엔드 수정] 명세 v15 응답은 {visits: [...], sentences: [...], products: [...]} 모양이라 방문 일정만 꺼낸다
+        # [AI 수정] 260925 — [백엔드 확인] 260929: 옛 response.json()["visits"] 대신 안전하게 꺼내도록 대체됨
         data = response.json()
         return data.get("visits", [])
 

@@ -9,7 +9,7 @@
 //   · MVP-05 재생 기록은 공지 상세의 읽어 주기에서 부른다
 // ★ 세션 토큰은 client.js가 자동으로 붙인다 — 함수마다 넘기지 않는다.
 // ─────────────────────────────────────────────────────────────────────────────
-import { api, setSessionToken, clearSessionToken } from './client';
+import { api, setSessionToken } from './client';
 
 // ═══ 세션 ════════════════════════════════════════════════════════════════════
 
@@ -59,11 +59,16 @@ export const verifyIdentity = (sessionId, { birthDate, pin }) =>
  * 버튼을 누르면 end_reason은 'button'. 90초 무응답 경고 뒤 20초가 지나면 'no_touch'.
  * confirmed는 저장 안 된 것이 있을 때 재확인 결과(화면 27 이탈 경고).
  */
-export async function endSession(sessionId, { confirmed = true, reason = 'button' } = {}) {
+export async function endSession(sessionId, { confirmed = false, reason = 'button' } = {}) {
+  // confirmed 는 저장 안 된 내용을 버리겠다고 한 뒤에만 true 로 보낸다.
+  // 토큰은 여기서 지우지 않는다. 인사 소리를 읽은 뒤 resetKiosk 가 지운다.
   const res = await api(`/api/sessions/${sessionId}/end`, {
-    method: 'POST', body: { end_reason: reason, confirmed },
+    method: 'POST',
+    body: {
+      end_reason: reason,
+      ...(confirmed ? { confirmed: true } : {}),
+    },
   });
-  clearSessionToken();          // 다음 사람에게 앞사람 세션이 넘어가면 안 된다
   return res;                   // { saved_items[], unsaved_drafts[], sentences[], status:'END' }
 }
 
@@ -186,6 +191,18 @@ export const cancelHelpApplication = (applicationId, { reason = null } = {}) =>
   api(`/api/help-applications/${applicationId}/cancellations`, {
     method: 'POST', body: { confirmed: true, reason },
   });
+
+/** API-HLP-11 내가 올린 모집 취소. expected_version 은 목록의 request_version. */
+export const cancelHelpRequest = (requestId, { expectedVersion, reason = null }) =>
+  api(`/api/help-requests/${requestId}/changes`, {
+    method: 'POST',
+    body: {
+      expected_version: expectedVersion,
+      cancel_request: true,
+      reason,
+      notify: true,
+    },
+  });
   // → { status{code:'CANCELLED'}, request{applied_count,headcount,status} }
 
 /**
@@ -294,9 +311,37 @@ export const getMyMarketRequests = (q = {}) =>
   api('/api/me/market-requests', { query: q });
   // → { total_request_count, visits[{visit_id, visit_date, items[], expected_total}] }
 
+/** API-MKT-06 신청한 품목의 수량을 바꾸거나 그 줄만 취소한다. */
+export const patchMarketRequestItem = (itemId, { expectedVersion, action, quantity }) =>
+  api(`/api/market/request-items/${itemId}`, {
+    method: 'PATCH',
+    body: {
+      expected_version: expectedVersion,
+      action,
+      confirmed: true,
+      ...(quantity != null ? { quantity } : {}),
+    },
+  });
+
 // ═══ 복지 정보 ═══════════════════════════════════════════════════════════════
 
 /** MVP-17 복지 정보 목록 */
+/**
+ * 시연 AI 대화. 키오스크 창의 세션 토큰(Authorization)과 thread_id 를 그대로 쓴다.
+ * 소리(tts)는 켜지 않는다. 읽기는 /api/tts 를 따로 부른다.
+ */
+export const postAiChat = ({ message, threadId, sessionId, sessionToken }) =>
+  api('/api/ai/chat', {
+    method: 'POST',
+    body: {
+      message,
+      tts: false,
+      ...(threadId ? { thread_id: threadId } : {}),
+      ...(sessionId ? { session_id: sessionId } : {}),
+      ...(sessionToken ? { session_token: sessionToken } : {}),
+    },
+  });
+
 export const getWelfarePrograms = (q = {}) =>
   api('/api/welfare-programs', { query: { limit: 5, ...q } });
 
