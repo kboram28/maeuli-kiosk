@@ -31,13 +31,10 @@ from app.ai.nodes.market import (
     market_visit_node,
     market_cart_node,
     market_history_node,
-    market_order_node,
-    check_order_node,
-    check_order_required_fields,
-    route_after_market_order,
-    confirm_market_node,
-    confirm_market,
-    connect_backend_market_node,
+    market_order_node, check_order_node, check_order_required_fields, route_after_market_order,
+    confirm_market_node, confirm_market, connect_backend_market_node,
+    # 장터 취소
+    market_cancel_node, check_market_cancel_node, connect_backend_market_cancel_node, route_after_market_cancel, confirm_market_cancel
 )
 from app.ai.nodes.pumasi import (
     pumasi_node,
@@ -110,6 +107,11 @@ builder.add_node("market_order", market_order_node)
 builder.add_node("check_order", check_order_node)
 builder.add_node("confirm_market", confirm_market_node)
 builder.add_node("connect_backend_market", connect_backend_market_node)
+
+# 장터 주문 취소 [AI 추가] 260929
+builder.add_node("market_cancel", market_cancel_node)
+builder.add_node("check_market_cancel", check_market_cancel_node)
+builder.add_node("connect_backend_market_cancel", connect_backend_market_cancel_node)
 
 
 # # 품앗이 # #
@@ -206,8 +208,11 @@ builder.add_conditional_edges(
         "MARKET_VISIT": "market_visit",
         "MARKET_CART": "market_cart",
         "MARKET_HISTORY": "market_history",  # (260927)
+        "MARKET_CANCEL": "market_cancel",  # (260929)
     },
 )
+
+# 장터 구매
 builder.add_conditional_edges(
     "market_order",
     route_after_market_order,
@@ -230,14 +235,41 @@ builder.add_conditional_edges(
     confirm_market,
     {
         "confirm": "connect_backend_market",
-        "reject": "market_order",
+        "modify": "market_order",  # 바꿀 내용을 장바구니에 반영하고 다시 확인한다 [AI 수정] 260929
+        "reject": END,  # 주문하지 않음 (장바구니는 그대로)
         "wait": END
     }
 )
 builder.add_edge("connect_backend_market", END)
+
+# 장터 주문 취소 [AI 추가] 260929
+builder.add_conditional_edges(
+    "market_cancel",
+    route_after_market_cancel,
+    {
+        "end": END,
+        "check": "check_market_cancel",
+    }
+)
+builder.add_conditional_edges(
+    "check_market_cancel",
+    confirm_market_cancel,
+    {
+        "confirm": "connect_backend_market_cancel",
+        "reject": END,
+        "wait": END,  # "정말 취소할까요?" 질문 후 답을 기다린다
+    }
+)
+builder.add_edge("connect_backend_market_cancel", END)
+
+# 장터 방문
 builder.add_edge("market_visit", END)
+
+# 장터 장바구니
 builder.add_edge("market_cart", END)
-builder.add_edge("market_history", END)  # (260927)
+
+# 장터 신청내역 [AI 추가] 260927
+builder.add_edge("market_history", END)
 
 
 # # 품앗이 # #

@@ -201,6 +201,78 @@ def save_market_cart_item(
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
         }
 
+# [AI 추가] 260929
+# 장바구니에 담긴 줄의 수량을 바꾼다 (API-MKT-18). 화면에서 수량을 바꿀 때와 같다.
+def update_market_cart_item(
+    cart_item_id: str,
+    quantity: int,
+    session_token: str | None = None
+) -> dict:
+    if settings.use_mock:
+        item = next((i for i in MOCK_MARKET_CART_ITEM if i["cart_item_id"] == cart_item_id), None)
+        if item is None:
+            return {"success": False, "user_message": "찾는 내용이 없어요."}
+        item["quantity"] = quantity
+        return {"success": True, **item}
+
+    try:
+        response = requests.patch(
+            f"{settings.backend_base_url}/market/cart/items/{cart_item_id}",
+            json={"quantity": quantity},
+            headers=_auth_headers(session_token),
+            timeout=settings.backend_timeout,
+        )
+
+        if response.status_code >= 400:
+            return {
+                "success": False,
+                "user_message": _get_error_message(response),
+            }
+
+        return {"success": True, **response.json()}
+
+    except requests.RequestException:
+        return {
+            "success": False,
+            "error_code": "BACKEND_UNAVAILABLE",
+            "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
+        }
+
+# [AI 추가] 260929
+# 장바구니에서 한 줄을 뺀다 (API-MKT-18). 화면에서 수량을 0으로 내릴 때와 같다.
+def delete_market_cart_item(
+    cart_item_id: str,
+    session_token: str | None = None
+) -> dict:
+    if settings.use_mock:
+        item = next((i for i in MOCK_MARKET_CART_ITEM if i["cart_item_id"] == cart_item_id), None)
+        if item is None:
+            return {"success": False, "user_message": "찾는 내용이 없어요."}
+        MOCK_MARKET_CART_ITEM.remove(item)
+        return {"success": True, "deleted": True, "cart_item_id": cart_item_id}
+
+    try:
+        response = requests.delete(
+            f"{settings.backend_base_url}/market/cart/items/{cart_item_id}",
+            headers=_auth_headers(session_token),
+            timeout=settings.backend_timeout,
+        )
+
+        if response.status_code >= 400:
+            return {
+                "success": False,
+                "user_message": _get_error_message(response),
+            }
+
+        return {"success": True, **response.json()}
+
+    except requests.RequestException:
+        return {
+            "success": False,
+            "error_code": "BACKEND_UNAVAILABLE",
+            "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
+        }
+
 # 장바구니에 담기
 def fetch_market_cart(
     member_id: str,
@@ -373,7 +445,7 @@ def fetch_my_market_requests(session_token: str | None = None) -> dict:
         # 상태 이름은 백엔드(app/api/market.py)의 VISIT_STATUS_LABELS / ITEM_STATUS_LABELS 와 같게 쓴다
         visit_labels = {"OPEN": "요청 받는 중", "CLOSED": "요청 마감",
                         "DONE": "방문 완료", "CANCELLED": "방문 취소"}
-        item_labels = {"REQUESTED": "요청 접수", "SENT": "마트 전달"}
+        item_labels = {"REQUESTED": "요청 접수", "SENT": "마트 전달", "CANCELLED": "취소"}  # [AI 추가] 260929
 
         submitted = [c for c in MOCK_MARKET_CART if c.get("submitted_request_id")]
         groups: dict = {}
@@ -412,9 +484,11 @@ def fetch_my_market_requests(session_token: str | None = None) -> dict:
                         {}
                     )
                     unit_price = product.get("price_hint")
+                    # 취소한 품목은 마감과 상관없이 취소로 보인다 (cancel_market_request_item 이 남긴 값)
+                    status_code = "CANCELLED" if cart_item.get("item_status") == "CANCELLED" else item_code  # [AI 추가] 260929
                     items.append({
                         "item_id": cart_item["cart_item_id"],
-                        "item_version": 1,
+                        "item_version": cart_item.get("item_version", 1),  # [AI 수정] 260929
                         "product_name": product.get("product_name"),
                         "requested_name": cart_item.get("requested_name"),
                         "quantity": cart_item["quantity"],
@@ -424,7 +498,7 @@ def fetch_my_market_requests(session_token: str | None = None) -> dict:
                             unit_price * cart_item["quantity"]
                             if unit_price is not None else None
                         ),
-                        "status": {"code": item_code, "label": item_labels[item_code]},
+                        "status": {"code": status_code, "label": item_labels[status_code]},  # [AI 수정] 260929
                         "mart_note": None,
                     })
 
@@ -439,11 +513,16 @@ def fetch_my_market_requests(session_token: str | None = None) -> dict:
                 "request_count": len(carts),
                 "items": items,
                 # 단가를 모르는 품목은 합계에서 빼고 개수만 알려 준다 (백엔드 total_of 와 같게)
+                # 취소한 품목은 합계에서 뺀다 (백엔드 _total 과 같게) [AI 수정] 260929
                 "expected_total": {
-                    "amount": sum(i["expected_amount"] or 0 for i in items),
+                    "amount": sum(
+                        i["expected_amount"] or 0 for i in items
+                        if i["status"]["code"] != "CANCELLED"
+                    ),
                     "label": "예상 가격",
                     "excluded_item_count": sum(
-                        1 for i in items if i["expected_unit_price"] is None
+                        1 for i in items
+                        if i["expected_unit_price"] is None and i["status"]["code"] != "CANCELLED"
                     ),
                 },
             })
@@ -474,6 +553,65 @@ def fetch_my_market_requests(session_token: str | None = None) -> dict:
             "success": False,
             "error_code": "BACKEND_UNAVAILABLE",
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
+        }
+
+
+# # 장터 주문 취소 # # [AI 추가] 260929
+def cancel_market_request_item(
+    item_id: str,
+    expected_version: int,
+    session_token: str | None = None
+) -> dict:
+    """주문한 품목 하나를 취소한다 (API-MKT-06).
+    요청 마감이 지났거나(ORDER_DEADLINE_PASSED) 이미 처리된 품목(ALREADY_PROCESSED),
+    그 사이 주문 내용이 바뀐 경우(VERSION_CONFLICT)에는 백엔드의 안내 문장을 user_message 로 돌려준다."""
+
+    if settings.use_mock:
+        cart_item = next(
+            (i for i in MOCK_MARKET_CART_ITEM if i["cart_item_id"] == item_id),
+            None
+        )
+
+        if cart_item is None:
+            return {"success": False, "user_message": "찾는 내용이 없어요."}
+
+        if cart_item.get("item_status") == "CANCELLED":
+            return {"success": False, "user_message": "이미 처리된 품목이에요."}
+
+        if cart_item.get("item_version", 1) != expected_version:
+            return {"success": False, "user_message": "주문 내용이 바뀌었어요."}
+
+        cart_item["item_status"] = "CANCELLED"
+        cart_item["item_version"] = expected_version + 1
+        return {"success": True, "item": {"item_id": item_id, "status": {"code": "CANCELLED", "label": "취소"}}}
+
+    payload = {
+        "expected_version": expected_version,
+        "action": "cancel",
+        "confirmed": True,  # 키오스크에서 "정말 취소할까요?" 에 "응" 이라고 답한 뒤에만 부른다
+    }
+
+    try:
+        response = requests.patch(
+            f"{settings.backend_base_url}/market/request-items/{item_id}",
+            json=payload,
+            headers=_auth_headers(session_token),
+            timeout=settings.backend_timeout,
+        )
+
+        if response.status_code >= 400:
+            return {
+                "success": False,
+                "user_message": _get_error_message(response),
+            }
+
+        return {"success": True, **response.json()}
+
+    except requests.RequestException:
+        return {
+            "success": False,
+            "error_code": "BACKEND_UNAVAILABLE",
+            "user_message": "주문을 취소하는 중 문제가 발생했어요. 잠시 후 다시 시도해 주세요.",
         }
 
 
