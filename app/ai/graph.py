@@ -248,7 +248,7 @@ builder.add_conditional_edges(
         "PUMASI_REQUEST": "pumasi_request",
         "PUMASI_LIST": "pumasi_list",
         "PUMASI_APPLY": "pumasi_apply",
-        "PUMASI_CANCEL": "pumasi_cancel"
+        "PUMASI_CANCEL": "pumasi_cancel"  # [AI 수정] 260928
     }
 )
 
@@ -292,7 +292,7 @@ builder.add_conditional_edges(  # 확인 질문을 보여준 뒤 사용자 응�
 builder.add_edge("keep_pumasi_apply_conflict", END)
 builder.add_edge("connect_backend_pumasi_apply_conflict", END)
 
-# 품앗이 지원 취소
+# 품앗이 지원 취소 [AI 추가] 260928
 builder.add_conditional_edges(  # 취소할 품앗이가 정해졌거나 확인 답이 왔으면 check_cancel, 아니면 (목록 표시 등) 종료
     "pumasi_cancel",
     route_after_pumasi_cancel,

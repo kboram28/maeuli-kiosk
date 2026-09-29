@@ -10,6 +10,15 @@ from app.ai.mocks.mock_data import (
     MOCK_NOTICE_VERSIONS,
 )
 
+# 공지 분류 코드 -> 이름 (백엔드 app/api/notice.py 의 CATEGORY_LABELS 와 같게 유지) [AI 추가] 260929
+# 백엔드는 분류 이름(label)을 주므로 모의 데이터도 이름으로 맞춘다. "복지 공지만" 같은 분류 검색에 쓴다.
+NOTICE_CATEGORY_LABELS = {
+    "BUS": "버스 시간",
+    "WELFARE": "복지 혜택",
+    "NOTICE": "공지사항",
+    "LOCAL": "지역별 소식",
+}
+
 # 공지 불러오기
 def get_mock_notices():  # 모의 데이터 용
     result = []
@@ -26,13 +35,14 @@ def get_mock_notices():  # 모의 데이터 용
         result.append({
             "noticeId": notice["notice_id"],
             "versionNo": notice["published_version_no"],
-            "category": notice["category"],
+            "category": NOTICE_CATEGORY_LABELS.get(notice["category"], notice["category"]),  # [AI 수정] 260929
             "title": version["title"],
             "summary": version["easy_description"],
             "providerOrg": notice["provider_org"],
             "publishStart": notice["publish_start"],
             "publishEnd": notice["publish_end"],
             "asOf": version["as_of"],
+            "eventDate": version["event_date"],  # 공지 원문에 명시된 일정 [AI 추가] 260929
         })
 
     return result
@@ -62,12 +72,17 @@ def _to_model_notice_item(item: dict) -> dict:
         "summary": item.get("summary") or "",
         "publishStart": item.get("publish_start"),
         "asOf": item.get("as_of"),
+        "eventDate": item.get("event_date"),  # 공지 원문에 명시된 일정 [AI 추가] 260929
     }
 
+
+# 공지 검색 때 끝까지 넘겨 볼 최대 쪽 수 (한 쪽 20건) [AI 추가] 260929
+NOTICE_MAX_PAGES = 10
 
 def fetch_notice_list(
     session_id: str | None = None,
     session_token: str | None = None,
+    fetch_all: bool = False,  # True: 최근 20건만이 아니라 다음 쪽까지 모두 가져온다 (공지 검색용) [AI 추가] 260929
 ):
     # 모의 데이터 사용
     if settings.use_mock:
@@ -78,19 +93,29 @@ def fetch_notice_list(
         return []
 
     # 백엔드 연동
-    response = requests.get(
-        f"{settings.backend_base_url}/notices",
-        # [백엔드 수정] 명세 v15: 세션은 Authorization 헤더만으로 확인한다(session_id 쿼리 불필요).
-        # 기본 4개씩 주므로 모델이 목록 전체를 보도록 limit 를 크게 보낸다.
-        params={"limit": 20},
-        headers=_backend_notice_headers(session_token),
-        timeout=settings.backend_timeout
-    )
+    items = []
+    cursor = None
 
-    check_response(response)  # [AI 수정] 260925
-    # response.raise_for_status()
+    for _ in range(NOTICE_MAX_PAGES if fetch_all else 1):  # [AI 수정] 260929
+        response = requests.get(
+            f"{settings.backend_base_url}/notices",
+            # [백엔드 수정] 명세 v15: 세션은 Authorization 헤더만으로 확인한다(session_id 쿼리 불필요).
+            # 기본 4개씩 주므로 모델이 목록 전체를 보도록 limit 를 크게 보낸다.
+            params={"limit": 20, **({"cursor": cursor} if cursor else {})},
+            headers=_backend_notice_headers(session_token),
+            timeout=settings.backend_timeout
+        )
 
-    return [_to_model_notice_item(i) for i in response.json().get("items", [])]
+        check_response(response)  # [AI 수정] 260925
+        # response.raise_for_status()
+
+        data = response.json()
+        items.extend(_to_model_notice_item(i) for i in data.get("items", []))
+        cursor = data.get("next_cursor")
+        if not cursor:
+            break
+
+    return items
 
 
 # 공지 내용 불러오기
@@ -142,24 +167,27 @@ def fetch_notice_detail(
     notice_id: str,
     session_id: str | None = None,
     session_token: str | None = None,
+    version_no: int | None = None,  # 이미 아는 버전 (검색으로 찾은 오래된 공지는 최근 20건 목록에 없다) [AI 추가] 260929
 ):
     # 모의 데이터 사용
     if settings.use_mock:
         return get_mock_notice_versions(notice_id)
 
     # [백엔드 수정] 상세 조회는 version_no 가 필수라서 목록에서 해당 공지의 버전을 먼저 찾는다.
-    notice = next(
-        (n for n in fetch_notice_list(session_id, session_token)
-         if n["noticeId"] == notice_id),
-        None,
-    )
-    if notice is None:
-        return None
+    if version_no is None:  # [AI 수정] 260929
+        notice = next(
+            (n for n in fetch_notice_list(session_id, session_token, fetch_all=True)
+             if n["noticeId"] == notice_id),
+            None,
+        )
+        if notice is None:
+            return None
+        version_no = notice["versionNo"]
 
     # 백엔드 연동
     response = requests.get(
         f"{settings.backend_base_url}/notices/{notice_id}",
-        params={"version_no": notice["versionNo"]},  # [백엔드 수정] session_id 쿼리 불필요(헤더로 확인)
+        params={"version_no": version_no},  # [백엔드 수정] session_id 쿼리 불필요(헤더로 확인)
         headers=_backend_notice_headers(session_token),
         timeout=settings.backend_timeout
     )
