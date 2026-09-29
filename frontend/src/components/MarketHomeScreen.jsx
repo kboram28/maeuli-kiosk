@@ -344,8 +344,10 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const isSubmittingRef = useRef(false);
   const qtyChainRef = useRef({});
   const [error, setError] = useState('');
-  const [memoNameDraft, setMemoNameDraft] = useState(() => readMarketCart().memoName || '');
-  const [memoDraft, setMemoDraft] = useState(() => readMarketCart().memo || '');
+  const [memoDraft, setMemoDraft] = useState(() => {
+    const saved = readMarketCart();
+    return saved.memo || saved.memoName || '';
+  });
   const [page, setPage] = useState(0);
   const [dropTarget, setDropTarget] = useState(null);
   const [serverReceipt, setServerReceipt] = useState(null);
@@ -427,14 +429,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             }
           }
         }
-        const unpriced = all.filter((product) => !isPricedProduct(product)).map((product) => productTitle(product));
-        if (!base.memoTouched && !String(base.memoName || '').trim() && unpriced.length) {
-          const next = { ...base, memoName: unpriced[0], memoTouched: true };
-          saveMarketCart(next);
-          setCart(next);
-        } else if (open?.visit_id) {
-          setCart(base);
-        }
+        setCart(base);
         setFailed(false);
       })
       .catch(() => {
@@ -467,8 +462,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   useEffect(() => {
     if (mode !== 'memo') return;
     const saved = readMarketCart();
-    setMemoNameDraft(saved.memoName || '');
-    setMemoDraft(saved.memo || '');
+    setMemoDraft(saved.memo || saved.memoName || '');
   }, [mode]);
 
   const syncQty = async (productId) => {
@@ -579,7 +573,13 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     const name = String(saved.memoName || '').trim();
     const note = String(saved.memo || '').trim();
     if (!visitId || (!name && !note)) return;
-    if (saved.memoItemId) await deleteMarketCartItem(saved.memoItemId);
+    if (saved.memoItemId) {
+      try {
+        await deleteMarketCartItem(saved.memoItemId);
+      } catch {
+        // 이미 신청된 줄이면 새 메모만 담는다.
+      }
+    }
     const match = note.match(/(\d+)\s*개/);
     const quantity = match ? Math.min(20, Math.max(1, Number(match[1]))) : 1;
     const added = await addMarketCartItem({
@@ -658,21 +658,82 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     }
   };
 
-  const saveMemo = async () => {
-    updateCart({ memoName: memoNameDraft.trim(), memo: memoDraft.trim(), memoTouched: true });
-    if (isMember()) {
-      try {
-        await syncExtraItem();
-      } catch (err) {
-        if (needsIdentity(err)) {
-          reopenIdentity('D-03');
-          return;
+  const applyMemo = async () => {
+    const note = memoDraft.trim();
+    if (!note || isSubmittingRef.current) return;
+    if (!isMember()) {
+      goIfMember('D-03');
+      return;
+    }
+    isSubmittingRef.current = true;
+    setBusy(true);
+    setError('');
+    updateCart({ memoName: '', memo: note, memoTouched: true });
+    let parked = [];
+    let submitted = false;
+    try {
+      await ensureSession();
+      await Promise.all(Object.values(qtyChainRef.current));
+      await syncExtraItem();
+      const saved = readMarketCart();
+      const visitId = saved.visitId || visit?.visit_id;
+      const cartId = saved.cartId;
+      if (!visitId || !cartId) throw new Error('장바구니가 없어요.');
+      const remote = await getMarketCart(visitId);
+      const memoId = readMarketCart().memoItemId;
+      parked = (remote?.items || []).filter((item) => item.cart_item_id && item.cart_item_id !== memoId);
+      for (const item of parked) {
+        await deleteMarketCartItem(item.cart_item_id);
+      }
+      await submitMarketRequest({ cartId });
+      submitted = true;
+      for (const item of parked) {
+        await addMarketCartItem({
+          visitId,
+          quantity: item.quantity,
+          ...(item.product_id
+            ? { productId: item.product_id }
+            : { requestedName: item.requested_name, freeText: item.requested_name }),
+        });
+      }
+      const nextRemote = parked.length ? await getMarketCart(visitId) : null;
+      const restored = nextRemote
+        ? applyServerCart({ ...readMarketCart(), memoName: '', memo: '', memoItemId: '' }, nextRemote)
+        : { ...readMarketCart(), qtys: {}, itemIds: {}, cartId: '', memoItemId: '' };
+      updateCart({
+        ...restored,
+        memoName: '',
+        memo: '',
+        memoItemId: '',
+        receipt: null,
+      });
+      setMemoDraft('');
+      goToScreen('D-06');
+    } catch (err) {
+      if (!submitted && parked.length) {
+        const visitId = readMarketCart().visitId || visit?.visit_id;
+        for (const item of parked) {
+          try {
+            await addMarketCartItem({
+              visitId,
+              quantity: item.quantity,
+              ...(item.product_id
+                ? { productId: item.product_id }
+                : { requestedName: item.requested_name, freeText: item.requested_name }),
+            });
+          } catch {
+            // 되돌리기에 실패해도 신청 오류를 먼저 보여 준다.
+          }
         }
-        setError(err?.sentences?.[0] || '별도 물품을 담지 못했어요.');
+      }
+      isSubmittingRef.current = false;
+      setBusy(false);
+      if (needsIdentity(err)) {
+        reopenIdentity('D-03');
         return;
       }
+      setError(err?.sentences?.[0] || '신청이 저장되지 않았어요. 본인 확인 뒤 다시 해 주세요.');
     }
-    goToScreen('D-01');
   };
 
   const overlay = mode !== 'catalog';
@@ -810,16 +871,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             <div className="market-overlay">
               <div className="market-modal" data-geometry-lock>
                 <AccessibleText className="help-modal-title">목록에 없는 물건</AccessibleText>
-                <AccessibleText className="help-modal-note">물건 이름과 메모를 적어 주세요</AccessibleText>
-                <label className="market-field">
-                  <AccessibleText as="span" className="market-field-label">물건 이름</AccessibleText>
-                  <input
-                    className="market-input"
-                    value={memoNameDraft}
-                    placeholder="고무장갑"
-                    onChange={(event) => setMemoNameDraft(event.target.value)}
-                  />
-                </label>
+                <AccessibleText className="help-modal-note">메모를 적어 주세요</AccessibleText>
                 <label className="market-field">
                   <AccessibleText as="span" className="market-field-label">메모 (선택)</AccessibleText>
                   <textarea
@@ -830,13 +882,19 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                     onChange={(event) => setMemoDraft(event.target.value)}
                   />
                 </label>
+                {error && mode === 'memo' ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
                 <div className="help-hint">
                   <AccessibleText>가격은 나중에 정해주세요</AccessibleText>
                   <AccessibleText>총 예상금액에는 들어가지 않아요</AccessibleText>
                 </div>
                 <div className="help-modal-actions">
-                  <HelpPress className="notice-ghost" label="취소" onActivate={() => goToScreen('D-01')} />
-                  <HelpPress className="notice-primary" label="저장하기" onActivate={saveMemo} />
+                  <HelpPress className="notice-ghost" label="취소" disabled={busy} onActivate={() => goToScreen('D-01')} />
+                  <HelpPress
+                    className="notice-primary"
+                    label="신청하기"
+                    disabled={busy || !memoDraft.trim()}
+                    onActivate={applyMemo}
+                  />
                 </div>
               </div>
             </div>
@@ -929,12 +987,16 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                         {rows.map((row) => (
                           <div className="market-history-item" key={row.key}>
                             <AccessibleText as="span" className="market-history-name">{historyItemName(row)}</AccessibleText>
-                            <HistoryStepper
-                              value={Number(row.quantity) || 0}
-                              unit={row.unit || '개'}
-                              disabled={busy}
-                              onChange={(next) => changeHistoryQty(row, next)}
-                            />
+                            {isExtraHistoryItem(row) ? (
+                              <span className="market-history-count">{formatHistoryQty(Number(row.quantity) || 0, row.unit || '개')}</span>
+                            ) : (
+                              <HistoryStepper
+                                value={Number(row.quantity) || 0}
+                                unit={row.unit || '개'}
+                                disabled={busy}
+                                onChange={(next) => changeHistoryQty(row, next)}
+                              />
+                            )}
                             <div className="market-history-actions">
                               <span className={`market-status${isExtraHistoryItem(row) ? ' market-status--extra' : ''}`}>{row.status?.label || '요청 접수'}</span>
                               <HistoryTrash disabled={busy || dropTarget} onRemove={() => setDropTarget(row)} />
