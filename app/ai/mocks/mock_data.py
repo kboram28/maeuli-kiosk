@@ -215,7 +215,7 @@ MOCK_MARKET_PRODUCT_LIST = [
     {
         "product_id": "p_004",
         "mart_id": "mart_001",
-        "product_name": "봉지라면",
+        "product_name": "신라면",  # [백엔드 수정] 260929 — 카탈로그 화면 표시명과 맞춤(기존 "봉지라면")
         "spec_capacity": "",
         "spec_package": "묶음",
         "spec_count": "5개입",

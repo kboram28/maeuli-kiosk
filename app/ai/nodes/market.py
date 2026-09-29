@@ -170,8 +170,7 @@ def extract_market_product_filter(text: str, products: list[dict]) -> MarketProd
 
 def matches_market_product_filter(product: dict, f: MarketProductFilter) -> bool:
     text = compact(product.get("product_name")) + compact(product.get("category")) + compact(product.get("spec_note"))
-    # [백엔드 수정] 260929 — 화면 표시명(예: "신라면")으로 검색해도 실제 상품("봉지라면")을 찾도록 별칭 적용
-    return any(compact(_normalize_product_name(keyword)) in text for keyword in f.keywords)
+    return any(compact(keyword) in text for keyword in f.keywords)
 
 def _product_line(i: int, product: dict) -> str:
     specs = [
@@ -237,7 +236,7 @@ MARKET_ORDER_SYSTEM = """
 →
 items = [
     {"product": "계란", "quantity": 1},
-    {"product": "봉지라면", "quantity": 1}
+    {"product": "신라면", "quantity": 1}
 ]
 
 사용자가 상품만 말하고 수량을 말하지 않은 경우에는
@@ -256,24 +255,11 @@ items = [
 items 는 비우고 wants_search=true 로 한다.
 """
 
-# [백엔드 수정] 260929 — 카탈로그 화면 표시명(frontend/src/marketCart.js의 CATALOG_TITLES)이 실제
-# 상품명과 다른 경우, 화면에 보이는 이름으로 말해도 찾을 수 있게 실제 이름으로 바꿔 준다.
-# 대부분은 화면 이름에 실제 이름이 그대로 들어 있어(예: "고등어"→"생고등어") 아래 부분일치로
-# 잡히지만, "신라면"처럼 실제 이름("봉지라면")과 겹치는 글자가 없는 경우만 여기 추가하면 된다.
-PRODUCT_NAME_ALIASES = {
-    "신라면": "봉지라면",
-}
-
-def _normalize_product_name(name: str) -> str:
-    return PRODUCT_NAME_ALIASES.get(name, name)
-
 # [AI 추가] 260929
 # 장바구니는 백엔드에 실시간으로 저장한다 (프론트 공동구매 화면과 같다).
 # 상품과 수량이 정해지는 즉시 담고, 주문 확정은 담긴 장바구니를 그대로 요청으로 보낸다.
 # market_order_state 에는 수량을 아직 말하지 않아 담지 못한 상품만 둔다.
 def _find_product(products: list[dict], name: str) -> dict | None:
-    name = _normalize_product_name(name)  # [백엔드 수정] 260929
-
     # 이름이 같은 상품 -> 띄어쓰기 무시하고 같은 상품 -> 이름이 들어가는 상품이 하나뿐일 때 그 상품
     exact = next((p for p in products if p.get("product_name") == name), None)
     if exact:
