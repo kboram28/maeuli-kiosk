@@ -1952,6 +1952,47 @@ button {
   text-align: center;
 }
 
+/* P-09 본인 모집. 본문 칸 780×86, 위에서 200, 아래에서 270. */
+.help-popup--self {
+  position: relative;
+  width: 780px;
+  height: 556px;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.help-popup--self .help-modal-title {
+  position: absolute;
+  top: 92px;
+  right: 0;
+  left: 0;
+  margin: 0;
+}
+
+.help-popup--self .help-modal-note {
+  position: absolute;
+  top: 200px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 780px;
+  height: 86px;
+  margin: 0;
+  font-size: var(--fs-body-1);
+  line-height: 43px;
+  white-space: pre-line;
+}
+
+.help-popup--self .help-modal-actions {
+  position: absolute;
+  top: 372px;
+  right: 0;
+  left: 0;
+  margin: 0;
+}
+
 .help-result {
   width: min(920px, 100%);
   gap: 14px;
@@ -3060,6 +3101,13 @@ button {
 .help-modal-actions .notice-ghost {
   width: auto;
   min-width: 200px;
+}
+
+.notice-stage .help-popup--self .help-modal-actions .notice-primary {
+  width: 312px;
+  min-width: 312px;
+  height: 104px;
+  min-height: 104px;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
