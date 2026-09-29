@@ -156,7 +156,7 @@ MARKET_ORDER_SYSTEM = """
 →
 items = [
     {"product": "계란", "quantity": 1},
-    {"product": "봉지라면", "quantity": 1}
+    {"product": "신라면", "quantity": 1}
 ]
 
 사용자가 상품만 말하고 수량을 말하지 않은 경우에는
