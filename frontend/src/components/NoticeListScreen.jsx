@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getNotices, getWelfarePrograms } from '../api/kiosk';
 import { goIfMember, isMember } from '../guestAccess';
-import { NOTICE_ID_KEY, NOTICE_VERSION_KEY } from '../kioskSession';
+import { NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import NoticeShell from './NoticeShell';
@@ -59,7 +59,7 @@ function IconArrow() {
   );
 }
 
-function NoticeRow({ title, locked, arrow, onActivate }) {
+function NoticeRow({ title, locked, onActivate }) {
   const { pressed, handlers } = usePressFeedback(onActivate);
 
   return (
@@ -73,8 +73,28 @@ function NoticeRow({ title, locked, arrow, onActivate }) {
       <IconDoc />
       <AccessibleText as="span">{title}</AccessibleText>
       {locked ? <span className="notice-lock">본인 확인</span> : null}
-      {arrow ? <IconArrow /> : null}
     </button>
+  );
+}
+
+function GroupTitle({ icon, title, onOpen }) {
+  const { pressed, handlers } = usePressFeedback(onOpen);
+
+  return (
+    <div className="notice-group-head">
+      {icon}
+      <AccessibleText className="notice-group-title">{title}</AccessibleText>
+      <button
+        type="button"
+        className={`notice-group-arrow${pressed ? ' is-pressed' : ''}`}
+        aria-label={`${title} 전체`}
+        data-geometry-lock
+        aria-busy={pressed || undefined}
+        {...handlers}
+      >
+        <IconArrow />
+      </button>
+    </div>
   );
 }
 
@@ -110,14 +130,14 @@ const SCREEN = {
 
 export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggleFontSize }) {
   const [items, setItems] = useState(null);
-  const [welfareTitle, setWelfareTitle] = useState('');
+  const [welfareLead, setWelfareLead] = useState(null);
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let alive = true;
     setItems(null);
-    setWelfareTitle('');
+    setWelfareLead(null);
     setFailed(false);
     ensureSession()
       .then(() => Promise.all([
@@ -127,7 +147,7 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
       .then(([data, welfare]) => {
         if (!alive) return;
         setItems(data?.items ?? []);
-        setWelfareTitle(welfare?.items?.[0]?.title || '');
+        setWelfareLead(welfare?.items?.[0] || null);
         setFailed(false);
       })
       .catch(() => {
@@ -148,6 +168,12 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
       return;
     }
     goToScreen('C-02');
+  };
+
+  const openWelfare = (item) => {
+    if (!item?.program_id) return;
+    window.sessionStorage.setItem(WELFARE_ID_KEY, item.program_id);
+    goToScreen('W-02');
   };
 
   const list = items ?? [];
@@ -185,44 +211,48 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
     body = (
       <div className="notice-list">
         <section className="notice-group">
-          <div className="notice-group-head">
-            <IconOffice />
-            <AccessibleText className="notice-group-title">지자체 공지</AccessibleText>
-          </div>
-          <NoticeRow
-            title={officeItems[0]?.title || '지금 볼 공지가 없어요'}
-            arrow
-            onActivate={() => goToScreen('C-06')}
-          />
+          <GroupTitle icon={<IconOffice />} title="지자체 공지" onOpen={() => goToScreen('C-06')} />
+          {officeItems[0] ? (
+            <NoticeRow
+              title={officeItems[0].title}
+              locked={locked(officeItems[0])}
+              onActivate={() => openNotice(officeItems[0])}
+            />
+          ) : (
+            <AccessibleText className="notice-empty">지금 볼 공지가 없어요</AccessibleText>
+          )}
         </section>
         <section className="notice-group">
-          <div className="notice-group-head">
-            <IconSpeaker />
-            <AccessibleText className="notice-group-title">마을 이장 공지</AccessibleText>
-          </div>
-          <NoticeRow
-            title={villageItems[0]?.title || '지금 볼 공지가 없어요'}
-            arrow
-            onActivate={() => goToScreen('C-07')}
-          />
+          <GroupTitle icon={<IconSpeaker />} title="마을 이장 공지" onOpen={() => goToScreen('C-07')} />
+          {villageItems[0] ? (
+            <NoticeRow
+              title={villageItems[0].title}
+              locked={locked(villageItems[0])}
+              onActivate={() => openNotice(villageItems[0])}
+            />
+          ) : (
+            <AccessibleText className="notice-empty">지금 볼 공지가 없어요</AccessibleText>
+          )}
         </section>
         <section className="notice-group">
-          <div className="notice-group-head">
-            <IconSpeaker />
-            <AccessibleText className="notice-group-title">복지정보</AccessibleText>
-          </div>
-          <NoticeRow
-            title={welfareTitle || '지금 볼 공지가 없어요'}
-            arrow
-            onActivate={() => goToScreen('W-01')}
-          />
+          <GroupTitle icon={<IconSpeaker />} title="복지정보" onOpen={() => goToScreen('W-01')} />
+          {welfareLead ? (
+            <NoticeRow title={welfareLead.title} onActivate={() => openWelfare(welfareLead)} />
+          ) : (
+            <AccessibleText className="notice-empty">지금 볼 공지가 없어요</AccessibleText>
+          )}
         </section>
       </div>
     );
   } else if (items && mode === 'office') {
-    body = <div className="notice-list">{section('지자체 공지', <IconOffice />, officeItems)}</div>;
+    // 그 분류에 공지가 없으면 빈 목록 화면(S-04e)을 연다.
+    body = officeItems.length === 0
+      ? <NoticeState onRetry={retry} />
+      : <div className="notice-list">{section('지자체 공지', <IconOffice />, officeItems)}</div>;
   } else if (items && mode === 'village') {
-    body = <div className="notice-list">{section('마을이장 공지', <IconSpeaker />, villageItems)}</div>;
+    body = villageItems.length === 0
+      ? <NoticeState onRetry={retry} />
+      : <div className="notice-list">{section('마을이장 공지', <IconSpeaker />, villageItems)}</div>;
   }
 
   return (

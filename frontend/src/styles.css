@@ -1150,6 +1150,16 @@ button {
   background: var(--color-surface-muted);
 }
 
+.home-tile:disabled {
+  background: var(--color-fill);
+  color: var(--color-text-disabled);
+}
+
+.home-tile:disabled span,
+.home-tile:disabled span.home-tile-caption {
+  color: var(--color-text-disabled);
+}
+
 .home-tile-icon {
   display: block;
   flex: 0 0 auto;
@@ -1438,11 +1448,32 @@ button {
 }
 
 .notice-group-title {
+  flex: 1 1 auto;
   margin: 0;
   color: var(--color-text);
   font-size: 88px;
   font-weight: var(--fw-regular);
   line-height: 1.2;
+}
+
+.notice-group-arrow {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+}
+
+.notice-group-arrow .notice-row-arrow {
+  width: 72px;
+  height: 72px;
+  margin-left: 0;
 }
 
 .notice-row {

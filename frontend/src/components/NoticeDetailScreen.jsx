@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { askNotice, getNotice } from '../api/kiosk';
-import { audioFailedMessage, readNotice, stopSpeaking } from '../noticePlayback';
+import { getNotice } from '../api/kiosk';
 import {
   NOTICE_ID_KEY,
   NOTICE_QUESTION_KEY,
@@ -12,12 +11,6 @@ import usePressFeedback from '../usePressFeedback';
 import NoticeShell from './NoticeShell';
 import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳에서
 import { isVillageNotice } from '../kiosk/notice/noticeOrigin';
-
-
-const QUICK_QUESTIONS = [
-  { topic: 'preparation', label: '무엇을 가져가나요?' },
-  { topic: 'when', label: '몇 시까지 가면 되나요?' },
-];
 
 
 function dateOnly(isoDate) {
@@ -51,22 +44,6 @@ function fieldText(value) {
   return value;
 }
 
-function ChipButton({ label, onActivate }) {
-  const { pressed, handlers } = usePressFeedback(onActivate);
-
-  return (
-    <button
-      type="button"
-      className={`notice-chip${pressed ? ' is-pressed' : ''}`}
-      data-geometry-lock
-      aria-busy={pressed || undefined}
-      {...handlers}
-    >
-      <AccessibleText as="span">{label}</AccessibleText>
-    </button>
-  );
-}
-
 function TextButton({ className, label, onActivate }) {
   const { pressed, handlers } = usePressFeedback(onActivate);
 
@@ -94,53 +71,7 @@ function readStoredQuestion() {
 export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSize }) {
   const [notice, setNotice] = useState(null);
   const [failed, setFailed] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const [audioToast, setAudioToast] = useState('');
-  const [noticeChanged, setNoticeChanged] = useState(false);
-  const stoppedRef = useRef(false);
-  const readingRef = useRef(false);
-  const restartRef = useRef(false);
   const stored = readStoredQuestion();
-
-  useEffect(() => {
-    if (!audioToast) return undefined;
-    const timer = window.setTimeout(() => setAudioToast(''), 4000);
-    return () => window.clearTimeout(timer);
-  }, [audioToast]);
-
-  const startReading = () => {
-    if (!notice) return;
-    if (readingRef.current) {
-      restartRef.current = true;
-      stoppedRef.current = true;
-      stopSpeaking();
-      return;
-    }
-    const noticeId = window.sessionStorage.getItem(NOTICE_ID_KEY);
-    const versionNo = Number(window.sessionStorage.getItem(NOTICE_VERSION_KEY) || notice.version_no);
-    if (!noticeId || !versionNo) return;
-    stoppedRef.current = false;
-    readingRef.current = true;
-    readNotice(notice, {
-      noticeId,
-      versionNo,
-      isStopped: () => stoppedRef.current,
-      onChanged: () => setNoticeChanged(true),
-      onAudioFailed: () => setAudioToast(audioFailedMessage()),
-    }).finally(() => {
-      readingRef.current = false;
-      if (restartRef.current) {
-        restartRef.current = false;
-        startReading();
-      }
-    });
-  };
-
-  const pauseReading = () => {
-    restartRef.current = false;
-    stoppedRef.current = true;
-    stopSpeaking();
-  };
 
   useEffect(() => {
     const noticeId = window.sessionStorage.getItem(NOTICE_ID_KEY);
@@ -164,37 +95,6 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
       });
     return () => { alive = false; };
   }, []);
-
-  const ask = async (question) => {
-    if (asking) return;
-    const noticeId = window.sessionStorage.getItem(NOTICE_ID_KEY);
-    const versionNo = window.sessionStorage.getItem(NOTICE_VERSION_KEY);
-    if (!noticeId || !versionNo) {
-      goToScreen('C-01');
-      return;
-    }
-
-    setAsking(true);
-    try {
-      await ensureSession();
-      const res = await askNotice(noticeId, { versionNo, topic: question.topic });
-      window.sessionStorage.setItem(NOTICE_QUESTION_KEY, JSON.stringify({
-        label: question.label,
-        result_type: res?.result_type,
-        sentences: res?.answer_sentences ?? [],
-      }));
-      goToScreen(res?.result_type === 'answered' ? 'C-03' : 'C-04');
-    } catch {
-      window.sessionStorage.setItem(NOTICE_QUESTION_KEY, JSON.stringify({
-        label: question.label,
-        result_type: 'no_answer',
-        sentences: ['그 내용은 공지에 안 적혀 있어요.'],
-      }));
-      goToScreen('C-04');
-    } finally {
-      setAsking(false);
-    }
-  };
 
   const fields = notice?.fields ?? {};
   const when = dateWithWeekday(fields.event_date);
@@ -320,39 +220,9 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
           </dl>
 
           <section className="notice-note-box">
-            <AccessibleText className="notice-note-label">준비사항</AccessibleText>
+            <AccessibleText className="notice-note-label">내용요약</AccessibleText>
             <AccessibleText className="notice-note">{notice.easy_description || notice.original_text}</AccessibleText>
           </section>
-
-          <AccessibleText className="notice-section-label">소리로 확인</AccessibleText>
-          <div className="notice-audio">
-            <TextButton className="notice-ghost" label="읽어주기" onActivate={startReading} />
-            <TextButton className="notice-ghost" label="잠깐 멈춤" onActivate={pauseReading} />
-            <TextButton className="notice-ghost" label="다시 듣기" onActivate={startReading} />
-          </div>
-          {audioToast ? <AccessibleText className="notice-audio-toast">{audioToast}</AccessibleText> : null}
-          {noticeChanged ? (
-            <div className="home-modal-layer" role="presentation">
-              <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true">
-                <AccessibleText className="home-modal-title">공지가 바뀌었어요</AccessibleText>
-                <AccessibleText className="home-modal-guide">목록에서 바뀐 공지를 다시 읽어 주세요.</AccessibleText>
-                <button type="button" className="notice-primary" onClick={() => { setNoticeChanged(false); goToScreen('C-01'); }}>
-                  <AccessibleText as="span">확인</AccessibleText>
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          <AccessibleText className="notice-section-label">빠른 질문</AccessibleText>
-          <div className="notice-chips">
-            {QUICK_QUESTIONS.map((question) => (
-              <ChipButton
-                key={question.topic}
-                label={question.label}
-                onActivate={() => ask(question)}
-              />
-            ))}
-          </div>
 
           {asOf ? (
             <AccessibleText className="notice-asof">공지 기준 {asOf}</AccessibleText>

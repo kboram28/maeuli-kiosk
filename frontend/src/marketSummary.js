@@ -68,6 +68,12 @@ export function formatDeadlineCountdown(deadlineIso, now = new Date()) {
   return `마감 ${dayDiff(today, day)}일 전`;
 }
 
+/** 방문일 아래에 붙는 마감 줄. 마감 시각이 지나면 null. */
+export function formatMarketDueLine(nextVisit, now = new Date()) {
+  const due = formatMarketSummary(nextVisit, now).find((line) => line === '오늘 마감' || line.startsWith('마감 '));
+  return due || null;
+}
+
 /** 방문일 한 줄. 방문일이 없으면 null. */
 export function formatVisitDay(nextVisit) {
   const visitDate = nextVisit?.visit_date?.slice(0, 10);
