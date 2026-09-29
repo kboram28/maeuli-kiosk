@@ -8,6 +8,8 @@ from app.ai.services.market_service import (
     save_market_cart_item, 
     fetch_market_visit_list, 
     fetch_market_cart,
+    update_market_cart_item,  # 장바구니 수량 변경 [AI 추가] 260929
+    delete_market_cart_item,  # 장바구니 한 줄 빼기 [AI 추가] 260929
     submit_market_request,
     fetch_my_market_requests,
     cancel_market_request_item,  # 장터 주문 취소 [AI 추가] 260929
@@ -111,15 +113,12 @@ def market_node(state: AppState):
 
 def pause_market_order(state: AppState) -> dict:  # [AI 추가] 260929
     """주문하다가 잠시 다른 기능을 쓰러 갈 때 부른다.
-    담아 둔 물건(market_order_state)은 그대로 두고, "주문하시겠어요?" 확인 단계만 담는 단계로 되돌린다.
-    확인 단계를 남겨 두면 다른 질문에 한 "응"이 예전 주문을 확정해 버리기 때문이다.
-    돌아와서 "응"이라고 하면 담아 둔 물건으로 확인 질문을 다시 한다."""
+    담은 물건은 백엔드 장바구니에 이미 있고, 수량을 묻던 상품(market_order_state)도 그대로 둔다.
+    "주문하시겠어요?" 확인 단계만 담는 단계로 되돌린다.
+    확인 단계를 남겨 두면 다른 질문에 한 "응"이 주문을 확정해 버리기 때문이다.
+    돌아와서 "응"이라고 하면 장바구니를 보여주며 확인 질문을 다시 한다."""
     if state.get("market_order_phase") is None:
         return {}
-
-    items = (state.get("market_order_state") or {}).get("items") or []
-    if not items:  # 담은 물건이 없으면 주문을 처음부터 다시 시작한다
-        return {"market_order_phase": None, "market_confirm": None}
 
     return {"market_order_phase": "collecting", "market_confirm": None}
 
@@ -130,7 +129,8 @@ def route_after_market(state: AppState):  # MARKET_PURCHASE, MARKET_VISIT, MARKE
 # # 구매 # #
 class MarketOrderItem(BaseModel):  # 주문 정보 추출 모델
     product: str
-    quantity: Optional[int] = None
+    quantity: Optional[int] = None  # 장바구니에 담길 최종 수량
+    remove: bool = False  # True: 장바구니에서 빼 달라는 말 ("두부 빼줘") [AI 추가] 260929
 
 class MarketOrderInfo(BaseModel):
     # items: list[MarketOrderItem] = []
@@ -242,6 +242,11 @@ items = [
 사용자가 상품만 말하고 수량을 말하지 않은 경우에는
 임의로 추측하지 않는다.
 
+[장바구니] 에 이미 담긴 상품에 대한 말이면 quantity 는 바뀐 뒤의 전체 수량으로 쓴다.
+- "계란 3개로 바꿔줘" -> {"product": "계란", "quantity": 3}
+- 장바구니에 계란 2개가 있을 때 "계란 하나 더" -> {"product": "계란", "quantity": 3}
+- "두부 빼줘", "두부는 안 살래" -> {"product": "두부", "remove": true}
+
 사용자가 번호("2번 두 개", "첫 번째 거")로 말하면
 번호를 붙여 보여준 상품에서 그 번호의 상품 이름을 product 로 쓴다.
 
@@ -249,6 +254,108 @@ items = [
 ("세제만 보여줘", "라면 종류 뭐 있어?", "마실 거 있나?")
 items 는 비우고 wants_search=true 로 한다.
 """
+
+# [AI 추가] 260929
+# 장바구니는 백엔드에 실시간으로 저장한다 (프론트 공동구매 화면과 같다).
+# 상품과 수량이 정해지는 즉시 담고, 주문 확정은 담긴 장바구니를 그대로 요청으로 보낸다.
+# market_order_state 에는 수량을 아직 말하지 않아 담지 못한 상품만 둔다.
+def _find_product(products: list[dict], name: str) -> dict | None:
+    # 이름이 같은 상품 -> 띄어쓰기 무시하고 같은 상품 -> 이름이 들어가는 상품이 하나뿐일 때 그 상품
+    exact = next((p for p in products if p.get("product_name") == name), None)
+    if exact:
+        return exact
+
+    key = compact(name)
+    same = next((p for p in products if compact(p.get("product_name")) == key), None)
+    if same:
+        return same
+
+    partial = [p for p in products if key and key in compact(p.get("product_name"))]
+    return partial[0] if len(partial) == 1 else None
+
+def load_market_cart(state: AppState, products: list[dict]) -> dict:
+    """지금 장바구니(주문 확정 전)를 읽어 줄마다 이름·수량·단위·금액을 붙여 돌려준다."""
+    data = fetch_market_cart(
+        member_id=state.get("member_id"),
+        session_token=state.get("session_token"),
+    )
+
+    if isinstance(data, dict) and data.get("success") is False:
+        return data
+
+    lines = []
+    for item in (data or {}).get("items") or []:
+        product = next((p for p in products if p.get("product_id") == item.get("product_id")), None)
+        quantity = item.get("quantity", 0)
+        amount = item.get("expected_amount")
+        if amount is None and product and product.get("price_hint") is not None:
+            amount = product["price_hint"] * quantity
+
+        lines.append({
+            "cart_item_id": item.get("cart_item_id"),
+            "product_id": item.get("product_id"),
+            "name": (
+                item.get("product_name")
+                or (product or {}).get("product_name")
+                or item.get("requested_name")
+                or "상품"
+            ),
+            "quantity": quantity,
+            "unit": _unit_of(product),
+            "amount": amount,
+        })
+
+    return {
+        "success": True,
+        "cart_id": ((data or {}).get("cart") or {}).get("cart_id"),
+        "lines": lines,
+    }
+
+def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem],
+                         products: list[dict], cart_lines: list[dict]) -> tuple[list[dict], list[str]]:
+    """말한 상품을 장바구니에 바로 반영한다. (수량을 모르는 상품, 안내할 문제) 를 돌려준다."""
+    pending = list((state.get("market_order_state") or {}).get("items") or [])
+    problems = []
+
+    for item in extracted:
+        product = _find_product(products, item.product)
+        if product is None:
+            problems.append(f"{item.product}은 장터 상품 목록에서 찾을 수 없어요.")
+            continue
+
+        name = product["product_name"]
+        line = next((l for l in cart_lines if l["product_id"] == product["product_id"]), None)
+        pending = [p for p in pending if p["product"] != name]
+
+        # 빼 달라는 말이거나 0개로 줄이면 장바구니에서 뺀다
+        if item.remove or item.quantity == 0:
+            if line:
+                result = delete_market_cart_item(line["cart_item_id"], state.get("session_token"))
+                if result.get("success") is False:
+                    problems.append(result.get("user_message", f"{name}을 빼지 못했어요."))
+            continue
+
+        # 수량을 말하지 않았으면 담지 않고 물어본다 (이미 담긴 상품은 그대로 둔다)
+        if item.quantity is None:
+            if line is None:
+                pending.append({"product": name, "quantity": None})
+            continue
+
+        if line:
+            result = update_market_cart_item(line["cart_item_id"], item.quantity, state.get("session_token"))
+        else:
+            result = save_market_cart_item(
+                member_id=state.get("member_id"),
+                visit_id=state.get("visit_id"),
+                product=product,
+                quantity=item.quantity,
+                session_token=state.get("session_token"),
+            )
+
+        if result.get("success") is False:
+            problems.append(result.get("user_message", f"{name}을 장바구니에 담지 못했어요."))
+
+    return pending, problems
 
 def market_order_node(state: AppState):  # 상품 주문 노드
     text = state.get("user_message", "").strip()
@@ -322,6 +429,27 @@ def market_order_node(state: AppState):  # 상품 주문 노드
 
     current_order = state.get("market_order_state", {}) or {"items": []}
 
+    # 상품 목록과 지금 장바구니 (담긴 상품의 수량 변경·빼기를 알아듣기 위해) [AI 추가] 260929
+    products = fetch_market_product_list(session_token)
+    if isinstance(products, dict) and products.get("success") is False:
+        return {
+            "action": "MARKET_SERVICE_ERROR",
+            "response": products.get("user_message", "장터 상품 정보를 불러오지 못했어요."),
+            "market_order_phase": "awaiting_product",
+        }
+
+    cart = load_market_cart(state, products)
+    if cart.get("success") is False:
+        return {
+            "action": "MARKET_SERVICE_ERROR",
+            "response": cart.get("user_message", "장바구니를 불러오지 못했어요."),
+            "market_order_phase": "awaiting_product",
+        }
+
+    cart_text = "\n".join(
+        f'- {line["name"]} {line["quantity"]}{line["unit"]}' for line in cart["lines"]
+    ) or "(비어 있음)"
+
     # 화면에 번호를 붙여 보여준 상품 ("2번 두 개" 를 알아듣기 위해) [AI 추가] 260929
     shown_text = "\n".join(
         f'{i}번: {p.get("product_name", "")}'
@@ -333,7 +461,10 @@ def market_order_node(state: AppState):  # 상품 주문 노드
         {
             "role": "user",
             "content": f"""
-현재 주문정보:
+[장바구니]
+{cart_text}
+
+수량을 아직 말하지 않은 상품:
 {current_order}
 
 사용자에게 번호를 붙여 보여준 상품:
@@ -347,8 +478,7 @@ def market_order_node(state: AppState):  # 상품 주문 노드
 
     # 주문이 아니라 상품을 찾는 말이면 ("세제만 보여줘") 담아 둔 주문은 그대로 두고 목록을 추려 보여준다 [AI 추가] 260929
     if result.wants_search:
-        products = fetch_market_product_list(session_token)
-        searched = search_market_products(state, products, text) if isinstance(products, list) else None
+        searched = search_market_products(state, products, text)
 
         if searched:
             return {
@@ -356,30 +486,21 @@ def market_order_node(state: AppState):  # 상품 주문 노드
                 "market_order_phase": "awaiting_product",
             }
 
-    updated_items = current_order.get("items", []).copy()
+    # 상품과 수량이 정해진 것은 바로 장바구니에 담는다 [AI 수정] 260929
+    pending, problems = apply_to_market_cart(state, result.items, products, cart["lines"])
 
-    # 새로 추출된 상품을 합침
-    for new_item in result.items:
-        existing = next(
-            (
-                item for item in updated_items
-                if item["product"] == new_item.product
-            ),
-            None
-        )
-
-        if existing:
-            if new_item.quantity is not None:
-                existing["quantity"] = new_item.quantity
-        else:
-            updated_items.append({
-                "product": new_item.product,
-                "quantity": new_item.quantity,
-            })
+    # 담지 못한 상품이 있으면 알려 주고 다음 말을 기다린다 (담은 것은 장바구니에 남아 있다)
+    if problems:
+        return {
+            "market_order_state": {"items": pending},
+            "market_order_phase": "awaiting_product",
+            "action": "market_order_missing_info",
+            "response": "\n".join(problems + ["다른 상품을 말씀해 주세요."]),
+        }
 
     return {
         "market_order_state": {
-            "items": updated_items
+            "items": pending  # [AI 수정] 260929
         },
         "market_order_phase": "collecting",
         "action": None,
@@ -388,22 +509,36 @@ def market_order_node(state: AppState):  # 상품 주문 노드
 
 # 주문 정보 확인
 def check_order_node(state: AppState):  # 주문정보가 다 모였는지 검증하는 노드
-    order = state.get("market_order_state", {})
+    order = state.get("market_order_state", {}) or {}  # [AI 수정] 260929
     items = order.get("items", [])
 
-    if not items:
-        return {
-            "market_missing_fields": ["items"],
-            "response": "어떤 상품을 주문하시겠어요?",
-            "action": "market_order_missing_info",
-            "market_order_phase": "collecting",
-        }
-
+    # 수량을 말하지 않아 아직 담지 못한 상품 [AI 수정] 260929
     missing_items = [
         item["product"]
         for item in items
         if not item.get("quantity")
     ]
+
+    # 모두 담았으면 장바구니가 비어 있는지 본다 (빼 달라고 해서 비었을 수도 있다) [AI 수정] 260929
+    if not missing_items:
+        products = fetch_market_product_list(state.get("session_token"))
+        cart = load_market_cart(state, products if isinstance(products, list) else [])
+
+        if cart.get("success") is False:
+            return {
+                "market_missing_fields": ["items"],
+                "response": cart.get("user_message", "장바구니를 불러오지 못했어요."),
+                "action": "MARKET_SERVICE_ERROR",
+                "market_order_phase": "collecting",
+            }
+
+        if not cart["lines"]:
+            return {
+                "market_missing_fields": ["items"],
+                "response": "장바구니가 비어 있어요. 어떤 상품을 주문하시겠어요?",
+                "action": "market_order_missing_info",
+                "market_order_phase": "collecting",
+            }
 
     if missing_items:
         names = ", ".join(missing_items)
@@ -474,18 +609,12 @@ MARKET_CONFIRM_SYSTEM = """
 주문해 달라는 뜻이 분명할 때만 confirm 이다. 물어보는 말은 confirm 이 아니다.
 """
 
-def confirm_market_node(state: AppState):
+def confirm_market_node(state: AppState):  # [AI 수정] 260929
     phase = state.get("market_order_phase")
-    order = state.get("market_order_state", {})
-    items = order.get("items", [])
-
     session_token = state.get("session_token")
 
     # 아직 확인 질문을 하지 않은 상태
     if phase != "confirming":
-        lines = ["다음 상품을 주문하시겠어요?"]
-        total_price = 0
-
         products = fetch_market_product_list(session_token)
 
         if isinstance(products, dict) and products.get("success") is False:
@@ -497,38 +626,32 @@ def confirm_market_node(state: AppState):
                 )
             }
 
-        for item in items:
-            product_name = item["product"]
-            quantity = item["quantity"]
+        # 주문하면 장바구니 전체가 요청으로 가므로, 화면에서 담은 물건까지 장바구니 기준으로 보여준다 [AI 수정] 260929
+        cart = load_market_cart(state, products)
 
-            product = next(
-                (
-                    p for p in products
-                    if p.get("product_name") == product_name
-                ),
-                None
-            )
+        if cart.get("success") is False:
+            return {
+                "action": "MARKET_SERVICE_ERROR",
+                "response": cart.get("user_message", "장바구니를 불러오지 못했어요.")
+            }
 
-            if product:
-                unit_price = product.get("price_hint", 0)
-                subtotal = unit_price * quantity
-                total_price += subtotal
+        lines = ["장바구니에 담긴 물건이에요."]
+        total_price = 0
 
-                lines.append(
-                    f"- {product_name} {quantity}{_unit_of(product)} "  # [AI 수정] 260926
-                    f"(약 {subtotal:,}원)"
-                )
-            else:
-                lines.append(
-                    f"- {product_name} {quantity}{_unit_of(product)}"  # [AI 수정] 260926
-                )
+        # [AI 수정] 260929
+        for line in cart["lines"]:
+            text_line = f"- {line['name']} {line['quantity']}{line['unit']}"  # [AI 수정] 260926
+            if line["amount"] is not None:
+                total_price += line["amount"]
+                text_line += f" (약 {line['amount']:,}원)"
+            lines.append(text_line)
 
         if total_price:
             lines.append(f"예상 합계는 약 {total_price:,}원이에요.")
 
-        lines.append(
-            "그대로 주문하시려면 '그래'라고 말씀하시고, "
-            "바꾸실 내용이 있으면 말씀해 주세요."
+        lines.append(  # [AI 수정] 260929
+            "이대로 주문하시려면 '그래'라고 말씀하시고, "
+            "더 담거나 바꾸실 내용이 있으면 말씀해 주세요."
         )
 
         return {
@@ -566,31 +689,46 @@ def confirm_market_node(state: AppState):
             "market_confirm": None,
         }
 
+    # 주문하지 않겠다는 답: 주문만 하지 않고 장바구니는 그대로 둔다 (화면에서 나가도 장바구니가 남는 것과 같다) [AI 수정] 260929
+    if result.decision == "reject":
+        return {
+            "response": "알겠어요. 주문은 하지 않았어요. 담아 두신 물건은 장바구니에 그대로 있어요.",
+            "action": "MARKET_ORDER_KEPT_IN_CART",
+            "market_order_phase": "collecting",  # 이어서 더 담거나 "주문해줘"라고 하면 다시 확인한다
+            "market_confirm": "reject",
+        }
+
+    # 바꿔 달라는 답: 같은 말을 market_order 에서 다시 읽어 장바구니에 반영한다 [AI 수정] 260929
+    # (확인 단계를 벗어나야 market_order 가 말을 처리한다. 그대로 두면 confirm_market <-> market_order 가 끝없이 돈다)
+    if result.decision == "modify":
+        return {
+            "market_order_phase": "collecting",
+            "market_confirm": "modify",
+        }
+
     return {
         "market_confirm": result.decision
     }
 
 def confirm_market(state: AppState):  # 라우팅 함수: 사용자가 주문 내용을 최종 확정할지 말지 결정
     # 최종 승인: connect_backend 노드로
-    # 수정/거절: market_order 노드로 복귀
+    # 수정: market_order 노드로 복귀해 장바구니에 반영 / 거절: 장바구니는 두고 종료
     decision = state.get("market_confirm")
     print("사용자 최종 검토 (이동장터 공동 주문)")
 
     if decision == "confirm":
         return "confirm"
 
-    if decision in ["reject", "modify"]:
+    if decision == "modify":  # [AI 수정] 260929
+        return "modify"
+
+    if decision == "reject":
         return "reject"
 
     return "wait"
 
 def connect_backend_market_node(state: AppState):
-    order = state.get("market_order_state", {})
-    items = order.get("items", [])
-
     member_id = state.get("member_id")
-    visit_id = state.get("visit_id")
-
     session_token = state.get("session_token")
 
     products = fetch_market_product_list(session_token)
@@ -604,81 +742,36 @@ def connect_backend_market_node(state: AppState):
             )
         }
 
-    saved_items = []
-    cart_id = None
-
     if not member_id:  # if not member_id or not visit_id:
         # [백엔드 수정] 비회원이면 원인을 알 수 있게 안내 (회원 전용 기능)
         return {
             "action": "MARKET_ORDER_FAILED",
             "response": "주문은 본인 확인을 하신 뒤에 할 수 있어요."
         }
-    
-    if not items:
+
+    # 물건은 고를 때마다 이미 장바구니에 담았으므로, 확정은 지금 장바구니를 요청으로 보내기만 한다 [AI 수정] 260929
+    cart = load_market_cart(state, products)
+
+    if cart.get("success") is False:
         return {
-            "action": "MARKET_ORDER_FAILED",
-            "response": "주문할 상품 정보를 확인할 수 없어요."
-        }
-    
-    for item in items:
-        product_name = item["product"]
-        quantity = item["quantity"]
-
-        product = next(
-            (
-                p for p in products
-                if p.get("product_name") == product_name
-            ),
-            None
-        )
-
-        if product is None:
-            return {
-                "action": "MARKET_ORDER_FAILED",
-                "response": (
-                    f"{product_name}은 현재 등록된 상품 목록에서 "
-                    "찾을 수 없어요."
-                )
-            }
-
-        result = save_market_cart_item(
-            member_id=member_id,
-            visit_id=visit_id,
-            product=product,
-            quantity=quantity,
-            session_token=session_token
-        )
-
-        # [AI 수정] 260925
-        if result.get("success") is False:
-            return {
-                "action": "MARKET_CART_SAVE_FAILED",
-                "response": result.get(
-                    "user_message",
-                    "장바구니 저장에 실패했어요."
-                ),
-            }
-
-        cart_id = result.get("cart_id") or cart_id
-
-        saved_items.append(
-            f"{product_name} {quantity}{_unit_of(product)}"  # [AI 수정] 260926
-        )
-
-    # [AI 추가] 260927 확인 질문에 "응"이라고 답했으므로 담은 장바구니를 바로 주문으로 확정한다
-    if not cart_id:
-        return {
-            "action": "MARKET_ORDER_FAILED",
-            "response": (
-                ", ".join(saved_items)
-                + "를 장바구니에 담았지만 주문 확정은 하지 못했어요. "
-                "잠시 후 다시 시도해 주세요."
-            ),
-            "market_order_phase": None,
-            "market_order_state": {},
+            "action": "MARKET_SERVICE_ERROR",
+            "response": cart.get("user_message", "장바구니를 불러오지 못했어요."),
             "market_confirm": None,
         }
 
+    if not cart["lines"] or not cart.get("cart_id"):
+        return {
+            "action": "MARKET_ORDER_FAILED",
+            "response": "장바구니에 담긴 물건이 없어요. 어떤 상품을 주문하시겠어요?",
+            "market_order_phase": "collecting",
+            "market_confirm": None,
+        }
+
+    saved_items = [f"{line['name']} {line['quantity']}{line['unit']}" for line in cart["lines"]]
+    cart_id = cart["cart_id"]
+
+    # [AI 추가] 260927 확인 질문에 "응"이라고 답했으므로 담은 장바구니를 바로 주문으로 확정한다
+    # 확정되면 백엔드가 장바구니를 닫는다. 다음에 담으면 새 장바구니가 생기고, 주문한 물건은 "내 신청내역"에서 본다.
     request = submit_market_request(
         cart_id=cart_id,
         session_token=session_token,

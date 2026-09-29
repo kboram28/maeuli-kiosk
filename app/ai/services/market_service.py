@@ -201,6 +201,78 @@ def save_market_cart_item(
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
         }
 
+# [AI 추가] 260929
+# 장바구니에 담긴 줄의 수량을 바꾼다 (API-MKT-18). 화면에서 수량을 바꿀 때와 같다.
+def update_market_cart_item(
+    cart_item_id: str,
+    quantity: int,
+    session_token: str | None = None
+) -> dict:
+    if settings.use_mock:
+        item = next((i for i in MOCK_MARKET_CART_ITEM if i["cart_item_id"] == cart_item_id), None)
+        if item is None:
+            return {"success": False, "user_message": "찾는 내용이 없어요."}
+        item["quantity"] = quantity
+        return {"success": True, **item}
+
+    try:
+        response = requests.patch(
+            f"{settings.backend_base_url}/market/cart/items/{cart_item_id}",
+            json={"quantity": quantity},
+            headers=_auth_headers(session_token),
+            timeout=settings.backend_timeout,
+        )
+
+        if response.status_code >= 400:
+            return {
+                "success": False,
+                "user_message": _get_error_message(response),
+            }
+
+        return {"success": True, **response.json()}
+
+    except requests.RequestException:
+        return {
+            "success": False,
+            "error_code": "BACKEND_UNAVAILABLE",
+            "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
+        }
+
+# [AI 추가] 260929
+# 장바구니에서 한 줄을 뺀다 (API-MKT-18). 화면에서 수량을 0으로 내릴 때와 같다.
+def delete_market_cart_item(
+    cart_item_id: str,
+    session_token: str | None = None
+) -> dict:
+    if settings.use_mock:
+        item = next((i for i in MOCK_MARKET_CART_ITEM if i["cart_item_id"] == cart_item_id), None)
+        if item is None:
+            return {"success": False, "user_message": "찾는 내용이 없어요."}
+        MOCK_MARKET_CART_ITEM.remove(item)
+        return {"success": True, "deleted": True, "cart_item_id": cart_item_id}
+
+    try:
+        response = requests.delete(
+            f"{settings.backend_base_url}/market/cart/items/{cart_item_id}",
+            headers=_auth_headers(session_token),
+            timeout=settings.backend_timeout,
+        )
+
+        if response.status_code >= 400:
+            return {
+                "success": False,
+                "user_message": _get_error_message(response),
+            }
+
+        return {"success": True, **response.json()}
+
+    except requests.RequestException:
+        return {
+            "success": False,
+            "error_code": "BACKEND_UNAVAILABLE",
+            "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
+        }
+
 # 장바구니에 담기
 def fetch_market_cart(
     member_id: str,

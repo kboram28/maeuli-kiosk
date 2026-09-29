@@ -235,7 +235,8 @@ builder.add_conditional_edges(
     confirm_market,
     {
         "confirm": "connect_backend_market",
-        "reject": "market_order",
+        "modify": "market_order",  # 바꿀 내용을 장바구니에 반영하고 다시 확인한다 [AI 수정] 260929
+        "reject": END,  # 주문하지 않음 (장바구니는 그대로)
         "wait": END
     }
 )
