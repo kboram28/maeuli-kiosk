@@ -1045,6 +1045,7 @@ pumasi_request_info_model = model.with_structured_output(
     PumasiRequestInfo
 )
 
+# [AI 수정] 260929
 PUMASI_REQUEST_INFO_SYSTEM = """
 사용자가 품앗이 도우미를 모집하기 위해 말한 정보에서
 다음 항목만 추출하라.
@@ -1075,10 +1076,12 @@ PUMASI_REQUEST_INFO_SYSTEM = """
 - apply_deadline_at:
   지원자를 모집할 마감 일시
   "9월 24일", "내일까지", "오늘 저녁 6시까지"처럼 사용자가 모집 마감 시점을 말하면 해당 값을 추출한다.
+  반드시 YYYY-MM-DDTHH:MM:SS+09:00 로 쓴다. ("오늘 저녁 6시까지" -> 오늘 날짜T18:00:00+09:00)
 
 - work_date:
   실제 품앗이를 진행할 날짜.
   "9월 25일", "내일", "이번 주 금요일"처럼 사용자가 작업 날짜를 말하면 추출한다.
+  반드시 YYYY-MM-DD 로 쓴다. 이번 주·다음 주는 월요일부터 일요일까지로 본다.
 
 사용자가 말하지 않은 정보는 추측하지 말고 null로 반환한다.
 """
@@ -1147,6 +1150,7 @@ def pumasi_request_node(state: AppState):
     expected_field = missing_fields[0] if missing_fields else None
 
     extraction_input = f"""
+{today_line()}
 현재 수집해야 하는 항목: {expected_field}
 
 사용자 응답:
