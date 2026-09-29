@@ -30,11 +30,9 @@ router = APIRouter(
 # 이 대화가 갖고 있지 않아서 뺐다 — 목록·완료처럼 그 화면이 자기 데이터를 스스로 다시 불러오는
 # 화면만 넣는다. 화면표에 없는 코드가 오면 프론트가 무시하면 된다.
 ACTION_SCREEN_MAP = {
-    # 본인 확인(로그인). [백엔드 추가] 260929 — "로그인하고 싶어" 같은 말로 본인 확인 화면(A-02)으로
-    # 이동하는 기능은 모델 쪽에 아직 없음. 모델이 이 action(가칭 OPEN_IDENTITY_VERIFY)을 내려주면
-    # 바로 동작하도록 매핑만 미리 만들어 둠. 실제 생년월일·PIN 입력은 여전히 터치로만 한다
-    # (음성으로 개인 인증번호를 그대로 옮기는 건 보안상 하지 않음 — 화면 이동까지만).
-    "OPEN_IDENTITY_VERIFY": "A-02",
+    # 본인 확인(로그인). [백엔드 수정] 260929 — 모델이 실제로 내려주는 값(OPEN_IDENTITY)에 맞춤
+    # (전에 가칭으로 적어 둔 OPEN_IDENTITY_VERIFY가 아니라 OPEN_IDENTITY였음).
+    "OPEN_IDENTITY": "A-02",
     # 공지
     "OPEN_NOTICE_LIST": "C-01",
     "ASK_NOTICE_SELECTION": "C-01",
@@ -92,6 +90,7 @@ class AIChatOut(BaseModel):
     response: str
     selected_agent: str | None = None
     should_end: bool = False
+    action: str | None = None  # [AI 추가] 260929 프론트엔드에 전달할 명령. 예) OPEN_IDENTITY: 본인 확인 화면을 띄움 (생년월일·비밀번호는 화면에서 받아 ACC-03 호출)
     is_member: bool = False       # 이 대화가 본인 확인을 마친 회원 대화인지
     audio: TtsOut | None = None  # tts=true 요청일 때만. 합성에 실패하면 null (자막으로 대체)
     # [백엔드 추가] 값이 있으면 프론트가 이 화면 코드로 이동해도 좋다(그 화면이 필요한 데이터는
@@ -143,7 +142,7 @@ async def chat(
         response_text = result.get("response", "")
         selected_agent = result.get("selected_agent")
         should_end = result.get("should_end", False)
-        action = result.get("action")
+        action = result.get("action")  # [AI 추가] 260929
         # [백엔드 수정] 대화 기록(thread)은 세션 내내 이어지는 하나의 상태라, 완료 시점에만 한 번
         # 채워진 값이 다음 턴들에도 그대로 남아있다. 지금 턴의 action이 실제로 그 완료일 때만 내보낸다.
         help_request_id = result.get("help_request_id") if action in (
@@ -151,11 +150,11 @@ async def chat(
         market_request_id = result.get("market_request_id") if action == "MARKET_REQUEST_SUBMITTED" else None
     except BackendUserError as e:
         # 백엔드가 사용자에게 알려 주라고 한 오류(회원 전용, 마감, 중복 지원 등)는 대화 응답으로 돌려준다
-        response_text, selected_agent, should_end, action = e.message, None, False, None
+        response_text, selected_agent, should_end, action = e.message, None, False, None  # [AI 수정] 260929
         help_request_id = market_request_id = None
     except requests.RequestException:
         response_text = "잠시 문제가 생겼어요. 조금 뒤 다시 말씀해 주세요."
-        selected_agent, should_end, action = None, False, None
+        selected_agent, should_end, action = None, False, None  # [AI 수정] 260929
         help_request_id = market_request_id = None
 
     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
@@ -173,6 +172,7 @@ async def chat(
         response=response_text,
         selected_agent=selected_agent,
         should_end=should_end,
+        action=action,  # [AI 추가] 260929
         is_member=member,
         audio=audio,
         screen=screen,

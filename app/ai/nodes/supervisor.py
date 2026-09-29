@@ -33,7 +33,7 @@ def route_after_touch(state: AppState):
 
 # # 에이전트 감독관 # #
 class SupervisorDecision(BaseModel):
-    route: Literal["village_info", "market", "pumasi", "other", "exit_check"] = Field(
+    route: Literal["login", "village_info", "market", "pumasi", "other", "exit_check"] = Field(
         description="사용자 요청을 처리할 담당 영역"
     )
 
@@ -46,6 +46,8 @@ SUPERVISOR_SYSTEM = '''
 현재 테스트에서 활성화된 전문 에이전트는 village_info 하나다.
 
 라우팅 규칙:
+- 로그인, 본인 확인 요청 -> login
+  예: 로그인할래, 본인 확인할게, 내 이름으로 들어갈래, 회원으로 할래
 - 마을 소식, 공지, 복지, 행사, 건강검진, 지원금, 공동수거 등 마을정보 관련 요청 -> village_info
 - 이동장터, 장보기, 물건 주문, 주문 내역 확인, 주문한 물건 취소, 장터 방문 일정 등 장터 관련 요청 -> market
 - 품앗이, 일손 돕기, 도움 요청, 품앗이 참여, 품앗이 목록 조회 등 품앗이 관련 요청 -> pumasi
@@ -84,9 +86,13 @@ def supervisor_node(state: AppState):
     text = state.get("user_message", "").strip()
     waiting = WAITING_ACTIONS.get(state.get("action"))  # [AI 추가] 260928
 
+    # 본인 확인 창을 띄우라는 명령은 한 번만 보낸다. 다음 턴에 남아 있으면 창이 다시 뜨므로 지운다.
+    clear_login = {"action": None} if state.get("action") == "OPEN_IDENTITY" else {}  # [AI 추가] 260929
+
     # 종료 확인 질문에 대한 답변을 기다리는 중이면 일반 의도 분류를 하지 않고 종료 확인 노드로 보낸다.
     if state.get("exit_confirm_pending"):
         return {
+            **clear_login,  # [AI 추가] 260929
             "selected_agent": "exit_check",
             "should_end": False,
         }
@@ -122,9 +128,18 @@ def supervisor_node(state: AppState):
     # 2. 종료 의사
     if decision.route == "exit_check":
         return {
+            **clear_login,  # [AI 추가] 260929
             "selected_agent": "exit_check",
             "should_end": False,
             "active_flow": None,
+        }
+
+    # 2-1. 로그인(본인 확인) 요청: 창만 띄우고, 하던 기능(active_flow)은 그대로 둔다. [AI 추가] 260929
+    # 본인 확인 뒤 "주문할래"처럼 이어서 말하면 하던 기능으로 돌아간다.
+    if decision.route == "login":
+        return {
+            "selected_agent": "login",
+            "should_end": False,
         }
 
     # 3. 명확하게 다른 기능을 요청했다면 그쪽으로 전환
@@ -144,6 +159,7 @@ def supervisor_node(state: AppState):
             }
 
         return {
+            **clear_login,  # [AI 추가] 260929
             **reset,  # [AI 수정] 260928
             "selected_agent": decision.route,
             "should_end": False,
@@ -153,12 +169,14 @@ def supervisor_node(state: AppState):
     # 4. 현재 발화가 other라면 기존 대화 문맥 유지
     if decision.route == "other" and active_flow:
         return {
+            **clear_login,  # [AI 추가] 260929
             "selected_agent": active_flow,
             "should_end": False,
         }
 
     # 5. 진행 중인 기능도 없으면 일반 대화
     return {
+        **clear_login,  # [AI 추가] 260929
         "selected_agent": "other",
         "should_end": False,
     }
