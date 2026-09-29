@@ -42,6 +42,7 @@ class AIChatOut(BaseModel):
     response: str
     selected_agent: str | None = None
     should_end: bool = False
+    action: str | None = None  # [AI 추가] 260929 프론트엔드에 전달할 명령. 예) OPEN_IDENTITY: 본인 확인 화면을 띄움 (생년월일·비밀번호는 화면에서 받아 ACC-03 호출)
     is_member: bool = False       # 이 대화가 본인 확인을 마친 회원 대화인지
     audio: TtsOut | None = None  # tts=true 요청일 때만. 합성에 실패하면 null (자막으로 대체)
 
@@ -86,12 +87,13 @@ async def chat(
         response_text = result.get("response", "")
         selected_agent = result.get("selected_agent")
         should_end = result.get("should_end", False)
+        action = result.get("action")  # [AI 추가] 260929
     except BackendUserError as e:
         # 백엔드가 사용자에게 알려 주라고 한 오류(회원 전용, 마감, 중복 지원 등)는 대화 응답으로 돌려준다
-        response_text, selected_agent, should_end = e.message, None, False
+        response_text, selected_agent, should_end, action = e.message, None, False, None  # [AI 수정] 260929
     except requests.RequestException:
         response_text = "잠시 문제가 생겼어요. 조금 뒤 다시 말씀해 주세요."
-        selected_agent, should_end = None, False
+        selected_agent, should_end, action = None, False, None  # [AI 수정] 260929
 
     # 음성 합성 실패는 대화 자체를 실패시키지 않는다
     audio = None
@@ -105,6 +107,7 @@ async def chat(
         response=response_text,
         selected_agent=selected_agent,
         should_end=should_end,
+        action=action,  # [AI 추가] 260929
         is_member=member,
         audio=audio,
     )

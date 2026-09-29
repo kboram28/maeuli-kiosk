@@ -19,7 +19,8 @@ from app.ai.nodes.supervisor import (
 from app.ai.nodes.community import (
     community_chat_node,
 )
-from app.ai.nodes.notice import (
+from app.ai.nodes.login import login_node
+from app.ai.nodes.notice import ( 
     village_info_agent_node,
     route_village_info,
     browse_notices_node,
@@ -78,6 +79,9 @@ builder = StateGraph(AppState)
 # # # 노드 생성 # # #
 builder.add_node("touch_router", touch_router)
 builder.add_node("supervisor", supervisor_node)
+
+# # 로그인 # #
+builder.add_node("login", login_node)
 
 
 # # 마을 정보 # #
@@ -164,6 +168,7 @@ builder.add_conditional_edges(
     "supervisor",
     route_after_supervisor,
     {
+        "login": "login", 
         "village_info": "village_info",
         "market": "market",
         "pumasi": "pumasi",
@@ -175,12 +180,18 @@ builder.add_conditional_edges(
     "touch_router",
     route_after_touch,
     {
+        "login": "login", 
         "village_info": "village_info",
         "pumasi": "pumasi",
         "market": "market",
         "other": "community_chat",
+        "exit_check": "confirm_end_session",
     }
 )
+
+# # 로그인 # #
+builder.add_edge("login", END)
+
 
 # # 일상 대화 # #
 builder.add_edge("community_chat", END)
