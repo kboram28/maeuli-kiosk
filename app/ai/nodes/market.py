@@ -139,6 +139,42 @@ class MarketOrderInfo(BaseModel):
 
 market_order_model = model.with_structured_output(MarketOrderInfo)
 
+# [AI 수정] 260929
+MARKET_ORDER_SYSTEM = """
+너는 이동장터 상품 주문 정보를 추출하는 에이전트다.
+
+사용자의 발화에서 주문하려는 상품들을 모두 추출하라.
+
+각 상품마다 다음 정보를 추출한다.
+- product: 상품명
+- quantity: 주문 수량
+
+사용자가 여러 상품을 말하면 items에 모두 넣는다.
+
+예:
+"계란 한 판이랑 라면 한 묶음"
+→
+items = [
+    {"product": "계란", "quantity": 1},
+    {"product": "신라면", "quantity": 1}
+]
+
+사용자가 상품만 말하고 수량을 말하지 않은 경우에는
+임의로 추측하지 않는다.
+
+[장바구니] 에 이미 담긴 상품에 대한 말이면 quantity 는 바뀐 뒤의 전체 수량으로 쓴다.
+- "계란 3개로 바꿔줘" -> {"product": "계란", "quantity": 3}
+- 장바구니에 계란 2개가 있을 때 "계란 하나 더" -> {"product": "계란", "quantity": 3}
+- "두부 빼줘", "두부는 안 살래" -> {"product": "두부", "remove": true}
+
+사용자가 번호("2번 두 개", "첫 번째 거")로 말하면
+번호를 붙여 보여준 상품에서 그 번호의 상품 이름을 product 로 쓴다.
+
+사용자가 주문하려는 게 아니라 상품을 찾거나 목록을 추려 보고 싶어 하면
+("세제만 보여줘", "라면 종류 뭐 있어?", "마실 거 있나?")
+items 는 비우고 wants_search=true 로 한다.
+"""
+
 # 상품 검색 [AI 추가] 260929
 class MarketProductFilter(BaseModel):
     keywords: list[str] = Field(default_factory=list)  # 하나라도 상품 이름에 들어가면 보여준다
@@ -218,42 +254,6 @@ def search_market_products(state: AppState, products: list[dict], text: str) -> 
         "action": "OPEN_MARKET_PRODUCT_LIST",
         "market_product_list": found,
     }
-
-# [AI 수정] 260929
-MARKET_ORDER_SYSTEM = """
-너는 이동장터 상품 주문 정보를 추출하는 에이전트다.
-
-사용자의 발화에서 주문하려는 상품들을 모두 추출하라.
-
-각 상품마다 다음 정보를 추출한다.
-- product: 상품명
-- quantity: 주문 수량
-
-사용자가 여러 상품을 말하면 items에 모두 넣는다.
-
-예:
-"계란 한 판이랑 라면 한 묶음"
-→
-items = [
-    {"product": "계란", "quantity": 1},
-    {"product": "신라면", "quantity": 1}
-]
-
-사용자가 상품만 말하고 수량을 말하지 않은 경우에는
-임의로 추측하지 않는다.
-
-[장바구니] 에 이미 담긴 상품에 대한 말이면 quantity 는 바뀐 뒤의 전체 수량으로 쓴다.
-- "계란 3개로 바꿔줘" -> {"product": "계란", "quantity": 3}
-- 장바구니에 계란 2개가 있을 때 "계란 하나 더" -> {"product": "계란", "quantity": 3}
-- "두부 빼줘", "두부는 안 살래" -> {"product": "두부", "remove": true}
-
-사용자가 번호("2번 두 개", "첫 번째 거")로 말하면
-번호를 붙여 보여준 상품에서 그 번호의 상품 이름을 product 로 쓴다.
-
-사용자가 주문하려는 게 아니라 상품을 찾거나 목록을 추려 보고 싶어 하면
-("세제만 보여줘", "라면 종류 뭐 있어?", "마실 거 있나?")
-items 는 비우고 wants_search=true 로 한다.
-"""
 
 # [AI 추가] 260929
 # 장바구니는 백엔드에 실시간으로 저장한다 (프론트 공동구매 화면과 같다).
