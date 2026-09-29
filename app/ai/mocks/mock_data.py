@@ -74,11 +74,32 @@ MOCK_USER_LIST = [
 ]
 
 # # 마을 정보 # #
-# 공지사항 목록
-MOCK_NOTICE_LIST = _load_mock_json("MOCK_NOTICE_LIST.json")
+# 공지 출처 [AI 추가] 260929
+# 지자체 공지(MOCK_NOTICE_*.json)와 마을이장 공지(MOCK_VILLAGE_NOTICE_*.json)를 notice_source 로 구분한다.
+# (category 의 LOCAL 은 '지역별 소식'이라는 내용 분류라서 이장 공지 구분에 쓰면 안 된다)
+NOTICE_SOURCE_LOCAL_GOV = "LOCAL_GOV"  # 지자체 공지
+NOTICE_SOURCE_VILLAGE_HEAD = "VILLAGE_HEAD"  # 마을이장 공지
+
+
+def _load_notices(list_file: str, versions_file: str, source: str):
+    notices = [{**n, "notice_source": source} for n in _load_mock_json(list_file)]
+    return notices, _load_mock_json(versions_file)
+
+
+_GOV_NOTICES, _GOV_NOTICE_VERSIONS = _load_notices(
+    "MOCK_NOTICE_LIST.json", "MOCK_NOTICE_VERSIONS.json", NOTICE_SOURCE_LOCAL_GOV)
+_VILLAGE_NOTICES, _VILLAGE_NOTICE_VERSIONS = _load_notices(
+    "MOCK_VILLAGE_NOTICE_LIST.json", "MOCK_VILLAGE_NOTICE_VERSIONS.json", NOTICE_SOURCE_VILLAGE_HEAD)
+
+# 공지사항 목록 (지자체 + 마을이장, 게시 시작이 최근인 순)
+MOCK_NOTICE_LIST = sorted(
+    _GOV_NOTICES + _VILLAGE_NOTICES,
+    key=lambda n: n["publish_start"],
+    reverse=True,
+)
 
 # 공지사항별 상세정보
-MOCK_NOTICE_VERSIONS = _load_mock_json("MOCK_NOTICE_VERSIONS.json")
+MOCK_NOTICE_VERSIONS = {**_GOV_NOTICE_VERSIONS, **_VILLAGE_NOTICE_VERSIONS}
 
 # # 장터 # #
 # {
