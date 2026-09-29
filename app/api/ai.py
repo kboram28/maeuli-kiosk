@@ -55,6 +55,10 @@ ACTION_SCREEN_MAP = {
     # 품앗이 — 지원 취소(260928). 목록·취소 완료 모두 "내 품앗이"(E-10)에서 그대로 보인다.
     "PUMASI_CANCEL_LIST": "E-10",
     "PUMASI_CANCEL_COMPLETED": "E-10",
+    # [백엔드 수정] 260929 — "내가 지원한 품앗이 보여줘"처럼 내 지원 내역만 요청한 경우, 모델이
+    # PUMASI_HELP_REQUEST_LIST(지원 가능 목록, E-06)와 구분되는 값을 새로 내려주게 됨.
+    # 응답 내용(내 지원 내역)과 화면(E-10 내 품앗이)이 이제 맞게 됨.
+    "PUMASI_MY_APPLICATION_LIST": "E-10",
     # 장터
     "OPEN_MARKET_PRODUCT_LIST": "D-01",
     "OPEN_MARKET_VISIT_LIST": "D-01",
