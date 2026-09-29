@@ -100,6 +100,10 @@ class AIChatOut(BaseModel):
     # 그 외에는 null. 완료 화면이 이 번호로 바로 조회하면 된다.
     help_request_id: str | None = None
     market_request_id: str | None = None
+    # [백엔드 추가] 260929 — screen이 SHOW_NOTICE_ANSWER(지금은 C-01로 매핑)일 때, 방금 답한
+    # 그 공지의 ID·버전. 있으면 공지 상세(C-02/C-03)로 정확히 이동시킬 수 있다.
+    notice_id: str | None = None
+    notice_version_no: int | None = None
 
 
 @router.post("/chat", response_model=AIChatOut)
@@ -148,14 +152,20 @@ async def chat(
         help_request_id = result.get("help_request_id") if action in (
             "PUMASI_REQUEST_COMPLETED", "PUMASI_APPLY_COMPLETED") else None
         market_request_id = result.get("market_request_id") if action == "MARKET_REQUEST_SUBMITTED" else None
+        # [백엔드 추가] 260929 — 모델이 답한 공지의 ID·버전(current_notice_id/current_notice_version_no)을
+        # 실어 보내면, 지금 턴이 실제로 그 답변(SHOW_NOTICE_ANSWER)일 때만 내보낸다.
+        notice_id = result.get("current_notice_id") if action == "SHOW_NOTICE_ANSWER" else None
+        notice_version_no = result.get("current_notice_version_no") if action == "SHOW_NOTICE_ANSWER" else None
     except BackendUserError as e:
         # 백엔드가 사용자에게 알려 주라고 한 오류(회원 전용, 마감, 중복 지원 등)는 대화 응답으로 돌려준다
         response_text, selected_agent, should_end, action = e.message, None, False, None  # [AI 수정] 260929
         help_request_id = market_request_id = None
+        notice_id = notice_version_no = None
     except requests.RequestException:
         response_text = "잠시 문제가 생겼어요. 조금 뒤 다시 말씀해 주세요."
         selected_agent, should_end, action = None, False, None  # [AI 수정] 260929
         help_request_id = market_request_id = None
+        notice_id = notice_version_no = None
 
     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
@@ -178,4 +188,6 @@ async def chat(
         screen=screen,
         help_request_id=help_request_id,
         market_request_id=market_request_id,
+        notice_id=notice_id,
+        notice_version_no=notice_version_no,
     )

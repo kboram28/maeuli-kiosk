@@ -416,6 +416,7 @@ def ask_notice_question(
 
     return {
         "noticeId": notice_id,
+        "versionNo": notice.get("versionNo"),  # 실제로 불러온 공지의 버전 [AI 추가] 260929
         "question": question,
         "answer": answer.content,
     }
@@ -469,4 +470,7 @@ def question_notice_node(state: AppState):
     return {
         "action": "SHOW_NOTICE_ANSWER",
         "response": result["answer"],
+        # 백엔드가 "지금 답한 그 공지" 상세 화면으로 이동할 수 있도록 공지 ID와 버전을 상태에 싣는다 [AI 추가] 260929
+        "current_notice_id": notice_id,
+        "current_notice_version_no": result.get("versionNo") or version_no,
     }

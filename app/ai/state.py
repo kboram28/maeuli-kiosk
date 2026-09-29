@@ -29,6 +29,7 @@ class AppState(TypedDict, total=False):
     notice_list: list[dict]
 
     current_notice_id: Optional[str]
+    current_notice_version_no: Optional[int]  # 답한 공지의 버전. 백엔드가 공지 상세 화면으로 이동할 때 쓴다 [AI 추가] 260929
     question: Optional[str]
     notice_context: dict
 
