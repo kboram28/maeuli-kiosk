@@ -45,6 +45,11 @@ class AppState(TypedDict, total=False):
     market_confirm: Optional[str]  # confirm, modify, reject
     market_product_list: list[dict]  # 번호를 붙여 보여준 상품 목록 (검색으로 추린 목록일 수 있다) [AI 추가] 260929
 
+    # 장터 주문 취소 [AI 추가] 260929
+    market_cancel_list: list[dict]  # 취소할 수 있는 내 주문 품목 (요청 접수 상태 = 요청 마감 전)
+    selected_market_cancel: Optional[dict]
+    market_cancel_confirm: Optional[str]  # "confirm" | "reject"
+
     # # 품앗이 # #
     # 품앗이 지원
     pumasi_intent: str

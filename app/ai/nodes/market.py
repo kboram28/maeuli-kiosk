@@ -10,6 +10,7 @@ from app.ai.services.market_service import (
     fetch_market_cart,
     submit_market_request,
     fetch_my_market_requests,
+    cancel_market_request_item,  # 장터 주문 취소 [AI 추가] 260929
 )
 from app.ai.services.list_filter import compact  # 목록 검색 공통 도구 [AI 추가] 260929
 
@@ -24,8 +25,8 @@ def _unit_of(product: dict | None) -> str:
     return "개"  # 값이 없으면 "개".
 
 # # 장터 라우팅 # #
-class MarketDecision(BaseModel):
-    intent: Literal["MARKET_PURCHASE", "MARKET_VISIT", "MARKET_CART", "MARKET_HISTORY"]  # 장터 구매, 방문온 장터, 장바구니, 주문 내역
+class MarketDecision(BaseModel):  # [AI 수정] 260929
+    intent: Literal["MARKET_PURCHASE", "MARKET_VISIT", "MARKET_CART", "MARKET_HISTORY", "MARKET_CANCEL"]  # 장터 구매, 방문온 장터, 장바구니, 주문 내역, 주문 취소
 
 market_router_model = model.with_structured_output(MarketDecision)
 
@@ -39,13 +40,34 @@ MARKET_SYSTEM = """
   파는 상품을 찾거나 추려 보는 요청 (예: "라면 있어?", "세제 종류만 보여줘")
 - MARKET_VISIT: 이동장터 방문 일정, 방문 날짜, 방문 시간 등 문의
 - MARKET_CART: 주문 요청한 물품에 대한 장바구니
-- MARKET_HISTORY: 이미 확정한 주문 내역 확인 (예: 내가 뭐 주문했지, 주문 내역 알려줘)
+- MARKET_HISTORY: 이미 신청한 주문 내역 확인 (예: 내가 뭐 주문했지, 주문 내역 알려줘)
+- MARKET_CANCEL: 이미 신청한 주문 중 물건을 취소 (예: 계란 주문한 거 취소해줘, 시킨 거 하나 빼줘, 주문 취소할래)
 """
 
 # # 장터 에이전트 # #
 def market_node(state: AppState):
     text = state.get("user_message", "").strip()
     phase = state.get("market_order_phase")
+    
+    # 주문 취소 진행 중: 취소할 물건을 고르는 단계 ("계란" 같은 답이 구매로 가지 않도록 가장 먼저 본다) [AI 추가] 260929
+    if state.get("action") == "MARKET_CANCEL_LIST":
+        return {
+            "market_intent": "MARKET_CANCEL",
+            "active_flow": "market"
+        }
+
+    # 주문 취소 진행 중: "정말 취소할까요?" 에 대한 답 [AI 추가] 260929
+    if state.get("action") == "market_cancel_confirm":
+        decision = market_cancel_confirm_model.invoke([
+            {"role": "system", "content": MARKET_CANCEL_CONFIRM_SYSTEM},
+            {"role": "user", "content": text}
+        ])
+
+        return {
+            "market_intent": "MARKET_CANCEL",
+            "market_cancel_confirm": decision.decision,
+            "active_flow": "market"
+        }
 
     decision = market_router_model.invoke([
         {
@@ -63,18 +85,43 @@ def market_node(state: AppState):
 판단 규칙:
 - 상품 주문, 수량 입력, 주문 확인에 대한 응답은 MARKET_PURCHASE
 - 장바구니 확인, 장바구니 보여줘, 담은 물건 확인은 MARKET_CART
-- 주문 내역, 주문한 물건 확인, 내가 뭐 시켰는지 묻는 발화는 MARKET_HISTORY
+- 주문 내역, 주문한 물건 확인, 내가 뭐 시켰는지 묻는 발화는 (내 신청내역 확인) MARKET_HISTORY
 - 장터 방문 일정 문의는 MARKET_VISIT
+- 이미 주문한 물건을 취소하거나 빼 달라는 발화는 MARKET_CANCEL
+- 단, 현재 주문 진행 상태가 confirming 일 때 "취소해", "안 살래"는 지금 확인 중인 주문을 하지 않겠다는 답이므로 MARKET_PURCHASE
 - 주문 진행 중이라도 사용자가 장바구니나 방문 일정을 명확하게 요청하면 해당 기능으로 전환한다.
 - "그렇게 하자", "이대로 해", "응", "2개"처럼 현재 주문 문맥에 의존하는 발화는 MARKET_PURCHASE로 판단한다.
 """
         }
     ])
 
+    # [AI 추가] 260929
+    # 구매가 아닌 기능(취소·내역·장바구니·방문 일정)을 잠시 쓰러 가도 담아 둔 물건은 남긴다.
+    if decision.intent != "MARKET_PURCHASE":
+        return {
+            **pause_market_order(state),
+            "market_intent": decision.intent,
+            "active_flow": "market"
+        }
+
     return {
         "market_intent": decision.intent,
         "active_flow": "market"
     }
+
+def pause_market_order(state: AppState) -> dict:  # [AI 추가] 260929
+    """주문하다가 잠시 다른 기능을 쓰러 갈 때 부른다.
+    담아 둔 물건(market_order_state)은 그대로 두고, "주문하시겠어요?" 확인 단계만 담는 단계로 되돌린다.
+    확인 단계를 남겨 두면 다른 질문에 한 "응"이 예전 주문을 확정해 버리기 때문이다.
+    돌아와서 "응"이라고 하면 담아 둔 물건으로 확인 질문을 다시 한다."""
+    if state.get("market_order_phase") is None:
+        return {}
+
+    items = (state.get("market_order_state") or {}).get("items") or []
+    if not items:  # 담은 물건이 없으면 주문을 처음부터 다시 시작한다
+        return {"market_order_phase": None, "market_confirm": None}
+
+    return {"market_order_phase": "collecting", "market_confirm": None}
 
 def route_after_market(state: AppState):  # MARKET_PURCHASE, MARKET_VISIT, MARKET_CART
     return state.get("market_intent")
@@ -537,7 +584,6 @@ def confirm_market(state: AppState):  # 라우팅 함수: 사용자가 주문 �
 
     return "wait"
 
-
 def connect_backend_market_node(state: AppState):
     order = state.get("market_order_state", {})
     items = order.get("items", [])
@@ -819,7 +865,6 @@ def _visit_date_text(visit_date) -> str:
     except ValueError:
         return "방문일 미정"
 
-
 def market_history_node(state: AppState):
     session_token = state.get("session_token")
 
@@ -912,3 +957,290 @@ def market_history_node(state: AppState):
         "action": "OPEN_MARKET_HISTORY",
         "response": "\n".join(lines)
     }
+
+
+# # 구매 취소 # # [AI 추가] 260929
+# 흐름 (턴마다 START 에서 다시 시작하므로 action 으로 단계를 이어간다)
+# 1턴: "주문한 거 취소할래" -> market_cancel (취소할 수 있는 주문 품목 목록 표시, action=MARKET_CANCEL_LIST)
+# 2턴: "계란" / "첫 번째" -> market_cancel (선택) -> check_market_cancel (정말 취소할지 질문, action=market_cancel_confirm)
+# 3턴: "응" / "아니" -> market_node 에서 confirm/reject 분류 -> market_cancel -> check_market_cancel
+#       -> confirm: connect_backend_market_cancel / reject: 취소하지 않고 끝
+# 1턴에서 이미 물건을 말했으면 ("계란 주문한 거 취소해줘") 목록 없이 바로 확인 질문으로 간다.
+class MarketCancelSelectDecision(BaseModel):
+    item_id: Optional[str] = None  # 목록에서 지목한 주문 품목의 ID. 못 찾으면 None
+    stop: bool = False  # 취소를 그만두겠다는 뜻이면 True
+
+market_cancel_select_model = model.with_structured_output(MarketCancelSelectDecision)
+
+class MarketCancelConfirmDecision(BaseModel):
+    decision: Literal["confirm", "reject"]
+
+market_cancel_confirm_model = model.with_structured_output(MarketCancelConfirmDecision)
+
+MARKET_CANCEL_CONFIRM_SYSTEM = """
+너는 "이 물건 주문을 정말 취소할까요?" 라는 질문에 대한 사용자 응답을 분류한다.
+
+- confirm:
+  주문 취소에 동의한다. 예: "응", "그래", "취소해", "빼줘", "안 살래"
+
+- reject:
+  취소하지 않고 주문을 그대로 둔다. 예: "아니", "그냥 둬", "살게", "안 취소해", "됐어"
+"""
+
+def my_cancelable_market_items(session_token: str | None) -> dict:
+    """취소할 수 있는 내 주문 품목 = 요청 접수(REQUESTED) 상태인 것.
+    요청 마감이 지나면 마트 전달(SENT)로 바뀌고, 그 뒤에는 키오스크에서 취소할 수 없다 (방문일에 마트 직원에게)."""
+    data = fetch_my_market_requests(session_token)
+    if data.get("success") is False:
+        return data
+
+    products = fetch_market_product_list(session_token)
+    if not isinstance(products, list):
+        products = []
+
+    cancelable = []
+    sent_count = 0  # 마감이 지나 취소할 수 없는 품목 수 (안내용)
+
+    for visit in data.get("visits") or []:
+        for item in visit.get("items") or []:
+            code = (item.get("status") or {}).get("code")
+
+            if code == "SENT":
+                sent_count += 1
+            if code != "REQUESTED":
+                continue
+
+            product = next(
+                (p for p in products if p.get("product_name") == item.get("product_name")),
+                None
+            )
+            cancelable.append({
+                "item_id": item.get("item_id"),
+                "item_version": item.get("item_version", 1),
+                "name": item.get("product_name") or item.get("requested_name") or "상품",
+                "quantity": item.get("quantity", 0),
+                "unit": _unit_of(product),
+                "expected_amount": item.get("expected_amount"),
+                "visit_date": visit.get("visit_date"),
+                "mart_name": visit.get("mart_name"),
+            })
+
+    return {"success": True, "data": cancelable, "sent_count": sent_count}
+
+def _cancel_item_text(item: dict) -> str:
+    # "9월 22일 방문 - 계란 2판"
+    return (
+        f"{_visit_date_text(item.get('visit_date'))} 방문 - "
+        f"{item['name']} {item['quantity']}{item['unit']}"
+    )
+
+def select_market_cancel_target(text: str, cancel_list: list[dict]) -> MarketCancelSelectDecision:
+    item_list = "\n".join(
+        f"{i}. {item['item_id']}: {_cancel_item_text(item)}"
+        for i, item in enumerate(cancel_list, start=1)
+    )
+
+    prompt = f"""
+사용자가 장터에 주문한 물건 중 취소할 것을 하나 고르고 있다.
+
+사용자 발화:
+{text}
+
+주문한 물건 (번호. ID: 내용):
+{item_list}
+
+판단:
+1. 사용자가 번호("첫 번째", "2번")나 물건 이름·방문 날짜로 목록의 항목 하나를 지목하면
+   그 항목의 item_id 를 반환한다.
+2. 같은 물건이 여러 날짜에 있어서 어느 것인지 알 수 없거나, 어느 항목인지 알 수 없으면 item_id=null.
+3. 물건 이름 없이 "주문 취소할래"처럼 취소 의사만 밝힌 경우도 item_id=null.
+4. 취소를 그만두겠다는 뜻("됐어", "그냥 둘래", "안 취소할래")이면 stop=true.
+"""
+    return market_cancel_select_model.invoke(prompt)
+
+# 공동구매 화면에서 주문 취소 의사를 밝히면 공동구매 신청내역을 열고 무엇을 취소할지 묻는다 (한번에 1개만 선택 가능)
+def market_cancel_node(state: AppState):
+    text = state.get("user_message", "").strip()
+    action = state.get("action")
+    session_token = state.get("session_token")
+
+    if not state.get("member_id"):
+        return {
+            "response": "주문 취소는 본인 확인을 하신 뒤에 할 수 있어요.",
+            "action": "MARKET_CANCEL_MEMBER_ONLY"
+        }
+
+    # 3턴: "정말 취소할까요?" 에 대한 답이 들어온 경우 -> check_market_cancel 에서 처리
+    if action == "market_cancel_confirm":
+        return {}
+
+    # 2턴: 목록을 보여준 뒤 사용자가 취소할 물건을 고르는 경우
+    if action == "MARKET_CANCEL_LIST":
+        cancel_list = state.get("market_cancel_list") or []
+        decision = select_market_cancel_target(text, cancel_list)
+
+        if decision.stop:
+            return {
+                "response": "알겠어요. 주문은 그대로 둘게요.",
+                "action": "MARKET_CANCEL_KEPT",
+                "market_cancel_list": [],
+                "selected_market_cancel": None
+            }
+
+        selected = next(
+            (item for item in cancel_list if item["item_id"] == decision.item_id),
+            None
+        )
+        if selected is None:
+            return {
+                "response": "어떤 물건을 취소할지 잘 모르겠어요. 목록에서 번호나 물건 이름으로 말씀해 주세요.",
+                "action": "MARKET_CANCEL_LIST"
+            }
+
+        return {
+            "selected_market_cancel": selected,
+            "action": "MARKET_CANCEL_SELECTED"
+        }
+
+    # 1턴: 취소 의사를 밝힌 경우 -> 취소할 수 있는 주문 품목 목록
+    result = my_cancelable_market_items(session_token)
+    if result.get("success") is False:
+        return {
+            "response": result.get("user_message", "주문 내역을 불러오지 못했어요."),
+            "action": "MARKET_SERVICE_ERROR"
+        }
+
+    cancel_list = result["data"]
+    if not cancel_list:
+        response = "지금 취소할 수 있는 주문이 없어요."
+        if result.get("sent_count"):
+            # 마감이 지난 주문은 키오스크에서 취소할 수 없다
+            response += "\n요청 마감이 지난 주문은 방문일에 마트 직원에게 말씀해 주세요."
+
+        return {
+            "response": response,
+            "action": "MARKET_CANCEL_EMPTY",
+            "market_cancel_list": [],
+            "selected_market_cancel": None
+        }
+
+    # 발화에서 이미 물건을 지목했다면 목록 없이 바로 확인 질문으로 간다 ("계란 주문한 거 취소해줘")
+    decision = select_market_cancel_target(text, cancel_list)
+    selected = next(
+        (item for item in cancel_list if item["item_id"] == decision.item_id),
+        None
+    )
+    if selected is not None:
+        return {
+            "market_cancel_list": cancel_list,
+            "selected_market_cancel": selected,
+            "action": "MARKET_CANCEL_SELECTED"
+        }
+
+    lines = ["주문하신 물건이에요."]
+    lines.extend(
+        f"{i}. {_cancel_item_text(item)}"
+        for i, item in enumerate(cancel_list, start=1)
+    )
+    lines.append("어떤 물건을 취소하시겠어요? 한 번에 하나씩 취소할 수 있어요.")
+
+    return {
+        "market_cancel_list": cancel_list,
+        "selected_market_cancel": None,
+        "response": "\n".join(lines),
+        "action": "MARKET_CANCEL_LIST"
+    }
+
+def route_after_market_cancel(state: AppState):  # (라우팅 함수) 취소할 물건이 정해졌거나 확인 답이 왔으면 check_market_cancel
+    if state.get("action") in ("MARKET_CANCEL_SELECTED", "market_cancel_confirm"):
+        return "check"
+
+    return "end"
+
+# 다시한번 해당 제품을 취소할지 묻는다
+def check_market_cancel_node(state: AppState):
+    selected = state.get("selected_market_cancel")
+
+    if not selected:
+        return {
+            "response": "취소할 물건을 확인할 수 없어요.",
+            "action": "MARKET_CANCEL_FAILED",
+            "market_cancel_confirm": None
+        }
+
+    # 3턴: 확인 질문에 대한 답
+    if state.get("action") == "market_cancel_confirm":
+        if state.get("market_cancel_confirm") == "reject":
+            return {
+                "response": f"알겠어요. {selected['name']} 주문은 그대로 둘게요.",
+                "action": "MARKET_CANCEL_KEPT",
+                "market_cancel_list": [],
+                "selected_market_cancel": None
+            }
+
+        return {}  # confirm -> connect_backend_market_cancel
+
+    # 2턴: 확인 질문
+    lines = [f"{_cancel_item_text(selected)}"]
+    if selected.get("expected_amount"):
+        lines.append(f"(약 {selected['expected_amount']:,}원)")
+    lines.append("이 주문을 정말 취소할까요?")
+
+    return {
+        "response": "\n".join(lines),
+        "action": "market_cancel_confirm",
+        "market_cancel_confirm": None
+    }
+
+def confirm_market_cancel(state: AppState):  # (라우팅 함수) 취소 확정 / 거절 / 답 대기
+    if state.get("action") == "market_cancel_confirm" and state.get("market_cancel_confirm") == "confirm":
+        return "confirm"
+
+    if state.get("action") == "MARKET_CANCEL_KEPT":
+        return "reject"
+
+    return "wait"  # 확인 질문을 막 한 경우 -> 사용자 답을 기다린다
+
+# 취소를 확정하면
+def connect_backend_market_cancel_node(state: AppState):
+    selected = state.get("selected_market_cancel")
+    clear = {
+        "market_cancel_list": [],
+        "selected_market_cancel": None,
+        "market_cancel_confirm": None
+    }
+
+    result = cancel_market_request_item(
+        item_id=selected["item_id"],
+        expected_version=selected["item_version"],
+        session_token=state.get("session_token"),
+    )
+
+    if result.get("success") is False:
+        # 실패 안내는 백엔드의 user_sentences 를 그대로 읽어 준다 (예: 요청 마감이 지난 경우)
+        return {
+            **clear,
+            "response": result.get("user_message", "주문을 취소하지 못했어요."),
+            "action": "MARKET_CANCEL_FAILED"
+        }
+
+    return {
+        **clear,
+        "response": f"{selected['name']} {selected['quantity']}{selected['unit']} 주문을 취소했어요.",
+        "action": "MARKET_CANCEL_COMPLETED"
+    }
+
+
+# [AI 추가] 260929
+# # 구매 변경 # #
+# 공동구매 화면에서 주문 취소 의사를 밝히면 공동구매 신청내역을 열고 무엇을 취소할지 묻는다 (한번에 1개만 선택 가능)
+def market_edit_node(state: AppState):
+    return {}
+
+# # 다시한번 해당 제품을 취소할지 묻는다
+# def check_edit_node(state: AppState):
+#     return {}
+
+# 취소를 확정하면
+def connect_backend_edit_node(state: AppState):
+    return {}
