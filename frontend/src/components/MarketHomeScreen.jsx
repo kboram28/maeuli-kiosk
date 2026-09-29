@@ -20,6 +20,7 @@ import {
   cartTotals,
   formatWon,
   isPricedProduct,
+  catalogTitle,
   productTitle,
   readMarketCart,
   saveMarketCart,
@@ -725,7 +726,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                     <div className="market-photo">
                       <ProductGlyph imageKey={product.image_key} />
                     </div>
-                    <AccessibleText className="market-name">{productTitle(product)}</AccessibleText>
+                    <AccessibleText className="market-name">{catalogTitle(product)}</AccessibleText>
                     <AccessibleText className="market-price">{`예상 ${formatWon(product.expected_unit_price)}`}</AccessibleText>
                     {member ? <QtyStepper value={qty} onChange={(next) => setQty(product.product_id, next)} /> : null}
                   </article>

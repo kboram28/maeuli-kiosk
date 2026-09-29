@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { dateWithWeekday, isoPlus, monthTitle, slotLabel } from '../helpFormat';
 import HelpPress from './HelpPress';
@@ -63,7 +63,16 @@ export default function HelpCalendar({
   onMine,
 }) {
   const today = isoPlus(0);
-  const [start, setStart] = useState(() => windowStartFor(today));
+  const [start, setStart] = useState(() => windowStartFor(selectedDate || today));
+
+  useEffect(() => {
+    if (!selectedDate) return;
+    setStart((current) => {
+      const end = addDays(current, 13);
+      if (selectedDate >= current && selectedDate <= end) return current;
+      return windowStartFor(selectedDate);
+    });
+  }, [selectedDate]);
   const [tipDate, setTipDate] = useState(null);
   const days = useMemo(
     () => Array.from({ length: 14 }, (_, index) => addDays(start, index)),
