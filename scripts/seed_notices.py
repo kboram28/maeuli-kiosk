@@ -53,7 +53,10 @@ async def main() -> None:
             if not v:
                 continue
             nid = uuid.uuid5(NAMESPACE, n["notice_id"])
-            s.add(Notice(notice_id=nid, provider_org=n["provider_org"], status="PUBLISHED"))
+            # [백엔드 추가] 260929 — 데이터 담당이 목데이터에 "source_type": "VILLAGE_HEAD" 를
+            # 넣어 둔 몇 건만 "마을이장 공지"로 표시된다. 값이 없으면 지금까지처럼 지자체(LOCAL_GOV).
+            s.add(Notice(notice_id=nid, provider_org=n["provider_org"], status="PUBLISHED",
+                         source_type=n.get("source_type", "LOCAL_GOV")))
             await s.flush()
             s.add(NoticeVersion(
                 notice_version_id=uuid.uuid4(), notice_id=nid,

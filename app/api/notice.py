@@ -38,6 +38,13 @@ CATEGORY_LABELS = {
     "LOCAL": "지역별 소식",
 }
 
+# [백엔드 추가] 260929 — 공지를 누가 올렸는지(화면의 "지자체 공지"/"마을이장 공지" 구분용).
+# category(주제 분류)와는 별개의 값이다. 지금은 전부 LOCAL_GOV.
+SOURCE_LABELS = {
+    "LOCAL_GOV": "지자체",
+    "VILLAGE_HEAD": "이장님",
+}
+
 NOT_STATED = "not_stated"   # 공지에 안내되어 있지 않은 항목 (화면이 '공지에 안내되어 있지 않아요'로 표시)
 
 
@@ -46,10 +53,16 @@ class NoticeCategory(BaseModel):
     label: str
 
 
+class NoticeOrigin(BaseModel):  # [백엔드 추가] 260929 — 기존 "source"(공지 원문 출처 텍스트)와 이름이 겹치지 않게 origin으로 지음
+    code: str
+    label: str
+
+
 class NoticeItem(BaseModel):
     notice_id: uuid.UUID
     version_no: int
     category: NoticeCategory
+    origin: NoticeOrigin  # [백엔드 추가] 260929 — "지자체 공지"/"마을이장 공지" 화면 구분은 이 값으로
     title: str
     publish_start: datetime
     as_of: datetime
@@ -68,6 +81,7 @@ class NoticeDetailOut(BaseModel):
     latest_version_no: int
     changed: bool
     category: NoticeCategory
+    origin: NoticeOrigin  # [백엔드 추가] 260929
     title: str
     easy_description: str | None
     original_text: str | None
@@ -95,6 +109,10 @@ FIELD_NAMES = ["event_date", "event_place", "application_deadline", "target_cond
 
 def _category(code: str) -> NoticeCategory:
     return NoticeCategory(code=code, label=CATEGORY_LABELS.get(code, code))
+
+
+def _origin(code: str) -> NoticeOrigin:  # [백엔드 추가] 260929
+    return NoticeOrigin(code=code, label=SOURCE_LABELS.get(code, code))
 
 
 def _sentences(text: str | None, limit: int = 30) -> list[str]:
@@ -163,6 +181,7 @@ async def get_notices(
     page = rows[start:start + limit]
     items = [NoticeItem(
         notice_id=n.notice_id, version_no=v.version_no, category=_category(v.category_code),
+        origin=_origin(n.source_type),  # [백엔드 추가] 260929
         title=v.title, publish_start=v.publish_start, as_of=v.as_of, event_date=v.event_date)
         for n, v in page]
     return NoticeListOut(items=items,
@@ -190,6 +209,7 @@ async def get_notice_detail(
     return NoticeDetailOut(
         notice_id=notice.notice_id, version_no=version.version_no, latest_version_no=latest,
         changed=version.version_no != latest, category=_category(version.category_code),
+        origin=_origin(notice.source_type),  # [백엔드 추가] 260929
         title=version.title, easy_description=version.easy_description,
         original_text=version.original_text, text_kind=body_kind,
         provider_org=notice.provider_org, as_of=version.as_of,
