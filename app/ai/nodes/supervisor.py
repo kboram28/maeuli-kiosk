@@ -271,6 +271,7 @@ def flow_state_reset() -> dict:
         # 품앗이
         "pumasi_intent": None,
         "pumasi_help_request_list": [],
+        "my_pumasi_application_list": [],  # [AI 추가] 260929
         "selected_pumasi": None,
         "pumasi_apply_confirm": None,
         "conflicting_pumasi": None,
