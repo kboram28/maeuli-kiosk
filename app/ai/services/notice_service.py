@@ -8,6 +8,8 @@ from app.ai.services.backend_client import (
 from app.ai.mocks.mock_data import (
     MOCK_NOTICE_LIST,
     MOCK_NOTICE_VERSIONS,
+    NOTICE_SOURCE_LOCAL_GOV,  # [AI 추가] 260929
+    NOTICE_SOURCE_VILLAGE_HEAD,  # [AI 추가] 260929
 )
 
 # 공지 분류 코드 -> 이름 (백엔드 app/api/notice.py 의 CATEGORY_LABELS 와 같게 유지) [AI 추가] 260929
@@ -17,6 +19,12 @@ NOTICE_CATEGORY_LABELS = {
     "WELFARE": "복지 혜택",
     "NOTICE": "공지사항",
     "LOCAL": "지역별 소식",
+}
+
+# 공지 출처 코드 -> 이름. "이장님 공지만" 같은 출처 검색과 목록 안내에 쓴다 [AI 추가] 260929
+NOTICE_SOURCE_LABELS = {
+    NOTICE_SOURCE_LOCAL_GOV: "지자체",
+    NOTICE_SOURCE_VILLAGE_HEAD: "마을이장",
 }
 
 # 공지 불러오기
@@ -36,6 +44,7 @@ def get_mock_notices():  # 모의 데이터 용
             "noticeId": notice["notice_id"],
             "versionNo": notice["published_version_no"],
             "category": NOTICE_CATEGORY_LABELS.get(notice["category"], notice["category"]),  # [AI 수정] 260929
+            "noticeSource": notice["notice_source"],  # 지자체 / 마을이장 공지 구분 [AI 추가] 260929
             "title": version["title"],
             "summary": version["easy_description"],
             "providerOrg": notice["provider_org"],
@@ -62,12 +71,19 @@ def _backend_notice_headers(session_token: str | None) -> dict:
     return headers
 
 
+# 백엔드 응답의 공지 출처 (notice_source: "LOCAL_GOV" | "VILLAGE_HEAD", {code, label} 객체도 받음) [AI 추가] 260929
+# 아직 백엔드가 주지 않으면 None (지자체·이장 어느 쪽인지 추측하지 않는다)
+def _notice_source(item: dict) -> str | None:
+    source = item.get("notice_source")
+    return source.get("code") if isinstance(source, dict) else source
+
 def _to_model_notice_item(item: dict) -> dict:
     category = item.get("category")
     return {
         "noticeId": item["notice_id"],
         "versionNo": item["version_no"],
         "category": category.get("label") if isinstance(category, dict) else category,
+        "noticeSource": _notice_source(item),  # [AI 추가] 260929
         "title": item.get("title", ""),
         "summary": item.get("summary") or "",
         "publishStart": item.get("publish_start"),
@@ -137,6 +153,7 @@ def get_mock_notice_versions(notice_id: str):
         "noticeId": notice["notice_id"],
         "versionNo": version["version_no"],
         "category": notice["category"],
+        "noticeSource": notice["notice_source"],  # 지자체 / 마을이장 공지 구분 [AI 추가] 260929
         "providerOrg": notice["provider_org"],
         "publishStatus": notice["publish_status"],
 
@@ -203,6 +220,7 @@ def fetch_notice_detail(
         "noticeId": d["notice_id"],
         "versionNo": d["version_no"],
         "category": category.get("label") if isinstance(category, dict) else category,
+        "noticeSource": _notice_source(d),  # [AI 추가] 260929
         "providerOrg": d.get("provider_org"),
         "title": d.get("title"),
         "originalText": d.get("original_text"),

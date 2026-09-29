@@ -9,6 +9,7 @@ from app.ai.state import AppState
 from app.ai.llm import model
 from app.ai.services.notice_service import (
     NOTICE_CATEGORY_LABELS,  # [AI 추가] 260929
+    NOTICE_SOURCE_LABELS,  # [AI 추가] 260929
     fetch_notice_list,
     fetch_notice_detail,
 )
@@ -31,12 +32,16 @@ class VillageDecision(BaseModel):
 
 village_router_model = model.with_structured_output(VillageDecision)
 
+def source_tag(notice: dict) -> str:  # 예: "[마을이장] " — 출처를 모르면 빈 문자열 [AI 추가] 260929
+    label = NOTICE_SOURCE_LABELS.get(notice.get("noticeSource"))
+    return f"[{label}] " if label else ""
+
 def build_notice_catalog(notice_list: list[dict]) -> str:
     if not notice_list:
         return "현재 조회된 공지가 없습니다."
 
     return "\n".join(
-        f'{i+1}. {n["noticeId"]}: '
+        f'{i+1}. {n["noticeId"]}: {source_tag(n)}'  # [AI 수정] 260929 "이장님이 올린 거" 도 고를 수 있게 출처 표시
         f'{n.get("title", "")} - {n.get("summary", "")}'
         for i, n in enumerate(notice_list)
     )
@@ -95,9 +100,9 @@ VILLAGE_ROUTER_SYSTEM = '''
 
 NOTICE_BROWSE:
 - 마을 소식이나 공지 목록을 보고 싶어 함
-- 키워드, 분류, 날짜·기간 조건으로 공지 목록을 추려 보고 싶어 함 (여러 개를 보여 달라는 요청)
+- 키워드, 분류, 출처(지자체·이장님), 날짜·기간 조건으로 공지 목록을 추려 보고 싶어 함 (여러 개를 보여 달라는 요청)
 - 예: "마을 소식 보여줘", "요즘 뭐 있어?", "복지 관련 공지만 보여줘", "노인 교육 소식 있나?",
-      "이번 주에 올라온 공지 보여줘", "9월 10일부터 20일까지 공지"
+      "이번 주에 올라온 공지 보여줘", "9월 10일부터 20일까지 공지", "이장님 공지 보여줘", "군청에서 온 공지만"
 
 NOTICE_QUESTION:
 - 현재 공지 목록에서 특정 공지를 선택함
@@ -122,6 +127,7 @@ NOTICE_SHOW_LIMIT = 20  # 조건 검색 결과를 한 번에 보여줄 최대 �
 class NoticeListFilter(BaseModel):
     keywords: list[str] = Field(default_factory=list)  # 제목·요약에 들어가야 하는 말 (모두 들어간 공지만)
     category: Optional[Literal["BUS", "WELFARE", "NOTICE", "LOCAL"]] = None
+    source: Optional[Literal["LOCAL_GOV", "VILLAGE_HEAD"]] = None  # 공지 출처: 지자체 / 마을이장 [AI 추가] 260929
     date_from: Optional[str] = None  # YYYY-MM-DD (이 날부터)
     date_to: Optional[str] = None  # YYYY-MM-DD (이 날까지)
 
@@ -136,6 +142,10 @@ NOTICE_LIST_FILTER_SYSTEM = """
   버스·버스 시간 -> BUS, 복지·복지 혜택·지원금 -> WELFARE, "공지사항만" -> NOTICE, "지역별 소식만" -> LOCAL
   "마을 소식", "소식", "공지", "마을 공지" 는 목록 전체를 부르는 말이지 분류가 아니다. 이때는 null 이다.
   분류로 고른 말은 keywords 에 다시 넣지 않는다.
+- source: 누가 올린 공지인지 콕 집어 말할 때만 고른다.
+  이장님·이장·마을 이장이 올린 공지 -> VILLAGE_HEAD, 군청·면사무소·지자체·기관에서 온 공지 -> LOCAL_GOV
+  "지역별 소식" 은 분류(category=LOCAL)이지 이장님 공지가 아니다.
+  출처로 고른 말은 keywords 에 다시 넣지 않는다.
 - date_from, date_to: 날짜 조건. 반드시 YYYY-MM-DD 로 쓴다.
   하루만 말하면 두 값을 같은 날로 쓴다. ("25일에 올라온 거" -> 둘 다 이번 달 25일)
   기간이면 시작일과 끝나는 날을 쓴다. ("10일부터 20일까지", "이번 주", "지난주", "이번 달")
@@ -145,7 +155,7 @@ NOTICE_LIST_FILTER_SYSTEM = """
 
 "공지", "소식", "마을 소식", "목록", "보여줘", "관련", "요즘", "최근" 같은 말은 keywords 가 아니다.
 사용자가 말하지 않은 조건은 추측하지 말고 비워 둔다.
-"""
+"""  # [AI 수정] 260929
 
 def extract_notice_list_filter(text: str) -> NoticeListFilter:
     found = notice_list_filter_model.invoke([
@@ -157,7 +167,7 @@ def extract_notice_list_filter(text: str) -> NoticeListFilter:
     return found
 
 def has_notice_filter(f: NoticeListFilter | None) -> bool:
-    return bool(f and (f.keywords or f.category or f.date_from or f.date_to))
+    return bool(f and (f.keywords or f.category or f.source or f.date_from or f.date_to))  # [AI 수정] 260929
 
 def notice_day(notice: dict) -> Optional[str]:  # 공지의 날짜: 원문 일정이 날짜로 읽히면 그 날, 아니면 게시일
     return (
@@ -168,6 +178,9 @@ def notice_day(notice: dict) -> Optional[str]:  # 공지의 날짜: 원문 일�
 
 def matches_notice_filter(notice: dict, f: NoticeListFilter) -> bool:
     if f.category and notice.get("category") not in (f.category, NOTICE_CATEGORY_LABELS[f.category]):
+        return False
+
+    if f.source and notice.get("noticeSource") != f.source:  # [AI 추가] 260929
         return False
 
     text = compact(notice.get("title")) + compact(notice.get("summary")) + compact(notice.get("category"))
@@ -182,6 +195,8 @@ def describe_notice_filter(f: NoticeListFilter) -> str:  # 예: "노인·교육,
         parts.append("·".join(f.keywords))
     if f.category:
         parts.append(NOTICE_CATEGORY_LABELS[f.category])
+    if f.source:  # [AI 추가] 260929
+        parts.append(f"{NOTICE_SOURCE_LABELS[f.source]} 공지")
     if days := describe_date_range(f.date_from, f.date_to):
         parts.append(days)
     return ", ".join(parts)
@@ -349,7 +364,7 @@ def browse_notices_node(state: AppState):
 
     for i, n in enumerate(shown, 1):
         summary = n.get("summary")  # 요약이 없는 공지는 제목만 (None 이 그대로 찍히지 않도록) [AI 수정] 260929
-        lines.append(f'{i}. {n.get("title", "")}' + (f' — {summary}' if summary else ""))
+        lines.append(f'{i}. {source_tag(n)}{n.get("title", "")}' + (f' — {summary}' if summary else ""))  # [AI 수정] 260929 출처 표시
 
     lines.append("궁금한 소식을 말씀해 주세요.")
 
