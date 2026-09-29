@@ -1,6 +1,6 @@
 ﻿from fastapi import APIRouter
 
-from app.api import pumasi_manage, drafts, welfare, admin, ai, auth, idle, market, market_request, notice, pumasi, pumasi_apply, stt, tts
+from app.api import dev_mic_test, pumasi_manage, drafts, welfare, admin, ai, auth, idle, market, market_request, notice, pumasi, pumasi_apply, stt, tts
 
 # [백엔드 연동 추가]
 # 품앗이 API 라우터 등록
@@ -16,6 +16,7 @@ api_router.include_router(market.router)
 api_router.include_router(market_request.router)
 api_router.include_router(tts.router)
 api_router.include_router(stt.router)  # [백엔드 추가]
+api_router.include_router(dev_mic_test.router)  # [백엔드 추가] 개발용 마이크 테스트 페이지
 api_router.include_router(admin.router)
 api_router.include_router(welfare.router)
 api_router.include_router(drafts.router)
