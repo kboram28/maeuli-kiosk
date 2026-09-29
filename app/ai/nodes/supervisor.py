@@ -287,6 +287,7 @@ def flow_state_reset() -> dict:
         "village_intent": None,
         "notice_list": [],
         "current_notice_id": None,
+        "current_notice_version_no": None,  # [AI 추가] 260929
         "question": None,
         "notice_context": {},
     }

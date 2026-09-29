@@ -1,0 +1,100 @@
+MOCK_VILLAGE_NOTICES = [
+    {
+        "notice_id": "mock_village_001",
+        "category": "VILLAGE_NOTICE",
+        "provider_org": "영암군 ○○면 새봄마을 이장(가상)",
+        "published_at": "2026-09-29T09:00:00+09:00",
+        "title": "마을 공동 방역 실시 안내",
+        "original_text": (
+            "10월 2일 오전 7시부터 마을 진입로와 주택 주변에서 공동 방역을 실시합니다. "
+            "방역 차량이 이동할 수 있도록 골목길에 주차된 차량을 미리 옮겨 주시기 바랍니다."
+        ),
+        "easy_description": "10월 2일 아침에 마을 방역을 합니다. 골목길의 차량을 미리 옮겨 주세요.",
+        "event_date": "2026-10-02T07:00:00+09:00",
+        "event_place": "새봄마을 일원(가상)",
+        "target_conditions": "마을 주민 전체",
+        "preparation": "골목길 주차 차량 이동",
+        "how_to_apply": "별도 신청 없음",
+        "contact": "○○면 새봄마을 이장(가상)",
+        "village_scope": "영암군 ○○면 새봄마을(가상)",
+    },
+    {
+        "notice_id": "mock_village_002",
+        "category": "VILLAGE_NOTICE",
+        "provider_org": "영암군 ○○읍 행복마을 이장(가상)",
+        "published_at": "2026-09-29T10:00:00+09:00",
+        "title": "어르신 이동 건강검진 신청 안내",
+        "original_text": (
+            "10월 8일 행복마을회관에서 어르신 이동 건강검진을 진행합니다. "
+            "검진을 희망하는 주민은 10월 5일까지 마을 이장에게 신청해 주시기 바랍니다. "
+            "검진 당일에는 신분증과 복용 중인 약의 처방전을 지참해 주세요."
+        ),
+        "easy_description": "10월 8일 마을회관에서 건강검진을 합니다. 10월 5일까지 이장에게 신청하세요.",
+        "event_date": "2026-10-08T09:30:00+09:00",
+        "event_place": "행복마을회관(가상)",
+        "application_deadline": "2026-10-05T18:00:00+09:00",
+        "target_conditions": "만 65세 이상 마을 주민",
+        "preparation": "신분증, 복용약 처방전",
+        "how_to_apply": "마을 이장에게 전화 또는 방문 신청",
+        "contact": "행복마을 이장(가상 연락처)",
+        "village_scope": "영암군 ○○읍 행복마을(가상)",
+    },
+    {
+        "notice_id": "mock_village_003",
+        "category": "LIVING_NOTICE",
+        "provider_org": "영암군 ○○면 푸른들마을 이장(가상)",
+        "published_at": "2026-09-29T11:00:00+09:00",
+        "title": "마을 상수도 공사에 따른 단수 안내",
+        "original_text": (
+            "상수도 배관 교체공사로 인해 10월 6일 오전 9시부터 오후 3시까지 "
+            "마을 일부 지역의 수돗물 공급이 중단됩니다. 필요한 생활용수를 미리 준비해 주세요."
+        ),
+        "easy_description": "10월 6일 오전 9시부터 오후 3시까지 물이 나오지 않을 수 있습니다.",
+        "event_date": "2026-10-06T09:00:00+09:00",
+        "event_place": "푸른들마을 일부 구역(가상)",
+        "target_conditions": "단수 대상 구역 주민",
+        "preparation": "생활용수 사전 확보",
+        "how_to_apply": "별도 신청 없음",
+        "contact": "○○면 행정복지센터 상수도 담당(가상)",
+        "village_scope": "영암군 ○○면 푸른들마을(가상)",
+    },
+    {
+        "notice_id": "mock_village_004",
+        "category": "AGRICULTURE_SUPPORT",
+        "provider_org": "영암군 ○○면 한들마을 이장(가상)",
+        "published_at": "2026-09-29T13:00:00+09:00",
+        "title": "가을철 농기계 공동작업 신청 안내",
+        "original_text": (
+            "고령 농가의 가을철 농작업을 돕기 위해 마을 공동 농기계 작업 신청을 받습니다. "
+            "작업이 필요한 농가는 10월 7일까지 경작지 위치와 희망 작업일을 이장에게 알려 주세요. "
+            "신청 농가가 많으면 고령 농가와 소규모 농가를 우선 배정합니다."
+        ),
+        "easy_description": "농기계 작업이 필요한 농가는 10월 7일까지 이장에게 신청하세요.",
+        "application_deadline": "2026-10-07T18:00:00+09:00",
+        "target_conditions": "마을 내 고령 농가 및 소규모 농가",
+        "preparation": "경작지 위치, 작업 종류, 희망 작업일",
+        "how_to_apply": "마을 이장에게 전화 또는 마을회관 방문 신청",
+        "contact": "한들마을 이장(가상 연락처)",
+        "village_scope": "영암군 ○○면 한들마을(가상)",
+    },
+    {
+        "notice_id": "mock_village_005",
+        "category": "VILLAGE_NOTICE",
+        "provider_org": "영암군 ○○면 큰나무마을 이장(가상)",
+        "published_at": "2026-09-29T14:00:00+09:00",
+        "title": "폐농약 용기 및 영농폐기물 집중 수거 안내",
+        "original_text": (
+            "10월 12일 오전 8시부터 마을회관 앞에서 폐농약 용기와 폐비닐을 집중 수거합니다. "
+            "폐농약 용기는 내용물을 완전히 비우고 뚜껑을 분리해 가져와 주세요. "
+            "생활 쓰레기와 일반 플라스틱은 수거하지 않습니다."
+        ),
+        "easy_description": "10월 12일 마을회관 앞에서 폐농약 용기와 폐비닐을 수거합니다.",
+        "event_date": "2026-10-12T08:00:00+09:00",
+        "event_place": "큰나무마을회관 앞(가상)",
+        "target_conditions": "마을 주민 및 농가",
+        "preparation": "폐농약 용기 내용물 제거 및 뚜껑 분리",
+        "how_to_apply": "수거일에 지정 장소로 직접 배출",
+        "contact": "큰나무마을 이장(가상 연락처)",
+        "village_scope": "영암군 ○○면 큰나무마을(가상)",
+    },
+]
