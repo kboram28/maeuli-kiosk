@@ -59,6 +59,10 @@ ACTION_SCREEN_MAP = {
     "OPEN_MARKET_PRODUCT_LIST": "D-01",
     "OPEN_MARKET_VISIT_LIST": "D-01",
     "OPEN_MARKET_CART": "D-02",
+    # [백엔드 추가] 260929 — 상품을 담고 나서 "이대로 주문하시겠어요?" 확인 질문을 할 때(장바구니
+    # 내용을 그대로 읽어 주는 시점)도 화면 이동 목록에 빠져 있어서, 장바구니에 담기는 중간 과정이
+    # 화면에 안 보이는 문제가 있었음. D-02는 자기 데이터를 스스로 다시 불러오는 화면이라 안전하게 매핑.
+    "market_confirm": "D-02",
     "MARKET_REQUEST_SUBMITTED": "D-05",
     "OPEN_MARKET_HISTORY": "D-06",
     # 장터 — 주문 취소(260929). "취소할 물건" 목록도, 방금 취소가 끝난 것도 모두 내 신청내역(D-06)에서
