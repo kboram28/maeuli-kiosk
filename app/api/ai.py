@@ -63,6 +63,12 @@ ACTION_SCREEN_MAP = {
     "OPEN_MARKET_CART": "D-02",
     "MARKET_REQUEST_SUBMITTED": "D-05",
     "OPEN_MARKET_HISTORY": "D-06",
+    # 장터 — 주문 취소(260929). "취소할 물건" 목록도, 방금 취소가 끝난 것도 모두 내 신청내역(D-06)에서
+    # 그대로 보인다. 품앗이 지원 취소(PUMASI_CANCEL_LIST/COMPLETED → E-10)와 같은 원칙.
+    # [백엔드 수정] 260929 — 모델이 주문 취소 목록을 내려줄 때 화면 이동 매핑이 빠져 있어서
+    # 내용은 읽어주는데 화면은 그대로였던 문제를 SHOW_NOTICE_ANSWER 건과 같은 방식으로 바로잡음.
+    "MARKET_CANCEL_LIST": "D-06",
+    "MARKET_CANCEL_COMPLETED": "D-06",
     # 종료
     "END_SESSION": "F-03",
 }
