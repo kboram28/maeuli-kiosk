@@ -6,7 +6,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 
 from app.ai.state import AppState
 from app.core.config import settings
-from app.core.time import now_kst
+from app.core.time import KST, now_kst
 from app.ai.llm import model
 # [백엔드 수정] 백엔드 오류(회원 전용 등)를 사용자 문장으로 안내하고, 단말 키(X-Kiosk-Key)를 함께 보내기 위한 도구
 from app.ai.services.backend_client import BackendUserError, auth_headers, check_response
@@ -1247,6 +1247,18 @@ def check_request_required_fields(state: AppState):  # 라우팅 함수: 정보�
 
     return "enough"
 
+def describe_deadline(value) -> str:  # "2026-10-01T18:00:00+09:00" -> "10월 1일 오후 6시까지" [AI 추가] 260930
+    try:
+        dt = datetime.fromisoformat(str(value))
+    except ValueError:
+        return str(value)  # 날짜로 읽히지 않으면(사용자 발화 그대로 저장된 경우) 그대로 보여 준다
+
+    dt = dt.astimezone(KST) if dt.tzinfo else dt
+    meridiem = "오전" if dt.hour < 12 else "오후"
+    hour = dt.hour % 12 or 12
+    minute = f" {dt.minute}분" if dt.minute else ""
+    return f"{dt.month}월 {dt.day}일 {meridiem} {hour}시{minute}까지"
+
 def confirm_pumasi_request_node(state: AppState):  # 사용자에게 품앗이 지원 최종 확정을 확인받는 노드
     request = state.get("pumasi_request_state", {})
 
@@ -1257,7 +1269,7 @@ def confirm_pumasi_request_node(state: AppState):  # 사용자에게 품앗이 �
     task = request.get("task", "")
     equipment = request.get("equipment", "")
     headcount = request.get("headcount", "")
-    deadline = request.get("apply_deadline_at", "")
+    deadline = describe_deadline(request.get("apply_deadline_at", ""))  # [AI 수정] 260930
 
     response = (
         "다음 내용으로 품앗이 사람을 모집할까요?\n\n"
