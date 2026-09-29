@@ -1,3 +1,5 @@
+import re
+
 import requests
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -22,6 +24,25 @@ router = APIRouter(
     prefix="/ai",
     tags=["ai"],
 )
+
+
+# [백엔드 추가] 260930 — 긴 응답을 한 번에 음성 합성하면 너무 오래 걸리거나(수십 초 이상)
+# 글자 수 제한에 걸려 아예 실패할 수 있어서, 문장 단위로 미리 쪼개 둔다.
+# 줄바꿈을 기준으로 먼저 나눈다 — "1. [마을이장] ..." 같은 번호 매긴 줄은 그 자체로 한 덩어리라야
+# 자연스럽다(번호의 마침표에서까지 쪼개면 "1." 만 따로 어색하게 끊겨 읽힌다). 한 줄이 그래도 너무
+# 길면(문단형 답변) 그 줄만 문장 단위로 더 쪼갠다.
+def _split_sentences(text: str, limit: int = 30, max_len: int = 200) -> list[str]:
+    if not text:
+        return []
+    lines = [line.strip() for line in text.strip().split("\n") if line.strip()]
+    result = []
+    for line in lines:
+        if len(line) <= max_len:
+            result.append(line)
+        else:
+            parts = re.split(r"(?<=[.!?。])\s+", line)
+            result.extend(p.strip() for p in parts if p.strip())
+    return result[:limit]
 
 
 # [백엔드 추가] STT 없이 텍스트로 시연할 때(조종 창 → 키오스크 창) 화면도 함께 넘어가 보이도록,
@@ -116,6 +137,11 @@ class AIChatOut(BaseModel):
     # 그 공지의 ID·버전. 있으면 공지 상세(C-02/C-03)로 정확히 이동시킬 수 있다.
     notice_id: str | None = None
     notice_version_no: int | None = None
+    # [백엔드 추가] 260930 — response를 문장 단위로 미리 쪼개 둔 것. 긴 답변(공지 목록 등)을
+    # 한 덩어리로 음성 합성하면 시간이 아주 오래 걸리거나(수십 초~분 단위) 글자 수 제한에 걸려
+    # 소리가 아예 안 나올 수 있다. speak() 처럼 문장 배열을 순서대로 재생하는 함수에 response
+    # 대신 이 배열을 넘기면, 문장마다 짧게 합성되어 훨씬 빨리·안정적으로 재생된다.
+    response_sentences: list[str] = []
 
 
 @router.post("/chat", response_model=AIChatOut)
@@ -202,4 +228,5 @@ async def chat(
         market_request_id=market_request_id,
         notice_id=notice_id,
         notice_version_no=notice_version_no,
+        response_sentences=_split_sentences(response_text),
     )

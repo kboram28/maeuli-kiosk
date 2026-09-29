@@ -31,7 +31,9 @@ _TTS_TIMEOUT_SEC = 60
 
 
 class TtsIn(BaseModel):
-    text: str = Field(min_length=1, max_length=500)
+    # [백엔드 수정] 260930 — 500자 제한 때문에 답변이 조금만 길어도(공지 목록 등)
+    # 음성 합성 자체가 거부되어 소리가 아예 안 나오던 문제. 넉넉하게 올림.
+    text: str = Field(min_length=1, max_length=3000)
     speed: float = Field(default=1.0, ge=0.5, le=2.0)
 
 
