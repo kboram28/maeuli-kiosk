@@ -207,5 +207,17 @@ def fetch_notice_detail(
         "title": d.get("title"),
         "originalText": d.get("original_text"),
         "easyDescription": d.get("easy_description"),
+        "source": d.get("source"),  # [AI 추가] 260929
         "asOf": d.get("as_of"),
+
+        # 공지 상세 항목 (언제·어디·대상·준비 등). 모의 데이터 응답과 같은 키로 맞춘다 [AI 추가] 260929
+        "eventDate": d.get("event_date"),
+        "eventPlace": d.get("event_place"),
+        "applicationDeadline": d.get("application_deadline"),
+        "preparation": d.get("preparation"),
+        "cost": d.get("cost"),
+        "contact": d.get("contact"),
+        "operatingHours": d.get("operating_hours"),
+        "targetConditions": d.get("target_conditions"),
+        "howToApply": d.get("how_to_apply"),
     }
