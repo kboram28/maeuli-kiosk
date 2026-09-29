@@ -1,5 +1,6 @@
 // AI가 준 화면 번호 → 키오스크 화면. 저장은 여기서 하지 않는다.
 export const AI_SCREEN_MAP = {
+  'A-02': { to: 'S-06', member: false }, // 본인 확인
   'C-01': { to: 'S-04', member: false }, // 공지 목록
   'E-06': { to: 'S-14', member: false }, // 품앗이 지원 목록
   'E-09': { to: 'S-17', member: true, load: 'helpApplied', id: 'helpRequestId' }, // 지원 완료
