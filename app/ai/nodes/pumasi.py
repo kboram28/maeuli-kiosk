@@ -357,9 +357,11 @@ def pumasi_list_node(state: AppState):
         lines.append("")
         lines.append("궁금한 품앗이 요청사항이 있으면 말씀해 주세요.")
 
+    # 내 지원 내역만 요청하면 백엔드가 내 품앗이 화면(E-10)으로, 아니면 지원 가능 목록 화면(E-06)으로 보낸다 [AI 수정] 260929
+    # pumasi_help_request_list 는 지원 흐름의 지원 가능 목록 전용이라 여기서는 채우지 않는다 [AI 수정] 260929
     return {
-        "pumasi_help_request_list": pumasi,
-        "action": "PUMASI_HELP_REQUEST_LIST",
+        "my_pumasi_application_list": my_applications,  # [AI 추가] 260929
+        "action": "PUMASI_MY_APPLICATION_LIST" if my_only else "PUMASI_HELP_REQUEST_LIST",
         "response": "\n".join(lines)
     }
 
