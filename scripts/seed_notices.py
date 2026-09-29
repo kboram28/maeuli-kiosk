@@ -29,9 +29,20 @@ def to_dt(value: str | None) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
+def load_json(name: str):
+    return json.loads((MOCK_DIR / name).read_text(encoding="utf-8"))
+
+
 async def main() -> None:
-    notices = json.loads((MOCK_DIR / "MOCK_NOTICE_LIST.json").read_text(encoding="utf-8"))
-    versions = json.loads((MOCK_DIR / "MOCK_NOTICE_VERSIONS.json").read_text(encoding="utf-8"))
+    # [백엔드 수정] 260929 — 지자체 공지(MOCK_NOTICE_*)와 마을이장 공지(MOCK_VILLAGE_NOTICE_*)를
+    # 같이 시드한다. 어느 파일에서 왔는지로 source_type을 정한다(파일 안에 값이 따로 있지 않음).
+    gov_notices = [{**n, "source_type": "LOCAL_GOV"} for n in load_json("MOCK_NOTICE_LIST.json")]
+    village_notices = [{**n, "source_type": "VILLAGE_HEAD"} for n in load_json("MOCK_VILLAGE_NOTICE_LIST.json")]
+    notices = gov_notices + village_notices
+    versions = {
+        **load_json("MOCK_NOTICE_VERSIONS.json"),
+        **load_json("MOCK_VILLAGE_NOTICE_VERSIONS.json"),
+    }
 
     async with SessionLocal() as s:
         villages = (await s.execute(Village.__table__.select())).all()
@@ -53,10 +64,8 @@ async def main() -> None:
             if not v:
                 continue
             nid = uuid.uuid5(NAMESPACE, n["notice_id"])
-            # [백엔드 추가] 260929 — 데이터 담당이 목데이터에 "source_type": "VILLAGE_HEAD" 를
-            # 넣어 둔 몇 건만 "마을이장 공지"로 표시된다. 값이 없으면 지금까지처럼 지자체(LOCAL_GOV).
             s.add(Notice(notice_id=nid, provider_org=n["provider_org"], status="PUBLISHED",
-                         source_type=n.get("source_type", "LOCAL_GOV")))
+                         source_type=n["source_type"]))
             await s.flush()
             s.add(NoticeVersion(
                 notice_version_id=uuid.uuid4(), notice_id=nid,
