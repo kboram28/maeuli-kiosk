@@ -128,11 +128,15 @@ NOTICE_GROUP_SHOW_LIMIT = 5  # 지자체·마을이장·복지처럼 묶음째 �
 class NoticeListFilter(BaseModel):
     keywords: list[str] = Field(default_factory=list)  # 제목·요약에 들어가야 하는 말 (모두 들어간 공지만)
     category: Optional[Literal["BUS", "WELFARE", "NOTICE", "LOCAL"]] = None
-    source: Optional[Literal["LOCAL_GOV", "VILLAGE_HEAD"]] = None  # 공지 출처: 지자체 / 마을이장 [AI 추가] 260929
+    # 공지 묶음: 지자체 / 마을이장 / 복지 — 공지 화면(C-01)의 세 묶음과 같다 [AI 수정] 260930
+    # 복지(WELFARE)는 올린 곳이 아니라 복지 분류 공지 전체다 (이장님이 올린 복지 공지도 들어간다)
+    source: Optional[Literal["LOCAL_GOV", "VILLAGE_HEAD", "WELFARE"]] = None
     date_from: Optional[str] = None  # YYYY-MM-DD (이 날부터)
     date_to: Optional[str] = None  # YYYY-MM-DD (이 날까지)
 
 notice_list_filter_model = model.with_structured_output(NoticeListFilter)
+
+NOTICE_GROUP_LABELS = {**NOTICE_SOURCE_LABELS, "WELFARE": "복지"}  # [AI 추가] 260930
 
 NOTICE_LIST_FILTER_SYSTEM = """
 너는 사용자가 마을 공지(마을 소식) 목록을 어떤 조건으로 추려 보고 싶은지 추출한다.
@@ -140,13 +144,16 @@ NOTICE_LIST_FILTER_SYSTEM = """
 - keywords: 공지 제목·내용에 들어 있어야 하는 핵심 단어. 짧은 명사로 뽑는다.
   "노인 교육 소식 있나?" -> ["노인", "교육"], "난방비 관련 공지만" -> ["난방비"]
 - category: 사용자가 분류를 콕 집어 말할 때만 고른다.
-  버스·버스 시간 -> BUS, 복지·복지 혜택·지원금 -> WELFARE, "공지사항만" -> NOTICE, "지역별 소식만" -> LOCAL
+  버스·버스 시간 -> BUS, "공지사항만" -> NOTICE, "지역별 소식만" -> LOCAL
+  복지는 category 가 아니라 source=WELFARE 다.
+  단, "이장님이 올린 복지 공지"처럼 올린 곳(이장님·지자체)과 복지를 함께 말하면 source 는 올린 곳, category=WELFARE 로 쓴다.
   "마을 소식", "소식", "공지", "마을 공지" 는 목록 전체를 부르는 말이지 분류가 아니다. 이때는 null 이다.
   분류로 고른 말은 keywords 에 다시 넣지 않는다.
-- source: 누가 올린 공지인지 콕 집어 말할 때만 고른다.
-  이장님·이장·마을 이장이 올린 공지 -> VILLAGE_HEAD, 군청·면사무소·지자체·기관에서 온 공지 -> LOCAL_GOV
+- source: 공지 묶음(지자체 공지 / 마을이장 공지 / 복지)을 콕 집어 말할 때만 고른다.
+  이장님·이장·마을 이장이 올린 공지 -> VILLAGE_HEAD, 군청·면사무소·지자체·기관에서 온 공지 -> LOCAL_GOV,
+  복지·복지 정보·복지 혜택·지원금 -> WELFARE
   "지역별 소식" 은 분류(category=LOCAL)이지 이장님 공지가 아니다.
-  출처로 고른 말은 keywords 에 다시 넣지 않는다.
+  묶음으로 고른 말은 keywords 에 다시 넣지 않는다.
 - date_from, date_to: 날짜 조건. 반드시 YYYY-MM-DD 로 쓴다.
   하루만 말하면 두 값을 같은 날로 쓴다. ("25일에 올라온 거" -> 둘 다 이번 달 25일)
   기간이면 시작일과 끝나는 날을 쓴다. ("10일부터 20일까지", "이번 주", "지난주", "이번 달")
@@ -165,6 +172,8 @@ def extract_notice_list_filter(text: str) -> NoticeListFilter:
     ])
     found.date_from, found.date_to = normalize_date_range(found.date_from, found.date_to)
     found.keywords = [k.strip() for k in found.keywords if k and k.strip()]
+    if found.category == "WELFARE" and not found.source:  # 복지를 분류로 골라도 복지 묶음으로 본다 [AI 추가] 260930
+        found.category, found.source = None, "WELFARE"
     return found
 
 def has_notice_filter(f: NoticeListFilter | None) -> bool:
@@ -181,7 +190,10 @@ def matches_notice_filter(notice: dict, f: NoticeListFilter) -> bool:
     if f.category and notice.get("category") not in (f.category, NOTICE_CATEGORY_LABELS[f.category]):
         return False
 
-    if f.source and notice.get("noticeSource") != f.source:  # [AI 추가] 260929
+    if f.source == "WELFARE":  # 복지 묶음은 올린 곳과 관계없이 복지 분류 공지 [AI 추가] 260930
+        if notice.get("category") not in ("WELFARE", NOTICE_CATEGORY_LABELS["WELFARE"]):
+            return False
+    elif f.source and notice.get("noticeSource") != f.source:  # [AI 수정] 260930
         return False
 
     text = compact(notice.get("title")) + compact(notice.get("summary")) + compact(notice.get("category"))
@@ -197,7 +209,7 @@ def describe_notice_filter(f: NoticeListFilter) -> str:  # 예: "노인·교육,
     if f.category:
         parts.append(NOTICE_CATEGORY_LABELS[f.category])
     if f.source:  # [AI 추가] 260929
-        parts.append(f"{NOTICE_SOURCE_LABELS[f.source]} 공지")
+        parts.append(f"{NOTICE_GROUP_LABELS[f.source]} 공지")  # [AI 수정] 260930
     if days := describe_date_range(f.date_from, f.date_to):
         parts.append(days)
     return ", ".join(parts)
@@ -366,9 +378,13 @@ def browse_notices_node(state: AppState):
     else:
         lines = ["현재 등록된 마을 소식이에요."]
 
+    # 묶음(지자체·마을이장·복지)으로 물었으면 줄마다 출처를 붙이지 않는다 — 복지 목록에 [지자체]·[마을이장]이 붙으면
+    # 다른 묶음까지 섞어 읽는 것처럼 들린다 [AI 추가] 260930
+    grouped = bool(list_filter.source)
     for i, n in enumerate(shown, 1):
         summary = n.get("summary")  # 요약이 없는 공지는 제목만 (None 이 그대로 찍히지 않도록) [AI 수정] 260929
-        lines.append(f'{i}. {source_tag(n)}{n.get("title", "")}' + (f' — {summary}' if summary else ""))  # [AI 수정] 260929 출처 표시
+        tag = "" if grouped else source_tag(n)  # [AI 수정] 260930
+        lines.append(f'{i}. {tag}{n.get("title", "")}' + (f' — {summary}' if summary else ""))  # [AI 수정] 260929 출처 표시
 
     lines.append("궁금한 소식을 말씀해 주세요.")
 
