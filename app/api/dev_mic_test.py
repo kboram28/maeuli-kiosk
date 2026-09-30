@@ -173,38 +173,55 @@ channel.onmessage = (event) => {
 };
 
 recordBtn.onclick = async () => {
-  if (mediaRecorder && mediaRecorder.state === 'recording') {
-    mediaRecorder.stop();
-    return;
-  }
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  chunks = [];
-  mediaRecorder = new MediaRecorder(stream);
-  mediaRecorder.ondataavailable = (e) => chunks.push(e.data);
-  mediaRecorder.onstop = async () => {
-    recordBtn.textContent = '녹음 시작';
-    recordBtn.classList.remove('recording');
-    stream.getTracks().forEach((t) => t.stop());
-    const blob = new Blob(chunks, { type: 'audio/webm' });
-    logEl.textContent = '인식 중...';
-    const form = new FormData();
-    form.append('audio', blob, 'mic.webm');
-    try {
-      const res = await fetch('/api/stt', { method: 'POST', body: form });
-      const data = await res.json();
-      if (!res.ok) {
-        logEl.textContent = '인식 오류: ' + (data.message || res.status);
-        return;
-      }
-      logEl.textContent = '인식된 문장:\\n' + data.text + '\\n\\n키오스크로 보내는 중...';
-      channel.postMessage({ type: 'prompt', text: data.text });
-    } catch (err) {
-      logEl.textContent = '오류: ' + err;
+  try {
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+      mediaRecorder.stop();
+      return;
     }
-  };
-  mediaRecorder.start();
-  recordBtn.textContent = '녹음 중지';
-  recordBtn.classList.add('recording');
+    // [백엔드 추가] 260930 — 왜 안 되는지 화면에 바로 보이게 진단 정보부터 찍는다.
+    logEl.textContent = '확인 중...\\n' +
+      'origin: ' + location.origin + '\\n' +
+      'isSecureContext: ' + window.isSecureContext + '\\n' +
+      'mediaDevices 있음: ' + Boolean(navigator.mediaDevices);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      logEl.textContent += '\\n\\n이 브라우저/주소에서는 마이크 API 자체를 막고 있어요' +
+        '(HTTPS나 localhost가 아니면 보안상 막힘). chrome://flags 예외 설정이 이 창에는' +
+        ' 적용 안 됐거나, 크롬을 완전히 재시작 안 하신 걸 수 있어요.';
+      return;
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    logEl.textContent = '마이크 연결됨. 녹음 중...';
+    chunks = [];
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = (e) => chunks.push(e.data);
+    mediaRecorder.onstop = async () => {
+      recordBtn.textContent = '녹음 시작';
+      recordBtn.classList.remove('recording');
+      stream.getTracks().forEach((t) => t.stop());
+      const blob = new Blob(chunks, { type: 'audio/webm' });
+      logEl.textContent = '인식 중...';
+      const form = new FormData();
+      form.append('audio', blob, 'mic.webm');
+      try {
+        const res = await fetch('/api/stt', { method: 'POST', body: form });
+        const data = await res.json();
+        if (!res.ok) {
+          logEl.textContent = '인식 오류: ' + (data.message || res.status);
+          return;
+        }
+        logEl.textContent = '인식된 문장:\\n' + data.text + '\\n\\n키오스크로 보내는 중...';
+        channel.postMessage({ type: 'prompt', text: data.text });
+      } catch (err) {
+        logEl.textContent = '오류: ' + err;
+      }
+    };
+    mediaRecorder.start();
+    recordBtn.textContent = '녹음 중지';
+    recordBtn.classList.add('recording');
+  } catch (err) {
+    // getUserMedia 가 거절되면(권한 거부, 장치 없음 등) 여기로 온다.
+    logEl.textContent = '마이크를 열지 못했어요.\\n이름: ' + err.name + '\\n메시지: ' + err.message;
+  }
 };
 </script>
 </body>
