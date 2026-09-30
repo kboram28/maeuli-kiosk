@@ -400,6 +400,13 @@ def market_order_node(state: AppState):  # 상품 주문 노드
                 "active_flow": "market"
             }
 
+        # [AI 추가] 260930 첫마디에 상품과 수량을 같이 말했으면 ("계란 하나, 우유 하나 시킬래")
+        # 목록만 보여주고 다시 묻지 않고 바로 장바구니에 담는다. 주문은 회원만 할 수 있다.
+        if state.get("member_id"):
+            ordered = collect_market_order(state, products, text, shown=products, first_turn=True)
+            if ordered is not None:
+                return ordered
+
         # 찾는 상품을 말했으면 ("라면 있어?") 추린 목록으로 시작한다 [AI 추가] 260929
         searched = search_market_products(state, products, text)
 
@@ -437,12 +444,6 @@ def market_order_node(state: AppState):  # 상품 주문 노드
         }
 
     # collecting 단계
-    if phase == "awaiting_product":
-        phase = "collecting"
-
-    current_order = state.get("market_order_state", {}) or {"items": []}
-
-    # 상품 목록과 지금 장바구니 (담긴 상품의 수량 변경·빼기를 알아듣기 위해) [AI 추가] 260929
     products = fetch_market_product_list(session_token)
     if isinstance(products, dict) and products.get("success") is False:
         return {
@@ -451,8 +452,21 @@ def market_order_node(state: AppState):  # 상품 주문 노드
             "market_order_phase": "awaiting_product",
         }
 
+    return collect_market_order(state, products, text, shown=state.get("market_product_list") or [])
+
+def collect_market_order(state: AppState, products: list[dict], text: str,
+                         shown: list[dict], first_turn: bool = False) -> dict | None:
+    """발화에서 상품과 수량을 읽어 장바구니에 반영한다.
+    first_turn=True (장보기 첫마디) 일 때는 수량까지 말한 상품이 없으면 None 을 돌려주고,
+    부른 쪽이 평소처럼 상품 목록을 보여준다. [AI 수정] 260930"""
+    current_order = state.get("market_order_state", {}) or {"items": []}
+
+    # 지금 장바구니 (담긴 상품의 수량 변경·빼기를 알아듣기 위해) [AI 추가] 260929
     cart = load_market_cart(state, products)
     if cart.get("success") is False:
+        if first_turn:
+            return None
+
         return {
             "action": "MARKET_SERVICE_ERROR",
             "response": cart.get("user_message", "장바구니를 불러오지 못했어요."),
@@ -464,9 +478,10 @@ def market_order_node(state: AppState):  # 상품 주문 노드
     ) or "(비어 있음)"
 
     # 화면에 번호를 붙여 보여준 상품 ("2번 두 개" 를 알아듣기 위해) [AI 추가] 260929
+    # 첫마디에는 아직 보여준 목록이 없으므로 전체 상품을 준다 ("물" 을 "생수" 로 알아듣기 위해) [AI 수정] 260930
     shown_text = "\n".join(
         f'{i}번: {p.get("product_name", "")}'
-        for i, p in enumerate(state.get("market_product_list") or [], 1)
+        for i, p in enumerate(shown, 1)
     ) or "(없음)"
 
     result = market_order_model.invoke([
@@ -489,6 +504,11 @@ def market_order_node(state: AppState):  # 상품 주문 노드
         }
     ])
 
+    if first_turn:
+        # 수량까지 말한 상품이 하나도 없으면 ("장보고 싶어", "라면 있어?", "계란 살래") 목록부터 보여준다
+        if result.wants_search or not any(item.quantity for item in result.items):
+            return None
+
     # 주문이 아니라 상품을 찾는 말이면 ("세제만 보여줘") 담아 둔 주문은 그대로 두고 목록을 추려 보여준다 [AI 추가] 260929
     if result.wants_search:
         searched = search_market_products(state, products, text)
@@ -502,9 +522,13 @@ def market_order_node(state: AppState):  # 상품 주문 노드
     # 상품과 수량이 정해진 것은 바로 장바구니에 담는다 [AI 수정] 260929
     pending, problems = apply_to_market_cart(state, result.items, products, cart["lines"])
 
+    # 첫마디에 바로 담은 경우 주문 흐름을 연다 [AI 추가] 260930
+    opened = {"active_flow": "market", "market_product_list": shown} if first_turn else {}
+
     # 담지 못한 상품이 있으면 알려 주고 다음 말을 기다린다 (담은 것은 장바구니에 남아 있다)
     if problems:
         return {
+            **opened,
             "market_order_state": {"items": pending},
             "market_order_phase": "awaiting_product",
             "action": "market_order_missing_info",
@@ -512,6 +536,7 @@ def market_order_node(state: AppState):  # 상품 주문 노드
         }
 
     return {
+        **opened,
         "market_order_state": {
             "items": pending  # [AI 수정] 260929
         },
