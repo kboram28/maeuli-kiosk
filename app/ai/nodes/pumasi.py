@@ -330,15 +330,16 @@ def pumasi_list_node(state: AppState):
             )
 
     # 내 지원 목록
-    # 지원 취소(CANCELLED)한 것도 그대로 보여주고, 작업일이 지난 품앗이만 목록에서 뺀다.
+    # 지원 완료(APPLIED)인 것만 보여준다. 지원 취소한 것과 작업일이 지난 품앗이는 목록에서 뺀다.
     # 모집 목록(모집 중·모집 완료만 옴)과 맞춰 보지 않고, 모집 정보가 함께 오는 내 지원 내역 API 를 쓴다.
     my_result = fetch_my_pumasi_application_items(member_id)
     today = now_kst().date().isoformat()
     my_applications = [
         application
         for application in (my_result.get("data", []) if my_result.get("success") else [])
-        if str(application.get("work_date", ""))[:10] >= today
-        and (not filtered or matches_list_filter(application, list_filter))  # [AI 추가] 260928
+        if application.get("status", {}).get("code") == "APPLIED"
+        and str(application.get("work_date", ""))[:10] >= today
+        and (not filtered or matches_list_filter(application, list_filter))  # [AI 추가] 260928  [AI 수정] 260930
     ]
 
     if my_only:
@@ -357,8 +358,7 @@ def pumasi_list_node(state: AppState):
                 f'{i}. {application["task"]} / '
                 f'{application["work_date"]} / '
                 f'{application["time_slot"]["label"]} / '
-                f'{application["place"]} / '
-                f'{application["status"]["label"]}'
+                f'{application["place"]}'
             )
 
     if not my_only:
