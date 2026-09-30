@@ -25,9 +25,15 @@ function IconOffice() {
 function IconSpeaker() {
   return (
     <svg className="notice-group-icon" viewBox="0 0 140 140" aria-hidden="true">
-      <path fill="currentColor" d="M18 52h28l34-24v84L46 88H18V52Z" />
-      <path fill="currentColor" d="M52 88h10l8 28H58L52 88Z" />
-      <path fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" d="M96 48c14 10 14 34 0 44M108 36c22 16 22 52 0 68" />
+      {/* Figma Icon/mega 확성기 (140×140) — 공지 아이콘 통일 */}
+      <g fill="none" stroke="currentColor" strokeWidth="9.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M16.8 56H42l47.6-30.8v89.6L42 84H16.8V56Z" />
+        <path d="M42 56v28" />
+        <path d="M28 84l8.4 33.6h14L44.8 84" />
+        <path d="M106.4 47.6l16.8-8.4" />
+        <path d="M109.2 70h19.6" />
+        <path d="M106.4 92.4l16.8 8.4" />
+      </g>
     </svg>
   );
 }
@@ -125,7 +131,7 @@ function NoticeState({ failed, onRetry }) {
 const SCREEN = {
   menu: { code: 'C-01', label: '공지 분류' },
   office: { code: 'C-06', label: '지자체 공지' },
-  village: { code: 'C-07', label: '마을이장 공지' },
+  village: { code: 'C-07', label: '마을 이장 공지' },
 };
 
 export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggleFontSize }) {
@@ -252,7 +258,7 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   } else if (items && mode === 'village') {
     body = villageItems.length === 0
       ? <NoticeState onRetry={retry} />
-      : <div className="notice-list">{section('마을이장 공지', <IconSpeaker />, villageItems)}</div>;
+      : <div className="notice-list">{section('마을 이장 공지', <IconSpeaker />, villageItems)}</div>;
   }
 
   return (

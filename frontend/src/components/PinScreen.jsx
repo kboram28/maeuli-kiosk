@@ -54,6 +54,7 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [lock, setLock] = useState('');
+  const [lockNote, setLockNote] = useState('');
   // setState 는 비동기라 같은 틱에 submit 이 두 번 들어오면 busy 검사만으로는 부족하다
   const isSubmittingRef = useRef(false);
 
@@ -116,9 +117,16 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
 
       if (err instanceof ApiError && err.code === 'IDENTITY_LOCKED') {
         const level = String(err.details?.lock_level || '');
-        if (/account/i.test(level)) setLock('account');
-        else if (/30/.test(level)) setLock('30min');
-        else setLock('1min');
+        const nextLock = /account/i.test(level) ? 'account' : /30/.test(level) ? '30min' : '1min';
+        const sentences = err.sentences || [];
+        setLock(nextLock);
+        if (nextLock === '1min') {
+          setLockNote('1분 뒤에 열려요. (이 단말에서만 잠깁니다)');
+        } else if (nextLock === '30min') {
+          setLockNote(sentences[0] || '30분 뒤에 열려요. (이 단말에서만 잠깁니다)');
+        } else {
+          setLockNote(sentences.slice(1).join(' ') || '면사무소에서 연락드릴 거예요.');
+        }
         setDigits('');
         setError('');
         return;
@@ -180,13 +188,17 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
             <AccessibleText className="id-title">이용 전 본인 확인</AccessibleText>
             <span className="id-step">2 / 2</span>
           </div>
-          <AccessibleText className="id-guide">
-            {lock === '1min' ? '잠시 뒤에 다시 해 주세요' : '비밀번호 4자리를 눌러주세요'}
+          <AccessibleText className={`id-guide${locked ? ' is-warn' : ''}`}>
+            {lock === 'account'
+              ? '담당자에게 접수했어요'
+              : locked
+                ? '잠시 뒤에 다시 해 주세요'
+                : '비밀번호 4자리를 눌러주세요'}
           </AccessibleText>
 
           <button
             type="button"
-            className="id-display pin-display"
+            className={`id-display pin-display${error ? ' is-error' : ''}${locked ? ' is-locked' : ''}`}
             aria-label="입력한 비밀번호, 누르면 한 자리 지워집니다"
             disabled={inputLocked}
             onClick={backspace}
@@ -200,13 +212,13 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
               ))}
             </span>
           </button>
-          <AccessibleText className="id-example">숫자 4자리 · 다른 사람에게 보이지 않게 가려집니다</AccessibleText>
-          {lock === '1min' ? (
-            <AccessibleText className="id-error">1분 뒤에 열려요. (이 단말에서만 잠깁니다)</AccessibleText>
-          ) : null}
+          {locked ? null : (
+            <AccessibleText className="id-example">숫자 4자리 · 다른 사람에게 보이지 않게 가려집니다</AccessibleText>
+          )}
+          {locked && lockNote ? <AccessibleText className="id-error">{lockNote}</AccessibleText> : null}
           {error ? <AccessibleText className="id-error">{error}</AccessibleText> : null}
 
-          <div className="id-pad">
+          <div className={`id-pad${locked ? ' is-locked' : ''}`}>
             {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((key) => (
               <DigitButton
                 key={key}
@@ -233,34 +245,17 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
           <button
             type="button"
             className="id-cancel"
-            onClick={locked ? seePublic : () => {
+            onClick={locked ? seePublic : error ? () => goToScreen('A-02') : () => {
               clearIdentityDraft();
               clearAfterLogin();
               goToScreen('A-01');
             }}
             disabled={busy}
           >
-            <AccessibleText as="span">{locked ? '공개 정보 보기' : '취소하고 돌아가기'}</AccessibleText>
+            <AccessibleText as="span">
+              {locked ? '공개 정보 보기' : error ? '이전으로' : '취소하고 돌아가기'}
+            </AccessibleText>
           </button>
-          {lock === '30min' || lock === 'account' ? (
-            <div className="home-modal-layer" role="presentation">
-              <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true">
-                <AccessibleText className="home-modal-title">
-                  {lock === 'account' ? '본인 확인이 잠겼어요' : '30분 동안 잠겼어요'}
-                </AccessibleText>
-                <AccessibleText className="home-modal-guide">
-                  {lock === 'account'
-                    ? '담당자에게 접수했어요. 면사무소에서 연락드릴 거예요.'
-                    : '여러 번 맞지 않아 30분 동안 잠겼어요.'}
-                </AccessibleText>
-                <div className="common-modal-actions">
-                  <button type="button" className="notice-primary" onClick={seePublic}>
-                    <AccessibleText as="span">공개 정보 보기</AccessibleText>
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : null}
           <AccessibleText className="id-footnote">
             처음 온 사람만 생년월일과 비밀번호를 한 번 확인합니다
           </AccessibleText>
