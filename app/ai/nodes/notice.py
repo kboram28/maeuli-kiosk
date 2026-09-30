@@ -121,6 +121,7 @@ NOTICE_QUESTION:
 
 # 공지 목록 검색 [AI 추가] 260929
 NOTICE_SHOW_LIMIT = 20  # 조건 검색 결과를 한 번에 보여줄 최대 개수
+NOTICE_GROUP_SHOW_LIMIT = 5  # 지자체·마을이장·복지처럼 묶음째 물으면 최근 이만큼만 읽어 준다 (음성으로 너무 길지 않게) [AI 추가] 260930
 
 # "복지 관련 공지만", "이번 주에 올라온 거", "9월 10일부터 20일까지" 처럼 조건을 말하면 목록을 추려서 보여준다.
 # 날짜는 공지 원문에 적힌 일정(eventDate)이 있으면 그 날짜, 없으면 게시일(publishStart)로 본다.
@@ -344,6 +345,7 @@ def browse_notices_node(state: AppState):
             all_notices = notices  # 전체를 못 불러오면 가지고 있는 목록 안에서라도 찾는다
 
         found = [n for n in all_notices if matches_notice_filter(n, list_filter)]
+        found.sort(key=lambda n: str(n.get("publishStart") or ""), reverse=True)  # 최근 게시 순 (모의 데이터는 순서가 섞여 있다) [AI 추가] 260930
         condition = describe_notice_filter(list_filter)
 
         if not found:
@@ -354,7 +356,9 @@ def browse_notices_node(state: AppState):
                 "response": f"{condition} 조건에 맞는 마을 소식이 없어요.\n다른 조건으로 찾아보시겠어요?",
             }
 
-        shown = found[:NOTICE_SHOW_LIMIT]
+        # 분류(복지 등)나 출처(지자체·이장님)로 물으면 최근 5개만 [AI 수정] 260930
+        limit = NOTICE_GROUP_SHOW_LIMIT if list_filter.category or list_filter.source else NOTICE_SHOW_LIMIT
+        shown = found[:limit]
         if len(found) > len(shown):
             lines = [f"{condition} 조건에 맞는 마을 소식이 {len(found)}개 있어요. 최근 {len(shown)}개를 보여드릴게요."]
         else:
