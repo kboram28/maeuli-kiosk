@@ -1,23 +1,28 @@
 import { useEffect, useState } from 'react';
 import { AUDIO_ON } from '../api/fallbackText';
-import statusDone from '../assets/ai-status/done.svg';
-import statusIdle from '../assets/ai-status/idle.svg';
-import statusListen from '../assets/ai-status/listen.svg';
-import statusProcess from '../assets/ai-status/process.svg';
-import statusRecheck from '../assets/ai-status/recheck.svg';
-import statusSpeak from '../assets/ai-status/speak.svg';
 import logoutIcon from '../assets/dock/logout.svg';
 import { getScreenFromUrl, goToScreen } from '../screenFlow';
+import AIStatusIcon from './AIStatusIcon';
 
 /* 상단 오른쪽 AI 상태. 누르면 다음 색으로만 바뀌고 화면은 이동하지 않는다. */
 const AI_STATES = [
-  { id: 'idle', label: '대기', icon: statusIdle },
-  { id: 'listen', label: '듣는 중', icon: statusListen },
-  { id: 'process', label: '처리 중', icon: statusProcess },
-  { id: 'speak', label: '말하는 중', icon: statusSpeak },
-  { id: 'done', label: '완료', icon: statusDone },
-  { id: 'recheck', label: '다시 확인', icon: statusRecheck },
+  { id: 'idle', label: '대기' },
+  { id: 'listen', label: '듣는 중' },
+  { id: 'process', label: '처리 중' },
+  { id: 'speak', label: '말하는 중' },
+  { id: 'done', label: '완료' },
+  { id: 'recheck', label: '다시 확인' },
 ];
+
+/* 기존 짧은 이름 → 아이콘이 받는 상태값. 이벤트 id(listen 등)는 그대로 둔다. */
+const ICON_STATUS = {
+  idle: 'idle',
+  listen: 'listening',
+  process: 'processing',
+  speak: 'speaking',
+  done: 'done',
+  recheck: 'recheck',
+};
 
 function AiStatusButton() {
   const [statusIndex, setStatusIndex] = useState(0);
@@ -47,7 +52,7 @@ function AiStatusButton() {
       aria-label={`AI 상태 ${status.label}`}
       onClick={cycleStatus}
     >
-      <img src={status.icon} alt="" width="105.6" height="72" />
+      <AIStatusIcon status={ICON_STATUS[status.id]} />
     </button>
   );
 }

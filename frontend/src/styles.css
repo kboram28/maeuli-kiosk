@@ -478,6 +478,15 @@ button {
   background: transparent;
 }
 
+/* 상태 그림은 106×72 고정. 비율을 늘리거나 자르지 않는다. */
+.ai-status-icon {
+  display: block;
+  width: 106px;
+  height: 72px;
+  object-fit: contain;
+  object-position: center;
+}
+
 .idle-home-btn {
   display: flex;
   align-items: center;
