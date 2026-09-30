@@ -48,12 +48,12 @@ function nextOption(options, current) {
   return options[(index + 1) % options.length];
 }
 
-function OptionRow({ label, value, hint, invalid, onActivate }) {
+function OptionRow({ label, value, hint, invalid, filled, onActivate }) {
   const Tag = onActivate ? 'button' : 'div';
   return (
     <Tag
       type={onActivate ? 'button' : undefined}
-      className={`help-option${invalid ? ' is-invalid' : ''}`}
+      className={`help-option${invalid ? ' is-invalid' : ''}${filled ? ' help-field--ai-filled' : ''}`}
       onClick={onActivate}
     >
       <span className="help-option-chip">{label}</span>
@@ -78,6 +78,8 @@ function IconCheck() {
 
 export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeMode, onToggleFontSize }) {
   const [draft, setDraft] = useState(readDraft);
+  // 음성으로 방금 채워진 칸만 잠깐 표시한다.
+  const [filledKeys, setFilledKeys] = useState(() => readDraft().aiFilled || []);
   const [saving, setSaving] = useState(false);
   const [serverRecruit, setServerRecruit] = useState(null);
   // setState 는 비동기라 연타가 saving 보다 먼저 들어온다. 본인 확인과 같이 동기 잠금으로 막는다.
@@ -87,10 +89,28 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
 
   const update = (patch) => {
     const next = { ...draft, ...patch };
+    delete next.aiFilled;
     setDraft(next);
     saveDraft(next);
     setError('');
   };
+
+  useEffect(() => {
+    if (!filledKeys.length) return undefined;
+    const timer = window.setTimeout(() => setFilledKeys([]), 1500);
+    return () => window.clearTimeout(timer);
+  }, [filledKeys]);
+
+  useEffect(() => {
+    // 같은 화면이면 이동하지 않고 초안만 다시 읽는다.
+    const onDraft = () => {
+      const next = readDraft();
+      setDraft(next);
+      setFilledKeys(Array.isArray(next.aiFilled) ? next.aiFilled : []);
+    };
+    window.addEventListener('kiosk-help-draft', onDraft);
+    return () => window.removeEventListener('kiosk-help-draft', onDraft);
+  }, []);
 
   const screen = step === 1 ? 'E-02' : step === 2 ? 'E-03' : step === 'confirm' ? 'E-04' : 'E-05';
   const label = step === 1 ? '모집 신청 1' : step === 2 ? '모집 신청 2' : step === 'confirm' ? '모집 최종 확인' : '모집 완료';
@@ -224,14 +244,15 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
                   ? '어떤 도움을, 언제 받을지 먼저 알려주세요'
                   : '오늘이나 지난 날짜는 고를 수 없어요. 내일 이후로 골라 주세요.'}
               </AccessibleText>
-              <OptionRow label="할 일" value={draft.task} onActivate={() => update({ task: nextOption(TASKS, draft.task) })} />
+              <OptionRow label="할 일" value={draft.task} filled={filledKeys.includes('task')} onActivate={() => update({ task: nextOption(TASKS, draft.task) })} />
               <OptionRow
                 label="날짜"
                 value={dateWithWeekday(draft.workDate)}
                 invalid={!dateOk}
+                filled={filledKeys.includes('workDate')}
                 hint={dateOk ? '' : '내일부터 고를 수 있어요'}
               />
-              <div className="help-option help-option--time">
+              <div className={`help-option help-option--time${filledKeys.includes('timeSlot') ? ' help-field--ai-filled' : ''}`}>
                 <span className="help-option-chip">시간</span>
                 <div className="help-time-row">
                   {TIMES.map((item) => (
@@ -264,13 +285,14 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
               </div>
               <AccessibleText className="help-form-guide">장소와 필요한 인원을 확인해주세요</AccessibleText>
               {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
-              <OptionRow label="장소" value={draft.place} onActivate={() => update({ place: nextOption(PLACES, draft.place) })} />
+              <OptionRow label="장소" value={draft.place} filled={filledKeys.includes('place')} onActivate={() => update({ place: nextOption(PLACES, draft.place) })} />
               <OptionRow
                 label="인원"
                 value={`${draft.headcount}명`}
+                filled={filledKeys.includes('headcount')}
                 onActivate={() => update({ headcount: nextOption(COUNTS, draft.headcount) })}
               />
-              <OptionRow label="준비물" value={draft.equipment} onActivate={() => update({ equipment: nextOption(GEAR, draft.equipment) })} />
+              <OptionRow label="준비물" value={draft.equipment} filled={filledKeys.includes('equipment')} onActivate={() => update({ equipment: nextOption(GEAR, draft.equipment) })} />
               <div className="help-form-actions">
                 <HelpPress className="notice-ghost" label="이전" onActivate={() => goToScreen('E-02')} />
                 <HelpPress
@@ -299,7 +321,7 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
               <AccessibleText className="help-modal-note">잘못된 내용은 다시 고칠 수 있습니다</AccessibleText>
               <dl className="notice-fields">
                 {summary.map(([name, value]) => (
-                  <div className="notice-field" key={name}>
+                  <div className={`notice-field${filledKeys.includes({ '할 일': 'task', 날짜: 'workDate', 시간: 'timeSlot', 장소: 'place', 모집: 'headcount', 준비물: 'equipment' }[name]) ? ' help-field--ai-filled' : ''}`} key={name}>
                     <dt><AccessibleText as="span">{name}</AccessibleText></dt>
                     <dd><AccessibleText as="span">{value}</AccessibleText></dd>
                   </div>

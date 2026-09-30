@@ -80,33 +80,53 @@ export function productTitle(product) {
   return spec ? `${product.product_name} ${spec}` : product.product_name;
 }
 
-// 카탈로그 카드에만 쓰는 표시 이름. 장바구니·신청 확인은 productTitle 을 그대로 쓴다.
-const CATALOG_TITLES = {
-  계란: '계란 15구',
-  두부: '두부 1모',
-  우유: '우유 1L',
-  봉지라면: '신라면',
-  돼지고기: '돼지고기 600g',
-  쌀: '쌀 10kg',
-  생고등어: '고등어',
-  포장김치: '김치 2kg',
-  믹스커피: '믹스커피',
-  조미김: '조미김',
-  양파: '양파 1kg',
-  감자: '감자 1kg',
-  식용유: '식용유 1.8L',
-  진간장: '진간장 1.7L',
-  참치캔: '참치캔 150g',
-  '두루마리 휴지': '두루마리 휴지',
-  '액체 세탁세제': '세탁세제 3L',
-  주방세제: '주방세제 1.2L',
-  치약: '치약 120g',
-  생수: '생수 2L',
+// 카탈로그 문구는 신청내역 상품+단위와 같다. 쌀 10kg, 돼지고기 600g, 양파 1kg.
+const PRODUCT_LABELS = {
+  계란: { title: '계란 15구', name: '계란', unit: '15구' },
+  두부: { title: '두부 1모', name: '두부', unit: '1모' },
+  우유: { title: '우유 1L 팩', name: '우유', unit: '1L 팩' },
+  봉지라면: { title: '신라면', name: '신라면', unit: '' },
+  돼지고기: { title: '돼지고기 600g', name: '돼지고기', unit: '600g' },
+  쌀: { title: '쌀 10kg', name: '쌀', unit: '10kg' },
+  생고등어: { title: '고등어', name: '고등어', unit: '' },
+  포장김치: { title: '김치 2kg', name: '김치', unit: '2kg' },
+  믹스커피: { title: '믹스커피', name: '믹스커피', unit: '' },
+  조미김: { title: '조미김', name: '조미김', unit: '' },
+  양파: { title: '양파 1kg', name: '양파', unit: '1kg' },
+  감자: { title: '감자 1kg', name: '감자', unit: '1kg' },
+  식용유: { title: '식용유 1.8L', name: '식용유', unit: '1.8L' },
+  진간장: { title: '진간장 1.7L', name: '진간장', unit: '1.7L' },
+  참치캔: { title: '참치캔 150g', name: '참치캔', unit: '150g' },
+  '두루마리 휴지': { title: '두루마리 휴지', name: '두루마리 휴지', unit: '' },
+  '액체 세탁세제': { title: '세탁세제 3L', name: '세탁세제', unit: '3L' },
+  주방세제: { title: '주방세제 1.2L', name: '주방세제', unit: '1.2L' },
+  치약: { title: '치약 120g', name: '치약', unit: '120g' },
+  생수: { title: '생수 2L', name: '생수', unit: '2L' },
 };
 
+function sourceName(source) {
+  const raw = typeof source === 'string' ? source : (source?.product_name || source?.requested_name || '');
+  return String(raw).replace(/\s*\(별도 물품\)\s*$/, '').trim();
+}
+
+export function productLabel(source) {
+  const name = sourceName(source);
+  if (!name) return null;
+  if (PRODUCT_LABELS[name]) return PRODUCT_LABELS[name];
+  return Object.values(PRODUCT_LABELS).find((label) => label.title === name || label.name === name) || null;
+}
+
 export function catalogTitle(product) {
-  const name = String(product?.product_name || '').trim();
-  return CATALOG_TITLES[name] || productTitle(product);
+  return productLabel(product)?.title || productTitle(product);
+}
+
+export function historyProductName(source) {
+  return productLabel(source)?.name || sourceName(source);
+}
+
+export function historyUnitLabel(source) {
+  const label = productLabel(source);
+  return label ? label.unit : '';
 }
 
 export function formatWon(amount) {
