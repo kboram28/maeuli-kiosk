@@ -512,16 +512,17 @@ def fetch_my_market_requests(session_token: str | None = None) -> dict:
                 "request_count": len(carts),
                 "items": items,
                 # 단가를 모르는 품목은 합계에서 빼고 개수만 알려 준다 (백엔드 total_of 와 같게)
-                # 취소한 품목은 합계에서 뺀다 (백엔드 _total 과 같게) [AI 수정] 260929
+                # 취소·품절 품목은 합계에서 뺀다 (백엔드 _total 과 같게) [AI 수정] 260930
                 "expected_total": {
                     "amount": sum(
                         i["expected_amount"] or 0 for i in items
-                        if i["status"]["code"] != "CANCELLED"
+                        if i["status"]["code"] not in ("CANCELLED", "OUT_OF_STOCK")
                     ),
                     "label": "예상 가격",
                     "excluded_item_count": sum(
                         1 for i in items
-                        if i["expected_unit_price"] is None and i["status"]["code"] != "CANCELLED"
+                        if i["expected_unit_price"] is None
+                        and i["status"]["code"] not in ("CANCELLED", "OUT_OF_STOCK")
                     ),
                 },
             })

@@ -1022,6 +1022,7 @@ def market_history_node(state: AppState):
         products = []
 
     lines = ["장터 주문 내역이에요."]
+    has_extra = False  # 별도 물품이 하나라도 있으면 마지막에 화면과 같은 안내를 한 번 읽는다 [AI 추가] 260930
 
     for visit in visits:
         header = _visit_date_text(visit.get("visit_date")) + " 방문"
@@ -1052,6 +1053,7 @@ def market_history_node(state: AppState):
             name = item.get("product_name") or item.get("requested_name") or "상품"
             if item["is_extra"]:
                 name += " (별도 물품)"  # 화면 historyItemName 과 같게 표시 [AI 추가] 260930
+                has_extra = True  # [AI 추가] 260930
             product = next(
                 (p for p in products if p.get("product_name") == item.get("product_name")),
                 None
@@ -1063,16 +1065,15 @@ def market_history_node(state: AppState):
                 line += f" - 마트 메모: {' / '.join(item['mart_notes'])}"
             lines.append(line)
 
-        # 취소·품절 품목은 백엔드가 합계에서 이미 뺐다
+        # 취소·품절 품목은 백엔드가 합계에서 이미 뺐다 (화면은 품절 품목도 더하지만, 음성은 백엔드 합계를 따른다)
         expected_total = visit.get("expected_total") or {}
         total_amount = expected_total.get("amount")
         if total_amount:
             lines.append(f"예상 합계는 약 {total_amount:,}원이에요.")
 
-        # 단가를 모르는 품목은 합계에 들어가지 않으므로 알려 준다
-        excluded = expected_total.get("excluded_item_count") or 0
-        if excluded:
-            lines.append(f"가격을 모르는 {excluded}개 품목은 합계에서 뺐어요.")
+    # [AI 수정] 260930 "가격을 모르는 N개 품목" 대신 화면 안내 문구를 그대로 읽는다
+    if has_extra:
+        lines.append("별도 물품은 가격 합계에서 빠져요.")
 
     return {
         "action": "OPEN_MARKET_HISTORY",
