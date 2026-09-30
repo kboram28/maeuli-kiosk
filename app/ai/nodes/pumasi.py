@@ -331,7 +331,7 @@ def pumasi_list_node(state: AppState):
         for application in (my_result.get("data", []) if my_result.get("success") else [])
         if application.get("status", {}).get("code") == "APPLIED"
         and str(application.get("work_date", ""))[:10] >= today
-        and (not filtered or matches_list_filter(application, list_filter))  # [AI 추가] 260928
+        and (not filtered or matches_list_filter(application, list_filter))  # [AI 추가] 260928  [AI 수정] 260930
     ]
 
     if my_only:

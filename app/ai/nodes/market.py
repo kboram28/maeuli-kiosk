@@ -992,7 +992,11 @@ def _merge_history_items(items: list[dict]) -> list[dict]:  # [AI 추가] 260930
             row["quantity"] += item.get("quantity") or 0
 
         # 주문마다 상태·마트 메모가 다를 수 있으므로 겹치지 않게 모두 모은다
-        label = (item.get("status") or {}).get("label")
+        # [AI 수정] 260930 "요청 접수"는 주문하면 당연한 기본 상태라 읽지 않는다 (마트 전달·품절 등 달라진 상태만 읽는다)
+        status = item.get("status") or {}
+        label = status.get("label")
+        if status.get("code") == "REQUESTED" or label == "요청 접수":
+            label = None
         if label and label not in row["labels"]:
             row["labels"].append(label)
         if item.get("mart_note") and item["mart_note"] not in row["mart_notes"]:
