@@ -100,7 +100,7 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
   const when = dateWithWeekday(fields.event_date);
   const asOf = dateWithWeekday(notice?.as_of);
   // 배지는 작성 주체(origin). 주제 분류 LOCAL(지역별 소식)은 이장님 공지가 아니다.
-  const groupLabel = isVillageNotice(notice) ? '마을이장 공지' : '지자체 공지';
+  const groupLabel = isVillageNotice(notice) ? '마을 이장 공지' : '지자체 공지';
   const screen = mode === 'detail' ? 'C-02' : mode === 'answer' ? 'C-03' : mode === 'no_answer' ? 'C-04' : 'C-05';
   const label = mode === 'detail' ? '공지 상세' : mode === 'answer' ? '공지 답변' : mode === 'no_answer' ? '공지 안내 없음' : '이장님께 전달';
 

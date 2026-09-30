@@ -121,7 +121,7 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
 
           <button
             type="button"
-            className="id-display"
+            className={`id-display${error ? ' is-error' : ''}`}
             aria-label="입력한 생년월일, 누르면 한 자리 지워집니다"
             onClick={backspace}
           >
@@ -129,8 +129,11 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
               {digits ? formatBirthDisplay(digits) : '1952 · 03 · 16'}
             </AccessibleText>
           </button>
-          <AccessibleText className="id-example">예: 1952년 3월 16일 → 19520316</AccessibleText>
-          {error ? <AccessibleText className="id-error">{error}</AccessibleText> : null}
+          {error ? (
+            <AccessibleText className="id-error">{error}</AccessibleText>
+          ) : (
+            <AccessibleText className="id-example">예: 1952년 3월 16일 → 19520316</AccessibleText>
+          )}
 
           <div className="id-pad">
             {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((key) => (

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import helpIcon from '../assets/idle-help.png';
 import AccessibleText from '../AccessibleText';
 import {
   getHelpRequests, getIdlePanel, getMyHelpApplications, getMyMarketRequests, getNotices,
@@ -25,14 +26,7 @@ function IconNoticeMini() {
 }
 
 function IconHelpMini() {
-  return (
-    <svg className="home-stat-icon" viewBox="0 0 48 48" aria-hidden="true">
-      <circle cx="24" cy="14" r="6" fill="none" stroke="currentColor" strokeWidth="2.4" />
-      <circle cx="12" cy="18" r="4.5" fill="none" stroke="currentColor" strokeWidth="2.4" />
-      <circle cx="36" cy="18" r="4.5" fill="none" stroke="currentColor" strokeWidth="2.4" />
-      <path d="M8 38c2-8 8-12 16-12s14 4 16 12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-    </svg>
-  );
+  return <img className="home-stat-icon home-stat-icon--help" src={helpIcon} alt="" />;
 }
 
 function IconMarketMini() {
@@ -48,24 +42,22 @@ function IconMarketMini() {
 
 function IconNotice() {
   return (
-    <svg className="home-tile-icon" viewBox="0 0 160 120" aria-hidden="true">
-      <path d="M46 38v44l28-12h18a22 22 0 0 0 0-44H74L46 38Z" fill="none" stroke="currentColor" strokeWidth="5.5" strokeLinejoin="round" />
-      <path d="M112 48c10 8 10 28 0 36" fill="none" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
-      <path d="M124 38c16 12 16 44 0 56" fill="none" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
+    <svg className="home-tile-icon" viewBox="0 0 180 180" aria-hidden="true">
+      {/* Figma Icon/mega 확성기 (180×180) — 공지 아이콘 통일 */}
+      <g fill="none" stroke="currentColor" strokeWidth="12.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21.6 72H54l61.2-39.6v115.2L54 108H21.6V72Z" />
+        <path d="M54 72v36" />
+        <path d="M36 108l10.8 43.2h18L57.6 108" />
+        <path d="M136.8 61.2l21.6-10.8" />
+        <path d="M140.4 90h25.2" />
+        <path d="M136.8 118.8l21.6 10.8" />
+      </g>
     </svg>
   );
 }
 
 function IconHelp() {
-  return (
-    <svg className="home-tile-icon" viewBox="0 0 160 120" aria-hidden="true">
-      <circle cx="80" cy="34" r="14" fill="none" stroke="currentColor" strokeWidth="5.5" />
-      <circle cx="46" cy="42" r="11" fill="none" stroke="currentColor" strokeWidth="5.5" />
-      <circle cx="114" cy="42" r="11" fill="none" stroke="currentColor" strokeWidth="5.5" />
-      <path d="M42 96c4-22 16-32 38-32s34 10 38 32" fill="none" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
-      <path d="M24 98c4-16 12-24 26-26M136 98c-4-16-12-24-26-26" fill="none" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
-    </svg>
-  );
+  return <img className="home-tile-icon home-tile-icon--help" src={helpIcon} alt="" />;
 }
 
 function IconMarket() {

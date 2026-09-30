@@ -261,9 +261,6 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
               <AccessibleText className="help-form-title">
                 {pickedDate ? `${toKoreanDate(pickedDate)} 품앗이를 먼저 보여드려요` : '함께할 품앗이를 골라주세요'}
               </AccessibleText>
-              {pickedDate ? (
-                <HelpPress className="notice-ghost" label="전체 보기" onActivate={() => { setPickedDate(null); setPage(0); }} />
-              ) : null}
               <HelpPress
                 className="notice-ghost"
                 label="닫기"
@@ -321,7 +318,16 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
           <HelpCalendar
             marks={marks}
             selectedDate={pickedDate}
-            onSelectDate={(iso) => { setPickedDate(iso); setPage(0); }}
+            onSelectDate={(iso) => {
+              // 같은 날짜를 다시 누르면 전체 목록으로 돌아간다.
+              if (pickedDate === iso) {
+                setPickedDate(null);
+                setPage(0);
+                return;
+              }
+              setPickedDate(iso);
+              setPage(0);
+            }}
             onMine={() => goToScreen('E-10')}
           />
         </>

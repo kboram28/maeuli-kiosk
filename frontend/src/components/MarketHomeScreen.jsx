@@ -515,10 +515,10 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const visitDay = visit?.visit_date ? dateWithWeekday(visit.visit_date) : '';
   const deadlineLabel = formatDeadlineCountdown(deadlineIso);
   const cartSub = visit?.visit_date
-    ? `${toKoreanDate(visit.visit_date)} 장날${deadlineIso ? ` · ${toKoreanDate(deadlineIso)}까지 신청해요` : ''}`
+    ? `${toKoreanDate(visit.visit_date)} 방문${deadlineIso ? ` · ${toKoreanDate(deadlineIso)}까지 신청해요` : ''}`
     : '';
   const confirmSub = visitDay
-    ? `${visitDay} 장날${deadlineIso ? ` · ${dateWithWeekday(deadlineIso)}까지` : ''}`
+    ? `${visitDay} 방문${deadlineIso ? ` · ${dateWithWeekday(deadlineIso)}까지` : ''}`
     : '';
   const asOf = toKoreanDate(String(products.find((product) => product.expected_price_as_of)?.expected_price_as_of || '').slice(0, 10));
   const priceNote = `가격은 조금 달라질 수 있어요${asOf ? ` · ${asOf} 기준` : ''}`;
@@ -855,7 +855,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 {extraLabel ? (
                   <div className="market-chip-row">
                     <span className="market-chip">별도 물품 1건 · {extraLabel}</span>
-                    <AccessibleText className="market-chip-note">가격은 나중에 정해주세요</AccessibleText>
+                    <AccessibleText className="market-chip-note">가격은 나중에 정해져요</AccessibleText>
                   </div>
                 ) : null}
                 {error && mode === 'cart' ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
@@ -884,7 +884,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 </label>
                 {error && mode === 'memo' ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
                 <div className="help-hint">
-                  <AccessibleText>가격은 나중에 정해주세요</AccessibleText>
+                  <AccessibleText>가격은 나중에 정해져요</AccessibleText>
                   <AccessibleText>총 예상금액에는 들어가지 않아요</AccessibleText>
                 </div>
                 <div className="help-modal-actions">
@@ -951,7 +951,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                   {`상품 ${(serverReceipt || receipt)?.count ?? 0}개${(serverReceipt || receipt)?.extra ? ' · 별도 물품 1건' : ''} · 총 예상금액 ${formatWon((serverReceipt || receipt)?.amount)}`}
                 </AccessibleText>
                 {(serverReceipt || receipt)?.visitDate ? (
-                  <span className="notice-badge notice-badge--done">{dateWithWeekday((serverReceipt || receipt).visitDate)} 장날에 받아요</span>
+                  <span className="notice-badge notice-badge--done">{dateWithWeekday((serverReceipt || receipt).visitDate)} 방문 때 받아요</span>
                 ) : null}
                 <AccessibleText className="market-asof">가격은 조금 달라질 수 있어요.</AccessibleText>
                 <div className="help-modal-actions">
@@ -974,7 +974,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                     const past = item.visit_date && item.visit_date < today;
                     return (
                       <article className="market-history-card" data-geometry-lock key={item.market_request_id || item.visit_id}>
-                        {past ? <AccessibleText className="market-history-kicker">지난 장날</AccessibleText> : null}
+                        {past ? <AccessibleText className="market-history-kicker">지난 방문</AccessibleText> : null}
                         <AccessibleText className="market-history-title">{`${dateWithWeekday(item.visit_date)} 방문 결제`}</AccessibleText>
                         {(() => {
                           const rows = historyRows(requests, item, products);

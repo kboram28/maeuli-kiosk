@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
+import helpIcon from '../assets/idle-help.png';
 import { getIdlePanel } from '../api/kiosk';
 import { formatMarketSummary } from '../marketSummary';
 import { goToScreen } from '../screenFlow';
@@ -42,27 +43,21 @@ function IconNotice() {
   );
 }
 
+/* 대기 품앗이. 갈퀴를 든 사람이 앞, 두 사람은 뒤에 있다. */
 function IconHelp() {
-  return (
-    <svg className="idle-hero-icon" viewBox="0 0 220 180" aria-hidden="true">
-      <circle cx="110" cy="48" r="18" fill="none" stroke="currentColor" strokeWidth="6" />
-      <circle cx="62" cy="58" r="14" fill="none" stroke="currentColor" strokeWidth="6" />
-      <circle cx="158" cy="58" r="14" fill="none" stroke="currentColor" strokeWidth="6" />
-      <path d="M58 128c4-28 22-42 52-42s48 14 52 42" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
-      <path d="M28 132c6-22 18-32 38-34" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
-      <path d="M192 132c-6-22-18-32-38-34" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
-    </svg>
-  );
+  return <img className="idle-hero-icon idle-hero-icon--help" src={helpIcon} alt="" />;
 }
 
+/* 피그마 대기 셋째 장. 손잡이·바구니·바퀴만 있는 카트. */
 function IconMarket() {
   return (
-    <svg className="idle-hero-icon" viewBox="0 0 220 180" aria-hidden="true">
-      <path d="M48 52h18l18 86h84" fill="none" stroke="currentColor" strokeWidth="6" strokeLinejoin="round" strokeLinecap="round" />
-      <path d="M78 72h96l-10 50H90L78 72Z" fill="none" stroke="currentColor" strokeWidth="6" strokeLinejoin="round" />
-      <circle cx="104" cy="150" r="10" fill="none" stroke="currentColor" strokeWidth="6" />
-      <circle cx="154" cy="150" r="10" fill="none" stroke="currentColor" strokeWidth="6" />
-      <path d="M168 52c8 0 14 8 12 16l-8 0" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
+    <svg className="idle-hero-icon" viewBox="0 0 200 150" aria-hidden="true">
+      <g fill="none" stroke="currentColor" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M36 38h22l16 72h70" />
+        <path d="M66 56h96l-12 48H78L66 56Z" />
+        <circle cx="92" cy="124" r="11" />
+        <circle cx="142" cy="124" r="11" />
+      </g>
     </svg>
   );
 }
@@ -106,7 +101,10 @@ function buildSlides(panel) {
       id: 'market',
       icon: <IconMarket />,
       title: '공동구매',
-      lines: marketLines,
+      // 방문일이 없으면(빈 값) 날짜 줄 대신 안내 문장을 보여 준다 — Figma S-03e와 같은 문구
+      lines: marketLines.length > 0
+        ? marketLines
+        : ['다음 방문은 정해지면 알려 드려요', '주문 마감도 그때 함께 안내해요'],
       chip: '화면을 누르면 공동구매로 이동',
       screen: 'D-01',
     },

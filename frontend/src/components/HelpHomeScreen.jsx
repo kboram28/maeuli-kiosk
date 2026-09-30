@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import helpIcon from '../assets/idle-help.png';
 import AccessibleText from '../AccessibleText';
 import { cancelHelpApplication, cancelHelpRequest, getHelpRequests, getMyHelpApplications, getMyHelpRequest, getMyHelpRequests } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
@@ -23,14 +24,7 @@ function IconRecruit() {
 }
 
 function IconTogether() {
-  return (
-    <svg className="help-tile-icon" viewBox="0 0 160 120" aria-hidden="true">
-      <circle cx="80" cy="34" r="14" fill="none" stroke="currentColor" strokeWidth="5.5" />
-      <circle cx="46" cy="42" r="11" fill="none" stroke="currentColor" strokeWidth="5.5" />
-      <circle cx="114" cy="42" r="11" fill="none" stroke="currentColor" strokeWidth="5.5" />
-      <path d="M28 96c4-18 18-28 52-28s48 10 52 28" fill="none" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
-    </svg>
-  );
+  return <img className="help-tile-icon help-tile-icon--help" src={helpIcon} alt="" />;
 }
 
 function HelpTile({ label, caption, guestHint, icon, onActivate }) {
