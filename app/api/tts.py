@@ -21,6 +21,7 @@ from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.errors import AppError
 from app.core.redis_client import redis_client
+from app.core.speech_text import to_speech_text  # 숫자·기호를 읽기 좋게 바꾸는 도구 [AI 추가] 260930
 
 
 router = APIRouter(tags=["tts"])
@@ -49,13 +50,15 @@ def synthesize(text: str, speed: float = 1.0) -> TtsOut:
     try:
         response = requests.post(
             f"{settings.tts_url}/synthesize",
-            json={"text": text, "speed": speed},
+            # [AI 수정] 260930 MeloTTS 가 "13,470원"·"2팩"·"2026-10-05" 를 한 자리씩 읽어서,
+            # 합성 서버에는 숫자를 한글로 풀어 쓴 읽기용 문장을 보낸다. 화면 자막(sentence)은 원래 문장 그대로다.
+            json={"text": to_speech_text(text), "speed": speed},
             timeout=_TTS_TIMEOUT_SEC,
         )
         response.raise_for_status()
         data = response.json()
         return TtsOut(
-            sentence=data["sentence"],
+            sentence=text,  # [AI 수정] 260930
             url=f"/api/audio/{data['url'].rsplit('/', 1)[-1]}",
             duration_ms=data["duration_ms"],
             audio_format=data["audio_format"],
@@ -67,7 +70,8 @@ def synthesize(text: str, speed: float = 1.0) -> TtsOut:
 
 def _cache_key(text: str, speed: float) -> str:
     digest = hashlib.sha256(f"{speed}:{text}".encode()).hexdigest()
-    return f"tts:cache:{digest}"
+    # [AI 수정] 260930 읽기용 문장으로 바꾸기 전에 만든 음성이 캐시에서 다시 나오지 않도록 키를 바꿈 (v2)
+    return f"tts:cache:v2:{digest}"
 
 
 async def get_speech(text: str, speed: float = 1.0) -> TtsOut:
