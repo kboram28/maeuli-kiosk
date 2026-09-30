@@ -206,7 +206,8 @@ def extract_market_product_filter(text: str, products: list[dict]) -> MarketProd
 
 def matches_market_product_filter(product: dict, f: MarketProductFilter) -> bool:
     text = compact(product.get("product_name")) + compact(product.get("category")) + compact(product.get("spec_note"))
-    return any(compact(keyword) in text for keyword in f.keywords)
+    # [백엔드 수정] 260930 — "물 있어?"처럼 화면 표시명과 겹치는 글자가 없는 구어체로 찾아도 되게 별칭 적용
+    return any(compact(_normalize_product_name(keyword)) in text for keyword in f.keywords)
 
 def _product_line(i: int, product: dict) -> str:
     specs = [
@@ -255,11 +256,23 @@ def search_market_products(state: AppState, products: list[dict], text: str) -> 
         "market_product_list": found,
     }
 
+# [백엔드 추가] 260930 — 실제 상품명과 겹치는 글자가 전혀 없는 구어체 표현만 여기 추가한다.
+# 대부분은 실제 이름이 부분적으로 들어 있어(예: "고등어"→"생고등어") 아래 부분일치로 잡힌다.
+# "생수"는 정식 명칭이라 그대로 두고, 사람들이 편하게 부르는 "물"만 별칭으로 연결한다.
+PRODUCT_NAME_ALIASES = {
+    "물": "생수",
+}
+
+def _normalize_product_name(name: str) -> str:
+    return PRODUCT_NAME_ALIASES.get(name, name)
+
 # [AI 추가] 260929
 # 장바구니는 백엔드에 실시간으로 저장한다 (프론트 공동구매 화면과 같다).
 # 상품과 수량이 정해지는 즉시 담고, 주문 확정은 담긴 장바구니를 그대로 요청으로 보낸다.
 # market_order_state 에는 수량을 아직 말하지 않아 담지 못한 상품만 둔다.
 def _find_product(products: list[dict], name: str) -> dict | None:
+    name = _normalize_product_name(name)  # [백엔드 수정] 260930
+
     # 이름이 같은 상품 -> 띄어쓰기 무시하고 같은 상품 -> 이름이 들어가는 상품이 하나뿐일 때 그 상품
     exact = next((p for p in products if p.get("product_name") == name), None)
     if exact:
