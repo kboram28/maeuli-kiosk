@@ -127,6 +127,24 @@ class AIChatIn(BaseModel):
     tts: bool = False
 
 
+# [백엔드 추가] 260930 — 프론트가 품앗이 모집 입력 화면(E-02/E-03)에 음성으로 이미 답한 내용을
+# 실시간으로 채워 보여주려고 만든 필드(frontend/src/demo/helpDraftFromAi.js). 모델 내부 상태의
+# time_slot은 {code,label} 객체인데 프론트는 문자열 코드(예: "MORNING")를 기대하므로 code만 뽑아 보낸다.
+def _pumasi_draft(raw: dict | None) -> dict | None:
+    if not raw:
+        return None
+    draft = {
+        "task": raw.get("task"),
+        "work_date": raw.get("work_date"),
+        "time_slot": (raw.get("time_slot") or {}).get("code"),
+        "place": raw.get("place"),
+        "headcount": raw.get("headcount"),
+        "equipment": raw.get("equipment"),
+    }
+    draft = {k: v for k, v in draft.items() if v not in (None, "")}
+    return draft or None
+
+
 class AIChatOut(BaseModel):
     response: str
     selected_agent: str | None = None
@@ -150,6 +168,9 @@ class AIChatOut(BaseModel):
     # 소리가 아예 안 나올 수 있다. speak() 처럼 문장 배열을 순서대로 재생하는 함수에 response
     # 대신 이 배열을 넘기면, 문장마다 짧게 합성되어 훨씬 빨리·안정적으로 재생된다.
     response_sentences: list[str] = []
+    # [백엔드 추가] 260930 — 품앗이 모집 입력 중(PUMASI_REQUEST_COLLECTING)일 때만 채워진다.
+    # task/work_date/time_slot/place/headcount/equipment 중 음성으로 이미 답한 값만 담긴다.
+    pumasi_request_state: dict | None = None
 
 
 @router.post("/chat", response_model=AIChatOut)
@@ -202,16 +223,20 @@ async def chat(
         # 실어 보내면, 지금 턴이 실제로 그 답변(SHOW_NOTICE_ANSWER)일 때만 내보낸다.
         notice_id = result.get("current_notice_id") if action == "SHOW_NOTICE_ANSWER" else None
         notice_version_no = result.get("current_notice_version_no") if action == "SHOW_NOTICE_ANSWER" else None
+        pumasi_request_state = _pumasi_draft(result.get("pumasi_request_state")) \
+            if action == "PUMASI_REQUEST_COLLECTING" else None
     except BackendUserError as e:
         # 백엔드가 사용자에게 알려 주라고 한 오류(회원 전용, 마감, 중복 지원 등)는 대화 응답으로 돌려준다
         response_text, selected_agent, should_end, action = e.message, None, False, None  # [AI 수정] 260929
         help_request_id = market_request_id = None
         notice_id = notice_version_no = None
+        pumasi_request_state = None
     except requests.RequestException:
         response_text = "잠시 문제가 생겼어요. 조금 뒤 다시 말씀해 주세요."
         selected_agent, should_end, action = None, False, None  # [AI 수정] 260929
         help_request_id = market_request_id = None
         notice_id = notice_version_no = None
+        pumasi_request_state = None
 
     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
@@ -237,4 +262,5 @@ async def chat(
         notice_id=notice_id,
         notice_version_no=notice_version_no,
         response_sentences=_split_sentences(response_text),
+        pumasi_request_state=pumasi_request_state,
     )
