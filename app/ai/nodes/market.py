@@ -1121,7 +1121,9 @@ def my_cancelable_market_items(session_token: str | None) -> dict:
     if not isinstance(products, list):
         products = []
 
-    cancelable = []
+    # [AI 수정] 260930 주문 내역(_merge_history_items)과 같은 기준으로, 같은 방문일의 같은 상품은 한 줄로 합친다.
+    # 취소는 품목(item_id)마다 따로 보내야 하므로 합쳐진 주문들을 parts 에 모아 둔다.
+    merged: dict = {}
     sent_count = 0  # 마감이 지나 취소할 수 없는 품목 수 (안내용)
 
     for visit in data.get("visits") or []:
@@ -1133,22 +1135,40 @@ def my_cancelable_market_items(session_token: str | None) -> dict:
             if code != "REQUESTED":
                 continue
 
-            product = next(
-                (p for p in products if p.get("product_name") == item.get("product_name")),
-                None
-            )
-            cancelable.append({
+            name = item.get("product_name") or item.get("requested_name") or "상품"
+            is_extra = item.get("expected_unit_price") is None and not item.get("product_id")
+            key = (visit.get("visit_id") or visit.get("visit_date"), "extra" if is_extra else "product", name)
+            quantity = item.get("quantity") or 0
+            part = {
                 "item_id": item.get("item_id"),
                 "item_version": item.get("item_version", 1),
-                "name": item.get("product_name") or item.get("requested_name") or "상품",
-                "quantity": item.get("quantity", 0),
-                "unit": _unit_of(product),
-                "expected_amount": item.get("expected_amount"),
-                "visit_date": visit.get("visit_date"),
-                "mart_name": visit.get("mart_name"),
-            })
+                "quantity": quantity,
+            }
 
-    return {"success": True, "data": cancelable, "sent_count": sent_count}
+            row = merged.get(key)
+            if row is None:
+                product = next(
+                    (p for p in products if p.get("product_name") == item.get("product_name")),
+                    None
+                )
+                merged[key] = {
+                    "item_id": item.get("item_id"),  # 목록에서 이 줄을 고를 때 쓰는 ID (합쳐진 첫 주문의 ID)
+                    "name": name + (" (별도 물품)" if is_extra else ""),
+                    "quantity": quantity,
+                    "unit": _unit_of(product),
+                    "expected_amount": item.get("expected_amount"),
+                    "visit_date": visit.get("visit_date"),
+                    "mart_name": visit.get("mart_name"),
+                    "parts": [part],
+                }
+                continue
+
+            row["quantity"] += quantity
+            row["parts"].append(part)
+            if item.get("expected_amount") is not None:
+                row["expected_amount"] = (row["expected_amount"] or 0) + item["expected_amount"]
+
+    return {"success": True, "data": list(merged.values()), "sent_count": sent_count}
 
 def _cancel_item_text(item: dict) -> str:
     # "9월 22일 방문 - 계란 2판"
@@ -1333,19 +1353,32 @@ def connect_backend_market_cancel_node(state: AppState):
         "market_cancel_confirm": None
     }
 
-    result = cancel_market_request_item(
-        item_id=selected["item_id"],
-        expected_version=selected["item_version"],
-        session_token=state.get("session_token"),
-    )
+    # [AI 수정] 260930 한 줄로 합쳐 보여준 주문은 합쳐진 품목을 모두 취소한다
+    cancelled_quantity = 0
 
-    if result.get("success") is False:
-        # 실패 안내는 백엔드의 user_sentences 를 그대로 읽어 준다 (예: 요청 마감이 지난 경우)
-        return {
-            **clear,
-            "response": result.get("user_message", "주문을 취소하지 못했어요."),
-            "action": "MARKET_CANCEL_FAILED"
-        }
+    for part in selected["parts"]:
+        result = cancel_market_request_item(
+            item_id=part["item_id"],
+            expected_version=part["item_version"],
+            session_token=state.get("session_token"),
+        )
+
+        if result.get("success") is False:
+            # 실패 안내는 백엔드의 user_sentences 를 그대로 읽어 준다 (예: 요청 마감이 지난 경우)
+            response = result.get("user_message", "주문을 취소하지 못했어요.")
+            if cancelled_quantity:
+                response = (
+                    f"{selected['name']} {cancelled_quantity}{selected['unit']}만 취소했고, "
+                    f"나머지는 취소하지 못했어요.\n{response}"
+                )
+
+            return {
+                **clear,
+                "response": response,
+                "action": "MARKET_CANCEL_FAILED"
+            }
+
+        cancelled_quantity += part["quantity"]
 
     return {
         **clear,
