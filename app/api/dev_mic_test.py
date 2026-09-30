@@ -1,8 +1,11 @@
 # ============================================================
 # [백엔드 추가] 개발용 마이크 테스트 페이지
-#   GET /dev/mic-test   노트북 마이크로 녹음 -> STT -> (원하면) AI 챗까지 한 번에 확인
-# 운영에는 안 쓴다. 프론트 마이크 연동 전에, STT 파이프라인이 실제로 되는지 로컬에서
-# 빠르게 확인하려고 만든 개발자 도구. 같은 origin(localhost:8000)에서 열어서 CORS 신경 안 써도 됨.
+#   GET /dev/mic-test       노트북 마이크로 녹음 -> STT -> (원하면) AI 챗까지 한 번에 확인
+#   GET /dev/mic-operator   /operator 와 같은 방식(BroadcastChannel)으로 실제 키오스크 창에
+#                           음성을 그대로 전달하는 조종 창. 프론트에 마이크 버튼이 아직 없어도
+#                           이 창으로 실제 화면 이동·TTS까지 확인할 수 있다.
+# 운영에는 안 쓴다. 프론트 마이크 연동 전에, 실제 파이프라인이 되는지 빠르게 확인하려는 개발자 도구.
+# 같은 origin(http://<서버 주소>)에서 열어야 /operator 창과 BroadcastChannel로 통신된다.
 # ============================================================
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
@@ -113,3 +116,101 @@ chatBtn.onclick = async () => {
 @router.get("/dev/mic-test", response_class=HTMLResponse, include_in_schema=False)
 def mic_test_page():
     return _PAGE
+
+
+# [백엔드 추가] 260930 — /operator 와 똑같이 BroadcastChannel('maeuli-demo')로 실제 키오스크
+# 창에 말을 전달하는 조종 창. 프론트에 마이크 버튼이 아직 없어도 실제 화면 이동을 확인할 수 있다.
+_OPERATOR_PAGE = """<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>마이크 조종 창 (개발용)</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+  button { font-size: 18px; padding: 14px 24px; cursor: pointer; }
+  #record.recording { background: #e11d48; color: white; }
+  #status { margin: 12px 0; font-weight: bold; }
+  #status.on { color: #16a34a; }
+  #status.off { color: #dc2626; }
+  #log { white-space: pre-wrap; background: #f5f5f5; border-radius: 8px; padding: 12px; margin-top: 16px; min-height: 160px; }
+  p.note { color: #666; font-size: 14px; }
+</style>
+</head>
+<body>
+  <h1>마이크 조종 창 (개발용)</h1>
+  <p class="note">/operator와 같은 방식으로, 실제 키오스크 창에 마이크로 말을 전달합니다.
+  이 창과 키오스크 창을 <b>같은 주소(같은 서버)</b>에서 각각 열어 두세요.</p>
+
+  <div id="status">연결 확인 중</div>
+  <button id="record">녹음 시작</button>
+
+  <div id="log">여기에 마지막 인식 결과와 키오스크 응답이 나와요.</div>
+
+<script>
+const CHANNEL_NAME = 'maeuli-demo';
+const channel = new BroadcastChannel(CHANNEL_NAME);
+let lastAlive = 0;
+
+const statusEl = document.getElementById('status');
+const logEl = document.getElementById('log');
+const recordBtn = document.getElementById('record');
+let mediaRecorder, chunks = [];
+
+function mark() {
+  const on = Date.now() - lastAlive < 5000;
+  statusEl.textContent = on ? '키오스크 창 연결됨' : '키오스크 창 연결 안 됨 (같은 주소에서 키오스크 창을 열어 두세요)';
+  statusEl.className = on ? 'on' : 'off';
+}
+setInterval(mark, 1000);
+mark();
+
+channel.onmessage = (event) => {
+  const msg = event.data || {};
+  if (msg.type === 'alive') { lastAlive = Date.now(); mark(); }
+  if (msg.type === 'reply') {
+    logEl.textContent = '키오스크 응답:\\n' + msg.text + '\\n\\n(이동 화면: ' + (msg.screen || '—') + ')';
+  }
+};
+
+recordBtn.onclick = async () => {
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    mediaRecorder.stop();
+    return;
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  chunks = [];
+  mediaRecorder = new MediaRecorder(stream);
+  mediaRecorder.ondataavailable = (e) => chunks.push(e.data);
+  mediaRecorder.onstop = async () => {
+    recordBtn.textContent = '녹음 시작';
+    recordBtn.classList.remove('recording');
+    stream.getTracks().forEach((t) => t.stop());
+    const blob = new Blob(chunks, { type: 'audio/webm' });
+    logEl.textContent = '인식 중...';
+    const form = new FormData();
+    form.append('audio', blob, 'mic.webm');
+    try {
+      const res = await fetch('/api/stt', { method: 'POST', body: form });
+      const data = await res.json();
+      if (!res.ok) {
+        logEl.textContent = '인식 오류: ' + (data.message || res.status);
+        return;
+      }
+      logEl.textContent = '인식된 문장:\\n' + data.text + '\\n\\n키오스크로 보내는 중...';
+      channel.postMessage({ type: 'prompt', text: data.text });
+    } catch (err) {
+      logEl.textContent = '오류: ' + err;
+    }
+  };
+  mediaRecorder.start();
+  recordBtn.textContent = '녹음 중지';
+  recordBtn.classList.add('recording');
+};
+</script>
+</body>
+</html>"""
+
+
+@router.get("/dev/mic-operator", response_class=HTMLResponse, include_in_schema=False)
+def mic_operator_page():
+    return _OPERATOR_PAGE
