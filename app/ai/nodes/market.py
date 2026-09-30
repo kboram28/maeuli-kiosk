@@ -508,7 +508,7 @@ def market_order_node(state: AppState):  # 상품 주문 노드
     }
 
 # 주문 정보 확인
-def check_order_node(state: AppState):  # 주문정보가 다 모였는지 검증하는 노드
+def check_order_node(state: AppState):  # 주문정보가(물건 이름, 개수) 다 모였는지 검증하는 노드
     order = state.get("market_order_state", {}) or {}  # [AI 수정] 260929
     items = order.get("items", [])
 
@@ -960,6 +960,33 @@ def _visit_date_text(visit_date) -> str:
     except ValueError:
         return "방문일 미정"
 
+def _merge_history_items(items: list[dict]) -> list[dict]:  # [AI 추가] 260930
+    # 같은 방문일에 여러 번 주문한 같은 상품을 하나로 합친다 (화면 MarketHomeScreen 의 mergeHistoryRows 와 같은 기준)
+    # 상품 목록에 없는 별도 물품(가격 모름)은 같은 이름의 상품과 섞이지 않게 따로 묶는다
+    merged: dict = {}
+
+    for item in items:
+        name = item.get("product_name") or item.get("requested_name") or item.get("item_id")
+        is_extra = item.get("expected_unit_price") is None and not item.get("product_id")
+        key = ("extra" if is_extra else "product", name)
+
+        row = merged.get(key)
+        if row is None:
+            merged[key] = {**item, "quantity": item.get("quantity") or 0, "is_extra": is_extra,
+                           "labels": [], "mart_notes": []}
+            row = merged[key]
+        else:
+            row["quantity"] += item.get("quantity") or 0
+
+        # 주문마다 상태·마트 메모가 다를 수 있으므로 겹치지 않게 모두 모은다
+        label = (item.get("status") or {}).get("label")
+        if label and label not in row["labels"]:
+            row["labels"].append(label)
+        if item.get("mart_note") and item["mart_note"] not in row["mart_notes"]:
+            row["mart_notes"].append(item["mart_note"])
+
+    return list(merged.values())
+
 def market_history_node(state: AppState):
     session_token = state.get("session_token")
 
@@ -995,6 +1022,7 @@ def market_history_node(state: AppState):
         products = []
 
     lines = ["장터 주문 내역이에요."]
+    has_extra = False  # 별도 물품이 하나라도 있으면 마지막에 화면과 같은 안내를 한 번 읽는다 [AI 추가] 260930
 
     for visit in visits:
         header = _visit_date_text(visit.get("visit_date")) + " 방문"
@@ -1009,44 +1037,43 @@ def market_history_node(state: AppState):
             header += f" ({', '.join(details)})"
         lines.append(header)
 
-        # 취소·품절(품절은 요청 취소로 처리됨) 품목은 산 것처럼 들리지 않게 목록에서 뺀다
+        # [AI 수정] 260930 화면(isCancelledHistoryItem)과 같게 취소 품목만 조용히 뺀다.
+        # 품절 품목은 화면처럼 "품절 — 요청 취소" 상태를 붙여 읽는다
         live_items = [
             item for item in visit["items"]
-            if (item.get("status") or {}).get("code") not in ("CANCELLED", "OUT_OF_STOCK")
+            if (item.get("status") or {}).get("code") != "CANCELLED"
+            and (item.get("status") or {}).get("label") != "취소"
         ]
-        cancelled_count = len(visit["items"]) - len(live_items)
 
         if not live_items:
             lines.append("이 날 주문한 물건은 모두 취소되었어요.")
             continue
 
-        for item in live_items:
+        for item in _merge_history_items(live_items):  # [AI 수정] 260930 같은 상품은 합쳐서 읽는다
             name = item.get("product_name") or item.get("requested_name") or "상품"
+            if item["is_extra"]:
+                name += " (별도 물품)"  # 화면 historyItemName 과 같게 표시 [AI 추가] 260930
+                has_extra = True  # [AI 추가] 260930
             product = next(
                 (p for p in products if p.get("product_name") == item.get("product_name")),
                 None
             )
-            label = (item.get("status") or {}).get("label")
-            line = f"- {name} {item.get('quantity', 0)}{_unit_of(product)}"
-            if label:
-                line += f" ({label})"
-            if item.get("mart_note"):
-                line += f" - 마트 메모: {item['mart_note']}"
+            line = f"- {name} {item['quantity']}{_unit_of(product)}"
+            if item["labels"]:
+                line += f" ({', '.join(item['labels'])})"
+            if item["mart_notes"]:
+                line += f" - 마트 메모: {' / '.join(item['mart_notes'])}"
             lines.append(line)
 
-        if cancelled_count:
-            lines.append(f"취소되거나 품절된 {cancelled_count}개 품목은 빼고 알려 드렸어요.")
-
-        # 취소·품절 품목은 백엔드가 합계에서 이미 뺐다
+        # 취소·품절 품목은 백엔드가 합계에서 이미 뺐다 (화면은 품절 품목도 더하지만, 음성은 백엔드 합계를 따른다)
         expected_total = visit.get("expected_total") or {}
         total_amount = expected_total.get("amount")
         if total_amount:
             lines.append(f"예상 합계는 약 {total_amount:,}원이에요.")
 
-        # 단가를 모르는 품목은 합계에 들어가지 않으므로 알려 준다
-        excluded = expected_total.get("excluded_item_count") or 0
-        if excluded:
-            lines.append(f"가격을 모르는 {excluded}개 품목은 합계에서 뺐어요.")
+    # [AI 수정] 260930 "가격을 모르는 N개 품목" 대신 화면 안내 문구를 그대로 읽는다
+    if has_extra:
+        lines.append("별도 물품은 가격 합계에서 빠져요.")
 
     return {
         "action": "OPEN_MARKET_HISTORY",
