@@ -351,6 +351,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const [page, setPage] = useState(0);
   const [dropTarget, setDropTarget] = useState(null);
   const [serverReceipt, setServerReceipt] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const screen = SCREENS[mode] || 'D-01';
   const label = mode === 'history' ? '내 공동구매 신청내역' : '상품 카탈로그';
@@ -359,6 +360,13 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   useEffect(() => {
     if (!member && mode !== 'catalog') goIfMember(screen);
   }, [member, mode, screen]);
+
+  useEffect(() => {
+    // 이미 장바구니·신청내역인 채로 AI가 다시 열면 저장 없이 목록만 다시 읽는다.
+    const onRefresh = () => setReloadKey((key) => key + 1);
+    window.addEventListener('kiosk-market-refresh', onRefresh);
+    return () => window.removeEventListener('kiosk-market-refresh', onRefresh);
+  }, []);
 
   // AI가 이미 넣은 주문이면 장바구니에 남은 값이 아니라 내 주문에서 그 번호를 찾는다.
   useEffect(() => {
@@ -437,7 +445,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
         setFailed(true);
       });
     return () => { alive = false; };
-  }, []);
+  }, [reloadKey]);
 
   useEffect(() => {
     if (mode !== 'history') return undefined;
@@ -457,7 +465,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
         setError(err?.sentences?.[0] || '신청 내역을 불러오지 못했어요.');
       });
     return () => { alive = false; };
-  }, [mode]);
+  }, [mode, reloadKey]);
 
   useEffect(() => {
     if (mode !== 'memo') return;

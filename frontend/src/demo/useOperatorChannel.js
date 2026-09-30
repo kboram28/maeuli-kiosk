@@ -7,11 +7,12 @@ import { SESSION_ID_KEY } from '../kioskSession';
 import { speak, stopSpeaking } from '../kiosk/speech/speak';
 import { resetKiosk } from '../kiosk/session/resetKiosk';
 import { addCaption } from './captions';
-import { handleAiResponse } from './handleAiResponse';
+import { aiResponseNeedsLook, handleAiResponse } from './handleAiResponse';
 
 const CHANNEL_NAME = 'maeuli-demo';
 const THREAD_KEY = 'kiosk-ai-thread';
 const ALIVE_MS = 3000;
+const BUSY_LIMIT_MS = 45000;
 
 function setAiStatus(id) {
   window.dispatchEvent(new CustomEvent('kiosk-ai-status', { detail: { id } }));
@@ -36,6 +37,26 @@ export default function useOperatorChannel() {
   useEffect(() => {
     const channel = new BroadcastChannel(CHANNEL_NAME);
     let busy = false;
+    let busyGen = 0;
+    let busyTimer = null;
+
+    const clearBusyWatch = () => {
+      if (busyTimer) window.clearTimeout(busyTimer);
+      busyTimer = null;
+    };
+
+    // 소리 재생이 끝나지 않으면 세션 타이머가 영원히 멈추지 않게 45초 뒤 잠금을 푼다.
+    const armBusyWatch = (gen) => {
+      clearBusyWatch();
+      busyTimer = window.setTimeout(() => {
+        if (gen !== busyGen || !busy) return;
+        busy = false;
+        markBusy(false);
+        markActivity();
+        channel.postMessage({ type: 'busy', text: '' });
+        console.warn('[ai] 답변 읽기가 45초를 넘겨 화면 잠금을 풀어요');
+      }, BUSY_LIMIT_MS);
+    };
 
     const alive = window.setInterval(() => {
       channel.postMessage({ type: 'alive' });
@@ -65,8 +86,10 @@ export default function useOperatorChannel() {
         return;
       }
       busy = true;
+      const gen = ++busyGen;
       markActivity();
       markBusy(true);
+      armBusyWatch(gen);
       try {
         setAiStatus('listen');
         addCaption('user', `나 : ${text}`);
@@ -87,21 +110,33 @@ export default function useOperatorChannel() {
         addCaption('ai', `마을이 : ${answer}`);
         // 종료는 인사를 끝까지 들은 뒤에 대기 화면으로 간다.
         const shouldEnd = res?.shouldEnd === true || res?.should_end === true || res?.screen === 'F-03';
+        let moved = null;
         if (shouldEnd) {
           setAiStatus('speak');
           await speak(answerSentences(res, answer));
           setAiStatus('idle');
-          await handleAiResponse(res || {});
+          moved = await handleAiResponse(res || {});
         } else {
           // 화면을 먼저 열고, 그 위에서 답을 읽는다.
           const moving = handleAiResponse(res || {}, { fromAi: true }).catch((error) => {
             console.warn('[ai] 화면 이동 실패', error);
+            return null;
           });
           setAiStatus('speak');
           await speak(answerSentences(res, answer));
           setAiStatus('idle');
-          await moving;
+          moved = await moving;
         }
+        const unknown = aiResponseNeedsLook(res || {});
+        if (unknown) console.warn('[ai] 표에 없거나 초안을 못 읽은 응답', res);
+        channel.postMessage({
+          type: 'result',
+          action: res?.action || null,
+          screen: res?.screen || null,
+          moved: moved || null,
+          keys: res && typeof res === 'object' ? Object.keys(res) : [],
+          unknown,
+        });
         channel.postMessage({ type: 'reply', text: answer, screen: res?.screen || null });
       } catch (error) {
         setAiStatus('idle');
@@ -109,13 +144,17 @@ export default function useOperatorChannel() {
         addCaption('ai', `마을이 : ${sentence}`);
         channel.postMessage({ type: 'reply', text: sentence, screen: null });
       } finally {
-        busy = false;
-        markBusy(false);
-        markActivity();
+        clearBusyWatch();
+        if (gen === busyGen) {
+          busy = false;
+          markBusy(false);
+          markActivity();
+        }
       }
     };
 
     return () => {
+      clearBusyWatch();
       window.clearInterval(alive);
       window.removeEventListener('kiosk-demo-ended', onEnded);
       channel.close();

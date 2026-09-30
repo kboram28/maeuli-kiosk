@@ -281,6 +281,29 @@ export const handlers = [
         help_request_id: mineRecruit?.help_request_id || null,
       });
     }
+    if (message.includes('쌀 취소')) {
+      const saved = marketRequests.find((row) => (row.items || []).some((item) => String(item.product_name || '').includes('쌀')));
+      const rice = saved?.items?.find((item) => String(item.product_name || '').includes('쌀'));
+      if (rice) rice.status = { code: 'CANCELLED', label: '취소' };
+      return reply({
+        response: '쌀 신청을 취소했어요.',
+        action: 'MARKET_CANCEL_COMPLETED',
+        screen: 'D-06',
+      });
+    }
+    if (message.includes('계란') && message.includes('물')) {
+      const visitId = visits[0]?.visit_id || '';
+      mockCart.set(visitId, [
+        { cart_item_id: 'CI-EGG', product_id: 'PD-EGG', quantity: 1, expected_unit_price: 8500 },
+        { cart_item_id: 'CI-WATER', product_id: 'PD-WATER', quantity: 1, expected_unit_price: 4500 },
+        { cart_item_id: 'CI-MILK', product_id: 'PD-MILK', quantity: 1, expected_unit_price: 3000 },
+      ]);
+      return reply({
+        response: '계란, 물, 우유를 장바구니에 담았어요.',
+        action: 'market_confirm',
+        screen: 'D-02',
+      });
+    }
     if (message.includes('내가 신청한')) {
       return reply({
         response: '함께 신청한 품앗이를 보여 드릴게요.',
@@ -303,6 +326,7 @@ export const handlers = [
         },
       });
     }
+    // 할 일·날짜·시간이 모두 있으면 화면은 E-03 으로 간다. 여기 screen 은 서버가 주는 E-02 그대로다.
     if (message.includes('모레 오전')) {
       return reply({
         response: '모레 오전으로 적어 둘게요.',

@@ -21,10 +21,22 @@ function firstValue(source, keys) {
   return null;
 }
 
+function localDay(date) {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 function asDate(value) {
   if (value == null) return null;
   const text = String(value).trim();
-  return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : null;
+  // 날짜만 오면 그대로 둔다. 시간이 붙으면 UTC 열 글자로 자르지 않고 이 기기 날짜로 맞춘다.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(text)) {
+    const parsed = new Date(text);
+    return Number.isNaN(parsed.getTime()) ? null : localDay(parsed);
+  }
+  return null;
 }
 
 function asSlot(value) {

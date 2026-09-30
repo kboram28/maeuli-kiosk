@@ -3,7 +3,7 @@ import { goIfMember, isMember } from '../guestAccess';
 import { HELP_DRAFT_KEY, NOTICE_ID_KEY, NOTICE_VERSION_KEY } from '../kioskSession';
 import { goToScreen, getScreenFromUrl, resolveScreen } from '../screenFlow';
 import { endSession } from '../kiosk/session/endSession';
-import { AI_RECORD_FALLBACK, AI_SCREEN_MAP, HELP_RESULT_ACTIONS } from './aiScreenMap';
+import { AI_RECORD_FALLBACK, AI_SCREEN_MAP, HELP_RESULT_ACTIONS, KNOWN_AI_ACTIONS } from './aiScreenMap';
 import { writeAiHandoff } from './aiHandoff';
 import { helpDraftFromAi } from './helpDraftFromAi';
 
@@ -11,6 +11,8 @@ let endStarted = false;
 
 const TOGETHER_ACTIONS = ['PUMASI_MY_APPLICATION_LIST', 'PUMASI_CANCEL_LIST', 'PUMASI_CANCEL_COMPLETED'];
 const COLLECT_ACTIONS = ['PUMASI_REQUEST_COLLECTING', 'PUMASI_REQUEST_COLLECTED'];
+const CART_ACTIONS = ['market_confirm', 'OPEN_MARKET_CART'];
+const HISTORY_ACTIONS = ['MARKET_CANCEL_LIST', 'MARKET_CANCEL_COMPLETED', 'OPEN_MARKET_HISTORY'];
 
 // 클라이언트는 아직 snake_case 다. camelCase 가 오면 그것도 읽는다.
 function field(res, camel) {
@@ -54,9 +56,18 @@ function recruitScreen(draft) {
 function goMemberScreen(target, audio) {
   if (!isMember()) {
     goIfMember(target, audio);
-    return;
+    return getScreenFromUrl();
   }
   goToScreen(target, audio);
+  return getScreenFromUrl();
+}
+
+function refreshMarket(target) {
+  if (isMember() && getScreenFromUrl() === target) {
+    window.dispatchEvent(new Event('kiosk-market-refresh'));
+    return target;
+  }
+  return null;
 }
 
 function mineTab(action) {
@@ -72,25 +83,24 @@ function openMine(tab, audio, report) {
   if (report) detail.openReport = report.id ?? null;
   if (isMember() && getScreenFromUrl() === 'E-10') {
     window.dispatchEvent(new CustomEvent('kiosk-help-tab', { detail }));
-    return;
+    return 'E-10';
   }
   writeAiHandoff(detail);
-  goMemberScreen('E-10', audio);
+  return goMemberScreen('E-10', audio);
 }
 
 function applyHelpDraft(res, action, audio) {
-  if (!COLLECT_ACTIONS.includes(action)) return false;
+  if (!COLLECT_ACTIONS.includes(action)) return null;
   const incoming = helpDraftFromAi(res);
-  if (!incoming) return false;
+  if (!incoming) return null;
   const merged = { ...readStoredDraft(), ...incoming, aiFilled: Object.keys(incoming) };
   window.sessionStorage.setItem(HELP_DRAFT_KEY, JSON.stringify(merged));
   const target = recruitScreen(merged);
   if (isMember() && getScreenFromUrl() === target) {
     window.dispatchEvent(new Event('kiosk-help-draft'));
-    return true;
+    return target;
   }
-  goMemberScreen(target, audio);
-  return true;
+  return goMemberScreen(target, audio);
 }
 
 /**
@@ -106,27 +116,28 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
   const audio = fromAi ? { keepAudio: true } : {};
 
   if (shouldEnd || rule?.end || screen === 'F-03') {
-    if (endStarted) return;
+    if (endStarted) return null;
     endStarted = true;
     try {
       await endSession({ reason: 'speech' });
     } finally {
       endStarted = false;
     }
-    return;
+    return 'A-01';
   }
 
   // 수집 중인 값은 저장 API 없이 초안에만 합친다. 등록은 COMPLETED 때 기존 E-05 로 간다.
-  if (applyHelpDraft(res, action, audio)) return;
+  // 할 일·날짜·시간이 모두 있으면 E-03 이다. 초안이 없으면 아래 표의 E-02 로만 간다.
+  const drafted = applyHelpDraft(res, action, audio);
+  if (drafted) return drafted;
 
   if (HELP_RESULT_ACTIONS.includes(action)) {
-    openMine('recruit', audio, { id: field(res, 'helpRequestId') });
-    return;
+    return openMine('recruit', audio, { id: field(res, 'helpRequestId') });
   }
 
   if (!rule) {
     if (screen) console.warn('[ai] 표에 없는 화면이라 이동하지 않아요', screen);
-    return;
+    return null;
   }
 
   let target = resolveScreen(rule.to);
@@ -145,20 +156,35 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
     const id = field(res, rule.id);
     if (!id) {
       goInternal(AI_RECORD_FALLBACK[rule.load], audio);
-      return;
+      return getScreenFromUrl();
     }
     writeAiHandoff({ load: rule.load, id });
   }
 
   const tab = mineTab(action);
   if (target === 'E-10' && tab) {
-    openMine(tab, audio);
-    return;
+    return openMine(tab, audio);
+  }
+
+  // 이미 장바구니·신청내역이면 저장 API 없이 목록만 다시 읽게 한다.
+  if ((target === 'D-02' && CART_ACTIONS.includes(action)) || (target === 'D-06' && HISTORY_ACTIONS.includes(action))) {
+    const stayed = refreshMarket(target);
+    if (stayed) return stayed;
   }
 
   if (rule.member && !isMember()) {
     goIfMember(target, audio);
-    return;
+    return getScreenFromUrl();
   }
   goToScreen(target, audio);
+  return getScreenFromUrl();
+}
+
+export function aiResponseNeedsLook(res) {
+  const action = res?.action ?? null;
+  const screen = res?.screen ?? null;
+  const screenKnown = screen == null || screen === '' || Boolean(AI_SCREEN_MAP[screen]);
+  const actionKnown = action == null || action === '' || KNOWN_AI_ACTIONS.includes(action);
+  const draftMissing = COLLECT_ACTIONS.includes(action) && !helpDraftFromAi(res);
+  return !screenKnown || !actionKnown || draftMissing;
 }

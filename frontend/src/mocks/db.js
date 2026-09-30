@@ -9,11 +9,13 @@
 //      시연 때 "실패하는 화면"을 보여줄 수 있어야 한다.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** 오늘 기준 n일 뒤 날짜를 'YYYY-MM-DD'로. 더미 날짜가 과거가 되지 않게 상대값으로 만든다. */
+/** 오늘 기준 n일 뒤 날짜를 'YYYY-MM-DD'로. UTC 가 아니라 이 기기의 날짜를 쓴다. */
 export const day = (n) => {
   const d = new Date();
   d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const dayNum = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${month}-${dayNum}`;
 };
 
 /** 서버 시각 형식 — Asia/Seoul 고정 오프셋. 명세서 예시와 같은 모양. */
@@ -284,10 +286,36 @@ export const products = [
     category: '생활', image_key: 'tissue', expected_unit_price: 18900, expected_price_as_of: day(-1), is_virtual: false },
   { product_id: 'PD-505', product_name: '무릎 파스', spec_capacity: '', spec_package: '통', spec_count: 1, spec_note: '주민 요청 품목',
     category: '기타', image_key: null, expected_unit_price: null, expected_price_as_of: null, is_virtual: true },
+  // 조종 창 목 문장「계란·물·우유」가 장바구니에 보이게 하는 상품. MSW 가 꺼지면 쓰이지 않는다.
+  { product_id: 'PD-EGG', product_name: '계란', spec_capacity: '15', spec_package: '구', spec_count: 1, spec_note: '',
+    category: '식품', image_key: 'egg', expected_unit_price: 8500, expected_price_as_of: day(-1), is_virtual: false },
+  { product_id: 'PD-WATER', product_name: '물', spec_capacity: '2', spec_package: 'L', spec_count: 1, spec_note: '',
+    category: '식품', image_key: 'water', expected_unit_price: 4500, expected_price_as_of: day(-1), is_virtual: false },
+  { product_id: 'PD-MILK', product_name: '우유', spec_capacity: '1', spec_package: 'L', spec_count: 1, spec_note: '',
+    category: '식품', image_key: 'milk', expected_unit_price: 3000, expected_price_as_of: day(-1), is_virtual: false },
 ];
 
-// 내 주문 내역 (MVP-13). 비어 있는 상태로 시작하고 주문하면 여기 쌓인다.
-export const marketRequests = [];
+// 내 주문 내역 (MVP-13). 쌀 한 줄은 조종 창「쌀 취소」목이 상태를 바꾸려고 넣어 둔다.
+export const marketRequests = [
+  {
+    market_request_id: 'MR-RICE',
+    member_id: 'M-001',
+    visit_id: 'VS-401',
+    visit_date: day(2),
+    items: [
+      {
+        item_id: 'RI-1',
+        product_id: 'PD-501',
+        product_name: '쌀',
+        quantity: 1,
+        item_version: 1,
+        expected_unit_price: 32000,
+        status: { code: 'REQUESTED', label: '요청 접수' },
+      },
+    ],
+    expected_total: { amount: 32000 },
+  },
+];
 
 // ── 복지 정보 (MVP-17) ───────────────────────────────────────────────────────
 export const welfarePrograms = [
