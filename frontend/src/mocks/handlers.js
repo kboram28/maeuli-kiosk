@@ -252,15 +252,85 @@ export const handlers = [
   http.post(`${BASE}/ai/chat`, async ({ request }) => {
     const body = await request.json();
     const message = String(body?.message || '');
+    const sentences = (text) => {
+      const parts = String(text).split('.').map((part) => part.trim()).filter(Boolean);
+      return parts.length ? parts : [text];
+    };
+    const reply = (payload) => {
+      const response = payload.response;
+      return HttpResponse.json({
+        ...payload,
+        response_sentences: sentences(response),
+        thread_id: body?.thread_id || 'mock-thread',
+      });
+    };
+    const plusDay = (count) => {
+      const date = new Date();
+      date.setDate(date.getDate() + count);
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const dayNum = String(date.getDate()).padStart(2, '0');
+      return `${date.getFullYear()}-${month}-${dayNum}`;
+    };
+    const mineRecruit = helpRequests.find((item) => item.requester_member_id === 'M-001');
+    // 시연 문장은 기존 화면 번호 분기보다 먼저 본다.
+    if (message.includes('결과 보고')) {
+      return reply({
+        response: '모집한 일의 결과를 알려 주세요.',
+        action: 'PUMASI_RESULT_REPORT',
+        screen: 'E-10',
+        help_request_id: mineRecruit?.help_request_id || null,
+      });
+    }
+    if (message.includes('내가 신청한')) {
+      return reply({
+        response: '함께 신청한 품앗이를 보여 드릴게요.',
+        action: 'PUMASI_MY_APPLICATION_LIST',
+        screen: 'E-10',
+      });
+    }
+    if (message.includes('마을회관 앞') && message.includes('5명')) {
+      return reply({
+        response: '장소와 인원, 준비물을 적었어요. 내용을 확인해 주세요.',
+        action: 'PUMASI_REQUEST_COLLECTED',
+        screen: 'E-02',
+        pumasi_request_state: {
+          task: '고추 따기',
+          work_date: plusDay(2),
+          time_slot: 'MORNING',
+          place: '마을회관 앞',
+          headcount: 5,
+          equipment: '장갑',
+        },
+      });
+    }
+    if (message.includes('모레 오전')) {
+      return reply({
+        response: '모레 오전으로 적어 둘게요.',
+        action: 'PUMASI_REQUEST_COLLECTING',
+        screen: 'E-02',
+        pumasi_request_state: {
+          task: '고추 따기',
+          work_date: plusDay(2),
+          time_slot: 'MORNING',
+        },
+      });
+    }
+    if (message.includes('품앗이 모집')) {
+      return reply({
+        response: '고추 따기 모집을 시작할게요.',
+        action: 'PUMASI_REQUEST_COLLECTING',
+        screen: 'E-02',
+        pumasi_request_state: { task: '고추 따기' },
+      });
+    }
     const screen = message.includes('공지') ? 'C-01'
       : message.includes('장바구니') ? 'D-02'
         : message.includes('그만') ? 'F-03'
           : null;
-    return HttpResponse.json({
+    return reply({
       response: screen ? `${message} 화면으로 갈게요.` : '알겠어요.',
       should_end: screen === 'F-03',
       screen,
-      thread_id: body?.thread_id || 'mock-thread',
     });
   }),
 

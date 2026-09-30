@@ -3,6 +3,8 @@ import helpIcon from '../assets/idle-help.png';
 import AccessibleText from '../AccessibleText';
 import { cancelHelpApplication, cancelHelpRequest, getHelpRequests, getMyHelpApplications, getMyHelpRequest, getMyHelpRequests } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
+import { addCaption } from '../demo/captions';
+import { clearAiHandoff, readAiHandoff } from '../demo/aiHandoff';
 import { goIfMember, isMember } from '../guestAccess';
 import { canCancelHelp, canCancelRecruit, canCorrectHelpResult, helpCancelDeadline, isPastWorkDate, slotLabel, toKoreanDate, toKstMonthDay } from '../helpFormat';
 import { HELP_CREATED_KEY, HELP_ID_KEY } from '../kioskSession';
@@ -145,8 +147,27 @@ function togetherCopy(item) {
   return { badge: item.status?.label || '확인 중', line: item.status?.label || '', meta, cancel: false };
 }
 
+let stagedMineHandoff = null;
+
+function readMineHandoff() {
+  // Strict Mode 가 초기화를 두 번 해도 같은 값을 쓰게, 읽은 뒤 잠시 보관한다.
+  if (stagedMineHandoff) return stagedMineHandoff.value;
+  const handoff = readAiHandoff();
+  const useful = Boolean(handoff && (handoff.tab || Object.prototype.hasOwnProperty.call(handoff, 'openReport')));
+  if (useful) clearAiHandoff();
+  stagedMineHandoff = { value: useful ? handoff : null };
+  window.setTimeout(() => { stagedMineHandoff = null; }, 0);
+  return stagedMineHandoff.value;
+}
+
 function MinePopup() {
-  const [tab, setTab] = useState('recruit');
+  // 음성으로 연 탭·결과 보고는 처음 한 번만 읽고 지운다.
+  const [tab, setTab] = useState(() => (readMineHandoff()?.tab === 'together' ? 'together' : 'recruit'));
+  const [reportAsk, setReportAsk] = useState(() => {
+    const handoff = readMineHandoff();
+    if (!handoff || !Object.prototype.hasOwnProperty.call(handoff, 'openReport')) return null;
+    return { id: handoff.openReport };
+  });
   const [recruit, setRecruit] = useState([]);
   const [together, setTogether] = useState([]);
   const [failed, setFailed] = useState(false);
@@ -157,6 +178,17 @@ function MinePopup() {
   const [errorText, setErrorText] = useState('');
   const [cancelling, setCancelling] = useState(false);
   const [reportItem, setReportItem] = useState(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const onTab = (event) => {
+      const detail = event.detail || {};
+      if (detail.tab === 'recruit' || detail.tab === 'together') setTab(detail.tab);
+      if (Object.prototype.hasOwnProperty.call(detail, 'openReport')) setReportAsk({ id: detail.openReport });
+    };
+    window.addEventListener('kiosk-help-tab', onTab);
+    return () => window.removeEventListener('kiosk-help-tab', onTab);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -180,13 +212,25 @@ function MinePopup() {
         setRecruit(recruitItems.filter((item) => item.status?.code !== 'CANCELLED'));
         setTogether((myList?.items ?? []).filter((item) => item.status?.code !== 'CANCELLED'));
         setFailed(false);
+        setReady(true);
       })
       .catch(() => {
         if (!alive) return;
         setFailed(true);
+        setReady(true);
       });
     return () => { alive = false; };
   }, [reloadKey]);
+
+  useEffect(() => {
+    // 목록을 받은 뒤에 그 모집의 결과 알리기를 연다. 없으면 고르라고만 말한다.
+    if (!ready || !reportAsk) return;
+    const id = reportAsk.id;
+    const item = id ? recruit.find((row) => String(row.help_request_id) === String(id)) : null;
+    if (item) setReportItem({ item, correcting: false });
+    else addCaption('ai', '마을이 : 어떤 모집인지 골라 주세요');
+    setReportAsk(null);
+  }, [ready, recruit, reportAsk]);
 
   const openCancelError = (error) => {
     setConfirmItem(null);

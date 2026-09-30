@@ -2485,6 +2485,12 @@ button {
   line-height: 1.35;
 }
 
+/* 음성으로 방금 채워진 모집 칸 */
+.help-field--ai-filled {
+  background: #DCE8F8;
+  border: 3px solid #9BB8DC;
+}
+
 .help-option {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr) 44px;

@@ -15,6 +15,7 @@ export default function OperatorPage() {
   const [reply, setReply] = useState('아직 답이 없어요');
   const [screen, setScreen] = useState('');
   const [ended, setEnded] = useState(false);
+  const [busyText, setBusyText] = useState('');
 
   useEffect(() => {
     const channel = new BroadcastChannel(CHANNEL_NAME);
@@ -38,6 +39,10 @@ export default function OperatorPage() {
         setReply(message.text || '');
         setScreen(message.screen || '');
         setEnded(false);
+        setBusyText('');
+      }
+      if (message.type === 'busy') {
+        setBusyText(message.text || '');
       }
       if (message.type === 'ended') {
         setEnded(true);
@@ -82,6 +87,8 @@ export default function OperatorPage() {
         />
         <button type="submit">보내기</button>
       </form>
+      {/* 앞 답을 읽는 중이면 입력칸 아래에 알려 준다. */}
+      {busyText ? <p className="operator-busy">{busyText}</p> : null}
       {DEMO_PHRASES.length ? (
         <div className="operator-phrases">
           {DEMO_PHRASES.map((phrase) => (

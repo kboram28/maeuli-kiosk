@@ -226,6 +226,19 @@ export const helpRequests = [
     requester_member_id: 'M-002', requester_display_name: '박순자',
     helped_me: false,
   },
+  {
+    // 김영수(M-001)가 어제 모집한 일. 결과 보고 음성 시연에서 이 글을 연다.
+    help_request_id: 'HR-204', request_version: 1,
+    work_date: day(-1), time_slot: TIME_SLOT.MORNING,
+    place: '마을회관 앞',
+    task: '고추 따기', task_type: 'HARVEST',
+    equipment: '장갑', other_notes: '',
+    headcount: 5, applied_count: 0,
+    status: { code: 'RECRUITING', label: '모집 중' },
+    apply_deadline_at: at(-2, '18:00:00'),
+    requester_member_id: 'M-001', requester_display_name: '김영수',
+    helped_me: false,
+  },
 ];
 
 // 내 지원 내역 (MVP-10). M-001이 HR-201에 이미 지원해 둔 상태로 시작한다.

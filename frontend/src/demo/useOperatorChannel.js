@@ -17,6 +17,21 @@ function setAiStatus(id) {
   window.dispatchEvent(new CustomEvent('kiosk-ai-status', { detail: { id } }));
 }
 
+// 대화도 화면 사용으로 본다 (2026-09-30 테스트 결과).
+function markActivity() {
+  window.dispatchEvent(new Event('kiosk-activity'));
+}
+
+function markBusy(busy) {
+  window.dispatchEvent(new CustomEvent('kiosk-busy', { detail: { busy } }));
+}
+
+function answerSentences(res, answer) {
+  const list = res?.response_sentences;
+  if (Array.isArray(list) && list.length) return list;
+  return [answer];
+}
+
 export default function useOperatorChannel() {
   useEffect(() => {
     const channel = new BroadcastChannel(CHANNEL_NAME);
@@ -42,10 +57,16 @@ export default function useOperatorChannel() {
         resetKiosk();
         return;
       }
-      if (message.type !== 'prompt' || busy) return;
+      if (message.type !== 'prompt') return;
       const text = String(message.text || '').trim();
       if (!text) return;
+      if (busy) {
+        channel.postMessage({ type: 'busy', text: '앞 답변을 읽는 중이에요. 끝난 뒤 다시 보내 주세요.' });
+        return;
+      }
       busy = true;
+      markActivity();
+      markBusy(true);
       try {
         setAiStatus('listen');
         addCaption('user', `나 : ${text}`);
@@ -68,7 +89,7 @@ export default function useOperatorChannel() {
         const shouldEnd = res?.shouldEnd === true || res?.should_end === true || res?.screen === 'F-03';
         if (shouldEnd) {
           setAiStatus('speak');
-          await speak([answer]);
+          await speak(answerSentences(res, answer));
           setAiStatus('idle');
           await handleAiResponse(res || {});
         } else {
@@ -77,7 +98,7 @@ export default function useOperatorChannel() {
             console.warn('[ai] 화면 이동 실패', error);
           });
           setAiStatus('speak');
-          await speak([answer]);
+          await speak(answerSentences(res, answer));
           setAiStatus('idle');
           await moving;
         }
@@ -89,6 +110,8 @@ export default function useOperatorChannel() {
         channel.postMessage({ type: 'reply', text: sentence, screen: null });
       } finally {
         busy = false;
+        markBusy(false);
+        markActivity();
       }
     };
 

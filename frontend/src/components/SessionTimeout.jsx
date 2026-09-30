@@ -19,6 +19,8 @@ export default function SessionTimeout() {
   const tickTimer = useRef(null);
   const ending = useRef(false);
   const warning = useRef(false);
+  // 대화도 화면 사용으로 본다 (2026-09-30 테스트 결과). 답변을 읽는 동안은 종료 경고를 세지 않는다.
+  const busyHold = useRef(false);
 
   const clearTimers = () => {
     if (warnTimer.current) window.clearTimeout(warnTimer.current);
@@ -56,6 +58,7 @@ export default function SessionTimeout() {
     warning.current = false;
     clearTimers();
     setLeft(null);
+    if (busyHold.current) return;
     if (getScreenFromUrl() === 'A-01') return;
     // 다른 팝업이 떠 있는 동안에는 무응답 시간을 세지 않는다.
     if (otherDialogOpen()) {
@@ -70,14 +73,28 @@ export default function SessionTimeout() {
       if (ending.current) return;
       arm();
     };
+    const onBusy = (event) => {
+      busyHold.current = Boolean(event.detail?.busy);
+      if (busyHold.current) {
+        warning.current = false;
+        clearTimers();
+        setLeft(null);
+        return;
+      }
+      arm();
+    };
     window.addEventListener('pointerdown', onActivity, true);
     window.addEventListener('keydown', onActivity, true);
     window.addEventListener('popstate', onActivity);
+    window.addEventListener('kiosk-activity', onActivity);
+    window.addEventListener('kiosk-busy', onBusy);
     arm();
     return () => {
       window.removeEventListener('pointerdown', onActivity, true);
       window.removeEventListener('keydown', onActivity, true);
       window.removeEventListener('popstate', onActivity);
+      window.removeEventListener('kiosk-activity', onActivity);
+      window.removeEventListener('kiosk-busy', onBusy);
       clearTimers();
     };
   }, []);

@@ -33,6 +33,13 @@
   gap: 8px;
 }
 
+.operator-busy {
+  margin: 8px 0 0;
+  color: #8a4b08;
+  font-size: 15px;
+  font-weight: 700;
+}
+
 .operator-form input {
   flex: 1;
   min-width: 0;
