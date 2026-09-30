@@ -21,7 +21,8 @@ import {
   formatWon,
   isPricedProduct,
   catalogTitle,
-  productTitle,
+  historyProductName,
+  historyUnitLabel,
   readMarketCart,
   saveMarketCart,
   withVisit,
@@ -146,8 +147,13 @@ function isCancelledHistoryItem(row) {
 }
 
 function historyItemName(row) {
-  const name = row.product_name || row.requested_name || '이름 미상';
+  const name = historyProductName(row) || '이름 미상';
   return isExtraHistoryItem(row) ? `${name} (별도 물품)` : name;
+}
+
+function historyItemUnit(row) {
+  if (isExtraHistoryItem(row) || row.item_id === 'local-extra') return '개';
+  return historyUnitLabel(row);
 }
 
 function historyKey(row) {
@@ -157,36 +163,7 @@ function historyKey(row) {
   return row.product_name || row.requested_name || row.item_id;
 }
 
-function countUnit(row, products) {
-  if (isExtraHistoryItem(row) || row.item_id === 'local-extra') return '개';
-  const name = String(row.product_name || row.requested_name || '').trim();
-  const catalog = [...(products || [])].sort(
-    (a, b) => String(b.product_name || '').length - String(a.product_name || '').length,
-  );
-  const product = catalog.find((item) => {
-    const productName = String(item.product_name || '').trim();
-    return productName && (name === productName || name.startsWith(`${productName} `));
-  });
-  if (product?.spec_package) {
-    const pack = String(product.spec_package);
-    const sized = ['포대', '묶음', '박스', '봉'];
-    if (product.spec_capacity && sized.some((unit) => pack.endsWith(unit))) {
-      return `${product.spec_capacity}${pack}`;
-    }
-    return pack;
-  }
-  const packed = String(row.package_unit || '').trim();
-  if (packed && packed !== '개') return packed;
-  return '개';
-}
-
-function formatHistoryQty(quantity, unit) {
-  const count = Number(quantity) || 0;
-  if (!unit) return `${count}개`;
-  return /^\d/.test(unit) ? `${count} ${unit}` : `${count}${unit}`;
-}
-
-function mergeHistoryRows(rows, products) {
+function mergeHistoryRows(rows) {
   const merged = new Map();
   rows.forEach((row) => {
     const key = historyKey(row);
@@ -197,7 +174,7 @@ function mergeHistoryRows(rows, products) {
         ...row,
         key,
         quantity,
-        unit: countUnit(row, products),
+        unit: historyItemUnit(row),
         sources: row.item_id && row.item_id !== 'local-extra'
           ? [{ item_id: row.item_id, item_version: row.item_version, quantity }]
           : [],
@@ -215,7 +192,7 @@ function mergeHistoryRows(rows, products) {
   return [...merged.values()];
 }
 
-function historyRows(groups, item, products) {
+function historyRows(groups, item) {
   const rows = [...(item.items ?? [])].filter((row) => !isCancelledHistoryItem(row));
   const saved = readMarketCart();
   const name = String(saved.memoName || saved.memo || '').trim();
@@ -232,7 +209,7 @@ function historyRows(groups, item, products) {
       });
     }
   }
-  return mergeHistoryRows(rows, products).sort(
+  return mergeHistoryRows(rows).sort(
     (a, b) => Number(isExtraHistoryItem(a)) - Number(isExtraHistoryItem(b)),
   );
 }
@@ -280,7 +257,7 @@ async function syncHistoryQuantity(row, nextQty) {
   }
 }
 
-function HistoryStepper({ value, unit, disabled, onChange }) {
+function HistoryStepper({ value, disabled, onChange }) {
   const down = usePressFeedback(() => onChange(value - 1), { enabled: !disabled && value > 0 });
   const up = usePressFeedback(() => onChange(value + 1), { enabled: !disabled && value < 20 });
   return (
@@ -294,7 +271,7 @@ function HistoryStepper({ value, unit, disabled, onChange }) {
       >
         <span>-</span>
       </button>
-      <span className="market-history-count">{formatHistoryQty(value, unit)}</span>
+      <span className="market-history-count">{String(value)}</span>
       <button
         type="button"
         className={`market-step market-step--mini${up.pressed ? ' is-pressed' : ''}`}
@@ -638,15 +615,11 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     if (next === Number(row.quantity)) return;
     if (!row.sources?.length) {
       const saved = readMarketCart();
-      if (next <= 0) {
-        updateCart({ memoName: '', memo: '', memoTouched: true });
-      } else {
-        updateCart({
-          memoName: saved.memoName || row.requested_name || '별도 물품',
-          memo: `${next}개`,
-          memoTouched: true,
-        });
-      }
+      updateCart({
+        memoName: saved.memoName || row.requested_name || '별도 물품',
+        memo: `${next}개`,
+        memoTouched: true,
+      });
       return;
     }
     setBusy(true);
@@ -846,7 +819,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                     {lines.map((line) => (
                       <li className="market-line" key={line.product.product_id}>
                         <div className="market-line-copy">
-                          <AccessibleText className="market-name">{productTitle(line.product)}</AccessibleText>
+                          <AccessibleText className="market-name">{catalogTitle(line.product)}</AccessibleText>
                           <AccessibleText className="market-price">단가 {formatWon(line.unit)}</AccessibleText>
                         </div>
                         <QtyStepper value={line.quantity} onChange={(next) => setQty(line.product.product_id, next)} />
@@ -922,7 +895,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                   <div className="market-table-scroll">
                     {lines.map((line) => (
                       <div className="market-table-row" key={line.product.product_id}>
-                        <AccessibleText as="span">{productTitle(line.product)}</AccessibleText>
+                        <AccessibleText as="span">{catalogTitle(line.product)}</AccessibleText>
                         <AccessibleText as="span">{String(line.quantity)}</AccessibleText>
                         <AccessibleText as="span">{formatWon(line.amount)}</AccessibleText>
                       </div>
@@ -985,22 +958,27 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                         {past ? <AccessibleText className="market-history-kicker">지난 방문</AccessibleText> : null}
                         <AccessibleText className="market-history-title">{`${dateWithWeekday(item.visit_date)} 방문 결제`}</AccessibleText>
                         {(() => {
-                          const rows = historyRows(requests, item, products);
+                          const rows = historyRows(requests, item);
                           const visibleAmount = rows.reduce((sum, row) => {
                             if (row.expected_unit_price == null) return sum;
                             return sum + Number(row.expected_unit_price) * Number(row.quantity || 0);
                           }, 0);
                           return (
                             <>
+                        <div className="market-history-table">
+                          <AccessibleText as="span" className="market-history-h">상품</AccessibleText>
+                          <AccessibleText as="span" className="market-history-h market-history-h-unit">단위</AccessibleText>
+                          <AccessibleText as="span" className="market-history-h market-history-h-count">갯수</AccessibleText>
+                          <span />
                         {rows.map((row) => (
                           <div className="market-history-item" key={row.key}>
                             <AccessibleText as="span" className="market-history-name">{historyItemName(row)}</AccessibleText>
+                            <AccessibleText as="span" className="market-history-unit">{row.unit || ''}</AccessibleText>
                             {isExtraHistoryItem(row) ? (
-                              <span className="market-history-count">{formatHistoryQty(Number(row.quantity) || 0, row.unit || '개')}</span>
+                              <span className="market-history-count">{String(Number(row.quantity) || 0)}</span>
                             ) : (
                               <HistoryStepper
                                 value={Number(row.quantity) || 0}
-                                unit={row.unit || '개'}
                                 disabled={busy}
                                 onChange={(next) => changeHistoryQty(row, next)}
                               />
@@ -1011,6 +989,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                             </div>
                           </div>
                         ))}
+                        </div>
                         <AccessibleText className="market-history-total">총 예상금액 {formatWon(visibleAmount)}</AccessibleText>
                             </>
                           );
