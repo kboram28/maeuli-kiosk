@@ -468,6 +468,7 @@ button {
   padding: 0;
   border: 0;
   background: transparent;
+  color: #252525;
 }
 
 .idle-ai-status {

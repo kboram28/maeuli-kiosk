@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { setSessionToken } from '../api/client';
+import { getSessionToken, setSessionToken } from '../api/client';
 import { startSession } from '../api/kiosk';
 import { formatBirthDisplay, toApiBirthDate } from '../kiosk/device/birthDate';
 import {
@@ -8,7 +8,7 @@ import {
   consumeIdentityScreenError,
   setBirthDigits,
 } from '../kiosk/identityDraft';
-import { clearAfterLogin } from '../guestAccess';
+import { cancelIdentity } from '../guestAccess';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import { SESSION_ID_KEY } from '../kioskSession';
@@ -60,6 +60,8 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
     let alive = true;
     // applyToken:false — StrictMode 가 mount→unmount→mount 할 때
     // 먼저 끝난(죽은) 요청이 최신 session_token 을 덮어쓰지 않게 한다
+    // 대기 화면 로그인이 이미 세션을 열었으면 또 시작하지 않는다.
+    if (getSessionToken()) return undefined;
     startSession({ applyToken: false })
       .then((res) => {
         if (!alive || !res?.session_id) return;
@@ -84,11 +86,10 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
     setDigits((current) => current.slice(0, -1));
   };
 
-  // 취소하면 이어가려던 화면(함께하기 등)도 버리고 대기 화면으로 돌아간다
+  // 취소는 세션을 끝내지 않는다. 들어온 곳의 비회원 화면으로 돌아간다.
   const cancelAndLeave = () => {
     clearIdentityDraft();
-    clearAfterLogin();
-    goToScreen('A-01');
+    cancelIdentity();
   };
 
   const goNext = () => {
@@ -108,7 +109,7 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
     <div className="id-shell">
       <header className="idle-topbar">
         <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <TopBarActions />
+        <TopBarActions authAction="logout" onExit={() => goToScreen('F-03')} />
       </header>
 
       <section className="id-stage" data-geometry-lock aria-label="생년월일 입력">

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AUDIO_ON } from '../api/fallbackText';
-import logoutIcon from '../assets/dock/logout.svg';
 import { getScreenFromUrl, goToScreen } from '../screenFlow';
 import AIStatusIcon from './AIStatusIcon';
+import LoginIcon from './icons/LoginIcon';
+import LogoutIcon from './icons/LogoutIcon';
 
 /* 상단 오른쪽 AI 상태. 누르면 다음 색으로만 바뀌고 화면은 이동하지 않는다. */
 const AI_STATES = [
@@ -57,19 +58,46 @@ function AiStatusButton() {
   );
 }
 
-function EndButton() {
+// 오른쪽 자리 하나. 대기(세션 없음)는 로그인, 세션이 있으면 이용 종료.
+function AuthButton({ authAction, onLogin, onExit }) {
+  if (authAction === 'login') {
+    return (
+      <button
+        type="button"
+        className="idle-end-btn"
+        aria-label="본인 확인하고 들어가기"
+        onClick={(event) => {
+          event.stopPropagation();
+          onLogin?.(event);
+        }}
+      >
+        <LoginIcon />
+      </button>
+    );
+  }
+
   return (
-    <button type="button" className="idle-end-btn" aria-label="이용 종료" onClick={() => goToScreen('F-03')}>
-      <img src={logoutIcon} alt="" width="88" height="88" />
+    <button
+      type="button"
+      className="idle-end-btn"
+      aria-label="이용 종료"
+      onClick={(event) => {
+        event.stopPropagation();
+        // 종료 확인(F-03)은 예전과 같다. 넘긴 동작이 없으면 그 화면으로 간다.
+        if (onExit) onExit(event);
+        else goToScreen('F-03');
+      }}
+    >
+      <LogoutIcon />
     </button>
   );
 }
 
-export default function TopBarActions() {
+export default function TopBarActions({ authAction = 'logout', onLogin, onExit }) {
   return (
     <div className="idle-top-actions">
       <AiStatusButton />
-      <EndButton />
+      <AuthButton authAction={authAction} onLogin={onLogin} onExit={onExit} />
     </div>
   );
 }

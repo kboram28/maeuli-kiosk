@@ -4,6 +4,7 @@ import AccessibleText from '../AccessibleText';
 import backIcon from '../assets/dock/back.svg';
 import homeIcon from '../assets/dock/home.svg';
 import textIcon from '../assets/dock/text.svg';
+import { cancelIdentity } from '../guestAccess';
 import { hasUnsavedWork, rememberLeaveFrom } from '../draftGuard';
 import { canGoBack, getScreenFromUrl, goBack, goToScreen } from '../screenFlow';
 import HelpPress from './HelpPress';
@@ -23,7 +24,9 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
   // 시연 대화가 있으면 그 문장을 문자로 표시에 보여 준다.
   const chat = (spoken.length ? spoken : (lines && lines.length ? lines : DEFAULT_LINES)).filter((line) => line?.text);
   const current = screen || getScreenFromUrl();
-  const backEnabled = canGoBack();
+  // 본인 확인 키패드의 뒤로는 세션을 끝내지 않고, 들어온 곳의 비회원 화면으로 간다.
+  const leaveIdentity = current === 'A-02' || current === 'A-03';
+  const backEnabled = leaveIdentity || canGoBack();
 
   const goHome = () => {
     if (hasUnsavedWork(current)) {
@@ -71,7 +74,7 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           className="kiosk-dock-btn"
           aria-label="뒤로가기"
           disabled={!backEnabled || undefined}
-          onClick={goBack}
+          onClick={leaveIdentity ? cancelIdentity : goBack}
         >
           <img src={backIcon} alt="" width="104" height="104" />
           <span>뒤로가기</span>

@@ -335,7 +335,11 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const member = isMember();
 
   useEffect(() => {
-    if (!member && mode !== 'catalog') goIfMember(screen);
+    // 장바구니·신청 확인·신청내역만 취소 때 공동구매 비회원으로 돌아간다.
+    if (!member && mode !== 'catalog') {
+      const marketGate = mode === 'cart' || mode === 'confirm' || mode === 'history';
+      goIfMember(screen, marketGate ? { entry: 'market' } : undefined);
+    }
   }, [member, mode, screen]);
 
   useEffect(() => {
@@ -510,11 +514,13 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const today = kstDate(new Date().toISOString());
 
   const goConfirm = () => {
-    if (!lines.length) {
-      goToScreen('D-02');
+    const next = lines.length ? 'D-04' : 'D-02';
+    // 비회원 주문·장바구니는 본인 확인 뒤 그 화면으로, 취소하면 공동구매로 돌아간다.
+    if (!isMember()) {
+      goIfMember(next, { entry: 'market' });
       return;
     }
-    goToScreen('D-04');
+    goToScreen(next);
   };
 
   const submit = async () => {
@@ -738,7 +744,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             <AccessibleText className="market-title">상품 카탈로그</AccessibleText>
             <div className="market-head-actions">
               {member ? null : <span className="notice-lock">본인 확인</span>}
-              <HelpPress className="notice-ghost market-head-link" label="내 신청내역" onActivate={() => goIfMember('D-06')} />
+              <HelpPress className="notice-ghost market-head-link" label="내 신청내역" onActivate={() => goIfMember('D-06', { entry: 'market' })} />
             </div>
           </div>
           {visitDay ? (
@@ -796,7 +802,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             <HelpPress
               className="market-summary-link"
               label={`장바구니 ${totals.count}개`}
-              onActivate={() => goToScreen('D-02')}
+              onActivate={() => (isMember() ? goToScreen('D-02') : goIfMember('D-02', { entry: 'market' }))}
             />
             <span className="market-summary-rule" aria-hidden="true" />
             <HelpPress className="notice-primary" label="신청 확인" onActivate={goConfirm} />
