@@ -1,4 +1,4 @@
-MOCK_VILLAGE_NOTICES = [
+[
     {
         "notice_id": "mock_village_001",
         "category": "VILLAGE_NOTICE",

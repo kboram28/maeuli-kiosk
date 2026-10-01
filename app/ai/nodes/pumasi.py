@@ -6,7 +6,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 
 from app.ai.state import AppState
 from app.core.config import settings
-from app.core.time import now_kst
+from app.core.time import KST, now_kst
 from app.ai.llm import model
 # [백엔드 수정] 백엔드 오류(회원 전용 등)를 사용자 문장으로 안내하고, 단말 키(X-Kiosk-Key)를 함께 보내기 위한 도구
 from app.ai.services.backend_client import BackendUserError, auth_headers, check_response
@@ -96,6 +96,8 @@ PUMASI_SYSTEM = """
 """
 
 # 내 지원 내역 조회 요청 키워드 (이 경우 전체 품앗이 목록 없이 내 지원 내역만 보여준다)
+# [백엔드 수정] 260930 — "신청"도 "지원"과 같은 뜻으로 자주 쓰는데(예: "내가 신청한 목록") 이 목록에
+# 없어서 전체 품앗이 목록까지 같이 보여주는 문제가 있었음 -> "신청" 계열 표현 추가
 MY_APPLICATION_KEYWORDS = [
     "지원 내역",
     "지원내역",
@@ -104,6 +106,12 @@ MY_APPLICATION_KEYWORDS = [
     "내 지원",
     "참여 내역",
     "참여내역",
+    "신청 내역",
+    "신청내역",
+    "신청한 내역",
+    "내가 신청한",
+    "내 신청",
+    "신청한 목록",
 ]
 
 # 지원 취소 의사 키워드 ("내가 지원한 거 취소할래" 가 지원 내역 조회로 가지 않도록)
@@ -322,15 +330,16 @@ def pumasi_list_node(state: AppState):
             )
 
     # 내 지원 목록
-    # 지원 취소(CANCELLED)한 것도 그대로 보여주고, 작업일이 지난 품앗이만 목록에서 뺀다.
+    # 지원 완료(APPLIED)인 것만 보여준다. 지원 취소한 것과 작업일이 지난 품앗이는 목록에서 뺀다.
     # 모집 목록(모집 중·모집 완료만 옴)과 맞춰 보지 않고, 모집 정보가 함께 오는 내 지원 내역 API 를 쓴다.
     my_result = fetch_my_pumasi_application_items(member_id)
     today = now_kst().date().isoformat()
     my_applications = [
         application
         for application in (my_result.get("data", []) if my_result.get("success") else [])
-        if str(application.get("work_date", ""))[:10] >= today
-        and (not filtered or matches_list_filter(application, list_filter))  # [AI 추가] 260928
+        if application.get("status", {}).get("code") == "APPLIED"
+        and str(application.get("work_date", ""))[:10] >= today
+        and (not filtered or matches_list_filter(application, list_filter))  # [AI 추가] 260928  [AI 수정] 260930
     ]
 
     if my_only:
@@ -349,8 +358,7 @@ def pumasi_list_node(state: AppState):
                 f'{i}. {application["task"]} / '
                 f'{application["work_date"]} / '
                 f'{application["time_slot"]["label"]} / '
-                f'{application["place"]} / '
-                f'{application["status"]["label"]}'
+                f'{application["place"]}'
             )
 
     if not my_only:
@@ -1045,6 +1053,7 @@ pumasi_request_info_model = model.with_structured_output(
     PumasiRequestInfo
 )
 
+# [AI 수정] 260929
 PUMASI_REQUEST_INFO_SYSTEM = """
 사용자가 품앗이 도우미를 모집하기 위해 말한 정보에서
 다음 항목만 추출하라.
@@ -1075,10 +1084,12 @@ PUMASI_REQUEST_INFO_SYSTEM = """
 - apply_deadline_at:
   지원자를 모집할 마감 일시
   "9월 24일", "내일까지", "오늘 저녁 6시까지"처럼 사용자가 모집 마감 시점을 말하면 해당 값을 추출한다.
+  반드시 YYYY-MM-DDTHH:MM:SS+09:00 로 쓴다. ("오늘 저녁 6시까지" -> 오늘 날짜T18:00:00+09:00)
 
 - work_date:
   실제 품앗이를 진행할 날짜.
   "9월 25일", "내일", "이번 주 금요일"처럼 사용자가 작업 날짜를 말하면 추출한다.
+  반드시 YYYY-MM-DD 로 쓴다. 이번 주·다음 주는 월요일부터 일요일까지로 본다.
 
 사용자가 말하지 않은 정보는 추측하지 말고 null로 반환한다.
 """
@@ -1147,6 +1158,7 @@ def pumasi_request_node(state: AppState):
     expected_field = missing_fields[0] if missing_fields else None
 
     extraction_input = f"""
+{today_line()}
 현재 수집해야 하는 항목: {expected_field}
 
 사용자 응답:
@@ -1243,6 +1255,18 @@ def check_request_required_fields(state: AppState):  # 라우팅 함수: 정보�
 
     return "enough"
 
+def describe_deadline(value) -> str:  # "2026-10-01T18:00:00+09:00" -> "10월 1일 오후 6시까지" [AI 추가] 260930
+    try:
+        dt = datetime.fromisoformat(str(value))
+    except ValueError:
+        return str(value)  # 날짜로 읽히지 않으면(사용자 발화 그대로 저장된 경우) 그대로 보여 준다
+
+    dt = dt.astimezone(KST) if dt.tzinfo else dt
+    meridiem = "오전" if dt.hour < 12 else "오후"
+    hour = dt.hour % 12 or 12
+    minute = f" {dt.minute}분" if dt.minute else ""
+    return f"{dt.month}월 {dt.day}일 {meridiem} {hour}시{minute}까지"
+
 def confirm_pumasi_request_node(state: AppState):  # 사용자에게 품앗이 지원 최종 확정을 확인받는 노드
     request = state.get("pumasi_request_state", {})
 
@@ -1253,7 +1277,7 @@ def confirm_pumasi_request_node(state: AppState):  # 사용자에게 품앗이 �
     task = request.get("task", "")
     equipment = request.get("equipment", "")
     headcount = request.get("headcount", "")
-    deadline = request.get("apply_deadline_at", "")
+    deadline = describe_deadline(request.get("apply_deadline_at", ""))  # [AI 수정] 260930
 
     response = (
         "다음 내용으로 품앗이 사람을 모집할까요?\n\n"

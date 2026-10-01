@@ -15,7 +15,7 @@ from pathlib import Path
 from sqlalchemy import delete
 
 from app.core.db import SessionLocal
-from app.models.mvp import Notice, NoticeTargetVillage, NoticeVersion, Village
+from app.models.mvp import Notice, NoticeEvent, NoticeQna, NoticeTargetVillage, NoticeVersion, Village
 
 MOCK_DIR = Path(__file__).resolve().parent.parent / "app" / "ai" / "mocks"
 NAMESPACE = uuid.UUID("6f1c2b8e-3d54-4c1a-9d0e-5b7a1e2f3c4d")
@@ -29,9 +29,20 @@ def to_dt(value: str | None) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
+def load_json(name: str):
+    return json.loads((MOCK_DIR / name).read_text(encoding="utf-8"))
+
+
 async def main() -> None:
-    notices = json.loads((MOCK_DIR / "MOCK_NOTICE_LIST.json").read_text(encoding="utf-8"))
-    versions = json.loads((MOCK_DIR / "MOCK_NOTICE_VERSIONS.json").read_text(encoding="utf-8"))
+    # [백엔드 수정] 260929 — 지자체 공지(MOCK_NOTICE_*)와 마을이장 공지(MOCK_VILLAGE_NOTICE_*)를
+    # 같이 시드한다. 어느 파일에서 왔는지로 source_type을 정한다(파일 안에 값이 따로 있지 않음).
+    gov_notices = [{**n, "source_type": "LOCAL_GOV"} for n in load_json("MOCK_NOTICE_LIST.json")]
+    village_notices = [{**n, "source_type": "VILLAGE_HEAD"} for n in load_json("MOCK_VILLAGE_NOTICE_LIST.json")]
+    notices = gov_notices + village_notices
+    versions = {
+        **load_json("MOCK_NOTICE_VERSIONS.json"),
+        **load_json("MOCK_VILLAGE_NOTICE_VERSIONS.json"),
+    }
 
     async with SessionLocal() as s:
         villages = (await s.execute(Village.__table__.select())).all()
@@ -41,6 +52,11 @@ async def main() -> None:
 
         # 이 스크립트로 넣은 공지만 지우고 다시 넣는다 (고정 UUID 로 구분)
         ids = [uuid.uuid5(NAMESPACE, n["notice_id"]) for n in notices]
+        # [백엔드 수정] 260930 — 실제로 쓰다 보면 이 공지를 읽은 기록(notice_event)·질문 기록(notice_qna)이
+        # 쌓여서 그걸 참조하는 notice_version을 못 지우고 매번 외래키 오류가 났다. 개발용 시드 스크립트라
+        # 이 기록들은 다시 만들면 되므로, 지우는 공지에 딸린 기록도 같이 지운다.
+        await s.execute(delete(NoticeEvent).where(NoticeEvent.notice_id.in_(ids)))
+        await s.execute(delete(NoticeQna).where(NoticeQna.notice_id.in_(ids)))
         await s.execute(delete(NoticeTargetVillage).where(NoticeTargetVillage.notice_id.in_(ids)))
         await s.execute(delete(NoticeVersion).where(NoticeVersion.notice_id.in_(ids)))
         await s.execute(delete(Notice).where(Notice.notice_id.in_(ids)))
@@ -53,10 +69,8 @@ async def main() -> None:
             if not v:
                 continue
             nid = uuid.uuid5(NAMESPACE, n["notice_id"])
-            # [백엔드 추가] 260929 — 데이터 담당이 목데이터에 "source_type": "VILLAGE_HEAD" 를
-            # 넣어 둔 몇 건만 "마을이장 공지"로 표시된다. 값이 없으면 지금까지처럼 지자체(LOCAL_GOV).
             s.add(Notice(notice_id=nid, provider_org=n["provider_org"], status="PUBLISHED",
-                         source_type=n.get("source_type", "LOCAL_GOV")))
+                         source_type=n["source_type"]))
             await s.flush()
             s.add(NoticeVersion(
                 notice_version_id=uuid.uuid4(), notice_id=nid,

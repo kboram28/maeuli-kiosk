@@ -139,6 +139,42 @@ class MarketOrderInfo(BaseModel):
 
 market_order_model = model.with_structured_output(MarketOrderInfo)
 
+# [AI 수정] 260929
+MARKET_ORDER_SYSTEM = """
+너는 이동장터 상품 주문 정보를 추출하는 에이전트다.
+
+사용자의 발화에서 주문하려는 상품들을 모두 추출하라.
+
+각 상품마다 다음 정보를 추출한다.
+- product: 상품명
+- quantity: 주문 수량
+
+사용자가 여러 상품을 말하면 items에 모두 넣는다.
+
+예:
+"계란 한 판이랑 라면 한 묶음"
+→
+items = [
+    {"product": "계란", "quantity": 1},
+    {"product": "신라면", "quantity": 1}
+]
+
+사용자가 상품만 말하고 수량을 말하지 않은 경우에는
+임의로 추측하지 않는다.
+
+[장바구니] 에 이미 담긴 상품에 대한 말이면 quantity 는 바뀐 뒤의 전체 수량으로 쓴다.
+- "계란 3개로 바꿔줘" -> {"product": "계란", "quantity": 3}
+- 장바구니에 계란 2개가 있을 때 "계란 하나 더" -> {"product": "계란", "quantity": 3}
+- "두부 빼줘", "두부는 안 살래" -> {"product": "두부", "remove": true}
+
+사용자가 번호("2번 두 개", "첫 번째 거")로 말하면
+번호를 붙여 보여준 상품에서 그 번호의 상품 이름을 product 로 쓴다.
+
+사용자가 주문하려는 게 아니라 상품을 찾거나 목록을 추려 보고 싶어 하면
+("세제만 보여줘", "라면 종류 뭐 있어?", "마실 거 있나?")
+items 는 비우고 wants_search=true 로 한다.
+"""
+
 # 상품 검색 [AI 추가] 260929
 class MarketProductFilter(BaseModel):
     keywords: list[str] = Field(default_factory=list)  # 하나라도 상품 이름에 들어가면 보여준다
@@ -170,7 +206,8 @@ def extract_market_product_filter(text: str, products: list[dict]) -> MarketProd
 
 def matches_market_product_filter(product: dict, f: MarketProductFilter) -> bool:
     text = compact(product.get("product_name")) + compact(product.get("category")) + compact(product.get("spec_note"))
-    return any(compact(keyword) in text for keyword in f.keywords)
+    # [백엔드 수정] 260930 — "물 있어?"처럼 화면 표시명과 겹치는 글자가 없는 구어체로 찾아도 되게 별칭 적용
+    return any(compact(_normalize_product_name(keyword)) in text for keyword in f.keywords)
 
 def _product_line(i: int, product: dict) -> str:
     specs = [
@@ -219,47 +256,23 @@ def search_market_products(state: AppState, products: list[dict], text: str) -> 
         "market_product_list": found,
     }
 
-# [AI 수정] 260929
-MARKET_ORDER_SYSTEM = """
-너는 이동장터 상품 주문 정보를 추출하는 에이전트다.
+# [백엔드 추가] 260930 — 실제 상품명과 겹치는 글자가 전혀 없는 구어체 표현만 여기 추가한다.
+# 대부분은 실제 이름이 부분적으로 들어 있어(예: "고등어"→"생고등어") 아래 부분일치로 잡힌다.
+# "생수"는 정식 명칭이라 그대로 두고, 사람들이 편하게 부르는 "물"만 별칭으로 연결한다.
+PRODUCT_NAME_ALIASES = {
+    "물": "생수",
+}
 
-사용자의 발화에서 주문하려는 상품들을 모두 추출하라.
-
-각 상품마다 다음 정보를 추출한다.
-- product: 상품명
-- quantity: 주문 수량
-
-사용자가 여러 상품을 말하면 items에 모두 넣는다.
-
-예:
-"계란 한 판이랑 라면 한 묶음"
-→
-items = [
-    {"product": "계란", "quantity": 1},
-    {"product": "신라면", "quantity": 1}
-]
-
-사용자가 상품만 말하고 수량을 말하지 않은 경우에는
-임의로 추측하지 않는다.
-
-[장바구니] 에 이미 담긴 상품에 대한 말이면 quantity 는 바뀐 뒤의 전체 수량으로 쓴다.
-- "계란 3개로 바꿔줘" -> {"product": "계란", "quantity": 3}
-- 장바구니에 계란 2개가 있을 때 "계란 하나 더" -> {"product": "계란", "quantity": 3}
-- "두부 빼줘", "두부는 안 살래" -> {"product": "두부", "remove": true}
-
-사용자가 번호("2번 두 개", "첫 번째 거")로 말하면
-번호를 붙여 보여준 상품에서 그 번호의 상품 이름을 product 로 쓴다.
-
-사용자가 주문하려는 게 아니라 상품을 찾거나 목록을 추려 보고 싶어 하면
-("세제만 보여줘", "라면 종류 뭐 있어?", "마실 거 있나?")
-items 는 비우고 wants_search=true 로 한다.
-"""
+def _normalize_product_name(name: str) -> str:
+    return PRODUCT_NAME_ALIASES.get(name, name)
 
 # [AI 추가] 260929
 # 장바구니는 백엔드에 실시간으로 저장한다 (프론트 공동구매 화면과 같다).
 # 상품과 수량이 정해지는 즉시 담고, 주문 확정은 담긴 장바구니를 그대로 요청으로 보낸다.
 # market_order_state 에는 수량을 아직 말하지 않아 담지 못한 상품만 둔다.
 def _find_product(products: list[dict], name: str) -> dict | None:
+    name = _normalize_product_name(name)  # [백엔드 수정] 260930
+
     # 이름이 같은 상품 -> 띄어쓰기 무시하고 같은 상품 -> 이름이 들어가는 상품이 하나뿐일 때 그 상품
     exact = next((p for p in products if p.get("product_name") == name), None)
     if exact:
@@ -387,6 +400,13 @@ def market_order_node(state: AppState):  # 상품 주문 노드
                 "active_flow": "market"
             }
 
+        # [AI 추가] 260930 첫마디에 상품과 수량을 같이 말했으면 ("계란 하나, 우유 하나 시킬래")
+        # 목록만 보여주고 다시 묻지 않고 바로 장바구니에 담는다. 주문은 회원만 할 수 있다.
+        if state.get("member_id"):
+            ordered = collect_market_order(state, products, text, shown=products, first_turn=True)
+            if ordered is not None:
+                return ordered
+
         # 찾는 상품을 말했으면 ("라면 있어?") 추린 목록으로 시작한다 [AI 추가] 260929
         searched = search_market_products(state, products, text)
 
@@ -424,12 +444,6 @@ def market_order_node(state: AppState):  # 상품 주문 노드
         }
 
     # collecting 단계
-    if phase == "awaiting_product":
-        phase = "collecting"
-
-    current_order = state.get("market_order_state", {}) or {"items": []}
-
-    # 상품 목록과 지금 장바구니 (담긴 상품의 수량 변경·빼기를 알아듣기 위해) [AI 추가] 260929
     products = fetch_market_product_list(session_token)
     if isinstance(products, dict) and products.get("success") is False:
         return {
@@ -438,8 +452,21 @@ def market_order_node(state: AppState):  # 상품 주문 노드
             "market_order_phase": "awaiting_product",
         }
 
+    return collect_market_order(state, products, text, shown=state.get("market_product_list") or [])
+
+def collect_market_order(state: AppState, products: list[dict], text: str,
+                         shown: list[dict], first_turn: bool = False) -> dict | None:
+    """발화에서 상품과 수량을 읽어 장바구니에 반영한다.
+    first_turn=True (장보기 첫마디) 일 때는 수량까지 말한 상품이 없으면 None 을 돌려주고,
+    부른 쪽이 평소처럼 상품 목록을 보여준다. [AI 수정] 260930"""
+    current_order = state.get("market_order_state", {}) or {"items": []}
+
+    # 지금 장바구니 (담긴 상품의 수량 변경·빼기를 알아듣기 위해) [AI 추가] 260929
     cart = load_market_cart(state, products)
     if cart.get("success") is False:
+        if first_turn:
+            return None
+
         return {
             "action": "MARKET_SERVICE_ERROR",
             "response": cart.get("user_message", "장바구니를 불러오지 못했어요."),
@@ -451,9 +478,10 @@ def market_order_node(state: AppState):  # 상품 주문 노드
     ) or "(비어 있음)"
 
     # 화면에 번호를 붙여 보여준 상품 ("2번 두 개" 를 알아듣기 위해) [AI 추가] 260929
+    # 첫마디에는 아직 보여준 목록이 없으므로 전체 상품을 준다 ("물" 을 "생수" 로 알아듣기 위해) [AI 수정] 260930
     shown_text = "\n".join(
         f'{i}번: {p.get("product_name", "")}'
-        for i, p in enumerate(state.get("market_product_list") or [], 1)
+        for i, p in enumerate(shown, 1)
     ) or "(없음)"
 
     result = market_order_model.invoke([
@@ -476,6 +504,11 @@ def market_order_node(state: AppState):  # 상품 주문 노드
         }
     ])
 
+    if first_turn:
+        # 수량까지 말한 상품이 하나도 없으면 ("장보고 싶어", "라면 있어?", "계란 살래") 목록부터 보여준다
+        if result.wants_search or not any(item.quantity for item in result.items):
+            return None
+
     # 주문이 아니라 상품을 찾는 말이면 ("세제만 보여줘") 담아 둔 주문은 그대로 두고 목록을 추려 보여준다 [AI 추가] 260929
     if result.wants_search:
         searched = search_market_products(state, products, text)
@@ -489,9 +522,13 @@ def market_order_node(state: AppState):  # 상품 주문 노드
     # 상품과 수량이 정해진 것은 바로 장바구니에 담는다 [AI 수정] 260929
     pending, problems = apply_to_market_cart(state, result.items, products, cart["lines"])
 
+    # 첫마디에 바로 담은 경우 주문 흐름을 연다 [AI 추가] 260930
+    opened = {"active_flow": "market", "market_product_list": shown} if first_turn else {}
+
     # 담지 못한 상품이 있으면 알려 주고 다음 말을 기다린다 (담은 것은 장바구니에 남아 있다)
     if problems:
         return {
+            **opened,
             "market_order_state": {"items": pending},
             "market_order_phase": "awaiting_product",
             "action": "market_order_missing_info",
@@ -499,6 +536,7 @@ def market_order_node(state: AppState):  # 상품 주문 노드
         }
 
     return {
+        **opened,
         "market_order_state": {
             "items": pending  # [AI 수정] 260929
         },
@@ -508,7 +546,7 @@ def market_order_node(state: AppState):  # 상품 주문 노드
     }
 
 # 주문 정보 확인
-def check_order_node(state: AppState):  # 주문정보가 다 모였는지 검증하는 노드
+def check_order_node(state: AppState):  # 주문정보가(물건 이름, 개수) 다 모였는지 검증하는 노드
     order = state.get("market_order_state", {}) or {}  # [AI 수정] 260929
     items = order.get("items", [])
 
@@ -960,6 +998,37 @@ def _visit_date_text(visit_date) -> str:
     except ValueError:
         return "방문일 미정"
 
+def _merge_history_items(items: list[dict]) -> list[dict]:  # [AI 추가] 260930
+    # 같은 방문일에 여러 번 주문한 같은 상품을 하나로 합친다 (화면 MarketHomeScreen 의 mergeHistoryRows 와 같은 기준)
+    # 상품 목록에 없는 별도 물품(가격 모름)은 같은 이름의 상품과 섞이지 않게 따로 묶는다
+    merged: dict = {}
+
+    for item in items:
+        name = item.get("product_name") or item.get("requested_name") or item.get("item_id")
+        is_extra = item.get("expected_unit_price") is None and not item.get("product_id")
+        key = ("extra" if is_extra else "product", name)
+
+        row = merged.get(key)
+        if row is None:
+            merged[key] = {**item, "quantity": item.get("quantity") or 0, "is_extra": is_extra,
+                           "labels": [], "mart_notes": []}
+            row = merged[key]
+        else:
+            row["quantity"] += item.get("quantity") or 0
+
+        # 주문마다 상태·마트 메모가 다를 수 있으므로 겹치지 않게 모두 모은다
+        # [AI 수정] 260930 "요청 접수"는 주문하면 당연한 기본 상태라 읽지 않는다 (마트 전달·품절 등 달라진 상태만 읽는다)
+        status = item.get("status") or {}
+        label = status.get("label")
+        if status.get("code") == "REQUESTED" or label == "요청 접수":
+            label = None
+        if label and label not in row["labels"]:
+            row["labels"].append(label)
+        if item.get("mart_note") and item["mart_note"] not in row["mart_notes"]:
+            row["mart_notes"].append(item["mart_note"])
+
+    return list(merged.values())
+
 def market_history_node(state: AppState):
     session_token = state.get("session_token")
 
@@ -995,6 +1064,7 @@ def market_history_node(state: AppState):
         products = []
 
     lines = ["장터 주문 내역이에요."]
+    has_extra = False  # 별도 물품이 하나라도 있으면 마지막에 화면과 같은 안내를 한 번 읽는다 [AI 추가] 260930
 
     for visit in visits:
         header = _visit_date_text(visit.get("visit_date")) + " 방문"
@@ -1009,44 +1079,43 @@ def market_history_node(state: AppState):
             header += f" ({', '.join(details)})"
         lines.append(header)
 
-        # 취소·품절(품절은 요청 취소로 처리됨) 품목은 산 것처럼 들리지 않게 목록에서 뺀다
+        # [AI 수정] 260930 화면(isCancelledHistoryItem)과 같게 취소 품목만 조용히 뺀다.
+        # 품절 품목은 화면처럼 "품절 — 요청 취소" 상태를 붙여 읽는다
         live_items = [
             item for item in visit["items"]
-            if (item.get("status") or {}).get("code") not in ("CANCELLED", "OUT_OF_STOCK")
+            if (item.get("status") or {}).get("code") != "CANCELLED"
+            and (item.get("status") or {}).get("label") != "취소"
         ]
-        cancelled_count = len(visit["items"]) - len(live_items)
 
         if not live_items:
             lines.append("이 날 주문한 물건은 모두 취소되었어요.")
             continue
 
-        for item in live_items:
+        for item in _merge_history_items(live_items):  # [AI 수정] 260930 같은 상품은 합쳐서 읽는다
             name = item.get("product_name") or item.get("requested_name") or "상품"
+            if item["is_extra"]:
+                name += " (별도 물품)"  # 화면 historyItemName 과 같게 표시 [AI 추가] 260930
+                has_extra = True  # [AI 추가] 260930
             product = next(
                 (p for p in products if p.get("product_name") == item.get("product_name")),
                 None
             )
-            label = (item.get("status") or {}).get("label")
-            line = f"- {name} {item.get('quantity', 0)}{_unit_of(product)}"
-            if label:
-                line += f" ({label})"
-            if item.get("mart_note"):
-                line += f" - 마트 메모: {item['mart_note']}"
+            line = f"- {name} {item['quantity']}{_unit_of(product)}"
+            if item["labels"]:
+                line += f" ({', '.join(item['labels'])})"
+            if item["mart_notes"]:
+                line += f" - 마트 메모: {' / '.join(item['mart_notes'])}"
             lines.append(line)
 
-        if cancelled_count:
-            lines.append(f"취소되거나 품절된 {cancelled_count}개 품목은 빼고 알려 드렸어요.")
-
-        # 취소·품절 품목은 백엔드가 합계에서 이미 뺐다
+        # 취소·품절 품목은 백엔드가 합계에서 이미 뺐다 (화면은 품절 품목도 더하지만, 음성은 백엔드 합계를 따른다)
         expected_total = visit.get("expected_total") or {}
         total_amount = expected_total.get("amount")
         if total_amount:
             lines.append(f"예상 합계는 약 {total_amount:,}원이에요.")
 
-        # 단가를 모르는 품목은 합계에 들어가지 않으므로 알려 준다
-        excluded = expected_total.get("excluded_item_count") or 0
-        if excluded:
-            lines.append(f"가격을 모르는 {excluded}개 품목은 합계에서 뺐어요.")
+    # [AI 수정] 260930 "가격을 모르는 N개 품목" 대신 화면 안내 문구를 그대로 읽는다
+    if has_extra:
+        lines.append("별도 물품은 가격 합계에서 빠져요.")
 
     return {
         "action": "OPEN_MARKET_HISTORY",
@@ -1094,7 +1163,9 @@ def my_cancelable_market_items(session_token: str | None) -> dict:
     if not isinstance(products, list):
         products = []
 
-    cancelable = []
+    # [AI 수정] 260930 주문 내역(_merge_history_items)과 같은 기준으로, 같은 방문일의 같은 상품은 한 줄로 합친다.
+    # 취소는 품목(item_id)마다 따로 보내야 하므로 합쳐진 주문들을 parts 에 모아 둔다.
+    merged: dict = {}
     sent_count = 0  # 마감이 지나 취소할 수 없는 품목 수 (안내용)
 
     for visit in data.get("visits") or []:
@@ -1106,22 +1177,40 @@ def my_cancelable_market_items(session_token: str | None) -> dict:
             if code != "REQUESTED":
                 continue
 
-            product = next(
-                (p for p in products if p.get("product_name") == item.get("product_name")),
-                None
-            )
-            cancelable.append({
+            name = item.get("product_name") or item.get("requested_name") or "상품"
+            is_extra = item.get("expected_unit_price") is None and not item.get("product_id")
+            key = (visit.get("visit_id") or visit.get("visit_date"), "extra" if is_extra else "product", name)
+            quantity = item.get("quantity") or 0
+            part = {
                 "item_id": item.get("item_id"),
                 "item_version": item.get("item_version", 1),
-                "name": item.get("product_name") or item.get("requested_name") or "상품",
-                "quantity": item.get("quantity", 0),
-                "unit": _unit_of(product),
-                "expected_amount": item.get("expected_amount"),
-                "visit_date": visit.get("visit_date"),
-                "mart_name": visit.get("mart_name"),
-            })
+                "quantity": quantity,
+            }
 
-    return {"success": True, "data": cancelable, "sent_count": sent_count}
+            row = merged.get(key)
+            if row is None:
+                product = next(
+                    (p for p in products if p.get("product_name") == item.get("product_name")),
+                    None
+                )
+                merged[key] = {
+                    "item_id": item.get("item_id"),  # 목록에서 이 줄을 고를 때 쓰는 ID (합쳐진 첫 주문의 ID)
+                    "name": name + (" (별도 물품)" if is_extra else ""),
+                    "quantity": quantity,
+                    "unit": _unit_of(product),
+                    "expected_amount": item.get("expected_amount"),
+                    "visit_date": visit.get("visit_date"),
+                    "mart_name": visit.get("mart_name"),
+                    "parts": [part],
+                }
+                continue
+
+            row["quantity"] += quantity
+            row["parts"].append(part)
+            if item.get("expected_amount") is not None:
+                row["expected_amount"] = (row["expected_amount"] or 0) + item["expected_amount"]
+
+    return {"success": True, "data": list(merged.values()), "sent_count": sent_count}
 
 def _cancel_item_text(item: dict) -> str:
     # "9월 22일 방문 - 계란 2판"
@@ -1306,19 +1395,32 @@ def connect_backend_market_cancel_node(state: AppState):
         "market_cancel_confirm": None
     }
 
-    result = cancel_market_request_item(
-        item_id=selected["item_id"],
-        expected_version=selected["item_version"],
-        session_token=state.get("session_token"),
-    )
+    # [AI 수정] 260930 한 줄로 합쳐 보여준 주문은 합쳐진 품목을 모두 취소한다
+    cancelled_quantity = 0
 
-    if result.get("success") is False:
-        # 실패 안내는 백엔드의 user_sentences 를 그대로 읽어 준다 (예: 요청 마감이 지난 경우)
-        return {
-            **clear,
-            "response": result.get("user_message", "주문을 취소하지 못했어요."),
-            "action": "MARKET_CANCEL_FAILED"
-        }
+    for part in selected["parts"]:
+        result = cancel_market_request_item(
+            item_id=part["item_id"],
+            expected_version=part["item_version"],
+            session_token=state.get("session_token"),
+        )
+
+        if result.get("success") is False:
+            # 실패 안내는 백엔드의 user_sentences 를 그대로 읽어 준다 (예: 요청 마감이 지난 경우)
+            response = result.get("user_message", "주문을 취소하지 못했어요.")
+            if cancelled_quantity:
+                response = (
+                    f"{selected['name']} {cancelled_quantity}{selected['unit']}만 취소했고, "
+                    f"나머지는 취소하지 못했어요.\n{response}"
+                )
+
+            return {
+                **clear,
+                "response": response,
+                "action": "MARKET_CANCEL_FAILED"
+            }
+
+        cancelled_quantity += part["quantity"]
 
     return {
         **clear,

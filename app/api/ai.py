@@ -1,3 +1,5 @@
+import re
+
 import requests
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -24,6 +26,25 @@ router = APIRouter(
 )
 
 
+# [백엔드 추가] 260930 — 긴 응답을 한 번에 음성 합성하면 너무 오래 걸리거나(수십 초 이상)
+# 글자 수 제한에 걸려 아예 실패할 수 있어서, 문장 단위로 미리 쪼개 둔다.
+# 줄바꿈을 기준으로 먼저 나눈다 — "1. [마을이장] ..." 같은 번호 매긴 줄은 그 자체로 한 덩어리라야
+# 자연스럽다(번호의 마침표에서까지 쪼개면 "1." 만 따로 어색하게 끊겨 읽힌다). 한 줄이 그래도 너무
+# 길면(문단형 답변) 그 줄만 문장 단위로 더 쪼갠다.
+def _split_sentences(text: str, limit: int = 30, max_len: int = 200) -> list[str]:
+    if not text:
+        return []
+    lines = [line.strip() for line in text.strip().split("\n") if line.strip()]
+    result = []
+    for line in lines:
+        if len(line) <= max_len:
+            result.append(line)
+        else:
+            parts = re.split(r"(?<=[.!?。])\s+", line)
+            result.extend(p.strip() for p in parts if p.strip())
+    return result[:limit]
+
+
 # [백엔드 추가] STT 없이 텍스트로 시연할 때(조종 창 → 키오스크 창) 화면도 함께 넘어가 보이도록,
 # 그래프 내부 action(app/ai/nodes/*.py 의 "action": "..." 값)을 화면 코드(frontend/src/flowRoutes.js)로
 # 옮겨 준다. 중간 입력 단계(예: 장바구니 담는 중, 모집 정보 입력 중)는 그 화면이 필요로 하는 값을
@@ -44,6 +65,14 @@ ACTION_SCREEN_MAP = {
     # notice_id 노출 작업(할 일로 남김) 이후에 더 정확하게 만들 수 있음.
     "SHOW_NOTICE_ANSWER": "C-01",
     # 품앗이 — 모집(등록)
+    # [백엔드 추가] 260930 — "품앗이 모집하고 싶어"라고 말하면 날짜·장소·할 일 등을 순서대로 묻는
+    # PUMASI_REQUEST_COLLECTING 단계로 들어가는데, 이 값이 화면 이동 목록에 없어서 화면이 전혀
+    # 안 움직이는 문제가 있었음. E-02는 모집 등록 흐름의 첫 화면이라 우선 여기로라도 이동시킴.
+    # 단, E-02~E-04는 터치로 입력받는 화면이라 지금은 음성으로 이미 답한 내용을 화면에 그대로
+    # 보여주지는 못한다(화면이 자기 데이터를 스스로 불러오는 방식이 아니라 터치 입력 상태로 관리됨).
+    # 음성 대화 내용을 단계별로 화면에 실시간 반영하려면 모델이 수집 중인 값(pumasi_request_state)을
+    # 대화 응답에 함께 실어 보내고, 프론트가 그 값을 받아 화면에 채우는 작업이 추가로 필요함(할 일로 남김).
+    "PUMASI_REQUEST_COLLECTING": "E-02",
     "PUMASI_REQUEST_COMPLETED": "E-05",
     # 품앗이 — 지원(참여). E-06 지원 가능 목록, E-09 지원 완료.
     # [백엔드 수정] E-09는 "지원 완료" 화면이라(프론트 확인), 아직 완료 전인 목록/선택 단계를
@@ -51,6 +80,10 @@ ACTION_SCREEN_MAP = {
     # 이 대화가 화면이 필요로 하는 값(E-07/E-08)을 갖고 있지 않아 화면 이동을 안 한다.
     "PUMASI_HELP_REQUEST_LIST": "E-06",
     "PUMASI_APPLY_LIST": "E-06",
+    # [백엔드 추가] 260930 — 비회원이 "지원하고 싶어"라고 하면 "지원은 본인 확인 뒤에, 목록은
+    # 볼 수 있어요"라고 말은 하면서 화면은 안 움직이고 있었음. E-06은 본인 확인 없이도 목록을
+    # 스스로 불러오는 화면이라(GET /help-requests가 비회원도 허용), 말한 대로 화면도 보여준다.
+    "PUMASI_APPLY_MEMBER_ONLY": "E-06",
     "PUMASI_APPLY_COMPLETED": "E-09",
     # 품앗이 — 지원 취소(260928). 목록·취소 완료 모두 "내 품앗이"(E-10)에서 그대로 보인다.
     "PUMASI_CANCEL_LIST": "E-10",
@@ -94,6 +127,24 @@ class AIChatIn(BaseModel):
     tts: bool = False
 
 
+# [백엔드 추가] 260930 — 프론트가 품앗이 모집 입력 화면(E-02/E-03)에 음성으로 이미 답한 내용을
+# 실시간으로 채워 보여주려고 만든 필드(frontend/src/demo/helpDraftFromAi.js). 모델 내부 상태의
+# time_slot은 {code,label} 객체인데 프론트는 문자열 코드(예: "MORNING")를 기대하므로 code만 뽑아 보낸다.
+def _pumasi_draft(raw: dict | None) -> dict | None:
+    if not raw:
+        return None
+    draft = {
+        "task": raw.get("task"),
+        "work_date": raw.get("work_date"),
+        "time_slot": (raw.get("time_slot") or {}).get("code"),
+        "place": raw.get("place"),
+        "headcount": raw.get("headcount"),
+        "equipment": raw.get("equipment"),
+    }
+    draft = {k: v for k, v in draft.items() if v not in (None, "")}
+    return draft or None
+
+
 class AIChatOut(BaseModel):
     response: str
     selected_agent: str | None = None
@@ -112,6 +163,14 @@ class AIChatOut(BaseModel):
     # 그 공지의 ID·버전. 있으면 공지 상세(C-02/C-03)로 정확히 이동시킬 수 있다.
     notice_id: str | None = None
     notice_version_no: int | None = None
+    # [백엔드 추가] 260930 — response를 문장 단위로 미리 쪼개 둔 것. 긴 답변(공지 목록 등)을
+    # 한 덩어리로 음성 합성하면 시간이 아주 오래 걸리거나(수십 초~분 단위) 글자 수 제한에 걸려
+    # 소리가 아예 안 나올 수 있다. speak() 처럼 문장 배열을 순서대로 재생하는 함수에 response
+    # 대신 이 배열을 넘기면, 문장마다 짧게 합성되어 훨씬 빨리·안정적으로 재생된다.
+    response_sentences: list[str] = []
+    # [백엔드 추가] 260930 — 품앗이 모집 입력 중(PUMASI_REQUEST_COLLECTING)일 때만 채워진다.
+    # task/work_date/time_slot/place/headcount/equipment 중 음성으로 이미 답한 값만 담긴다.
+    pumasi_request_state: dict | None = None
 
 
 @router.post("/chat", response_model=AIChatOut)
@@ -164,16 +223,20 @@ async def chat(
         # 실어 보내면, 지금 턴이 실제로 그 답변(SHOW_NOTICE_ANSWER)일 때만 내보낸다.
         notice_id = result.get("current_notice_id") if action == "SHOW_NOTICE_ANSWER" else None
         notice_version_no = result.get("current_notice_version_no") if action == "SHOW_NOTICE_ANSWER" else None
+        pumasi_request_state = _pumasi_draft(result.get("pumasi_request_state")) \
+            if action == "PUMASI_REQUEST_COLLECTING" else None
     except BackendUserError as e:
         # 백엔드가 사용자에게 알려 주라고 한 오류(회원 전용, 마감, 중복 지원 등)는 대화 응답으로 돌려준다
         response_text, selected_agent, should_end, action = e.message, None, False, None  # [AI 수정] 260929
         help_request_id = market_request_id = None
         notice_id = notice_version_no = None
+        pumasi_request_state = None
     except requests.RequestException:
         response_text = "잠시 문제가 생겼어요. 조금 뒤 다시 말씀해 주세요."
         selected_agent, should_end, action = None, False, None  # [AI 수정] 260929
         help_request_id = market_request_id = None
         notice_id = notice_version_no = None
+        pumasi_request_state = None
 
     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
@@ -198,4 +261,6 @@ async def chat(
         market_request_id=market_request_id,
         notice_id=notice_id,
         notice_version_no=notice_version_no,
+        response_sentences=_split_sentences(response_text),
+        pumasi_request_state=pumasi_request_state,
     )
