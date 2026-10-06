@@ -48,18 +48,37 @@ docker compose exec api python -m scripts.smoke_test
 ```
 
 ## 브랜치 규칙
-- 모든 작업의 기준은 `develop`. 작업 시작 전에 `develop` 을 먼저 받는다 (`git fetch && git merge origin/develop`).
-- `app/ai` 는 모델 담당, `app/api` `app/core` `app/models` `alembic` `scripts` 는 백엔드 담당.
-  서로의 영역을 고칠 때는 `# [백엔드 수정]` 처럼 눈에 띄는 주석으로 표시한다.
+- 모든 작업의 기준은 `develop`(버전2 작업은 `develop_v2`, 아래 참고). **작업을 다시 시작할 때마다** 가장 먼저
+  통합 브랜치를 받는다 (`git fetch && git merge origin/develop` 또는 `origin/develop_v2`) — 며칠 쉬었다 오면 꼭 먼저 받는다.
+- `app/ai` 는 모델 담당, `app/api` `app/core` `app/models` `alembic` `scripts` 는 백엔드 담당, `frontend/` 는 프론트 담당.
+  **다른 담당자 영역의 파일은 직접 고치지 않는다.** 그 영역에서 뭔가 바뀌어야 할 것 같으면, 코드로 고치지 말고
+  "이런 동작이 필요하다"를 설명해서 그 담당자(또는 백엔드)에게 요청한다. 특히 API의 동작 규칙(마감·권한 등)을
+  바꾸는 결정은 백엔드/팀 논의 없이 코드로 먼저 바꾸지 않는다.
+  정말 같은 파일을 건드려야만 하는 상황이면 `# [백엔드 수정]`처럼 눈에 띄는 주석으로 표시한다.
 - DB 스키마 변경(`alembic`)은 백엔드에서만 만든다 (마이그레이션 순서를 하나로 유지).
 - 음성·대화 경로의 초안 API(`PUT /api/sessions/{id}/drafts/...`)는 모델이 slots 만 넘기면 백엔드가 검사·확인 문구를 만든다.
   확정은 `POST /api/help-requests`, `POST /api/market/requests` 에 `draft_id` + `confirmed:true`.
 - 새로 추가한 API 는 명세서 v15 (`app/ai/api_specification/`) 와 다르지 않은지 확인한다.
 
+### 푸시·병합·풀 타이밍
+- **푸시**: 기능 하나(또는 버그 수정 하나)가 끝나면 그 단위로 바로 푸시한다. 며칠치를 모아서 한 번에 올리지 않는다 —
+  쌓아둘수록 백엔드가 확인·병합할 때 충돌·회귀를 찾기 어려워진다.
+- **병합**: 푸시한다고 바로 `develop`에 반영되는 게 아니다. 백엔드가 라이브 테스트를 거쳐 병합하고, 끝나면 알려준다.
+  급하게 필요한 변경이면 미리 말해서 먼저 봐달라고 요청한다.
+- **풀**: 병합됐다는 연락을 받으면, 하던 작업 브랜치에 `develop`(`develop_v2`)을 받아서 미리 충돌을 없앤다.
+  연락받기 전까지는 그 변경이 아직 반영 안 된 것으로 보고 작업한다.
+- **서버를 며칠 쉬었다 다시 쓸 때**: 테스트/시연 데이터(방문 일정·품앗이 모집 날짜 등)는 날짜가 지나 있을 수 있다.
+  아래로 다시 채운다:
+  ```
+  docker compose exec api python scripts/seed_market.py
+  docker compose exec api python scripts/seed_pumasi.py
+  ```
+
 ### 병합·배포 절차
-- 각자 기능 브랜치(`feature/model`, `feature/frontend_2`, `feature/backend` 등)에 푸시한다. `develop`에 직접 푸시하지 않는다.
-- 병합은 백엔드가 진행한다: 올라온 변경을 실제 API로 라이브 테스트(세션 발급 → 본인 확인 → 실제 대화·주문 흐름) → 문제 없으면 `git merge --no-ff`로 `develop`에 병합.
-  라이브 테스트에서 문제(특히 회귀)가 발견되면 병합을 보류하고, 원인·수정 방향을 정리해서 해당 담당자에게 돌려준다.
+- 각자 기능 브랜치(`feature/model`, `feature/frontend_2`, `feature/backend` 등. 버전2는 `_ver2` 접미사)에 푸시한다.
+  `develop`/`develop_v2`에 직접 푸시하지 않는다.
+- 병합은 백엔드가 진행한다: 올라온 변경을 실제 API로 라이브 테스트(세션 발급 → 본인 확인 → 실제 대화·주문 흐름) → 문제 없으면 `git merge --no-ff`로 병합.
+  라이브 테스트에서 문제(특히 회귀, 또는 담당 영역을 벗어난 수정)가 발견되면 병합을 보류하고, 원인·수정 방향을 정리해서 해당 담당자에게 돌려준다.
 - 병합 전후로 항상 통과시킨다 (순서: 로컬 → 클라우드):
   ```
   docker compose exec api python -m pytest
@@ -69,13 +88,14 @@ docker compose exec api python -m scripts.smoke_test
 - 배포(백엔드 변경 시): 클라우드 서버에서 `git pull origin develop` → `docker compose up -d --build api` → 위 smoke_test 재확인.
 - 배포(프론트 변경 시): 위 배포에 더해 `bash scripts/build_frontend.sh` → `docker compose up -d --force-recreate caddy`.
 - 같은 파일을 서로 건드려서 병합 충돌이 나면, 한쪽을 버리지 않고 두 변경의 의미를 모두 살려서 합친다.
+- `develop_v2`는 현재 운영 중인 시연 서버(211.233.192.254)에는 배포하지 않는다 — 그 서버는 MVP(`develop`) 상태를 유지한다.
 
 ### 버전2(MVP 이후) 브랜치 전략
-- MVP 시연(2026-10-01) 상태는 태그 `v1.0-mvp`로 남겨둔다. 되돌아갈 필요가 있으면 이 태그를 기준으로 삼는다.
-- 통합 브랜치는 계속 `develop` 하나로 유지한다 — 버전2용 별도 통합 브랜치를 새로 만들지 않는다.
-- 새 기능 브랜치는 `_ver2` 접미사로 구분한다: `feature/model_ver2`, `feature/frontend_ver2`, `feature/backend_ver2`.
-  (기존 `feature/model`, `feature/frontend_2` 등 MVP용 브랜치는 그대로 두고 더 안 씀)
-- 병합·배포 절차는 위 "병합·배포 절차"와 동일하게 적용한다.
+- MVP 시연(2026-10-01) 상태는 태그 `v1.0-mvp`로 남겨뒀다. 되돌아갈 필요가 있으면 이 태그를 기준으로 삼는다.
+- `develop`은 MVP 라인으로 그대로 유지한다(운영 중인 시연 서버가 바라보는 브랜치). 버전2 작업은 **별도 통합 브랜치 `develop_v2`**에서 진행한다.
+- 새 기능 브랜치는 `_ver2` 접미사로 구분해서 `develop_v2`에 병합한다: `feature/model_ver2`, `feature/frontend_ver2`, `feature/backend_ver2`.
+  (기존 `feature/model`, `feature/frontend_2` 등 MVP용 브랜치는 `develop`에만 계속 병합한다)
+- 병합·배포 절차는 위 "병합·배포 절차"와 동일하게 적용한다. 단, `develop_v2`는 아직 별도 배포 서버가 없으면 로컬에서만 검증한다.
 
 ## API 규칙 (명세서 v15)
 - 모든 경로는 `/api/...` 로 시작한다.
