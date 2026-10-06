@@ -9,3 +9,4 @@ web/
 
 graph_diff.txt
 graph_local_diff.txt
+face/adaface/pretrained/*.ckpt
