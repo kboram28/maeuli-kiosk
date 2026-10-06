@@ -329,8 +329,6 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const [dropTarget, setDropTarget] = useState(null);
   const [serverReceipt, setServerReceipt] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
-  // 신청내역에서 펼쳐 둔 방문일. 햄버거 버튼을 눌러 그 방문의 장바구니를 연다.
-  const [openVisits, setOpenVisits] = useState({});
 
   const screen = SCREENS[mode] || 'D-01';
   const label = mode === 'history' ? '내 공동구매 신청내역' : '상품 카탈로그';
@@ -398,8 +396,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       .then(() => getMarketVisits({ limit: 5 }))
       .then(async (data) => {
         if (!alive) return;
-        // 신청 마감이 지나도 오늘 이후 가장 가까운 방문일로 주문한다.
-        const open = (data?.visits ?? [])[0] ?? null;
+        const open = (data?.visits ?? []).find((item) => item.status?.code === 'OPEN') ?? data?.visits?.[0] ?? null;
         // 상품은 방문 일정에 없다. 항상 상품 목록 API에서 받는다.
         const catalog = await getMarketProducts({ limit: 50 });
         if (!alive) return;
@@ -506,12 +503,11 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const deadlineIso = kstDate(visit?.order_deadline_at);
   const visitDay = visit?.visit_date ? dateWithWeekday(visit.visit_date) : '';
   const deadlineLabel = formatDeadlineCountdown(deadlineIso);
-  // 마감일이 지난 뒤에는 마감 문구를 빼서, 주문은 다음 방문일로 들어간다는 것만 보여 준다.
   const cartSub = visit?.visit_date
-    ? `${toKoreanDate(visit.visit_date)} 방문${deadlineLabel ? ` · ${toKoreanDate(deadlineIso)}까지 신청해요` : ''}`
+    ? `${toKoreanDate(visit.visit_date)} 방문${deadlineIso ? ` · ${toKoreanDate(deadlineIso)}까지 신청해요` : ''}`
     : '';
   const confirmSub = visitDay
-    ? `${visitDay} 방문${deadlineLabel ? ` · ${dateWithWeekday(deadlineIso)}까지` : ''}`
+    ? `${visitDay} 방문${deadlineIso ? ` · ${dateWithWeekday(deadlineIso)}까지` : ''}`
     : '';
   const asOf = toKoreanDate(String(products.find((product) => product.expected_price_as_of)?.expected_price_as_of || '').slice(0, 10));
   const priceNote = `가격은 조금 달라질 수 있어요${asOf ? ` · ${asOf} 기준` : ''}`;
@@ -963,23 +959,11 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 <div className="market-history">
                   {requests.map((item) => {
                     const past = item.visit_date && item.visit_date < today;
-                    const visitKey = item.visit_id || item.visit_date;
-                    const opened = Boolean(openVisits[visitKey]);
                     return (
                       <article className="market-history-card" data-geometry-lock key={item.market_request_id || item.visit_id}>
                         {past ? <AccessibleText className="market-history-kicker">지난 방문</AccessibleText> : null}
-                        <button
-                          type="button"
-                          className="market-history-toggle"
-                          aria-expanded={opened}
-                          onClick={() => setOpenVisits((current) => ({ ...current, [visitKey]: !current[visitKey] }))}
-                        >
-                          <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
-                            <path d="M6 9h24M6 18h24M6 27h24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-                          </svg>
-                          <AccessibleText as="span" className="market-history-title">{`${dateWithWeekday(item.visit_date)} 방문`}</AccessibleText>
-                        </button>
-                        {opened ? (() => {
+                        <AccessibleText className="market-history-title">{`${dateWithWeekday(item.visit_date)} 방문 결제`}</AccessibleText>
+                        {(() => {
                           const rows = historyRows(requests, item);
                           const visibleAmount = rows.reduce((sum, row) => {
                             if (row.expected_unit_price == null) return sum;
@@ -996,7 +980,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                           <div className="market-history-item" key={row.key}>
                             <AccessibleText as="span" className="market-history-name">{historyItemName(row)}</AccessibleText>
                             <AccessibleText as="span" className="market-history-unit">{row.unit || ''}</AccessibleText>
-                            {past || isExtraHistoryItem(row) ? (
+                            {isExtraHistoryItem(row) ? (
                               <span className="market-history-count">{String(Number(row.quantity) || 0)}</span>
                             ) : (
                               <HistoryStepper
@@ -1007,7 +991,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                             )}
                             <div className="market-history-actions">
                               <span className={`market-status${isExtraHistoryItem(row) ? ' market-status--extra' : ''}`}>{row.status?.label || '요청 접수'}</span>
-                              {past ? null : <HistoryTrash disabled={busy || dropTarget} onRemove={() => setDropTarget(row)} />}
+                              <HistoryTrash disabled={busy || dropTarget} onRemove={() => setDropTarget(row)} />
                             </div>
                           </div>
                         ))}
@@ -1015,7 +999,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                         <AccessibleText className="market-history-total">총 예상금액 {formatWon(visibleAmount)}</AccessibleText>
                             </>
                           );
-                        })() : null}
+                        })()}
                       </article>
                     );
                   })}

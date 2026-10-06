@@ -24,12 +24,10 @@ from app.api.market import (
     ITEM_STATUS_LABELS,
     ExpectedTotalOut,
     open_visit_for,
-    roll_carts_to_upcoming,
     StatusOut,
     amount,
     deadline_passed,
     total_of,
-    upcoming_visit,
     visit_status,
 )
 from app.api.drafts import match_market_items
@@ -37,7 +35,7 @@ from app.core.db import get_session
 from app.core.drafts import load_draft, save_draft
 from app.core.errors import AppError, validation_failed
 from app.core.kiosk import require_member
-from app.core.time import now_kst, weekday_label
+from app.core.time import weekday_label
 from app.models.mvp import (
     MarketCart,
     MarketCartItem,
@@ -115,10 +113,9 @@ class RequestItemPatchOut(BaseModel):
 
 # ── 도구 ─────────────────────────────────────────────────────
 def _item_status(item: MarketRequestItem, visit: MarketVisit | None) -> StatusOut:
-    """품목 상태. 신청 마감이 지나도 방문일 전이면 요청 접수를 유지한다.
-    방문일이 지난 뒤에만 마트 전달로 보여 준다."""
+    """품목 상태. 요청 접수(REQUESTED) 상태에서 요청 마감 시각이 지나면 마트 전달(SENT)."""
     code = item.item_status
-    if code == "REQUESTED" and visit and visit.visit_date < now_kst().date():
+    if code == "REQUESTED" and visit and visit.order_deadline_at < datetime.now(timezone.utc):
         code = "SENT"
     return StatusOut(code=code, label=ITEM_STATUS_LABELS.get(code, code))
 
@@ -222,14 +219,9 @@ async def submit_market_request(data: MarketRequestIn, response: Response,
             response.status_code = 200
             return await _request_out(db, existing)
 
-        # 마감으로 막아 둔 장바구니는 다음 방문 주문에 다시 연다.
         if cart.expires_at and cart.expires_at < datetime.now(timezone.utc):
-            cart.expires_at = None
-
-        # 방문일이 지났거나 다른 방문에 남은 줄은 다음 방문 장바구니로 합친 뒤 그 방문으로 주문한다.
-        survivor = await roll_carts_to_upcoming(db, member_id, member["village_id"])
-        if survivor is not None:
-            cart = await db.get(MarketCart, survivor.cart_id, with_for_update=True) or survivor
+            raise AppError("RESOURCE_NOT_FOUND", 404, "장바구니가 만료됨", "retry",
+                           ["장바구니가 없어요."])
 
     items = (await db.execute(
         select(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id)
@@ -238,13 +230,12 @@ async def submit_market_request(data: MarketRequestIn, response: Response,
         raise validation_failed([{"field": "cart_id", "reason": "empty_cart"}], "빈 장바구니")
 
     visit = await db.get(MarketVisit, cart.visit_id) if cart.visit_id else None
-    if visit is None or visit.visit_date < now_kst().date() or visit.visit_status != "OPEN":
-        visit = await upcoming_visit(db, member["village_id"])
-        if visit is None:
+    if visit:
+        if visit.visit_status != "OPEN":
             raise AppError("VISIT_NOT_OPEN", 409, "요청을 받지 않는 방문 일정", "reprompt",
                            ["지금은 요청을 받지 않는 방문 일정이에요."])
-        cart.visit_id = visit.visit_id
-    # 신청 마감이 지나도 방문일 전이면 그 방문 내역으로 주문을 받는다.
+        if visit.order_deadline_at < datetime.now(timezone.utc):
+            raise deadline_passed()
 
     # 장바구니 내용을 요청으로 옮기고, 품목마다 그 시점의 예상 단가를 남긴다
     now = datetime.now(timezone.utc)
@@ -302,53 +293,17 @@ async def my_market_requests(visit_id: str | None = None,
         v = visits.get(vid)
         return v.visit_date if v else date.min
 
-    bundled: dict[str | None, list[RequestItemOut]] = {}
-    counts: dict[str | None, int] = {}
-    for vid, reqs in groups.items():
-        v = visits.get(vid)
-        bundled[vid] = []
-        for req in reqs:
-            bundled[vid] += [_item_out(i, v) for i in await _items_of(db, req.request_id)]
-        counts[vid] = len(reqs)
-
-    # 방문일이 지난 뒤 남은 장바구니는 다음 방문에 합치지 않고, 그 방문의 기록으로 보여 준다.
-    today = now_kst().date()
-    open_carts = (await db.execute(
-        select(MarketCart).where(MarketCart.member_id == member["member_id"],
-                                 MarketCart.submitted_request_id.is_(None)))).scalars().all()
-    for cart in open_carts:
-        visit = visits.get(cart.visit_id)
-        if visit is None or visit.visit_date >= today:
-            continue
-        if visit_id and cart.visit_id != visit_id:
-            continue
-        cart_items = (await db.execute(
-            select(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id)
-            .order_by(MarketCartItem.added_at))).scalars().all()
-        if not cart_items:
-            continue
-        rows = bundled.setdefault(cart.visit_id, [])
-        for item in cart_items:
-            product = await db.get(MarketProduct, item.product_id) if item.product_id else None
-            unit = product.price_hint if product else None
-            rows.append(RequestItemOut(
-                item_id=item.cart_item_id, item_version=1,
-                product_name=product.product_name if product else None,
-                requested_name=item.requested_name, quantity=item.quantity,
-                package_unit=item.unit_note,
-                expected_unit_price=unit, expected_amount=amount(unit, item.quantity),
-                status=StatusOut(code="REQUESTED", label="요청 접수")))
-        counts[cart.visit_id] = counts.get(cart.visit_id, 0)
-
     result = []
-    for vid in sorted(bundled, key=sort_key, reverse=True)[:limit]:   # 최근 방문일부터
+    for vid in sorted(groups, key=sort_key, reverse=True)[:limit]:   # 최근 방문일부터
         v = visits.get(vid)
-        items = bundled[vid]
+        items: list[RequestItemOut] = []
+        for req in groups[vid]:
+            items += [_item_out(i, v) for i in await _items_of(db, req.request_id)]
         result.append(VisitGroupOut(
             visit_id=vid, mart_name=v.mart_name if v else None,
             visit_date=v.visit_date if v else None,
             status=visit_status(v) if v else None,
-            request_count=counts.get(vid, 0), items=items, expected_total=_total(items)))
+            request_count=len(groups[vid]), items=items, expected_total=_total(items)))
     return MyMarketRequestsOut(total_request_count=total, visits=result)
 
 
@@ -369,8 +324,8 @@ async def patch_request_item(item_id: str, data: RequestItemPatchIn,
         raise AppError("CONFIRMATION_REQUIRED", 400, "재확인 없음", "reprompt", ["확인해 주세요."])
 
     visit = await db.get(MarketVisit, req.visit_id) if req.visit_id else None
-    # 방문일이 지난 뒤에만 수량 변경·취소를 막는다. 신청 마감만 지난 방문은 아직 고칠 수 있다.
-    if visit and visit.visit_date < now_kst().date():
+    # 요청 마감 뒤에는 키오스크에서 수량 변경·취소를 받지 않는다 (방문일에 마트 직원에게)
+    if visit and visit.order_deadline_at < datetime.now(timezone.utc):
         raise deadline_passed()
     if item.item_status != "REQUESTED":
         raise AppError("ALREADY_PROCESSED", 409, "이미 처리된 품목", "none",

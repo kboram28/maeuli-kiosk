@@ -3389,26 +3389,6 @@ button {
   font-weight: var(--fw-medium);
 }
 
-/* 방문일 햄버거. 누르면 그 방문의 장바구니가 아래에 펼쳐진다. */
-.market-history-toggle {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.market-history-toggle svg {
-  flex: none;
-  color: var(--color-text);
-}
-
 .market-history-meta {
   margin: 0;
   font-size: 32px;

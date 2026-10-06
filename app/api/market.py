@@ -151,10 +151,9 @@ class CartItemAddedOut(BaseModel):
 
 # ── 공통 도구 (주문 API 도 함께 쓴다) ──────────────────────────────
 def visit_status(visit: MarketVisit) -> StatusOut:
-    """방문 상태. 신청 마감이 지나도 방문일 전이면 주문을 계속 받는다.
-    방문일이 지난 뒤에만 요청 마감으로 보여 준다."""
+    """방문 상태. 요청 받는 중(OPEN)이어도 요청 마감 시각이 지나면 요청 마감(CLOSED)."""
     code = visit.visit_status
-    if code == "OPEN" and visit.visit_date < now_kst().date():
+    if code == "OPEN" and visit.order_deadline_at < datetime.now(timezone.utc):
         code = "CLOSED"
     return StatusOut(code=code, label=VISIT_STATUS_LABELS.get(code, code))
 
@@ -199,32 +198,27 @@ def deadline_passed() -> AppError:
                     ["방문 날 마트 직원에게", "말씀해 주세요."])
 
 
-async def upcoming_visit(db: AsyncSession, village_id: str | None) -> MarketVisit | None:
-    """오늘 이후 가장 가까운 방문. 신청 마감이 지나도 방문일 전이면 여기로 주문한다."""
-    today = now_kst().date()
-    stmt = (select(MarketVisit)
-            .where(MarketVisit.visit_status == "OPEN",
-                   MarketVisit.visit_date >= today)
-            .order_by(MarketVisit.visit_date)
-            .limit(1))
-    if village_id:
-        stmt = stmt.where(MarketVisit.village_id == village_id)
-    return (await db.execute(stmt)).scalar_one_or_none()
-
-
 async def open_visit_for(db: AsyncSession, visit_id: str | None, village_id: str | None) -> MarketVisit:
-    """담을 방문 일정. 방문일이 지났으면 다음 방문으로 넘기고, 마감만 지났으면 그 방문을 유지한다."""
-    visit = await db.get(MarketVisit, visit_id) if visit_id else None
-    if visit_id and visit is None:
-        raise AppError("RESOURCE_NOT_FOUND", 404, "방문 일정을 찾을 수 없음", "retry",
-                       ["찾는 내용이 없어요."])
-    today = now_kst().date()
-    if visit is None or visit.visit_status == "CANCELLED" or visit.visit_date < today:
-        visit = await upcoming_visit(db, village_id or (visit.village_id if visit else None))
+    """요청을 받는 방문 일정을 찾는다. visit_id 가 없으면 이 마을에서 가장 가까운 OPEN 방문."""
+    if visit_id:
+        visit = await db.get(MarketVisit, visit_id)
+        if visit is None:
+            raise AppError("RESOURCE_NOT_FOUND", 404, "방문 일정을 찾을 수 없음", "retry",
+                           ["찾는 내용이 없어요."])
+    else:
+        stmt = (select(MarketVisit)
+                .where(MarketVisit.visit_status == "OPEN",
+                       MarketVisit.order_deadline_at > datetime.now(timezone.utc))
+                .order_by(MarketVisit.visit_date))
+        if village_id:
+            stmt = stmt.where(MarketVisit.village_id == village_id)
+        visit = (await db.execute(stmt.limit(1))).scalar_one_or_none()
         if visit is None:
             raise _visit_not_open()
     if visit.visit_status != "OPEN":
         raise _visit_not_open()
+    if visit.order_deadline_at < datetime.now(timezone.utc):
+        raise deadline_passed()
     return visit
 
 
@@ -289,73 +283,15 @@ async def _open_cart(db: AsyncSession, member_id: str, visit_id: str | None = No
         stmt.order_by(MarketCart.updated_at.desc()).limit(1))).scalar_one_or_none()
 
 
-async def _merge_cart_into(db: AsyncSession, source: MarketCart, target: MarketCart) -> None:
-    """source 의 줄을 target 으로 옮긴다. 같은 상품·같은 별도 물품은 수량을 더하고 source 는 지운다."""
-    if source.cart_id == target.cart_id:
-        return
-    items = (await db.execute(
-        select(MarketCartItem).where(MarketCartItem.cart_id == source.cart_id))).scalars().all()
-    for item in items:
-        same = select(MarketCartItem).where(MarketCartItem.cart_id == target.cart_id)
-        if item.product_id:
-            same = same.where(MarketCartItem.product_id == item.product_id)
-        else:
-            same = same.where(MarketCartItem.requested_name == item.requested_name)
-        found = (await db.execute(same.limit(1))).scalar_one_or_none()
-        if found:
-            found.quantity += item.quantity
-            await db.delete(item)
-        else:
-            item.cart_id = target.cart_id
-    await db.flush()
-    await db.delete(source)
-
-
-async def roll_carts_to_upcoming(db: AsyncSession, member_id: str, village_id: str | None) -> MarketCart | None:
-    """신청 마감만 지난 장바구니는 비우지 않고 다음 방문일로 옮긴다.
-    방문일 자체가 지난 장바구니는 합치지 않고, 그 방문 기록으로 남겨 둔다."""
-    target_visit = await upcoming_visit(db, village_id)
-    if target_visit is None:
-        return None
-    today = now_kst().date()
-    now = datetime.now(timezone.utc)
-    carts = (await db.execute(
-        select(MarketCart).where(MarketCart.member_id == member_id,
-                                 MarketCart.submitted_request_id.is_(None))
-        .order_by(MarketCart.updated_at.desc()))).scalars().all()
-    if not carts:
-        return None
-
-    on_target: list[MarketCart] = []
-    moving: list[MarketCart] = []
-    for cart in carts:
-        visit = await db.get(MarketVisit, cart.visit_id) if cart.visit_id else None
-        if visit and visit.visit_id == target_visit.visit_id:
-            # 이 방문의 마감이 지나도 줄을 지우지 않는다.
-            cart.expires_at = None
-            on_target.append(cart)
-            continue
-        # 방문일이 지난 장바구니는 다음 방문으로 넘기지 않는다.
-        if visit is not None and visit.visit_date < today:
-            cart.expires_at = None
-            continue
-        if visit is None or visit.order_deadline_at < now:
-            moving.append(cart)
-
-    keeper = on_target[0] if on_target else None
-    extras = on_target[1:]
-    if keeper is None and moving:
-        keeper = moving.pop(0)
-        keeper.visit_id = target_visit.visit_id
-        keeper.expires_at = None
-        keeper.updated_at = now
-    if keeper is None:
-        return None
-    for cart in extras + moving:
-        await _merge_cart_into(db, cart, keeper)
-    keeper.visit_id = target_visit.visit_id
-    keeper.expires_at = None
-    return keeper
+async def _clear_if_expired(db: AsyncSession, cart: MarketCart) -> bool:
+    """장바구니는 방문 일정의 요청 마감 시각까지만 유지한다. 마감이 지났으면 비우고 True."""
+    visit = await db.get(MarketVisit, cart.visit_id) if cart.visit_id else None
+    if visit and visit.order_deadline_at < datetime.now(timezone.utc):
+        await db.execute(delete(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id))
+        cart.expires_at = visit.order_deadline_at
+        await db.commit()
+        return True
+    return False
 
 
 async def _cart_item_out(db: AsyncSession, item: MarketCartItem) -> CartItemOut:
@@ -389,12 +325,8 @@ async def get_cart(visit_id: str | None = None,
                    member: dict = Depends(require_member),
                    db: AsyncSession = Depends(get_session)):
     empty = CartWithItemsOut(cart=None, items=[], expected_total=total_of([]))
-    # 마감이 지난 장바구니는 비우지 않고 다음 방문일로 옮긴 뒤 보여 준다.
-    await roll_carts_to_upcoming(db, member["member_id"], member["village_id"])
-    await db.commit()
-    target = await upcoming_visit(db, member["village_id"])
-    cart = await _open_cart(db, member["member_id"], target.visit_id if target else visit_id, by_visit=bool(target))
-    if cart is None:
+    cart = await _open_cart(db, member["member_id"], visit_id)
+    if cart is None or await _clear_if_expired(db, cart):
         return empty
     items = (await db.execute(
         select(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id)
@@ -429,8 +361,7 @@ async def add_cart_item(data: CartItemIn, member: dict = Depends(require_member)
             raise AppError("RESOURCE_NOT_FOUND", 404, "상품을 찾을 수 없음", "retry",
                            ["찾는 상품이 없어요."])
 
-    # 마감이 지난 장바구니는 다음 방문으로 옮긴 뒤, 그 방문에 담는다.
-    await roll_carts_to_upcoming(db, member_id, member["village_id"])
+    # 요청을 받는 방문 일정(없으면 가장 가까운 OPEN 방문)에 담는다. 장바구니는 방문 일정별로 하나.
     visit = await open_visit_for(db, data.visit_id, member["village_id"])
 
     now = datetime.now(timezone.utc)

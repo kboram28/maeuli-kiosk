@@ -59,8 +59,6 @@ export function applyServerCart(cart, data) {
   return {
     ...cart,
     cartId: data?.cart?.cart_id || data?.cart_id || cart.cartId || '',
-    // 서버가 마감 지난 장바구니를 다음 방문으로 옮기면 화면 방문일도 그 날을 따른다.
-    visitId: data?.cart?.visit_id || cart.visitId,
     memoItemId: memoItemId || cart.memoItemId || '',
     qtys,
     itemIds,
