@@ -1,7 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import helpIcon from '../assets/idle-help.png';
-import { getIdlePanel } from '../api/kiosk';
+import { ApiError, getSessionToken } from '../api/client';
+import { getIdlePanel, startSession } from '../api/kiosk';
+import { setIdentityEntry } from '../guestAccess';
+import { AFTER_LOGIN_KEY, SESSION_ID_KEY } from '../kioskSession';
+import { unlockAudio } from '../kiosk/speech/speak';
 import { formatMarketSummary } from '../marketSummary';
 import { goToScreen } from '../screenFlow';
 import KioskBar from './KioskBar';
@@ -179,6 +183,32 @@ function IdleCarousel({ panel, failed }) {
 export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
   const [panel, setPanel] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [loginError, setLoginError] = useState('');
+  // 연타해도 세션 시작은 한 번만. busy 상태보다 먼저 잠근다.
+  const loginLock = useRef(false);
+  const hasSession = Boolean(getSessionToken());
+
+  const handleLogin = async (event) => {
+    event?.stopPropagation();
+    if (loginLock.current) return;
+    loginLock.current = true;
+    setLoginError('');
+    try {
+      unlockAudio();
+      const res = await startSession();
+      if (!res?.session_id) throw new Error('세션이 없어요');
+      window.sessionStorage.setItem(SESSION_ID_KEY, res.session_id);
+      // 성공하면 회원 홈, 취소하면 비회원 홈. 둘 다 A-05 이고 이름 유무로 갈린다.
+      setIdentityEntry('login');
+      window.sessionStorage.setItem(AFTER_LOGIN_KEY, 'A-05');
+      goToScreen('A-02');
+    } catch (err) {
+      const sentence = err instanceof ApiError ? err.sentences?.[0] : '';
+      setLoginError(sentence || '지금 들어갈 수 없어요. 잠시 뒤 다시 눌러 주세요.');
+    } finally {
+      loginLock.current = false;
+    }
+  };
 
   useEffect(() => {
     let alive = true;
@@ -206,8 +236,13 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
     <div className="idle-shell">
       <header className="idle-topbar">
         <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <TopBarActions />
+        <TopBarActions
+          authAction={hasSession ? 'logout' : 'login'}
+          onLogin={handleLogin}
+          onExit={() => goToScreen('F-03')}
+        />
       </header>
+      {loginError ? <AccessibleText className="notice-empty">{loginError}</AccessibleText> : null}
 
       <IdleCarousel panel={panel} failed={failed} />
 
