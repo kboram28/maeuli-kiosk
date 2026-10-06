@@ -275,7 +275,7 @@ async def put_market_draft(session_id: uuid.UUID, body: MarketDraftIn,
         draft = {"draft_id": new_draft_id(), "type": "market_request", "version": 0,
                  "status": "not_submitted", "result": None, "visit_id": None, "items": [], "memo": None}
 
-    # 요청을 받는 방문 일정(없으면 가장 가까운 OPEN 방문). 없거나 마감이면 VISIT_NOT_OPEN / ORDER_DEADLINE_PASSED
+    # 오늘 이후 가장 가까운 방문. 신청 마감이 지나도 그 방문으로 담고, 방문일이 지난 일정만 넘긴다.
     visit = await open_visit_for(db, body.visit_id or draft.get("visit_id"), member["village_id"])
     draft["visit_id"] = visit.visit_id
     # 같은 draft_id 로 다시 부를 때는 지금까지의 전체 품목을 보낸다 (수정한 결과가 그대로 초안이 된다)
