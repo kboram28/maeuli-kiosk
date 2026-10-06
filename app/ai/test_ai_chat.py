@@ -1,7 +1,7 @@
 import uuid
 
-from app.ai.runtime import chat_once
-from app.ai.mocks.auth import (
+from runtime import chat_once
+from mocks.auth import (
     mock_authenticate_user,
     mock_fetch_user_profile,
 )
