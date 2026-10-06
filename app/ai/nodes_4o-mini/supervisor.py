@@ -1,0 +1,312 @@
+from app.ai.state import AppState
+from pydantic import BaseModel, Field
+from typing import Literal
+
+# [백엔드 수정] SystemMessage / HumanMessage 를 사용하지만 import 가 누락되어 NameError 발생 -> 추가
+from langchain_core.messages import SystemMessage, HumanMessage
+
+from app.ai.llm import model
+from app.ai.nodes.market import pause_market_order  # [AI 추가] 260929
+
+# # 입력 방식 인식: 음성/텍스트, 터치 # #
+def route_input_mode(state: AppState):
+    if state.get("input_mode") == "TOUCH":
+        return "touch"
+    return "ai"
+
+def touch_router(state: AppState):
+    action = state.get("touch_action")
+
+    if action == "OPEN_NOTICE_LIST":
+        return {"selected_agent": "village_info"}
+
+    if action == "SELECT_PUMASI":
+        return {"selected_agent": "pumasi"}
+
+    if action == "SELECT_MARKET_PRODUCT":
+        return {"selected_agent": "market"}
+
+    return {"selected_agent": "other"}
+
+def route_after_touch(state: AppState):
+    return state.get("selected_agent", "other")
+
+# # 에이전트 감독관 # #
+class SupervisorDecision(BaseModel):
+    route: Literal["login", "village_info", "market", "pumasi", "other", "exit_check"] = Field(
+        description="사용자 요청을 처리할 담당 영역"
+    )
+
+supervisor_model = model.with_structured_output(SupervisorDecision)
+
+# [AI 수정] 260927, 260928, 260929, 261001
+SUPERVISOR_SYSTEM = '''
+너는 농촌 고령자용 AI 키오스크의 감독관 에이전트다.
+
+라우팅 규칙:
+- 로그인, 본인 확인 요청 -> login
+  예: 로그인할래, 본인 확인할게, 내 이름으로 들어갈래, 회원으로 할래
+- 마을 소식, 공지, 복지, 행사, 건강검진, 지원금, 공동수거 등 마을정보 관련 요청 -> village_info
+- 이동장터, 장보기, 물건 주문, 주문 내역 확인, 주문한 물건 취소, 장터 방문 일정 등 장터 관련 요청 -> market
+- 품앗이, 일손 돕기, 도움 요청, 품앗이 참여, 품앗이 목록 조회 등 품앗이 관련 요청 -> pumasi
+- 취소 요청은 "무엇을" 취소하는지로 가른다. 현재 진행 중인 기능이 무엇이든 이 기준을 따른다.
+  - 물건 이름(쌀, 계란, 라면 등)이나 주문한 것·시킨 것을 취소 -> market
+    예: 쌀 취소할게, 계란 빼줘, 주문한 거 취소할래, 어제 시킨 거 취소해줘
+  - 품앗이·일손·지원한 것을 취소 -> pumasi
+    예: 품앗이 취소할게, 지원한 거 취소할래, 고추 따기 돕는 거 취소할게
+  - 무엇을 취소하는지 말하지 않은 경우 -> other
+    예: 취소할게, 그거 취소해줘
+- "내가 지원한 거", "지원한 일 취소", "지원 내역"처럼 본인이 일손을 돕겠다고 지원한 것에 대한 요청 -> pumasi
+  (지원금·복지 지원 제도를 묻는 것은 village_info)
+- 품앗이 기능을 쓰는 중에 "장소가 마을회관인 것만 보여줘", "25일 거만", "이번 주 걸로"처럼
+  장소·날짜·기간 조건으로 목록을 추려 달라는 요청 -> pumasi  (마을회관 같은 장소 이름이 나와도 village_info 가 아니다)
+- 마을 소식(공지)을 보는 중에 "복지 관련된 것만", "지난주에 올라온 거", "10일부터 20일까지"처럼
+  키워드·분류·날짜 조건으로 공지 목록을 추려 달라는 요청 -> village_info
+- 장터에서 "라면 있어?", "세제 종류만 보여줘"처럼 파는 상품을 찾거나 추려 달라는 요청 -> market
+- 대화를 끝내려는 요청 -> exit_check
+- 그 밖의 요청 -> other
+
+종료 표현은 정확히 같은 문장일 필요가 없다.
+예: 그만하자, 끝, 됐어, 수고혀, 이제 갈란다, 이제 가볼게 등.
+'''
+
+# 사용자의 답을 기다리는 단계 (이때 "됐어", "아니" 같은 말은 종료가 아니라 질문에 대한 답이다) [AI 추가] 260928
+WAITING_ACTIONS = {
+    # 품앗이 지원
+    "PUMASI_APPLY_LIST": "품앗이 지원: 지원할 품앗이를 고르는 중",
+    "pumasi_apply_confirm": "품앗이 지원: '이 품앗이에 지원하시겠어요?'에 대한 답을 기다리는 중 (\"됐어\", \"아니\"는 지원하지 않겠다는 답)",
+    "pumasi_apply_conflict_confirm": "품앗이 지원: 같은 시간대에 겹치는 두 품앗이 중 어느 것에 참여할지 답을 기다리는 중",
+    # 품앗이 모집 등록
+    "PUMASI_REQUEST_COLLECTING": "품앗이 모집 등록: 날짜·시간·장소·할 일 등 모집 내용을 묻고 답을 기다리는 중 (\"됐어\", \"필요없겠다\"는 모집을 그만둔다는 답)",
+    "pumasi_confirm": "품앗이 모집 등록: '이 내용으로 모집할까요?'에 대한 답을 기다리는 중 (\"됐어\", \"그만할게\"는 등록하지 않겠다는 답)",
+    # 품앗이 지원 취소
+    "PUMASI_CANCEL_LIST": "품앗이 지원 취소: 취소할 품앗이를 고르는 중 (\"됐어\", \"그냥 둘래\"는 취소를 그만둔다는 답)",
+    "pumasi_cancel_confirm": "품앗이 지원 취소: '정말 취소할까요?'에 대한 답을 기다리는 중",
+    # 장터 주문 취소 [AI 추가] 260929
+    "MARKET_CANCEL_LIST": "장터 주문 취소: 취소할 물건을 고르는 중 (\"됐어\", \"그냥 둘래\"는 취소를 그만둔다는 답)",
+    "market_cancel_confirm": "장터 주문 취소: '이 주문을 정말 취소할까요?'에 대한 답을 기다리는 중",
+}
+
+def supervisor_node(state: AppState):
+    text = state.get("user_message", "").strip()
+    waiting = WAITING_ACTIONS.get(state.get("action"))  # [AI 추가] 260928
+
+    # 본인 확인 창을 띄우라는 명령은 한 번만 보낸다. 다음 턴에 남아 있으면 창이 다시 뜨므로 지운다.
+    clear_login = {"action": None} if state.get("action") == "OPEN_IDENTITY" else {}  # [AI 추가] 260929
+
+    # 종료 확인 질문에 대한 답변을 기다리는 중이면 일반 의도 분류를 하지 않고 종료 확인 노드로 보낸다.
+    if state.get("exit_confirm_pending"):
+        return {
+            **clear_login,  # [AI 추가] 260929
+            "selected_agent": "exit_check",
+            "should_end": False,
+        }
+
+    # # 에이전트 라우팅 # #
+    current_notice_id = state.get("current_notice_id")
+    active_flow = state.get("active_flow")
+
+    # 1. 우선 현재 발화의 의도를 판단 [AI 수정] 260928, 261001
+    decision = supervisor_model.invoke([
+        {"role": "system", "content": SUPERVISOR_SYSTEM},
+        {
+            "role": "user",
+            "content": f"""
+현재 보고 있는 마을 공지: {current_notice_id or "없음"}
+현재 진행 중인 기능: {active_flow or "없음"}
+답을 기다리는 질문: {waiting or "없음"}
+사용자 발화: {text}
+
+사용자가 마을정보, 장터, 품앗이 등 다른 기능을 명확하게 요청하면
+현재 진행 중인 기능과 관계없이 해당 기능으로 분류하라.
+
+답을 기다리는 질문이 있으면 "됐어", "아니", "그냥 둘래", "그만할게" 같은 짧은 답은
+대화 종료(exit_check)가 아니라 그 질문에 대한 답이므로 other로 분류하라.
+대화 자체를 끝내려는 뜻이 분명할 때(예: "이제 집에 갈란다", "오늘은 여기까지 하고 끝낼게")만 exit_check로 분류하라.
+
+반대로 '2개', '첫 번째 거', '언제까지?', '그걸로 해줘'처럼
+현재 문맥 없이는 의미가 불완전한 후속 발화는 other로 분류해도 된다.
+단, "쌀 취소할게", "품앗이 취소할게"처럼 물건 이름이나 기능 이름이 들어 있으면
+문장이 짧아도 불완전한 발화가 아니므로 라우팅 규칙대로 분류하라.
+"주문", "시킨"이라는 말은 장터(market), "지원한"이라는 말은 품앗이(pumasi)를 뜻하므로
+현재 진행 중인 기능이 다르더라도 그 기능으로 분류하라.
+"""
+        },
+    ])
+
+    # 2. 종료 의사
+    if decision.route == "exit_check":
+        return {
+            **clear_login,  # [AI 추가] 260929
+            "selected_agent": "exit_check",
+            "should_end": False,
+            "active_flow": None,
+        }
+
+    # 2-1. 로그인(본인 확인) 요청: 창만 띄우고, 하던 기능(active_flow)은 그대로 둔다. [AI 추가] 260929
+    # 본인 확인 뒤 "주문할래"처럼 이어서 말하면 하던 기능으로 돌아간다.
+    if decision.route == "login":
+        return {
+            "selected_agent": "login",
+            "should_end": False,
+        }
+
+    # 3. 명확하게 다른 기능을 요청했다면 그쪽으로 전환
+    if decision.route in ["village_info", "market", "pumasi"]:
+        # 다른 기능으로 넘어가면 이전 기능에서 진행 중이던 단계(action 등)를 비운다.
+        # 나중에 그 기능으로 돌아왔을 때 끝나지 않은 단계(예: 품앗이 취소 확인)에서 이어지는 현상 방지 목적
+        reset = flow_state_reset() if decision.route != active_flow else {}  # [AI 수정] 260928
+
+        # 단, 장터에서 담아 둔 물건은 잠시 다른 기능을 써도 남긴다 (확인 단계만 되돌린다) [AI 추가] 260929
+        # 대화를 끝낼 때(end_session_node)는 다음 사용자를 위해 모두 비운다.
+        if reset:
+            reset = {
+                **reset,
+                "market_order_state": state.get("market_order_state") or {},
+                "market_order_phase": state.get("market_order_phase"),
+                **pause_market_order(state),
+            }
+
+        return {
+            **clear_login,  # [AI 추가] 260929
+            **reset,  # [AI 수정] 260928
+            "selected_agent": decision.route,
+            "should_end": False,
+            "active_flow": decision.route,
+        }
+
+    # 4. 현재 발화가 other라면 기존 대화 문맥 유지
+    if decision.route == "other" and active_flow:
+        return {
+            **clear_login,  # [AI 추가] 260929
+            "selected_agent": active_flow,
+            "should_end": False,
+        }
+
+    # 5. 진행 중인 기능도 없으면 일반 대화
+    return {
+        **clear_login,  # [AI 추가] 260929
+        "selected_agent": "other",
+        "should_end": False,
+    }
+
+def route_after_supervisor(state: AppState):
+    return state.get("selected_agent", "other")
+
+
+# # 대화 세선 종료 # #
+# 종료할지 말지 결정
+class ExitConfirmDecision(BaseModel):
+    decision: Literal["confirm", "reject"] = Field(
+        description="사용자가 서비스 종료에 최종 동의하는지 여부"
+    )
+
+exit_confirm_model = model.with_structured_output(ExitConfirmDecision)
+
+EXIT_SYSTEM = """
+너는 사용자가 서비스 종료 확인 질문에 답한 내용을 판단하는 에이전트다.
+
+판단 기준:
+- confirm:
+  사용자가 종료에 명확히 동의한 경우
+  예: 그래, 응, 네, 끝내, 종료해, 이제 갈게, 그만할래, 맞아
+
+- reject:
+  사용자가 종료를 원하지 않거나 계속 이용하겠다고 한 경우
+  또는 종료 의사가 명확하지 않은 경우
+  예: 아니, 계속할래, 잠깐만, 더 볼래, 아직 아니야, 무슨 말이야, 잘 모르겠어
+"""
+
+# 종료 여부 확인 노드
+def confirm_end_session_node(state: AppState):
+    # 1. 종료 의사를 밝히면 우산 종료 여부만 묻는다
+    if not state.get("exit_confirm_pending"):  # 실행 도중에는 exit_confirm_pending가 False
+        return {
+            "response": "종료하시겠어요?",
+            "exit_confirm_pending": True,  # 종료할건지 물어보는 단계니까 True
+            "exit_confirm_decision": None,
+        }
+
+    # 2. 이제 사용자가 종료 여부를 밝힐 시간
+    text = state.get("user_message", "").strip()
+
+    decision = exit_confirm_model.invoke([
+        SystemMessage(content=EXIT_SYSTEM),
+        HumanMessage(content=text)
+    ])
+
+    if decision.decision == "confirm":  # 사용자가 종료 수락
+        return {
+            "exit_confirm_pending": False,
+            "exit_confirm_decision": "exit",  # 종료 결정
+        }
+
+    return {  # 종료를 거절
+        "response": "네, 계속 이용하시면 돼요.",
+        "exit_confirm_pending": False,
+        "exit_confirm_decision": "continue", # 계속 대화 진행
+    }
+
+def route_after_confirm_end_session(state: AppState):  # (라우팅 함수) 종료 여부 확인
+    # 아직 "종료하시겠어요?"에 대한 답변을 기다리는 상태
+    if state.get("exit_confirm_pending"):
+        return "wait"
+
+    # 사용자가 종료 의사를 밝힘
+    decision = state.get("exit_confirm_decision")
+
+    if decision == "exit":  # 종료
+        return "exit"
+    
+    return "continue"  # 계속 진행
+
+# 기능별로 진행 중이던 단계를 비우는 값 (기능 전환, 대화 종료 때 사용) [AI 추가] 260928
+def flow_state_reset() -> dict:
+    return {
+        "action": None,
+
+        # 장터
+        "market_intent": None,
+        "market_visit_list": [],
+        "market_order_phase": None,
+        "market_order_state": {},
+        "market_missing_fields": [],
+        "market_confirm": None,
+        "market_product_list": [],  # [AI 추가] 260929
+        "market_cancel_list": [],  # [AI 추가] 260929
+        "selected_market_cancel": None,
+        "market_cancel_confirm": None,
+
+        # 품앗이
+        "pumasi_intent": None,
+        "pumasi_help_request_list": [],
+        "my_pumasi_application_list": [],  # [AI 추가] 260929
+        "selected_pumasi": None,
+        "pumasi_apply_confirm": None,
+        "conflicting_pumasi": None,
+        "pumasi_apply_confirm_conflict": None,
+        "pumasi_apply_phase": None,
+        "pumasi_request_state": None,
+        "pumasi_missing_fields": [],
+        "pumasi_confirm": None,
+        "pumasi_cancel_list": [],
+        "selected_pumasi_cancel": None,
+        "pumasi_cancel_confirm": None,
+
+        # 마을 공지
+        "village_intent": None,
+        "notice_list": [],
+        "current_notice_id": None,
+        "current_notice_version_no": None,  # [AI 추가] 260929
+        "question": None,
+        "notice_context": {},
+    }
+
+# 대화 종료 노드
+def end_session_node(state: AppState):
+    return {
+        **flow_state_reset(),
+        "response": "네, 알겠어요. 다음에 또 말씀해 주세요.",
+        "action": "END_SESSION",
+        "active_flow": None,
+    }
