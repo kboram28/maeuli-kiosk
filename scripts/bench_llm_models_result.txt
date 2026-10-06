@@ -1,0 +1,66 @@
+
+============================================================
+모델: gpt-4o-mini
+============================================================
+-- 라우팅 분류 --
+  [O] '장보고 싶어' -> got=market expected=market 평균 1111ms
+  [O] '품앗이 목록 보여줘' -> got=pumasi expected=pumasi 평균 856ms
+  [O] '요즘 마을에 무슨 소식 있어?' -> got=village_info expected=village_info 평균 877ms
+  [O] '이제 그만할게' -> got=exit_check expected=exit_check 평균 924ms
+  [O] '쌀 취소할게' -> got=market expected=market 평균 755ms
+  [O] '내가 지원한 거 취소할래' -> got=pumasi expected=pumasi 평균 793ms
+-- 주문 추출 --
+  [O] '계란 하나, 물 하나, 우유 일리터 하나 시킬래' -> items=[('계란', 1, False), ('물', 1, False), ('우유', 1, False)] wants_search=False 평균 1099ms
+  [O] '라면 있어?' -> items=[] wants_search=True 평균 666ms
+  [O] '계란 3개로 바꿔줘' -> items=[('계란', 3, False)] wants_search=False 평균 987ms
+-- 장터 세부 분류 --
+  [O] '라면 두 개 주문할래' (주문 상태=없음) expected=MARKET_PURCHASE -> got=MARKET_PURCHASE 평균 1013ms
+  [O] '라면 있어?' (주문 상태=없음) expected=MARKET_PURCHASE -> got=MARKET_PURCHASE 평균 769ms
+  [O] '장터 언제 와?' (주문 상태=없음) expected=MARKET_VISIT -> got=MARKET_VISIT 평균 768ms
+  [O] '장바구니 보여줘' (주문 상태=없음) expected=MARKET_CART -> got=MARKET_CART 평균 664ms
+  [O] '담은 거 뭐 있어?' (주문 상태=collecting) expected=MARKET_CART -> got=MARKET_CART 평균 717ms
+  [O] '내가 뭐 주문했지?' (주문 상태=없음) expected=MARKET_HISTORY -> got=MARKET_HISTORY 평균 820ms
+  [O] '쌀 취소할게' (주문 상태=없음) expected=MARKET_CANCEL -> got=MARKET_CANCEL 평균 910ms
+  [O] '계란 주문한 거 취소해줘' (주문 상태=없음) expected=MARKET_CANCEL -> got=MARKET_CANCEL 평균 582ms
+  [O] '어제 시킨 거 취소할래' (주문 상태=없음) expected=MARKET_CANCEL -> got=MARKET_CANCEL 평균 710ms
+  [O] '취소해' (주문 상태=confirming) expected=MARKET_PURCHASE -> got=MARKET_PURCHASE 평균 649ms
+  [O] '취소할래' (주문 상태=confirming) expected=MARKET_PURCHASE -> got=MARKET_PURCHASE 평균 732ms
+  [O] '안 살래' (주문 상태=confirming) expected=MARKET_PURCHASE -> got=MARKET_PURCHASE 평균 738ms
+  [O] '응' (주문 상태=confirming) expected=MARKET_PURCHASE -> got=MARKET_PURCHASE 평균 901ms
+  [O] '2개' (주문 상태=collecting) expected=MARKET_PURCHASE -> got=MARKET_PURCHASE 평균 590ms
+-- 품앗이 세부 분류 --
+  [O] '품앗이 뭐 있어?' expected=PUMASI_LIST -> got=PUMASI_LIST 평균 1007ms
+  [O] '이번 주에 하는 거 있나?' expected=PUMASI_LIST -> got=PUMASI_LIST 평균 701ms
+  [O] '도와줄 일 있나?' expected=PUMASI_LIST -> got=PUMASI_LIST 평균 862ms
+  [O] '고추 따는 거 내가 도울게' expected=PUMASI_APPLY -> got=PUMASI_APPLY 평균 783ms
+  [O] '나도 참여할래' expected=PUMASI_APPLY -> got=PUMASI_APPLY 평균 1052ms
+  [O] '내일 감자 캐는데 사람 좀 구해줘' expected=PUMASI_REQUEST -> got=PUMASI_REQUEST 평균 749ms
+  [O] '일손이 필요해' expected=PUMASI_REQUEST -> got=PUMASI_REQUEST 평균 848ms
+  [O] '품앗이 취소할게' expected=PUMASI_CANCEL -> got=PUMASI_CANCEL 평균 986ms
+  [O] '내가 지원한 거 취소할래' expected=PUMASI_CANCEL -> got=PUMASI_CANCEL 평균 688ms
+  [O] '지원한 거 안 할래' expected=PUMASI_CANCEL -> got=PUMASI_CANCEL 평균 848ms
+-- 마을정보 세부 분류 --
+  [O] '마을 소식 보여줘' (선택된 공지=없음) expected=NOTICE_BROWSE/- -> got=NOTICE_BROWSE/- 평균 1057ms
+  [O] '복지 관련 공지만 보여줘' (선택된 공지=없음) expected=NOTICE_BROWSE/- -> got=NOTICE_BROWSE/- 평균 914ms
+  [O] '이장님 공지 보여줘' (선택된 공지=없음) expected=NOTICE_BROWSE/- -> got=NOTICE_BROWSE/- 평균 2318ms
+  [O] '이번 주에 올라온 거 보여줘' (선택된 공지=N001) expected=NOTICE_BROWSE/- -> got=NOTICE_BROWSE/- 평균 1520ms
+  [O] '난방비 지원 보여줘' (선택된 공지=없음) expected=NOTICE_QUESTION/N001 -> got=NOTICE_QUESTION/N001 평균 951ms
+  [O] '건강검진 언제야?' (선택된 공지=없음) expected=NOTICE_QUESTION/N003 -> got=NOTICE_QUESTION/N003 평균 1073ms
+  [O] '두 번째 거' (선택된 공지=없음) expected=NOTICE_QUESTION/N002 -> got=NOTICE_QUESTION/N002 평균 763ms
+  [O] '언제까지야?' (선택된 공지=N001) expected=NOTICE_QUESTION/N001 -> got=NOTICE_QUESTION/N001 평균 1209ms
+  [O] '어디로 가면 돼?' (선택된 공지=N002) expected=NOTICE_QUESTION/N002 -> got=NOTICE_QUESTION/N002 평균 995ms
+-- 품앗이 모집 정보 추출 --
+  [O] '내일 오전에 우리 밭에서 고추 따는 거 세 명 필요해' (수집 항목=None) -> got={'time_slot_code': 'MORNING', 'time_slot_label': '오전', 'place': '우리 밭', 'task': '고추 따는 거', 'headcount': 3, 'work_date': '2026-10-02'} 평균 1354ms
+  [O] '금요일 종일 감자 캐는 거 도와줄 사람 네 명 모집해줘' (수집 항목=None) -> got={'time_slot_code': 'ALL_DAY', 'time_slot_label': '종일', 'task': '감자 캐는 거', 'headcount': 4, 'work_date': '2026-10-02'} | {'time_slot_code': 'ALL_DAY', 'time_slot_label': '종일', 'task': '감자 캐는 거 도와줄 사람', 'headcount': 4, 'work_date': '2026-10-02'} 평균 1329ms
+  [O] '오후' (수집 항목=time_slot) -> got={'time_slot_code': 'AFTERNOON', 'time_slot_label': '오후'} 평균 1761ms
+  [O] '하루 종일' (수집 항목=time_slot) -> got={'time_slot_code': 'ALL_DAY', 'time_slot_label': '종일'} 평균 1357ms
+  [O] '마을회관' (수집 항목=place) -> got={'place': '마을회관'} 평균 1403ms
+  [O] '두 명' (수집 항목=headcount) -> got={'headcount': 2} 평균 1245ms
+  [O] '장갑이랑 호미' (수집 항목=equipment) -> got={'equipment': '장갑이랑 호미'} 평균 1232ms
+  [O] '필요 없어' (수집 항목=equipment) -> got={'equipment': '없음'} 평균 1090ms
+  [O] '10월 5일' (수집 항목=work_date) -> got={'work_date': '2026-10-05'} 평균 1111ms
+  [O] '내일까지' (수집 항목=apply_deadline_at) -> got={'apply_deadline_at': '2026-10-02T23:59:59+09:00'} 평균 2246ms
+  [O] '아 됐다 필요없겠다' (수집 항목=place) -> got={'stop': True} 평균 1087ms
+  [O] '그만할래' (수집 항목=headcount) -> got={'stop': True} 평균 944ms
+
+  요약: 정확도 54/54, 평균 응답 시간 1002ms
