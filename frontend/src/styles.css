@@ -3501,6 +3501,26 @@ button {
   font-size: 26px;
 }
 
+/* 지난 방문 햄버거. 누르면 그 방문 품목이 아래에 펼쳐진다. */
+.market-history-toggle {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.market-history-toggle svg {
+  flex: none;
+  color: var(--color-text);
+}
+
 .market-history-table {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 160px 220px max-content;
