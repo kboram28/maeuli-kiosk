@@ -56,6 +56,27 @@ docker compose exec api python -m scripts.smoke_test
   확정은 `POST /api/help-requests`, `POST /api/market/requests` 에 `draft_id` + `confirmed:true`.
 - 새로 추가한 API 는 명세서 v15 (`app/ai/api_specification/`) 와 다르지 않은지 확인한다.
 
+### 병합·배포 절차
+- 각자 기능 브랜치(`feature/model`, `feature/frontend_2`, `feature/backend` 등)에 푸시한다. `develop`에 직접 푸시하지 않는다.
+- 병합은 백엔드가 진행한다: 올라온 변경을 실제 API로 라이브 테스트(세션 발급 → 본인 확인 → 실제 대화·주문 흐름) → 문제 없으면 `git merge --no-ff`로 `develop`에 병합.
+  라이브 테스트에서 문제(특히 회귀)가 발견되면 병합을 보류하고, 원인·수정 방향을 정리해서 해당 담당자에게 돌려준다.
+- 병합 전후로 항상 통과시킨다 (순서: 로컬 → 클라우드):
+  ```
+  docker compose exec api python -m pytest
+  python scripts/smoke_test.py                              # 로컬
+  python scripts/smoke_test.py --base http://211.233.192.254/api   # 클라우드
+  ```
+- 배포(백엔드 변경 시): 클라우드 서버에서 `git pull origin develop` → `docker compose up -d --build api` → 위 smoke_test 재확인.
+- 배포(프론트 변경 시): 위 배포에 더해 `bash scripts/build_frontend.sh` → `docker compose up -d --force-recreate caddy`.
+- 같은 파일을 서로 건드려서 병합 충돌이 나면, 한쪽을 버리지 않고 두 변경의 의미를 모두 살려서 합친다.
+
+### 버전2(MVP 이후) 브랜치 전략
+- MVP 시연(2026-10-01) 상태는 태그 `v1.0-mvp`로 남겨둔다. 되돌아갈 필요가 있으면 이 태그를 기준으로 삼는다.
+- 통합 브랜치는 계속 `develop` 하나로 유지한다 — 버전2용 별도 통합 브랜치를 새로 만들지 않는다.
+- 새 기능 브랜치는 `_ver2` 접미사로 구분한다: `feature/model_ver2`, `feature/frontend_ver2`, `feature/backend_ver2`.
+  (기존 `feature/model`, `feature/frontend_2` 등 MVP용 브랜치는 그대로 두고 더 안 씀)
+- 병합·배포 절차는 위 "병합·배포 절차"와 동일하게 적용한다.
+
 ## API 규칙 (명세서 v15)
 - 모든 경로는 `/api/...` 로 시작한다.
 - 키오스크 API 는 `X-Kiosk-Key` (단말 키) 와 `Authorization: Bearer {세션 토큰}` 을 함께 보낸다.
