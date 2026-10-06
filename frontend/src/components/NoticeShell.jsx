@@ -1,4 +1,5 @@
 import AccessibleText from '../AccessibleText';
+import { goToScreen } from '../screenFlow';
 import KioskBar from './KioskBar';
 import TopBarActions from './TopBarActions';
 
@@ -18,7 +19,7 @@ export default function NoticeShell({
     <div className="idle-shell">
       <header className="idle-topbar">
         <AccessibleText className="idle-brand">{brand}</AccessibleText>
-        <TopBarActions />
+        <TopBarActions authAction="logout" onExit={() => goToScreen('F-03')} />
       </header>
 
       <section className="notice-stage" data-geometry-lock aria-label={label}>

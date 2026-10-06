@@ -286,7 +286,7 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
     <div className="idle-shell">
       <header className="idle-topbar">
         <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <TopBarActions />
+        <TopBarActions authAction="logout" onExit={() => goToScreen('F-03')} />
       </header>
 
       <section className="home-stage" data-geometry-lock aria-label="로그인 후 메뉴">

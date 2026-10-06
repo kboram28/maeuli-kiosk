@@ -89,14 +89,14 @@ export function HelpBoard({ onMine }) {
           caption={member ? `모집인원 ${headcount}명 / 잔여 ${left}석` : '일손이 필요할 때'}
           guestHint={!member}
           icon={<IconRecruit />}
-          onActivate={() => goIfMember('E-02')}
+          onActivate={() => goIfMember('E-02', { entry: 'help' })} // 취소하면 품앗이 홈
         />
         <HelpTile
           label="함께하기"
           caption={member ? `참여인원 ${applied}명 / 대기인원 ${left}명` : `모집 중 ${recruiting.length}건`}
           guestHint={!member}
           icon={<IconTogether />}
-          onActivate={() => goIfMember('E-06')}
+          onActivate={() => goIfMember('E-06', { entry: 'help' })} // 취소하면 품앗이 홈
         />
       </div>
       <HelpCalendar marks={marks} onMine={onMine || (() => goIfMember('E-10'))} />
