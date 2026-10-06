@@ -192,6 +192,24 @@ function mergeHistoryRows(rows) {
   return [...merged.values()];
 }
 
+// 다가오는 방문이 위, 방문일이 지난 내역이 아래다.
+function orderedHistory(groups, today) {
+  const dayOf = (item) => String(item.visit_date || '').slice(0, 10);
+  const upcoming = groups.filter((item) => !dayOf(item) || dayOf(item) >= today);
+  const past = groups.filter((item) => dayOf(item) && dayOf(item) < today);
+  upcoming.sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
+  past.sort((a, b) => dayOf(b).localeCompare(dayOf(a)));
+  return [...upcoming, ...past];
+}
+
+// 일정에 실린 마감 시각이 지났으면 수량 변경·삭제를 막는다.
+function deadlineClosed(item, visitList) {
+  const known = visitList.find((visit) => visit.visit_id && visit.visit_id === item.visit_id);
+  if (!known?.order_deadline_at) return false;
+  const when = new Date(known.order_deadline_at);
+  return !Number.isNaN(when.getTime()) && Date.now() >= when.getTime();
+}
+
 function historyRows(groups, item) {
   const rows = [...(item.items ?? [])].filter((row) => !isCancelledHistoryItem(row));
   const saved = readMarketCart();
@@ -313,6 +331,8 @@ function QtyStepper({ value, onChange }) {
 export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMode, onToggleFontSize }) {
   const [products, setProducts] = useState([]);
   const [visit, setVisit] = useState(null);
+  // 신청내역의 마감 시각을 방문 번호로 찾기 위해 일정 목록을 같이 둔다.
+  const [visitList, setVisitList] = useState([]);
   const [cart, setCart] = useState(readMarketCart);
   const [requests, setRequests] = useState([]);
   const [failed, setFailed] = useState(false);
@@ -329,6 +349,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const [dropTarget, setDropTarget] = useState(null);
   const [serverReceipt, setServerReceipt] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // 방문일이 지난 신청내역만 접어 둔다. 햄버거를 누르면 그 방문 품목이 아래에 나온다.
+  const [openPastVisits, setOpenPastVisits] = useState({});
 
   const screen = SCREENS[mode] || 'D-01';
   const label = mode === 'history' ? '내 공동구매 신청내역' : '상품 카탈로그';
@@ -402,6 +424,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
         if (!alive) return;
         const all = catalog?.products ?? [];
         setVisit(open);
+        setVisitList(data?.visits ?? []);
         setProducts(all);
         let base = open?.visit_id ? withVisit(readMarketCart(), open.visit_id) : readMarketCart();
         if (isMember() && open?.visit_id) {
@@ -957,13 +980,32 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                   <AccessibleText className="help-modal-note market-sub-due">{deadlineLabel}</AccessibleText>
                 ) : null}
                 <div className="market-history">
-                  {requests.map((item) => {
-                    const past = item.visit_date && item.visit_date < today;
+                  {orderedHistory(requests, today).map((item) => {
+                    const visitDay = String(item.visit_date || '').slice(0, 10);
+                    const past = Boolean(visitDay) && visitDay < today;
+                    const locked = past || deadlineClosed(item, visitList);
+                    const visitKey = item.visit_id || visitDay;
+                    const opened = !past || Boolean(openPastVisits[visitKey]);
+                    const title = `${dateWithWeekday(item.visit_date)} 방문${past ? '' : ' 결제'}`;
                     return (
-                      <article className="market-history-card" data-geometry-lock key={item.market_request_id || item.visit_id}>
+                      <article className="market-history-card" data-geometry-lock key={item.market_request_id || visitKey}>
                         {past ? <AccessibleText className="market-history-kicker">지난 방문</AccessibleText> : null}
-                        <AccessibleText className="market-history-title">{`${dateWithWeekday(item.visit_date)} 방문 결제`}</AccessibleText>
-                        {(() => {
+                        {past ? (
+                          <button
+                            type="button"
+                            className="market-history-toggle"
+                            aria-expanded={opened}
+                            onClick={() => setOpenPastVisits((current) => ({ ...current, [visitKey]: !current[visitKey] }))}
+                          >
+                            <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
+                              <path d="M6 9h24M6 18h24M6 27h24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                            </svg>
+                            <AccessibleText as="span" className="market-history-title">{title}</AccessibleText>
+                          </button>
+                        ) : (
+                          <AccessibleText className="market-history-title">{title}</AccessibleText>
+                        )}
+                        {opened ? (() => {
                           const rows = historyRows(requests, item);
                           const visibleAmount = rows.reduce((sum, row) => {
                             if (row.expected_unit_price == null) return sum;
@@ -980,7 +1022,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                           <div className="market-history-item" key={row.key}>
                             <AccessibleText as="span" className="market-history-name">{historyItemName(row)}</AccessibleText>
                             <AccessibleText as="span" className="market-history-unit">{row.unit || ''}</AccessibleText>
-                            {isExtraHistoryItem(row) ? (
+                            {locked || isExtraHistoryItem(row) ? (
                               <span className="market-history-count">{String(Number(row.quantity) || 0)}</span>
                             ) : (
                               <HistoryStepper
@@ -990,8 +1032,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                               />
                             )}
                             <div className="market-history-actions">
-                              <span className={`market-status${isExtraHistoryItem(row) ? ' market-status--extra' : ''}`}>{row.status?.label || '요청 접수'}</span>
-                              <HistoryTrash disabled={busy || dropTarget} onRemove={() => setDropTarget(row)} />
+                              <span className={`market-status${isExtraHistoryItem(row) ? ' market-status--extra' : ''}`}>{locked ? '마트 요청' : (row.status?.label || '요청 접수')}</span>
+                              {locked ? null : <HistoryTrash disabled={busy || dropTarget} onRemove={() => setDropTarget(row)} />}
                             </div>
                           </div>
                         ))}
@@ -999,7 +1041,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                         <AccessibleText className="market-history-total">총 예상금액 {formatWon(visibleAmount)}</AccessibleText>
                             </>
                           );
-                        })()}
+                        })() : null}
                       </article>
                     );
                   })}
