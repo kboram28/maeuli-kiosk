@@ -1,4 +1,6 @@
+import logging  # [AI 추가] 261006
 import re
+import time  # [AI 추가] 261006
 
 import requests
 from fastapi import APIRouter, Depends
@@ -24,6 +26,10 @@ router = APIRouter(
     prefix="/ai",
     tags=["ai"],
 )
+
+# [AI 추가] 261006 — /ai/chat 단계별 소요 시간 로그. 앱에 로깅 설정이 없어 일반 logger 의 INFO 는 출력되지 않으므로
+# uvicorn 이 INFO 로 출력해 주는 "uvicorn.error" 로거를 빌려 쓴다 (이름과 달리 에러 전용이 아님).
+timing_logger = logging.getLogger("uvicorn.error")
 
 
 # [백엔드 추가] 260930 — 긴 응답을 한 번에 음성 합성하면 너무 오래 걸리거나(수십 초 이상)
@@ -158,6 +164,8 @@ async def chat(
     authorization: str | None = Depends(authorization_scheme),
     x_kiosk_key: str | None = Depends(x_kiosk_key_scheme),
 ):
+    t_start = time.perf_counter()  # [AI 추가] 261006 단계별 시간 측정
+
     # 1) 세션 확인: 토큰(본문 또는 헤더)으로 세션을 찾는다. 세션이 없으면 비회원 대화.
     token = data.session_token or (
         authorization[7:].strip() if authorization and authorization.startswith("Bearer ") else None
@@ -174,6 +182,8 @@ async def chat(
 
     # 3) 모델은 동기 코드라 스레드에서 실행하고, 이 대화의 세션 토큰을 모델의 백엔드 호출에 전달한다
     from fastapi.concurrency import run_in_threadpool
+
+    t_graph = time.perf_counter()  # [AI 추가] 261006
 
     def run():
         current_session_token.set(state["token"] if state else None)
@@ -216,6 +226,8 @@ async def chat(
     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
 
+    t_tts = time.perf_counter()  # [AI 추가] 261006
+
     # 음성 합성 실패는 대화 자체를 실패시키지 않는다
     audio = None
     if data.tts and response_text:
@@ -223,6 +235,14 @@ async def chat(
             audio = await get_speech(response_text)
         except AppError:
             audio = None
+
+    # [AI 추가] 261006 — 어느 단계가 오래 걸리는지 확인용 (graph 안쪽의 노드별 시간은 LangSmith 에서 확인)
+    t_end = time.perf_counter()
+    timing_logger.info(
+        "[ai/chat timing] session=%.2fs graph=%.2fs tts=%.2fs total=%.2fs | agent=%s action=%s tts_on=%s len=%d",
+        t_graph - t_start, t_tts - t_graph, t_end - t_tts, t_end - t_start,
+        selected_agent, action, data.tts, len(response_text),
+    )
 
     return AIChatOut(
         response=response_text,

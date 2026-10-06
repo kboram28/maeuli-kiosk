@@ -3,9 +3,13 @@ import os
 
 from dotenv import load_dotenv
 from langchain.chat_models import init_chat_model
+from langchain_teddynote import logging as teddynote_logging  # [AI 추가] 261006
 
 # [백엔드 수정] 서버(도커) 실행 시 .env 환경변수를 불러오기 위해 추가
 load_dotenv()
+
+# [AI 추가] 261006
+teddynote_logging.langsmith("M-AI")
 
 model = init_chat_model(
     "gpt-5.6-luna",
