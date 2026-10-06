@@ -283,15 +283,58 @@ async def _open_cart(db: AsyncSession, member_id: str, visit_id: str | None = No
         stmt.order_by(MarketCart.updated_at.desc()).limit(1))).scalar_one_or_none()
 
 
-async def _clear_if_expired(db: AsyncSession, cart: MarketCart) -> bool:
-    """장바구니는 방문 일정의 요청 마감 시각까지만 유지한다. 마감이 지났으면 비우고 True."""
+async def _next_open_visit(db: AsyncSession, village_id: str | None) -> MarketVisit | None:
+    stmt = (select(MarketVisit)
+            .where(MarketVisit.visit_status == "OPEN",
+                   MarketVisit.order_deadline_at > datetime.now(timezone.utc))
+            .order_by(MarketVisit.visit_date))
+    if village_id:
+        stmt = stmt.where(MarketVisit.village_id == village_id)
+    return (await db.execute(stmt.limit(1))).scalar_one_or_none()
+
+
+async def _clear_if_expired(db: AsyncSession, cart: MarketCart, village_id: str | None = None) -> bool:
+    """장바구니는 방문 일정의 요청 마감 시각까지만 유지한다.
+    [백엔드 수정] 261006 — 마감이 지나면 장바구니를 그냥 비워서, 제출을 못 하고 넘어가면 담아둔
+    물건이 통째로 사라지는 문제가 있었음(공동구매 "회차 넘기기" 요청). 이제 마감이 지나면 먼저
+    다음 OPEN 방문으로 장바구니를 그대로 옮기고, 옮길 다음 방문이 없을 때만 비운다."""
     visit = await db.get(MarketVisit, cart.visit_id) if cart.visit_id else None
-    if visit and visit.order_deadline_at < datetime.now(timezone.utc):
-        await db.execute(delete(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id))
-        cart.expires_at = visit.order_deadline_at
+    if not visit or visit.order_deadline_at >= datetime.now(timezone.utc):
+        return False
+
+    next_visit = await _next_open_visit(db, village_id)
+    if next_visit:
+        existing = await _open_cart(db, cart.member_id, next_visit.visit_id, by_visit=True)
+        if existing and existing.cart_id != cart.cart_id:
+            # 다음 방문에 이미 따로 담아 둔 장바구니가 있으면 합친다 (같은 상품은 수량을 더한다)
+            moving = (await db.execute(
+                select(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id))).scalars().all()
+            existing_items = (await db.execute(
+                select(MarketCartItem).where(MarketCartItem.cart_id == existing.cart_id))).scalars().all()
+            by_key = {(i.product_id, i.requested_name): i for i in existing_items}
+            for item in moving:
+                key = (item.product_id, item.requested_name)
+                dup = by_key.get(key)
+                if dup:
+                    dup.quantity += item.quantity
+                    await db.delete(item)
+                else:
+                    item.cart_id = existing.cart_id
+            # 옮긴 품목 삭제·재배정이 먼저 반영돼야, 빈 장바구니 삭제가 외래키 오류 없이 된다
+            await db.flush()
+            await db.delete(cart)
+            existing.updated_at = datetime.now(timezone.utc)
+        else:
+            cart.visit_id = next_visit.visit_id
+            cart.updated_at = datetime.now(timezone.utc)
         await db.commit()
-        return True
-    return False
+        return False
+
+    # 옮길 다음 방문이 없으면 지금처럼 비운다
+    await db.execute(delete(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id))
+    cart.expires_at = visit.order_deadline_at
+    await db.commit()
+    return True
 
 
 async def _cart_item_out(db: AsyncSession, item: MarketCartItem) -> CartItemOut:
@@ -326,7 +369,7 @@ async def get_cart(visit_id: str | None = None,
                    db: AsyncSession = Depends(get_session)):
     empty = CartWithItemsOut(cart=None, items=[], expected_total=total_of([]))
     cart = await _open_cart(db, member["member_id"], visit_id)
-    if cart is None or await _clear_if_expired(db, cart):
+    if cart is None or await _clear_if_expired(db, cart, member.get("village_id")):
         return empty
     items = (await db.execute(
         select(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id)
