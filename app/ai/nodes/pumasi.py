@@ -1047,6 +1047,7 @@ class PumasiRequestInfo(BaseModel):
     headcount: Optional[int] = None
     apply_deadline_at: Optional[str] = None
     work_date: Optional[str] = None
+    stop: bool = False  # 모집 등록을 그만두겠다는 뜻이면 True
 
 
 pumasi_request_info_model = model.with_structured_output(
@@ -1090,6 +1091,11 @@ PUMASI_REQUEST_INFO_SYSTEM = """
   실제 품앗이를 진행할 날짜.
   "9월 25일", "내일", "이번 주 금요일"처럼 사용자가 작업 날짜를 말하면 추출한다.
   반드시 YYYY-MM-DD 로 쓴다. 이번 주·다음 주는 월요일부터 일요일까지로 본다.
+
+- stop:
+  모집 등록 자체를 그만두겠다는 뜻이면 true. 이때 다른 항목은 모두 null로 둔다.
+  예: "아 됐다 필요없겠다", "됐어", "그만할래", "안 할래", "모집 안 해도 되겠다"
+  단, 준비물을 묻는 중에 "필요 없어", "없어"처럼 준비물이 없다는 답은 stop이 아니라 equipment="없음"이다.
 
 사용자가 말하지 않은 정보는 추측하지 말고 null로 반환한다.
 """
@@ -1145,8 +1151,20 @@ def pumasi_request_node(state: AppState):
             "pumasi_confirm": None
         }
 
+    # 모집 등록을 중간에 그만두는 경우: 모으던 내용을 비우고 바로 종료한다
+    stopped = {
+        "response": "알겠어요. 품앗이 모집은 그만둘게요.",
+        "action": "PUMASI_REQUEST_STOPPED",
+        "pumasi_request_state": None,
+        "pumasi_missing_fields": [],
+        "pumasi_confirm": None
+    }
+
     # 모집 요청 최종 확인 응답
     if state.get("action") == "pumasi_confirm":
+        if state.get("pumasi_confirm") == "reject":
+            return stopped
+
         return {
             "action": "pumasi_confirm"
         }
@@ -1172,6 +1190,9 @@ def pumasi_request_node(state: AppState):
         SystemMessage(content=PUMASI_REQUEST_INFO_SYSTEM),
         HumanMessage(content=extraction_input)
     ])
+
+    if extracted.stop:
+        return stopped
 
     updated_request = current_request.copy()
 
@@ -1217,6 +1238,10 @@ def pumasi_request_node(state: AppState):
 def route_after_pumasi_request(state: AppState):
     # [백엔드 수정] 비회원(본인 확인 전)이면 안내 후 종료
     if state.get("action") == "PUMASI_REQUEST_MEMBER_ONLY":
+        return "end"
+
+    # 모집 등록을 중간에 그만두면 안내 후 종료
+    if state.get("action") == "PUMASI_REQUEST_STOPPED":
         return "end"
 
     if (state.get("action") == "pumasi_confirm" and state.get("pumasi_confirm") is not None):
