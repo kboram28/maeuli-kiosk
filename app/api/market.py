@@ -416,6 +416,10 @@ async def add_cart_item(data: CartItemIn, member: dict = Depends(require_member)
         await db.flush()
     else:
         cart.updated_at = now
+        # [백엔드 수정] 261006 — 이 방문으로 전에 만료 처리된 적 있는 장바구니를 다시 쓰는 경우,
+        # 그때 남겨둔 expires_at이 그대로 있으면 지금 막 담았는데도 주문 확정 때 "만료됨"으로
+        # 잘못 걸린다. 지금 실제로 담고 있으니 그 표시를 지운다.
+        cart.expires_at = None
 
     # 같은 품목을 다시 담으면 수량을 더한다 (목록에 없는 물건은 같은 이름이면 더함)
     same = select(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id)
