@@ -2,7 +2,9 @@
 export const AI_SCREEN_MAP = {
   'A-02': { to: 'S-06', member: false }, // 본인 확인
   'C-01': { to: 'S-04', member: false }, // 공지 목록
+  'E-02': { to: 'S-10', member: true }, // 품앗이 모집 입력 시작
   'E-06': { to: 'S-14', member: false }, // 품앗이 지원 목록
+  'E-10': { to: 'S-18', member: true }, // 내 품앗이
   'E-09': { to: 'S-17', member: true, load: 'helpApplied', id: 'helpRequestId' }, // 지원 완료
   'E-05': { to: 'S-13', member: true, load: 'helpCreated', id: 'helpRequestId' }, // 모집 등록 완료
   'D-01': { to: 'S-19', member: false }, // 장터
@@ -13,6 +15,26 @@ export const AI_SCREEN_MAP = {
 };
 
 // 완료 값을 못 찾으면 가는 내 기록 화면.
+// 결과 보고 음성. 서버 action 이름이 정해지면 이 배열만 바꾼다.
+export const HELP_RESULT_ACTIONS = ['PUMASI_RESULT_REPORT'];
+
+// 조종 창이 모르는 action 을 주황색으로 칠할 때 쓴다. 서버 이름이 늘면 여기만 추가한다.
+export const KNOWN_AI_ACTIONS = [
+  'PUMASI_REQUEST_COLLECTING',
+  'PUMASI_REQUEST_COLLECTED',
+  'PUMASI_REQUEST_COMPLETED',
+  'PUMASI_MY_APPLICATION_LIST',
+  'PUMASI_CANCEL_LIST',
+  'PUMASI_CANCEL_COMPLETED',
+  'PUMASI_RESULT_REPORT',
+  'SHOW_NOTICE_ANSWER',
+  'MARKET_CANCEL_LIST',
+  'MARKET_CANCEL_COMPLETED',
+  'OPEN_MARKET_HISTORY',
+  'market_confirm',
+  'OPEN_MARKET_CART',
+];
+
 export const AI_RECORD_FALLBACK = {
   helpCreated: 'E-10',
   helpApplied: 'E-10',

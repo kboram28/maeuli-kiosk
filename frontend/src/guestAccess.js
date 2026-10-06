@@ -1,5 +1,39 @@
-import { AFTER_LOGIN_KEY, MEMBER_NAME_KEY } from './kioskSession';
+import { clearIdentityDraft } from './kiosk/identityDraft';
+import { AFTER_LOGIN_KEY, IDENTITY_ENTRY_KEY, MEMBER_NAME_KEY } from './kioskSession';
 import { goToScreen } from './screenFlow';
+
+// 본인 확인을 연 곳. 성공은 누르려던 화면(resume), 취소는 그 구역의 비회원 화면.
+// S-00a·S-00b 는 둘 다 홈 A-05 다. 회원 홈은 이름이 있을 때만 인사 문구가 바뀐다.
+// S-09a 품앗이 홈 = E-01, S-19a 공동구매 = D-01.
+export const IDENTITY_ENTRY = {
+  login: { onSuccess: 'A-05', onCancel: 'A-05' },
+  help: { onSuccess: 'resume', onCancel: 'E-01' },
+  market: { onSuccess: 'resume', onCancel: 'D-01' },
+};
+
+export function setIdentityEntry(entry) {
+  if (!IDENTITY_ENTRY[entry]) return;
+  window.sessionStorage.setItem(IDENTITY_ENTRY_KEY, entry);
+}
+
+export function readIdentityEntry() {
+  const entry = window.sessionStorage.getItem(IDENTITY_ENTRY_KEY) || '';
+  return IDENTITY_ENTRY[entry] ? entry : '';
+}
+
+function clearIdentityEntry() {
+  window.sessionStorage.removeItem(IDENTITY_ENTRY_KEY);
+}
+
+// 키패드 취소. 세션은 끝내지 않고, 들어온 곳의 비회원 화면으로 돌아간다.
+export function cancelIdentity() {
+  const entry = readIdentityEntry();
+  const dest = IDENTITY_ENTRY[entry]?.onCancel || 'A-01';
+  clearIdentityDraft();
+  clearAfterLogin();
+  clearIdentityEntry();
+  goToScreen(dest);
+}
 
 export function isMember() {
   return Boolean(window.sessionStorage.getItem(MEMBER_NAME_KEY));
@@ -38,6 +72,9 @@ export function goIfMember(screenCode, options) {
     return;
   }
   window.sessionStorage.setItem(AFTER_LOGIN_KEY, screenCode);
-  // options.keepAudio 가 있으면 생년월일 화면에서도 답 소리를 이어서 읽는다.
-  goToScreen('A-02', options);
+  // entry 가 있으면 취소 때 그 구역의 비회원 화면으로 돌아간다.
+  if (options?.entry) setIdentityEntry(options.entry);
+  const { entry, ...screenOptions } = options || {};
+  // keepAudio 가 있으면 생년월일 화면에서도 답 소리를 이어서 읽는다.
+  goToScreen('A-02', screenOptions);
 }

@@ -33,6 +33,27 @@
   gap: 8px;
 }
 
+.operator-results {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: #5c6570;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.operator-results .is-unknown {
+  color: #c2410c;
+  font-weight: 700;
+}
+
+.operator-busy {
+  margin: 8px 0 0;
+  color: #8a4b08;
+  font-size: 15px;
+  font-weight: 700;
+}
+
 .operator-form input {
   flex: 1;
   min-width: 0;

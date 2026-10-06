@@ -10,7 +10,7 @@ import {
   getBirthDigits,
   setIdentityScreenError,
 } from '../kiosk/identityDraft';
-import { clearAfterLogin } from '../guestAccess';
+import { cancelIdentity } from '../guestAccess';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import { MEMBER_NAME_KEY, SESSION_ID_KEY } from '../kioskSession';
@@ -169,17 +169,16 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
   const locked = lock !== '';
   const inputLocked = busy || locked;
   const ready = isValidPin(digits) && !inputLocked;
+  // 잠금 안내 뒤에도 세션은 남기고, 들어온 곳의 비회원 화면으로 간다.
   const seePublic = () => {
-    clearIdentityDraft();
-    clearAfterLogin();
-    goToScreen('A-05');
+    cancelIdentity();
   };
 
   return (
     <div className="id-shell">
       <header className="idle-topbar">
         <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <TopBarActions />
+        <TopBarActions authAction="logout" onExit={() => goToScreen('F-03')} />
       </header>
 
       <section className="id-stage" data-geometry-lock aria-label="비밀번호 입력">
@@ -245,11 +244,7 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
           <button
             type="button"
             className="id-cancel"
-            onClick={locked ? seePublic : error ? () => goToScreen('A-02') : () => {
-              clearIdentityDraft();
-              clearAfterLogin();
-              goToScreen('A-01');
-            }}
+            onClick={locked ? seePublic : error ? () => goToScreen('A-02') : () => cancelIdentity()}
             disabled={busy}
           >
             <AccessibleText as="span">

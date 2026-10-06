@@ -38,7 +38,7 @@ export default function IdentityConfirmedScreen({ fontSizeMode, onToggleFontSize
     <div className="idle-shell">
       <header className="idle-topbar">
         <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <TopBarActions />
+        <TopBarActions authAction="logout" onExit={() => goToScreen('F-03')} />
       </header>
 
       <section

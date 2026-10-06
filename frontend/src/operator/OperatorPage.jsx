@@ -15,6 +15,8 @@ export default function OperatorPage() {
   const [reply, setReply] = useState('아직 답이 없어요');
   const [screen, setScreen] = useState('');
   const [ended, setEnded] = useState(false);
+  const [busyText, setBusyText] = useState('');
+  const [results, setResults] = useState([]);
 
   useEffect(() => {
     const channel = new BroadcastChannel(CHANNEL_NAME);
@@ -38,6 +40,13 @@ export default function OperatorPage() {
         setReply(message.text || '');
         setScreen(message.screen || '');
         setEnded(false);
+        setBusyText('');
+      }
+      if (message.type === 'busy') {
+        setBusyText(message.text || '');
+      }
+      if (message.type === 'result') {
+        setResults((prev) => [...prev, message].slice(-3));
       }
       if (message.type === 'ended') {
         setEnded(true);
@@ -82,6 +91,18 @@ export default function OperatorPage() {
         />
         <button type="submit">보내기</button>
       </form>
+      {/* 앞 답을 읽는 중이면 입력칸 아래에 알려 준다. */}
+      {busyText ? <p className="operator-busy">{busyText}</p> : null}
+      {/* 시험용. 키오스크 화면에는 안 나오고, 최근 응답 3개만 보여 준다. */}
+      {results.length ? (
+        <ul className="operator-results">
+          {results.map((row, index) => (
+            <li key={`${row.action}-${row.screen}-${index}`} className={row.unknown ? 'is-unknown' : ''}>
+              {`${row.action || '—'} · ${row.screen || '—'} → ${row.moved || '—'}`}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {DEMO_PHRASES.length ? (
         <div className="operator-phrases">
           {DEMO_PHRASES.map((phrase) => (

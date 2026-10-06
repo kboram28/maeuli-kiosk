@@ -468,6 +468,7 @@ button {
   padding: 0;
   border: 0;
   background: transparent;
+  color: #252525;
 }
 
 .idle-ai-status {
@@ -2485,6 +2486,12 @@ button {
   line-height: 1.35;
 }
 
+/* 음성으로 방금 채워진 모집 칸 */
+.help-field--ai-filled {
+  background: #DCE8F8;
+  border: 3px solid #9BB8DC;
+}
+
 .help-option {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr) 44px;
@@ -3494,12 +3501,31 @@ button {
   font-size: 26px;
 }
 
-.market-history-item {
+.market-history-table {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) 160px 220px max-content;
+  column-gap: 12px;
   align-items: center;
-  min-height: 72px;
+}
+
+.market-history-item {
+  display: contents;
+}
+
+.market-history-h {
+  min-height: 48px;
+  color: var(--color-text-muted);
+  font-size: 28px;
+}
+
+.market-history-h-unit,
+.market-history-h-count,
+.market-history-unit {
+  text-align: center;
+}
+
+.market-history-unit {
+  font-size: 32px;
 }
 
 .market-history-actions {
@@ -3516,7 +3542,7 @@ button {
 .market-history-stepper {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 8px;
 }
 
