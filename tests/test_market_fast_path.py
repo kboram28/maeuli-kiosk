@@ -1,0 +1,269 @@
+"""장터 fast path — 상품 API 결과를 보여주기만 하면 되는 요청은 장터 안에서 LLM 을 부르지 않는다. [AI 추가] 261007
+
+서버·DB 없이 실제 LangGraph 를 돌린다. Jev·GPT·장터 API 는 가짜로 바꾸고 호출 횟수를 센다:
+  docker compose exec api python -m pytest tests/test_market_fast_path.py
+"""
+import uuid
+from types import SimpleNamespace
+
+import pytest
+
+from app.ai import graph
+from app.ai.mocks.mock_data import MOCK_MARKET_PRODUCT_LIST
+from app.ai.nodes import market as mk
+from app.ai.nodes import supervisor as sv
+
+MEMBER = "member-1"
+
+
+class StubJev:
+    """TypeSafeClassifier 대신. answers[tag] 가 없으면 그 분류를 부르면 안 된다는 뜻이다."""
+    def __init__(self, **answers):
+        self.answers = answers
+        self.calls: list[str] = []
+
+    def invoke(self, request):
+        (tag, _), = request["questions"].items()
+        self.calls.append(tag)
+        if tag not in self.answers:
+            raise AssertionError(f"Jev '{tag}' 를 부르면 안 된다")
+        choice = self.answers[tag]
+        return SimpleNamespace(choices={tag: SimpleNamespace(choice=choice, confidence=1.0, probabilities={choice: 1.0})})
+
+
+class StubLLM:
+    """GPT structured output 대신. results 를 차례로 돌려주고, 없으면 부르면 안 된다는 뜻이다."""
+    def __init__(self, name):
+        self.name = name
+        self.results: list = []
+        self.calls = 0
+
+    def invoke(self, messages):
+        self.calls += 1
+        if not self.results:
+            raise AssertionError(f"{self.name} 을 부르면 안 된다")
+        return self.results.pop(0)
+
+
+class FakeMarketApi:
+    def __init__(self):
+        self.cart: list[dict] = []
+        self.submitted = 0
+
+    def products(self, session_token=None):
+        return [dict(p) for p in MOCK_MARKET_PRODUCT_LIST]
+
+    def fetch_cart(self, member_id=None, session_token=None):
+        return {"cart": {"cart_id": "cart-1"}, "items": [dict(line) for line in self.cart]}
+
+    def save(self, member_id, visit_id, product, quantity, session_token=None):
+        self.cart.append({"cart_item_id": f"ci-{uuid.uuid4().hex[:6]}", "product_id": product["product_id"],
+                          "product_name": product["product_name"], "quantity": quantity})
+        return {"success": True}
+
+    def update(self, cart_item_id, quantity, session_token=None):
+        next(line for line in self.cart if line["cart_item_id"] == cart_item_id)["quantity"] = quantity
+        return {"success": True}
+
+    def delete(self, cart_item_id, session_token=None):
+        self.cart = [line for line in self.cart if line["cart_item_id"] != cart_item_id]
+        return {"success": True}
+
+    def submit(self, cart_id, session_token=None):
+        self.submitted += 1
+        items = [{"product_name": line["product_name"], "quantity": line["quantity"], "status": {"code": "REQUESTED"}}
+                 for line in self.cart]
+        self.cart = []
+        return {"market_request_id": "req-1", "items": items, "expected_total": {"amount": 1000}}
+
+    def visits(self, session_token=None):
+        return [{"mart_id": "mart_001", "visit_date": "2026-10-08", "arrival_time_text": "오전 10시"}]
+
+
+@pytest.fixture
+def kiosk(monkeypatch):
+    api = FakeMarketApi()
+    for name, fake in {
+        "fetch_market_product_list": api.products, "fetch_market_cart": api.fetch_cart,
+        "save_market_cart_item": api.save, "update_market_cart_item": api.update,
+        "delete_market_cart_item": api.delete, "submit_market_request": api.submit,
+        "fetch_market_visit_list": api.visits,
+    }.items():
+        monkeypatch.setattr(mk, name, fake)
+
+    s = SimpleNamespace(
+        api=api,
+        supervisor=StubJev(route="market"),
+        jev=StubJev(),
+        order=StubLLM("MarketOrderInfo"),
+        product_filter=StubLLM("MarketProductFilter"),
+        thread=f"market-fast-{uuid.uuid4().hex[:8]}",
+    )
+    monkeypatch.setattr(sv, "supervisor_classifier", s.supervisor)
+    monkeypatch.setattr(mk, "market_classifier", s.jev)
+    monkeypatch.setattr(mk, "market_order_model", s.order)
+    monkeypatch.setattr(mk, "market_product_filter_model", s.product_filter)
+    monkeypatch.setattr(mk, "market_cancel_select_model", StubLLM("MarketCancelSelectDecision"))
+
+    def say(text, member=MEMBER, **jev_answers):
+        s.jev.answers = jev_answers
+        s.jev.calls.clear()
+        return graph.app.invoke(
+            {"input_mode": "TEXT", "user_message": text, "member_id": member, "session_token": "token", "response": ""},
+            config={"configurable": {"thread_id": s.thread}},
+        )
+    s.say = say
+    return s
+
+
+def order(*items) -> mk.MarketOrderInfo:
+    return mk.MarketOrderInfo(items=[mk.MarketOrderItem(product=p, quantity=q) for p, q in items])
+
+
+def reach_confirming(k):  # "계란 한 판 살래" -> 장바구니를 보여주며 확인 질문
+    k.order.results = [order(("계란", 1))]
+    out = k.say("계란 한 판 살래", route="MARKET_PURCHASE")
+    assert out["action"] == "market_confirm" and out["market_order_phase"] == "confirming"
+    k.order.calls = 0
+
+
+# CASE 1
+def test_generic_browse_uses_no_llm(kiosk):
+    out = kiosk.say("오늘 장터에 뭐 들어왔는지 좀 보여줘봐")
+
+    assert out["action"] == "OPEN_MARKET_PRODUCT_LIST"
+    assert len(out["market_product_list"]) == len(MOCK_MARKET_PRODUCT_LIST)
+    assert out["response"].startswith("현재 주문 가능한 상품이에요.")
+    assert out["market_order_phase"] == "awaiting_product"
+    assert kiosk.jev.calls == []  # 목록만 보는 말은 장터 라우팅도 건너뛴다
+    assert kiosk.order.calls == 0 and kiosk.product_filter.calls == 0
+
+
+@pytest.mark.parametrize("text", ["장터 물건 보여줘", "오늘 파는 거 보여줘", "상품 목록 보여줘", "뭐 살 수 있어?", "장터에 뭐 있어?"])
+def test_generic_browse_phrases(kiosk, text):
+    out = kiosk.say(text)
+    assert len(out["market_product_list"]) == len(MOCK_MARKET_PRODUCT_LIST)
+    assert kiosk.order.calls == 0 and kiosk.product_filter.calls == 0
+
+
+def test_nonmember_browse_does_not_open_order(kiosk):
+    out = kiosk.say("장터 물건 보여줘", member=None)
+    assert out["active_flow"] is None
+    assert out["response"].endswith("주문은 본인 확인을 하신 뒤에 할 수 있어요.")
+
+
+# CASE 2 · 3
+@pytest.mark.parametrize("text, expected", [
+    ("라면 있어?", ["신라면"]),
+    ("물 있어?", ["생수"]),
+    ("고등어 있나?", ["생고등어"]),
+    ("세제 있어?", ["액체 세탁세제", "주방세제"]),
+])
+def test_product_search_by_name_uses_no_gpt(kiosk, text, expected):
+    out = kiosk.say(text, route="MARKET_PURCHASE")
+
+    assert [p["product_name"] for p in out["market_product_list"]] == expected
+    assert kiosk.jev.calls == ["route"]
+    assert kiosk.order.calls == 0 and kiosk.product_filter.calls == 0
+
+
+# CASE 4
+def test_semantic_category_falls_back_to_filter_once(kiosk):
+    kiosk.product_filter.results = [mk.MarketProductFilter(keywords=["우유", "믹스커피", "생수"])]
+    out = kiosk.say("마실 거 뭐 있어?", route="MARKET_PURCHASE")
+
+    assert [p["product_name"] for p in out["market_product_list"]] == ["우유", "믹스커피", "생수"]
+    assert kiosk.product_filter.calls == 1
+    assert kiosk.order.calls == 0
+
+
+# CASE 5 · 8
+def test_one_shot_order_then_confirm(kiosk):
+    kiosk.order.results = [order(("계란", 2), ("우유", 1))]
+    out = kiosk.say("계란 두 판하고 우유 한 팩 주문할래", route="MARKET_PURCHASE")
+
+    assert kiosk.order.calls == 1 and kiosk.product_filter.calls == 0
+    assert [(l["product_name"], l["quantity"]) for l in kiosk.api.cart] == [("계란", 2), ("우유", 1)]
+    assert out["action"] == "market_confirm"
+
+    out = kiosk.say("그래", route="MARKET_PURCHASE", confirm="confirm")
+    assert kiosk.jev.calls == ["route", "confirm"]
+    assert out["action"] == "MARKET_REQUEST_SUBMITTED" and kiosk.api.submitted == 1
+    assert out["market_order_phase"] is None
+
+
+# CASE 6
+def test_product_without_quantity_asks_quantity(kiosk):
+    kiosk.order.results = [order(("계란", None))]
+    out = kiosk.say("계란 살래", route="MARKET_PURCHASE")
+
+    assert out["response"] == "계란은 몇 개 주문하시겠어요?"
+    assert kiosk.api.cart == []
+
+    kiosk.order.results = [order(("계란", 2))]
+    out = kiosk.say("두 판", route="MARKET_PURCHASE")
+    assert out["action"] == "market_confirm"
+    assert [(l["product_name"], l["quantity"]) for l in kiosk.api.cart] == [("계란", 2)]
+
+
+# CASE 7
+def test_cart_mid_order_uses_no_gpt_and_keeps_order(kiosk):
+    reach_confirming(kiosk)
+    out = kiosk.say("장바구니 보여줘", route="MARKET_CART")
+
+    assert out["action"] == "OPEN_MARKET_CART" and "계란" in out["response"]
+    assert kiosk.order.calls == 0 and kiosk.product_filter.calls == 0
+    assert out["market_order_phase"] == "collecting"  # 확인 단계만 되돌리고 담은 물건은 둔다
+    assert len(kiosk.api.cart) == 1
+
+
+# CASE 9
+def test_search_while_confirming_keeps_cart(kiosk):
+    reach_confirming(kiosk)
+    out = kiosk.say("세제 종류도 보여줘", route="MARKET_PURCHASE", confirm="search")
+
+    assert kiosk.jev.calls == ["route", "confirm"]
+    assert [p["product_name"] for p in out["market_product_list"]] == ["액체 세탁세제", "주방세제"]
+    assert out["market_order_phase"] == "awaiting_product"
+    assert kiosk.order.calls == 0 and kiosk.product_filter.calls == 0
+
+    kiosk.order.results = [order(("주방세제", 1))]
+    out = kiosk.say("주방세제 하나 줘", route="MARKET_PURCHASE")
+    assert out["action"] == "market_confirm"
+    assert [l["product_name"] for l in kiosk.api.cart] == ["계란", "주방세제"]
+
+
+def test_reject_keeps_cart(kiosk):
+    reach_confirming(kiosk)
+    out = kiosk.say("안 살래", route="MARKET_PURCHASE", confirm="reject")
+
+    assert out["action"] == "MARKET_ORDER_KEPT_IN_CART"
+    assert len(kiosk.api.cart) == 1 and kiosk.api.submitted == 0
+
+
+def test_search_mid_order_skips_order_extraction(kiosk):
+    reach_confirming(kiosk)
+    kiosk.say("안 살래", route="MARKET_PURCHASE", confirm="reject")  # collecting 단계
+
+    out = kiosk.say("라면 있어?", route="MARKET_PURCHASE")
+    assert [p["product_name"] for p in out["market_product_list"]] == ["신라면"]
+    assert kiosk.order.calls == 0 and kiosk.product_filter.calls == 0
+
+
+def test_visit_uses_no_gpt(kiosk):
+    out = kiosk.say("장터 언제 와?", route="MARKET_VISIT")
+    assert out["action"] == "OPEN_MARKET_VISIT_LIST"
+    assert kiosk.order.calls == 0 and kiosk.product_filter.calls == 0
+
+
+@pytest.mark.parametrize("text", [
+    "계란 두 판하고 우유 한 팩 주문할래", "계란 살래", "우유 하나 더", "계란 세 판으로 바꿔줘", "두부 빼줘", "2번 두 개", "그래",
+])
+def test_order_phrases_are_not_fast_search(text):
+    assert mk.parse_market_fast_search(text) is None
+
+
+@pytest.mark.parametrize("text", ["마실 거 뭐 있어?", "생활용품 뭐 있어?", "사과 있어?"])
+def test_unknown_words_fall_back_to_llm_search(text):
+    found = mk.find_market_products_fast(text, MOCK_MARKET_PRODUCT_LIST)
+    assert isinstance(found, mk.MarketFastSearch) and found.products == []
