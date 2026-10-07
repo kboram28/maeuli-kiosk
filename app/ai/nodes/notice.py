@@ -37,14 +37,15 @@ def source_tag(notice: dict) -> str:  # 예: "[마을이장] " — 출처를 모
     return f"[{label}] " if label else ""
 
 def build_notice_catalog(notice_list: list[dict]) -> str:
-    if not notice_list:
-        return "현재 조회된 공지가 없습니다."
+    # if not notice_list:
+    #     return "현재 조회된 공지가 없습니다."
 
-    return "\n".join(
-        f'{i+1}. {n["noticeId"]}: {source_tag(n)}'  # [AI 수정] 260929 "이장님이 올린 거" 도 고를 수 있게 출처 표시
-        f'{n.get("title", "")} - {n.get("summary", "")}'
-        for i, n in enumerate(notice_list)
-    )
+    # return "\n".join(
+    #     f'{i+1}. {n["noticeId"]}: {source_tag(n)}'  # [AI 수정] 260929 "이장님이 올린 거" 도 고를 수 있게 출처 표시
+    #     f'{n.get("title", "")} - {n.get("summary", "")}'
+    #     for i, n in enumerate(notice_list)
+    # )
+    return "공지사항 목록"
 
 def validate_notice_id(notice_id: Optional[str], notice_list: list[dict]) -> Optional[str]:
     if not notice_id:
