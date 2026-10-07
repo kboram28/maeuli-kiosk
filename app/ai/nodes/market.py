@@ -14,7 +14,8 @@ from app.ai.services.market_service import (
     update_market_cart_item,  # 장바구니 수량 변경 [AI 추가] 260929
     delete_market_cart_item,  # 장바구니 한 줄 빼기 [AI 추가] 260929
     submit_market_request,
-    fetch_my_market_requests,
+    fetch_my_market_requests, 
+    _with_topic,
     _cancel_item_text, cancel_market_request_item,  # 장터 주문 취소 [AI 추가] 260929
     _visit_date_text, _merge_history_items
 )
@@ -187,9 +188,13 @@ MARKET_PRODUCT_FILTER_SYSTEM = """
 - "생활용품", "반찬거리", "마실 것"처럼 묶어서 말하면
   함께 주는 [파는 상품] 이름 중 거기에 해당하는 상품 이름을 모두 keywords 로 쓴다.
 
+- [파는 상품]에 없는 물건을 찾으면 그 물건 이름을 그대로 keywords 로 쓴다. 비워 두지 않는다.
+  "떡 있나?" -> ["떡"], "떡이랑 라면 있어?" -> ["떡", "라면"]
+  묶어서 말했는데 거기에 해당하는 상품이 없으면 ("과일 있어?") 그 말을 그대로 쓴다 -> ["과일"]
+
 "장터", "상품", "물건", "목록", "보여줘", "주문", "뭐 있어", "종류" 같은 말은 keywords 가 아니다.
 찾는 상품을 말하지 않았으면 비워 둔다.
-"""
+"""  # [AI 수정] 261008
 
 def extract_market_product_filter(text: str, products: list[dict]) -> MarketProductFilter:
     names = ", ".join(p.get("product_name", "") for p in products)
@@ -218,8 +223,10 @@ def market_product_list_response(state: AppState, shown: list[dict], heading: st
         "market_product_list": shown,
     }
 
-def search_market_products(state: AppState, products: list[dict], text: str) -> dict | None:
-    # 상품 검색어가 있으면 추린 목록을 보여주는 응답을, 없으면 None 을 돌려준다.
+MARKET_NOT_SOLD = "장터에 들어와있지 않아요."  # [AI 추가] 261008
+
+def search_market_products(state: AppState, products: list[dict], text: str) -> dict:
+    # 찾는 상품이 있으면 추린 목록을, 장터에 없으면 없다는 안내를, 찾는 상품을 말하지 않았으면 전체 목록을 보여준다.
     # [AI 수정] 261007 상품 이름으로 찾을 수 있으면 Python 으로 찾고, "마실 거"처럼 뜻으로 묶은 말만 LLM 으로 읽는다.
     fast = find_market_products_fast(text, products)
     if fast == MARKET_FAST_BROWSE:
@@ -228,24 +235,34 @@ def search_market_products(state: AppState, products: list[dict], text: str) -> 
 
     if fast is not None and fast.products:
         print("[market-fastpath] exact product search", fast.keywords)
-        keywords, found = fast.keywords, fast.products
+        keywords = fast.keywords
     else:
-        list_filter = extract_market_product_filter(text, products)
-        if not list_filter.keywords:
-            return None
-        keywords = list_filter.keywords
-        found = [p for p in products if matches_market_product_filter(p, list_filter)]
+        keywords = extract_market_product_filter(text, products).keywords  # [AI 수정] 261008
+        # [AI 수정] 261008 상품을 묻는 말인데 LLM 이 검색어를 비우면 사용자가 말한 말로 찾는다 ("떡 있나?" -> "떡")
+        if not keywords and fast is not None:
+            keywords = fast.keywords
+        if not keywords:
+            return market_product_list_response(state, products, "현재 주문 가능한 상품이에요.")
 
-    condition = "·".join(keywords)
+    # [AI 추가] 261008
+    found_by_keyword = {k: [p for p in products if matches_market_product_filter(p, MarketProductFilter(keywords=[k]))] for k in keywords}
+    found_ids = {id(p) for matched in found_by_keyword.values() for p in matched}
+    found = [p for p in products if id(p) in found_ids]
+    missing = [k for k, matched in found_by_keyword.items() if not matched]
 
+    # 찾는 물건이 장터에 하나도 없으면 없다고 말한다 [AI 수정] 261008
     if not found:
         return {
-            "response": f"'{condition}'에 맞는 상품이 없어요.\n다른 상품을 말씀해 주세요.",
+            "response": f"해당 물건은 {MARKET_NOT_SOLD}",
             "action": "OPEN_MARKET_PRODUCT_LIST",
             "market_product_list": [],
         }
 
-    return market_product_list_response(state, found, f"'{condition}'에 맞는 상품이에요.")
+    condition = "·".join(k for k in keywords if k not in missing)
+    response = market_product_list_response(state, found, f"'{condition}'에 맞는 상품이에요.")
+    if missing:  # 일부만 있으면 없는 물건을 먼저 알려 준다 ("떡이랑 라면 있어?")
+        response["response"] = f"{_with_topic(', '.join(missing))} {MARKET_NOT_SOLD}\n" + response["response"]
+    return response
 
 # [백엔드 추가] 260930 — 실제 상품명과 겹치는 글자가 전혀 없는 구어체 표현만 여기 추가한다.
 # 대부분은 실제 이름이 부분적으로 들어 있어(예: "고등어"→"생고등어") 아래 부분일치로 잡힌다.
@@ -364,6 +381,7 @@ def _find_product(products: list[dict], name: str) -> dict | None:
         return same
 
     partial = [p for p in products if key and key in compact(p.get("product_name"))]
+
     return partial[0] if len(partial) == 1 else None
 
 def load_market_cart(state: AppState, products: list[dict]) -> dict:
@@ -413,7 +431,13 @@ def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem],
     for item in extracted:
         product = _find_product(products, item.product)
         if product is None:
-            problems.append(f"{item.product}은 장터 상품 목록에서 찾을 수 없어요.")
+            # [AI 수정] 261008 이름이 여러 상품에 맞으면 ("세제") 어느 것인지 묻고, 하나도 맞지 않으면 장터에 없다고 말한다
+            _, candidates = _fast_keyword_products(item.product, products)
+            if candidates:
+                names = ", ".join(p["product_name"] for p in candidates)
+                problems.append(f"{_with_topic(item.product)} {names} 중 어떤 걸로 하시겠어요?")
+            else:
+                problems.append(f"{_with_topic(item.product)} {MARKET_NOT_SOLD}")
             continue
 
         name = product["product_name"]
@@ -525,19 +549,17 @@ def market_order_node(state: AppState):
 
     # 주문하다가 목록·상품을 찾으면 ("세제 있어?") 담아 둔 주문은 그대로 두고 추린 목록을 보여준다 [AI 추가] 261007
     if parse_market_fast_search(text) is not None:
-        searched = search_market_products(state, products, text)
-        if searched:
-            return {
-                **searched,
-                "market_order_phase": "awaiting_product",
-            }
+        return {  # [AI 수정] 261008
+            **search_market_products(state, products, text),
+            "market_order_phase": "awaiting_product",
+        }
 
     return collect_market_order(state, products, text, shown=state.get("market_product_list") or [])
 
 def collect_market_order(state: AppState, products: list[dict], text: str, shown: list[dict], first_turn: bool = False) -> dict | None:
     """발화에서 상품과 수량을 읽어 장바구니에 반영한다.
     first_turn=True (장보기 첫마디) 일 때는 장터에서 파는 상품을 하나도 말하지 않았으면 None 을 돌려주고,
-    부른 쪽이 평소처럼 상품 목록을 보여준다. [AI 수정] 260930, 261007"""
+    부른 쪽이 평소처럼 상품 목록을 보여준다."""  # [AI 수정] 260930, 261007
     current_order = state.get("market_order_state", {}) or {"items": []}
 
     # 지금 장바구니 (담긴 상품의 수량 변경·빼기를 알아듣기 위해) [AI 추가] 260929
@@ -585,23 +607,19 @@ def collect_market_order(state: AppState, products: list[dict], text: str, shown
     ])
 
     if first_turn:
-        # 파는 상품을 하나도 말하지 않았으면 ("장보고 싶어") 목록부터 보여준다.
+        # 상품을 하나도 말하지 않았으면 ("장보고 싶어") 목록부터 보여준다.
         # [AI 수정] 261007 "계란 살래" 처럼 상품만 말했으면 수량을 추측하지 않고 check_order 에서 몇 개인지 묻는다
-        if not result.wants_search and not any(_find_product(products, item.product) for item in result.items):
+        # [AI 수정] 261008 장터에 없는 상품 ("떡 두 개 줘") 은 apply_to_market_cart 가 없다고 안내한다
+        if not result.wants_search and not result.items:
             return None
 
     # 주문이 아니라 상품을 찾는 말이면 ("세제만 보여줘") 담아 둔 주문은 그대로 두고 목록을 추려 보여준다 [AI 추가] 260929
     if result.wants_search:
-        searched = search_market_products(state, products, text)
-
-        if searched:
-            return {
-                **searched,
-                **({"active_flow": "market", "market_order_state": {"items": []}} if first_turn else {}),  # [AI 추가] 261007
-                "market_order_phase": "awaiting_product",
-            }
-        if first_turn:  # [AI 추가] 261007
-            return None
+        return {  # [AI 수정] 261008
+            **search_market_products(state, products, text),
+            **({"active_flow": "market", "market_order_state": {"items": []}} if first_turn else {}),  # [AI 추가] 261007
+            "market_order_phase": "awaiting_product",
+        }
 
     # 상품과 수량이 정해진 것은 바로 장바구니에 담는다 [AI 수정] 260929
     pending, problems = apply_to_market_cart(state, result.items, products, cart["lines"])
@@ -616,7 +634,7 @@ def collect_market_order(state: AppState, products: list[dict], text: str, shown
             "market_order_state": {"items": pending},
             "market_order_phase": "awaiting_product",
             "action": "market_order_missing_info",
-            "response": "\n".join(problems + ["다른 상품을 말씀해 주세요."]),
+            "response": "\n".join(problems + ([] if problems[-1].endswith("?") else ["다른 상품을 말씀해 주세요."])),  # [AI 수정] 261008 이미 묻고 있으면 덧붙이지 않는다
         }
 
     return {

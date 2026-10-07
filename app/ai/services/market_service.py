@@ -460,6 +460,11 @@ def submit_market_request(  # 장바구니 내용을 최종 주문으로 확정
             ),
         }
 
+def _with_topic(word: str) -> str:  # [AI 추가] 261008
+    last = word[-1:]
+    if "가" <= last <= "힣":
+        return word + ("은" if (ord(last) - ord("가")) % 28 else "는")
+    return word + "은(는)"  # "떡" -> "떡은", "우유" -> "우유는"
 
 # [AI 추가] 260927
 # # 장터 주문 내역 # #

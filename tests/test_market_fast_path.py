@@ -250,6 +250,60 @@ def test_search_mid_order_skips_order_extraction(kiosk):
     assert kiosk.order.calls == 0 and kiosk.product_filter.calls == 0
 
 
+# [AI 추가] 261008 장터에 없는 물건
+@pytest.mark.parametrize("llm_keywords", [["떡"], []])  # LLM 이 검색어를 비워도 사용자가 말한 말로 찾는다
+def test_not_sold_item_says_not_in_market(kiosk, llm_keywords):
+    kiosk.product_filter.results = [mk.MarketProductFilter(keywords=llm_keywords)]
+    out = kiosk.say("떡 있나?", route="MARKET_PURCHASE")
+
+    assert out["response"] == "해당 물건은 장터에 들어와있지 않아요."
+    assert out["market_product_list"] == []
+    assert kiosk.product_filter.calls == 1 and kiosk.order.calls == 0
+
+
+def test_not_sold_item_mid_order_skips_order_extraction(kiosk):
+    kiosk.say("장터 물건 보여줘")
+    kiosk.product_filter.results = [mk.MarketProductFilter(keywords=["떡"])]
+    out = kiosk.say("떡 있나?", route="MARKET_PURCHASE")
+
+    assert out["response"] == "해당 물건은 장터에 들어와있지 않아요."
+    assert out["market_order_phase"] == "awaiting_product"
+    assert kiosk.product_filter.calls == 1 and kiosk.order.calls == 0
+
+
+def test_not_sold_item_while_confirming_keeps_cart(kiosk):
+    reach_confirming(kiosk)
+    kiosk.product_filter.results = [mk.MarketProductFilter(keywords=["떡"])]
+    out = kiosk.say("떡도 있어?", route="MARKET_PURCHASE", confirm="search")
+
+    assert out["response"] == "해당 물건은 장터에 들어와있지 않아요."
+    assert len(kiosk.api.cart) == 1
+
+
+def test_partly_sold_search_names_missing_item(kiosk):
+    kiosk.product_filter.results = [mk.MarketProductFilter(keywords=["떡", "라면"])]
+    out = kiosk.say("떡이랑 라면 있어?", route="MARKET_PURCHASE")
+
+    assert out["response"].startswith("떡은 장터에 들어와있지 않아요.\n'라면'에 맞는 상품이에요.")
+    assert [p["product_name"] for p in out["market_product_list"]] == ["신라면"]
+
+
+def test_order_not_sold_item(kiosk):
+    kiosk.order.results = [order(("떡", 2))]
+    out = kiosk.say("떡 두 개 줘", route="MARKET_PURCHASE")
+
+    assert out["response"] == "떡은 장터에 들어와있지 않아요.\n다른 상품을 말씀해 주세요."
+    assert kiosk.api.cart == []
+
+
+def test_order_ambiguous_item_asks_which(kiosk):
+    kiosk.order.results = [order(("세제", 1))]
+    out = kiosk.say("세제 하나 줘", route="MARKET_PURCHASE")
+
+    assert out["response"] == "세제는 액체 세탁세제, 주방세제 중 어떤 걸로 하시겠어요?"
+    assert kiosk.api.cart == []
+
+
 def test_visit_uses_no_gpt(kiosk):
     out = kiosk.say("장터 언제 와?", route="MARKET_VISIT")
     assert out["action"] == "OPEN_MARKET_VISIT_LIST"
