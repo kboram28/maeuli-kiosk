@@ -270,7 +270,7 @@ _Q_END = (r"(?:야|예요|에요|이야|이에요|이지|지|임|요|해|해요|
 NOTICE_FIELD_PATTERNS = [
     ("applicationDeadline", _Q_PREFIX + r"(?:신청|접수|마감)?(?:은|는|이)?언제까지" + _Q_END),
     ("applicationDeadline", _Q_PREFIX + r"(?:신청|접수)?마감(?:일)?(?:은|이)?언제" + _Q_END),
-    ("applicationDeadline", _Q_PREFIX + r"언제까지(?:신청|접수)(?:해야|하면|할수있어|할수있나|하면돼)" + _Q_END),
+    ("applicationDeadline", _Q_PREFIX + r"언제까지(?:신청|접수)(?:해야|하면|할수있어|할수있나|하면돼)" + _Q_END),  # [AI 추가] 261007
     ("contact", _Q_PREFIX + r"(?:어디로|어디에|어디에다|누구한테|누구에게)(?:문의|연락|전화)" + _Q_END),
     ("contact", _Q_PREFIX + r"(?:문의처|연락처|전화번호|문의|연락)(?:는|은|가|이)?(?:어디|뭐|몇번|어떻게)?" + _Q_END),
     ("howToApply", _Q_PREFIX + r"(?:신청|접수)(?:은|는)?(?:어떻게|방법(?:은|이)?(?:뭐)?)" + _Q_END),
@@ -287,9 +287,131 @@ NOTICE_FIELD_PATTERNS = [
 ]
 NOTICE_FIELD_PATTERNS = [(field, re.compile(p)) for field, p in NOTICE_FIELD_PATTERNS]
 
-def match_notice_field_question(text: str) -> Optional[str]:  # 예: "언제까지야?" -> "applicationDeadline"
+def match_notice_field_question(text: str) -> Optional[str]:  # [AI 수정] 261007
     t = fast_text(text)
-    return next((field for field, pattern in NOTICE_FIELD_PATTERNS if pattern.fullmatch(t)), None)
+
+    # --------------------------------------------------
+    # 1. 신청 마감
+    # --------------------------------------------------
+    # "언제까지 신청해야 돼?"
+    # "신청 언제까지야?"
+    # "접수 언제까지?"
+    # "마감 언제야?"
+    if "언제까지" in t:
+        return "applicationDeadline"
+
+    if "마감" in t and "언제" in t:
+        return "applicationDeadline"
+
+    # --------------------------------------------------
+    # 2. 신청 방법
+    # --------------------------------------------------
+    if (
+        ("신청" in t or "접수" in t)
+        and any(word in t for word in ("어떻게", "방법"))
+    ):
+        return "howToApply"
+
+    # --------------------------------------------------
+    # 3. 장소
+    # --------------------------------------------------
+    if any(word in t for word in ("어디서", "어디에서", "장소", "모이는곳")):
+        return "eventPlace"
+
+    # --------------------------------------------------
+    # 4. 대상
+    # --------------------------------------------------
+    if any(
+        word in t
+        for word in (
+            "누가받아",
+            "누가받나",
+            "누가신청",
+            "받을수있어",
+            "받을수있나",
+            "신청할수있어",
+            "신청할수있나",
+            "지원대상",
+            "신청대상",
+            "참여대상",
+            "대상이야",
+        )
+    ):
+        return "targetConditions"
+
+    # --------------------------------------------------
+    # 5. 준비물
+    # --------------------------------------------------
+    if any(
+        word in t
+        for word in (
+            "준비물",
+            "뭘준비",
+            "뭐준비",
+            "뭐를준비",
+            "챙길거",
+            "챙길것",
+            "가져갈거",
+            "가져갈것",
+        )
+    ):
+        return "preparation"
+
+    # --------------------------------------------------
+    # 6. 비용
+    # --------------------------------------------------
+    if any(word in t for word in ("얼마", "비용", "참가비", "가격", "돈")):
+        return "cost"
+
+    # --------------------------------------------------
+    # 7. 문의처
+    # --------------------------------------------------
+    if any(
+        word in t
+        for word in (
+            "문의처",
+            "연락처",
+            "전화번호",
+            "어디로문의",
+            "어디에문의",
+            "누구한테문의",
+            "누구에게문의",
+        )
+    ):
+        return "contact"
+
+    # --------------------------------------------------
+    # 8. 행사 일정
+    # "언제 해?", "언제 열려?", "날짜가 언제야?"
+    # 단, "언제까지"는 위에서 deadline으로 이미 처리됨
+    # --------------------------------------------------
+    if any(
+        word in t
+        for word in (
+            "언제해",
+            "언제열려",
+            "언제열리",
+            "언제모여",
+            "날짜",
+            "일정",
+            "행사날짜",
+            "행사일",
+            "며칠",
+        )
+    ):
+        return "eventDate"
+
+    # --------------------------------------------------
+    # 9. 위 규칙에서 못 잡은 변형은 기존 regex 보조
+    # --------------------------------------------------
+    return next(
+        (
+            field
+            for field, pattern in NOTICE_FIELD_PATTERNS
+            if pattern.fullmatch(t)
+        ),
+        None,
+    )
 
 def parse_notice_fast_path(text: str, shown: list[dict], current_notice_id: Optional[str]) -> Optional[dict]:
     if notice_id := parse_fast_ordinal(text, shown):
@@ -648,7 +770,7 @@ NOTICE_FIELD_LABELS = {
 NOTICE_FIELD_PLACEHOLDER_RE = re.compile(r"별도|안내\s*없음|확인\s*필요|확인할\s*수\s*없|해당\s*없음|미정|^없음$|^(?:none|null)$", re.I)
 NOTICE_FIELD_ANSWER_MAX_LEN = 250  # 이보다 긴 값은 기사 문장 조각인 경우가 많아서 RAG LLM 이 정리한다  # [AI 수정] 261007
 
-def notice_field_answer(notice: dict, field: str) -> Optional[str]:
+def notice_field_answer(notice: dict, field: str) -> Optional[str]:  # [AI 수정] 261007
     value = notice.get(field)
 
     # 신청 마감일이 없더라도 신청 방법에
