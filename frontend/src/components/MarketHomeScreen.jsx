@@ -418,13 +418,18 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       .then(() => getMarketVisits({ limit: 5 }))
       .then(async (data) => {
         if (!alive) return;
-        const open = (data?.visits ?? []).find((item) => item.status?.code === 'OPEN') ?? data?.visits?.[0] ?? null;
+        const visits = data?.visits ?? [];
+        // 마감이 지난 방문은 건너뛰고, 아직 신청할 수 있는 다음 방문에 담는다.
+        const open = visits.find((item) => {
+          const deadline = item?.order_deadline_at ? new Date(item.order_deadline_at) : null;
+          return deadline && !Number.isNaN(deadline.getTime()) && Date.now() < deadline.getTime();
+        }) ?? visits.find((item) => item.status?.code === 'OPEN') ?? visits[0] ?? null;
         // 상품은 방문 일정에 없다. 항상 상품 목록 API에서 받는다.
         const catalog = await getMarketProducts({ limit: 50 });
         if (!alive) return;
         const all = catalog?.products ?? [];
         setVisit(open);
-        setVisitList(data?.visits ?? []);
+        setVisitList(visits);
         setProducts(all);
         let base = open?.visit_id ? withVisit(readMarketCart(), open.visit_id) : readMarketCart();
         if (isMember() && open?.visit_id) {
@@ -432,6 +437,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             const remote = await getMarketCart(open.visit_id);
             if (!alive) return;
             base = applyServerCart(base, remote);
+            const landed = visits.find((item) => item.visit_id && item.visit_id === base.visitId);
+            if (landed) setVisit(landed);
             saveMarketCart(base);
           } catch (err) {
             if (!alive) return;
