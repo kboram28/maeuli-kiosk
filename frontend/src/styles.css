@@ -3934,6 +3934,41 @@ button {
   min-width: 200px;
 }
 
+.market-cancel-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 28px;
+  color: var(--color-text);
+  font-size: 36px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.market-cancel-lines p {
+  margin: 0;
+}
+
+.notice-stage .market-cancel-actions .notice-ghost,
+.notice-stage .market-cancel-actions .notice-primary {
+  width: auto;
+  flex: 1;
+  min-height: 110px;
+  border-style: solid;
+  border-width: 3px;
+}
+
+.market-cancel-actions .notice-ghost {
+  border-color: var(--color-line);
+  background: var(--color-surface);
+}
+
+.market-cancel-actions .notice-primary {
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-surface);
+}
+
 .common-outline {
   background: var(--color-surface);
   border: 3px solid var(--color-line);

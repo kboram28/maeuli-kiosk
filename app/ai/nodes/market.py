@@ -20,7 +20,7 @@ from app.ai.services.list_filter import compact  # 목록 검색 공통 도구 [
 # [AI 추가] 260926
 def _unit_of(product: dict | None) -> str:
     # 수량 단위는 포장 단위(spec_package: 판·팩·포대·병 등)를 쓴다.
-    # spec_count 는 포장 안의 개수라서 단위로 쓰지 않는다. 계란 단위는 15구.
+    # spec_count 는 포장 안의 개수(예: 계란 "30구")라서 단위로 쓰지 않는다.
     package = (product or {}).get("spec_package")
     if isinstance(package, str) and package.strip():
         return package.strip()

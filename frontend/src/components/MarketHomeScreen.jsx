@@ -31,6 +31,7 @@ import {
 import { formatDeadlineCountdown } from '../marketSummary';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
+import { AI_REPLY, MARKET_CANCEL, MARKET_CANCEL_CLOSE, emit, on } from '../kiosk/events';
 import { goToScreen } from '../screenFlow';
 import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import usePressFeedback from '../usePressFeedback';
@@ -352,6 +353,9 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   });
   const [page, setPage] = useState(0);
   const [dropTarget, setDropTarget] = useState(null);
+  // AI가 "이 주문을 정말 취소할까요?"라고 하면 그 주문의 방문일·품목·금액으로 연다.
+  const [aiCancel, setAiCancel] = useState(null);
+  const [aiCancelBusy, setAiCancelBusy] = useState(false);
   const [serverReceipt, setServerReceipt] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
   // 방문일이 지난 신청내역만 접어 둔다. 햄버거를 누르면 그 방문 품목이 아래에 나온다.
@@ -375,6 +379,26 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     window.addEventListener('kiosk-market-refresh', onRefresh);
     return () => window.removeEventListener('kiosk-market-refresh', onRefresh);
   }, []);
+
+  useEffect(() => {
+    if (mode !== 'history') return undefined;
+    const show = (detail) => {
+      if (!detail) return;
+      setAiCancel(detail);
+      setAiCancelBusy(false);
+    };
+    const saved = readAiHandoff();
+    if (saved?.load === 'marketCancel') show(saved);
+    const offOpen = on(MARKET_CANCEL, (event) => show(event.detail));
+    const offClose = on(MARKET_CANCEL_CLOSE, () => {
+      setAiCancel(null);
+      setAiCancelBusy(false);
+    });
+    return () => {
+      offOpen();
+      offClose();
+    };
+  }, [mode]);
 
   // AI가 이미 넣은 주문이면 장바구니에 남은 값이 아니라 내 주문에서 그 번호를 찾는다.
   useEffect(() => {
@@ -1083,6 +1107,46 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                   <HelpPress className="notice-ghost" label="닫기" onActivate={() => goToScreen('D-01')} />
                 </div>
               </div>
+              {aiCancel ? (
+                <div className="home-modal-layer" role="presentation">
+                  <div
+                    className="home-modal market-cancel-modal"
+                    data-geometry-lock
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="market-cancel-title"
+                  >
+                    <AccessibleText id="market-cancel-title" className="home-modal-title">이 주문을 정말 취소할까요?</AccessibleText>
+                    <div className="market-cancel-lines">
+                      <AccessibleText>{aiCancel.visit}</AccessibleText>
+                      <AccessibleText>{aiCancel.item}</AccessibleText>
+                      <AccessibleText>{aiCancel.amountLabel}</AccessibleText>
+                    </div>
+                    <AccessibleText className="home-modal-caption">취소하면 목록에서 빠져요</AccessibleText>
+                    <div className="common-modal-actions market-cancel-actions">
+                      <HelpPress
+                        className="notice-ghost"
+                        label="아니요"
+                        disabled={aiCancelBusy}
+                        onActivate={() => {
+                          clearAiHandoff();
+                          setAiCancel(null);
+                          emit(AI_REPLY, { text: '아니요' });
+                        }}
+                      />
+                      <HelpPress
+                        className="notice-primary"
+                        label="네, 취소할래요"
+                        disabled={aiCancelBusy}
+                        onActivate={() => {
+                          setAiCancelBusy(true);
+                          emit(AI_REPLY, { text: '네, 취소할래요' });
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : null}
               {dropTarget ? (
                 <div className="home-modal-layer" role="presentation">
                   <div

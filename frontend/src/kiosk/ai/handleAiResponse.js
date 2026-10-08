@@ -1,12 +1,15 @@
 // AI 응답으로 화면만 옮긴다. 모집·지원·주문 저장은 여기서 다시 부르지 않는다.
 // 듣기(voice)와 화면 컴포넌트는 가져오지 않는다. 이동에 필요한 흐름만 쓴다.
 import { goIfMember, isMember } from '../../guestAccess';
-import { HELP_DRAFT_KEY, NOTICE_ID_KEY, NOTICE_VERSION_KEY } from '../../kioskSession';
+import { HELP_DRAFT_KEY, HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_VERSION_KEY } from '../../kioskSession';
 import { goToScreen, getScreenFromUrl, resolveScreen } from '../../screenFlow';
 import { endSession } from '../session/endSession';
 import { AI_RECORD_FALLBACK, AI_SCREEN_MAP, HELP_RESULT_ACTIONS, KNOWN_AI_ACTIONS } from './aiScreenMap';
-import { writeAiHandoff } from './aiHandoff';
+import { clearAiHandoff, readAiHandoff, writeAiHandoff } from './aiHandoff';
 import { helpDraftFromAi } from './helpDraftFromAi';
+import { helpApplyFromChat } from './helpApply';
+import { marketCancelFromChat } from './marketCancel';
+import { HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, emit } from '../events';
 
 let endStarted = false;
 
@@ -63,6 +66,39 @@ function goMemberScreen(target, audio) {
   return getScreenFromUrl();
 }
 
+function closeMarketCancel() {
+  const saved = readAiHandoff();
+  if (saved?.load === 'marketCancel') clearAiHandoff();
+  emit(MARKET_CANCEL_CLOSE);
+}
+
+function openHelpDetail(res, audio) {
+  const pick = helpApplyFromChat(res);
+  if (!pick) return null;
+  // 번호가 있으면 상세가 그 모집을 바로 읽는다.
+  if (pick.id) {
+    window.sessionStorage.setItem(HELP_ID_KEY, pick.id);
+    return goMemberScreen('E-07', audio);
+  }
+  // 목록 문장만 있으면 함께하기 목록이 같은 할 일·날짜를 찾아 상세로 연다.
+  writeAiHandoff({ load: 'helpApplyDetail', task: pick.task, workDate: pick.workDate });
+  // 목록이 신호를 받자마자 상세로 넘어가므로, 보내기 전에 지금 화면을 본다.
+  if (getScreenFromUrl() !== 'E-06') {
+    goToScreen('E-06', audio);
+    return getScreenFromUrl();
+  }
+  emit(HELP_APPLY_DETAIL, pick);
+  return getScreenFromUrl();
+}
+
+function openMarketCancel(res, audio) {
+  const detail = marketCancelFromChat(res) || { visit: '', item: '', amountLabel: '' };
+  writeAiHandoff({ load: 'marketCancel', ...detail });
+  emit(MARKET_CANCEL, detail);
+  if (isMember() && getScreenFromUrl() === 'D-06') return 'D-06';
+  return goMemberScreen('D-06', audio);
+}
+
 function refreshMarket(target) {
   if (isMember() && getScreenFromUrl() === target) {
     window.dispatchEvent(new Event('kiosk-market-refresh'));
@@ -115,6 +151,14 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
   const rule = ruleFor(screen);
   // AI가 연 화면에서는 답을 이어서 읽게 한다.
   const audio = fromAi ? { keepAudio: true } : {};
+
+  // 취소 확인이면 신청내역 위에 팝업을 연다. 다른 답이면 그 팝업을 닫는다.
+  if (action === 'market_cancel_confirm') return openMarketCancel(res, audio);
+  closeMarketCancel();
+
+  // 지원할 품앗이가 정해지면 함께하기 상세로 연다.
+  const helpDetail = openHelpDetail(res, audio);
+  if (helpDetail) return helpDetail;
 
   if (shouldEnd || rule?.end || screen === 'F-03') {
     if (endStarted) return null;
