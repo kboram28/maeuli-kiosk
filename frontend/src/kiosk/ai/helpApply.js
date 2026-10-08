@@ -27,6 +27,15 @@ function fromConfirm(response) {
   return { task: task[1].trim(), workDate: date?.[1] || '' };
 }
 
+// 같은 품앗이에 다시 지원한 답. 같은 시간대의 다른 품앗이와 겹친 답은 빼고 본다.
+export function helpAlreadyFromChat(res) {
+  const action = res?.action || '';
+  if (action === 'PUMASI_APPLY_DUPLICATE') return true;
+  if (action !== 'PUMASI_APPLY_FAILED') return false;
+  const text = String(res?.response || '');
+  return /이미/.test(text) && /(지원|신청)/.test(text) && !/같은 시간/.test(text);
+}
+
 export function helpApplyFromChat(res) {
   const action = res?.action || '';
   if (!APPLY_ACTIONS.includes(action)) return null;

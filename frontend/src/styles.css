@@ -3239,6 +3239,20 @@ button {
   min-height: 104px;
 }
 
+/* P-10 이미 신청. P-09 와 같은 780×556 에 버튼 둘 330×110, 위에서 376, 사이 24. */
+.help-popup--self.help-popup--pair .help-modal-actions {
+  top: 376px;
+  gap: 24px;
+}
+
+.notice-stage .help-popup--self.help-popup--pair .help-modal-actions .notice-ghost,
+.notice-stage .help-popup--self.help-popup--pair .help-modal-actions .notice-primary {
+  width: 330px;
+  min-width: 330px;
+  height: 110px;
+  min-height: 110px;
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    D-01~D-06 공동구매 — Figma v0.3 03_공동구매
    ═══════════════════════════════════════════════════════════════════════════ */

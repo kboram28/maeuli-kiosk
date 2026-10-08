@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getHelpRequest, getHelpRequests, getMyHelpApplications, getMyHelpRequests, previewHelpApplication, submitHelpApplication } from '../api/kiosk';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
-import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
-import { HELP_APPLY_DETAIL, on } from '../kiosk/events';
+import { clearAiHandoff, readAiHandoff, writeAiHandoff } from '../kiosk/ai/aiHandoff';
+import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, on } from '../kiosk/events';
 import { ensureSession } from '../ensureSession';
 import { needsIdentity, reopenIdentity } from '../guestAccess';
 import { dateWithWeekday, slotLabel, toKoreanDate } from '../helpFormat';
@@ -167,6 +167,18 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     return on(HELP_APPLY_DETAIL, (event) => openMatch(event.detail));
   }, [mode, items]);
 
+  useEffect(() => {
+    // 음성으로 이미 지원한 품앗이라고 들으면 팝업을 연다. 안내는 AI가 이미 읽었다.
+    const openAlready = () => {
+      if (readAiHandoff()?.load === 'helpAlready') clearAiHandoff();
+      isSubmittingRef.current = false;
+      setBusy(false);
+      setBlock('alreadyAi');
+    };
+    if (readAiHandoff()?.load === 'helpAlready') openAlready();
+    return on(HELP_APPLY_ALREADY, openAlready);
+  }, []);
+
   const startApply = async () => {
     if (isSubmittingRef.current || !detail) return;
     isSubmittingRef.current = true;
@@ -186,6 +198,13 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
         return;
       }
       const res = await previewHelpApplication(detail.help_request_id, { requestVersion: detail.request_version });
+      // 겹친 지원이 바로 이 품앗이면 확인으로 넘기지 않고 이미 신청했다고 알린다.
+      if (res?.conflict?.existing?.help_request_id === detail.help_request_id) {
+        isSubmittingRef.current = false;
+        setBusy(false);
+        setBlock('already');
+        return;
+      }
       window.sessionStorage.setItem(HELP_APPLY_KEY, JSON.stringify(res));
       goToScreen('E-08');
     } catch (err) {
@@ -242,6 +261,14 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
       }
       if (err?.code === 'SLOT_DUPLICATE_APPLICATION') {
         const conflict = err.details?.existing ? err.details : err.details?.conflict;
+        // 같은 품앗이로 바꾸려 한 것도 이미 신청한 것으로 본다. 이때는 겹친 두 건이 오지 않는다.
+        const same = conflict?.existing
+          ? conflict.existing.help_request_id === detail.help_request_id
+          : /이미 지원한 품앗이예요/.test((err.sentences || []).join(' '));
+        if (same) {
+          setBlock('already');
+          return;
+        }
         if (conflict?.existing) {
           const next = {
             checks: { ...(preview?.checks || {}), slot_duplicate: true },
@@ -283,13 +310,17 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     doneNote,
     preview?.result?.replaced_application_id ? '이전 신청은 취소되고 이 품앗이로 바뀌었어요' : '',
   ]);
-  useSpokenLines(Boolean(block), [
-    block === 'self' ? '본인이 올린 모집이에요' : block === 'replace' ? '기존 신청은 그대로예요' : '모집 인원이 다 찼어요',
-    block === 'self'
-      ? '자신이 모집한 품앗이에는 참여 신청을 할 수 없어요.'
-      : block === 'replace'
-        ? '바꾸는 사이에 자리가 다 찼어요. 처음 신청은 그대로 남아 있어요.'
-        : '참여할 수 있는 인원이 모두 찼어요. 다른 품앗이를 볼까요?',
+  // 음성으로 연 '이미 신청' 팝업은 모양은 같고, AI가 이미 읽어서 다시 읽지 않는다.
+  const blockKind = block === 'alreadyAi' ? 'already' : block;
+  useSpokenLines(Boolean(block) && block !== 'alreadyAi', [
+    block === 'already' ? '이미 신청한 내용이에요' : block === 'self' ? '본인이 올린 모집이에요' : block === 'replace' ? '기존 신청은 그대로예요' : '모집 인원이 다 찼어요',
+    block === 'already'
+      ? '같은 내용이 이미 접수되어 있어요. 기존 내용을 보여드릴게요.'
+      : block === 'self'
+        ? '자신이 모집한 품앗이에는 참여 신청을 할 수 없어요.'
+        : block === 'replace'
+          ? '바꾸는 사이에 자리가 다 찼어요. 처음 신청은 그대로 남아 있어요.'
+          : '참여할 수 있는 인원이 모두 찼어요. 다른 품앗이를 볼까요?',
   ]);
   useSpokenLines(failed, ['품앗이를 불러오지 못했어요. 목록에서 다시 골라 주세요.']);
 
@@ -490,14 +521,46 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
               <span className="help-status">현재 상태 참여 예정</span>
               <div className="help-modal-actions">
                 <HelpPress className="notice-ghost" label="내역 확인" onActivate={() => goToScreen('E-10')} />
-                <HelpPress className="notice-primary" label="이용 종료" onActivate={() => goToScreen('F-03')} />
+                {/* 신청을 마치면 세션은 두고 품앗이 홈으로 돌아간다. */}
+                <HelpPress className="notice-primary" label="이용 종료" onActivate={() => goToScreen('E-01')} />
               </div>
             </div>
           </div>
         </div>
       ) : null}
 
-      {block ? (
+      {blockKind === 'already' ? (
+        <div className="help-scrim">
+          <div className="help-popup help-popup--center help-popup--self help-popup--pair" data-geometry-lock role="dialog" aria-modal="true">
+            <AccessibleText className="help-modal-title">이미 신청한 내용이에요</AccessibleText>
+            <AccessibleText className="help-modal-note">
+              {'같은 내용이 이미 접수되어 있어요.\n기존 내용을 보여드릴게요.'}
+            </AccessibleText>
+            <div className="help-modal-actions">
+              <HelpPress
+                className="notice-ghost"
+                label="처음으로"
+                onActivate={() => {
+                  setBlock('');
+                  goToScreen('A-05');
+                }}
+              />
+              <HelpPress
+                className="notice-primary"
+                label="기존 내용 보기"
+                onActivate={() => {
+                  // 내 품앗이를 함께하기 탭으로 연다.
+                  setBlock('');
+                  writeAiHandoff({ tab: 'together' });
+                  goToScreen('E-10');
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {block && blockKind !== 'already' ? (
         <div className="help-scrim">
           <div className={`help-popup help-popup--center${block === 'self' ? ' help-popup--self' : ''}`} data-geometry-lock role="dialog" aria-modal="true">
             <AccessibleText className="help-modal-title">

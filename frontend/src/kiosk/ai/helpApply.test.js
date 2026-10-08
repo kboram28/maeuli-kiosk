@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { helpApplyFromChat } from './helpApply';
+import { helpAlreadyFromChat, helpApplyFromChat } from './helpApply';
+
+describe('이미 지원한 품앗이 답', () => {
+  it('같은 품앗이에 다시 지원했다는 답이면 팝업을 연다', () => {
+    expect(helpAlreadyFromChat({ action: 'PUMASI_APPLY_FAILED', response: '이미 지원한 품앗이예요.' })).toBe(true);
+    expect(helpAlreadyFromChat({ action: 'PUMASI_APPLY_DUPLICATE', response: '이미 이 품앗이에 지원하셨어요.' })).toBe(true);
+  });
+
+  it('같은 시간대의 다른 품앗이와 겹친 답이나 다른 실패는 빼 둔다', () => {
+    expect(helpAlreadyFromChat({ action: 'PUMASI_APPLY_FAILED', response: '같은 시간에 이미 지원한 품앗이가 있어요.' })).toBe(false);
+    expect(helpAlreadyFromChat({ action: 'PUMASI_APPLY_FAILED', response: '인원이 다 찼어요.' })).toBe(false);
+  });
+});
 
 describe('품앗이 지원 상세로 열 대상', () => {
   it('목록에 품앗이가 하나면 그 날짜와 할 일을 연다', () => {
