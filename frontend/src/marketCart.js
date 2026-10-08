@@ -58,6 +58,7 @@ export function applyServerCart(cart, data) {
   });
   return {
     ...cart,
+    visitId: data?.cart?.visit_id || cart.visitId || '',
     cartId: data?.cart?.cart_id || data?.cart_id || cart.cartId || '',
     memoItemId: memoItemId || cart.memoItemId || '',
     qtys,
