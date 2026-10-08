@@ -5,6 +5,7 @@ import { goIfMember, isMember } from '../guestAccess';
 import { NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
+import { useSpokenLines } from '../kiosk/speech/announce';
 import NoticeShell from './NoticeShell';
 import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳에서
 import { isVillageNotice } from '../kiosk/notice/noticeOrigin';
@@ -105,6 +106,8 @@ function GroupTitle({ icon, title, onOpen }) {
 }
 
 function NoticeState({ failed, onRetry }) {
+  // 불러오기 실패 문장만 읽는다. 공지 목록 내용은 읽지 않는다.
+  useSpokenLines(failed, ['잠시 문제가 생겼어요', '지금은 공지를 불러오지 못했어요.', '잠시 뒤 다시 시도해 주세요.']);
   if (failed) {
     return (
       <div className="notice-state">

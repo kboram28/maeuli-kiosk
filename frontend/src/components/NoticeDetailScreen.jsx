@@ -8,6 +8,7 @@ import {
 } from '../kioskSession';
 import { goBack, goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
+import { useSpokenLines } from '../kiosk/speech/announce';
 import NoticeShell from './NoticeShell';
 import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳에서
 import { isVillageNotice } from '../kiosk/notice/noticeOrigin';
@@ -71,6 +72,8 @@ function readStoredQuestion() {
 export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSize }) {
   const [notice, setNotice] = useState(null);
   const [failed, setFailed] = useState(false);
+  // 공지 본문은 버튼으로만 읽는다. 불러오기 실패 문장만 소리로 읽는다.
+  useSpokenLines(failed && mode !== 'relay', ['공지를 불러오지 못했어요. 목록에서 다시 골라 주세요.']);
   const stored = readStoredQuestion();
 
   useEffect(() => {

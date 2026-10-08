@@ -22,19 +22,19 @@ export const getIdlePanel = () => api('/api/idle-panel', { noAuth: true });
 
 /**
  * MVP-00 세션 시작 — API-SES-01 · SC-16 → SC-01
- * MVP는 화면 터치로 시작하므로 trigger는 'touch' 고정.
+ * trigger 기본은 'touch'. 사람 앉음으로 열 때만 'seat_detected' 를 넘긴다.
  * ★ village_id는 보내지 않는다 (v14 MVP-00 요청은 trigger뿐).
  *   서버가 X-Kiosk-Key(단말 키)로 마을을 정한다. 등록되지 않은 값을 보내면 400 VALIDATION_FAILED.
  *   — 2026-09-21 백엔드 확인
- * @param {{ applyToken?: boolean }} [opt]
+ * @param {{ applyToken?: boolean, trigger?: string }} [opt]
  *   applyToken=false 이면 메모리 토큰을 당장 넣지 않는다.
  *   StrictMode 이중 mount 때 먼저 끝난(이미 unmount 된) 응답이 최신 토큰을 덮어쓰는 사고를 막기 위함.
  *   호출하는 화면이 살아 있을 때만 setSessionToken 을 부르면 된다.
  */
-export async function startSession({ applyToken = true } = {}) {
+export async function startSession({ applyToken = true, trigger = 'touch' } = {}) {
   const res = await api('/api/sessions', {
     method: 'POST', noAuth: true,
-    body: { trigger: 'touch' },
+    body: { trigger },
   });
   if (applyToken) setSessionToken(res.session_token);
   return res;   // { session_id, session_token, started_at, identity_status, input_mode, is_new_session }

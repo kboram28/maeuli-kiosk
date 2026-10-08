@@ -2,7 +2,9 @@ import { useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { ApiError, clearSessionToken } from '../api/client';
 import { resolveIdentityStep } from '../api/fieldErrorMap';
+import { feText } from '../api/fallbackText';
 import { verifyIdentity } from '../api/kiosk';
+import { announce, useSpokenError } from '../kiosk/speech/announce';
 import { isValidPin, toApiBirthDate } from '../kiosk/device/birthDate';
 import {
   clearBirthDigits,
@@ -57,6 +59,9 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
   const [lockNote, setLockNote] = useState('');
   // setState 는 비동기라 같은 틱에 submit 이 두 번 들어오면 busy 검사만으로는 부족하다
   const isSubmittingRef = useRef(false);
+  // 화면에 뜬 오류·잠금 안내만 읽는다. 키패드 숫자는 읽지 않는다.
+  useSpokenError(error);
+  useSpokenError(lockNote);
 
   const append = (value) => {
     if (isSubmittingRef.current || busy) return;
@@ -108,6 +113,9 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
       // ★ SESSION_INVALID는 user_sentences가 없고 next_action이 none — 비밀번호 탓이 아니다.
       //   세션을 정리하고 대기 화면으로 보낸다. (2026-09-21 백엔드 확인 · 명세 2.4 표)
       if (err instanceof ApiError && err.code === 'SESSION_INVALID') {
+        // 대기 화면으로 가기 직전. 서버는 이 오류 문장을 주지 않아 G-08 을 쓴다.
+        const { screen, speech } = feText('G-08');
+        await announce(screen, { speech, listenAfter: false });
         clearSessionToken();
         clearIdentityDraft();
         window.sessionStorage.clear();

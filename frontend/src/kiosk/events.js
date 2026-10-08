@@ -1,0 +1,40 @@
+// 키오스크 안의 신호 이름과 보내기·받기.
+// 읽기(speech)와 듣기(voice), 조종 창은 서로를 함수로 부르지 않고 여기 이름으로만 알린다.
+// 이미 쓰이던 글자 값(kiosk-ai-status 등)은 바꾸지 않는다. 받는 쪽 문자열이 그대로 맞게 한다.
+
+export const AI_STATUS = 'kiosk-ai-status';
+export const ACTIVITY = 'kiosk-activity';
+export const BUSY = 'kiosk-busy';
+export const PRESENCE = 'kiosk-presence';
+export const SPEAKING = 'kiosk-speaking';
+export const LISTEN_REQUEST = 'kiosk-listen-request';
+export const VOICE_TOGGLE = 'kiosk-voice-toggle';
+// 예전 이름 kiosk-demo-ended 는 세션이 조종 창을 모르게 하려고 이 값으로 바꾼다.
+export const SESSION_ENDED = 'kiosk-session-ended';
+
+/** 상세가 없으면 이름만 보내고, 있으면 detail 을 붙인다. */
+export function emit(name, detail) {
+  const event = detail === undefined ? new Event(name) : new CustomEvent(name, { detail });
+  window.dispatchEvent(event);
+}
+
+/** 상단 AI 아이콘. id 는 idle · listen · process · speak · done · recheck. */
+export function setAiStatus(id) {
+  emit(AI_STATUS, { id });
+}
+
+/** 대화도 화면을 쓴 것으로 본다. 무응답 종료 시간을 다시 재기 위해서다. */
+export function markActivity() {
+  emit(ACTIVITY);
+}
+
+/** true 면 답을 읽는 동안 무응답 종료를 세지 않는다. */
+export function markBusy(busy) {
+  emit(BUSY, { busy });
+}
+
+/** 구독을 켠다. 돌려받은 함수를 부르면 끈다. */
+export function on(name, handler) {
+  window.addEventListener(name, handler);
+  return () => window.removeEventListener(name, handler);
+}

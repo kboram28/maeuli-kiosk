@@ -18,14 +18,16 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * ★ MVP(10/1)는 소리가 없다.
- * 얼굴 인식·음성 인식이 10/1까지 구현되지 않아 읽어 주기(SES-03)도 최종으로 갔다.
- * 최종(12/11)에 음성을 붙일 때 이 값만 true로 바꾸면 아래 speech가 그대로 쓰인다.
+ * 최종: 안내도 소리로 읽는다(10/6 결정). 끄려면 VITE_AUDIO_ON=false.
+ * 기본은 켜짐. 소리 재생 여부는 speak() 한 곳에서만 이 값을 본다.
  */
-export const AUDIO_ON = false;
+export const AUDIO_ON = import.meta.env.VITE_AUDIO_ON !== 'false';
 
 export const FE_TEXT = {
-  // 대기 화면 — 빈 경로당에서 계속 말하면 시끄러워 원래도 음성이 없다
+  // 첫 인사. 다 읽은 뒤에만 듣기를 켠다.
+  'G-00': { screen: ['안녕하세요?', '무엇을 도와드릴까요?'], speech: 'same' },
+
+  // 대기 화면 — 빈 경로당에서 계속 말하면 시끄러워 읽지 않는다
   'G-01': { screen: ['화면을 눌러 주세요'], speech: null },
 
   // 세션 시작 · 처음 온 세션
@@ -66,7 +68,8 @@ export function feText(id, vars = {}) {
   const t = FE_TEXT[id];
   if (!t) throw new Error(`[fallbackText] 없는 문구 ID: ${id}`);
   const screen = t.screen.map((l) => fill(l, vars));
-  const speech = !AUDIO_ON || t.speech === null
+  // 소리 스위치는 speak() 만 본다. 여기선 음성 줄이 있는지만 가른다.
+  const speech = t.speech === null
     ? null
     : (t.speech === 'same' ? screen : t.speech.map((l) => fill(l, vars)));
   return { screen, speech };

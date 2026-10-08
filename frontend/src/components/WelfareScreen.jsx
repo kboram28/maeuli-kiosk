@@ -5,6 +5,7 @@ import { ensureSession } from '../ensureSession';
 import { toKoreanDate } from '../helpFormat';
 import { WELFARE_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
+import { useSpokenLines } from '../kiosk/speech/announce';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
 
@@ -28,6 +29,7 @@ function DetailRow({ label, value }) {
 function WelfareList({ fontSizeMode, onToggleFontSize }) {
   const [items, setItems] = useState(null);
   const [failed, setFailed] = useState(false);
+  useSpokenLines(failed, ['잠시 문제가 생겼어요', '지금은 복지 정보를 불러오지 못했어요.']);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -105,6 +107,7 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
 function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
   const [item, setItem] = useState(null);
   const [failed, setFailed] = useState(false);
+  useSpokenLines(failed, ['잠시 문제가 생겼어요', '지금은 복지 정보를 불러오지 못했어요.']);
 
   useEffect(() => {
     const programId = window.sessionStorage.getItem(WELFARE_ID_KEY);

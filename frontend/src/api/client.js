@@ -48,11 +48,12 @@ export class ApiError extends Error {
  * @param {string} path  '/api/...' 로 시작하는 경로
  * @param {object} opt
  * @param {string} [opt.method]   기본 GET
- * @param {object} [opt.body]     JSON 본문
+ * @param {object|FormData} [opt.body]  JSON 객체. FormData 면 그대로 보내고 Content-Type 은 브라우저가 넣는다.
  * @param {object} [opt.query]    쿼리스트링 (값이 비면 자동으로 뺀다)
  * @param {boolean}[opt.noAuth]   true면 Authorization을 붙이지 않는다 (SES-06 대기 화면)
+ * @param {AbortSignal} [opt.signal]  중단하면 code 'ABORTED'. 끊김(NETWORK)과 구분한다.
  */
-export async function api(path, { method = 'GET', body, query, noAuth = false } = {}) {
+export async function api(path, { method = 'GET', body, query, noAuth = false, signal } = {}) {
   const url = new URL(BASE + path, window.location.origin);
   if (query) {
     for (const [k, v] of Object.entries(query)) {
@@ -60,18 +61,25 @@ export async function api(path, { method = 'GET', body, query, noAuth = false } 
     }
   }
 
+  // 파일 업로드는 경계값을 브라우저가 붙여야 해서 JSON 헤더를 넣지 않는다.
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   let res;
   try {
     res = await fetch(url.toString(), {
       method,
       headers: {
-        'Content-Type': 'application/json',
+        ...(isForm ? {} : { 'Content-Type': 'application/json' }),
         'X-Kiosk-Key': KIOSK_KEY,                 // 서버가 이 키로 어느 마을 단말인지 정한다
         ...(!noAuth && sessionToken && { Authorization: `Bearer ${sessionToken}` }),
       },
-      ...(body && { body: JSON.stringify(body) }),
+      ...(body ? { body: isForm ? body : JSON.stringify(body) } : {}),
+      ...(signal ? { signal } : {}),
     });
-  } catch {
+  } catch (error) {
+    // 우리가 끊은 요청은 네트워크 장애가 아니다.
+    if (error?.name === 'AbortError') {
+      throw new ApiError(0, { error_code: 'ABORTED', next_action: 'none' });
+    }
     // 인터넷이 끊겼거나 서버에 닿지 못함 — 표 D의 NETWORK 문구를 쓴다
     throw new ApiError(0, {
       error_code: 'NETWORK', next_action: 'retry',

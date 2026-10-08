@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { subscribeCaptions } from '../demo/captions';
+// 자막 구독은 키오스크 AI 에 있다. 하단 바가 시연 폴더를 가져오지 않는다.
+import { subscribeCaptions } from '../kiosk/ai/captions';
 import AccessibleText from '../AccessibleText';
 import backIcon from '../assets/dock/back.svg';
 import homeIcon from '../assets/dock/home.svg';

@@ -83,7 +83,7 @@ export function productTitle(product) {
 
 // 카탈로그 문구는 신청내역 상품+단위와 같다. 쌀 10kg, 돼지고기 600g, 양파 1kg.
 const PRODUCT_LABELS = {
-  계란: { title: '계란 15구', name: '계란', unit: '15구' },
+  계란: { title: '계란 15구', name: '계란', unit: '15구', price: 7250 },
   두부: { title: '두부 1모', name: '두부', unit: '1모' },
   우유: { title: '우유 1L 팩', name: '우유', unit: '1L 팩' },
   봉지라면: { title: '신라면', name: '신라면', unit: '' },
@@ -121,6 +121,13 @@ export function catalogTitle(product) {
   return productLabel(product)?.title || productTitle(product);
 }
 
+/** 화면 단가. 계란은 카탈로그 문구(15구 · 7,250원)를 서버 규격보다 먼저 쓴다. */
+export function catalogUnitPrice(product) {
+  const fixed = productLabel(product)?.price;
+  if (fixed != null) return fixed;
+  return product?.expected_unit_price;
+}
+
 export function historyProductName(source) {
   return productLabel(source)?.name || sourceName(source);
 }
@@ -146,7 +153,7 @@ export function cartLines(products, cart) {
     .map((product) => {
       const quantity = Number(cart.qtys?.[product.product_id] || 0);
       if (quantity <= 0) return null;
-      const unit = product.expected_unit_price;
+      const unit = catalogUnitPrice(product);
       return {
         product,
         quantity,

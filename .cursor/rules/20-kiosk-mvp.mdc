@@ -1,20 +1,23 @@
 ---
-description: 키오스크 주민 화면 MVP(10/1) 규칙 — 터치 전용, 무음, 장바구니 저장, 가격, 팝업
+description: 키오스크 주민 화면 규칙 — 터치, 안내 읽어 주기, 장바구니 저장, 가격, 팝업
 globs: frontend/src/kiosk/**, frontend/src/styles/**
 alwaysApply: false
 ---
-# 키오스크 MVP 규칙 (10/1 · 무음 터치 화면)
+# 키오스크 주민 화면 규칙
 
 ## 입력은 터치만
 - 시작은 화면 터치(`trigger=touch`), 본인 확인은 숫자 키패드(`identity_method=PIN`)로 한다.
 - 키패드는 생년월일 8자리 다음에 비밀번호 4자리(●로 가림)를 받는다.
 - 업무 입력은 `input_mode=TOUCH`로, 터치 버튼이 MVP API를 직접 부른다. 대화 턴(SES-02)은 거치지 않는다.
 - 종료는 `end_reason=button`.
+- 음성 대화: 사람 앉음 → 세션 → 인사 → 자동 듣기 → POST /api/stt → runAiTurn → 답 읽기 → 다시 듣기. 마이크 스위치는 `VITE_VOICE_ON`.
+- 말이 기본, 터치는 보조 — 터치 버튼은 지우지 않는다. 겹치면 터치 우선. 생년월일·비밀번호는 터치 전용.
+- 폴더 경계: `demo/`·`operator/`는 아무도 import 하지 않는다(`main.jsx` 제외). `speech`는 `voice`를 모른다. 신호는 `kiosk/events.js`.
 
-## 출력은 자막만 (소리 없음)
-- 모든 안내는 `speech/speakFe.js`의 `say()`를 거친다. 자막을 먼저 띄우고, `AUDIO_ON`이 false면 거기서 끝난다.
-- TTS(SES-03)·스피커·소리 크기·자동재생 해제 코드는 지우지 않는다. `AUDIO_ON` 스위치 뒤에 둔다(최종 단계에서 켬).
-- 문장은 서버 문장을 우선 쓴다: `res.sentences ?? feText(id)`. FE 문구는 `fallbackText.js`의 G-01~G-09만 쓰고, 15자 이내·2문장까지로 한다.
+## 화면 안내는 자막과 소리
+- 화면 안내는 `kiosk/speech/announce.js`로 자막과 소리를 함께 낸다. 소리 스위치는 `VITE_AUDIO_ON`(`speak.js` 한 곳). 토스트는 읽지 않는다.
+- TTS(SES-03)·스피커·소리 크기·자동재생 해제 코드는 지우지 않는다. 스위치가 꺼지면 `speak()`가 소리만 내지 않는다.
+- 문장은 서버 문장을 우선 쓴다: `res.sentences ?? feText(id)`. FE 문구는 `fallbackText.js`의 G-00~G-09만 쓰고, 15자 이내·2문장까지로 한다.
 
 ## 저장은 장바구니 (초안 없음)
 - MVP에는 초안(draft)·SES-07·OV-04·PENDING이 없다. `draftStore.js`는 G3에서 쓰지 않는다.
@@ -43,5 +46,5 @@ alwaysApply: false
 - 품앗이 모집 현황(HLP-15)은 10초마다 폴링하고, 화면을 떠나면 멈춘다. `updated_at`이 같으면 다시 그리지 않는다.
 
 ## 만들지 않는 것 (최종 단계 범위)
-- 카메라·얼굴 인식·마이크·녹음·Web Speech API·WebSocket 음성 스트리밍.
+- 카메라·얼굴 인식·Web Speech API·WebSocket 음성 스트리밍.
 - 공지 재생 이벤트 기록(MVP-05) 호출.

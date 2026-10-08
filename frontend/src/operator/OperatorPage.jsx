@@ -1,3 +1,5 @@
+// ★ 나중에 삭제 — src/demo/ · src/operator/ 폴더, main.jsx 의 VITE_DEMO 분기, App.jsx 의 DemoBridge 줄만 지우면 된다.
+// ★ 조종 창에는 마이크를 붙이지 않는다. 키오스크 창이 직접 듣는다. (마이크 시험은 BE 의 /dev/mic-operator)
 // 시연 조종 창. API를 부르지 않는다. 글자만 키오스크 창으로 보낸다.
 // 로그인 토큰은 키오스크 탭에만 있어서, 여기서 서버를 부르면 비회원으로 처리된다.
 import { useEffect, useState } from 'react';
@@ -111,6 +113,7 @@ export default function OperatorPage() {
         </div>
       ) : null}
       <div className="operator-actions">
+        <button type="button" onClick={() => send({ type: 'presence' })}>사람 앉음</button>
         <button type="button" onClick={() => send({ type: 'stopAudio' })}>소리 멈춤</button>
         <button type="button" onClick={() => send({ type: 'reset' })}>처음으로</button>
       </div>

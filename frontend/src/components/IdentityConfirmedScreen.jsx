@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { consumeAfterLogin } from '../guestAccess';
 import { MEMBER_NAME_KEY } from '../kioskSession';
+import { useSpokenLines } from '../kiosk/speech/announce';
 import { goToScreen } from '../screenFlow';
 import KioskBar from './KioskBar';
 import TopBarActions from './TopBarActions';
@@ -33,6 +34,8 @@ export default function IdentityConfirmedScreen({ fontSizeMode, onToggleFontSize
   }, []);
 
   const title = name ? `${name}님, 확인되었습니다` : '확인되었습니다';
+  // 화면 문장은 그대로 두고, 보이는 그 문장만 읽는다. 서버 sentences 는 쓰지 않는다.
+  useSpokenLines(true, [title, '선택하신 화면으로 이동합니다', '잠시만 기다려주세요', '화면을 누르면 이어서 이동']);
 
   return (
     <div className="idle-shell">
