@@ -203,9 +203,9 @@ MOCK_MARKET_PRODUCT_LIST = [
         "product_name": "계란",
         "spec_capacity": "",
         "spec_package": "판",
-        "spec_count": "30구",
+        "spec_count": "15구",  # [AI 수정] 261008
         "spec_note": "",
-        "price_hint": 8500,
+        "price_hint": 7250,  # [AI 수정] 261008
         "is_active": True,
         "updated_by_account_id": "admin_001",
     },
