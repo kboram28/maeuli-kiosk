@@ -372,7 +372,8 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
               <span className="help-status">현재 상태 모집 중</span>
               <div className="help-modal-actions">
                 <HelpPress className="notice-ghost" label="내역 확인" onActivate={() => goToScreen('E-10')} />
-                <HelpPress className="notice-primary" label="이용 종료" onActivate={() => goToScreen('F-03')} />
+                {/* 모집을 마치면 세션은 두고 품앗이 홈으로 돌아간다. */}
+                <HelpPress className="notice-primary" label="이용 종료" onActivate={() => goToScreen('E-01')} />
               </div>
             </div>
           </div>

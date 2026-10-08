@@ -18,6 +18,8 @@ export const MARKET_CANCEL_CLOSE = 'kiosk-market-cancel-close';
 export const AI_REPLY = 'kiosk-ai-reply';
 // 지원할 품앗이 상세. 목록이 번호를 찾은 뒤 함께하기 상세로 연다.
 export const HELP_APPLY_DETAIL = 'kiosk-help-apply-detail';
+// 이미 지원한 품앗이. 함께하기 화면이 '이미 신청한 내용이에요' 팝업을 연다.
+export const HELP_APPLY_ALREADY = 'kiosk-help-apply-already';
 
 /** 상세가 없으면 이름만 보내고, 있으면 detail 을 붙인다. */
 export function emit(name, detail) {

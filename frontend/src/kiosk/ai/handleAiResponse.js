@@ -1,15 +1,15 @@
 // AI 응답으로 화면만 옮긴다. 모집·지원·주문 저장은 여기서 다시 부르지 않는다.
 // 듣기(voice)와 화면 컴포넌트는 가져오지 않는다. 이동에 필요한 흐름만 쓴다.
-import { goIfMember, isMember } from '../../guestAccess';
+import { goIfMember, isMember, openIdentityHere } from '../../guestAccess';
 import { HELP_DRAFT_KEY, HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_VERSION_KEY } from '../../kioskSession';
 import { goToScreen, getScreenFromUrl, resolveScreen } from '../../screenFlow';
 import { endSession } from '../session/endSession';
 import { AI_RECORD_FALLBACK, AI_SCREEN_MAP, HELP_RESULT_ACTIONS, KNOWN_AI_ACTIONS } from './aiScreenMap';
 import { clearAiHandoff, readAiHandoff, writeAiHandoff } from './aiHandoff';
 import { helpDraftFromAi } from './helpDraftFromAi';
-import { helpApplyFromChat } from './helpApply';
+import { helpAlreadyFromChat, helpApplyFromChat } from './helpApply';
 import { marketCancelFromChat } from './marketCancel';
-import { HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, emit } from '../events';
+import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, emit } from '../events';
 
 let endStarted = false;
 
@@ -78,7 +78,8 @@ function openHelpDetail(res, audio) {
   // 번호가 있으면 상세가 그 모집을 바로 읽는다.
   if (pick.id) {
     window.sessionStorage.setItem(HELP_ID_KEY, pick.id);
-    return goMemberScreen('E-07', audio);
+    goToScreen('E-07', audio);
+    return getScreenFromUrl();
   }
   // 목록 문장만 있으면 함께하기 목록이 같은 할 일·날짜를 찾아 상세로 연다.
   writeAiHandoff({ load: 'helpApplyDetail', task: pick.task, workDate: pick.workDate });
@@ -88,6 +89,18 @@ function openHelpDetail(res, audio) {
     return getScreenFromUrl();
   }
   emit(HELP_APPLY_DETAIL, pick);
+  return getScreenFromUrl();
+}
+
+// 함께하기 화면이면 그 위에 팝업을 띄우고, 아니면 보던 상세(없으면 목록)를 연 뒤 띄운다.
+function openHelpAlready(audio) {
+  writeAiHandoff({ load: 'helpAlready' });
+  const current = getScreenFromUrl();
+  if (['E-06', 'E-07', 'E-08'].includes(current)) {
+    emit(HELP_APPLY_ALREADY);
+    return current;
+  }
+  goToScreen(window.sessionStorage.getItem(HELP_ID_KEY) ? 'E-07' : 'E-06', audio);
   return getScreenFromUrl();
 }
 
@@ -159,6 +172,7 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
   // 지원할 품앗이가 정해지면 함께하기 상세로 연다.
   const helpDetail = openHelpDetail(res, audio);
   if (helpDetail) return helpDetail;
+  if (helpAlreadyFromChat(res)) return openHelpAlready(audio);
 
   if (shouldEnd || rule?.end || screen === 'F-03') {
     if (endStarted) return null;
@@ -186,6 +200,13 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
   }
 
   let target = resolveScreen(rule.to);
+  // 본인 확인은 보던 화면을 적어 두고 연다. 끝나면 그 화면, 취소하면 그 구역으로 간다.
+  if (target === 'A-02') {
+    openIdentityHere(audio);
+    return getScreenFromUrl();
+  }
+  // 상세를 보다가 지원은 본인 확인 뒤라고 들으면 목록으로 빼지 않고 상세에 둔다.
+  if (action === 'PUMASI_APPLY_MEMBER_ONLY' && getScreenFromUrl() === 'E-07') return 'E-07';
   // 공지 번호가 같이 오면 목록이 아니라 그 공지 내용으로 연다.
   if (target === 'C-01') {
     const noticeId = field(res, 'noticeId');
