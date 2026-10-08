@@ -10,6 +10,8 @@ import { MEMBER_NAME_KEY } from '../kioskSession';
 import { formatMarketDueLine, formatMarketSummary, formatVisitDay } from '../marketSummary';
 import { goToScreen } from '../screenFlow';
 import { ensureSession } from '../ensureSession';
+import { feText } from '../api/fallbackText';
+import { announce, useSpokenLines } from '../kiosk/speech/announce';
 import { endSession } from '../kiosk/session/endSession';
 import usePressFeedback from '../usePressFeedback';
 import HelpPress from './HelpPress';
@@ -219,6 +221,33 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
   });
   const endOpen = mode === 'end';
   const cardMode = isMember() ? 'member' : 'guest';
+
+  // 홈 안내는 세션당 한 번. 탭을 옮기거나 홈으로 돌아와도 다시 읽지 않는다.
+  // 첫 인사(G-00)만 다 읽은 뒤에 듣기를 켠다.
+  useEffect(() => {
+    if (mode === 'end') return undefined;
+    let gone = false;
+    const once = async (key, id, listenAfter = false) => {
+      if (window.sessionStorage.getItem(key) === '1') return;
+      window.sessionStorage.setItem(key, '1');
+      const { screen, speech } = feText(id);
+      await announce(screen, { speech, listenAfter });
+    };
+    const run = async () => {
+      if (cardMode === 'guest') await once('kiosk-said-g06', 'G-06');
+      if (gone) return;
+      await once('kiosk-said-g05', 'G-05');
+      if (gone) return;
+      await once('kiosk-said-g00', 'G-00', true);
+    };
+    run();
+    return () => { gone = true; };
+  }, [mode, cardMode]);
+
+  useSpokenLines(endOpen, [
+    '마치실까요?',
+    '개인정보와 임시 입력 내용을 지우고 대기화면으로 돌아갑니다',
+  ]);
 
   useEffect(() => {
     let alive = true;

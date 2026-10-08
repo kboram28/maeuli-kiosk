@@ -288,7 +288,7 @@ export const products = [
     category: '기타', image_key: null, expected_unit_price: null, expected_price_as_of: null, is_virtual: true },
   // 조종 창 목 문장「계란·물·우유」가 장바구니에 보이게 하는 상품. MSW 가 꺼지면 쓰이지 않는다.
   { product_id: 'PD-EGG', product_name: '계란', spec_capacity: '15', spec_package: '구', spec_count: 1, spec_note: '',
-    category: '식품', image_key: 'egg', expected_unit_price: 8500, expected_price_as_of: day(-1), is_virtual: false },
+    category: '식품', image_key: 'egg', expected_unit_price: 7250, expected_price_as_of: day(-1), is_virtual: false },
   { product_id: 'PD-WATER', product_name: '물', spec_capacity: '2', spec_package: 'L', spec_count: 1, spec_note: '',
     category: '식품', image_key: 'water', expected_unit_price: 4500, expected_price_as_of: day(-1), is_virtual: false },
   { product_id: 'PD-MILK', product_name: '우유', spec_capacity: '1', spec_package: 'L', spec_count: 1, spec_note: '',

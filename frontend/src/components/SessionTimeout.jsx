@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getScreenFromUrl } from '../screenFlow';
 import { endSession } from '../kiosk/session/endSession';
+import { useSpokenLines } from '../kiosk/speech/announce';
 import HelpPress from './HelpPress';
 
 // P-01 사용시간 끝남 (ST-7). 활성 세션에서 90초 무응답이면 안내하고,
@@ -98,6 +99,9 @@ export default function SessionTimeout() {
       clearTimers();
     };
   }, []);
+
+  // 초가 바뀔 때마다 다시 읽지 않는다. 경고가 열릴 때 한 번만.
+  useSpokenLines(left != null, ['사용 시간이 끝났어요', '계속 쓰려면 화면을 눌러 주세요']);
 
   if (left == null) return null;
 

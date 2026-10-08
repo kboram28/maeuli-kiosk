@@ -21,6 +21,7 @@ import {
   formatWon,
   isPricedProduct,
   catalogTitle,
+  catalogUnitPrice,
   historyProductName,
   historyUnitLabel,
   readMarketCart,
@@ -28,8 +29,10 @@ import {
   withVisit,
 } from '../marketCart';
 import { formatDeadlineCountdown } from '../marketSummary';
-import { clearAiHandoff, readAiHandoff } from '../demo/aiHandoff';
+// 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
+import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { goToScreen } from '../screenFlow';
+import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import usePressFeedback from '../usePressFeedback';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
@@ -192,11 +195,12 @@ function mergeHistoryRows(rows) {
   return [...merged.values()];
 }
 
-// 다가오는 방문이 위, 방문일이 지난 내역이 아래다.
-function orderedHistory(groups, today) {
+// 아직 신청할 수 있는 방문이 위, 마감이 지났거나 방문일이 지난 내역이 아래다.
+function orderedHistory(groups, today, visitList) {
   const dayOf = (item) => String(item.visit_date || '').slice(0, 10);
-  const upcoming = groups.filter((item) => !dayOf(item) || dayOf(item) >= today);
-  const past = groups.filter((item) => dayOf(item) && dayOf(item) < today);
+  const closedOf = (item) => (dayOf(item) && dayOf(item) < today) || deadlineClosed(item, visitList);
+  const upcoming = groups.filter((item) => !closedOf(item));
+  const past = groups.filter((item) => closedOf(item));
   upcoming.sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
   past.sort((a, b) => dayOf(b).localeCompare(dayOf(a)));
   return [...upcoming, ...past];
@@ -341,6 +345,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const isSubmittingRef = useRef(false);
   const qtyChainRef = useRef({});
   const [error, setError] = useState('');
+  useSpokenError(error);
   const [memoDraft, setMemoDraft] = useState(() => {
     const saved = readMarketCart();
     return saved.memo || saved.memoName || '';
@@ -759,6 +764,20 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const safePage = Math.min(page, pageCount - 1);
   const visibleProducts = catalogProducts.slice(safePage * 6, safePage * 6 + 6);
   const receipt = cart.receipt;
+  const doneNote = `상품 ${(serverReceipt || receipt)?.count ?? 0}개${(serverReceipt || receipt)?.extra ? ' · 별도 물품 1건' : ''} · 총 예상금액 ${formatWon((serverReceipt || receipt)?.amount)}`;
+  const doneVisit = (serverReceipt || receipt)?.visitDate
+    ? `${dateWithWeekday((serverReceipt || receipt).visitDate)} 방문 때 받아요`
+    : '';
+  // 주문 확인·접수·품목 취소 팝업의 제목과 안내만 읽는다. 목록 전체는 읽지 않는다.
+  useSpokenLines(mode === 'confirm', ['이대로 주문할까요?', confirmSub]);
+  useSpokenLines(mode === 'done', ['주문이 접수되었어요', doneNote, doneVisit]);
+  useSpokenLines(Boolean(dropTarget), [
+    '이 품목을 취소할까요?',
+    dropTarget ? historyItemName(dropTarget) : '',
+    '취소하면 목록에서 빠져요',
+  ]);
+  useSpokenLines(failed && mode === 'catalog', ['상품을 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.']);
+  useSpokenLines(failed && mode === 'history' && !error, ['신청 내역을 불러오지 못했어요.']);
 
   return (
     <NoticeShell
@@ -805,7 +824,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                       <ProductGlyph imageKey={product.image_key} />
                     </div>
                     <AccessibleText className="market-name">{catalogTitle(product)}</AccessibleText>
-                    <AccessibleText className="market-price">{`예상 ${formatWon(product.expected_unit_price)}`}</AccessibleText>
+                    <AccessibleText className="market-price">{`예상 ${formatWon(catalogUnitPrice(product))}`}</AccessibleText>
                     {member ? <QtyStepper value={qty} onChange={(next) => setQty(product.product_id, next)} /> : null}
                   </article>
                 );
@@ -987,10 +1006,11 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                   <AccessibleText className="help-modal-note market-sub-due">{deadlineLabel}</AccessibleText>
                 ) : null}
                 <div className="market-history">
-                  {orderedHistory(requests, today).map((item) => {
+                  {orderedHistory(requests, today, visitList).map((item) => {
                     const visitDay = String(item.visit_date || '').slice(0, 10);
-                    const past = Boolean(visitDay) && visitDay < today;
-                    const locked = past || deadlineClosed(item, visitList);
+                    // 방문일이 남았어도 신청 마감이 지났으면 지난 방문으로 접는다.
+                    const past = (Boolean(visitDay) && visitDay < today) || deadlineClosed(item, visitList);
+                    const locked = past;
                     const visitKey = item.visit_id || visitDay;
                     const opened = !past || Boolean(openPastVisits[visitKey]);
                     const title = `${dateWithWeekday(item.visit_date)} 방문${past ? '' : ' 결제'}`;

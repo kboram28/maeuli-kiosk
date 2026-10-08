@@ -167,3 +167,15 @@ git push -u origin feature/frontend_2
  
 - `npm run dev` — Vite 개발 서버 (5173)
 - `npm run build` / `npm run preview` — 빌드·미리보기
+
+---
+
+## 조종 창 지우는 법
+
+시연이 끝나면 아래만 지우면 된다. 키오스크 화면 코드는 건드리지 않는다.
+
+1. `src/demo/` · `src/operator/` 폴더 삭제
+2. `main.jsx` 에서 `VITE_DEMO` 분기 2곳(`/operator` 라우트, `DemoBridge` 불러오기) 삭제
+3. `App.jsx` 에서 `DemoBridge` prop 과 `{DemoBridge ? … }` 한 줄 삭제
+4. `.env.demo` 의 `VITE_DEMO` 줄 · `package.json` 의 `dev:demo` 스크립트 삭제(선택)
+5. `npm test` · `npm run build` 통과 확인

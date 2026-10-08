@@ -18,7 +18,7 @@ python-multipart  # [백엔드 추가] STT 음성 파일 업로드(/api/stt)에 
 pytest
 
 # # [AI 추가] 261006
-langchain-typesafe
+langchain-typesafe  # [백엔드 추가] 261008 — Supervisor/장터 Jev 라우팅(TypeSafeClassifier)에 필요
 numpy
 insightface
 opencv-python

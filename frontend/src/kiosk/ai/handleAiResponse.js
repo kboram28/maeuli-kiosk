@@ -1,8 +1,9 @@
 // AI 응답으로 화면만 옮긴다. 모집·지원·주문 저장은 여기서 다시 부르지 않는다.
-import { goIfMember, isMember } from '../guestAccess';
-import { HELP_DRAFT_KEY, NOTICE_ID_KEY, NOTICE_VERSION_KEY } from '../kioskSession';
-import { goToScreen, getScreenFromUrl, resolveScreen } from '../screenFlow';
-import { endSession } from '../kiosk/session/endSession';
+// 듣기(voice)와 화면 컴포넌트는 가져오지 않는다. 이동에 필요한 흐름만 쓴다.
+import { goIfMember, isMember } from '../../guestAccess';
+import { HELP_DRAFT_KEY, NOTICE_ID_KEY, NOTICE_VERSION_KEY } from '../../kioskSession';
+import { goToScreen, getScreenFromUrl, resolveScreen } from '../../screenFlow';
+import { endSession } from '../session/endSession';
 import { AI_RECORD_FALLBACK, AI_SCREEN_MAP, HELP_RESULT_ACTIONS, KNOWN_AI_ACTIONS } from './aiScreenMap';
 import { writeAiHandoff } from './aiHandoff';
 import { helpDraftFromAi } from './helpDraftFromAi';

@@ -3,12 +3,14 @@ import helpIcon from '../assets/idle-help.png';
 import AccessibleText from '../AccessibleText';
 import { cancelHelpApplication, cancelHelpRequest, getHelpRequests, getMyHelpApplications, getMyHelpRequest, getMyHelpRequests } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
-import { addCaption } from '../demo/captions';
-import { clearAiHandoff, readAiHandoff } from '../demo/aiHandoff';
+// 자막·넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
+import { addCaption } from '../kiosk/ai/captions';
+import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { goIfMember, isMember } from '../guestAccess';
 import { canCancelHelp, canCancelRecruit, canCorrectHelpResult, helpCancelDeadline, isPastWorkDate, slotLabel, toKoreanDate, toKstMonthDay } from '../helpFormat';
 import { HELP_CREATED_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
+import { useSpokenLines } from '../kiosk/speech/announce';
 import usePressFeedback from '../usePressFeedback';
 import HelpCalendar, { marksFromRequests } from './HelpCalendar';
 import HelpPress from './HelpPress';
@@ -52,6 +54,7 @@ export function HelpBoard({ onMine }) {
   const [items, setItems] = useState([]);
   const [mine, setMine] = useState([]);
   const [failed, setFailed] = useState(false);
+  useSpokenLines(failed, ['품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.']);
 
   useEffect(() => {
     let alive = true;
@@ -176,6 +179,42 @@ function MinePopup() {
   const [cancelDone, setCancelDone] = useState(null);
   const [errorKind, setErrorKind] = useState('');
   const [errorText, setErrorText] = useState('');
+  const cancelTitle = confirmItem
+    ? (confirmItem.kind === 'recruit' ? '모집을 취소할까요?' : '신청을 취소할까요?')
+    : '';
+  const cancelGuide = confirmItem
+    ? `${confirmItem.task} · ${toKoreanDate(confirmItem.work_date)} ${confirmItem.time_slot?.code ? slotLabel(confirmItem.time_slot.code) : ''}`.trim()
+    : '';
+  const cancelCaption = confirmItem
+    ? (confirmItem.kind === 'recruit' ? '취소하면 모집 글이 내려가요' : '취소하면 다른 분이 신청할 수 있어요')
+    : '';
+  const doneTitle = cancelDone
+    ? (cancelDone.kind === 'recruit' ? '모집을 취소했어요' : '신청을 취소했어요')
+    : '';
+  const doneGuide = cancelDone ? `${cancelDone.task} · ${toKoreanDate(cancelDone.work_date)}`.trim() : '';
+  const errorTitle = !errorKind
+    ? ''
+    : errorKind === 'processed'
+      ? '이미 처리된 일이에요'
+      : errorKind === 'deadline'
+        ? '취소 마감이 지났어요'
+        : errorKind === 'version'
+          ? '그사이 내용이 바뀌었어요'
+          : '신청을 취소하지 못했어요';
+  const errorGuide = !errorKind
+    ? ''
+    : (errorText || (errorKind === 'processed'
+      ? '완료된 내용을 다시 처리할 수 없어요.'
+      : errorKind === 'deadline'
+        ? '작업일 전날 저녁 6시가 지났어요.'
+        : errorKind === 'version'
+          ? '목록을 다시 확인한 뒤 취소해 주세요.'
+          : '잠시 뒤 다시 눌러 주세요.'));
+  // 취소 확인·완료·실패 팝업의 제목과 안내만 읽는다.
+  useSpokenLines(Boolean(confirmItem), [cancelTitle, cancelGuide, cancelCaption]);
+  useSpokenLines(Boolean(cancelDone), [doneTitle, doneGuide]);
+  useSpokenLines(Boolean(errorKind), [errorTitle, errorGuide]);
+  useSpokenLines(failed, ['품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.']);
   const [cancelling, setCancelling] = useState(false);
   const [reportItem, setReportItem] = useState(null);
   const [ready, setReady] = useState(false);

@@ -3,6 +3,7 @@ import AccessibleText from '../AccessibleText';
 import { getMyHelpRequest, reportHelpCompletion } from '../api/kiosk';
 import { slotLabel, toKoreanDate } from '../helpFormat';
 import { goToScreen } from '../screenFlow';
+import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import HelpPress from './HelpPress';
 
 const PAGE_SIZE = 4;
@@ -70,6 +71,17 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
   const visible = people.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
   const remaining = people.filter((item) => choices[item.applicationId] === undefined).length;
   const ready = people.length > 0 && remaining === 0;
+  const pickTitle = correcting ? '품앗이 결과 고치기' : '품앗이 결과 알리기';
+  const pickNote = correcting ? '바꿀 줄만 눌러 주세요' : '오신 분과 못 오신 분을 골라 주세요';
+  // 고르기·확인·완료가 바뀔 때 제목과 안내만 읽는다.
+  useSpokenLines(step === 'pick', [pickTitle, pickNote]);
+  useSpokenLines(step === 'confirm', [
+    correcting ? '이대로 고칠까요?' : '이대로 알릴까요?',
+    correcting ? '고친 결과로 바뀌어요' : `${request.task} · ${summaryLine(request)}`,
+  ]);
+  useSpokenLines(step === 'done', ['알려 주셔서 고마워요', `${attendedCount}분이 오셨어요`]);
+  useSpokenError(error);
+  useSpokenLines(loadFailed, ['지원한 분을 불러오지 못했어요.']);
 
   const choose = (applicationId, attended) => {
     setChoices((current) => ({ ...current, [applicationId]: attended }));

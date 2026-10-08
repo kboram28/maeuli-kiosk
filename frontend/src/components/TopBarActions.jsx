@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { AUDIO_ON } from '../api/fallbackText';
-import { getScreenFromUrl, goToScreen } from '../screenFlow';
+import { emit, VOICE_TOGGLE } from '../kiosk/events';
+import { goToScreen } from '../screenFlow';
 import AIStatusIcon from './AIStatusIcon';
 import LoginIcon from './icons/LoginIcon';
 import LogoutIcon from './icons/LogoutIcon';
 
-/* 상단 오른쪽 AI 상태. 누르면 다음 색으로만 바뀌고 화면은 이동하지 않는다. */
+/* 상단 오른쪽 AI 상태. 누르면 듣기 신호만 보낸다. 마이크 판단은 voice 가 한다. */
 const AI_STATES = [
   { id: 'idle', label: '대기' },
   { id: 'listen', label: '듣는 중' },
@@ -25,6 +25,15 @@ const ICON_STATUS = {
   recheck: 'recheck',
 };
 
+function voiceButtonLabel(id) {
+  if (id === 'listen') return '듣는 중, 누르면 보내기';
+  if (id === 'speak') return '말하는 중, 누르면 끊고 듣기';
+  if (id === 'process') return '처리 중';
+  if (id === 'done') return '완료, 누르면 듣기';
+  if (id === 'recheck') return '다시 확인, 누르면 듣기';
+  return '대기, 누르면 말하기';
+}
+
 function AiStatusButton() {
   const [statusIndex, setStatusIndex] = useState(0);
   const status = AI_STATES[statusIndex];
@@ -38,20 +47,13 @@ function AiStatusButton() {
     return () => window.removeEventListener('kiosk-ai-status', onStatus);
   }, []);
 
-  const cycleStatus = () => {
-    setStatusIndex((current) => (current + 1) % AI_STATES.length);
-    if (!AUDIO_ON) return;
-    window.dispatchEvent(new CustomEvent('kiosk-action', {
-      detail: { screen: getScreenFromUrl(), label: '소리 크게' },
-    }));
-  };
-
   return (
     <button
       type="button"
       className="idle-ai-status"
-      aria-label={`AI 상태 ${status.label}`}
-      onClick={cycleStatus}
+      data-voice-control=""
+      aria-label={voiceButtonLabel(status.id)}
+      onClick={() => emit(VOICE_TOGGLE)}
     >
       <AIStatusIcon status={ICON_STATUS[status.id]} />
     </button>

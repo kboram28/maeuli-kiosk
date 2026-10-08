@@ -185,6 +185,27 @@ def _fast_words(*words: str) -> re.Pattern:  # 긴 말부터 지우고, 말 뒤�
     alternation = "|".join(sorted(map(re.escape, set(words)), key=len, reverse=True))
     return re.compile(f"(?:{alternation})(?:은|는|이|가|을|를|도|만|좀|들|에|로|으로)?")
 
+def normalize_ordinal_text(text: str) -> str:
+    """
+    번호/서수 선택 발화의 STT 오인식·오타를 보정한다.
+    예:
+    - 첫 번쨰거 -> 첫번째거
+    - 첫번재거 -> 첫번째거
+    - 두번재 -> 두번째
+    """
+    t = fast_text(text)
+
+    replacements = {
+        "쨰": "째",
+        "번재": "번째",
+        "번쨰": "번째",
+    }
+    
+    for wrong, correct in replacements.items():
+        t = t.replace(wrong, correct)
+
+    return t
+
 # 목록·지원·취소 요청에 공통으로 붙는, 조건이 아닌 말
 PUMASI_FAST_COMMON_WORDS = (
     "품앗이", "일손", "일거리", "할일", "필요한일", "도울일", "도와줄일", "도움", "목록", "리스트", "내역",
@@ -244,7 +265,7 @@ PUMASI_FAST_CANCEL_SELECT_RE = _fast_words(*PUMASI_SELECT_COMMON_WORDS, *PUMASI_
 
 def parse_fast_order(text: str, filler_re: re.Pattern) -> Optional[int]:
     """발화가 번호 하나 + 아는 말로만 되어 있으면 그 번호(1부터, 마지막은 -1). 아니면 None."""
-    t = fast_text(text)
+    t = normalize_ordinal_text(text)
     matches = list(PUMASI_ORDINAL_RE.finditer(t))
     if len(matches) != 1:
         return None
