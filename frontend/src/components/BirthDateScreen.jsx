@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getSessionToken, setSessionToken } from '../api/client';
 import { startSession } from '../api/kiosk';
+import { useSpokenError } from '../kiosk/speech/announce';
 import { formatBirthDisplay, toApiBirthDate } from '../kiosk/device/birthDate';
 import {
   clearIdentityDraft,
@@ -48,6 +49,8 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
   const [digits, setDigits] = useState('');
   // VALIDATION_FAILED 등으로 이 단계로 돌아올 때 서버 user_sentences 표시
   const [error, setError] = useState('');
+  // 화면에 뜬 날짜 오류만 읽는다.
+  useSpokenError(error);
 
   useEffect(() => {
     const pending = consumeIdentityScreenError();

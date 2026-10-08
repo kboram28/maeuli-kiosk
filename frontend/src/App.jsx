@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { settleUnsavedEnd } from './kiosk/session/endSession';
+import { useSpokenLines } from './kiosk/speech/announce';
+import { useVoiceLoop } from './kiosk/voice/useVoiceLoop';
 import { AccessibilityContext, useAutoFit } from './AccessibleText';
 import { getScreenFromUrl, goToScreen } from './screenFlow';
 import { ROUTES } from './flowRoutes';
@@ -184,6 +186,7 @@ const SCREENS = {
   'F-03': F03Screen,
 };
 
+// 토스트는 읽지 않는다(9/18 결정). 글자만 잠깐 보여 준다.
 function AudioToast() {
   const [text, setText] = useState('');
 
@@ -202,6 +205,8 @@ function AudioToast() {
 
 function UnsavedEndDialog() {
   const [open, setOpen] = useState(false);
+  // 이미 화면에 있는 제목·안내만 읽는다. 버튼 이름은 읽지 않는다.
+  useSpokenLines(open, ['아직 저장하지 않은 내용이 있어요', '그만하실까요?']);
 
   useEffect(() => {
     const openDialog = () => setOpen(true);
@@ -231,6 +236,7 @@ function UnsavedEndDialog() {
 }
 
 export default function App({ DemoBridge = null }) {
+  useVoiceLoop();
   const FONT_SIZE_STORAGE_KEY = 'kiosk-font-size';
   const [scale, setScale] = useState(1);
   const [screen, setScreen] = useState(getScreenFromUrl());

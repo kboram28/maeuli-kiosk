@@ -294,7 +294,7 @@ export const handlers = [
     if (message.includes('계란') && message.includes('물')) {
       const visitId = visits[0]?.visit_id || '';
       mockCart.set(visitId, [
-        { cart_item_id: 'CI-EGG', product_id: 'PD-EGG', quantity: 1, expected_unit_price: 8500 },
+        { cart_item_id: 'CI-EGG', product_id: 'PD-EGG', quantity: 1, expected_unit_price: 7250 },
         { cart_item_id: 'CI-WATER', product_id: 'PD-WATER', quantity: 1, expected_unit_price: 4500 },
         { cart_item_id: 'CI-MILK', product_id: 'PD-MILK', quantity: 1, expected_unit_price: 3000 },
       ]);

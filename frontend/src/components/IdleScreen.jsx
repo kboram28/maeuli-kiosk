@@ -5,6 +5,7 @@ import { ApiError, getSessionToken } from '../api/client';
 import { getIdlePanel, startSession } from '../api/kiosk';
 import { setIdentityEntry } from '../guestAccess';
 import { AFTER_LOGIN_KEY, SESSION_ID_KEY } from '../kioskSession';
+import { useSpokenError } from '../kiosk/speech/announce';
 import { unlockAudio } from '../kiosk/speech/speak';
 import { formatMarketSummary } from '../marketSummary';
 import { goToScreen } from '../screenFlow';
@@ -184,6 +185,8 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
   const [panel, setPanel] = useState(null);
   const [failed, setFailed] = useState(false);
   const [loginError, setLoginError] = useState('');
+  // 대기 화면 안내(G-01)는 읽지 않는다. 로그인 실패 문장만 읽는다.
+  useSpokenError(loginError);
   // 연타해도 세션 시작은 한 번만. busy 상태보다 먼저 잠근다.
   const loginLock = useRef(false);
   const hasSession = Boolean(getSessionToken());

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getHelpRequest, getHelpRequests, getMyHelpApplications, getMyHelpRequests, previewHelpApplication, submitHelpApplication } from '../api/kiosk';
-import { clearAiHandoff, readAiHandoff } from '../demo/aiHandoff';
+// 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
+import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { ensureSession } from '../ensureSession';
 import { needsIdentity, reopenIdentity } from '../guestAccess';
 import { dateWithWeekday, slotLabel, toKoreanDate } from '../helpFormat';
 import { HELP_APPLY_KEY, HELP_DATE_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
+import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import HelpCalendar, { marksFromRequests } from './HelpCalendar';
 import { HelpBoard } from './HelpHomeScreen';
 import HelpPress from './HelpPress';
@@ -52,6 +54,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
   // setState 는 비동기라 연타가 busy 보다 먼저 들어온다. 본인 확인과 같이 동기 잠금으로 막는다.
   const isSubmittingRef = useRef(false);
   const [error, setError] = useState('');
+  useSpokenError(error);
   const [block, setBlock] = useState('');
   const [page, setPage] = useState(0);
   const [pickedDate, setPickedDate] = useState(() => {
@@ -245,6 +248,28 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
 
   const marks = marksFromRequests(items);
   const conflict = preview?.checks?.slot_duplicate;
+  const doneNote = detail?.task
+    ? `${detail.task} · ${dateWithWeekday(detail.work_date)} ${slotLabel(detail.time_slot?.code)}`
+    : '내 품앗이에서 다시 볼 수 있어요';
+  // 확인·완료·막힘 팝업의 제목과 안내만 읽는다.
+  useSpokenLines(mode === 'confirm', [
+    conflict ? '같은 시간에 신청한 일이 있어요' : '함께하기 전 확인해주세요',
+    conflict ? '두 품앗이의 시간이 겹쳐요. 하나를 골라 주세요.' : '맞으면 확인을 눌러 주세요',
+  ]);
+  useSpokenLines(mode === 'done', [
+    '함께하기 신청이 완료됐습니다',
+    doneNote,
+    preview?.result?.replaced_application_id ? '이전 신청은 취소되고 이 품앗이로 바뀌었어요' : '',
+  ]);
+  useSpokenLines(Boolean(block), [
+    block === 'self' ? '본인이 올린 모집이에요' : block === 'replace' ? '기존 신청은 그대로예요' : '모집 인원이 다 찼어요',
+    block === 'self'
+      ? '자신이 모집한 품앗이에는 참여 신청을 할 수 없어요.'
+      : block === 'replace'
+        ? '바꾸는 사이에 자리가 다 찼어요. 처음 신청은 그대로 남아 있어요.'
+        : '참여할 수 있는 인원이 모두 찼어요. 다른 품앗이를 볼까요?',
+  ]);
+  useSpokenLines(failed, ['품앗이를 불러오지 못했어요. 목록에서 다시 골라 주세요.']);
 
   return (
     <NoticeShell

@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { createHelpRequest, getMyHelpRequest, getMyHelpRequests } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
-import { clearAiHandoff, readAiHandoff } from '../demo/aiHandoff';
+// 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
+import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { needsIdentity, reopenIdentity } from '../guestAccess';
 import { dateWithWeekday, findRecruitOverlap, isFutureWorkDate, isoPlus, slotLabel } from '../helpFormat';
 import { HELP_CREATED_KEY, HELP_DRAFT_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
+import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import HelpCalendar from './HelpCalendar';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
@@ -85,6 +87,7 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
   // setState 는 비동기라 연타가 saving 보다 먼저 들어온다. 본인 확인과 같이 동기 잠금으로 막는다.
   const isSubmittingRef = useRef(false);
   const [error, setError] = useState('');
+  useSpokenError(error);
   const [duplicate, setDuplicate] = useState(null);
 
   const update = (patch) => {
@@ -207,9 +210,17 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
     return () => { alive = false; };
   }, [step]);
 
+  // 확인·겹침·완료 팝업이 열릴 때 제목과 안내만 읽는다.
+  useSpokenLines(step === 'confirm', ['모집 내용을 확인해주세요', '잘못된 내용은 다시 고칠 수 있습니다']);
+  useSpokenLines(Boolean(duplicate), [
+    '같은 시간에 모집한 일이 있어요',
+    '같은 날 같은 시간에는 모집을 한 번만 할 수 있어요',
+    duplicate ? [duplicate.task, dateWithWeekday(duplicate.work_date), slotLabel(duplicate.time_slot?.code)].filter(Boolean).join(' · ') : '',
+  ]);
   const doneWhen = serverRecruit
     ? `${dateWithWeekday(serverRecruit.work_date)} ${slotLabel(serverRecruit.time_slot?.code || serverRecruit.time_slot)} · ${serverRecruit.place || ''}`
     : `${dateWithWeekday(draft.workDate)} ${slotLabel(draft.timeSlot)} · ${draft.place}`;
+  useSpokenLines(step === 'done', ['품앗이 모집을 시작했습니다', doneWhen]);
 
   const summary = useMemo(() => ([
     ['할 일', draft.task],

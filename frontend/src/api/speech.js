@@ -1,0 +1,45 @@
+// 소리 API 만 둔다. 화면은 이 파일을 직접 부르지 않고 speak · announce 를 거친다.
+import { api } from './client';
+
+/**
+ * 문장 하나를 음성 파일로 바꾼다.
+ * url 은 '/api/audio/…' 그대로 재생한다.
+ * @param {string} text
+ * @param {{ speed?: number }} [options]
+ * @returns {Promise<{ sentence?: string, url?: string, duration_ms?: number, audio_format?: string }>}
+ */
+export function postTts(text, { speed = 1.0 } = {}) {
+  return api('/api/tts', { method: 'POST', body: { text, speed } });
+}
+
+const STT_WAIT_MS = 35000;
+
+/**
+ * 녹음 파일을 글자로 바꾼다. BE POST /api/stt, multipart 칸 이름은 audio.
+ * 서버가 30초를 기다리므로 35초가 넘으면 이쪽에서 끊고 code 'STT_TIMEOUT' 을 던진다.
+ * webm 은 그대로 보낸다. 서버 whisper 가 ffmpeg 로 읽는다.
+ * @param {Blob} blob
+ * @param {{ signal?: AbortSignal }} [options]
+ * @returns {Promise<string>}
+ */
+export async function postStt(blob, { signal } = {}) {
+  const body = new FormData();
+  const file = new File([blob], 'mic.webm', { type: blob.type || 'audio/webm' });
+  body.append('audio', file, 'mic.webm');
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), STT_WAIT_MS);
+  const onAbort = () => timeout.abort();
+  signal?.addEventListener('abort', onAbort);
+  try {
+    const res = await api('/api/stt', { method: 'POST', body, signal: timeout.signal });
+    return String(res?.text || '').trim();
+  } catch (error) {
+    if (error?.code === 'ABORTED' && !signal?.aborted) {
+      throw Object.assign(new Error('stt timeout'), { code: 'STT_TIMEOUT' });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
