@@ -6,13 +6,12 @@ class AppState(TypedDict, total=False):
     session_id: str
 
     # 입력 방식
-    input_mode: str   # "TOUCH" | "VOICE" | "TEXT"
+    input_mode: str   # "VOICE" | "TEXT"
 
     # 음성/텍스트 경로
     user_message: str
 
     # 터치 경로
-    touch_action: str
     selected_id: str
     selected_quantity: int
     confirmed: bool

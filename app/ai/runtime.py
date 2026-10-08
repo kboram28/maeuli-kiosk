@@ -29,31 +29,6 @@ def chat_once(  # 텍스트/음성
 
     return result
 
-def touch_once(  # 터치
-    member_id: int, touch_action: str, thread_id: str,
-    selected_id: str | None = None,
-    selected_quantity: int | None = None,
-    confirmed: bool | None = None,
-):
-    result = app.invoke(
-        {
-            "member_id": member_id,
-            "input_mode": "TOUCH",
-            "touch_action": touch_action,
-            "selected_id": selected_id,
-            "selected_quantity": selected_quantity,
-            "confirmed": confirmed,
-            "response": "",
-        },
-        config={
-            "configurable": {
-                "thread_id": thread_id
-            }
-        },
-    )
-
-    return result
-
 
 def process_turn(state_input: dict, thread_id: str):  # 백엔드에 연동해서 실행
     return app.invoke(

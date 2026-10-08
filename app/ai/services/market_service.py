@@ -41,6 +41,35 @@ def _get_error_message(response) -> str:
     return "서비스 연결 중 문제가 발생했어요. 잠시 후 다시 시도해 주세요."
 
 
+# [AI 추가] 260926
+def _unit_of(product: dict | None) -> str:  # 물건 단위
+    # 수량 단위는 포장 단위(spec_package: 판·팩·포대·병 등)를 쓴다.
+    # spec_count 는 포장 안의 개수(예: 계란 "30구")라서 단위로 쓰지 않는다.
+    package = (product or {}).get("spec_package")
+    if isinstance(package, str) and package.strip():
+        return package.strip()
+    return "개"  # 값이 없으면 "개".
+
+def _product_line(i: int, product: dict) -> str:  # [AI 추가] 260929
+    specs = [
+        product.get("spec_capacity"),
+        product.get("spec_package"),
+        product.get("spec_count"),
+        product.get("spec_note")
+    ]
+
+    spec_text = " / ".join(
+        str(value)
+        for value in specs
+        if value
+    )
+
+    return (
+        f'{i}. {product["product_name"]}'
+        f' - {spec_text}'
+        f' / 약 {product["price_hint"]:,}원'
+    )
+
 # # 장터 구매 # #
 # 상품 불러오기
 def fetch_market_product_list(session_token: str | None = None) -> list[dict]:
@@ -201,7 +230,7 @@ def save_market_cart_item(
         }
 
 # [AI 추가] 260929
-# 장바구니에 담긴 줄의 수량을 바꾼다 (API-MKT-18). 화면에서 수량을 바꿀 때와 같다.
+# 장바구니 업데이트: 장바구니에 담긴 줄의 수량을 바꾼다 (API-MKT-18). 화면에서 수량을 바꿀 때와 같다.
 def update_market_cart_item(
     cart_item_id: str,
     quantity: int,
@@ -238,7 +267,7 @@ def update_market_cart_item(
         }
 
 # [AI 추가] 260929
-# 장바구니에서 한 줄을 뺀다 (API-MKT-18). 화면에서 수량을 0으로 내릴 때와 같다.
+# 장바구니에서 물건 빼기: 장바구니에서 한 줄을 뺀다 (API-MKT-18). 화면에서 수량을 0으로 내릴 때와 같다.
 def delete_market_cart_item(
     cart_item_id: str,
     session_token: str | None = None
@@ -346,12 +375,10 @@ def fetch_market_cart(
         }
 
 # [AI 추가] 260927
-def submit_market_request(
+def submit_market_request(  # 장바구니 내용을 최종 주문으로 확정
     cart_id: str,
     session_token: str | None = None
 ):
-    """장바구니 내용을 최종 주문으로 확정한다."""
-
     if settings.use_mock:
         cart = next(
             (c for c in MOCK_MARKET_CART if c["cart_id"] == cart_id),
@@ -433,6 +460,11 @@ def submit_market_request(
             ),
         }
 
+def _with_topic(word: str) -> str:  # [AI 추가] 261008
+    last = word[-1:]
+    if "가" <= last <= "힣":
+        return word + ("은" if (ord(last) - ord("가")) % 28 else "는")
+    return word + "은(는)"  # "떡" -> "떡은", "우유" -> "우유는"
 
 # [AI 추가] 260927
 # # 장터 주문 내역 # #
@@ -557,6 +589,13 @@ def fetch_my_market_requests(session_token: str | None = None) -> dict:
 
 
 # # 장터 주문 취소 # # [AI 추가] 260929
+def _cancel_item_text(item: dict) -> str:
+    # "9월 22일 방문 - 계란 2판"
+    return (
+        f"{_visit_date_text(item.get('visit_date'))} 방문 - "
+        f"{item['name']} {item['quantity']}{item['unit']}"
+    )
+
 def cancel_market_request_item(
     item_id: str,
     expected_version: int,
@@ -646,3 +685,44 @@ def fetch_market_visit_list(session_token: str | None = None) -> list[dict]:
             "error_code": "BACKEND_UNAVAILABLE",
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
         }
+
+
+# # 장터 주문 내역 조회 # #
+def _visit_date_text(visit_date) -> str:
+    # "2026-09-22" → "9월 22일"
+    try:
+        _, month, day = str(visit_date).split("-")
+        return f"{int(month)}월 {int(day)}일"
+    except ValueError:
+        return "방문일 미정"
+
+def _merge_history_items(items: list[dict]) -> list[dict]:  # [AI 추가] 260930
+    # 같은 방문일에 여러 번 주문한 같은 상품을 하나로 합친다 (화면 MarketHomeScreen 의 mergeHistoryRows 와 같은 기준)
+    # 상품 목록에 없는 별도 물품(가격 모름)은 같은 이름의 상품과 섞이지 않게 따로 묶는다
+    merged: dict = {}
+
+    for item in items:
+        name = item.get("product_name") or item.get("requested_name") or item.get("item_id")
+        is_extra = item.get("expected_unit_price") is None and not item.get("product_id")
+        key = ("extra" if is_extra else "product", name)
+
+        row = merged.get(key)
+        if row is None:
+            merged[key] = {**item, "quantity": item.get("quantity") or 0, "is_extra": is_extra,
+                           "labels": [], "mart_notes": []}
+            row = merged[key]
+        else:
+            row["quantity"] += item.get("quantity") or 0
+
+        # 주문마다 상태·마트 메모가 다를 수 있으므로 겹치지 않게 모두 모은다
+        # [AI 수정] 260930 "요청 접수"는 주문하면 당연한 기본 상태라 읽지 않는다 (마트 전달·품절 등 달라진 상태만 읽는다)
+        status = item.get("status") or {}
+        label = status.get("label")
+        if status.get("code") == "REQUESTED" or label == "요청 접수":
+            label = None
+        if label and label not in row["labels"]:
+            row["labels"].append(label)
+        if item.get("mart_note") and item["mart_note"] not in row["mart_notes"]:
+            row["mart_notes"].append(item["mart_note"])
+
+    return list(merged.values())
