@@ -6,14 +6,11 @@ from langgraph.checkpoint.memory import MemorySaver
 from app.ai.state import AppState
 
 from app.ai.nodes.supervisor import (
-    supervisor_node,
-    touch_router, 
+    supervisor_node, 
     confirm_end_session_node, 
     end_session_node, 
+    route_after_supervisor, 
     # [백엔드 수정] 아래 3개 라우팅 함수는 그래프에서 사용하지만 import 가 누락되어 NameError 발생 -> 추가
-    route_input_mode,
-    route_after_touch,
-    route_after_supervisor,
     route_after_confirm_end_session,
 )
 from app.ai.nodes.community import (
@@ -77,7 +74,6 @@ from app.ai.nodes.pumasi import (
 builder = StateGraph(AppState)
 
 # # # 노드 생성 # # #
-builder.add_node("touch_router", touch_router)
 builder.add_node("supervisor", supervisor_node)
 
 # # 로그인 # #
@@ -155,15 +151,7 @@ builder.add_node("end_session", end_session_node)  # 종료 결정
 
 
 # # # 엣지 연결 # # #
-# builder.add_edge(START, "supervisor")
-builder.add_conditional_edges(
-    START,
-    route_input_mode,
-    {
-        "touch": "touch_router",
-        "ai": "supervisor"
-    }
-)
+builder.add_edge(START, "supervisor")
 builder.add_conditional_edges(
     "supervisor",
     route_after_supervisor,
@@ -175,18 +163,6 @@ builder.add_conditional_edges(
         "other": "community_chat",
         "exit_check": "confirm_end_session",
     },
-)
-builder.add_conditional_edges(
-    "touch_router",
-    route_after_touch,
-    {
-        "login": "login", 
-        "village_info": "village_info",
-        "pumasi": "pumasi",
-        "market": "market",
-        "other": "community_chat",
-        "exit_check": "confirm_end_session",
-    }
 )
 
 # # 로그인 # #

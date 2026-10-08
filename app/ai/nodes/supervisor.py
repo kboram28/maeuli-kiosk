@@ -9,28 +9,6 @@ from app.ai.state import AppState
 from app.ai.llm import model
 from app.ai.nodes.market import pause_market_order  # [AI 추가] 260929
 
-# # 입력 방식 인식: 음성/텍스트, 터치 # #
-def route_input_mode(state: AppState):
-    if state.get("input_mode") == "TOUCH":
-        return "touch"
-    return "ai"
-
-def touch_router(state: AppState):
-    action = state.get("touch_action")
-
-    if action == "OPEN_NOTICE_LIST":
-        return {"selected_agent": "village_info"}
-
-    if action == "SELECT_PUMASI":
-        return {"selected_agent": "pumasi"}
-
-    if action == "SELECT_MARKET_PRODUCT":
-        return {"selected_agent": "market"}
-
-    return {"selected_agent": "other"}
-
-def route_after_touch(state: AppState):
-    return state.get("selected_agent", "other")
 
 # # 에이전트 감독관 # #
 # class SupervisorDecision(BaseModel):
