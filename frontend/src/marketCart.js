@@ -38,6 +38,8 @@ export function withVisit(cart, visitId) {
     memoItemId: cart.visitId === visitId ? (cart.memoItemId || '') : '',
     memo: cart.visitId === visitId ? cart.memo : '',
     memoTouched: cart.visitId === visitId ? Boolean(cart.memoTouched) : false,
+    // 주문 직후 장바구니를 비워도 접수 팝업(개수·금액·방문일)은 남긴다.
+    receipt: cart.visitId === visitId ? (cart.receipt || null) : null,
   };
   saveMarketCart(next);
   return next;

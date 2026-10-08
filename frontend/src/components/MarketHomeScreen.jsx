@@ -195,11 +195,12 @@ function mergeHistoryRows(rows) {
   return [...merged.values()];
 }
 
-// 다가오는 방문이 위, 방문일이 지난 내역이 아래다.
-function orderedHistory(groups, today) {
+// 아직 신청할 수 있는 방문이 위, 마감이 지났거나 방문일이 지난 내역이 아래다.
+function orderedHistory(groups, today, visitList) {
   const dayOf = (item) => String(item.visit_date || '').slice(0, 10);
-  const upcoming = groups.filter((item) => !dayOf(item) || dayOf(item) >= today);
-  const past = groups.filter((item) => dayOf(item) && dayOf(item) < today);
+  const closedOf = (item) => (dayOf(item) && dayOf(item) < today) || deadlineClosed(item, visitList);
+  const upcoming = groups.filter((item) => !closedOf(item));
+  const past = groups.filter((item) => closedOf(item));
   upcoming.sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
   past.sort((a, b) => dayOf(b).localeCompare(dayOf(a)));
   return [...upcoming, ...past];
@@ -1005,10 +1006,11 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                   <AccessibleText className="help-modal-note market-sub-due">{deadlineLabel}</AccessibleText>
                 ) : null}
                 <div className="market-history">
-                  {orderedHistory(requests, today).map((item) => {
+                  {orderedHistory(requests, today, visitList).map((item) => {
                     const visitDay = String(item.visit_date || '').slice(0, 10);
-                    const past = Boolean(visitDay) && visitDay < today;
-                    const locked = past || deadlineClosed(item, visitList);
+                    // 방문일이 남았어도 신청 마감이 지났으면 지난 방문으로 접는다.
+                    const past = (Boolean(visitDay) && visitDay < today) || deadlineClosed(item, visitList);
+                    const locked = past;
                     const visitKey = item.visit_id || visitDay;
                     const opened = !past || Boolean(openPastVisits[visitKey]);
                     const title = `${dateWithWeekday(item.visit_date)} 방문${past ? '' : ' 결제'}`;
