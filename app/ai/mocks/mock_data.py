@@ -203,7 +203,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "product_name": "계란",
         "spec_capacity": "",
         "spec_package": "판",
-        "spec_count": "15구",  # [백엔드 수정] 261008 — 프론트·모델 양쪽에서 같은 값을 다르게 고쳐서 기존 표기 방식(판 / n구)에 맞춰 통일
+        "spec_count": "15구",  # [백엔드 수정] 261008 — 프론트 요청(15구/7,250원), DB 상품도 같이 갱신
         "spec_note": "",
         "price_hint": 7250,
         "is_active": True,

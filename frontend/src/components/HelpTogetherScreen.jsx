@@ -3,6 +3,7 @@ import AccessibleText from '../AccessibleText';
 import { getHelpRequest, getHelpRequests, getMyHelpApplications, getMyHelpRequests, previewHelpApplication, submitHelpApplication } from '../api/kiosk';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
+import { HELP_APPLY_DETAIL, on } from '../kiosk/events';
 import { ensureSession } from '../ensureSession';
 import { needsIdentity, reopenIdentity } from '../guestAccess';
 import { dateWithWeekday, slotLabel, toKoreanDate } from '../helpFormat';
@@ -144,6 +145,27 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     window.sessionStorage.setItem(HELP_ID_KEY, item.help_request_id);
     goToScreen('E-07');
   };
+
+  useEffect(() => {
+    if (mode !== 'list') return undefined;
+    // 음성으로 고른 품앗이면 보기 카드를 거치지 않고 상세로 연다.
+    const openMatch = (pick) => {
+      if (!pick || items.length === 0) return false;
+      const found = items.find((item) => {
+        if (pick.id && item.help_request_id === pick.id) return true;
+        const sameTask = pick.task && item.task === pick.task;
+        const sameDate = !pick.workDate || isoDay(item.work_date) === pick.workDate;
+        return sameTask && sameDate;
+      });
+      if (!found) return false;
+      clearAiHandoff();
+      openDetail(found);
+      return true;
+    };
+    const saved = readAiHandoff();
+    if (saved?.load === 'helpApplyDetail') openMatch(saved);
+    return on(HELP_APPLY_DETAIL, (event) => openMatch(event.detail));
+  }, [mode, items]);
 
   const startApply = async () => {
     if (isSubmittingRef.current || !detail) return;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { settleUnsavedEnd } from './kiosk/session/endSession';
 import { useSpokenLines } from './kiosk/speech/announce';
+import { useAiReply } from './kiosk/ai/useAiReply';
 import { useVoiceLoop } from './kiosk/voice/useVoiceLoop';
 import { AccessibilityContext, useAutoFit } from './AccessibleText';
 import { getScreenFromUrl, goToScreen } from './screenFlow';
@@ -237,6 +238,7 @@ function UnsavedEndDialog() {
 
 export default function App({ DemoBridge = null }) {
   useVoiceLoop();
+  useAiReply();
   const FONT_SIZE_STORAGE_KEY = 'kiosk-font-size';
   const [scale, setScale] = useState(1);
   const [screen, setScreen] = useState(getScreenFromUrl());
