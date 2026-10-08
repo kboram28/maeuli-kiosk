@@ -54,7 +54,7 @@ class AppState(TypedDict, total=False):
     # 품앗이 지원
     pumasi_intent: str
     pumasi_help_request_list: list[dict]  # 지원 가능한 품앗이 (지원할 품앗이를 번호로 고를 때 씀)
-    my_pumasi_application_list: list[dict]  # 내가 지원한 품앗이 (지원 완료 + 작업일 안 지남) [AI 추가] 260929
+    my_pumasi_application_list: list[dict]  # 내가 지원한 품앗이 (지원 완료·지원 취소 + 작업일 안 지남) [AI 추가] 260929 [AI 수정] 261008
     selected_pumasi: dict
     pumasi_apply_confirm: Optional[str]
     conflicting_pumasi: Optional[dict]
