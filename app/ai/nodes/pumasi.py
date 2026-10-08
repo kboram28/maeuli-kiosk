@@ -219,6 +219,8 @@ PUMASI_FAST_CANCEL_RE = _fast_words(*PUMASI_FAST_COMMON_WORDS, *PUMASI_FAST_CANC
 # 목록에서 번호로 고르기 ("1번", "첫 번째 거 할게", "두 번째 걸로", "마지막 거")
 PUMASI_ORDINAL_WORDS = {
     "첫번째": 1, "첫째": 1, "첫번": 1, "두번째": 2, "둘째": 2, "세번째": 3, "셋째": 3, "네번째": 4, "넷째": 4,
+    # 음성 인식이 숫자를 한글로 적는 경우 ("일 번"). "이번"은 '이번 주'와 헷갈려서 넣지 않는다 [AI 추가] 261008
+    "일번": 1, "삼번": 3, "사번": 4, "오번": 5,
     "다섯번째": 5, "다섯째": 5, "여섯번째": 6, "일곱번째": 7, "여덟번째": 8, "아홉번째": 9, "열번째": 10,
     "마지막": -1, "맨끝": -1, "맨마지막": -1,
 }
@@ -228,11 +230,15 @@ PUMASI_ORDINAL_RE = re.compile(
 PUMASI_SELECT_COMMON_WORDS = (
     "거", "것", "꺼", "걸", "그", "이거", "그거", "요", "품앗이", "선택", "선택할게", "골라", "고를게",
     "해줘", "해주세요", "해", "줘", "주세요", "응", "네", "그래", "좋아",
+    # 번호 바로 뒤에 붙는 말과 말버릇 ("1번이요", "첫 번째로", "저는 첫 번째 거요", "그럼 2번") [AI 추가] 261008
+    "이요", "이에요", "예요", "에요", "이야", "야", "로", "으로", "저는", "저", "나는", "난", "그럼", "그러면",
+    "그냥", "음", "어", "예", "할게요", "할게", "할래요", "할래", "해볼게", "해볼래", "하고싶어요", "하고싶어",
 )
 PUMASI_FAST_APPLY_SELECT_RE = _fast_words(
     *PUMASI_SELECT_COMMON_WORDS,
     "할게요", "할게", "할께", "할래요", "할래", "하겠습니다", "하겠어", "할거야", "하자",
     "지원", "지원할게", "지원할래", "지원해줘", "참여", "참여할게", "참여할래", "신청", "신청할게",
+    "지원하고싶어요", "지원하고싶어", "참여하고싶어", "신청하고싶어",
 )
 PUMASI_FAST_CANCEL_SELECT_RE = _fast_words(*PUMASI_SELECT_COMMON_WORDS, *PUMASI_FAST_CANCEL_WORDS)
 
@@ -287,7 +293,8 @@ PUMASI_FILTER_CUE_RE = re.compile(
 )
 
 def has_filter_cue(text: str) -> bool:
-    return bool(PUMASI_FILTER_CUE_RE.search(fast_text(text)))
+    # "1번", "2번째" 의 숫자는 날짜 조건이 아니다 (번호를 지운 뒤에 본다) [AI 수정] 261008
+    return bool(PUMASI_FILTER_CUE_RE.search(PUMASI_ORDINAL_RE.sub("", fast_text(text))))
 
 
 def pumasi_node(state: AppState):
