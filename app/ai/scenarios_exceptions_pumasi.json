@@ -1,0 +1,221 @@
+{
+  "repeat": 1,
+  "login": {
+    "birth_date": "1951-07-04",
+    "pin": "5182"
+  },
+  "scenarios": [
+    {
+      "name": "edge_001_request_missing_task_and_date",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "밭일 좀 도와줘"
+      ]
+    },
+    {
+      "name": "edge_007_request_or_apply_ambiguous",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "도와줄 사람 찾아줘"
+      ]
+    },
+    {
+      "name": "edge_008_request_stop_or_remove_field_ambiguous",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 20일 오전에 마을회관 앞에서 화단 물주기 도와줄 사람 모집해줘",
+        "안 해도 돼"
+      ]
+    },
+    {
+      "name": "edge_009_headcount_additional_or_total_ambiguous",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 20일 오전에 마을회관 앞에서 화단 물주기 할 사람 모집해줘. 준비물은 없고 10월 18일까지 받을게",
+        "두 명 더 불러줘"
+      ]
+    },
+    {
+      "name": "edge_010_request_do_it_yourself_missing_required_fields",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 사람 모집해줘",
+        "그냥 알아서 해줘"
+      ]
+    },
+    {
+      "name": "edge_011_request_past_date",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 사람 모집해줘",
+        "어제 오후에 도와줘"
+      ]
+    },
+    {
+      "name": "edge_012_request_relative_next_tuesday",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 사람 모집해줘",
+        "다음 주 화요일 오전에 와줘"
+      ]
+    },
+    {
+      "name": "edge_014_request_invalid_calendar_date",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 사람 모집해줘",
+        "2월 30일에 부탁해"
+      ]
+    },
+    {
+      "name": "edge_017_request_approximate_date_any_time",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 사람 모집해줘",
+        "모레쯤 아무 때나"
+      ]
+    },
+    {
+      "name": "edge_018_request_holiday_date_without_calendar_grounding",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 사람 모집해줘",
+        "이번 추석 전날에 부탁해"
+      ]
+    },
+    {
+      "name": "edge_020_request_immediate_help_without_availability",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 사람 모집해줘",
+        "지금 바로 와줘"
+      ]
+    },
+    {
+      "name": "edge_021_request_vague_place_our_field",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 20일 오전에 밭일 도와줄 사람 모집해줘",
+        "우리 밭으로 와줘"
+      ]
+    },
+    {
+      "name": "edge_028_request_equipment_unclear",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 20일 오전에 마을회관 앞에서 창고 정리 도와줄 사람 모집해줘",
+        "장비는 거기 있을 거야"
+      ]
+    },
+    {
+      "name": "edge_030_request_place_deferred",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 20일 오전에 밭일 도와줄 사람 모집해줘",
+        "주소는 나중에 알려줄게"
+      ]
+    },
+    {
+      "name": "edge_034_apply_full_item_from_prior_context",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "창고에 쌀 포대 옮기기 품앗이 보여줘",
+        "나도 참여할게"
+      ]
+    },
+    {
+      "name": "edge_038_followup_after_empty_result",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "12월 31일 밤에 서울역에서 하는 고추 따기 품앗이 있어?",
+        "도와줄 수 있는 사람이 없네"
+      ]
+    },
+    {
+      "name": "edge_041_confirm_with_missing_work_date",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "오전에 마을회관 청소할 사람 2명 모집해줘. 준비물은 빗자루고 10월 18일까지 받을게",
+        "그대로 등록해"
+      ]
+    },
+    {
+      "name": "edge_046_conflicting_confirm_and_stop",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 20일 오전에 마을회관 앞에서 화단 물주기 2명 모집해줘. 준비물은 없고 10월 18일 오후 6시까지 받을게",
+        "응 아니 잠깐"
+      ]
+    },
+    {
+      "name": "edge_047_negated_cancel_means_register",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 21일 오후에 마을 공동창고에서 상자 정리 2명 모집해줘. 준비물은 장갑이고 10월 19일 오후 6시까지 받을게",
+        "그건 취소 말고 등록해"
+      ]
+    },
+    {
+      "name": "edge_054_apply_two_overlapping_jobs",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "마을회관 화단 잡초 뽑기 품앗이에 지원할래",
+        "응",
+        "감자밭 감자 캐기 품앗이에 지원할래",
+        "둘 다 갈게"
+      ]
+    },
+    {
+      "name": "edge_055_repeat_acceptance_without_repeating_target",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 지원할래",
+        "두 번째 거",
+        "응",
+        "다시 수락할게"
+      ]
+    },
+    {
+      "name": "edge_085_nonmember_direct_register_attempt",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "품앗이 사람 모집해줘",
+        "바로 등록해줘"
+      ]
+    },
+    {
+      "name": "edge_094_resume_draft_after_session_end",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 사람 모집해줘",
+        "10월 20일",
+        "이제 끝낼게",
+        "응",
+        "등록하던 걸 이어줘"
+      ]
+    }
+  ]
+}

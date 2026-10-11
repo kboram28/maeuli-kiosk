@@ -1,0 +1,89 @@
+{
+    "repeat": 1,
+    "login": {
+      "birth_date": "1951-07-04",
+      "pin": "5182"
+    },
+    "scenarios": [
+        {
+          "name": "notice_exception_002",
+          "member": false,
+          "tts": false,
+          "source_row": 2,
+          "situation": "최근 대화에 서로 다른 지원금 두 개가 등장했다.",
+          "expected_output": "어느 지원금인지 후보를 읽고 선택받는다.",
+          "context_added": true,
+          "turns": [
+            "지원금 관련 소식 보여줘",
+            "그 지원금 알려줘"
+          ]
+        },
+        {
+          "name": "notice_exception_005",
+          "member": false,
+          "tts": false,
+          "source_row": 5,
+          "situation": "지난 대화의 공지가 여러 건이다.",
+          "expected_output": "제목이나 분야를 물어 대상을 구분한다.",
+          "context_added": true,
+          "turns": [
+            "보청기 관련 공지 찾아줘",
+            "첫 번째 거",
+            "청년 문화복지 공지 찾아줘",
+            "첫 번째 거",
+            "저번 공지 다시 알려줘"
+          ]
+        },
+        {
+          "name": "notice_exception_006",
+          "member": false,
+          "tts": false,
+          "source_row": 6,
+          "situation": "한 발화에서 검색 분야를 정정했다.",
+          "expected_output": "정정한 복지 분야로 다시 검색한다.",
+          "context_added": false,
+          "turns": [
+            "농사 지원 말고 복지 지원"
+          ]
+        },
+        {
+          "name": "notice_exception_038",
+          "member": false,
+          "tts": false,
+          "source_row": 38,
+          "situation": "기존 분야 필터가 해제되지 않아 결과가 섞였다.",
+          "expected_output": "선택한 분야로 필터를 교체하고 결과를 다시 보여 준다.",
+          "context_added": true,
+          "turns": [
+            "복지 공지 보여줘",
+            "복지 말고 농업만"
+          ]
+        },
+        {
+          "name": "notice_exception_077",
+          "member": false,
+          "tts": false,
+          "source_row": 77,
+          "situation": "STT가 번호를 2와 이번으로 혼동했다.",
+          "expected_output": "목록 번호와 제목을 읽어 선택을 재확인한다.",
+          "context_added": true,
+          "turns": [
+            "마을 공지 보여줘",
+            "공지 번호 이 번"
+          ]
+        }, 
+        {
+          "name": "notice_exception_078",
+          "member": false,
+          "tts": false,
+          "source_row": 78,
+          "situation": "주변 방송 소리가 검색 명령으로 인식됐다.",
+          "expected_output": "현재 사용자의 요청을 확인하고 자동 검색 전환을 멈춘다.",
+          "context_added": true,
+          "turns": [
+            "복지 공지 찾아줘",
+            "내가 말 안 했어"
+          ]
+        }
+    ]
+  }

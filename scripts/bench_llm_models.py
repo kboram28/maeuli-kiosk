@@ -76,7 +76,7 @@ from app.ai.nodes.market import MARKET_SYSTEM, MarketDecision
 from app.ai.nodes.pumasi import (
     PUMASI_SYSTEM, PumasiDecision, PUMASI_REQUEST_INFO_SYSTEM, PumasiRequestInfo,
 )
-from app.ai.nodes.notice import VILLAGE_ROUTER_SYSTEM, VillageDecision
+from app.ai.nodes.notice_query import NOTICE_QUERY_SYSTEM, NoticeSearchQuery  # [AI 수정] 261011 공지 목록 없이 발화만 읽는다
 from app.ai.services.list_filter import today_line
 from app.core.time import now_kst
 
@@ -112,21 +112,14 @@ PUMASI_ROUTER_CASES = [
     ("지원한 거 안 할래", "PUMASI_CANCEL"),
 ]
 
-# 마을정보 분류 케이스: (사용자 발화, 현재 선택된 공지 ID, 정답 intent, 정답 notice_id — 상관없으면 None)
-NOTICE_CATALOG = """1. N001: [지자체] 난방비 지원 신청 안내 - 저소득 가구 난방비 지원, 10월 31일까지 신청
-2. N002: [마을이장] 마을회관 대청소 - 10월 5일 오전 9시 마을회관 앞 집합
-3. N003: [지자체] 어르신 건강검진 - 10월 12일 보건소 무료 건강검진"""
-
+# 마을정보 검색 조건 케이스: (사용자 발화, 정답 intent, 정답 include_keywords 에 들어 있어야 할 말 — 상관없으면 None) [AI 수정] 261011
 VILLAGE_ROUTER_CASES = [
-    ("마을 소식 보여줘", None, "NOTICE_BROWSE", None),
-    ("복지 관련 공지만 보여줘", None, "NOTICE_BROWSE", None),
-    ("이장님 공지 보여줘", None, "NOTICE_BROWSE", None),
-    ("이번 주에 올라온 거 보여줘", "N001", "NOTICE_BROWSE", None),
-    ("난방비 지원 보여줘", None, "NOTICE_QUESTION", "N001"),
-    ("건강검진 언제야?", None, "NOTICE_QUESTION", "N003"),
-    ("두 번째 거", None, "NOTICE_QUESTION", "N002"),
-    ("언제까지야?", "N001", "NOTICE_QUESTION", "N001"),
-    ("어디로 가면 돼?", "N002", "NOTICE_QUESTION", "N002"),
+    ("지원금 관련 소식 보여줘", "BROWSE", "지원금"),
+    ("보청기 관련 공지 찾아줘", "BROWSE", "보청기"),
+    ("이번 주에 올라온 거 보여줘", "BROWSE", None),
+    ("그 지원금 알려줘", "REFERENCE", "지원금"),
+    ("그거 신청하고 싶어", "QUESTION", None),
+    ("쉽게 설명해줘", "QUESTION", None),
 ]
 
 # 품앗이 모집 정보 추출 케이스: (사용자 발화, 현재 수집해야 하는 항목, 검증 함수)
@@ -196,19 +189,9 @@ def run_pumasi_router(model, case):
 
 
 def run_village_router(model, case):
-    text, current_notice_id, _, _ = case
-    return model.with_structured_output(VillageDecision).invoke([
-        {"role": "system", "content": VILLAGE_ROUTER_SYSTEM},
-        {"role": "user", "content": f"""
-현재 공지 목록:
-{NOTICE_CATALOG}
-
-현재 선택된 공지 ID:
-{current_notice_id or "없음"}
-
-사용자 발화:
-{text}
-"""},
+    return model.with_structured_output(NoticeSearchQuery).invoke([
+        {"role": "system", "content": NOTICE_QUERY_SYSTEM},
+        {"role": "user", "content": f"{today_line()}\n사용자 발화: {case[0]}"},
     ])
 
 
@@ -241,10 +224,10 @@ EXTRA_SECTIONS = [
     ("품앗이 세부 분류", PUMASI_ROUTER_CASES, run_pumasi_router,
      lambda c, r: r.intent == c[1],
      lambda c: f"'{c[0]}' expected={c[1]}", lambda r: r.intent),
-    ("마을정보 세부 분류", VILLAGE_ROUTER_CASES, run_village_router,
-     lambda c, r: r.intent == c[2] and (c[3] is None or r.notice_id == c[3]),
-     lambda c: f"'{c[0]}' (선택된 공지={c[1] or '없음'}) expected={c[2]}/{c[3] or '-'}",
-     lambda r: f"{r.intent}/{r.notice_id or '-'}"),
+    ("마을정보 검색 조건", VILLAGE_ROUTER_CASES, run_village_router,
+     lambda c, r: r.intent == c[1] and (c[2] is None or c[2] in r.include_keywords),
+     lambda c: f"'{c[0]}' expected={c[1]}/{c[2] or '-'}",
+     lambda r: f"{r.intent}/{r.include_keywords}"),
     ("품앗이 모집 정보 추출", PUMASI_REQUEST_CASES, run_pumasi_request,
      lambda c, r: c[2](r),
      lambda c: f"'{c[0]}' (수집 항목={c[1]})", _show_request),
