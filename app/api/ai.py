@@ -6,6 +6,7 @@ import requests
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from app.ai.local_trace import LocalTrace  # [AI 추가] 261012
 from app.ai.runtime import chat_once
 from app.ai.services.backend_client import (
     BackendUserError,
@@ -13,6 +14,7 @@ from app.ai.services.backend_client import (
     current_session_token,
 )
 from app.api.tts import TtsOut, get_speech
+from app.core.config import settings  # [AI 추가] 261012
 from app.core.errors import AppError
 from app.core.kiosk import (
     authorization_scheme,
@@ -102,6 +104,9 @@ ACTION_SCREEN_MAP = {
     # PUMASI_HELP_REQUEST_LIST(지원 가능 목록, E-06)와 구분되는 값을 새로 내려주게 됨.
     # 응답 내용(내 지원 내역)과 화면(E-10 내 품앗이)이 이제 맞게 됨.
     "PUMASI_MY_APPLICATION_LIST": "E-10",
+    # [AI 추가] 261012 — 품앗이 결과 보고. 프론트는 이 action 을 보면 내 품앗이(E-10)의 "내가 모집한" 탭과
+    # 결과 보고 창을 연다(frontend/src/kiosk/ai/aiScreenMap.js HELP_RESULT_ACTIONS). 보고할 품앗이는 화면에서 고른다.
+    "PUMASI_RESULT_REPORT": "E-10",
     # 장터
     "OPEN_MARKET_PRODUCT_LIST": "D-01",
     "OPEN_MARKET_VISIT_LIST": "D-01",
@@ -138,6 +143,9 @@ class AIChatIn(BaseModel):
     session_token: str | None = None
     # true 면 응답 문장을 음성으로 합성해 audio 로 함께 돌려줌
     tts: bool = False
+    # [AI 추가] 261012 true 면 이 턴의 실행 기록(노드·분기·Jev·GPT·토큰·시간)을 debug_trace 로 함께 돌려줌.
+    # LangSmith 없이 시나리오 결과에서 확인하기 위한 개발용. 서버 설정 ai_debug_trace=false 면 무시한다.
+    debug_trace: bool = False
 
 
 # [백엔드 추가] 260930 — 프론트가 품앗이 모집 입력 화면(E-02/E-03)에 음성으로 이미 답한 내용을
@@ -187,6 +195,8 @@ class AIChatOut(BaseModel):
     # [백엔드 추가] 261008 — action이 market_cancel_confirm일 때만 채워진다. 취소 확인 팝업에
     # 필요한 방문일·품목·예상금액(visit_date, item, expected_amount). 프론트 요청.
     market_cancel: dict | None = None
+    # [AI 추가] 261012 요청에 debug_trace=true 일 때만. 그 외에는 null
+    debug_trace: dict | None = None
 
 
 @router.post("/chat", response_model=AIChatOut)
@@ -215,6 +225,7 @@ async def chat(
     from fastapi.concurrency import run_in_threadpool
 
     t_graph = time.perf_counter()  # [AI 추가] 261006
+    trace = LocalTrace() if data.debug_trace and settings.ai_debug_trace else None  # [AI 추가] 261012
 
     def run():
         current_session_token.set(state["token"] if state else None)
@@ -226,6 +237,7 @@ async def chat(
             session_id=state["session_id"] if state else None,
             session_token=state["token"] if state else None,
             user_profile={"is_member": member, "member_id": member_id},
+            callbacks=[trace] if trace else None,
         )
 
     try:
@@ -309,4 +321,14 @@ async def chat(
         response_sentences=_split_sentences(response_text),
         pumasi_request_state=pumasi_request_state,
         market_cancel=market_cancel,
+        # [AI 추가] 261012 서버 쪽 단계별 시간(세션 확인·그래프·TTS)도 함께 담는다
+        debug_trace={
+            **trace.summary(),
+            "server_ms": {
+                "session": round((t_graph - t_start) * 1000),
+                "graph": round((t_tts - t_graph) * 1000),
+                "tts": round((t_end - t_tts) * 1000),
+                "total": round((t_end - t_start) * 1000),
+            },
+        } if trace else None,
     )
