@@ -321,4 +321,14 @@ async def chat(
         response_sentences=_split_sentences(response_text),
         pumasi_request_state=pumasi_request_state,
         market_cancel=market_cancel,
+        # [AI 추가] 261012 서버 쪽 단계별 시간(세션 확인·그래프·TTS)도 함께 담는다 (merge 중 빠진 것을 되살림)
+        debug_trace={
+            **trace.summary(),
+            "server_ms": {
+                "session": round((t_graph - t_start) * 1000),
+                "graph": round((t_tts - t_graph) * 1000),
+                "tts": round((t_end - t_tts) * 1000),
+                "total": round((t_end - t_start) * 1000),
+            },
+        } if trace else None,
     )

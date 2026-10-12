@@ -587,6 +587,22 @@ def test_result_report_after_empty_search(kiosk):
     assert out["action"] == "PUMASI_RESULT_REPORT"
 
 
+# 날짜로 지목: 그날 지원 가능한 품앗이가 하나면 바로 지원 확인, 여럿이면 목록 [AI 추가] 261012
+# (모의 목록 날짜가 9월이라 연도 추정이 시간에 따라 바뀌지 않게 YYYY-MM-DD 로 말한다)
+def test_apply_by_date_with_one_match_selects_it(kiosk):
+    out = kiosk.say("2026-09-22 거 지원할래", route="PUMASI_APPLY")
+    assert kiosk.gpt_calls() == 0
+    assert out["selected_pumasi"]["task"] == "고추밭 고추 따기"
+    assert out["action"] in ("pumasi_apply_confirm", "pumasi_apply_conflict_confirm")
+
+
+def test_apply_by_date_with_many_matches_shows_list(kiosk):
+    out = kiosk.say("2026-09-21 거 지원할래", route="PUMASI_APPLY")
+    assert kiosk.gpt_calls() == 0
+    assert out["action"] == "PUMASI_APPLY_LIST"
+    assert len(out["pumasi_help_request_list"]) == 2
+
+
 def test_result_report_screen_mapping():
     from app.api.ai import ACTION_SCREEN_MAP
     assert ACTION_SCREEN_MAP["PUMASI_RESULT_REPORT"] == "E-10"
