@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.app_config import get_config_int
+from app.core.app_config import get_config_float, get_config_int
 from app.core.audit import write_audit
 from app.core.db import get_session
 from app.core.errors import AppError, validation_failed
@@ -32,6 +32,7 @@ from app.core.security import verify_secret
 from app.core.time import to_kst_iso, utcnow
 from app.models import (DeviceMemberLock, IdentityAttempt, InfoChangeRequest, KioskDevice,
                         KioskSession, Member, Village)
+from app.models.mvp import FACE_EMBEDDING_DIM  # [백엔드 추가] 261012
 
 router = APIRouter()
 
@@ -60,6 +61,21 @@ class SessionStartOut(BaseModel):
 class VerifyIn(BaseModel):
     birth_date: date = Field(description="YYYY-MM-DD")
     pin: str = Field(pattern=r"^\d{4}$", description="4자리 숫자")
+
+
+# [백엔드 추가] 261012 — 얼굴 등록·대조. 특징값(임베딩)은 모델 쪽 별도 프로그램이
+# 카메라로 뽑아서 보내준다(사진 원본은 안 받음).
+class FaceEmbeddingIn(BaseModel):
+    embedding: list[float] = Field(min_length=FACE_EMBEDDING_DIM, max_length=FACE_EMBEDDING_DIM)
+
+
+class FaceRegisterIn(FaceEmbeddingIn):
+    # 생체정보(얼굴 특징값) 동의. 명세 v15: biometric 동의는 face_embedding을 보낼 때만 필수.
+    consent: bool = False
+
+
+class FaceRegisterOut(BaseModel):
+    registered: bool
 
 
 class MemberBrief(BaseModel):
@@ -358,6 +374,112 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
     if rep_level:
         raise _locked(rep_level, locks[rep_member.member_id].locked_until)
     raise _failed(rep_remaining)
+
+
+# ── 얼굴 등록 [백엔드 추가] 261012 ──────────────────────────
+# 특징값(임베딩)은 모델 쪽 별도 프로그램이 카메라로 뽑아서 보내준다 — 백엔드는 사진을
+# 받지 않고 받은 값을 비교·저장만 한다. 지금은 PIN으로 본인 확인을 끝낸 세션에서만
+# "다음부터는 얼굴로"를 등록할 수 있다(얼굴만으로 가입·등록하는 흐름은 아직 없음).
+@router.post("/sessions/{session_id}/identity/face-registration", response_model=FaceRegisterOut,
+             tags=["identity"], summary="얼굴 특징값 등록")
+async def register_face(session_id: uuid.UUID, body: FaceRegisterIn,
+                        state: dict = Depends(require_session),
+                        db: AsyncSession = Depends(get_session)):
+    if state.get("identity_status") != "verified" or not state.get("member_id"):
+        raise AppError("IDENTITY_REQUIRED", 401, "본인 확인 전", "none",
+                       ["먼저 본인 확인을 해 주세요."])
+    # 명세 v15: biometric(얼굴 특징값) 동의는 face_embedding을 보낼 때만 필수
+    if not body.consent:
+        raise AppError("CONSENT_REQUIRED", 400, "생체정보 동의 없음", "none",
+                       ["얼굴 정보를 등록하려면 동의가 필요해요."])
+
+    member = await db.get(Member, uuid.UUID(state["member_id"]))
+    member.face_embedding = body.embedding
+    write_audit(db, stage="SAVE", actor_type="MEMBER", result="SUCCESS",
+                session_id=session_id, member_id=member.member_id,
+                target_type="member", target_id=str(member.member_id))
+    await db.commit()
+    return FaceRegisterOut(registered=True)
+
+
+# ── 얼굴 대조(본인 확인) [백엔드 추가] 261012 ────────────────
+# PIN 확인(verify_identity)과 같은 자리지만, 후보를 생년월일로 좁히는 대신 같은 마을에서
+# 얼굴 특징값이 등록된 회원 중 가장 가까운 한 명을 코사인 거리로 찾는다. 임계값을 넘으면
+# "일치 없음"으로 처리해 PIN으로 넘어가게 한다(명세 1.6: fallback_reason=FACE_FAILED).
+# PIN 쪽의 단계별 잠금(1분/30분/계정)은 생년월일 입력 횟수를 기준으로 하는 규칙이라
+# 얼굴 대조에는 그대로 적용하지 않았다 — 반복 실패 시 잠그는 규칙이 필요하면 추가로 정해야 함.
+def _face_failed() -> AppError:
+    return AppError("IDENTITY_FAILED", 401, "얼굴 일치 없음", "reprompt",
+                    ["확인이 안 돼요.", "번호로 다시 확인해 주세요."],
+                    details={"fallback_reason": "FACE_FAILED"})
+
+
+@router.post("/sessions/{session_id}/identity/verification/face", response_model=VerifyOut,
+             tags=["identity"], summary="얼굴로 본인 확인")
+async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
+                               state: dict = Depends(require_session),
+                               db: AsyncSession = Depends(get_session)):
+    if state.get("identity_status") == "verified":
+        raise AppError("ALREADY_VERIFIED", 409, "이미 본인 확인이 끝난 세션", "none",
+                       ["이미 확인이 끝났어요."])
+
+    now = utcnow()
+    device_id = uuid.UUID(state["device_id"])
+    village_id = uuid.UUID(state["village_id"])
+
+    max_distance = await get_config_float(db, "identity.face_match_max_distance")
+    row = (await db.execute(
+        select(Member, Member.face_embedding.cosine_distance(body.embedding).label("dist"))
+        .where(
+            Member.village_id == village_id,
+            Member.registration_status == "REGISTERED",
+            Member.account_locked_at.is_(None),
+            Member.face_embedding.is_not(None),
+        )
+        .order_by("dist")
+        .limit(1)
+    )).first()
+
+    if row is None or row[1] > max_distance:
+        db.add(IdentityAttempt(attempt_id=uuid.uuid4(), device_id=device_id, member_id=None,
+                               session_id=session_id, result="FAILURE", attempted_at=now))
+        write_audit(db, stage="ERROR", actor_type="SYSTEM", result="FAILURE",
+                    session_id=session_id, target_type="kiosk_session",
+                    target_id=str(session_id), error_code="IDENTITY_FAILED")
+        await db.commit()
+        raise _face_failed()
+
+    member, _dist = row
+
+    session = await db.get(KioskSession, session_id)
+    session.member_id = member.member_id
+    session.identity_status = "verified"
+    session.identity_method = "FACE"
+
+    db.add(IdentityAttempt(attempt_id=uuid.uuid4(), device_id=device_id,
+                           member_id=member.member_id, session_id=session_id,
+                           result="SUCCESS", attempted_at=now))
+    write_audit(db, stage="SAVE", actor_type="MEMBER", result="SUCCESS",
+                session_id=session_id, member_id=member.member_id,
+                target_type="kiosk_session", target_id=str(session_id))
+    village = await db.get(Village, village_id)
+    await db.commit()
+
+    ttl = await get_config_int(db, "session.server_idle_minutes") * 60
+    skey = session_key(session_id)
+    await redis_client.hset(skey, mapping={"identity_status": "verified",
+                                           "member_id": str(member.member_id)})
+    await redis_client.expire(skey, ttl)
+    await redis_client.expire(token_key(state["token"]), ttl)
+
+    return VerifyOut(
+        identity_status="verified",
+        identity_method="FACE",
+        member=MemberBrief(member_id=member.member_id, display_name=member.name,
+                           village_name=village.village_name),
+        personal_access=True,
+        sentences=[f"{member.name} 님, 반가워요."],
+    )
 
 
 # ── API-SES-05 대화 종료 ───────────────────────────────────

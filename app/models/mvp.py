@@ -51,6 +51,8 @@ class AdminAccount(Base):
     created_at: Mapped[datetime] = ts_column(default=utcnow)
     display_name: Mapped[str | None] = mapped_column(String(60), nullable=True)
     mart_id: Mapped[str | None] = mapped_column(String(30), nullable=True)   # 마트 담당자의 소속 마트
+    # [백엔드 추가] 261012 — 농기계 담당자의 소속 사업소 (mart_id와 같은 역할)
+    equipment_site_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
 
 
 class AccountVillage(Base):
@@ -402,6 +404,49 @@ class MarketRequestItem(Base):
     item_status: Mapped[str] = mapped_column(String(30), default="REQUESTED")
     item_version: Mapped[int] = mapped_column(Integer, default=1)   # 수량 변경 등 동시 수정 확인용
     mart_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+# ── 농기계 (PRD MA-FR-208. 명세서 v15에는 범위 밖으로 빠져 있었으나,
+# PRD는 Must/G3 최소 요구로 유지 — 범위 충돌을 "진행"으로 결정하고 추가함) [백엔드 추가] 261012
+class EquipmentSite(Base):
+    """공개 농기계 사업소. 보유 대수는 총 보유 수일 뿐 실시간 가능 수량이 아니다(PRD 예외 처리)."""
+    __tablename__ = "equipment_site"
+
+    site_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    site_name: Mapped[str] = mapped_column(String(100))
+    contact: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class EquipmentModel(Base):
+    """사업소가 보유한 농기계 기종."""
+    __tablename__ = "equipment_model"
+
+    model_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    site_id: Mapped[str] = mapped_column(String(30), ForeignKey("equipment_site.site_id"))
+    model_name: Mapped[str] = mapped_column(String(100))
+    owned_count: Mapped[int] = mapped_column(Integer)  # 총 보유 대수 (가능 수량 아님)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class EquipmentRequest(Base):
+    """신청은 바로 확정되지 않고 사업소 담당자 회신을 기다린다(PRD: 관리자 확인 대기 → 가능/불가)."""
+    __tablename__ = "equipment_request"
+
+    request_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    member_id: Mapped[str] = mapped_column(String(64), index=True)
+    site_id: Mapped[str] = mapped_column(String(30), ForeignKey("equipment_site.site_id"))
+    model_id: Mapped[str] = mapped_column(String(30), ForeignKey("equipment_model.model_id"))
+    desired_date: Mapped[date] = mapped_column(Date)
+    desired_time_text: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # 운용/수령 조건 등 신청자가 남긴 메모 (PRD: 신청자·운용/수령 조건 재확인)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # PENDING(관리자 확인 대기) · CONFIRMED(가능) · REJECTED(불가)
+    status: Mapped[str] = mapped_column(String(30), default="PENDING")
+    reply_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reply_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    replied_by_account_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
 
 
 # ── 복지 정보 (명세서 v15 MVP-17) ─────────────────────────────
