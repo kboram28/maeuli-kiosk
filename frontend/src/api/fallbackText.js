@@ -51,7 +51,8 @@ export const FE_TEXT = {
   'G-07': { screen: ['안녕히 가세요. 또 오세요.'], speech: 'same' },
 
   // SESSION_INVALID — 서버가 문장을 주지 않는 오류 2개 중 하나
-  'G-08': { screen: ['처음부터 다시 시작할게요.'], speech: 'same' },
+  // 매핑표 v6.6 C-14 · Figma P-01. 문장 규칙(2문장·15자)보다 매핑표가 우선 — 10/12 결정
+  'G-08': { screen: ['사용 시간이 끝났어요.', '안전을 위해 처음 화면으로 돌아갈게요.', '작성 중인 내용은 사라집니다.'], speech: 'same' },
 
   // SPEECH_SYNTHESIS_FAILED — 나머지 하나. ★ MVP에는 소리가 없어 발생하지 않는다
   'G-09': { screen: ['소리가 안 나와요.', '글자로 보여 드릴게요.'], speech: null },

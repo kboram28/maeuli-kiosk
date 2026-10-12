@@ -10,6 +10,9 @@ import { resetKiosk } from './resetKiosk';
 
 let ending = false;
 let unsavedWait = null;
+// 무응답 종료(no_touch) 중이면 true. 이때 난 401 로는 P-01 팝업을 띄우지 않는다.
+let quietEnding = false;
+export const isQuietEnding = () => quietEnding;
 
 /** 저장 안 된 내용 팝업의 답을 기다린다. */
 function askUnsaved() {
@@ -63,11 +66,13 @@ async function runEnd({ reason, confirmed }) {
       await runEnd({ reason, confirmed: true });
       return;
     }
-    // 세션이 없으면 대기 화면으로 가기 직전에 G-08 을 읽는다. 서버는 이 오류 문장을 주지 않는다.
+    // 세션이 이미 끝나 있었다.
     if (error?.code === 'SESSION_INVALID') {
-      const { screen, speech } = feText('G-08');
-      await announce(screen, { speech, listenAfter: false });
-      resetKiosk();
+      if (reason === 'no_touch') {
+        // 아무도 없는 키오스크다. 소리 없이 대기 화면으로만 간다 (10/12 결정 T-2).
+        resetKiosk();
+      }
+      // 그 밖(버튼·말)은 SessionEndedPopup 이 대기 화면과 P-01 을 맡는다. 여기서는 읽지 않는다.
       tellOperatorEnded();
       ending = false;
       return;
@@ -91,5 +96,10 @@ async function runEnd({ reason, confirmed }) {
 export async function endSession({ reason = 'button', confirmed = false } = {}) {
   if (ending) return;
   ending = true;
-  await runEnd({ reason, confirmed });
+  if (reason === 'no_touch') quietEnding = true;
+  try {
+    await runEnd({ reason, confirmed });
+  } finally {
+    quietEnding = false;
+  }
 }

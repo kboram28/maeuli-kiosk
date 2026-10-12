@@ -50,7 +50,7 @@ function IconNotice() {
 
 /* 대기 품앗이. 갈퀴를 든 사람이 앞, 두 사람은 뒤에 있다. */
 function IconHelp() {
-  return <img className="idle-hero-icon idle-hero-icon--help" src={helpIcon} alt="" />;
+  return <img className="idle-hero-icon idle-hero-icon--help" src={helpIcon} alt="" draggable={false} />;
 }
 
 /* 피그마 대기 셋째 장. 손잡이·바구니·바퀴만 있는 카트. */
@@ -116,17 +116,116 @@ function buildSlides(panel) {
   ];
 }
 
+// ── 밀어서 넘기기(스와이프) 기준값 ──
+// 숫자는 키오스크 화면(1080×1920) 기준 CSS px. 화면 배율(scale)이 달라도 같은 거리로 느껴지게 환산해서 쓴다.
+const DRAG_START_PX = 10;    // 이만큼 움직여야 "끌기"로 본다 (그보다 적으면 그냥 누르기 → 기존처럼 화면 이동)
+const SWIPE_MIN_PX = 80;     // 손을 뗄 때 이만큼 끌었으면 다음/이전 장으로 넘긴다
+const SLIDE_ANIM_MS = 300;   // 새 장이 옆에서 들어오는 시간
+
 function IdleCarousel({ panel, failed }) {
   const slides = buildSlides(panel);
   const [index, setIndex] = useState(0);
 
+  // 카드가 옆으로 밀려 있는 거리(px). 0이면 제자리
+  const [offset, setOffset] = useState(0);
+  // true면 offset 변화를 부드럽게(transition) 보여 준다. 손가락을 따라올 때는 false
+  const [animate, setAnimate] = useState(false);
+  // 끄는 중이면 자동 넘김을 멈춘다
+  const [dragging, setDragging] = useState(false);
+
+  // 끌기 상태는 화면을 다시 그릴 필요가 없어서 ref에 둔다
+  const dragRef = useRef(null);          // { pointerId, startX, startY, scale, width, moved, dx }
+  const suppressClickRef = useRef(false); // 끌기 직후 따라오는 click을 한 번 무시하기 위한 표시
+
+  // 자동 넘김. index가 바뀌면(손으로 넘겨도) 7초를 처음부터 다시 센다. 끄는 중에는 멈춤.
   useEffect(() => {
-    if (slides.length < 2) return undefined;
+    if (slides.length < 2 || dragging) return undefined;
     const timer = setInterval(() => {
       setIndex((current) => (current + 1) % slides.length);
     }, SLIDE_MS);
     return () => clearInterval(timer);
-  }, [slides.length, index]);
+  }, [slides.length, index, dragging]);
+
+  // step = +1(다음 장) / -1(이전 장). 새 장을 반대편 바깥에 놓았다가 가운데로 미끄러져 들어오게 한다.
+  const slideTo = (step, width) => {
+    setAnimate(false);
+    setIndex((current) => (current + step + slides.length) % slides.length);
+    setOffset(step > 0 ? width : -width); // 다음 장은 오른쪽에서, 이전 장은 왼쪽에서 들어온다
+    // 브라우저가 "바깥 위치"를 한 번 그린 뒤에 transition을 켜야 움직임이 보인다 → 두 프레임 기다림
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      setAnimate(true);
+      setOffset(0);
+    }));
+  };
+
+  const handlePointerDown = (event) => {
+    // 마우스는 왼쪽 버튼만. 장이 하나뿐이면 넘길 게 없다
+    if (slides.length < 2) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    suppressClickRef.current = false; // 새로 누를 때마다 초기화 (이전 끌기에서 click이 안 왔어도 남지 않게)
+
+    const el = event.currentTarget;
+    const width = el.offsetWidth;                                   // 축소 전 CSS 폭
+    const scale = width ? el.getBoundingClientRect().width / width : 1; // 화면 배율 (App의 transform: scale)
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      scale: scale || 1,
+      width,
+      moved: false,
+      dx: 0,
+    };
+    // 마우스가 카드 밖으로 나가도 계속 이 카드가 움직임을 받게 붙잡는다
+    el.setPointerCapture?.(event.pointerId);
+  };
+
+  const handlePointerMove = (event) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    // 화면 px → 키오스크 CSS px 로 환산
+    const dx = (event.clientX - drag.startX) / drag.scale;
+    const dy = (event.clientY - drag.startY) / drag.scale;
+
+    // 아직 끌기 전: 가로로 10px 넘게, 세로보다 많이 움직였을 때만 끌기 시작
+    if (!drag.moved) {
+      if (Math.abs(dx) < DRAG_START_PX || Math.abs(dx) < Math.abs(dy)) return;
+      drag.moved = true;
+      setAnimate(false);
+      setDragging(true);
+    }
+    drag.dx = dx;
+    setOffset(dx); // 카드가 손/마우스를 그대로 따라온다
+  };
+
+  // 손을 떼거나(up) 끌기가 끊겼을 때(cancel) 공통 마무리
+  const finishDrag = (event, cancelled) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    if (!drag.moved) return; // 끌지 않고 누르기만 했으면 아무것도 안 함 → onClick이 화면 이동 처리
+
+    suppressClickRef.current = true; // 끌기였으니 뒤따르는 click으로 화면이 이동하지 않게
+    setDragging(false);
+
+    if (!cancelled && drag.dx <= -SWIPE_MIN_PX) {
+      slideTo(+1, drag.width);       // 오른쪽 → 왼쪽으로 밀었다: 다음 장
+    } else if (!cancelled && drag.dx >= SWIPE_MIN_PX) {
+      slideTo(-1, drag.width);       // 왼쪽 → 오른쪽으로 밀었다: 이전 장
+    } else {
+      setAnimate(true);              // 조금만 끌었으면 제자리로 돌아온다
+      setOffset(0);
+    }
+  };
+
+  const handleClick = () => {
+    // 방금 끌기를 했으면 이번 click은 무시 (넘기려다 다른 화면으로 가는 사고 방지)
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    goToScreen(slide.screen);
+  };
 
   if (!panel) {
     return (
@@ -143,10 +242,19 @@ function IdleCarousel({ panel, failed }) {
   return (
     <section className="idle-stage" data-geometry-lock aria-label="대기 화면">
       <div
-        className={`idle-hero${slide.id === 'notice' ? ' idle-hero--notice' : ' idle-hero--status'}`}
+        className={`idle-hero idle-hero--swipe${slide.id === 'notice' ? ' idle-hero--notice' : ' idle-hero--status'}${dragging ? ' is-dragging' : ''}`}
         role="button"
         tabIndex={0}
-        onClick={() => goToScreen(slide.screen)}
+        style={{
+          transform: offset ? `translateX(${offset}px)` : undefined,
+          transition: animate ? `transform ${SLIDE_ANIM_MS}ms ease-out` : 'none',
+        }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={(event) => finishDrag(event, false)}
+        onPointerCancel={(event) => finishDrag(event, true)}
+        onTransitionEnd={() => setAnimate(false)}
+        onClick={handleClick}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();

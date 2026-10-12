@@ -83,8 +83,14 @@ export function openIdentityHere(options) {
   goToScreen('A-02', options);
 }
 
+// 본인 확인이 다시 필요한 경우만. SESSION_INVALID 는 전역 팝업(SessionEndedPopup)이 처리한다.
 export function needsIdentity(error) {
-  return error?.code === 'IDENTITY_NOT_VERIFIED' || error?.code === 'SESSION_INVALID';
+  return error?.code === 'IDENTITY_NOT_VERIFIED';
+}
+
+// 서버가 세션을 끝냈다. 이미 대기 화면으로 갔으니 화면은 아무것도 하지 않는다.
+export function isSessionEnded(error) {
+  return error?.code === 'SESSION_INVALID';
 }
 
 export function clearAfterLogin() {
