@@ -10,8 +10,9 @@ import HelpPress from './HelpPress';
 const WARN_MS = 90 * 1000;
 const END_SEC = 20;
 
+// 저장 실패 팝업(data-allow-idle)은 떠 있어도 무응답 시간을 센다 — 경로당 공용 기기 안전 · 10/12 결정
 function otherDialogOpen() {
-  return Boolean(document.querySelector('[role="dialog"]:not([data-session-timeout])'));
+  return Boolean(document.querySelector('[role="dialog"]:not([data-session-timeout]):not([data-allow-idle])'));
 }
 
 export default function SessionTimeout() {
