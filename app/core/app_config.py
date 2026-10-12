@@ -18,6 +18,9 @@ DEFAULTS: dict[str, str] = {
     "help.result_correction_days": "7",     # 결과 보고 후 이 기간(일) 안에만 정정할 수 있다
     "help.allow_completion_before_work_date": "false",   # true 면 작업일 전에도 결과 보고 (시연 서버 전용)
     "seed.version": "unknown",
+    # [백엔드 추가] 261012 — 얼굴 대조: 코사인 거리가 이 값 이하면 같은 사람으로 본다.
+    # 실제 얼굴인식 모델(AdaFace/InsightFace)이 정해지고 나서 실측으로 다시 맞춰야 하는 임시값.
+    "identity.face_match_max_distance": "0.4",
 }
 
 
@@ -35,3 +38,10 @@ async def get_config_int(db: AsyncSession, key: str) -> int:
 
 async def get_config_bool(db: AsyncSession, key: str) -> bool:
     return (await get_config(db, key)).strip().lower() in ("true", "1", "yes", "y")
+
+
+async def get_config_float(db: AsyncSession, key: str) -> float:  # [백엔드 추가] 261012
+    try:
+        return float(await get_config(db, key))
+    except ValueError:
+        return float(DEFAULTS[key])
