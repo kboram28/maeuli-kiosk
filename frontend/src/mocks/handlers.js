@@ -93,6 +93,11 @@ const internalError = () => fail(500, 'INTERNAL_ERROR', 'retry', ['잠시 문제
 /** 지연을 흉내낸다. 로딩 화면이 실제로 보이는지 확인용. */
 const slow = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 
+// 인원이 바뀐 시각. 현황 조회가 이 값이 같을 때 화면을 다시 그리지 않는다.
+function markHelpUpdated(item) {
+  if (item) item.updated_at = new Date().toISOString();
+}
+
 let seq = 1;
 const newId = (prefix) => `${prefix}-${Date.now().toString().slice(-5)}${seq++}`;
 
@@ -444,6 +449,29 @@ export const handlers = [
     });
   }),
 
+  // ── API-HLP-15 모집 현황 (인원만) ─────────────────────────────────────────
+  http.get(`${BASE}/help-requests/:requestId/status`, async ({ request, params }) => {
+    const { err, session } = requireSession(request);
+    if (err) return err;
+    const h = helpRequests.find((x) => x.help_request_id === params.requestId);
+    if (!h) return fail(404, 'RESOURCE_NOT_FOUND', 'retry',
+      ['내용이 없어졌거나 시간이 지났어요.', '처음부터 다시 진행해 주세요.']);
+    const mine = session.identity_status === 'verified'
+      ? applications.find((a) => a.help_request_id === h.help_request_id && a.member_id === session.member_id)
+      : null;
+    return HttpResponse.json({
+      help_request_id: h.help_request_id,
+      request_version: h.request_version,
+      applied_count: h.applied_count,
+      headcount: h.headcount,
+      status: h.status,
+      apply_deadline_at: h.apply_deadline_at,
+      seconds_to_deadline: 0,
+      updated_at: h.updated_at ?? null,
+      ...(mine?.status ? { my_application_status: mine.status } : {}),
+    });
+  }),
+
   // ── MVP-08 품앗이 모집 내용 ───────────────────────────────────────────────
   http.get(`${BASE}/help-requests/:requestId`, async ({ request, params }) => {
     const { err, session } = requireSession(request);
@@ -558,7 +586,10 @@ export const handlers = [
       if (old) {
         old.status = { code: 'CANCELLED', label: '지원 취소' };
         const oh = helpRequests.find((x) => x.help_request_id === old.help_request_id);
-        if (oh) oh.applied_count = Math.max(oh.applied_count - 1, 0);
+        if (oh) {
+          oh.applied_count = Math.max(oh.applied_count - 1, 0);
+          markHelpUpdated(oh);
+        }
         replaced = old.application_id;
       }
     }
@@ -571,6 +602,7 @@ export const handlers = [
     });
     h.applied_count += 1;
     if (h.applied_count >= h.headcount) h.status = { code: 'FULL', label: '모집 완료' };
+    markHelpUpdated(h);
     await slow(500);
     if (saveFail === 'after') return internalError();
 
@@ -832,7 +864,11 @@ export const handlers = [
 
     a.status = { code: 'CANCELLED', label: '지원 취소' };
     const h = helpRequests.find((x) => x.help_request_id === a.help_request_id);
-    if (h) { h.applied_count = Math.max(h.applied_count - 1, 0); h.status = { code: 'RECRUITING', label: '모집 중' }; }
+    if (h) {
+      h.applied_count = Math.max(h.applied_count - 1, 0);
+      h.status = { code: 'RECRUITING', label: '모집 중' };
+      markHelpUpdated(h);
+    }
     await slow();
     if (saveFail === 'after') return internalError();
     return HttpResponse.json({
@@ -883,6 +919,7 @@ export const handlers = [
       apply_deadline_at: `${b.work_date}T00:00:00+09:00`,
       requester_member_id: session.member_id, requester_display_name: '나',
       helped_me: false,
+      updated_at: new Date().toISOString(),
     });
     await slow(500);
     if (saveFail === 'after') return internalError();

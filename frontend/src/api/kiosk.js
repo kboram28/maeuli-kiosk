@@ -142,6 +142,14 @@ export const getHelpRequest = (requestId) =>
   // → { ..., headcount, applied_count, remaining_count, apply_deadline_at, status{code,label} }
 
 /**
+ * API-HLP-15 모집 현황. 참여 인원만 다시 받는다.
+ * 목록·상세를 연 뒤 10초마다 부르고, updated_at 이 같으면 화면은 그대로 둔다.
+ */
+export const getHelpRequestStatus = (requestId) =>
+  api(`/api/help-requests/${requestId}/status`);
+  // → { help_request_id, request_version, applied_count, headcount, status, apply_deadline_at, seconds_to_deadline, updated_at, my_application_status? }
+
+/**
  * MVP-09 품앗이 지원 — 미리보기 — API-HLP-05 mode=preview · 화면 16 지원 최종 확인
  * 저장하지 않고 확인 문구와 검사 결과만 받는다.
  * checks.slot_duplicate가 true면 conflict{existing,new} 두 건을 나란히 보여 준다.
