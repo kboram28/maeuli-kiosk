@@ -1,0 +1,27 @@
+{
+    "repeat": 1,
+    "login": {
+      "birth_date": "1951-07-04",
+      "pin": "5182"
+    },
+    "scenarios": [
+      {
+        "name": "edge_028_request_equipment_unclear",
+        "member": true,
+        "tts": false,
+        "turns": [
+          "10월 20일 오전에 마을회관 앞에서 창고 정리 도와줄 사람 모집해줘",
+          "장비는 거기 있을 거야"
+        ]
+      },
+      {
+        "name": "edge_046_conflicting_confirm_and_stop",
+        "member": true,
+        "tts": false,
+        "turns": [
+          "10월 20일 오전에 마을회관 앞에서 화단 물주기 2명 모집해줘. 준비물은 없고 10월 18일 오후 6시까지 받을게",
+          "응 아니 잠깐"
+        ]
+      }
+    ]
+  }
