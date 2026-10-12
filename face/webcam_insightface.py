@@ -9,7 +9,7 @@ from insightface.app import FaceAnalysis
 # Initialize face analysis model.
 # Only load detection + recognition: buffalo_l otherwise also runs 2D/3D landmark and
 # gender/age models on every face, none of which this script uses.
-app = FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider'],  # Use 'CUDAExecutionProvider' for GPU
+app = FaceAnalysis(name='buffalo_m', providers=['CPUExecutionProvider'],  # Use 'CUDAExecutionProvider' for GPU  # [AI 수정] 261012
                    allowed_modules=['detection', 'recognition'])
 app.prepare(ctx_id=-1, det_size=(640, 640))  # ctx_id=-1 for CPU, 0 for GPU
 
