@@ -10,10 +10,12 @@ import { dateWithWeekday, slotLabel, toKoreanDate } from '../helpFormat';
 import { HELP_APPLY_KEY, HELP_DATE_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
+import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import HelpCalendar, { marksFromRequests } from './HelpCalendar';
 import { HelpBoard } from './HelpHomeScreen';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
+import SaveFailedPopup from './SaveFailedPopup';
 
 function remainingText(item) {
   const left = Math.max((item.headcount ?? 0) - (item.applied_count ?? 0), 0);
@@ -57,6 +59,10 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
   const [error, setError] = useState('');
   useSpokenError(error);
   const [block, setBlock] = useState('');
+  // 저장 실패 팝업. checking 동안은 버튼을 잠근다.
+  const [saveFail, setSaveFail] = useState(null);
+  // 다시 보낼 때 처음 보낸 내용을 그대로 쓴다.
+  const pendingRef = useRef(null);
   const [page, setPage] = useState(0);
   const [pickedDate, setPickedDate] = useState(() => {
     const saved = window.sessionStorage.getItem(HELP_DATE_KEY);
@@ -226,11 +232,27 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     }
   };
 
+  // 지원이 저장된 뒤의 처리. 처음 저장과 저장 실패 뒤 확인이 같이 쓴다.
+  const finishApplied = (created) => {
+    const nextPreview = {
+      ...(preview || {}),
+      result: {
+        replaced_application_id: created?.replaced_application_id || null,
+        applied_count: created?.request?.applied_count ?? created?.applied_count ?? null,
+      },
+    };
+    window.sessionStorage.setItem(HELP_APPLY_KEY, JSON.stringify(nextPreview));
+    goToScreen('E-09');
+  };
+
   const finishApply = async (replaceApplicationId) => {
     if (isSubmittingRef.current || !detail) return;
     isSubmittingRef.current = true;
     setBusy(true);
     setError('');
+    // 저장 요청을 보낸 뒤의 실패만 저장 실패 팝업으로 본다. 앞의 조회 실패는 저장과 상관없다.
+    let posted = false;
+    let payload = null;
     try {
       await ensureSession();
       let replaceId = replaceApplicationId || preview?.conflict?.existing?.application_id;
@@ -239,60 +261,108 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
         const existingId = preview?.conflict?.existing?.help_request_id;
         replaceId = mine?.items?.find((item) => item.help_request_id === existingId)?.application_id;
       }
-      const created = await submitHelpApplication(detail.help_request_id, {
+      payload = {
+        requestId: detail.help_request_id,
         requestVersion: detail.request_version,
         replaceApplicationId: replaceId,
-      });
-      const nextPreview = {
-        ...(preview || {}),
-        result: {
-          replaced_application_id: created?.replaced_application_id || null,
-          applied_count: created?.request?.applied_count ?? created?.applied_count ?? null,
-        },
+        // 기존 오류 처리(HELP_FULL)가 이 값으로 바꾸기였는지 가른다.
+        replaceArg: replaceApplicationId,
       };
-      window.sessionStorage.setItem(HELP_APPLY_KEY, JSON.stringify(nextPreview));
-      goToScreen('E-09');
+      posted = true;
+      const created = await submitHelpApplication(payload.requestId, {
+        requestVersion: payload.requestVersion,
+        replaceApplicationId: payload.replaceApplicationId,
+      });
+      finishApplied(created);
     } catch (err) {
       isSubmittingRef.current = false;
       setBusy(false);
-      if (needsIdentity(err)) {
-        reopenIdentity('E-08');
+      if (posted && isSaveUnknown(err)) {
+        pendingRef.current = payload;
+        setSaveFail({ checking: false });
         return;
       }
-      if (err?.code === 'SLOT_DUPLICATE_APPLICATION') {
-        const conflict = err.details?.existing ? err.details : err.details?.conflict;
-        // 같은 품앗이로 바꾸려 한 것도 이미 신청한 것으로 본다. 이때는 겹친 두 건이 오지 않는다.
-        const same = conflict?.existing
-          ? conflict.existing.help_request_id === detail.help_request_id
-          : /이미 지원한 품앗이예요/.test((err.sentences || []).join(' '));
-        if (same) {
-          setBlock('already');
-          return;
-        }
-        if (conflict?.existing) {
-          const next = {
-            checks: { ...(preview?.checks || {}), slot_duplicate: true },
-            conflict,
-          };
-          window.sessionStorage.setItem(HELP_APPLY_KEY, JSON.stringify(next));
-          setPreview(next);
-          return;
-        }
-      }
-      if (err?.code === 'SELF_PARTICIPATION') {
-        setBlock('self');
-        return;
-      }
-      if (err?.code === 'HELP_FULL' && (replaceApplicationId || preview?.checks?.slot_duplicate)) {
-        setBlock('replace');
-        return;
-      }
-      if (err?.code === 'HELP_FULL') {
-        setBlock('full');
-        return;
-      }
-      setError(err?.sentences?.[0] || '신청하지 못했어요. 다시 눌러 주세요.');
+      showApplyError(err, replaceApplicationId);
     }
+  };
+
+  // [다시 확인하기]. 내 지원 내역에 이 모집이 APPLIED 로 있으면 다시 보내지 않는다.
+  const recheckApply = async () => {
+    const payload = pendingRef.current;
+    if (isSubmittingRef.current || !payload) return;
+    isSubmittingRef.current = true;
+    setSaveFail({ checking: true });
+    let mineItems = [];
+    const out = await recheckSave({
+      check: async () => {
+        // 기본 limit 이 5라 꼭 넘긴다.
+        const mine = await getMyHelpApplications({ limit: 20 });
+        mineItems = mine?.items || [];
+        return mineItems.find((item) => (
+          item.help_request_id === payload.requestId && item.status?.code === 'APPLIED'
+        )) || null;
+      },
+      resend: () => submitHelpApplication(payload.requestId, {
+        requestVersion: payload.requestVersion,
+        replaceApplicationId: payload.replaceApplicationId,
+      }),
+    });
+    isSubmittingRef.current = false;
+    if (out.kind === 'unknown') {
+      setSaveFail({ checking: false });
+      return;
+    }
+    setSaveFail(null);
+    pendingRef.current = null;
+    if (out.kind === 'saved') {
+      // 응답을 못 받았으니 바꾼 지원은 내 지원 내역에서 취소됐는지로 본다.
+      const replaced = payload.replaceApplicationId && mineItems.some((item) => (
+        item.application_id === payload.replaceApplicationId && item.status?.code === 'CANCELLED'
+      ));
+      finishApplied({ replaced_application_id: replaced ? payload.replaceApplicationId : null });
+    } else if (out.kind === 'sent') finishApplied(out.res);
+    else showApplyError(out.error, payload.replaceArg);
+  };
+
+  // 저장 실패 팝업을 빼고 남은 기존 오류 처리.
+  const showApplyError = (err, replaceApplicationId) => {
+    if (needsIdentity(err)) {
+      reopenIdentity('E-08');
+      return;
+    }
+    if (err?.code === 'SLOT_DUPLICATE_APPLICATION') {
+      const conflict = err.details?.existing ? err.details : err.details?.conflict;
+      // 같은 품앗이로 바꾸려 한 것도 이미 신청한 것으로 본다. 이때는 겹친 두 건이 오지 않는다.
+      const same = conflict?.existing
+        ? conflict.existing.help_request_id === detail.help_request_id
+        : /이미 지원한 품앗이예요/.test((err.sentences || []).join(' '));
+      if (same) {
+        setBlock('already');
+        return;
+      }
+      if (conflict?.existing) {
+        const next = {
+          checks: { ...(preview?.checks || {}), slot_duplicate: true },
+          conflict,
+        };
+        window.sessionStorage.setItem(HELP_APPLY_KEY, JSON.stringify(next));
+        setPreview(next);
+        return;
+      }
+    }
+    if (err?.code === 'SELF_PARTICIPATION') {
+      setBlock('self');
+      return;
+    }
+    if (err?.code === 'HELP_FULL' && (replaceApplicationId || preview?.checks?.slot_duplicate)) {
+      setBlock('replace');
+      return;
+    }
+    if (err?.code === 'HELP_FULL') {
+      setBlock('full');
+      return;
+    }
+    setError(err?.sentences?.[0] || '신청하지 못했어요. 다시 눌러 주세요.');
   };
 
   const marks = marksFromRequests(items);
@@ -596,6 +666,17 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
           </div>
         </div>
       ) : null}
+
+      {/* [나중에 하기]는 팝업만 닫는다. 지원 확인 단계는 그대로 둔다. */}
+      <SaveFailedPopup
+        open={Boolean(saveFail)}
+        checking={Boolean(saveFail?.checking)}
+        onCheck={recheckApply}
+        onLater={() => {
+          setSaveFail(null);
+          pendingRef.current = null;
+        }}
+      />
 
       {failed ? (
         <AccessibleText className="notice-empty">품앗이를 불러오지 못했어요. 목록에서 다시 골라 주세요.</AccessibleText>

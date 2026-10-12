@@ -34,9 +34,11 @@ import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { AI_REPLY, MARKET_CANCEL, MARKET_CANCEL_CLOSE, emit, on } from '../kiosk/events';
 import { goToScreen } from '../screenFlow';
 import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
+import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import usePressFeedback from '../usePressFeedback';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
+import SaveFailedPopup from './SaveFailedPopup';
 
 const SCREENS = {
   catalog: 'D-01',
@@ -237,6 +239,27 @@ function historyRows(groups, item) {
   );
 }
 
+// 저장 실패 뒤 내 주문에서 찾을 줄. 보내기 직전 장바구니로 만든다.
+// 실서버 내 주문 품목에는 product_id 가 없어 상품 이름(product_name)으로도 맞춘다.
+function orderKeys(lines, extraName) {
+  return [
+    ...lines.map((line) => ({ productId: line.product.product_id, name: line.product.product_name })),
+    ...(extraName ? [{ productId: null, name: extraName }] : []),
+  ];
+}
+
+// 같은 방문에 보낸 줄이 모두 있으면 저장된 것으로 본다. 취소된 줄은 세지 않는다.
+function findSavedOrder(data, visitId, keys) {
+  const group = (data?.visits ?? data?.requests ?? []).find((item) => item.visit_id === visitId);
+  if (!group || !keys.length) return null;
+  const rows = (group.items || []).filter((row) => !isCancelledHistoryItem(row));
+  const has = (key) => rows.some((row) => (
+    (key.productId && row.product_id === key.productId)
+    || (key.name && (row.product_name === key.name || row.requested_name === key.name))
+  ));
+  return keys.every(has) ? group : null;
+}
+
 async function syncHistoryQuantity(row, nextQty) {
   const sources = (row.sources || []).map((source) => ({ ...source }));
   const versionOf = (source) => (Number.isInteger(source.item_version) ? source.item_version : 1);
@@ -347,6 +370,10 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const qtyChainRef = useRef({});
   const [error, setError] = useState('');
   useSpokenError(error);
+  // 저장 실패 팝업. checking 동안은 버튼을 잠근다.
+  const [saveFail, setSaveFail] = useState(null);
+  // 다시 보낼 때 같은 cart_id 와 보내기 직전 줄을 그대로 쓴다.
+  const pendingRef = useRef(null);
   const [memoDraft, setMemoDraft] = useState(() => {
     const saved = readMarketCart();
     return saved.memo || saved.memoName || '';
@@ -582,11 +609,26 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     goToScreen(next);
   };
 
+  // 주문이 저장된 뒤의 처리. 처음 주문과 저장 실패 뒤 확인이 같이 쓴다.
+  const finishOrder = () => {
+    const saved = readMarketCart();
+    const receipt = {
+      count: totals.count,
+      extra: Boolean(String(saved.memoName || saved.memo || '').trim()),
+      amount: totals.amount,
+      visitDate: visit.visit_date,
+    };
+    updateCart({ qtys: {}, itemIds: {}, cartId: '', memoName: '', memoItemId: '', memo: '', requestKey: '', receipt });
+    goToScreen('D-05');
+  };
+
   const submit = async () => {
     if (isSubmittingRef.current || !visit || !lines.length) return;
     isSubmittingRef.current = true;
     setBusy(true);
     setError('');
+    // 주문 요청을 보내기 직전에만 채운다. 비어 있으면 앞의 준비 단계에서 난 실패다.
+    let pending = null;
     try {
       await ensureSession();
       await Promise.all(Object.values(qtyChainRef.current));
@@ -600,19 +642,19 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       if (!cartId) throw new Error('장바구니가 없어요.');
       await syncExtraItem();
       cartId = readMarketCart().cartId || cartId;
-      await submitMarketRequest({ cartId });
       const saved = readMarketCart();
-      const receipt = {
-        count: totals.count,
-        extra: Boolean(String(saved.memoName || saved.memo || '').trim()),
-        amount: totals.amount,
-        visitDate: visit.visit_date,
-      };
-      updateCart({ qtys: {}, itemIds: {}, cartId: '', memoName: '', memoItemId: '', memo: '', requestKey: '', receipt });
-      goToScreen('D-05');
+      const extraName = String(saved.memoName || '').trim() || String(saved.memo || '').trim();
+      pending = { kind: 'order', cartId, visitId: visit.visit_id, keys: orderKeys(lines, extraName) };
+      await submitMarketRequest({ cartId });
+      finishOrder();
     } catch (err) {
       isSubmittingRef.current = false;
       setBusy(false);
+      if (pending && isSaveUnknown(err)) {
+        pendingRef.current = pending;
+        setSaveFail({ checking: false });
+        return;
+      }
       setError(err?.sentences?.[0] || '신청이 저장되지 않았어요. 본인 확인 뒤 다시 해 주세요.');
     }
   };
@@ -704,6 +746,59 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     }
   };
 
+  // 메모만 주문하려고 잠시 빼 둔 물건을 장바구니에 다시 담는다.
+  const restoreParked = async (parked) => {
+    const visitId = readMarketCart().visitId || visit?.visit_id;
+    for (const item of parked) {
+      try {
+        await addMarketCartItem({
+          visitId,
+          quantity: item.quantity,
+          ...(item.product_id
+            ? { productId: item.product_id }
+            : { requestedName: item.requested_name, freeText: item.requested_name }),
+        });
+      } catch {
+        // 되돌리기에 실패해도 신청 오류를 먼저 보여 준다.
+      }
+    }
+  };
+
+  // 메모 주문이 저장된 뒤의 처리. 빼 둔 물건을 되돌리고 신청내역으로 간다.
+  const finishMemo = async (visitId, parked) => {
+    for (const item of parked) {
+      await addMarketCartItem({
+        visitId,
+        quantity: item.quantity,
+        ...(item.product_id
+          ? { productId: item.product_id }
+          : { requestedName: item.requested_name, freeText: item.requested_name }),
+      });
+    }
+    const nextRemote = parked.length ? await getMarketCart(visitId) : null;
+    const restored = nextRemote
+      ? applyServerCart({ ...readMarketCart(), memoName: '', memo: '', memoItemId: '' }, nextRemote)
+      : { ...readMarketCart(), qtys: {}, itemIds: {}, cartId: '', memoItemId: '' };
+    updateCart({
+      ...restored,
+      memoName: '',
+      memo: '',
+      memoItemId: '',
+      receipt: null,
+    });
+    setMemoDraft('');
+    goToScreen('D-06');
+  };
+
+  // 메모 주문의 기존 오류 처리.
+  const showMemoError = (err) => {
+    if (needsIdentity(err)) {
+      reopenIdentity('D-03');
+      return;
+    }
+    setError(err?.sentences?.[0] || '신청이 저장되지 않았어요. 본인 확인 뒤 다시 해 주세요.');
+  };
+
   const applyMemo = async () => {
     const note = memoDraft.trim();
     if (!note || isSubmittingRef.current) return;
@@ -717,6 +812,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     updateCart({ memoName: '', memo: note, memoTouched: true });
     let parked = [];
     let submitted = false;
+    // 주문 요청을 보내기 직전에만 채운다. 비어 있으면 앞의 준비 단계에서 난 실패다.
+    let pending = null;
     try {
       await ensureSession();
       await Promise.all(Object.values(qtyChainRef.current));
@@ -731,55 +828,82 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       for (const item of parked) {
         await deleteMarketCartItem(item.cart_item_id);
       }
+      // 메모는 상품 번호 없이 적은 글 그대로 담긴다(syncExtraItem).
+      pending = { kind: 'memo', cartId, visitId, keys: orderKeys([], note), parked };
       await submitMarketRequest({ cartId });
       submitted = true;
-      for (const item of parked) {
-        await addMarketCartItem({
-          visitId,
-          quantity: item.quantity,
-          ...(item.product_id
-            ? { productId: item.product_id }
-            : { requestedName: item.requested_name, freeText: item.requested_name }),
-        });
-      }
-      const nextRemote = parked.length ? await getMarketCart(visitId) : null;
-      const restored = nextRemote
-        ? applyServerCart({ ...readMarketCart(), memoName: '', memo: '', memoItemId: '' }, nextRemote)
-        : { ...readMarketCart(), qtys: {}, itemIds: {}, cartId: '', memoItemId: '' };
-      updateCart({
-        ...restored,
-        memoName: '',
-        memo: '',
-        memoItemId: '',
-        receipt: null,
-      });
-      setMemoDraft('');
-      goToScreen('D-06');
+      await finishMemo(visitId, parked);
     } catch (err) {
-      if (!submitted && parked.length) {
-        const visitId = readMarketCart().visitId || visit?.visit_id;
-        for (const item of parked) {
-          try {
-            await addMarketCartItem({
-              visitId,
-              quantity: item.quantity,
-              ...(item.product_id
-                ? { productId: item.product_id }
-                : { requestedName: item.requested_name, freeText: item.requested_name }),
-            });
-          } catch {
-            // 되돌리기에 실패해도 신청 오류를 먼저 보여 준다.
-          }
-        }
-      }
-      isSubmittingRef.current = false;
-      setBusy(false);
-      if (needsIdentity(err)) {
-        reopenIdentity('D-03');
+      if (pending && !submitted && isSaveUnknown(err)) {
+        // 주문이 됐는지 모르니 빼 둔 물건은 아직 되돌리지 않는다. 되돌리면 다시 보낼 때 같이 주문된다.
+        isSubmittingRef.current = false;
+        setBusy(false);
+        pendingRef.current = pending;
+        setSaveFail({ checking: false });
         return;
       }
-      setError(err?.sentences?.[0] || '신청이 저장되지 않았어요. 본인 확인 뒤 다시 해 주세요.');
+      if (!submitted && parked.length) await restoreParked(parked);
+      isSubmittingRef.current = false;
+      setBusy(false);
+      showMemoError(err);
     }
+  };
+
+  // [다시 확인하기]. 내 주문에 같은 방문·같은 줄이 있으면 다시 보내지 않는다. 다시 보낼 때는 같은 cart_id.
+  const recheckOrder = async () => {
+    const pending = pendingRef.current;
+    if (isSubmittingRef.current || !pending) return;
+    isSubmittingRef.current = true;
+    setBusy(true);
+    setSaveFail({ checking: true });
+    const out = await recheckSave({
+      check: async () => findSavedOrder(await getMyMarketRequests(), pending.visitId, pending.keys),
+      resend: () => submitMarketRequest({ cartId: pending.cartId }),
+    });
+    if (out.kind === 'unknown') {
+      isSubmittingRef.current = false;
+      setBusy(false);
+      setSaveFail({ checking: false });
+      return;
+    }
+    setSaveFail(null);
+    pendingRef.current = null;
+    if (pending.kind === 'order') {
+      if (out.kind === 'error') {
+        isSubmittingRef.current = false;
+        setBusy(false);
+        setError(out.error?.sentences?.[0] || '신청이 저장되지 않았어요. 본인 확인 뒤 다시 해 주세요.');
+        return;
+      }
+      finishOrder();
+      return;
+    }
+    try {
+      if (out.kind === 'error') {
+        if (pending.parked.length) await restoreParked(pending.parked);
+        showMemoError(out.error);
+        return;
+      }
+      await finishMemo(pending.visitId, pending.parked);
+    } catch (err) {
+      showMemoError(err);
+    } finally {
+      isSubmittingRef.current = false;
+      setBusy(false);
+    }
+  };
+
+  // [나중에 하기]. 팝업만 닫는다. 메모 주문이면 빼 둔 물건을 장바구니에 되돌린다.
+  const closeSaveFail = async () => {
+    const pending = pendingRef.current;
+    setSaveFail(null);
+    pendingRef.current = null;
+    if (pending?.kind !== 'memo' || !pending.parked.length) return;
+    isSubmittingRef.current = true;
+    setBusy(true);
+    await restoreParked(pending.parked);
+    isSubmittingRef.current = false;
+    setBusy(false);
   };
 
   const overlay = mode !== 'catalog';
@@ -1168,6 +1292,14 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               ) : null}
             </div>
           ) : null}
+
+          {/* 주문 확인(D-04)·메모(D-03)에서 저장됐는지 모를 때. 지금 단계와 장바구니는 그대로 둔다. */}
+          <SaveFailedPopup
+            open={Boolean(saveFail)}
+            checking={Boolean(saveFail?.checking)}
+            onCheck={recheckOrder}
+            onLater={closeSaveFail}
+          />
         </div>
     </NoticeShell>
   );

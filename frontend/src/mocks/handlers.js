@@ -74,6 +74,22 @@ function requireVerified(request) {
   return { session };
 }
 
+/**
+ * 시연·시험용 저장 실패 스위치. 품앗이 저장 4곳·결과 보고가 쓴다. 장터는 아래에 따로 있다.
+ *   localStorage.setItem('MOCK_SAVE_FAIL','1')     → 다음 저장 한 번을 저장하지 않고 실패시킨다
+ *   localStorage.setItem('MOCK_SAVE_FAIL','after') → 저장은 해 두고 응답만 실패시킨다 (저장됐는데 응답을 못 받은 경우)
+ * 실서버처럼 500 INTERNAL_ERROR · 「잠시 문제가 생겼어요.」로 답한다. 한 번 쓰면 스위치를 지운다.
+ */
+function takeSaveFail() {
+  if (typeof localStorage === 'undefined') return null;
+  const mode = localStorage.getItem('MOCK_SAVE_FAIL');
+  if (mode !== '1' && mode !== 'after') return null;
+  localStorage.removeItem('MOCK_SAVE_FAIL');
+  return mode === 'after' ? 'after' : 'before';
+}
+
+const internalError = () => fail(500, 'INTERNAL_ERROR', 'retry', ['잠시 문제가 생겼어요.']);
+
 /** 지연을 흉내낸다. 로딩 화면이 실제로 보이는지 확인용. */
 const slow = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 
@@ -523,6 +539,9 @@ export const handlers = [
       return fail(400, 'CONFIRMATION_REQUIRED', 'reprompt',
         ['내용을 확인해 주세요.', '고칠 내용이 있으면 말씀해 주세요.']);
     }
+    // 시연·시험용 저장 실패 (미리보기에서는 쓰지 않는다)
+    const saveFail = takeSaveFail();
+    if (saveFail === 'before') return internalError();
     // 겹치는데 바꾸겠다는 뜻이 없으면 409로 막고 두 건을 함께 돌려준다
     if (dup && !body.replace_application_id) {
       return fail(409, 'SLOT_DUPLICATE_APPLICATION', 'reprompt',
@@ -553,6 +572,7 @@ export const handlers = [
     h.applied_count += 1;
     if (h.applied_count >= h.headcount) h.status = { code: 'FULL', label: '모집 완료' };
     await slow(500);
+    if (saveFail === 'after') return internalError();
 
     return HttpResponse.json({
       application_id,
@@ -806,11 +826,15 @@ export const handlers = [
       ['다른 사람의 기록은 확인할 수 없어요.', '목록으로 돌아갈게요.']);
     if (a.status.code !== 'APPLIED') return fail(409, 'ALREADY_PROCESSED', 'none',
       ['완료된 내용을 다시 처리할 수 없어요.', '현재 상태를 확인해 주세요.']);
+    // 시연·시험용 저장 실패
+    const saveFail = takeSaveFail();
+    if (saveFail === 'before') return internalError();
 
     a.status = { code: 'CANCELLED', label: '지원 취소' };
     const h = helpRequests.find((x) => x.help_request_id === a.help_request_id);
     if (h) { h.applied_count = Math.max(h.applied_count - 1, 0); h.status = { code: 'RECRUITING', label: '모집 중' }; }
     await slow();
+    if (saveFail === 'after') return internalError();
     return HttpResponse.json({
       status: { code: 'CANCELLED', label: '지원 취소' },
       request: h ? { applied_count: h.applied_count, headcount: h.headcount, status: h.status } : null,
@@ -843,6 +867,9 @@ export const handlers = [
       return fail(409, 'SLOT_DUPLICATE_REQUEST', 'reprompt',
         ['같은 시간에 모집한 일이 있어요.', '다른 시간을 골라 주세요.']);
     }
+    // 시연·시험용 저장 실패
+    const saveFail = takeSaveFail();
+    if (saveFail === 'before') return internalError();
 
     const help_request_id = newId('HR');
     helpRequests.push({
@@ -858,6 +885,7 @@ export const handlers = [
       helped_me: false,
     });
     await slow(500);
+    if (saveFail === 'after') return internalError();
     return HttpResponse.json({
       help_request_id, status: { code: 'RECRUITING', label: '모집 중' },
       apply_deadline_at: `${b.work_date}T00:00:00+09:00`,
@@ -891,9 +919,13 @@ export const handlers = [
       return fail(409, 'HELP_DEADLINE_PASSED', 'connect_operator',
         ['취소 마감이 지났어요.', '이장님께 말씀해 주세요.']);
     }
+    // 시연·시험용 저장 실패
+    const saveFail = takeSaveFail();
+    if (saveFail === 'before') return internalError();
     item.status = { code: 'CANCELLED', label: '모집 취소' };
     item.request_version += 1;
     await slow();
+    if (saveFail === 'after') return internalError();
     return HttpResponse.json({
       help_request_id: item.help_request_id,
       request_version: item.request_version,
@@ -909,10 +941,14 @@ export const handlers = [
     const { results, confirmed } = await request.json();
     if (!confirmed || !results?.length) return fail(400, 'VALIDATION_FAILED', 'reprompt',
       ['입력한 내용에 틀린 부분이 있어요.', '다시 말씀해 주세요.']);
+    // 시연·시험용 저장 실패
+    const saveFail = takeSaveFail();
+    if (saveFail === 'before') return internalError();
     const h = helpRequests.find((x) => x.help_request_id === params.requestId);
     if (h) h.status = { code: 'COMPLETED', label: '완료' };
     const attended = results.filter((r) => r.attended);
     await slow();
+    if (saveFail === 'after') return internalError();
     return HttpResponse.json({
       status: { code: 'COMPLETED', label: '완료' },
       attended_count: attended.length,

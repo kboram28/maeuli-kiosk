@@ -9,9 +9,11 @@ import { dateWithWeekday, findRecruitOverlap, isFutureWorkDate, isoPlus, slotLab
 import { HELP_CREATED_KEY, HELP_DRAFT_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
+import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import HelpCalendar from './HelpCalendar';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
+import SaveFailedPopup from './SaveFailedPopup';
 import { HelpBoard } from './HelpHomeScreen';
 
 const TASKS = ['마을회관 주변 제초', '고추 따기', '짐 나르기', '벼 말리기'];
@@ -43,6 +45,17 @@ function readDraft() {
 
 function saveDraft(draft) {
   window.sessionStorage.setItem(HELP_DRAFT_KEY, JSON.stringify(draft));
+}
+
+// 저장 실패 뒤 내 모집에서 같은 모집을 찾는다. 날짜·시간대·할 일이 같고 취소되지 않은 것.
+function findSavedRecruit(mine, payload) {
+  const rows = mine?.items ?? mine?.requests ?? [];
+  return rows.find((row) => (
+    String(row.work_date || '').slice(0, 10) === payload.workDate
+    && (row.time_slot?.code ?? row.time_slot) === payload.timeSlot
+    && row.task === payload.task
+    && row.status?.code !== 'CANCELLED'
+  )) || null;
 }
 
 function nextOption(options, current) {
@@ -89,6 +102,10 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
   const [error, setError] = useState('');
   useSpokenError(error);
   const [duplicate, setDuplicate] = useState(null);
+  // 저장 실패 팝업. checking 동안은 버튼을 잠근다.
+  const [saveFail, setSaveFail] = useState(null);
+  // 다시 보낼 때 처음 보낸 내용을 그대로 쓴다.
+  const pendingRef = useRef(null);
 
   const update = (patch) => {
     const next = { ...draft, ...patch };
@@ -131,56 +148,97 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
     return true;
   };
 
+  // 모집이 저장된 뒤의 처리. 처음 저장과 저장 실패 뒤 확인이 같이 쓴다.
+  const finishCreated = (helpRequestId) => {
+    if (helpRequestId) {
+      let ids = [];
+      try {
+        ids = JSON.parse(window.sessionStorage.getItem(HELP_CREATED_KEY) || '[]');
+      } catch {
+        ids = [];
+      }
+      window.sessionStorage.setItem(
+        HELP_CREATED_KEY,
+        JSON.stringify([...(Array.isArray(ids) ? ids : []), helpRequestId]),
+      );
+    }
+    goToScreen('E-05');
+  };
+
+  // 저장 실패 팝업을 빼고 남은 기존 오류 처리.
+  const showCreateError = (err) => {
+    if (err?.code === 'INVALID_WORK_DATE') {
+      setError('내일부터 고를 수 있어요');
+      goToScreen('E-02');
+      return;
+    }
+    if (err?.code === 'SLOT_DUPLICATE_REQUEST' || /겹|중복/.test((err?.sentences || []).join(' '))) {
+      setDuplicate({ task: draft.task, work_date: draft.workDate, time_slot: { code: draft.timeSlot } });
+      return;
+    }
+    if (needsIdentity(err)) {
+      reopenIdentity('E-04');
+      return;
+    }
+    setError(err?.sentences?.[0] || '모집을 올리지 못했어요. 본인 확인 뒤 다시 해 주세요.');
+  };
+
   const submit = async () => {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
     setSaving(true);
+    const payload = {
+      task: draft.task,
+      taskType: 'ETC',
+      workDate: draft.workDate,
+      timeSlot: draft.timeSlot,
+      place: draft.place,
+      headcount: draft.headcount,
+      equipment: draft.equipment,
+    };
+    // 저장 요청을 보낸 뒤의 실패만 저장 실패 팝업으로 본다. 앞의 조회 실패는 저장과 상관없다.
+    let posted = false;
     try {
       if (await guardDuplicate()) {
         isSubmittingRef.current = false;
         setSaving(false);
         return;
       }
-      const created = await createHelpRequest({
-        task: draft.task,
-        taskType: 'ETC',
-        workDate: draft.workDate,
-        timeSlot: draft.timeSlot,
-        place: draft.place,
-        headcount: draft.headcount,
-        equipment: draft.equipment,
-      });
-      if (created?.help_request_id) {
-        let ids = [];
-        try {
-          ids = JSON.parse(window.sessionStorage.getItem(HELP_CREATED_KEY) || '[]');
-        } catch {
-          ids = [];
-        }
-        window.sessionStorage.setItem(
-          HELP_CREATED_KEY,
-          JSON.stringify([...(Array.isArray(ids) ? ids : []), created.help_request_id]),
-        );
-      }
-      goToScreen('E-05');
+      posted = true;
+      const created = await createHelpRequest(payload);
+      finishCreated(created?.help_request_id);
     } catch (err) {
       isSubmittingRef.current = false;
       setSaving(false);
-      if (err?.code === 'INVALID_WORK_DATE') {
-        setError('내일부터 고를 수 있어요');
-        goToScreen('E-02');
+      if (posted && isSaveUnknown(err)) {
+        pendingRef.current = payload;
+        setSaveFail({ checking: false });
         return;
       }
-      if (err?.code === 'SLOT_DUPLICATE_REQUEST' || /겹|중복/.test((err?.sentences || []).join(' '))) {
-        setDuplicate({ task: draft.task, work_date: draft.workDate, time_slot: { code: draft.timeSlot } });
-        return;
-      }
-      if (needsIdentity(err)) {
-        reopenIdentity('E-04');
-        return;
-      }
-      setError(err?.sentences?.[0] || '모집을 올리지 못했어요. 본인 확인 뒤 다시 해 주세요.');
+      showCreateError(err);
     }
+  };
+
+  // [다시 확인하기]. 같은 모집이 보이면 절대 다시 보내지 않는다(실서버에 시간 겹침 차단이 없다).
+  const recheckCreate = async () => {
+    const payload = pendingRef.current;
+    if (isSubmittingRef.current || !payload) return;
+    isSubmittingRef.current = true;
+    setSaveFail({ checking: true });
+    const out = await recheckSave({
+      check: async () => findSavedRecruit(await getMyHelpRequests({ limit: 100 }), payload),
+      resend: () => createHelpRequest(payload),
+    });
+    isSubmittingRef.current = false;
+    if (out.kind === 'unknown') {
+      setSaveFail({ checking: false });
+      return;
+    }
+    setSaveFail(null);
+    pendingRef.current = null;
+    if (out.kind === 'saved') finishCreated(out.found.help_request_id);
+    else if (out.kind === 'sent') finishCreated(out.res?.help_request_id);
+    else showCreateError(out.error);
   };
 
   const dateOk = isFutureWorkDate(draft.workDate);
@@ -378,6 +436,17 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
             </div>
           </div>
         ) : null}
+
+        {/* [나중에 하기]는 팝업만 닫는다. 확인 단계와 초안은 그대로 둔다. */}
+        <SaveFailedPopup
+          open={Boolean(saveFail)}
+          checking={Boolean(saveFail?.checking)}
+          onCheck={recheckCreate}
+          onLater={() => {
+            setSaveFail(null);
+            pendingRef.current = null;
+          }}
+        />
       </div>
     </NoticeShell>
   );
