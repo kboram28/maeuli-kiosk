@@ -66,6 +66,9 @@ def kiosk(monkeypatch):
     monkeypatch.setattr(pm, "model", SimpleNamespace(with_structured_output=lambda schema: s.apply_decision))
     monkeypatch.setattr(pm, "pumasi_cancel_select_model", s.cancel_select)
     s.gpt_calls = lambda: s.request_info.calls + s.list_filter.calls + s.apply_decision.calls + s.cancel_select.calls
+    # 실행 환경의 USE_MOCK 과 상관없이 모의 데이터로 돌린다 (목록·지원 확정·취소가 실제 백엔드를 부르지 않게) [AI 추가] 261012
+    # settings 는 한 객체를 함께 쓰므로 pumasi 노드와 pumasi_service 모두 모의 경로를 탄다.
+    monkeypatch.setattr(pm.settings, "use_mock", True)
     # 지원 확정이 모의 목록을 바꾸지 않도록 복사본을 쓰고, 내 확정 일정은 테스트가 정한다
     monkeypatch.setattr(pm, "MOCK_PUMASI_HELP_REQUEST_LIST", copy.deepcopy(pm.MOCK_PUMASI_HELP_REQUEST_LIST))
     monkeypatch.setattr(pm, "MOCK_PUMASI_HELP_APPLICATION", copy.deepcopy(pm.MOCK_PUMASI_HELP_APPLICATION))
