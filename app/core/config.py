@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     # 백엔드 API 요청 timeout 설정(초)
     backend_timeout: int = 5
 
+    # [AI 추가] 261012 /ai/chat 에 debug_trace=true 를 보내면 그 턴의 실행 기록(노드·Jev·GPT·토큰)을 응답에 실어 준다.
+    # 프롬프트 내용이 응답에 담기므로, 시연 서버처럼 외부에 열린 곳에서는 AI_DEBUG_TRACE=false 로 끈다.
+    ai_debug_trace: bool = True
+
     # [백엔드 수정] 병합 시 use_mock / backend_base_url / backend_timeout 가 중복 선언되어
     # 위쪽(주석이 있는) 선언만 남기고 중복 블록을 제거함
 
