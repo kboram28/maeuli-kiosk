@@ -4,7 +4,7 @@ import { createHelpRequest, getMyHelpRequest, getMyHelpRequests } from '../api/k
 import { ensureSession } from '../ensureSession';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
-import { needsIdentity, reopenIdentity } from '../guestAccess';
+import { isSessionEnded, needsIdentity, reopenIdentity } from '../guestAccess';
 import { dateWithWeekday, findRecruitOverlap, isFutureWorkDate, isoPlus, slotLabel } from '../helpFormat';
 import { HELP_CREATED_KEY, HELP_DRAFT_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
@@ -167,6 +167,8 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
 
   // 저장 실패 팝업을 빼고 남은 기존 오류 처리.
   const showCreateError = (err) => {
+    // 세션이 끝났으면 전역 팝업이 대기 화면으로 보냈다.
+    if (isSessionEnded(err)) return;
     if (err?.code === 'INVALID_WORK_DATE') {
       setError('내일부터 고를 수 있어요');
       goToScreen('E-02');
@@ -261,7 +263,7 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
         setServerRecruit(row);
       })
       .catch((err) => {
-        if (!alive) return;
+        if (!alive || isSessionEnded(err)) return;
         if (needsIdentity(err)) reopenIdentity('E-05');
         else goToScreen('E-10');
       });
@@ -372,6 +374,7 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
                       if (await guardDuplicate()) return;
                       goToScreen('E-04');
                     } catch (err) {
+                      if (isSessionEnded(err)) return;
                       if (needsIdentity(err)) reopenIdentity('E-03');
                       else setError(err?.sentences?.[0] || '모집 내역을 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
                     }

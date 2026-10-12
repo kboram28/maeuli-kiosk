@@ -21,6 +21,7 @@ import MarketHomeScreen from './components/MarketHomeScreen';
 import LeaveDraftScreen from './components/LeaveDraftScreen';
 import HelpPress from './components/HelpPress';
 import SessionTimeout from './components/SessionTimeout';
+import SessionEndedPopup from './components/SessionEndedPopup';
 import WelfareScreen from './components/WelfareScreen';
 
 function A01Screen({ fontSizeMode, onToggleFontSize }) {
@@ -298,6 +299,8 @@ export default function App({ DemoBridge = null }) {
           <AccessibilityContext.Provider value={fontSizeMode}>
             <CurrentScreen fontSizeMode={fontSizeMode} onToggleFontSize={toggleFontSize} />
             <SessionTimeout />
+            {/* 서버가 세션을 끝냈을 때 뜨는 P-01 */}
+            <SessionEndedPopup />
             <UnsavedEndDialog />
             <AudioToast />
             {DemoBridge ? <DemoBridge /> : null}

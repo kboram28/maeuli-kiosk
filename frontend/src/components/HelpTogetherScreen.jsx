@@ -5,7 +5,7 @@ import { getHelpRequest, getHelpRequests, getMyHelpApplications, getMyHelpReques
 import { clearAiHandoff, readAiHandoff, writeAiHandoff } from '../kiosk/ai/aiHandoff';
 import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, on } from '../kiosk/events';
 import { ensureSession } from '../ensureSession';
-import { needsIdentity, reopenIdentity } from '../guestAccess';
+import { isSessionEnded, needsIdentity, reopenIdentity } from '../guestAccess';
 import { dateWithWeekday, slotLabel, toKoreanDate } from '../helpFormat';
 import { HELP_APPLY_KEY, HELP_DATE_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
@@ -111,7 +111,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
           setPreview({ result: { status: mineItem.status } });
         }
       }).catch((err) => {
-        if (!alive) return;
+        if (!alive || isSessionEnded(err)) return;
         if (needsIdentity(err)) reopenIdentity('E-09');
         else goToScreen('E-10');
       });
@@ -193,7 +193,8 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     try {
       await ensureSession();
       const mine = await getMyHelpRequests({ limit: 100 }).catch((err) => {
-        if (needsIdentity(err)) throw err;
+        // 세션이 끝났으면 미리보기를 보내지 않고 아래 catch 에서 멈춘다.
+        if (needsIdentity(err) || isSessionEnded(err)) throw err;
         return null;
       });
       const mineIds = new Set((mine?.items || []).map((item) => item.help_request_id));
@@ -216,6 +217,8 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     } catch (err) {
       isSubmittingRef.current = false;
       setBusy(false);
+      // 세션이 끝났으면 전역 팝업이 대기 화면으로 보냈다.
+      if (isSessionEnded(err)) return;
       if (needsIdentity(err)) {
         reopenIdentity('E-07');
         return;
@@ -326,6 +329,8 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
 
   // 저장 실패 팝업을 빼고 남은 기존 오류 처리.
   const showApplyError = (err, replaceApplicationId) => {
+    // 세션이 끝났으면 전역 팝업이 대기 화면으로 보냈다.
+    if (isSessionEnded(err)) return;
     if (needsIdentity(err)) {
       reopenIdentity('E-08');
       return;

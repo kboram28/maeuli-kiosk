@@ -12,7 +12,7 @@ import {
   submitMarketRequest,
 } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
-import { goIfMember, isMember, needsIdentity, reopenIdentity } from '../guestAccess';
+import { goIfMember, isMember, isSessionEnded, needsIdentity, reopenIdentity } from '../guestAccess';
 import { dateWithWeekday, toKoreanDate } from '../helpFormat';
 import {
   applyServerCart,
@@ -454,7 +454,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
         });
       })
       .catch((err) => {
-        if (!alive) return;
+        if (!alive || isSessionEnded(err)) return;
         if (needsIdentity(err)) reopenIdentity('D-05');
         else goToScreen('D-06');
       });
@@ -497,7 +497,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             if (landed) setVisit(landed);
             saveMarketCart(base);
           } catch (err) {
-            if (!alive) return;
+            if (!alive || isSessionEnded(err)) return;
             if (needsIdentity(err)) {
               reopenIdentity('D-01');
               return;
@@ -527,7 +527,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
         setFailed(false);
       })
       .catch((err) => {
-        if (!alive) return;
+        if (!alive || isSessionEnded(err)) return;
         setFailed(true);
         setError(err?.sentences?.[0] || '신청 내역을 불러오지 못했어요.');
       });
@@ -573,6 +573,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     qtyChainRef.current[productId] = prev
       .then(() => syncQty(productId))
       .catch((err) => {
+        // 세션이 끝났으면 전역 팝업이 대기 화면으로 보냈다.
+        if (isSessionEnded(err)) return;
         if (needsIdentity(err)) {
           reopenIdentity('D-01');
           return;
@@ -650,6 +652,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     } catch (err) {
       isSubmittingRef.current = false;
       setBusy(false);
+      // 세션이 끝났으면 전역 팝업이 대기 화면으로 보냈다.
+      if (isSessionEnded(err)) return;
       if (pending && isSaveUnknown(err)) {
         pendingRef.current = pending;
         setSaveFail({ checking: false });
@@ -702,6 +706,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       setRequests(data?.visits ?? data?.requests ?? []);
       setDropTarget(null);
     } catch (err) {
+      if (isSessionEnded(err)) return;
       if (needsIdentity(err)) {
         reopenIdentity('D-06');
         return;
@@ -736,6 +741,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       const data = await getMyMarketRequests();
       setRequests(data?.visits ?? data?.requests ?? []);
     } catch (err) {
+      if (isSessionEnded(err)) return;
       if (needsIdentity(err)) {
         reopenIdentity('D-06');
         return;
@@ -792,6 +798,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
 
   // 메모 주문의 기존 오류 처리.
   const showMemoError = (err) => {
+    // 세션이 끝났으면 전역 팝업이 대기 화면으로 보냈다.
+    if (isSessionEnded(err)) return;
     if (needsIdentity(err)) {
       reopenIdentity('D-03');
       return;
@@ -842,7 +850,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
         setSaveFail({ checking: false });
         return;
       }
-      if (!submitted && parked.length) await restoreParked(parked);
+      // 세션이 끝났으면 되돌릴 장바구니도 없다.
+      if (!submitted && parked.length && !isSessionEnded(err)) await restoreParked(parked);
       isSubmittingRef.current = false;
       setBusy(false);
       showMemoError(err);
@@ -872,6 +881,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       if (out.kind === 'error') {
         isSubmittingRef.current = false;
         setBusy(false);
+        if (isSessionEnded(out.error)) return;
         setError(out.error?.sentences?.[0] || '신청이 저장되지 않았어요. 본인 확인 뒤 다시 해 주세요.');
         return;
       }
@@ -880,7 +890,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     }
     try {
       if (out.kind === 'error') {
-        if (pending.parked.length) await restoreParked(pending.parked);
+        if (pending.parked.length && !isSessionEnded(out.error)) await restoreParked(pending.parked);
         showMemoError(out.error);
         return;
       }

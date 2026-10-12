@@ -1,14 +1,12 @@
 import { useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { ApiError, clearSessionToken } from '../api/client';
+import { ApiError } from '../api/client';
 import { resolveIdentityStep } from '../api/fieldErrorMap';
-import { feText } from '../api/fallbackText';
 import { verifyIdentity } from '../api/kiosk';
-import { announce, useSpokenError } from '../kiosk/speech/announce';
+import { useSpokenError } from '../kiosk/speech/announce';
 import { isValidPin, toApiBirthDate } from '../kiosk/device/birthDate';
 import {
   clearBirthDigits,
-  clearIdentityDraft,
   getBirthDigits,
   setIdentityScreenError,
 } from '../kiosk/identityDraft';
@@ -111,17 +109,8 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
       }));
     } catch (err) {
       // ★ SESSION_INVALID는 user_sentences가 없고 next_action이 none — 비밀번호 탓이 아니다.
-      //   세션을 정리하고 대기 화면으로 보낸다. (2026-09-21 백엔드 확인 · 명세 2.4 표)
-      if (err instanceof ApiError && err.code === 'SESSION_INVALID') {
-        // 대기 화면으로 가기 직전. 서버는 이 오류 문장을 주지 않아 G-08 을 쓴다.
-        const { screen, speech } = feText('G-08');
-        await announce(screen, { speech, listenAfter: false });
-        clearSessionToken();
-        clearIdentityDraft();
-        window.sessionStorage.clear();
-        goToScreen('A-01');
-        return;
-      }
+      //   정리·대기 화면·P-01 은 SessionEndedPopup 이 이미 했다. 여기서는 아무것도 하지 않는다.
+      if (err instanceof ApiError && err.code === 'SESSION_INVALID') return;
 
       if (err instanceof ApiError && err.code === 'IDENTITY_LOCKED') {
         const level = String(err.details?.lock_level || '');

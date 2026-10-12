@@ -79,10 +79,13 @@ export function HelpBoard({ onMine }) {
   }, []);
 
   const member = isMember();
-  const recruiting = items.filter((item) => item.status?.code !== 'FULL' && item.status?.code !== 'COMPLETED');
-  const headcount = recruiting.reduce((sum, item) => sum + (Number(item.headcount) || 0), 0);
-  const applied = recruiting.reduce((sum, item) => sum + (Number(item.applied_count) || 0), 0);
-  const left = Math.max(headcount - applied, 0);
+  // 진행 중인 품앗이 — 다 찬 것(FULL)은 넣고, 마감·취소·완료는 뺀다.
+  const active = items.filter((item) => !['CLOSED', 'CANCELLED', 'COMPLETED'].includes(item.status?.code));
+  // 남은 품앗이 — 진행 중 가운데 아직 자리가 있는 것(다 찬 것 제외).
+  const recruiting = active.filter((item) => item.status?.code !== 'FULL');
+  // 참여인원·모집인원은 진행 중인 품앗이 전체를 더한다.
+  const headcount = active.reduce((sum, item) => sum + (Number(item.headcount) || 0), 0);
+  const applied = active.reduce((sum, item) => sum + (Number(item.applied_count) || 0), 0);
   const mineIds = new Set(mine.map((item) => item.help_request_id));
   const marks = marksFromRequests(items, mineIds);
 
@@ -91,14 +94,14 @@ export function HelpBoard({ onMine }) {
       <div className="help-tiles">
         <HelpTile
           label="모집하기"
-          caption={member ? `모집인원 ${headcount}명 / 잔여 ${left}석` : '일손이 필요할 때'}
+          caption={member ? `품앗이 ${active.length}건 / 남은 품앗이 ${recruiting.length}건` : '일손이 필요할 때'} // 10/12 문구 통일 (Figma S-09b)
           guestHint={!member}
           icon={<IconRecruit />}
           onActivate={() => goIfMember('E-02', { entry: 'help' })} // 취소하면 품앗이 홈
         />
         <HelpTile
           label="함께하기"
-          caption={member ? `참여인원 ${applied}명 / 대기인원 ${left}명` : `모집 중 ${recruiting.length}건`}
+          caption={member ? `참여인원 ${applied}명 / 모집인원 ${headcount}명` : `모집 중 ${recruiting.length}건`} // 10/12 문구 통일 (Figma S-09b)
           guestHint={!member}
           icon={<IconTogether />}
           onActivate={() => goIfMember('E-06', { entry: 'help' })} // 취소하면 품앗이 홈
@@ -280,6 +283,8 @@ function MinePopup() {
   }, [ready, recruit, reportAsk]);
 
   const openCancelError = (error) => {
+    // 세션이 끝났으면 전역 팝업이 대기 화면으로 보냈다.
+    if (error?.code === 'SESSION_INVALID') return;
     setConfirmItem(null);
     setErrorText(error?.sentences?.[0] || '');
     if (error?.code === 'HELP_DEADLINE_PASSED') setErrorKind('deadline');

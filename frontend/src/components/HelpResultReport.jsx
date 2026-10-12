@@ -134,6 +134,8 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
   // 저장 실패 팝업을 빼고 남은 기존 오류 처리.
   const showReportError = (err) => {
     const code = err?.code;
+    // 세션이 끝났으면 전역 팝업이 대기 화면으로 보냈다.
+    if (code === 'SESSION_INVALID') return;
     if (code === 'VALIDATION_FAILED') {
       setMissing(true);
       setError(err?.sentences?.[0] || '고르지 않은 줄이 있어요.');
