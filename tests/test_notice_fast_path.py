@@ -1,0 +1,549 @@
+"""공지 — 규칙(LLM 0회) / 검색 조건 LLM 1회 + Python 검색 / RAG 는 설명이 필요할 때만. [AI 수정] 261011
+
+서버·DB 없이 실제 LangGraph 를 돌린다. Jev·GPT 는 가짜로 바꿔 호출 횟수를 세고,
+공지 API 는 모의 공지(209개)를 그대로 쓴다:
+  docker compose exec api python -m pytest tests/test_notice_fast_path.py
+"""
+import uuid
+from types import SimpleNamespace
+
+import pytest
+
+from app.ai import graph
+from app.ai.nodes import community as cm
+from app.ai.nodes import notice as nt
+from app.ai.nodes import notice_query as nq
+from app.ai.nodes import supervisor as sv
+from app.ai.nodes.notice_query import NoticeSearchQuery as Q
+from app.ai.nodes.notice_search import notice_text
+from app.ai.services.notice_service import get_mock_notice_versions, get_mock_notices
+
+NOTICES = get_mock_notices()
+TITLES = [n["title"] for n in NOTICES]
+
+
+class StubJev:
+    """질문 tag 마다 answers[tag] 를 답한다. 부른 횟수를 tag 별로 센다."""
+    def __init__(self, **answers):
+        self.answers, self.calls = answers, []
+
+    def invoke(self, request):
+        (tag, _), = request["questions"].items()
+        self.calls.append(tag)
+        choice = self.answers[tag]
+        return SimpleNamespace(choices={tag: SimpleNamespace(choice=choice, confidence=1.0, probabilities={})})
+
+
+class StubLLM:
+    """results 를 차례로 돌려준다. 남은 결과가 없는데 부르면 '부르면 안 된다' 는 뜻이다."""
+    def __init__(self, name):
+        self.name, self.results, self.calls, self.prompts = name, [], 0, []
+
+    def invoke(self, messages):
+        self.calls += 1
+        self.prompts.append("\n".join(m["content"] for m in messages))
+        if not self.results:
+            raise AssertionError(f"{self.name} 을 부르면 안 된다")
+        return self.results.pop(0)
+
+
+@pytest.fixture
+def kiosk(monkeypatch):
+    s = SimpleNamespace(
+        jev=StubJev(route="village_info"), followup=StubJev(followup="other"), parser=StubLLM("공지 검색 조건 LLM"), rag=StubLLM("RAG LLM"), chat=StubLLM("일상대화 LLM"),
+        fetch_all=0, thread=f"notice-{uuid.uuid4().hex[:8]}",
+    )
+
+    def fetch_list(session_id=None, session_token=None, fetch_all=False):
+        s.fetch_all += fetch_all
+        return [dict(n) for n in NOTICES]
+
+    monkeypatch.setattr(sv, "supervisor_classifier", s.jev)
+    monkeypatch.setattr(nq, "notice_query_model", s.parser)
+    monkeypatch.setattr(nq, "notice_followup_classifier", s.followup)
+    monkeypatch.setattr(nt, "model", s.rag)
+    monkeypatch.setattr(cm, "model", s.chat)
+    monkeypatch.setattr(nt, "fetch_notice_list", fetch_list)
+    monkeypatch.setattr(nt, "fetch_notice_detail", lambda notice_id, *a, **k: get_mock_notice_versions(notice_id))
+
+    def say(text, parsed=None, route="village_info", followup="other"):
+        s.jev.answers["route"], s.followup.answers["followup"] = route, followup
+        s.parser.results = [parsed] if parsed else []  # 규칙으로 처리되면 쓰이지 않고 버려진다
+        s.parser.calls = s.rag.calls = 0
+        s.followup.calls = []
+        return graph.app.invoke(
+            {"input_mode": "TEXT", "user_message": text, "response": ""},
+            config={"configurable": {"thread_id": s.thread}},
+        )
+    s.say = say
+    return s
+
+
+def shown(out) -> list[dict]:
+    return out["notice_context"]["items"]
+
+
+def assert_no_catalog(prompt: str):  # 공지 목록을 LLM 에 보내지 않는다
+    assert not any(title in prompt for title in TITLES)
+    assert len(prompt) < 6000
+
+
+# 1
+def test_plain_list_no_llm(kiosk):
+    out = kiosk.say("공지 알려줘")
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0
+    assert out["action"] == "OPEN_NOTICE_LIST"
+    assert out["response"].startswith("현재 등록된 마을 소식이에요.")
+
+
+# 2
+def test_recent_three_no_llm(kiosk):
+    out = kiosk.say("최근 공지 3개 보여줘")
+    assert kiosk.parser.calls == 0 and kiosk.fetch_all == 0
+    latest = sorted(NOTICES, key=lambda n: n["publishStart"], reverse=True)[:3]
+    assert [n["noticeId"] for n in shown(out)] == [n["noticeId"] for n in latest]
+    assert "3개" in out["response"]
+
+
+# 3
+def test_free_keyword_browse_no_llm_python_search(kiosk):  # [AI 수정] 261011 단순 키워드 검색은 LLM 없이
+    out = kiosk.say("지원금 관련 소식 보여줘")
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0
+    items = shown(out)
+    assert items and all("지원금" in notice_text(n) for n in items)
+    assert not any("독감" in notice_text(n) or "노동인권" in notice_text(n) for n in items)
+    assert out["response"].startswith("지원금 조건에 맞는")
+    assert "notice_context" in out and "query" not in out["notice_context"]  # 이번 턴 값은 남지 않는다
+
+
+# 4
+def test_rare_keyword_browse(kiosk):
+    out = kiosk.say("보청기 관련 공지 찾아줘")
+    assert kiosk.parser.calls == 0
+    assert [n["noticeId"] for n in shown(out)] == ["n_009"]
+
+
+# 5
+def test_include_exclude(kiosk):
+    out = kiosk.say("농사 지원 말고 복지 지원")
+    assert kiosk.parser.calls == 0  # "X 말고 Y" 는 규칙으로 [AI 수정] 261011
+    assert shown(out) and all(n["category"] == "복지 혜택" and "농사" not in notice_text(n) for n in shown(out))
+
+    out = kiosk.say("복지 말고 농업만")
+    assert kiosk.parser.calls == 0
+    assert shown(out) and all("복지" not in notice_text(n) and "농업" in notice_text(n) for n in shown(out))
+    assert "복지 제외" in out["response"]
+
+
+# 6
+def test_reference_with_many_candidates_asks_and_number_picks(kiosk):
+    kiosk.say("지원금 관련 소식 보여줘")
+    out = kiosk.say("그 지원금 알려줘")
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0  # "지시어 + 명사" 는 규칙으로 [AI 수정] 261011
+    assert out["action"] == "ASK_NOTICE_SELECTION"  # 임의로 고르지 않는다
+    assert out["response"].startswith("지원금 관련 소식이 여러 개 있어요.")
+    assert out["response"].endswith("번호로 알려주세요.")
+    candidates = shown(out)
+    assert len(candidates) > 1
+
+    out = kiosk.say("2번")  # 후보 목록 기준 번호, LLM 없이
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0
+    assert out["action"] == "SHOW_NOTICE_ANSWER"
+    assert out["current_notice_id"] == candidates[1]["noticeId"]
+
+
+def test_reference_with_one_candidate_selects(kiosk):
+    kiosk.say("복지 공지 보여줘")  # 규칙 (LLM 0회)
+    target = shown(kiosk.say("보청기 관련 공지 찾아줘", Q(include_keywords=["보청기"])))[0]
+    out = kiosk.say("아까 보청기 거", Q(intent="REFERENCE", include_keywords=["보청기"]))
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == target["noticeId"]
+    assert kiosk.rag.calls == 0
+
+
+def test_reference_not_in_shown_list(kiosk):
+    kiosk.say("이장님 공지 보여줘")
+    out = kiosk.say("그 보청기 거 알려줘")
+    assert kiosk.parser.calls == 0  # 보여준 목록에 없으면 받아 둔 목록에서 찾는다
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == "n_009"
+
+    out = kiosk.say("그 우주선 거 알려줘", Q(intent="REFERENCE", include_keywords=["우주선"]))
+    assert out["action"] == "OPEN_NOTICE_LIST" and kiosk.fetch_all  # 어디에도 없으면 전체 검색 결과로 답한다
+    assert out["response"].startswith("우주선 조건에 맞는 마을 소식이 없어요.")
+
+
+# 7
+def test_ordinal_no_llm(kiosk):
+    first = shown(kiosk.say("이장님 공지 보여줘"))[0]
+    out = kiosk.say("첫 번째 거")
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0
+    assert out["action"] == "SHOW_NOTICE_ANSWER"
+    assert out["current_notice_id"] == first["noticeId"]
+    assert out["current_notice_version_no"] == first["versionNo"]
+
+
+# 8
+def test_field_question_direct_answer_no_llm(kiosk):
+    notice_id = next(n["noticeId"] for n in NOTICES  # 마감일 값이 실제로 적힌 공지
+                     if (get_mock_notice_versions(n["noticeId"])["applicationDeadline"] or "")[:1].isdigit())
+    kiosk.say("공지 보여줘")
+    out = graph.app.invoke(  # 그 공지를 고른 상태로 만든다
+        {"user_message": "언제까지 신청해야 돼?", "current_notice_id": notice_id, "response": ""},
+        config={"configurable": {"thread_id": kiosk.thread}},
+    )
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == notice_id
+    assert "신청 마감:" in out["response"]
+
+
+# 9
+def test_explain_uses_rag_once(kiosk):
+    kiosk.say("이장님 공지 보여줘")
+    kiosk.say("첫 번째 거")
+    kiosk.rag.results.append(SimpleNamespace(content="쉬운 설명"))
+    out = kiosk.say("쉽게 설명해줘")
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 1
+    assert out["response"] == "쉬운 설명"
+
+
+# 10
+def test_vague_recommendation_goes_to_community_chat(kiosk):
+    kiosk.chat.results.append(SimpleNamespace(content="어떤 걸 추천받고 싶으세요?"))
+    out = kiosk.say("그냥 아무거나 추천해", route="other")
+    assert out["action"] == "COMMUNITY_CHAT" and kiosk.parser.calls == 0
+    assert "임의로 추천하지 않는다" in kiosk.chat.prompts[0]
+
+
+# ── 규칙 파서 ──
+@pytest.mark.parametrize("text, expected", [
+    ("공지 알려줘", Q()),
+    ("마을 소식 보여줘", Q()),
+    ("새로 올라온 거 있어", Q(sort="LATEST")),
+    ("최근 공지 3개 보여줘", Q(sort="LATEST", requested_limit=3)),
+    ("복지 공지 다섯 개", Q(category="WELFARE", sort="LATEST", requested_limit=5)),
+    ("군청에서 온 공지만 보여줘", Q(source="LOCAL_GOV")),
+    ("이장님이 올린 복지 공지", Q(source="VILLAGE_HEAD", category="WELFARE")),
+    ("행정복지센터 공지", Q(source="LOCAL_GOV")),
+    ("첫 번째 거", Q(intent="REFERENCE", ordinal=1)),
+    ("3번 공지 보여줘", Q(intent="REFERENCE", ordinal=3)),
+    ("두번째 거 언제까지야", Q(intent="QUESTION", ordinal=2, field="applicationDeadline")),
+])
+def test_rules(text, expected):
+    assert nq.parse_notice_rules(text, current_notice_id=None) == expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("언제까지 신청해야 돼?", Q(intent="QUESTION", field="applicationDeadline")),
+    ("언제 해?", Q(intent="QUESTION", field="eventDate")),
+    ("어디서 해?", Q(intent="QUESTION", field="eventPlace")),
+    ("누가 받아?", Q(intent="QUESTION", field="targetConditions")),
+    ("준비물이 뭐야?", Q(intent="QUESTION", field="preparation")),
+    ("얼마야?", Q(intent="QUESTION", field="cost")),
+    ("신청 어떻게 해?", Q(intent="QUESTION", field="howToApply")),
+    ("어디로 문의해?", Q(intent="QUESTION", field="contact")),
+    ("주소만 다시 말해줘", Q(intent="QUESTION", field="eventPlace")),
+    ("그 공지 언제까지야", Q(intent="QUESTION", field="applicationDeadline")),
+    ("그거 다시 알려줘", Q(intent="REFERENCE")),
+    ("저번 공지 다시 알려줘", Q(intent="REFERENCE", previous=True)),
+    ("아까 그 공지 보여줘", Q(intent="REFERENCE", previous=True)),
+    ("방금 그거 다시", Q(intent="REFERENCE")),
+    ("쉽게 설명해줘", Q(intent="QUESTION")),
+])
+def test_rules_about_current_notice(text, expected):
+    assert nq.parse_notice_rules(text, current_notice_id="n_009") == expected
+
+
+@pytest.mark.parametrize("text, expected", [  # 단순 키워드 검색: 검색 표지 앞의 말 그대로 (사전 없음) [AI 추가] 261011
+    ("지원금 관련 소식 보여줘", Q(include_keywords=["지원금"])),
+    ("난방비 지원 공지 찾아줘", Q(include_keywords=["난방비"])),
+    ("보청기 공지 있어?", Q(include_keywords=["보청기"])),
+    ("농기계 지원 소식", Q(include_keywords=["농기계"])),
+    ("노인 교육 찾아줘", Q(include_keywords=["노인", "교육"])),
+    ("주택 대출이자 지원 공지 찾아줘", Q(include_keywords=["주택", "대출이자"])),
+    ("이장님 보청기 공지", Q(include_keywords=["보청기"], source="VILLAGE_HEAD")),
+    ("최근 지원금 공지 3개", Q(include_keywords=["지원금"], sort="LATEST", requested_limit=3)),
+])
+def test_keyword_rules(text, expected):
+    assert nq.parse_notice_rules(text, current_notice_id=None) == expected
+
+
+@pytest.mark.parametrize("text", [
+    "10일부터 올라온 공지",       # 날짜 조건
+    "지금 신청할 공지 보여줘",    # 꾸밈말 -> 문장
+    "나 같은 노인이 받을 만한 지원 공지",
+    "이건 진짜 군청 공지야",      # 표지 뒤에 모르는 말 -> 질문
+    "온라인 주소 알려줘",         # 검색 표지 없음
+    "이번 주 올라온 공지",       # 날짜 조건
+    "군청이랑 이장님 공지",      # 출처가 둘
+    "보청기 공지 언제까지야",    # 다른 공지를 이름으로 부름 -> 지금 보던 공지로 단정하지 않는다
+    "그거 신청하고 싶어",         # 지시어 뒤가 명사가 아니다
+    "농사 말고 이번 주 공지",     # 제외 + 날짜 -> LLM
+])
+def test_rules_leave_free_language_to_llm(text):
+    assert nq.parse_notice_rules(text, current_notice_id="n_009") is None
+
+
+def test_field_rules_need_current_notice():
+    assert nq.parse_notice_rules("언제까지야?", current_notice_id=None) is None
+
+
+# ── 숫자 (번호·개수) [AI 추가] 261011 ──
+@pytest.mark.parametrize("text, ordinal", [
+    ("첫 번째 거", 1), ("두 번째 거", 2), ("둘째 거", 2), ("스무 번째 거", 20), ("스물한 번째 거", 21),
+    ("서른 번째 거", 30), ("이십 번째 거", 20), ("이십삼 번째 거", 23), ("백 번째 거", 100),
+    ("백이십삼 번째 거", 123), ("천 번째 거", 1000), ("20번째 거", 20), ("103번 공지", 103),
+])
+def test_ordinal_numbers(text, ordinal):
+    assert nq.parse_notice_rules(text, current_notice_id=None) == Q(intent="REFERENCE", ordinal=ordinal)
+
+
+@pytest.mark.parametrize("text, limit", [
+    ("세 개 보여줘", 3), ("열다섯 개 보여줘", 15),
+    ("스무 개 보여줘", nq.NOTICE_SHOW_LIMIT), ("서른 건 보여줘", nq.NOTICE_SHOW_LIMIT), ("백 개 보여줘", nq.NOTICE_SHOW_LIMIT),
+])
+def test_count_numbers_clamped(text, limit):
+    assert nq.parse_notice_rules(text, current_notice_id=None) == Q(sort="LATEST", requested_limit=limit)
+
+
+@pytest.mark.parametrize("word, value", [
+    ("하나", 1), ("마흔", 40), ("쉰", 50), ("예순", 60), ("일흔일곱", 77), ("여든", 80), ("아흔아홉", 99),
+    ("서른두", 32), ("백스물한", 121), ("구십구", 99), ("이천십일", 2011),
+    ("십백", None), ("백백", None), ("스물서른", None), ("두한", None), ("이십스물", None),
+    ("삼", None),  # 한자어 한 글자만으로는 수로 보지 않는다 ("이건", "사건")
+])
+def test_normalize_korean_number(word, value):
+    from app.ai.services.korean_number import normalize_korean_number
+    assert normalize_korean_number(word) == value
+
+
+@pytest.mark.parametrize("text", [
+    "십백 번째 거", "스물서른 번째 거", "두한 번째 거", "0번째 거", "0개 보여줘",
+    "이번 주 공지", "한번 보여줘", "이건 보여줘",  # "번"·"건" 앞 글자가 수처럼 보여도 번호·개수가 아니다
+])
+def test_unreadable_numbers_leave_to_llm(text):
+    assert nq.parse_notice_rules(text, current_notice_id=None) is None
+
+
+def test_unreadable_ordinal_falls_back_to_llm_once(kiosk):
+    kiosk.say("이장님 공지 보여줘")
+    out = kiosk.say("십백 번째 거", Q(intent="REFERENCE"))
+    assert kiosk.parser.calls == 1
+    assert out["action"] == "ASK_NOTICE_SELECTION"
+
+
+def test_ordinal_out_of_range_fails_selection(kiosk):
+    kiosk.say("이장님 공지 보여줘")
+    out = kiosk.say("백 번째 거")
+    assert kiosk.parser.calls == 0
+    assert out["action"] == "ASK_NOTICE_SELECTION"
+
+
+# ── 보던 공지에 대한 말: 규칙 목록에 없어도 Jev 로 (GPT 파서 없이) [AI 추가] 261011 ──
+def select_first_head_notice(kiosk) -> dict:
+    first = shown(kiosk.say("이장님 공지 보여줘"))[0]
+    kiosk.say("첫 번째 거")
+    return first
+
+
+def test_unlisted_reference_to_current_uses_jev_only(kiosk):
+    first = select_first_head_notice(kiosk)
+    out = kiosk.say("예전에 본 거 다시 보여줘", followup="current_notice")
+    assert kiosk.followup.calls == ["followup"]
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == first["noticeId"]
+
+
+def test_unlisted_question_on_current_goes_straight_to_rag(kiosk):
+    first = select_first_head_notice(kiosk)
+    kiosk.rag.results.append(SimpleNamespace(content="RAG 답"))
+    out = kiosk.say("이건 진짜 군청 공지야", followup="current_question")
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 1  # 파서 + RAG 2회가 아니라 RAG 1회
+    assert out["response"] == "RAG 답" and out["current_notice_id"] == first["noticeId"]
+
+
+def test_other_notice_goes_to_parser_after_jev(kiosk):
+    select_first_head_notice(kiosk)
+    out = kiosk.say("나 같은 노인이 배울 만한 거 있어?", Q(include_keywords=["노인", "교육"]), followup="other")
+    assert kiosk.followup.calls == ["followup"] and kiosk.parser.calls == 1
+    assert out["action"] == "OPEN_NOTICE_LIST"
+
+
+def test_keyword_search_skips_jev_and_parser(kiosk):  # 공지를 보던 중이라도 단순 키워드 검색은 규칙으로 [AI 수정] 261011
+    select_first_head_notice(kiosk)
+    out = kiosk.say("농기계 지원 소식")
+    assert kiosk.followup.calls == [] and kiosk.parser.calls == 0
+    assert out["action"] == "OPEN_NOTICE_LIST" and all("농기계" in notice_text(n) for n in shown(out))
+
+
+def test_keyword_rule_no_result_falls_back_to_llm_once(kiosk):
+    out = kiosk.say("도깨비 잔치 공지 찾아줘", Q(include_keywords=["보청기"]))
+    assert kiosk.parser.calls == 1  # 규칙 검색어로 0건 -> LLM 으로 한 번 더
+    assert [n["noticeId"] for n in shown(out)] == ["n_009"]
+
+    out = kiosk.say("도깨비 잔치 공지 찾아줘", Q())  # LLM 도 조건이 없다고 읽으면 전체 목록
+    assert out["response"].startswith("현재 등록된 마을 소식이에요.")
+
+
+def test_no_current_notice_skips_jev(kiosk):
+    kiosk.say("지원금 관련 소식 보여줘", Q(include_keywords=["지원금"]))
+    kiosk.say("그 지원금 알려줘", Q(intent="REFERENCE", include_keywords=["지원금"]))
+    assert kiosk.followup.calls == []
+
+
+# ── 최근에 본 공지 ("저번 공지") [AI 추가] 261011 ──
+def view(kiosk, keyword) -> dict:  # 검색 -> 첫 번째 거 (그 공지를 본 상태)
+    found = shown(kiosk.say(f"{keyword} 공지 찾아줘", Q(include_keywords=[keyword])))[0]
+    kiosk.say("첫 번째 거")
+    return found
+
+
+def test_previous_with_two_viewed_asks_which(kiosk):  # 시나리오 005
+    hearing = view(kiosk, "보청기")
+    youth = view(kiosk, "청년")
+    out = kiosk.say("저번 공지 다시 알려줘")
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0
+    assert out["action"] == "ASK_NOTICE_SELECTION"
+    assert out["response"].startswith("최근에 보신 소식이 여러 개 있어요.")
+    assert [n["noticeId"] for n in shown(out)] == [youth["noticeId"], hearing["noticeId"]]  # 최근 것부터
+
+    out = kiosk.say("2번")
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == hearing["noticeId"]
+
+
+def test_previous_with_one_viewed_selects_it(kiosk):
+    hearing = view(kiosk, "보청기")
+    out = kiosk.say("저번 공지 다시 알려줘")
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == hearing["noticeId"]
+
+
+def test_unlisted_previous_via_jev_asks_which(kiosk):
+    view(kiosk, "보청기")
+    view(kiosk, "청년")
+    out = kiosk.say("이전에 본 소식 보여줘", followup="previous_notice")
+    assert kiosk.followup.calls == ["followup"] and kiosk.parser.calls == 0
+    assert out["action"] == "ASK_NOTICE_SELECTION"
+
+
+def test_viewed_survives_new_list(kiosk):
+    view(kiosk, "보청기")
+    out = kiosk.say("공지 보여줘")
+    assert out["notice_context"]["viewed"][0]["noticeId"] == "n_009"
+
+
+# ── 게시 순서 이동 ("이전 공지", "두 개 전", "앞으로 2칸") [AI 추가] 261011 ──
+ORDERED = sorted(NOTICES, key=lambda n: (str(n.get("publishStart") or ""), n["noticeId"]))  # 먼저 올라온 것부터
+
+
+def select_notice(kiosk, notice_id: str):  # 그 공지를 고른 상태로 만든다
+    kiosk.say("공지 보여줘")
+    return graph.app.invoke(
+        {"user_message": "그거 다시 알려줘", "current_notice_id": notice_id, "response": ""},
+        config={"configurable": {"thread_id": kiosk.thread}},
+    )
+
+
+@pytest.mark.parametrize("text, step", [
+    ("이전 공지", -1), ("다음 공지 보여줘", 1), ("이 공지 바로 전에 올라온 공지", -1), ("이전 게시 공지", -1),
+    ("그 다음 거", 1), ("두 개 전 공지", -2), ("뒤로 세 번", -3), ("앞으로 2칸", 2), ("3개 뒤 공지", 3),
+    ("앞에 올라온 공지", -1), ("뒤에 올라온 공지", 1), ("전 공지로 넘어가줘", -1),
+])
+def test_nav_rules(text, step):
+    assert nq.parse_notice_rules(text, current_notice_id="n_009") == Q(intent="REFERENCE", step=step)
+
+
+@pytest.mark.parametrize("text", ["전에 본 거", "앞에서 말한 금액 다시", "다음 주 공지", "이전에 본 소식"])
+def test_nav_rules_do_not_steal(text):  # 방향어가 있어도 이동이 아닌 말
+    q = nq.parse_notice_rules(text, current_notice_id="n_009")
+    assert q is None or q.step is None
+
+
+@pytest.mark.parametrize("text, step", [("이전 공지", -1), ("다음 공지", 1), ("두 개 전 공지", -2), ("앞으로 3칸", 3)])
+def test_nav_moves_by_publish_order_without_llm(kiosk, text, step):
+    i = len(ORDERED) // 2
+    select_notice(kiosk, ORDERED[i]["noticeId"])
+    out = kiosk.say(text)
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0 and kiosk.followup.calls == []
+    assert out["action"] == "SHOW_NOTICE_ANSWER"
+    assert out["current_notice_id"] == ORDERED[i + step]["noticeId"]
+    assert out["response"].startswith(nt.nav_label(step))
+
+
+def test_nav_edges(kiosk):
+    select_notice(kiosk, ORDERED[0]["noticeId"])
+    out = kiosk.say("이전 공지")
+    assert out["action"] == "ASK_NOTICE_SELECTION" and out["response"] == nt.NAV_EDGE_MESSAGES["first"]
+    assert out["current_notice_id"] == ORDERED[0]["noticeId"]  # 보던 공지는 그대로
+
+    select_notice(kiosk, ORDERED[-1]["noticeId"])
+    out = kiosk.say("다음 공지")
+    assert out["response"] == nt.NAV_EDGE_MESSAGES["last"]
+
+
+def test_nav_without_current_notice(kiosk):
+    kiosk.say("공지 보여줘")
+    out = kiosk.say("다음 공지")
+    assert out["action"] == "ASK_NOTICE_SELECTION" and out["response"] == nt.NAV_EDGE_MESSAGES["no_current"]
+
+
+def test_unlisted_nav_via_jev_with_python_count(kiosk):  # 규칙에 없는 말: 방향은 Jev, 개수는 Python
+    i = len(ORDERED) // 2
+    select_notice(kiosk, ORDERED[i]["noticeId"])
+    out = kiosk.say("이거보다 두 개 먼저 올라온 거", followup="older_notice")
+    assert kiosk.followup.calls == ["followup"] and kiosk.parser.calls == 0
+    assert out["current_notice_id"] == ORDERED[i - 2]["noticeId"]
+
+
+# ── 4종: 묶음만 있는 검색 / 지시어 + 명사 / "X 말고 Y" / "공지 번호 이 번" [AI 추가] 261011 ──
+@pytest.mark.parametrize("text, expected", [
+    ("복지 공지 찾아줘", Q(category="WELFARE")),
+    ("이장님 공지 찾아줘", Q(source="VILLAGE_HEAD")),
+    ("공지 찾아줘", Q()),
+    ("그 지원금 알려줘", Q(intent="REFERENCE", include_keywords=["지원금"])),
+    ("아까 보청기 거", Q(intent="REFERENCE", include_keywords=["보청기"], previous=True)),
+    ("그 행사", Q(intent="REFERENCE", include_keywords=["행사"])),
+    ("농사 지원 말고 복지 지원", Q(category="WELFARE", exclude_keywords=["농사"])),
+    ("복지 말고 농업만", Q(include_keywords=["농업"], exclude_keywords=["복지"])),
+    ("복지말고 농업 공지 보여줘", Q(include_keywords=["농업"], exclude_keywords=["복지"])),
+    ("공지 번호 이 번", Q(intent="REFERENCE", ordinal=2)),
+    ("번호 삼 번 공지", Q(intent="REFERENCE", ordinal=3)),
+])
+def test_four_rules(text, expected):
+    assert nq.parse_notice_rules(text, current_notice_id=None) == expected
+
+
+def test_four_group_search_no_llm(kiosk):  # 078-1
+    out = kiosk.say("복지 공지 찾아줘")
+    assert kiosk.parser.calls == 0
+    assert out["response"].startswith("복지 혜택 조건에 맞는") and all(n["category"] == "복지 혜택" for n in shown(out))
+
+
+def test_four_reference_keyword_no_llm_with_current_notice(kiosk):  # 공지를 보던 중에도 Jev·파서 없이
+    kiosk.say("지원금 관련 소식 보여줘")
+    kiosk.say("첫 번째 거")
+    out = kiosk.say("그 지원금 알려줘")
+    assert kiosk.parser.calls == 0 and kiosk.followup.calls == []
+    assert out["action"] == "ASK_NOTICE_SELECTION"
+
+
+def test_four_spoken_number_no_llm(kiosk):  # 077-2
+    items = shown(kiosk.say("마을 공지 보여줘"))
+    out = kiosk.say("공지 번호 이 번")
+    assert kiosk.parser.calls == 0
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == items[1]["noticeId"]
+
+
+@pytest.mark.parametrize("text", ["이번 주 공지", "한번 보여줘", "그거 신청하고 싶어", "둘 다 신청하면 돼"])
+def test_four_rules_do_not_steal(text):
+    q = nq.parse_notice_rules(text, current_notice_id=None)
+    assert q is None or (q.ordinal is None and not q.include_keywords)
+
+
+# ── 공지 요청이 아닌 말 ("내가 말 안 했어") — 상태를 그대로 두고 다시 묻는다 [AI 추가] 261011 ──
+def test_unclear_keeps_state_and_asks_again(kiosk):
+    items = shown(kiosk.say("복지 공지 찾아줘"))
+    out = kiosk.say("내가 말 안 했어", Q(intent="UNCLEAR"))
+    assert kiosk.parser.calls == 1 and kiosk.rag.calls == 0
+    assert out["action"] == "ASK_NOTICE_SELECTION" and out["response"] == nt.NOTICE_UNCLEAR_MESSAGE
+    assert shown(out) == items  # 보여준 복지 목록은 그대로
+
+    out = kiosk.say("2번")  # 이어서 번호는 그 복지 목록 기준
+    assert out["current_notice_id"] == items[1]["noticeId"]

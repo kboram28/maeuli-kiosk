@@ -1,0 +1,314 @@
+{
+  "repeat": 1,
+  "login": {
+    "birth_date": "1951-07-04",
+    "pin": "5182"
+  },
+  "scenarios": [
+    {
+      "name": "exception_01",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판하고 우유 한 팩 주문할래",
+        "하나 더"
+      ]
+    },
+    {
+      "name": "exception_02",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "세제 하나 살래"
+      ]
+    },
+    {
+      "name": "exception_03",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주문할래",
+        "우유 한 팩 빼줘"
+      ]
+    },
+    {
+      "name": "exception_04",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주문할래",
+        "계란 두 판 빼줘"
+      ]
+    },
+    {
+      "name": "exception_07",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판하고 우유 한 팩 주문할래",
+        "그래",
+        "저번에 산 거 또 살래"
+      ]
+    },
+    {
+      "name": "exception_08",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주문할래",
+        "그거 말고 다른 걸로"
+      ]
+    },
+    {
+      "name": "exception_10",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "아무거나 제일 좋은 걸로"
+      ]
+    },
+    {
+      "name": "exception_14",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "세제 하나 살래",
+        "세제 말고 세정제"
+      ]
+    },
+    {
+      "name": "exception_15",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "감자 한 봉지 주문할래",
+        "감자 말고 고구마 사줘"
+      ]
+    },
+    {
+      "name": "exception_16",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "마실 거 뭐 있어?",
+        "무설탕 음료로"
+      ]
+    },
+    {
+      "name": "exception_17",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "돼지고기 있어?",
+        "국산으로 골라줘"
+      ]
+    },
+    {
+      "name": "exception_20",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 살래",
+        "두 판 아니 세 판"
+      ]
+    },
+    {
+      "name": "exception_21",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "두부 반 팩만 사줘"
+      ]
+    },
+    {
+      "name": "exception_22",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "두부 살래",
+        "영 개 담아줘"
+      ]
+    },
+    {
+      "name": "exception_23",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "두부 살래",
+        "마이너스 두 개 사줘"
+      ]
+    },
+    {
+      "name": "exception_24",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 살래",
+        "백만 개 살래"
+      ]
+    },
+    {
+      "name": "exception_25",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "신라면 두 묶음 담아줘"
+      ]
+    },
+    {
+      "name": "exception_26",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "쌀 3킬로 사줘"
+      ]
+    },
+    {
+      "name": "exception_27",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 두 판 주문할래",
+        "세 개로 바꿔줘"
+      ]
+    },
+    {
+      "name": "exception_28",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 두 판 주문할래",
+        "한 개 빼고 두 개 더 담아"
+      ]
+    },
+    {
+      "name": "exception_29",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 살래",
+        "수량을 비워둘게"
+      ]
+    },
+    {
+      "name": "exception_36",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 두 판하고 우유 한 팩 주문할래",
+        "계란 세 판으로 바꿔줘",
+        "합계가 이상해"
+      ]
+    },
+    {
+      "name": "exception_45",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "재고가 다시 생기면 사줘"
+      ]
+    },
+    {
+      "name": "exception_46",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "고구마 하나 사줘",
+        "없으면 비슷한 걸로"
+      ]
+    },
+    {
+      "name": "exception_62",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주문할래",
+        "응 응 주문해"
+      ]
+    },
+    {
+      "name": "exception_68",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주문할래",
+        "구매 취소 아니 구매해"
+      ]
+    },
+    {
+      "name": "exception_69",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "바로 구매해줘"
+      ]
+    },
+    {
+      "name": "exception_70",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "쌀 한 포대 주문할래",
+        "그래",
+        "쌀 두 개로 바꿔줘"
+      ]
+    },
+    {
+      "name": "exception_72",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판하고 우유 한 팩 주문할래",
+        "그래",
+        "한 상품만 취소해"
+      ]
+    },
+    {
+      "name": "exception_73",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판하고 우유 한 팩 주문할래",
+        "그래",
+        "주문 취소할래",
+        "이 주문 말고 저 주문 취소"
+      ]
+    },
+    {
+      "name": "exception_74",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주문할래",
+        "그래",
+        "계란 주문 취소해",
+        "응",
+        "취소 취소 취소"
+      ]
+    },
+    {
+      "name": "exception_75",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주문할래",
+        "그래",
+        "계란 주문 취소해",
+        "응",
+        "취소했는데 그대로 보여"
+      ]
+    },
+    {
+      "name": "exception_76",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주문할래",
+        "그래",
+        "계란 주문 취소해",
+        "응",
+        "취소한 주문 다시 복구해"
+      ]
+    }
+  ]
+}

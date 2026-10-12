@@ -1,0 +1,56 @@
+{
+    "repeat": 1,
+    "login": {
+      "birth_date": "1951-07-04",
+      "pin": "5182"
+    },
+    "scenarios": [
+      {
+        "name": "notice_exception_005",
+        "member": false,
+        "tts": false,
+        "source_row": 5,
+        "situation": "지난 대화의 공지가 여러 건이다.",
+        "expected_output": "제목이나 분야를 물어 대상을 구분한다.",
+        "context_added": true,
+        "turns": [
+          "보청기 관련 공지 찾아줘",
+          "첫 번째 거",
+          "청년 문화복지 공지 찾아줘",
+          "첫 번째 거",
+          "저번 공지 다시 알려줘"
+        ]
+      },
+      {
+        "name": "notice_exception_072",
+        "member": false,
+        "tts": false,
+        "source_row": 72,
+        "situation": "공지 전체를 다시 읽을 위험이 있다.",
+        "expected_output": "요청한 접수 주소만 안내한다.",
+        "context_added": true,
+        "turns": [
+          "보청기 구입비 지원 공지 찾아줘",
+          "첫 번째 거",
+          "주소만 다시 말해줘"
+        ]
+      },
+      {
+        "name": "notice_exception_074",
+        "member": false,
+        "tts": false,
+        "source_row": 74,
+        "situation": "다른 공지로 넘어간 뒤 이전 금액을 물었다.",
+        "expected_output": "어느 공지인지 확인하고 해당 출처의 금액을 안내한다.",
+        "context_added": true,
+        "turns": [
+          "농촌기본수당 10만원 공지 찾아줘",
+          "첫 번째 거",
+          "지원금이 얼마야",
+          "청년 문화복지카드 공지 찾아줘",
+          "첫 번째 거",
+          "앞에서 말한 금액 다시"
+        ]
+      }
+    ]
+  }

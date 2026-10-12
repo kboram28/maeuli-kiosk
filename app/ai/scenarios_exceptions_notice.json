@@ -1,0 +1,458 @@
+{
+  "repeat": 1,
+  "login": {
+    "birth_date": "1951-07-04",
+    "pin": "5182"
+  },
+  "scenarios": [
+    {
+      "name": "notice_exception_001",
+      "member": false,
+      "tts": false,
+      "source_row": 1,
+      "situation": "지역과 관심 분야가 지정되지 않았다.",
+      "expected_output": "현재 마을을 확인하고 필요한 공지 분야를 묻는다.",
+      "context_added": false,
+      "turns": [
+        "공지 알려줘"
+      ]
+    },
+    {
+      "name": "notice_exception_002",
+      "member": false,
+      "tts": false,
+      "source_row": 2,
+      "situation": "최근 대화에 서로 다른 지원금 두 개가 등장했다.",
+      "expected_output": "어느 지원금인지 후보를 읽고 선택받는다.",
+      "context_added": true,
+      "turns": [
+        "지원금 관련 소식 보여줘",
+        "그 지원금 알려줘"
+      ]
+    },
+    {
+      "name": "notice_exception_003",
+      "member": false,
+      "tts": false,
+      "source_row": 3,
+      "situation": "새롭다는 기준 기간이 불명확하다.",
+      "expected_output": "조회 기간을 확인하고 기준 날짜를 함께 안내한다.",
+      "context_added": false,
+      "turns": [
+        "새로 올라온 거 있어"
+      ]
+    },
+    {
+      "name": "notice_exception_004",
+      "member": false,
+      "tts": false,
+      "source_row": 4,
+      "situation": "어떤 공지에 대한 신청인지 선택되지 않았다.",
+      "expected_output": "공지 제목을 먼저 확인하고 신청 흐름으로 넘긴다.",
+      "context_added": true,
+      "turns": [
+        "지원금 관련 소식 보여줘",
+        "그거 신청하고 싶어"
+      ]
+    },
+    {
+      "name": "notice_exception_005",
+      "member": false,
+      "tts": false,
+      "source_row": 5,
+      "situation": "지난 대화의 공지가 여러 건이다.",
+      "expected_output": "제목이나 분야를 물어 대상을 구분한다.",
+      "context_added": true,
+      "turns": [
+        "보청기 관련 공지 찾아줘",
+        "첫 번째 거",
+        "청년 문화복지 공지 찾아줘",
+        "첫 번째 거",
+        "저번 공지 다시 알려줘"
+      ]
+    },
+    {
+      "name": "notice_exception_006",
+      "member": false,
+      "tts": false,
+      "source_row": 6,
+      "situation": "한 발화에서 검색 분야를 정정했다.",
+      "expected_output": "정정한 복지 분야로 다시 검색한다.",
+      "context_added": false,
+      "turns": [
+        "농사 지원 말고 복지 지원"
+      ]
+    },
+    {
+      "name": "notice_exception_010",
+      "member": false,
+      "tts": false,
+      "source_row": 10,
+      "situation": "관심 분야와 적용 지역을 확인하지 않았다.",
+      "expected_output": "확인 가능한 지역 공지를 제시하고 개인 수급 가능성을 단정하지 않는다.",
+      "context_added": false,
+      "turns": [
+        "그냥 아무거나 추천해"
+      ]
+    },
+    {
+      "name": "notice_exception_021",
+      "member": false,
+      "tts": false,
+      "source_row": 21,
+      "situation": "게시 중이지만 신청기간이 끝난 공지다.",
+      "expected_output": "게시 상태와 신청 가능 상태를 구분해 종료 사실을 안내한다.",
+      "context_added": false,
+      "turns": [
+        "지금 신청할 공지 보여줘"
+      ]
+    },
+    {
+      "name": "notice_exception_027",
+      "member": false,
+      "tts": false,
+      "source_row": 27,
+      "situation": "시행 기간만 있고 신청기간은 기재되지 않았다.",
+      "expected_output": "시행 기간을 신청기간으로 바꾸어 안내하지 않는다.",
+      "context_added": true,
+      "turns": [
+        "농촌기본수당 공지 찾아줘",
+        "첫 번째 거",
+        "언제까지 신청이야"
+      ]
+    },
+    {
+      "name": "notice_exception_028",
+      "member": false,
+      "tts": false,
+      "source_row": 28,
+      "situation": "상시 접수 여부를 확인할 정보가 없다.",
+      "expected_output": "상시 신청이라고 추정하지 않고 문의처를 안내한다.",
+      "context_added": true,
+      "turns": [
+        "사회복지 현장 경험 페스티벌 공지 찾아줘",
+        "첫 번째 거",
+        "기간이 안 적혀 있어"
+      ]
+    },
+    {
+      "name": "notice_exception_037",
+      "member": false,
+      "tts": false,
+      "source_row": 37,
+      "situation": "게시 날짜 대신 수집 날짜로 잘못 정렬될 수 있다.",
+      "expected_output": "게시 날짜 기준으로 정렬하고 날짜 누락 자료를 구분한다.",
+      "context_added": true,
+      "turns": [
+        "마을 공지 보여줘",
+        "최신순으로 보여줘"
+      ]
+    },
+    {
+      "name": "notice_exception_038",
+      "member": false,
+      "tts": false,
+      "source_row": 38,
+      "situation": "기존 분야 필터가 해제되지 않아 결과가 섞였다.",
+      "expected_output": "선택한 분야로 필터를 교체하고 결과를 다시 보여 준다.",
+      "context_added": true,
+      "turns": [
+        "복지 공지 보여줘",
+        "복지 말고 농업만"
+      ]
+    },
+    {
+      "name": "notice_exception_051",
+      "member": false,
+      "tts": false,
+      "source_row": 51,
+      "situation": "나이와 거주지 정보가 없다.",
+      "expected_output": "필요한 조건을 확인하고 자격 충족을 단정하지 않는다.",
+      "context_added": true,
+      "turns": [
+        "노인복지관 2기 교육 수강생 모집 공지 찾아줘",
+        "첫 번째 거",
+        "나는 이 혜택 받을 수 있어"
+      ]
+    },
+    {
+      "name": "notice_exception_053",
+      "member": false,
+      "tts": false,
+      "source_row": 53,
+      "situation": "소득이나 가구 조건이 추가로 있다.",
+      "expected_output": "지역 외 필수 조건도 함께 안내한다.",
+      "context_added": true,
+      "turns": [
+        "주택 대출이자 지원 공지 찾아줘",
+        "첫 번째 거",
+        "영암 살면 다 받는 거야"
+      ]
+    },
+    {
+      "name": "notice_exception_055",
+      "member": false,
+      "tts": false,
+      "source_row": 55,
+      "situation": "다른 사람의 개인정보와 조회 권한이 없다.",
+      "expected_output": "공개 자격 조건만 안내하고 타인의 기록을 조회하지 않는다.",
+      "context_added": true,
+      "turns": [
+        "노인복지관 2기 교육 수강생 모집 공지 찾아줘",
+        "첫 번째 거",
+        "우리 남편도 받을까"
+      ]
+    },
+    {
+      "name": "notice_exception_058",
+      "member": false,
+      "tts": false,
+      "source_row": 58,
+      "situation": "두 지원사업의 중복 수급 가능 여부가 없다.",
+      "expected_output": "중복 가능 여부 확인이 필요함을 안내한다.",
+      "context_added": true,
+      "turns": [
+        "청년 지원 소식 보여줘",
+        "둘 다 신청하면 돼"
+      ]
+    },
+    {
+      "name": "notice_exception_061",
+      "member": false,
+      "tts": false,
+      "source_row": 61,
+      "situation": "해당 공지는 정보 안내만 제공하고 신청 연동이 없다.",
+      "expected_output": "자동 신청을 실행하지 않고 공식 신청 방법을 안내한다.",
+      "context_added": true,
+      "turns": [
+        "보청기 구입비 지원 공지 찾아줘",
+        "첫 번째 거",
+        "바로 신청해줘"
+      ]
+    },
+    {
+      "name": "notice_exception_063",
+      "member": false,
+      "tts": false,
+      "source_row": 63,
+      "situation": "공지는 방문 신청만 허용한다.",
+      "expected_output": "원문 신청 방법을 안내하고 전화 신청 가능성을 단정하지 않는다.",
+      "context_added": true,
+      "turns": [
+        "보청기 구입비 지원 공지 찾아줘",
+        "첫 번째 거",
+        "전화로 신청하고 싶어"
+      ]
+    },
+    {
+      "name": "notice_exception_064",
+      "member": false,
+      "tts": false,
+      "source_row": 64,
+      "situation": "온라인 신청 사이트 URL이 비어 있다.",
+      "expected_output": "온라인 신청을 지원한다고 추정하지 않는다.",
+      "context_added": true,
+      "turns": [
+        "보청기 구입비 지원 공지 찾아줘",
+        "첫 번째 거",
+        "온라인 주소 알려줘"
+      ]
+    },
+    {
+      "name": "notice_exception_065",
+      "member": false,
+      "tts": false,
+      "source_row": 65,
+      "situation": "구비서류가 목록 요약에만 일부 기재됐다.",
+      "expected_output": "상세 원문을 확인하고 누락 가능성을 안내한다.",
+      "context_added": true,
+      "turns": [
+        "보청기 구입비 지원 공지 찾아줘",
+        "첫 번째 거",
+        "무슨 서류 필요해"
+      ]
+    },
+    {
+      "name": "notice_exception_066",
+      "member": false,
+      "tts": false,
+      "source_row": 66,
+      "situation": "접수기관과 제공기관이 서로 다르다.",
+      "expected_output": "실제 접수기관을 구분해 안내한다.",
+      "context_added": true,
+      "turns": [
+        "보청기 구입비 지원 공지 찾아줘",
+        "첫 번째 거",
+        "어디로 가면 돼"
+      ]
+    },
+    {
+      "name": "notice_exception_067",
+      "member": false,
+      "tts": false,
+      "source_row": 67,
+      "situation": "가구별 추가 서류가 존재하지만 정보가 없다.",
+      "expected_output": "확인된 서류와 추가 확인이 필요한 서류를 구분한다.",
+      "context_added": true,
+      "turns": [
+        "보청기 구입비 지원 공지 찾아줘",
+        "첫 번째 거",
+        "무슨 서류 필요해",
+        "이 서류면 충분하지"
+      ]
+    },
+    {
+      "name": "notice_exception_068",
+      "member": false,
+      "tts": false,
+      "source_row": 68,
+      "situation": "대리 신청 허용 여부가 원문에 없다.",
+      "expected_output": "대리 가능 조건을 기관에 확인하도록 안내한다.",
+      "context_added": true,
+      "turns": [
+        "보청기 구입비 지원 공지 찾아줘",
+        "첫 번째 거",
+        "대신 신청해줘"
+      ]
+    },
+    {
+      "name": "notice_exception_070",
+      "member": false,
+      "tts": false,
+      "source_row": 70,
+      "situation": "지급 예정일이 공지에 명시되지 않았다.",
+      "expected_output": "임의 지급일을 말하지 않고 확인 가능한 문의처를 안내한다.",
+      "context_added": true,
+      "turns": [
+        "하반기 농촌기본수당 10만원 지급 공지 찾아줘",
+        "첫 번째 거",
+        "지원금 받는 날 알려줘"
+      ]
+    },
+    {
+      "name": "notice_exception_072",
+      "member": false,
+      "tts": false,
+      "source_row": 72,
+      "situation": "공지 전체를 다시 읽을 위험이 있다.",
+      "expected_output": "요청한 접수 주소만 안내한다.",
+      "context_added": true,
+      "turns": [
+        "보청기 구입비 지원 공지 찾아줘",
+        "첫 번째 거",
+        "주소만 다시 말해줘"
+      ]
+    },
+    {
+      "name": "notice_exception_074",
+      "member": false,
+      "tts": false,
+      "source_row": 74,
+      "situation": "다른 공지로 넘어간 뒤 이전 금액을 물었다.",
+      "expected_output": "어느 공지인지 확인하고 해당 출처의 금액을 안내한다.",
+      "context_added": true,
+      "turns": [
+        "농촌기본수당 10만원 공지 찾아줘",
+        "첫 번째 거",
+        "지원금이 얼마야",
+        "청년 문화복지카드 공지 찾아줘",
+        "첫 번째 거",
+        "앞에서 말한 금액 다시"
+      ]
+    },
+    {
+      "name": "notice_exception_075",
+      "member": false,
+      "tts": false,
+      "source_row": 75,
+      "situation": "한 발화에서 행동 의도를 정정했다.",
+      "expected_output": "안내만 진행하고 신청 동작을 실행하지 않는다.",
+      "context_added": true,
+      "turns": [
+        "보청기 구입비 지원 공지 찾아줘",
+        "첫 번째 거",
+        "응 신청해 아니 그냥 읽어줘"
+      ]
+    },
+    {
+      "name": "notice_exception_076",
+      "member": false,
+      "tts": false,
+      "source_row": 76,
+      "situation": "원문에 어려운 행정 용어가 많다.",
+      "expected_output": "조건과 의미를 쉬운 말로 설명하되 자격 조건을 바꾸지 않는다.",
+      "context_added": true,
+      "turns": [
+        "주택 대출이자 지원 공지 찾아줘",
+        "첫 번째 거",
+        "그게 뭐라는 거야"
+      ]
+    },
+    {
+      "name": "notice_exception_077",
+      "member": false,
+      "tts": false,
+      "source_row": 77,
+      "situation": "STT가 번호를 2와 이번으로 혼동했다.",
+      "expected_output": "목록 번호와 제목을 읽어 선택을 재확인한다.",
+      "context_added": true,
+      "turns": [
+        "마을 공지 보여줘",
+        "공지 번호 이 번"
+      ]
+    },
+    {
+      "name": "notice_exception_078",
+      "member": false,
+      "tts": false,
+      "source_row": 78,
+      "situation": "주변 방송 소리가 검색 명령으로 인식됐다.",
+      "expected_output": "현재 사용자의 요청을 확인하고 자동 검색 전환을 멈춘다.",
+      "context_added": true,
+      "turns": [
+        "복지 공지 찾아줘",
+        "내가 말 안 했어"
+      ]
+    },
+    {
+      "name": "notice_exception_079",
+      "member": false,
+      "tts": false,
+      "source_row": 79,
+      "situation": "세션 종료로 이전 선택 정보가 남아 있지 않다.",
+      "expected_output": "공지 제목을 다시 확인하고 임의의 내용을 이어 읽지 않는다.",
+      "context_added": false,
+      "turns": [
+        "이어서 읽어줘"
+      ]
+    },
+    {
+      "name": "notice_exception_097",
+      "member": false,
+      "tts": false,
+      "source_row": 97,
+      "situation": "비공식 요약만 있고 공식 원문 대조가 안 됐다.",
+      "expected_output": "원문 미확인임을 표시하고 공식 확인 완료로 안내하지 않는다.",
+      "context_added": true,
+      "turns": [
+        "주택 대출이자 지원 공지 찾아줘",
+        "첫 번째 거",
+        "이건 진짜 군청 공지야"
+      ]
+    },
+    {
+      "name": "notice_exception_098",
+      "member": false,
+      "tts": false,
+      "source_row": 98,
+      "situation": "검색 자료에 답변 근거가 없는 질문이다.",
+      "expected_output": "확인 가능한 내용만 말하고 없는 금액이나 조건을 만들지 않는다.",
+      "context_added": true,
+      "turns": [
+        "주택 대출이자 지원 공지 찾아줘",
+        "첫 번째 거",
+        "원문에 없는 혜택도 알려줘"
+      ]
+    }
+  ]
+}

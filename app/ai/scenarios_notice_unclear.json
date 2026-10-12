@@ -1,0 +1,22 @@
+{
+    "repeat": 1,
+    "login": {
+      "birth_date": "1951-07-04",
+      "pin": "5182"
+    },
+    "scenarios": [
+        {
+          "name": "notice_exception_078",
+          "member": false,
+          "tts": false,
+          "source_row": 78,
+          "situation": "주변 방송 소리가 검색 명령으로 인식됐다.",
+          "expected_output": "현재 사용자의 요청을 확인하고 자동 검색 전환을 멈춘다.",
+          "context_added": true,
+          "turns": [
+            "복지 공지 찾아줘",
+            "내가 말 안 했어"
+          ]
+        }
+    ]
+  }

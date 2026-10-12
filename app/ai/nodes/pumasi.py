@@ -152,19 +152,11 @@ PUMASI_SYSTEM = """
 # [백엔드 수정] 260930 — "신청"도 "지원"과 같은 뜻으로 자주 쓰는데(예: "내가 신청한 목록") 이 목록에
 # 없어서 전체 품앗이 목록까지 같이 보여주는 문제가 있었음 -> "신청" 계열 표현 추가
 MY_APPLICATION_KEYWORDS = [
-    "지원 내역",
-    "지원내역",
-    "지원한 내역",
-    "내가 지원한",
-    "내 지원",
-    "참여 내역",
-    "참여내역",
-    "신청 내역",
-    "신청내역",
-    "신청한 내역",
-    "내가 신청한",
-    "내 신청",
-    "신청한 목록",
+    "지원 내역", "지원내역", "지원한 내역",
+    "내가 지원한", "내 지원",
+    "참여 내역", "참여내역",
+    "신청 내역", "신청내역", "신청한 내역",
+    "내가 신청한", "내 신청", "신청한 목록",
 ]
 
 # 지원 취소 의사 키워드 ("내가 지원한 거 취소할래" 가 지원 내역 조회로 가지 않도록)
@@ -283,7 +275,6 @@ def pick_by_order(order: int, items: list[dict]) -> Optional[dict]:
     return items[order - 1] if 1 <= order <= len(items) else None
 
 HELP_REQUEST_ID_RE = re.compile(r"HR\d{3,}", re.IGNORECASE)
-
 def find_by_help_request_id(text: str, items: list[dict]) -> tuple[bool, Optional[dict]]:
     """발화에 'HR004' 같은 ID 가 있으면 (True, 그 항목 또는 None). ID 가 없으면 (False, None)."""
     m = HELP_REQUEST_ID_RE.search(text or "")
@@ -318,6 +309,7 @@ def has_filter_cue(text: str) -> bool:
     return bool(PUMASI_FILTER_CUE_RE.search(PUMASI_ORDINAL_RE.sub("", fast_text(text))))
 
 
+# 품앗이 노드
 def pumasi_node(state: AppState):
     text = state.get("user_message", "").strip()
 
