@@ -124,6 +124,8 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
       unknown,
     };
   } catch (error) {
+    // 세션이 끝났으면 P-01 팝업이 읽는다. 실패 문장을 겹쳐 읽지 않는다.
+    if (error?.code === 'SESSION_INVALID') return emptyResult();
     const sentence = error?.sentences?.[0] || '답을 가져오지 못했어요.';
     // 실패 문장도 자막과 소리로 남긴다. 듣기는 켜지 않는다.
     await announce([sentence], { listenAfter: false });

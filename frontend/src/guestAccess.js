@@ -1,6 +1,7 @@
+import { IDENTITY_SCREENS, identityCancelScreen } from './identityReturn';
 import { clearIdentityDraft } from './kiosk/identityDraft';
-import { AFTER_LOGIN_KEY, IDENTITY_ENTRY_KEY, MEMBER_NAME_KEY } from './kioskSession';
-import { goToScreen } from './screenFlow';
+import { AFTER_LOGIN_KEY, IDENTITY_CANCEL_KEY, IDENTITY_ENTRY_KEY, MEMBER_NAME_KEY } from './kioskSession';
+import { getScreenFromUrl, goToScreen } from './screenFlow';
 
 // 본인 확인을 연 곳. 성공은 누르려던 화면(resume), 취소는 그 구역의 비회원 화면.
 // S-00a·S-00b 는 둘 다 홈 A-05 다. 회원 홈은 이름이 있을 때만 인사 문구가 바뀐다.
@@ -11,9 +12,21 @@ export const IDENTITY_ENTRY = {
   market: { onSuccess: 'resume', onCancel: 'D-01' },
 };
 
+function rememberIdentityCancel(from, target) {
+  // 본인 확인 화면 안에서 다시 열면 처음 적어 둔 취소 화면을 지킨다.
+  if (IDENTITY_SCREENS.includes(from) && window.sessionStorage.getItem(IDENTITY_CANCEL_KEY)) return;
+  window.sessionStorage.setItem(IDENTITY_CANCEL_KEY, identityCancelScreen(from, target));
+}
+
+function clearIdentityCancel() {
+  window.sessionStorage.removeItem(IDENTITY_CANCEL_KEY);
+}
+
 export function setIdentityEntry(entry) {
   if (!IDENTITY_ENTRY[entry]) return;
   window.sessionStorage.setItem(IDENTITY_ENTRY_KEY, entry);
+  // 구역이 새로 정해졌으니 예전 취소 화면은 버린다.
+  clearIdentityCancel();
 }
 
 export function readIdentityEntry() {
@@ -28,10 +41,11 @@ function clearIdentityEntry() {
 // 키패드 취소. 세션은 끝내지 않고, 들어온 곳의 비회원 화면으로 돌아간다.
 export function cancelIdentity() {
   const entry = readIdentityEntry();
-  const dest = IDENTITY_ENTRY[entry]?.onCancel || 'A-01';
+  const dest = window.sessionStorage.getItem(IDENTITY_CANCEL_KEY) || IDENTITY_ENTRY[entry]?.onCancel || 'A-01';
   clearIdentityDraft();
   clearAfterLogin();
   clearIdentityEntry();
+  clearIdentityCancel();
   goToScreen(dest);
 }
 
@@ -46,13 +60,37 @@ export function clearMemberMark() {
 
 /** 회원 전용 요청이 거절되면 본인 확인으로 보내고, 끝나면 returnScreen으로 돌아온다. */
 export function reopenIdentity(returnScreen) {
+  const from = getScreenFromUrl();
   clearMemberMark();
   if (returnScreen) window.sessionStorage.setItem(AFTER_LOGIN_KEY, returnScreen);
+  rememberIdentityCancel(from, returnScreen || from);
   goToScreen('A-02');
 }
 
+/**
+ * AI가 본인 확인을 열 때. 보던 화면으로 돌아오고, 취소하면 그 구역으로 간다.
+ * 대기 화면에서 열면 로그인 버튼과 같게 홈으로 돌아온다.
+ */
+export function openIdentityHere(options) {
+  const from = getScreenFromUrl();
+  if (from === 'A-01') {
+    setIdentityEntry('login');
+    window.sessionStorage.setItem(AFTER_LOGIN_KEY, 'A-05');
+  } else if (!IDENTITY_SCREENS.includes(from)) {
+    window.sessionStorage.setItem(AFTER_LOGIN_KEY, from);
+    rememberIdentityCancel(from, from);
+  }
+  goToScreen('A-02', options);
+}
+
+// 본인 확인이 다시 필요한 경우만. SESSION_INVALID 는 전역 팝업(SessionEndedPopup)이 처리한다.
 export function needsIdentity(error) {
-  return error?.code === 'IDENTITY_NOT_VERIFIED' || error?.code === 'SESSION_INVALID';
+  return error?.code === 'IDENTITY_NOT_VERIFIED';
+}
+
+// 서버가 세션을 끝냈다. 이미 대기 화면으로 갔으니 화면은 아무것도 하지 않는다.
+export function isSessionEnded(error) {
+  return error?.code === 'SESSION_INVALID';
 }
 
 export function clearAfterLogin() {
@@ -62,6 +100,7 @@ export function clearAfterLogin() {
 export function consumeAfterLogin(fallback = 'A-05') {
   const next = window.sessionStorage.getItem(AFTER_LOGIN_KEY) || fallback;
   clearAfterLogin();
+  clearIdentityCancel();
   return next;
 }
 
@@ -71,9 +110,11 @@ export function goIfMember(screenCode, options) {
     goToScreen(screenCode, options);
     return;
   }
+  const from = getScreenFromUrl();
   window.sessionStorage.setItem(AFTER_LOGIN_KEY, screenCode);
   // entry 가 있으면 취소 때 그 구역의 비회원 화면으로 돌아간다.
   if (options?.entry) setIdentityEntry(options.entry);
+  rememberIdentityCancel(from, screenCode);
   const { entry, ...screenOptions } = options || {};
   // keepAudio 가 있으면 생년월일 화면에서도 답 소리를 이어서 읽는다.
   goToScreen('A-02', screenOptions);

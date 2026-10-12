@@ -203,7 +203,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "product_name": "계란",
         "spec_capacity": "",
         "spec_package": "판",
-        "spec_count": "30구",
+        "spec_count": "15구",  # [백엔드 수정] 261008 — 프론트 요청(15구/7,250원), DB 상품도 같이 갱신
         "spec_note": "",
         "price_hint": 8500,
         "is_active": True,

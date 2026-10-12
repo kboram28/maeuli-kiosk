@@ -5,8 +5,11 @@ from datetime import date, datetime
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
+from pgvector.sqlalchemy import Vector  # [백엔드 추가] 261012 — 얼굴 임베딩(512차원)
 
 from app.models.base import Base, ts_column, utcnow
+
+FACE_EMBEDDING_DIM = 512  # [백엔드 추가] 261012 — 명세(ERD) 기준 pgvector 512차원
 
 
 def pk():
@@ -80,6 +83,10 @@ class Member(Base):
     pin_hash: Mapped[str] = mapped_column(String(255))
     pin_failed_total: Mapped[int] = mapped_column(Integer, default=0)
     account_locked_at: Mapped[datetime | None] = ts_column(nullable=True)
+    # [백엔드 추가] 261012 — 얼굴 특징값(사진 원본 저장 금지). 값이 있으면 생체정보 동의가
+    # 있어야 함(애플리케이션에서 강제). G3는 비어 있음 — 얼굴인식 도입 때부터 값이 생김.
+    face_embedding: Mapped[list[float] | None] = mapped_column(
+        Vector(FACE_EMBEDDING_DIM), nullable=True)
     # [백엔드 수정] name_search_key 삭제(PM 검토): v15 에서 이름 고르기 화면이 빠지면서 이 컬럼을
     # 쓰는 코드가 전혀 없었다(세팅도 조회도 안 함). 죽은 컬럼이라 컬럼 자체를 지웠다(마이그레이션 a1b2c3d4e5f6).
     profile_version: Mapped[int] = mapped_column(Integer, default=1)

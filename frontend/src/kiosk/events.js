@@ -11,6 +11,15 @@ export const LISTEN_REQUEST = 'kiosk-listen-request';
 export const VOICE_TOGGLE = 'kiosk-voice-toggle';
 // 예전 이름 kiosk-demo-ended 는 세션이 조종 창을 모르게 하려고 이 값으로 바꾼다.
 export const SESSION_ENDED = 'kiosk-session-ended';
+// 주문 취소 확인 팝업. 화면은 이 신호로만 열고 닫는다.
+export const MARKET_CANCEL = 'kiosk-market-cancel';
+export const MARKET_CANCEL_CLOSE = 'kiosk-market-cancel-close';
+// 팝업 버튼이 고른 말. 듣기 없이 같은 대화로 보낸다.
+export const AI_REPLY = 'kiosk-ai-reply';
+// 지원할 품앗이 상세. 목록이 번호를 찾은 뒤 함께하기 상세로 연다.
+export const HELP_APPLY_DETAIL = 'kiosk-help-apply-detail';
+// 이미 지원한 품앗이. 함께하기 화면이 '이미 신청한 내용이에요' 팝업을 연다.
+export const HELP_APPLY_ALREADY = 'kiosk-help-apply-already';
 
 /** 상세가 없으면 이름만 보내고, 있으면 detail 을 붙인다. */
 export function emit(name, detail) {

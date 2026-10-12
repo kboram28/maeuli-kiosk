@@ -534,6 +534,25 @@ button {
   cursor: pointer;
 }
 
+/* 밀어서 넘기기: 가로로 끄는 동작은 브라우저가 가로채지 않게(세로 스크롤만 허용),
+   끄는 동안 글자가 파랗게 선택되지 않게 막는다 */
+.idle-hero--swipe {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  will-change: transform;
+}
+
+/* 끄는 중에는 손 모양 커서를 '잡은 손'으로 */
+.idle-hero--swipe.is-dragging {
+  cursor: grabbing;
+}
+
+/* 카드가 옆으로 밀려 나갈 때 바깥(하단 독·화면 밖)으로 비치지 않게 자른다 */
+.idle-stage {
+  overflow: hidden;
+}
+
 .idle-hero-icon {
   display: block;
   flex: 0 0 auto;
@@ -3239,6 +3258,20 @@ button {
   min-height: 104px;
 }
 
+/* P-10 이미 신청. P-09 와 같은 780×556 에 버튼 둘 330×110, 위에서 376, 사이 24. */
+.help-popup--self.help-popup--pair .help-modal-actions {
+  top: 376px;
+  gap: 24px;
+}
+
+.notice-stage .help-popup--self.help-popup--pair .help-modal-actions .notice-ghost,
+.notice-stage .help-popup--self.help-popup--pair .help-modal-actions .notice-primary {
+  width: 330px;
+  min-width: 330px;
+  height: 110px;
+  min-height: 110px;
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    D-01~D-06 공동구매 — Figma v0.3 03_공동구매
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -3934,6 +3967,41 @@ button {
   min-width: 200px;
 }
 
+.market-cancel-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 28px;
+  color: var(--color-text);
+  font-size: 36px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.market-cancel-lines p {
+  margin: 0;
+}
+
+.notice-stage .market-cancel-actions .notice-ghost,
+.notice-stage .market-cancel-actions .notice-primary {
+  width: auto;
+  flex: 1;
+  min-height: 110px;
+  border-style: solid;
+  border-width: 3px;
+}
+
+.market-cancel-actions .notice-ghost {
+  border-color: var(--color-line);
+  background: var(--color-surface);
+}
+
+.market-cancel-actions .notice-primary {
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-surface);
+}
+
 .common-outline {
   background: var(--color-surface);
   border: 3px solid var(--color-line);
@@ -4073,4 +4141,132 @@ button {
 .caption-font.is-selected {
   background: var(--color-accent-surface);
   color: var(--color-accent);
+}
+
+/* ── 품앗이 모집 신청: 할 일·장소 고르기 — 아래로 펼쳐지는 목록 (10/12 · Figma S-10s · S-11s) ── */
+.help-select {
+  position: relative;
+  width: 100%;
+}
+
+/* 줄 모양은 기존 .help-option 을 그대로 쓰고, 오른쪽 동그라미 자리에 ▼ 를 둔다 */
+.help-select-row {
+  cursor: pointer;
+}
+
+.help-select-row.is-open {
+  border-color: var(--color-accent);
+}
+
+.help-select-arrow {
+  justify-self: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* ▼ — 열리면 ▲ 로 돌린다 */
+.help-select-arrow::before {
+  content: '';
+  display: block;
+  margin: 12px auto 0;
+  width: 0;
+  height: 0;
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  border-top: 18px solid var(--color-text);
+  transition: transform 0.15s;
+}
+
+.help-select-row.is-open .help-select-arrow::before {
+  transform: rotate(180deg);
+}
+
+/* 목록이 열려 있을 때만 모집 신청 칸(높이 560 · 넘침 숨김) 밖으로 나와 달력 위에 겹친다 */
+.help-screen > .help-form:has(.help-select-list) {
+  position: relative;
+  z-index: 20;
+  overflow: visible;
+}
+
+.help-select-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: 0;
+  z-index: 30;
+  max-height: 600px;
+  margin: 0;
+  padding: 8px;
+  overflow-y: auto;
+  list-style: none;
+  border: 3px solid var(--color-accent);
+  border-radius: var(--radius-24);
+  background: var(--color-surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
+}
+
+.help-select-list li + li {
+  border-top: 2px solid var(--color-border-light);
+}
+
+.help-select-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 100px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 36px;
+  font-weight: var(--fw-medium);
+  text-align: left;
+}
+
+.help-select-item.is-selected {
+  background: var(--color-primary-surface);
+}
+
+/* 기타 — 직접 쓰는 항목은 파란 글씨로 구분 */
+.help-select-item.is-other {
+  color: var(--color-accent);
+}
+
+/* 기타를 고르면 같은 줄의 값 자리가 입력칸이 된다 (줄 높이는 그대로) */
+.help-select-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 68px;
+  padding: 0 20px;
+  border: 3px solid var(--color-primary-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 36px;
+  font-weight: var(--fw-medium);
+}
+
+.help-select-input::placeholder {
+  color: var(--color-text-faint);
+}
+
+.help-select-input:focus {
+  border-color: var(--color-accent);
+  outline: none;
+}
+
+/* 기타로 비워 둔 채 넘어가려 할 때 — 줄 빨간 테두리 · 안내 줄은 .help-form-guide.is-error (10/12 · Figma S-10e · S-11e) */
+.help-select-row.is-missing {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 2px var(--color-danger); /* 테두리 굵기를 바꾸지 않아 줄이 밀리지 않게 */
+}
+
+.help-select-row.is-missing .help-select-input {
+  border-color: var(--color-danger);
 }

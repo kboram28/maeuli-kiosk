@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { settleUnsavedEnd } from './kiosk/session/endSession';
 import { useSpokenLines } from './kiosk/speech/announce';
+import { useAiReply } from './kiosk/ai/useAiReply';
 import { useVoiceLoop } from './kiosk/voice/useVoiceLoop';
 import { AccessibilityContext, useAutoFit } from './AccessibleText';
 import { getScreenFromUrl, goToScreen } from './screenFlow';
@@ -20,6 +21,7 @@ import MarketHomeScreen from './components/MarketHomeScreen';
 import LeaveDraftScreen from './components/LeaveDraftScreen';
 import HelpPress from './components/HelpPress';
 import SessionTimeout from './components/SessionTimeout';
+import SessionEndedPopup from './components/SessionEndedPopup';
 import WelfareScreen from './components/WelfareScreen';
 
 function A01Screen({ fontSizeMode, onToggleFontSize }) {
@@ -237,6 +239,7 @@ function UnsavedEndDialog() {
 
 export default function App({ DemoBridge = null }) {
   useVoiceLoop();
+  useAiReply();
   const FONT_SIZE_STORAGE_KEY = 'kiosk-font-size';
   const [scale, setScale] = useState(1);
   const [screen, setScreen] = useState(getScreenFromUrl());
@@ -296,6 +299,8 @@ export default function App({ DemoBridge = null }) {
           <AccessibilityContext.Provider value={fontSizeMode}>
             <CurrentScreen fontSizeMode={fontSizeMode} onToggleFontSize={toggleFontSize} />
             <SessionTimeout />
+            {/* 서버가 세션을 끝냈을 때 뜨는 P-01 */}
+            <SessionEndedPopup />
             <UnsavedEndDialog />
             <AudioToast />
             {DemoBridge ? <DemoBridge /> : null}

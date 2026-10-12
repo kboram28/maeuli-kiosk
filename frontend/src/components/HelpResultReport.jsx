@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getMyHelpRequest, reportHelpCompletion } from '../api/kiosk';
 import { slotLabel, toKoreanDate } from '../helpFormat';
 import { goToScreen } from '../screenFlow';
 import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
+import { isSaveUnknown } from '../kiosk/saveFailure';
 import HelpPress from './HelpPress';
 
 const PAGE_SIZE = 4;
@@ -29,6 +30,15 @@ function attendedFromResponse(res, results) {
   return results.filter((item) => item.attended).length;
 }
 
+// 이미 처리됐다는 답을 받았을 때. 모집이 완료이고, 서버가 참석 여부를 주면 보낸 값과 같아야 저장된 것으로 본다.
+function sameReportSaved(detail, results) {
+  if (detail?.status?.code !== 'COMPLETED') return false;
+  const known = new Map(readApplicants(detail)
+    .filter((item) => item.attended !== null)
+    .map((item) => [item.applicationId, item.attended]));
+  return results.every((row) => !known.has(row.application_id) || known.get(row.application_id) === row.attended);
+}
+
 function summaryLine(request) {
   const slot = request?.time_slot?.label || (request?.time_slot?.code ? slotLabel(request.time_slot.code) : '');
   const place = typeof request?.place === 'string' ? request.place : '';
@@ -46,6 +56,12 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
   const [missing, setMissing] = useState(false);
   const [attendedCount, setAttendedCount] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
+  // S-18-Rs 저장 실패 팝업. checking 동안은 버튼을 잠근다.
+  const [saveFail, setSaveFail] = useState(null);
+  // 다시 보낼 때 처음 보낸 results·mode 를 그대로 쓴다.
+  const pendingRef = useRef(null);
+  // setState 는 비동기라 연타가 busy 보다 먼저 들어온다. 동기 잠금으로 막는다.
+  const isSubmittingRef = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -82,6 +98,11 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
   useSpokenLines(step === 'done', ['알려 주셔서 고마워요', `${attendedCount}분이 오셨어요`]);
   useSpokenError(error);
   useSpokenLines(loadFailed, ['지원한 분을 불러오지 못했어요.']);
+  useSpokenLines(Boolean(saveFail) && !saveFail.checking, [
+    '저장되지 않았어요',
+    '결과가 아직 전달되지 않았어요.',
+    '같은 내용으로 다시 보낼까요?',
+  ]);
 
   const choose = (applicationId, attended) => {
     setChoices((current) => ({ ...current, [applicationId]: attended }));
@@ -100,45 +121,136 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
     setStep('confirm');
   };
 
+  // 결과가 저장된 뒤의 처리. 처음 보내기와 [다시 보내기]가 같이 쓴다.
+  const finishReport = (res, results) => {
+    setAttendedCount(attendedFromResponse(res, results));
+    setStep('done');
+    onSaved?.({
+      help_request_id: request.help_request_id,
+      correctable_until: res?.correctable_until ?? null,
+    });
+  };
+
+  // 저장 실패 팝업을 빼고 남은 기존 오류 처리.
+  const showReportError = (err) => {
+    const code = err?.code;
+    // 세션이 끝났으면 전역 팝업이 대기 화면으로 보냈다.
+    if (code === 'SESSION_INVALID') return;
+    if (code === 'VALIDATION_FAILED') {
+      setMissing(true);
+      setError(err?.sentences?.[0] || '고르지 않은 줄이 있어요.');
+    } else if (code === 'ALREADY_PROCESSED') {
+      setError(err?.sentences?.[0] || '이미 처리된 일이에요.');
+    } else if (code === 'OWNER_MISMATCH') {
+      setError(err?.sentences?.[0] || '내가 모집한 일만 알릴 수 있어요.');
+    } else {
+      setError(err?.sentences?.[0] || '결과가 아직 전달되지 않았어요.');
+    }
+    setStep('pick');
+  };
+
   const submit = async () => {
-    if (busy) return;
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     setBusy(true);
     setError('');
+    const results = people.map((item) => ({
+      application_id: item.applicationId,
+      attended: choices[item.applicationId],
+    }));
+    const mode = correcting ? 'correct' : 'report';
     try {
-      const results = people.map((item) => ({
-        application_id: item.applicationId,
-        attended: choices[item.applicationId],
-      }));
-      const res = await reportHelpCompletion(request.help_request_id, {
-        results,
-        mode: correcting ? 'correct' : 'report',
-      });
-      setAttendedCount(attendedFromResponse(res, results));
-      setStep('done');
-      onSaved?.({
-        help_request_id: request.help_request_id,
-        correctable_until: res?.correctable_until ?? null,
-      });
+      const res = await reportHelpCompletion(request.help_request_id, { results, mode });
+      finishReport(res, results);
     } catch (err) {
-      const code = err?.code;
-      if (code === 'VALIDATION_FAILED') {
-        setMissing(true);
-        setError(err?.sentences?.[0] || '고르지 않은 줄이 있어요.');
+      if (isSaveUnknown(err)) {
+        // 고른 참석 여부(choices)는 그대로 두고 팝업만 연다.
+        pendingRef.current = { results, mode };
         setStep('pick');
-      } else if (code === 'ALREADY_PROCESSED') {
-        setError(err?.sentences?.[0] || '이미 처리된 일이에요.');
-        setStep('pick');
-      } else if (code === 'OWNER_MISMATCH') {
-        setError(err?.sentences?.[0] || '내가 모집한 일만 알릴 수 있어요.');
-        setStep('pick');
-      } else {
-        setError(err?.sentences?.[0] || '결과가 아직 전달되지 않았어요.');
-        setStep('pick');
+        setSaveFail({ checking: false });
+        return;
       }
+      showReportError(err);
     } finally {
+      isSubmittingRef.current = false;
       setBusy(false);
     }
   };
+
+  // [다시 보내기]. 같은 results·mode 로 한 번만 다시 보낸다.
+  const resend = async () => {
+    const pending = pendingRef.current;
+    if (isSubmittingRef.current || !pending) return;
+    isSubmittingRef.current = true;
+    setBusy(true);
+    setSaveFail({ checking: true });
+    try {
+      const res = await reportHelpCompletion(request.help_request_id, pending);
+      setSaveFail(null);
+      pendingRef.current = null;
+      finishReport(res, pending.results);
+    } catch (err) {
+      if (isSaveUnknown(err)) {
+        setSaveFail({ checking: false });
+        return;
+      }
+      if (err?.code === 'ALREADY_PROCESSED') {
+        // 실서버는 결과 보고가 저장되면 모집이 COMPLETED 다(「이미 결과를 보고했어요」).
+        let saved = false;
+        try {
+          saved = sameReportSaved(await getMyHelpRequest(request.help_request_id), pending.results);
+        } catch {
+          // 확인이 안 되면 팝업을 그대로 둔다.
+          setSaveFail({ checking: false });
+          return;
+        }
+        setSaveFail(null);
+        pendingRef.current = null;
+        if (saved) finishReport(null, pending.results);
+        else {
+          setError(err?.sentences?.[0] || '이미 처리된 일이에요.');
+          setStep('pick');
+        }
+        return;
+      }
+      setSaveFail(null);
+      pendingRef.current = null;
+      showReportError(err);
+    } finally {
+      isSubmittingRef.current = false;
+      setBusy(false);
+    }
+  };
+
+  // [닫기]. 팝업만 닫는다. 고른 참석 여부는 그대로다.
+  const closeSaveFail = () => {
+    setSaveFail(null);
+    pendingRef.current = null;
+  };
+
+  // S-18-Rs. 고르기 화면도 대화창이라 겹치지 않게 이 팝업만 그린다. 닫으면 고르기 화면이 그대로 보인다.
+  // data-allow-idle: 이 팝업이 떠 있어도 무응답 시간을 센다 (SessionTimeout).
+  if (saveFail) {
+    return (
+      <div className="help-dialog-layer" role="presentation">
+        <div className="home-modal" data-allow-idle role="dialog" aria-modal="true" aria-labelledby="help-result-failed-title">
+          <AccessibleText id="help-result-failed-title" className="home-modal-title">저장되지 않았어요</AccessibleText>
+          {saveFail.checking ? (
+            <AccessibleText className="home-modal-guide">확인하고 있어요</AccessibleText>
+          ) : (
+            <>
+              <AccessibleText className="home-modal-guide">결과가 아직 전달되지 않았어요.</AccessibleText>
+              <AccessibleText className="home-modal-guide">같은 내용으로 다시 보낼까요?</AccessibleText>
+            </>
+          )}
+          <div className="common-modal-actions">
+            <HelpPress className="notice-ghost common-outline" label="닫기" disabled={saveFail.checking} onActivate={closeSaveFail} />
+            <HelpPress className="notice-primary" label="다시 보내기" disabled={saveFail.checking} onActivate={resend} />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (step === 'done') {
     return (

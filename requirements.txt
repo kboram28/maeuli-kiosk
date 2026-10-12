@@ -19,9 +19,4 @@ pytest
 
 # # [AI 추가] 261006
 langchain-typesafe  # [백엔드 추가] 261008 — Supervisor/장터 Jev 라우팅(TypeSafeClassifier)에 필요
-numpy
-insightface
-opencv-python
-onnxruntime-gpu
-# torch              2.5.1+cu124
-# torchvision        0.20.1+cu124
+pgvector  # [백엔드 추가] 261012 — 얼굴 임베딩 컬럼(member.face_embedding) SQLAlchemy 타입에 필요

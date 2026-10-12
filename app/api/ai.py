@@ -93,6 +93,10 @@ ACTION_SCREEN_MAP = {
     # 스스로 불러오는 화면이라(GET /help-requests가 비회원도 허용), 말한 대로 화면도 보여준다.
     "PUMASI_APPLY_MEMBER_ONLY": "E-06",
     "PUMASI_APPLY_COMPLETED": "E-09",
+    # [백엔드 추가] 261008 — 지원할 품앗이를 하나로 정하고 "지원하시겠어요?" 확인 질문을 하는 시점
+    # (selected_pumasi 로 어떤 품앗이인지 이미 정해진 상태)에는 상세 화면(E-07)으로 보낼 수 있음.
+    # 프론트 요청(frontend_ver2 fa78538)에 맞춰 help_request_id 도 같이 내려준다.
+    "pumasi_apply_confirm": "E-07",
     # 품앗이 — 지원 취소(260928). 목록·취소 완료 모두 "내 품앗이"(E-10)에서 그대로 보인다.
     "PUMASI_CANCEL_LIST": "E-10",
     "PUMASI_CANCEL_COMPLETED": "E-10",
@@ -119,6 +123,9 @@ ACTION_SCREEN_MAP = {
     # 내용은 읽어주는데 화면은 그대로였던 문제를 SHOW_NOTICE_ANSWER 건과 같은 방식으로 바로잡음.
     "MARKET_CANCEL_LIST": "D-06",
     "MARKET_CANCEL_COMPLETED": "D-06",
+    # [백엔드 추가] 261008 — 취소할 물건을 하나로 정하고 "정말 취소할까요?" 확인 질문을 하는 시점도
+    # 같은 원칙으로 D-06. market_cancel(방문일·품목·예상금액)을 같이 내려준다(프론트 요청).
+    "market_cancel_confirm": "D-06",
     # 종료
     "END_SESSION": "F-03",
 }
@@ -185,6 +192,9 @@ class AIChatOut(BaseModel):
     # [백엔드 추가] 260930 — 품앗이 모집 입력 중(PUMASI_REQUEST_COLLECTING)일 때만 채워진다.
     # task/work_date/time_slot/place/headcount/equipment 중 음성으로 이미 답한 값만 담긴다.
     pumasi_request_state: dict | None = None
+    # [백엔드 추가] 261008 — action이 market_cancel_confirm일 때만 채워진다. 취소 확인 팝업에
+    # 필요한 방문일·품목·예상금액(visit_date, item, expected_amount). 프론트 요청.
+    market_cancel: dict | None = None
     # [AI 추가] 261012 요청에 debug_trace=true 일 때만. 그 외에는 null
     debug_trace: dict | None = None
 
@@ -240,7 +250,20 @@ async def chat(
         # 채워진 값이 다음 턴들에도 그대로 남아있다. 지금 턴의 action이 실제로 그 완료일 때만 내보낸다.
         help_request_id = result.get("help_request_id") if action in (
             "PUMASI_REQUEST_COMPLETED", "PUMASI_APPLY_COMPLETED") else None
+        # [백엔드 추가] 261008 — 지원 확인 질문(E-07) 시점엔 selected_pumasi 에 어떤 품앗이인지 담겨 있다
+        if action == "pumasi_apply_confirm":
+            help_request_id = (result.get("selected_pumasi") or {}).get("help_request_id")
         market_request_id = result.get("market_request_id") if action == "MARKET_REQUEST_SUBMITTED" else None
+        # [백엔드 추가] 261008 — 취소 확인 질문(D-06 팝업) 시점엔 selected_market_cancel 에 담겨 있다
+        market_cancel = None
+        if action == "market_cancel_confirm":
+            selected = result.get("selected_market_cancel") or {}
+            if selected:
+                market_cancel = {
+                    "visit_date": selected.get("visit_date"),
+                    "item": f"{selected.get('name', '')} {selected.get('quantity', '')}{selected.get('unit', '')}".strip(),
+                    "expected_amount": selected.get("expected_amount"),
+                }
         # [백엔드 추가] 260929 — 모델이 답한 공지의 ID·버전(current_notice_id/current_notice_version_no)을
         # 실어 보내면, 지금 턴이 실제로 그 답변(SHOW_NOTICE_ANSWER)일 때만 내보낸다.
         notice_id = result.get("current_notice_id") if action == "SHOW_NOTICE_ANSWER" else None
@@ -253,12 +276,14 @@ async def chat(
         help_request_id = market_request_id = None
         notice_id = notice_version_no = None
         pumasi_request_state = None
+        market_cancel = None
     except requests.RequestException:
         response_text = "잠시 문제가 생겼어요. 조금 뒤 다시 말씀해 주세요."
         selected_agent, should_end, action = None, False, None  # [AI 수정] 260929
         help_request_id = market_request_id = None
         notice_id = notice_version_no = None
         pumasi_request_state = None
+        market_cancel = None
 
     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
@@ -295,14 +320,5 @@ async def chat(
         notice_version_no=notice_version_no,
         response_sentences=_split_sentences(response_text),
         pumasi_request_state=pumasi_request_state,
-        # [AI 추가] 261012 서버 쪽 단계별 시간(세션 확인·그래프·TTS)도 함께 담는다
-        debug_trace={
-            **trace.summary(),
-            "server_ms": {
-                "session": round((t_graph - t_start) * 1000),
-                "graph": round((t_tts - t_graph) * 1000),
-                "tts": round((t_end - t_tts) * 1000),
-                "total": round((t_end - t_start) * 1000),
-            },
-        } if trace else None,
+        market_cancel=market_cancel,
     )
