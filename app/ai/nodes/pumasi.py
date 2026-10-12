@@ -1,7 +1,8 @@
+import json  # [AI 추가] 261012
 import re  # [AI 추가] 261008
 from typing import Literal, Optional
 from pydantic import BaseModel
-from datetime import datetime  # [AI 추가] 260928
+from datetime import datetime, timedelta  # [AI 추가] 260928
 import requests
 from langchain_core.messages import SystemMessage, HumanMessage
 from langchain_typesafe import Choice, TypeSafeClassifier  # [AI 추가] 261008
@@ -13,7 +14,7 @@ from app.ai.llm import model
 # [백엔드 수정] 백엔드 오류(회원 전용 등)를 사용자 문장으로 안내하고, 단말 키(X-Kiosk-Key)를 함께 보내기 위한 도구
 from app.ai.services.backend_client import BackendUserError, auth_headers, check_response
 from app.ai.services.list_filter import (  # 목록 검색 공통 도구 [AI 추가] 260929
-    compact, describe_date_range, in_date_range, normalize_date_range, today_line,
+    compact, describe_date_range, in_date_range, korean_day, normalize_date_range, today_line, valid_day,
 )
 from app.ai.services.pumasi_service import (
     fetch_my_pumasi_application_items,
@@ -205,6 +206,7 @@ PUMASI_FAST_COMMON_WORDS = (
     "있어요", "있어", "있나요", "있나", "있니", "있는지", "있는", "있으면",
     "보여주세요", "보여줘요", "보여줘", "보여줄래", "볼래", "보자", "봐", "알려주세요", "알려줘요", "알려줘", "줘", "주세요",
     "할수있는", "하는", "나도", "저도", "내가", "제가", "내", "제", "하나",
+    "다시",  # [AI 추가] 261012 "다시 목록 보여줘" (끝난 일 뒤의 '다시'는 PUMASI_DONE_ACTIONS 에서 먼저 본다)
 )
 # 목록·내 지원 내역 보기 ("품앗이 뭐 있어?", "내가 지원한 내역 보여줘")
 PUMASI_FAST_LIST_RE = _fast_words(
@@ -309,6 +311,41 @@ def has_filter_cue(text: str) -> bool:
     return bool(PUMASI_FILTER_CUE_RE.search(PUMASI_ORDINAL_RE.sub("", fast_text(text))))
 
 
+# # 끝난 일 뒤의 "다시 …" # # [AI 추가] 261012
+# 지원 완료 뒤 "다시 수락할게" 를 새 지원으로 받아 전체 목록을 보여주던 문제.
+# 같은 품앗이에 다시 지원(중복)·다시 취소·같은 모집 다시 등록은 할 수 없으므로, 대상을 말하지 않았으면 무엇인지 되묻는다.
+PUMASI_DONE_ACTIONS = ("PUMASI_APPLY_COMPLETED", "PUMASI_CANCEL_COMPLETED", "PUMASI_REQUEST_COMPLETED")
+PUMASI_REPEAT_RE = re.compile(r"다시|또|한번더")
+
+def is_repeat_request(text: str) -> bool:
+    """'다시/또' 가 들어간 말인데, '다시'를 빼면 목록 보기나 취소 요청이 아닌 경우 ("다시 목록 보여줘" 는 목록으로)."""
+    if not PUMASI_REPEAT_RE.search(fast_text(text)):
+        return False
+    rest = PUMASI_REPEAT_RE.sub("", fast_text(text))
+    return not is_plain_request(rest, PUMASI_FAST_LIST_RE) and not is_plain_request(rest, PUMASI_FAST_CANCEL_RE)
+
+def names_apply_target(text: str, items: list[dict]) -> bool:  # 번호·ID·할 일 이름·날짜/장소 조건 중 하나라도 말했는지
+    rest = PUMASI_REPEAT_RE.sub("", fast_text(text))
+    return (
+        find_by_help_request_id(text, items)[0]
+        or find_unique_task_match(rest, items, PUMASI_FAST_APPLY_RE) is not None
+        or has_filter_cue(rest)
+    )
+
+def repeat_clarify_response(state: AppState) -> dict:
+    last = state.get("selected_pumasi") or {}
+    done_task = last.get("task") if last.get("help_request_id") == state.get("help_request_id") else None
+    done = (
+        f"'{done_task}' 품앗이 지원은 이미 완료됐어요.\n"
+        if done_task and state.get("action") == "PUMASI_APPLY_COMPLETED"
+        else ""
+    )
+    return {
+        "response": done + "어떤 품앗이를 말씀하시는지 알려 주세요.",
+        "action": "PUMASI_APPLY_CLARIFY"
+    }
+
+
 # 품앗이 노드
 def pumasi_node(state: AppState):
     text = state.get("user_message", "").strip()
@@ -384,6 +421,37 @@ def pumasi_node(state: AppState):
     if state.get("action") == "PUMASI_REQUEST_COLLECTING":
         return {
             "pumasi_intent": "PUMASI_REQUEST",
+            "active_flow": "pumasi"
+        }
+
+    # 직전에 품앗이 목록/검색 결과를 보여준 상태: 일반 의도 분류보다 그 결과를 문맥으로 먼저 본다 [AI 추가] 261012
+    last_list = state.get("pumasi_last_list")  # 이 값이 없던 때의 대화(None)는 문맥 없이 처리한다
+    if state.get("action") == "PUMASI_HELP_REQUEST_LIST" and last_list is not None:
+
+        # 결과가 없었다: "도와줄 수 있는 사람이 없네" 같은 말을 새 모집으로 바로 만들지 않는다
+        if not last_list:
+            followup = classify_pumasi_choice(
+                "empty_list_followup", PUMASI_EMPTY_LIST_FOLLOWUP_CHOICE, {"user_message": text}
+            )
+            return {
+                "pumasi_intent": EMPTY_LIST_FOLLOWUP_INTENTS[followup],
+                "pumasi_list_followup": followup if followup == "COMMENT" else None,
+                "active_flow": "pumasi"
+            }
+
+        # 보여준 결과에 대고 "나도 참여할게", "2번 할게" -> 지원 (목록을 다시 보자는 말은 빼고)
+        plain_apply = is_plain_request(text, PUMASI_FAST_APPLY_RE) and not is_plain_request(text, PUMASI_FAST_LIST_RE)
+        if plain_apply or parse_fast_order(text, PUMASI_FAST_APPLY_SELECT_RE) is not None:
+            print("[pumasi-fastpath] apply to the list just shown")
+            return {
+                "pumasi_intent": "PUMASI_APPLY",
+                "active_flow": "pumasi"
+            }
+
+    # 지원·취소·모집이 끝난 뒤 "다시 수락할게" 처럼 대상 없이 '다시'만 말함 -> 지원 노드에서 어떤 품앗이인지 되묻는다 [AI 추가] 261012
+    if state.get("action") in PUMASI_DONE_ACTIONS and is_repeat_request(text):
+        return {
+            "pumasi_intent": "PUMASI_APPLY",
             "active_flow": "pumasi"
         }
 
@@ -473,73 +541,164 @@ def describe_list_filter(f: PumasiListFilter) -> str:  # 예: "마을회관, 9�
     return ", ".join(parts)
 
 
+# # 목록 검색 조건: Python 먼저 # # [AI 추가] 261012
+# 1) 지금 목록에 있는 할 일 이름 2) 장소 이름 3) 시간대 4) 날짜(오늘·내일·10월 20일…) 로 조건이 다 정해지면 GPT 를 부르지 않는다.
+# 모르는 말이 남으면(기간, '밤', 목록에 없는 이름 등) 기존대로 GPT 로 조건을 뽑는다.
+# 목록을 추리는 조건이므로 부분 일치가 여러 품앗이에 걸리면 걸리는 것을 모두 보여준다 (한 건을 골라 지원하는 것은 지원 흐름에서 따로 확인한다).
+LIST_CORE_PARTICLE_RE = re.compile(r"^(?:에서|에|으로|로)|(?:에서|에|으로|로|은|는|이|가|을|를|만|인)$")
+
+def find_list_filter(text: str, items: list[dict], filler_re: re.Pattern = PUMASI_FAST_LIST_RE) -> Optional[PumasiListFilter]:
+    t = answer_text(text)
+    found_filter = PumasiListFilter()
+
+    if REQUEST_DATE_RE.search(t):  # 날짜는 하루만 (기간·여러 날짜는 GPT)
+        found = take_request_date(t)
+        if found is None or found[0] is None:
+            return None
+        day, t, _ = found
+        found_filter.date_from = found_filter.date_to = day.isoformat()
+
+    if REQUEST_TIME_SLOT_RE.search(t):
+        found = take_request_time_slot(t)
+        if found is None:
+            return None
+        found_filter.time_slot = found[0]["time_slot"]["code"]
+        t = found[1]
+
+    core = filler_re.sub("", fast_text(t))  # 조건이 아닌 말(품앗이·보여줘·거…)을 뺀 나머지 = 할 일 또는 장소 이름
+    if LIST_CORE_PARTICLE_RE.sub("", core):  # 조사만 남았으면("오후에 하는 거" -> "에") 이름 조건은 없다
+        for word in dict.fromkeys((core, LIST_CORE_PARTICLE_RE.sub("", core))):  # "창고에서" -> "창고"
+            if len(word) < 2:
+                continue
+            tasks = {item.get("task") for item in items if word in compact(item.get("task"))}
+            if tasks:  # 한 가지 일에만 맞으면 안내 문장에 그 이름을 그대로 쓴다 ("고추따" -> "고추밭 고추 따기")
+                found_filter.task = tasks.pop() if len(tasks) == 1 else word
+                break
+            places = {item.get("place") for item in items if word in compact(item.get("place"))}
+            if places or any(word in compact(item.get("place_detail")) for item in items):
+                found_filter.place = places.pop() if len(places) == 1 else word
+                break
+        else:
+            return None
+
+    return found_filter if has_list_filter(found_filter) else None
+
+def pumasi_list_filter(text: str, items: list[dict], filler_re: re.Pattern = PUMASI_FAST_LIST_RE) -> PumasiListFilter:
+    found = find_list_filter(text, items, filler_re)
+    if found is not None:
+        print("[pumasi-fastpath] list filter by python", found.model_dump(exclude_none=True))
+        return found
+    return extract_pumasi_list_filter(text)
+
+def pumasi_item_line(i: int, p: dict) -> str:  # 모집 목록 한 줄
+    return (
+        f'{i}. {p["task"]} / '
+        f'{p["work_date"]} / '
+        f'{p["time_slot"]["label"]} / '
+        f'{p["place"]} / '
+        f'{p["applied_count"]}/{p["headcount"]}명 / '
+        f'{p["request_status"]["label"]}'
+    )
+
+# 빈 검색 결과 뒤의 말 (Jev). 혼잣말·감탄을 새 모집 요청으로 바로 만들지 않는다 [AI 추가] 261012
+PUMASI_EMPTY_LIST_FOLLOWUP_CHOICE = Choice(
+    instructions=(
+        "어르신이 품앗이 목록을 조건으로 찾아봤는데 맞는 품앗이가 하나도 없었다. "
+        "그 바로 뒤에 한 말이 무엇을 하려는 것인지 하나만 고른다."
+    ),
+    criteria={
+        "SEARCH": "다른 조건으로 다시 찾거나 목록을 보려 한다. 예: 마을회관 거는 있어?, 다른 날은?, 전체 목록 보여줘, 내일 거 찾아줘",
+        "REQUEST": "직접 새 품앗이 모집을 올리겠다고 분명히 말한다. 예: 그럼 내가 모집할래, 사람 구해줘, 새로 모집 올려줘",
+        "APPLY": "다른 품앗이에 지원하겠다고 말한다. 예: 그럼 다른 거 지원할래, 지원할 수 있는 거 보여줘",
+        "CANCEL": "이미 지원한 품앗이를 취소하겠다고 말한다. 예: 지원한 거 취소할래, 그럼 내가 지원한 거 뺄래",
+        "COMMENT": "결과에 대한 혼잣말·감탄·확인이고 무엇을 하겠다는 요청은 없다. 예: 없네, 도와줄 수 있는 사람이 없네, 아쉽다, 그렇구나",
+    },
+)
+EMPTY_LIST_FOLLOWUP_INTENTS = {
+    "SEARCH": "PUMASI_LIST", "REQUEST": "PUMASI_REQUEST", "APPLY": "PUMASI_APPLY", "CANCEL": "PUMASI_CANCEL", "COMMENT": "PUMASI_LIST",
+}
+
+
 # 품앗이 목록
 def pumasi_list_node(state: AppState):
+    text = state.get("user_message", "").strip()
+
+    # 빈 검색 결과 뒤의 혼잣말 ("도와줄 수 있는 사람이 없네"): 무엇을 할지 고르게 한다 [AI 추가] 261012
+    if state.get("pumasi_list_followup") == "COMMENT":
+        return {
+            "response": "다른 조건으로 찾아볼까요, 아니면 새 품앗이를 모집할까요?",
+            "action": "PUMASI_HELP_REQUEST_LIST",  # 직전 검색 결과(빈 목록)를 문맥으로 계속 둔다
+            "pumasi_list_followup": None
+        }
+
+    # 내 지원 내역만 요청한 경우: 전체 품앗이 목록 없이 지원 내역만 보여준다
+    # [AI 수정] 261012 일반 목록·검색에는 내 지원 내역을 붙이지 않는다 (명시적으로 요청할 때만)
+    if is_my_application_request(text):
+        return my_application_list_response(state, text)
+
     all_pumasi = fetch_pumasi_list()
     pumasi = all_pumasi.copy()
 
-    member_id = state.get("member_id")
-    text = state.get("user_message", "").strip()
-
-    # 내 지원 내역만 요청한 경우: 전체 품앗이 목록 없이 지원 내역만 보여준다
-    my_only = is_my_application_request(text)
-
     # 검색 조건 (장소, 할 일, 날짜·기간, 시간대) [AI 추가] 260928
-    # [AI 수정] 261008 "품앗이 뭐 있어?", "내 지원 내역 보여줘" 처럼 조건이 없는 말은 GPT 로 조건을 뽑지 않는다
+    # [AI 수정] 261008 "품앗이 뭐 있어?" 처럼 조건이 없는 말은 GPT 로 조건을 뽑지 않는다
+    # [AI 수정] 261012 목록에 있는 이름·명백한 날짜/시간대로 정해지는 조건도 GPT 없이
     if is_plain_request(text, PUMASI_FAST_LIST_RE):
         print("[pumasi-fastpath] list without filter (filter extraction skipped)")
         list_filter = None
     else:
-        list_filter = extract_pumasi_list_filter(text)
+        list_filter = pumasi_list_filter(text, all_pumasi)
     filtered = has_list_filter(list_filter)
 
     if filtered:
         pumasi = [p for p in pumasi if matches_list_filter(p, list_filter)]
 
-    # 전체 품앗이 목록
-    if my_only:
-        lines = []
-    elif filtered:
+    if filtered:
         lines = [f"{describe_list_filter(list_filter)} 조건에 맞는 품앗이 목록이에요."]
     else:
         lines = ["품앗이 목록이에요."]
 
-    if my_only:
-        pass
-    elif not pumasi:
+    if not pumasi:
         lines.append("해당 조건의 품앗이가 없어요.")
     else:
-        for i, p in enumerate(pumasi, 1):
-            lines.append(
-                f'{i}. {p["task"]} / '
-                f'{p["work_date"]} / '
-                f'{p["time_slot"]["label"]} / '
-                f'{p["place"]} / '
-                f'{p["applied_count"]}/{p["headcount"]}명 / '
-                f'{p["request_status"]["label"]}'
-            )
+        lines.extend(pumasi_item_line(i, p) for i, p in enumerate(pumasi, 1))
 
-    # 내 지원 목록
+    lines.append("")
+    lines.append("궁금한 품앗이 요청사항이 있으면 말씀해 주세요.")
+
+    # 지원 가능 목록 화면(E-06)으로 보낸다 [AI 수정] 260929
+    # pumasi_help_request_list 는 지원 흐름의 지원 가능 목록 전용이라 여기서는 채우지 않는다 [AI 수정] 260929
+    # 보여준 목록(검색 결과)은 다음 턴의 "나도 참여할게", "2번 할게" 가 가리킬 수 있도록 남긴다 [AI 추가] 261012
+    return {
+        "pumasi_last_list": pumasi,
+        "pumasi_list_followup": None,
+        "action": "PUMASI_HELP_REQUEST_LIST",
+        "response": "\n".join(lines)
+    }
+
+def my_application_list_response(state: AppState, text: str) -> dict:  # 내 지원 내역 (E-10)
     # 지원 완료(APPLIED)와 지원 취소(CANCELLED)를 작업일까지 보여주고, 작업일이 지난 다음 날부터 뺀다.
     # [AI 수정] 261008 APPLIED 만 보여주도록 바뀌어 지원 취소 내역이 사라지던 것을 이전 정책대로 되돌림
     # (취소할 수 있는 목록은 my_cancelable_applications 에서 따로 APPLIED 만 고른다)
     # 모집 목록(모집 중·모집 완료만 옴)과 맞춰 보지 않고, 모집 정보가 함께 오는 내 지원 내역 API 를 쓴다.
-    my_result = fetch_my_pumasi_application_items(member_id)
+    my_result = fetch_my_pumasi_application_items(state.get("member_id"))
     today = now_kst().date().isoformat()
     my_applications = [
         application
         for application in (my_result.get("data", []) if my_result.get("success") else [])
         if application.get("status", {}).get("code") in ("APPLIED", "CANCELLED")
         and str(application.get("work_date", ""))[:10] >= today
-        and (not filtered or matches_list_filter(application, list_filter))  # [AI 추가] 260928  [AI 수정] 260930
     ]
 
-    if my_only:
-        lines.append("내 품앗이 지원 내역이에요.")
+    # 검색 조건 [AI 추가] 260928 [AI 수정] 261012 내 지원 내역 안의 이름·날짜로 먼저 찾는다
+    if is_plain_request(text, PUMASI_FAST_LIST_RE):
+        list_filter = None
     else:
-        lines.append("")
-        lines.append("[내 품앗이 지원 내역]")
+        list_filter = pumasi_list_filter(text, my_applications)
+    filtered = has_list_filter(list_filter)
+    if filtered:
+        my_applications = [a for a in my_applications if matches_list_filter(a, list_filter)]
 
+    lines = ["내 품앗이 지원 내역이에요."]
     if not my_result.get("success"):
         lines.extend(my_result.get("user_sentences") or ["지원 내역을 불러오지 못했어요."])
     elif not my_applications:
@@ -554,15 +713,11 @@ def pumasi_list_node(state: AppState):
                 f'{(application.get("status") or {}).get("label", "")}'  # [AI 수정] 261008 지원 완료 / 지원 취소
             )
 
-    if not my_only:
-        lines.append("")
-        lines.append("궁금한 품앗이 요청사항이 있으면 말씀해 주세요.")
-
-    # 내 지원 내역만 요청하면 백엔드가 내 품앗이 화면(E-10)으로, 아니면 지원 가능 목록 화면(E-06)으로 보낸다 [AI 수정] 260929
-    # pumasi_help_request_list 는 지원 흐름의 지원 가능 목록 전용이라 여기서는 채우지 않는다 [AI 수정] 260929
+    # 내 지원 내역만 요청하면 백엔드가 내 품앗이 화면(E-10)으로 보낸다 [AI 수정] 260929
     return {
         "my_pumasi_application_list": my_applications,  # [AI 추가] 260929
-        "action": "PUMASI_MY_APPLICATION_LIST" if my_only else "PUMASI_HELP_REQUEST_LIST",
+        "pumasi_list_followup": None,
+        "action": "PUMASI_MY_APPLICATION_LIST",
         "response": "\n".join(lines)
     }
 
@@ -606,6 +761,11 @@ def pumasi_apply_node(state: AppState):
 
     all_list = fetch_pumasi_list()  # 모의 데이터, 백엔드 연동
 
+    # 끝난 일 뒤에 대상 없이 "다시 …" -> 새 지원으로 넘기지 않고 어떤 품앗이인지 묻는다 [AI 추가] 261012
+    if state.get("action") in PUMASI_DONE_ACTIONS and is_repeat_request(text) and not names_apply_target(text, all_list):
+        print("[pumasi-fastpath] repeat without target -> clarify")
+        return repeat_clarify_response(state)
+
     # 지원 가능한 품앗이
     available_list = [
         item for item in all_list if item["request_status"]["code"] == "RECRUITING" and item["applied_count"] < item["headcount"]
@@ -613,6 +773,10 @@ def pumasi_apply_node(state: AppState):
 
     # 화면에 번호를 붙여 보여준 목록 ("2번 할게" 를 알아듣기 위해) [AI 추가] 260928
     shown_list = (state.get("pumasi_help_request_list") or []) if state.get("action") == "PUMASI_APPLY_LIST" else []
+    # 직전에 일반 목록/검색 결과를 보여줬다면 그 목록이 번호·"나도 참여할게" 가 가리키는 대상이다 [AI 추가] 261012
+    after_list = state.get("action") == "PUMASI_HELP_REQUEST_LIST" and state.get("pumasi_last_list") is not None
+    if after_list:
+        shown_list = state["pumasi_last_list"]
 
     # # fast path: GPT 없이 정해지는 경우 # # [AI 추가] 261008
     # B. 직전에 보여준 목록에서 번호로 고름 ("1번", "첫 번째 거 할게", "마지막 거")
@@ -634,6 +798,10 @@ def pumasi_apply_node(state: AppState):
         return select_apply_target(picked["help_request_id"] if picked else None, all_list, available_list)
 
     # A. 대상·조건 없이 지원하고 싶다고만 말함 ("품앗이 지원하고 싶어", "일손 좀 돕고 싶어")
+    # [AI 추가] 261012 직전 검색 결과가 있으면 그 결과를 대상으로 본다 ("창고에 쌀 포대 옮기기 보여줘" -> "나도 참여할게")
+    if after_list and is_plain_request(text, PUMASI_FAST_APPLY_RE):
+        return apply_from_shown_list(shown_list, all_list, available_list)
+
     if is_plain_request(text, PUMASI_FAST_APPLY_RE):
         print("[pumasi-fastpath] plain apply -> available list")
         return apply_list_response(available_list, None)
@@ -644,8 +812,9 @@ def pumasi_apply_node(state: AppState):
         return select_apply_target(picked["help_request_id"], all_list, available_list)
 
     # E. 장소·날짜·시간대 조건이 있어 보이면 지원 판단(GPT) 없이 조건만 뽑아 목록을 추린다
+    # [AI 수정] 261012 목록의 이름·명백한 날짜/시간대로 정해지면 조건 추출 GPT 도 부르지 않는다
     if has_filter_cue(text):
-        list_filter = extract_pumasi_list_filter(text)
+        list_filter = pumasi_list_filter(text, all_list, PUMASI_FAST_APPLY_RE)
         if has_list_filter(list_filter):
             print("[pumasi-fastpath] apply with filter (apply decision skipped)")
             return apply_list_response(available_list, list_filter)
@@ -751,6 +920,26 @@ def apply_list_response(available_list: list[dict], list_filter: Optional[Pumasi
 
     return {
         "pumasi_help_request_list": available_list,
+        "response": "\n".join(lines),
+        "action": "PUMASI_APPLY_LIST"
+    }
+
+def apply_from_shown_list(shown_list: list[dict], all_list: list[dict], available_list: list[dict]) -> dict:  # [AI 추가] 261012
+    """직전에 보여준 목록/검색 결과에 대고 대상 없이 지원하겠다고 함."""
+    # 1건: 그 품앗이가 대상 (모집 완료 등 지원할 수 없으면 select_apply_target 이 알려 준다)
+    if len(shown_list) == 1:
+        return select_apply_target(shown_list[0]["help_request_id"], all_list, available_list)
+
+    # 0건: 없는 대상을 고르지 않고 지원할 수 있는 품앗이를 보여준다
+    if not shown_list:
+        result = apply_list_response(available_list, None)
+        return {**result, "response": "방금 찾은 조건에 맞는 품앗이는 없어요.\n" + result["response"]}
+
+    # 여러 건: 임의로 고르지 않고, 보여준 번호 그대로 어느 것인지 묻는다
+    lines = ["방금 보여드린 품앗이 중 어느 것에 지원하시겠어요? 번호나 이름으로 말씀해 주세요."]
+    lines.extend(pumasi_item_line(i, item) for i, item in enumerate(shown_list, 1))
+    return {
+        "pumasi_help_request_list": shown_list,
         "response": "\n".join(lines),
         "action": "PUMASI_APPLY_LIST"
     }
@@ -1081,6 +1270,9 @@ PUMASI_APPLY_CONFLICT_CHOICE = Choice(
     criteria={
         "keep": "기존에 지원한 1번 품앗이를 그대로 유지한다. 예: 1번 할게, 기존 거 할게, 원래 하던 걸로 할게, 먼저 지원한 거",
         "change": "기존 지원을 취소하고 새로 고른 2번 품앗이로 바꾼다. 예: 2번 할게, 새 거 할게, 지금 고른 거, 새로 바꿀게",
+        # [AI 추가] 261012 같은 시간대라 둘 다 할 수는 없다. 둘 다 하겠다거나 어느 쪽인지 알 수 없으면 다시 묻는다
+        "both": "두 품앗이에 모두 참여하겠다고 한다. 예: 둘 다 갈게, 둘 다 할게, 두 개 다 할래, 전부 할게",
+        "unclear": "어느 쪽을 고르는지 알 수 없다. 예: 모르겠어, 글쎄, 뭐가 좋을까, 둘 다 별로야",
     },
 )
 
@@ -1089,9 +1281,10 @@ PUMASI_CONFLICT_SELECT_RE = _fast_words(
 )
 PUMASI_CONFLICT_KEEP_RE = re.compile(r"기존|원래|먼저지원|먼저한|하던|그대로|유지")
 PUMASI_CONFLICT_CHANGE_RE = re.compile(r"새|지금고른|방금고른|바꿀|바꿔|변경|교체")
-PUMASI_CONFLICT_UNSURE_RE = re.compile(r"안|말고|아니|싫")  # "새 거 말고" 처럼 뒤집는 말이 있으면 Jev 로
+PUMASI_CONFLICT_UNSURE_RE = re.compile(r"안|말고|아니|싫|별로")  # "새 거 말고" 처럼 뒤집는 말이 있으면 Jev 로
+PUMASI_CONFLICT_BOTH_RE = re.compile(r"둘다|둘모두|두개다|두개모두|둘이다|전부|모두")  # [AI 추가] 261012
 
-def parse_fast_conflict(text: str) -> Optional[str]:  # 분명한 답이면 "keep" / "change", 아니면 None
+def parse_fast_conflict(text: str) -> Optional[str]:  # 분명한 답이면 "keep" / "change" / "both", 아니면 None
     order = parse_fast_order(text, PUMASI_CONFLICT_SELECT_RE)
     if order in (1, 2):
         return "keep" if order == 1 else "change"
@@ -1102,6 +1295,8 @@ def parse_fast_conflict(text: str) -> Optional[str]:  # 분명한 답이면 "kee
 
     keep = bool(PUMASI_CONFLICT_KEEP_RE.search(t))
     change = bool(PUMASI_CONFLICT_CHANGE_RE.search(t))
+    if PUMASI_CONFLICT_BOTH_RE.search(t) and not (keep or change):  # "둘 다 갈게" [AI 추가] 261012
+        return "both"
     if keep != change:
         return "keep" if keep else "change"
 
@@ -1139,6 +1334,25 @@ def handle_pumasi_apply_conflict_node(state: AppState):
                 "existing_task": conflict["task"],
                 "new_task": selected["task"],
             })
+
+        # 둘 다 하겠다 / 알 수 없음: 하나를 고를 때까지 같은 질문을 이어간다 [AI 추가] 261012
+        if decision not in ("keep", "change"):
+            reason = (
+                "두 품앗이가 같은 시간대라 모두 참여할 수 없어요."
+                if decision == "both"
+                else "어느 품앗이로 할지 잘 모르겠어요."
+            )
+            return {
+                "response": (
+                    f"{reason}\n"
+                    "기존 품앗이와 새 품앗이 중 하나를 골라 주세요.\n\n"
+                    f"1. {conflict['task']} (기존)\n"
+                    f"2. {selected['task']} (새로 고른 것)"
+                ),
+                "action": "pumasi_apply_conflict_confirm",
+                "pumasi_apply_phase": "conflict_confirming",
+                "pumasi_apply_confirm_conflict": None
+            }
 
         return {
             "pumasi_apply_confirm_conflict": decision,
@@ -1311,6 +1525,7 @@ PUMASI_REQUEST_INFO_SYSTEM = """
 - equipment:
   필요한 도구 또는 준비물
   필요 없다고 하면 "없음"
+  준비물이 현장에 이미 있다는 뜻이면 "현장에 있음" ("장비는 거기 있을 거야", "도구는 밭에 다 있어")
 
 - headcount:
   필요한 인원 수. 정수로 반환
@@ -1324,6 +1539,7 @@ PUMASI_REQUEST_INFO_SYSTEM = """
   실제 품앗이를 진행할 날짜.
   "9월 25일", "내일", "이번 주 금요일"처럼 사용자가 작업 날짜를 말하면 추출한다.
   반드시 YYYY-MM-DD 로 쓴다. 이번 주·다음 주는 월요일부터 일요일까지로 본다.
+  명절·장날·절기처럼 달력 정보가 있어야 알 수 있는 날("추석 전날", "다음 장날 전쯤")은 추측하지 말고 null로 둔다.
 
 - stop:
   모집 등록 자체를 그만두겠다는 뜻이면 true. 이때 다른 항목은 모두 null로 둔다.
@@ -1340,8 +1556,304 @@ PUMASI_REQUEST_CONFIRM_CHOICE = Choice(
         "confirm": "현재 내용 그대로 모집 요청을 등록한다. 예: 응, 그래, 그렇게 해, 등록해줘, 맞아",
         "reject": "모집 요청 자체를 하지 않는다. 예: 아니 됐어, 취소할래, 그만할게, 등록하지 말자",
         "modify": "현재 내용 중 일부를 바꾼다. 예: 장소를 바꿀래, 세 명 말고 두 명으로 해줘, 시간을 오후로 바꿀래",
+        # [AI 추가] 261012 망설이는 말이 reject(모집 삭제)나 modify(GPT 호출)로 갈리던 문제 -> 요약을 다시 보여주고 사용자가 정하게 한다
+        "hold": "아직 정하지 않았거나 잠깐 멈춘다. 등록·취소·수정 어느 쪽인지 분명하지 않다. 예: 잠깐, 응 아니 잠깐, 생각 좀 해볼게, 음, 다시 한번 볼게",
     },
 )
+
+# 모집 시작 발화에 모집 정보(slot)가 있는지 [AI 추가] 261012
+# 이 노드에 왔다면 의도는 이미 PUMASI_REQUEST 로 정해졌다. 그래서 '모집해줘' 같은 서술어는 따로 알아들을 필요가 없고,
+# 서술어 앞에 일반 명사(품앗이·사람·일손…)만 있으면 날짜·장소·할 일·인원 같은 값이 없는 것이다 -> GPT 추출을 건너뛴다.
+# 모르는 말이 하나라도 남으면(고추, 밭일, 청소, 내일, 두 명…) 값일 수 있으므로 기존대로 GPT 로 뽑는다.
+PUMASI_REQUEST_GENERIC_RE = _fast_words("품앗이", "사람", "일손", "도우미", "도와줄", "도울", "하나", "좀")
+# 모집하다·구하다·찾다·등록하다·올리다·부르다·요청하다 + 짧은 맺음말 ("모집해줘", "구해야겠어", "등록할래요")
+PUMASI_REQUEST_PREDICATE_RE = re.compile(
+    r"(?:모집|구해|구하|구합|구할|찾아|등록|올려|불러|요청)(?:[가-힣]{0,6}?(?:줘|요|래|게|자|어|다|까|해))?"
+)
+
+def has_request_slot_cue(text: str) -> bool:
+    """모집 시작 발화에 날짜·장소·할 일·장비·인원·마감 후보가 될 말이 있으면 True."""
+    rest = PUMASI_REQUEST_GENERIC_RE.sub("", fast_text(text))
+    if PUMASI_FILTER_CUE_RE.search(rest):  # 날짜·시간대·장소 표현이 서술어에 붙어 있는 경우 ("모집해줘내일")
+        return True
+    return not PUMASI_REQUEST_PREDICATE_RE.fullmatch(rest)
+
+
+# # 모집 정보 답변: Python 으로 정해지는 값 # # [AI 추가] 261012
+# 지금 묻는 항목(expected_field)에 대한 답이 명백한 값 + 맺음말뿐이면 GPT 없이 값을 정한다.
+# 값 말고 다른 말이 남거나(장소·할 일·부정·'쯤' 같은 애매한 말) 값이 둘 이상이면 None -> Jev/GPT 로 넘긴다.
+REQUEST_FIELD_LABELS = {  # 안내 문장용 (조사 포함)
+    "work_date": "날짜가", "time_slot": "시간이", "place": "장소가", "task": "할 일이",
+    "equipment": "준비물이", "headcount": "모집 인원이", "apply_deadline_at": "모집 마감이",
+}
+REQUEST_DEFER_VALUES = {"place": "미정"}  # 나중에 알려주겠다고 하면 이 값으로 두고 넘어가는 항목 (나머지는 지금 정해야 한다)
+
+REQUEST_TIME_SLOTS = {"하루종일": "ALL_DAY", "종일": "ALL_DAY", "오전": "MORNING", "아침": "MORNING", "오후": "AFTERNOON"}
+REQUEST_TIME_SLOT_RE = re.compile("|".join(sorted(REQUEST_TIME_SLOTS, key=len, reverse=True)))
+REQUEST_RELATIVE_DAYS = {"그제": -2, "어제": -1, "오늘": 0, "내일": 1, "모레": 2, "글피": 3}
+WEEKDAY_INDEX = {d: i for i, d in enumerate("월화수목금토일")}
+REQUEST_DATE_RE = re.compile(
+    r"(?P<iy>\d{4})[-./](?P<im>\d{1,2})[-./](?P<id>\d{1,2})"
+    r"|(?:(?P<y>\d{4})년)?(?P<m>\d{1,2})월(?P<d>\d{1,2})일"
+    r"|(?P<sm>\d{1,2})/(?P<sd>\d{1,2})"
+    r"|(?P<rel>" + "|".join(REQUEST_RELATIVE_DAYS) + r")"
+    r"|(?P<week>이번주|다음주|담주)?(?P<wd>[월화수목금토일])요일"
+)
+# "오후 6시", "저녁 6시 30분", "18시", "18:00". 오전/오후 없이 12시 이하면 애매하므로 GPT 로 넘긴다
+REQUEST_TIME_RE = re.compile(
+    r"(?P<mer>오전|오후|아침|낮|저녁|밤)?(?P<h>\d{1,2})(?:시(?:(?P<mi>\d{1,2})분|(?P<half>반))?|:(?P<cm>\d{2}))"
+)
+KOREAN_COUNT_UNITS = {"한": 1, "하나": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "석": 3, "네": 4, "넷": 4,
+                      "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9}
+KOREAN_COUNT_TENS = {"열": 10, "스무": 20, "스물": 20}
+REQUEST_HEADCOUNT_RE = re.compile(
+    r"(?P<n>\d{1,3})(?P<u1>명|사람|분)?"
+    r"|(?P<k>(?:열|스무|스물)?(?:" + "|".join(sorted(KOREAN_COUNT_UNITS, key=len, reverse=True)) + r")|열|스무|스물)"
+    r"(?P<u2>명|사람|분)?"
+)
+# 준비물이 없다는 답 ("없어", "필요 없어", "준비물은 따로 없어", "안 해도 돼")
+REQUEST_EQUIPMENT_NONE_RE = re.compile(
+    r"(?:(?:준비물|도구|장비|그런거|따로|딱히|별로|아무것도)(?:은|는|도|이|가)?)*(?:필요)?(?:없|안해도|안챙겨도|안가져와도)[가-힣]{0,4}"
+)
+# 값 뒤에 붙는 조사와 맺음말 ("10월 20일이요", "오전에 해줘", "2명 정도", "18일까지 받을게")
+REQUEST_ANSWER_TAIL_RE = re.compile(
+    r"(?:은|는|이|가|을|를|에|로|으로|만|정도|까지|부터)?"
+    r"(?:(?:이|이에|에|예)?요|입니다|이야|야|(?:해|하|할|합|받|부탁|와|도와|필요|모집|구해|있|바꿔|바꾸|변경)[가-힣]{0,4})?"
+)
+REQUEST_NEGATION_RE = re.compile(r"안|말|아니|못|않|싫|지마")
+
+# 품앗이는 날짜(내일 이후) + 오전/오후/종일 로만 모집한다. "지금 바로 와줘" 같은 즉시 출동은 이 틀로 바꿀 수 없다 [AI 추가] 261012
+REQUEST_IMMEDIATE_RE = re.compile(r"지금|당장|즉시|곧바로|바로와|바로오")
+IMMEDIATE_REQUEST_NOTICE = "품앗이는 지금 바로 오는 방식으로는 모집할 수 없어요. 내일 이후 날짜와 오전·오후·종일 중에서 정해 주세요."
+
+def is_immediate_request(text: str) -> bool:
+    return bool(REQUEST_IMMEDIATE_RE.search(fast_text(text)))
+
+def answer_text(text: str) -> str:  # 공백·문장부호를 빼되 날짜·시각에 쓰는 - . / : 는 남긴다
+    return re.sub(r"[^0-9A-Za-z가-힣\-./:]", "", text or "")
+
+def infer_year(month: int, day: int, today) -> Optional[datetime]:
+    """연도 없이 말한 날짜. 한 달 넘게 지난 날짜면 내년으로 본다 (12월에 '1월 5일'). 없는 날짜면 None."""
+    for year in (today.year, today.year + 1):
+        try:
+            candidate = datetime(year, month, day).date()
+        except ValueError:
+            return None
+        if (today - candidate).days <= 31:
+            return candidate
+    return candidate
+
+def take_request_date(t: str):
+    """t 에 날짜가 딱 하나 있으면 (날짜 또는 None(없는 날짜), 그 날짜를 지운 나머지, 원래 표현). 없거나 여럿이면 None."""
+    matches = list(REQUEST_DATE_RE.finditer(t))
+    if len(matches) != 1:
+        return None
+    m = matches[0]
+    today = now_kst().date()
+    rest = t[:m.start()] + t[m.end():]
+
+    try:
+        if m.group("iy"):
+            day = datetime(int(m.group("iy")), int(m.group("im")), int(m.group("id"))).date()
+        elif m.group("m"):
+            day = (datetime(int(m.group("y")), int(m.group("m")), int(m.group("d"))).date() if m.group("y")
+                   else infer_year(int(m.group("m")), int(m.group("d")), today))
+        elif m.group("sm"):
+            day = infer_year(int(m.group("sm")), int(m.group("sd")), today)
+        elif m.group("rel"):
+            day = today + timedelta(days=REQUEST_RELATIVE_DAYS[m.group("rel")])
+        else:  # 요일: '이번 주/다음 주'는 월요일부터 일요일까지, 그냥 '화요일'은 오늘 뒤 가장 가까운 그 요일
+            index = WEEKDAY_INDEX[m.group("wd")]
+            if m.group("week"):
+                monday = today - timedelta(days=today.weekday()) + timedelta(days=0 if m.group("week") == "이번주" else 7)
+                day = monday + timedelta(days=index)
+            else:
+                day = today + timedelta(days=(index - today.weekday() - 1) % 7 + 1)
+    except ValueError:
+        day = None
+
+    said = f"{m.group('m')}월 {m.group('d')}일" if m.group("m") else m.group(0)  # 안내 문장용 ("2월 30일")
+    return day, rest, said
+
+def take_request_time(t: str):  # (시, 분, 나머지) 또는 None
+    matches = list(REQUEST_TIME_RE.finditer(t))
+    if len(matches) != 1:
+        return None
+    m = matches[0]
+    hour = int(m.group("h"))
+    minute = int(m.group("mi") or m.group("cm") or (30 if m.group("half") else 0))
+    if m.group("mer") in ("오후", "저녁", "밤", "낮") and hour < 12:
+        hour = hour if (m.group("mer") == "낮" and hour >= 11) else hour + 12
+    elif not m.group("mer") and hour <= 12:
+        return None  # 오전/오후를 말하지 않은 "6시" 는 애매하다
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        return None
+    return hour, minute, t[:m.start()] + t[m.end():]
+
+def take_request_time_slot(t: str):  # ({"time_slot": ...}, 나머지) 또는 None
+    matches = list(REQUEST_TIME_SLOT_RE.finditer(t))
+    codes = {REQUEST_TIME_SLOTS[m.group(0)] for m in matches}
+    if len(codes) != 1:
+        return None
+    code = codes.pop()
+    rest = REQUEST_TIME_SLOT_RE.sub("", t)
+    return {"time_slot": {"code": code, "label": TIME_SLOT_LABELS[code]}}, rest
+
+def take_request_headcount(t: str, expected: bool):  # ({"headcount": n}, 나머지) 또는 None
+    matches = list(REQUEST_HEADCOUNT_RE.finditer(t))
+    with_unit = [m for m in matches if m.group("u1") or m.group("u2")]
+    # 묻는 중이 아니면 '명/사람'이 붙은 것만 인원으로 본다. 묻는 중이면 "둘이요", "3" 도 인원이다
+    candidates = with_unit if (with_unit or not expected) else matches
+    if len(candidates) != 1:
+        return None
+    m = candidates[0]
+
+    if m.group("n"):
+        count = int(m.group("n"))
+    else:
+        word = m.group("k")
+        tens = next((v for k, v in KOREAN_COUNT_TENS.items() if word.startswith(k)), 0)
+        unit_word = word[len(next((k for k in KOREAN_COUNT_TENS if word.startswith(k)), "")):]
+        count = tens + KOREAN_COUNT_UNITS.get(unit_word, 0)
+
+    if count < 1:
+        return None
+    return {"headcount": count}, t[:m.start()] + t[m.end():]
+
+def parse_request_answer(text: str, expected_field: str) -> Optional[tuple[dict, Optional[str]]]:
+    """묻는 항목에 대한 명백한 답이면 (정한 값, 안내 문장), 아니면 None (그때만 Jev/GPT)."""
+    t = answer_text(text)
+
+    if expected_field == "equipment":
+        return ({"equipment": "없음"}, None) if REQUEST_EQUIPMENT_NONE_RE.fullmatch(fast_text(text)) else None
+
+    values, notice = {}, None
+
+    if expected_field in ("work_date", "apply_deadline_at"):
+        found = take_request_date(t)
+        if found is None:
+            return None
+        day, t, said = found
+
+        if day is None:
+            notice = f"{said}은 없는 날짜예요."
+        elif expected_field == "work_date":
+            values["work_date"] = day.isoformat()
+        else:
+            time_found = take_request_time(t)
+            hour, minute = (23, 59) if time_found is None else time_found[:2]  # 시각을 말하지 않으면 그날 끝까지
+            if time_found is not None:
+                t = time_found[2]
+            elif REQUEST_TIME_RE.search(t):  # "6시" 처럼 오전/오후가 애매한 시각
+                return None
+            values["apply_deadline_at"] = datetime(day.year, day.month, day.day, hour, minute, tzinfo=KST).isoformat()
+    elif expected_field == "time_slot":
+        found = take_request_time_slot(t)
+        if found is None:
+            return None
+        values, t = found
+    elif expected_field == "headcount":
+        found = take_request_headcount(t, expected=True)
+        if found is None:
+            return None
+        values, t = found
+    else:
+        return None  # 장소·할 일은 자유로운 말이라 GPT 로 뽑는다
+
+    # 함께 말한 시간대·인원 ("내일 오전", "10월 20일 두 명")
+    if expected_field not in ("time_slot", "apply_deadline_at") and (found := take_request_time_slot(t)):
+        values.update(found[0])
+        t = found[1]
+    if expected_field != "headcount" and (found := take_request_headcount(t, expected=False)):
+        values.update(found[0])
+        t = found[1]
+
+    rest = re.sub(r"[\-./:]", "", t)
+    if REQUEST_NEGATION_RE.search(rest) or not REQUEST_ANSWER_TAIL_RE.fullmatch(rest):
+        return None
+    return values, notice
+
+def check_request_values(request: dict) -> tuple[dict, Optional[str]]:
+    """Python 이든 GPT 든 뽑은 값을 저장하기 전에 확인한다. 백엔드가 받지 않는 값은 비우고 이유를 알려 준다. [AI 수정] 261012
+    - 작업 날짜: 실제 있는 날짜이고 내일 이후 (백엔드 규칙)
+    - 모집 마감: 날짜·시각으로 읽히고, 아직 지나지 않았고, 작업 날짜보다 늦지 않음
+    - 모집 인원: 1명 이상"""
+    request = dict(request)
+    notices = []
+    today = now_kst().date().isoformat()
+
+    if request.get("work_date"):
+        raw = str(request["work_date"])
+        work_date = valid_day(raw)
+        if work_date is None:
+            m = re.match(r"\d{4}-(\d{1,2})-(\d{1,2})", raw)
+            notices.append(f"{int(m.group(1))}월 {int(m.group(2))}일은 없는 날짜예요." if m else "날짜를 알아듣지 못했어요.")
+        elif work_date < today:
+            notices.append(f"{korean_day(work_date)}은 이미 지난 날짜예요. 작업 날짜는 내일 이후로 정해 주세요.")
+        elif work_date == today:
+            notices.append("오늘 바로 하는 품앗이는 모집할 수 없어요. 작업 날짜는 내일 이후로 정해 주세요.")
+
+        if work_date is None or work_date <= today:
+            request.pop("work_date")
+        else:
+            request["work_date"] = work_date
+
+    if request.get("apply_deadline_at"):
+        try:
+            deadline = datetime.fromisoformat(str(request["apply_deadline_at"]))
+        except ValueError:
+            deadline = None
+        if deadline is not None:
+            deadline = (deadline if deadline.tzinfo else deadline.replace(tzinfo=KST)).astimezone(KST)
+
+        if deadline is None:
+            request.pop("apply_deadline_at")
+            notices.append("모집 마감을 알아듣지 못했어요. 몇 월 며칠까지인지 말씀해 주세요.")
+        elif deadline <= now_kst():
+            request.pop("apply_deadline_at")
+            notices.append(f"{describe_deadline(deadline.isoformat())}는 이미 지난 때예요.")
+        elif request.get("work_date") and deadline.date().isoformat() > request["work_date"]:
+            request.pop("apply_deadline_at")
+            notices.append(
+                f"모집 마감({describe_deadline(deadline.isoformat())})이 작업 날짜({korean_day(request['work_date'])})보다 늦어요. "
+                "작업 날짜 전으로 정해 주세요."
+            )
+
+    if "headcount" in request and not (isinstance(request["headcount"], int) and request["headcount"] >= 1):
+        request.pop("headcount")
+        notices.append("모집 인원은 1명 이상으로 말씀해 주세요.")
+
+    return request, " ".join(notices) or None
+
+# 묻는 항목에 대한 답의 성격 (Jev). 값 자체는 Python 또는 GPT 가 뽑는다 [AI 추가] 261012
+PUMASI_SLOT_ANSWER_CHOICE = Choice(
+    instructions=(
+        "품앗이 모집 글을 만드는 중에 키오스크가 expected_field 항목을 물었고, user_message 는 그에 대한 어르신의 답이다. "
+        "항목: work_date=작업 날짜, time_slot=오전·오후·종일, place=장소, task=할 일, equipment=준비물, "
+        "headcount=모집 인원, apply_deadline_at=지원 마감. 답이 어떤 성격인지 하나만 고른다."
+    ),
+    criteria={
+        "VALUE": (
+            "모집 정보를 말한다 (물은 항목의 값이거나 다른 모집 항목의 값). 날짜·시간·장소·할 일·인원·준비물 등. "
+            "준비물을 물었을 때 '필요 없어', '없어', '안 해도 돼'처럼 준비물이 없다는 답도 VALUE 다. "
+            "예: 모레쯤, 우리 밭으로 와줘, 장비는 거기 있을 거야, 두 명 더 불러줘, 다음 장날 전쯤"
+        ),
+        "DEFER": "지금은 정하지 못했고 나중에 정하거나 알려주겠다. 예: 주소는 나중에 알려줄게, 아직 안 정했어, 그건 이따가 말할게",
+        "STOP": "모집 등록 자체를 그만둔다. 예: 아 됐다 필요없겠다, 그만할래, 모집 안 해도 되겠다, 그냥 안 할래",
+        "OTHER": (
+            "물은 항목의 값도 다른 모집 정보도 없는 말. 확인·재촉·되묻기 등. "
+            "예: 그대로 등록해, 응, 알아서 해줘, 뭐라고?, 빨리 올려줘"
+        ),
+    },
+)
+
+def collecting_result(request: dict, notice: Optional[str] = None) -> dict:  # 모은 값을 확인하고 다음 항목을 묻는 단계로
+    request, invalid_notice = check_request_values(request)
+    return {
+        "pumasi_request_state": request,
+        "pumasi_request_notice": " ".join(n for n in (notice, invalid_notice) if n) or None,
+        "action": "PUMASI_REQUEST_COLLECTING"
+    }
 
 def pumasi_request_node(state: AppState):
     text = state.get("user_message", "").strip()
@@ -1362,13 +1874,25 @@ def pumasi_request_node(state: AppState):
         "action": "PUMASI_REQUEST_STOPPED",
         "pumasi_request_state": None,
         "pumasi_missing_fields": [],
-        "pumasi_confirm": None
+        "pumasi_confirm": None,
+        "pumasi_request_notice": None
     }
 
     # 모집 요청 최종 확인 응답
-    if state.get("action") == "pumasi_confirm":
+    # [AI 수정] 261012 modify 는 확인 질문만 다시 보여주고 수정 내용을 반영하지 않던 문제 -> 아래 추출로 보낸다
+    modifying = state.get("action") == "pumasi_confirm" and state.get("pumasi_confirm") == "modify"
+    if state.get("action") == "pumasi_confirm" and not modifying:
         if state.get("pumasi_confirm") == "reject":
             return stopped
+
+        # 망설임(hold): GPT 없이 요약을 다시 보여주고 등록·수정·그만두기를 사용자가 정하게 한다 [AI 추가] 261012
+        # (pumasi_confirm 을 비우면 check_request -> confirm_pumasi_request 가 요약을 다시 보여주고 답을 기다린다)
+        if state.get("pumasi_confirm") == "hold":
+            return {
+                "action": "pumasi_confirm",
+                "pumasi_confirm": None,
+                "pumasi_request_notice": "네, 천천히 확인해 보세요. 이대로 올릴지, 바꿀 곳이 있는지, 그만둘지 말씀해 주세요."
+            }
 
         return {
             "action": "pumasi_confirm"
@@ -1380,7 +1904,67 @@ def pumasi_request_node(state: AppState):
     missing_fields = state.get("pumasi_missing_fields", [])
     expected_field = missing_fields[0] if missing_fields else None
 
-    extraction_input = f"""
+    collecting = state.get("action") == "PUMASI_REQUEST_COLLECTING"
+
+    # 모집 시작 발화에 모집 정보가 하나도 없으면 GPT 없이 바로 빠진 항목을 묻는다 ("품앗이 사람 모집해줘") [AI 추가] 261012
+    # 정보를 모으는 중(질문에 대한 답)에는 짧은 답도 값이므로 여기서 거르지 않는다
+    if not collecting and not modifying and not has_request_slot_cue(text):
+        print("[pumasi-fastpath] request start without slot (extraction skipped)")
+        return collecting_result(current_request)
+
+    # 항목을 묻는 중: 명백한 값은 Python -> 답의 성격은 Jev -> 값 추출이 필요할 때만 GPT [AI 추가] 261012
+    if collecting and expected_field:
+        # "지금 바로 와줘": 날짜·시간대로 바꿀 수 없는 요청은 오늘/오전 등으로 바꾸지 않고 다시 묻는다
+        if expected_field in ("work_date", "time_slot") and is_immediate_request(text):
+            return collecting_result(current_request, IMMEDIATE_REQUEST_NOTICE)
+
+        fast = parse_request_answer(text, expected_field)
+        if fast is not None:
+            values, notice = fast
+            print(f"[pumasi-fastpath] request answer {expected_field} -> {values}")
+            return collecting_result({**current_request, **values}, notice)
+
+        disposition = classify_pumasi_choice(
+            "slot_answer", PUMASI_SLOT_ANSWER_CHOICE, {"expected_field": expected_field, "user_message": text}
+        )
+
+        if disposition == "STOP":
+            return stopped
+
+        if disposition == "DEFER":
+            if expected_field in REQUEST_DEFER_VALUES:  # 장소는 '미정'으로 두고 다음 항목으로
+                value = REQUEST_DEFER_VALUES[expected_field]
+                label = REQUEST_FIELD_LABELS[expected_field][:-1]
+                return collecting_result({**current_request, expected_field: value}, f"{label}는 '{value}'으로 둘게요.")
+            return collecting_result(current_request, f"모집 글을 올리려면 {REQUEST_FIELD_LABELS[expected_field]} 지금 필요해요.")
+
+        if disposition == "OTHER":  # "그대로 등록해" 처럼 값이 없는 말: 빠진 항목을 다시 묻는다
+            return collecting_result(current_request)
+
+    # 최종 확인에서 고치겠다고 함: "두 명으로 해줘", "모레로 바꿔줘" 처럼 새 값 하나가 명백하면 Python 으로 [AI 추가] 261012
+    # ("세 명 말고 두 명", "장소를 마을회관으로" 처럼 부정·자유로운 값이 섞이면 아래 GPT)
+    if modifying:
+        for field in ("work_date", "time_slot", "headcount", "apply_deadline_at"):
+            if (fast := parse_request_answer(text, field)) is not None:
+                values, notice = fast
+                print(f"[pumasi-fastpath] modify {field} -> {values}")
+                return {**collecting_result({**current_request, **values}, notice or "말씀하신 대로 바꿨어요."), "pumasi_confirm": None}
+
+    if modifying:  # [AI 추가] 261012 최종 확인에서 고치겠다고 함: 바꾸려는 새 값만 뽑는다
+        extraction_input = f"""
+{today_line()}
+사용자가 아래 모집 내용 중 일부를 바꾸려고 한다.
+바꾸려는 항목의 새 값만 추출하고, 바꾸지 않는 항목은 null 로 둔다.
+"A 말고 B" 이면 B 가 새 값이다. 바꿀 항목만 말하고 새 값을 말하지 않았으면 그 항목도 null 이다.
+
+현재 모집 내용:
+{json.dumps(current_request, ensure_ascii=False)}
+
+사용자 응답:
+{text}
+"""
+    else:
+        extraction_input = f"""
 {today_line()}
 현재 수집해야 하는 항목: {expected_field}
 
@@ -1424,21 +2008,38 @@ def pumasi_request_node(state: AppState):
 
     if extracted.work_date:
         updated_request["work_date"] = extracted.work_date
-    
-    # Mock 테스트용 보정:
-    # 현재 모집 마감일을 묻고 있는데 모델이 추출하지 못하면
-    # 사용자 발화를 그대로 저장
-    if (
-        expected_field == "apply_deadline_at"
-        and not updated_request.get("apply_deadline_at")
-        and text
-    ):
-        updated_request["apply_deadline_at"] = text
 
-    return {
-        "pumasi_request_state": updated_request,
-        "action": "PUMASI_REQUEST_COLLECTING"
-    }
+    # [AI 수정] 261012 모집 마감을 못 뽑으면 발화를 그대로 저장하던 모의 보정은 뺐다 (백엔드가 받지 않는 값이 저장됐다).
+    # 마감은 Python 파서와 GPT 가 날짜·시각으로 정하고, 정하지 못하면 다시 묻는다.
+
+    notice = None
+
+    # "지금 바로 와줘": GPT 가 오늘/오전 등으로 바꿨어도 쓰지 않는다 (사용자가 날짜·시간대를 직접 말한 경우만 남긴다) [AI 추가] 261012
+    if is_immediate_request(text):
+        t = answer_text(text)
+        if not REQUEST_DATE_RE.search(t):
+            updated_request.pop("work_date", None)
+            if current_request.get("work_date"):
+                updated_request["work_date"] = current_request["work_date"]
+        if not REQUEST_TIME_SLOT_RE.search(t):
+            updated_request.pop("time_slot", None)
+            if current_request.get("time_slot"):
+                updated_request["time_slot"] = current_request["time_slot"]
+        notice = IMMEDIATE_REQUEST_NOTICE
+
+    # 날짜를 물었는데 날짜로 정하지 못함 (명절·장날처럼 달력이 있어야 아는 날 등) -> 추측하지 않고 다시 묻는다 [AI 추가] 261012
+    elif expected_field == "work_date" and updated_request == current_request:
+        notice = "몇 월 며칠인지 날짜로 말씀해 주세요."
+
+    if modifying:  # 고친 내용으로 다시 확인받는다 (check_request -> 빠진 값이 없으면 confirm_pumasi_request 가 요약을 다시 보여준다)
+        if notice is None:
+            notice = (
+                "말씀하신 대로 바꿨어요." if updated_request != current_request
+                else "무엇을 어떻게 바꿀지 말씀해 주세요. 예: '두 명으로', '장소는 마을회관으로'"
+            )
+        return {**collecting_result(updated_request, notice), "pumasi_confirm": None}
+
+    return collecting_result(updated_request, notice)
 
 def route_after_pumasi_request(state: AppState):
     # [백엔드 수정] 비회원(본인 확인 전)이면 안내 후 종료
@@ -1510,6 +2111,7 @@ def confirm_pumasi_request_node(state: AppState):  # 사용자에게 품앗이 �
     deadline = describe_deadline(request.get("apply_deadline_at", ""))  # [AI 수정] 260930
 
     response = (
+        (f"{notice}\n" if (notice := state.get("pumasi_request_notice")) else "") +  # [AI 추가] 261012
         "다음 내용으로 품앗이 사람을 모집할까요?\n\n"
         f"- 날짜: {work_date}\n"
         f"- 시간: {time_label}\n"
@@ -1522,7 +2124,8 @@ def confirm_pumasi_request_node(state: AppState):  # 사용자에게 품앗이 �
 
     return {
         "response": response,
-        "action": "pumasi_confirm"
+        "action": "pumasi_confirm",
+        "pumasi_request_notice": None
     }
 
 def confirm_pumasi_request(state: AppState):  # 라우팅 함수: 사용자가 품앗이 지원을 최종 확정할지 말지 결정
@@ -1561,12 +2164,16 @@ def pumasi_request_missing_node(state: AppState):
         "apply_deadline_at": "품앗이 지원은 언제까지 받을까요?"
     }
 
+    question = question_map.get(
+        field,
+        "품앗이 모집에 필요한 정보를 더 말씀해 주세요."
+    )
+    notice = state.get("pumasi_request_notice")  # 이번 답을 받지 못한 이유 등 ("작업 날짜는 내일 이후로 정해 주세요.") [AI 추가] 261012
+
     return {
-        "response": question_map.get(
-            field,
-            "품앗이 모집에 필요한 정보를 더 말씀해 주세요."
-        ),
-        "action": "PUMASI_REQUEST_COLLECTING"
+        "response": f"{notice}\n{question}" if notice else question,
+        "action": "PUMASI_REQUEST_COLLECTING",
+        "pumasi_request_notice": None
     }
 
 
