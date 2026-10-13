@@ -6,3 +6,4 @@ insightface>=2.0  # 2.0부터 라이브니스(--liveness) 애드온이 있음
 onnxruntime
 fastapi==0.115.*
 uvicorn[standard]==0.32.*
+websockets  # server_client.py (테스트용으로 camera_server.py에 붙는 클라이언트)
