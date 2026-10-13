@@ -68,6 +68,7 @@ class AppState(TypedDict, total=False):
     pumasi_request_state: Optional[dict]
     pumasi_missing_fields: Optional[list]
     pumasi_confirm: Optional[str]  # "confirm" | "reject" | "modify"
+    pumasi_slot_answer: Optional[str]  # 묻는 항목에 대한 답의 성격 VALUE/DEFER/STOP/OTHER (pumasi 노드가 보고 pumasi_request 가 쓴다) [AI 추가] 261012
     pumasi_request_notice: Optional[str]  # 다음 질문 앞에 붙일 안내 (받지 못한 값의 이유 등) [AI 추가] 261012
 
     # 품앗이 지원 취소 [AI 추가] 260928

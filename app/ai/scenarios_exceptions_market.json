@@ -1,5 +1,6 @@
 {
   "repeat": 1,
+  "reset_before_each": ["cart", "orders"],
   "login": {
     "birth_date": "1951-07-04",
     "pin": "5182"

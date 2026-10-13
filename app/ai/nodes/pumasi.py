@@ -79,12 +79,17 @@ PUMASI_ROUTE_CHOICE = Choice(
             "예: 품앗이 지원한 거 취소할래, 내일 밭일하겠다고 한 거 그냥 안 할래, "
             "몸이 안 좋아서 오늘은 쉴래, 취소할 수 있는 품앗이 지원 보여줘."
         ),
+        # [AI 추가] 261012 결과 보고는 모집한 사람이 품앗이가 끝난 뒤 누가 왔는지 알리는 것 (API-HLP-12, 내 품앗이 화면)
+        "PUMASI_RESULT_REPORT": (
+            "본인이 모집한 품앗이가 끝난 뒤, 누가 와서 일했는지 등 결과를 보고하려는 경우. "
+            "예: 품앗이 결과 보고할래, 결과 알려줄게, 누가 왔는지 알려줄게, 어제 품앗이 다 끝났어 결과 올릴게."
+        ),
     },
 )
 
 # 아래 GPT 분류 정의는 모델 비교 스크립트(scripts/bench_llm_models.py)에서 쓰므로 남겨 둔다 (노드에서는 위 Jev 를 쓴다)
 class PumasiDecision(BaseModel):
-    intent: Literal["PUMASI_REQUEST", "PUMASI_APPLY", "PUMASI_LIST", "PUMASI_CANCEL"]  # [AI 수정] 260928
+    intent: Literal["PUMASI_REQUEST", "PUMASI_APPLY", "PUMASI_LIST", "PUMASI_CANCEL", "PUMASI_RESULT_REPORT"]  # [AI 수정] 260928 [AI 수정] 261012
 
 # [AI 수정] 260928
 PUMASI_SYSTEM = """
@@ -108,6 +113,9 @@ PUMASI_SYSTEM = """
 
 - PUMASI_CANCEL:
   - 사용자가 지원한 품앗이 목록 중에서 취소하고 싶은 것이 있을 경우.
+
+- PUMASI_RESULT_REPORT:
+  - 사용자가 본인이 모집한 품앗이가 끝난 뒤, 누가 와서 일했는지 등 결과를 보고하려는 경우.
 
 중요:
 - "모집", "사람 구해줘", "도와줄 사람 필요해", "올려줘", "요청 등록" 등은
@@ -147,6 +155,11 @@ PUMASI_SYSTEM = """
 - "내일 밭일하겠다고 한거 그냥 안할래" -> PUMASI_CANCEL
 - "품앗이 지원한거 취소할레" -> PUMASI_CANCEL
 - "지금 몸상태가 안좋아서 오늘은 쉴래" -> PUMASI_CANCEL
+
+[PUMASI_RESULT_REPORT]
+- "품앗이 결과 보고할래" -> PUMASI_RESULT_REPORT
+- "결과 알려줄게" -> PUMASI_RESULT_REPORT
+- "누가 왔는지 알려줄게" -> PUMASI_RESULT_REPORT
 """
 
 # 내 지원 내역 조회 요청 키워드 (이 경우 전체 품앗이 목록 없이 내 지원 내역만 보여준다)
@@ -411,6 +424,17 @@ def pumasi_node(state: AppState):
             "request_confirm", PUMASI_REQUEST_CONFIRM_CHOICE, {"user_message": text}
         )
 
+        # 확인과 상관없는 다른 요청("결과 알려줄게"): 모집 내용은 그대로 두고 그 기능으로 간다 [AI 추가] 261012
+        # 다시 모집 얘기면 요약을 다시 보여준다 (hold)
+        if decision == "other":
+            if intent := other_pumasi_intent(text):
+                return {
+                    "pumasi_intent": intent,
+                    "pumasi_confirm": None,
+                    "active_flow": "pumasi"
+                }
+            decision = "hold"
+
         return {
             "pumasi_intent": "PUMASI_REQUEST",
             "pumasi_confirm": decision,
@@ -418,9 +442,32 @@ def pumasi_node(state: AppState):
         }
 
     # 품앗이 요청 정보 수집 중
+    # [AI 수정] 261012 묻는 항목에 대한 답의 성격(slot_answer)을 여기서 본다. 다른 품앗이 기능 요청이면
+    # 모집 내용은 그대로 두고 그 기능으로 보낸다 (pumasi_request 노드에서는 다른 기능으로 갈 수 없다).
+    # 명백한 값·즉시 출동 요청은 pumasi_request 가 Python 으로 처리하므로 Jev 를 부르지 않는다.
     if state.get("action") == "PUMASI_REQUEST_COLLECTING":
+        missing_fields = state.get("pumasi_missing_fields") or []
+        expected_field = missing_fields[0] if missing_fields else None
+        disposition = None
+
+        handled_by_python = (
+            (expected_field in ("work_date", "time_slot") and is_immediate_request(text))
+            or parse_request_answer(text, expected_field) is not None
+        )
+        if expected_field and not handled_by_python:
+            disposition = classify_pumasi_choice(
+                "slot_answer", PUMASI_SLOT_ANSWER_CHOICE, {"expected_field": expected_field, "user_message": text}
+            )
+            if disposition == "OTHER" and (intent := other_pumasi_intent(text)):
+                return {
+                    "pumasi_intent": intent,
+                    "pumasi_slot_answer": None,
+                    "active_flow": "pumasi"
+                }
+
         return {
             "pumasi_intent": "PUMASI_REQUEST",
+            "pumasi_slot_answer": disposition,
             "active_flow": "pumasi"
         }
 
@@ -463,7 +510,12 @@ def pumasi_node(state: AppState):
         "active_flow": "pumasi"
     }
 
-def route_after_pumasi(state: AppState):  # "PUMASI_REQUEST", "PUMASI_APPLY", "PUMASI_LIST", "PUMASI_CANCEL"
+def other_pumasi_intent(text: str) -> Optional[str]:  # [AI 추가] 261012
+    """모집 도중 나온 다른 요청이 모집이 아닌 품앗이 기능(결과 보고·목록·지원·취소)이면 그 intent, 아니면 None."""
+    intent = classify_pumasi_choice("route", PUMASI_ROUTE_CHOICE, {"user_message": text})
+    return None if intent == "PUMASI_REQUEST" else intent
+
+def route_after_pumasi(state: AppState):  # "PUMASI_REQUEST", "PUMASI_APPLY", "PUMASI_LIST", "PUMASI_CANCEL", "PUMASI_RESULT_REPORT"
     return state.get("pumasi_intent")
 
 
@@ -611,11 +663,13 @@ PUMASI_EMPTY_LIST_FOLLOWUP_CHOICE = Choice(
         "REQUEST": "직접 새 품앗이 모집을 올리겠다고 분명히 말한다. 예: 그럼 내가 모집할래, 사람 구해줘, 새로 모집 올려줘",
         "APPLY": "다른 품앗이에 지원하겠다고 말한다. 예: 그럼 다른 거 지원할래, 지원할 수 있는 거 보여줘",
         "CANCEL": "이미 지원한 품앗이를 취소하겠다고 말한다. 예: 지원한 거 취소할래, 그럼 내가 지원한 거 뺄래",
+        "RESULT_REPORT": "본인이 모집한 품앗이의 결과를 보고하겠다고 말한다. 예: 결과 알려줄게, 누가 왔는지 알려줄게",  # [AI 추가] 261012
         "COMMENT": "결과에 대한 혼잣말·감탄·확인이고 무엇을 하겠다는 요청은 없다. 예: 없네, 도와줄 수 있는 사람이 없네, 아쉽다, 그렇구나",
     },
 )
 EMPTY_LIST_FOLLOWUP_INTENTS = {
     "SEARCH": "PUMASI_LIST", "REQUEST": "PUMASI_REQUEST", "APPLY": "PUMASI_APPLY", "CANCEL": "PUMASI_CANCEL", "COMMENT": "PUMASI_LIST",
+    "RESULT_REPORT": "PUMASI_RESULT_REPORT",
 }
 
 
@@ -728,6 +782,23 @@ class PumasiApplyDecision(BaseModel):
     help_request_id: str | None = None  # help_request_id: 지목한 품앗이가 목록에 존재하면 그 ID
     wants_filter: bool = False  # True: 장소·날짜 등 조건으로 목록을 추려 달라는 요청 [AI 추가] 260928
 
+# [백엔드 추가] 261012
+def _unique_named_pumasi(text: str, available_list: list) -> dict | None:
+    # "10월 11일", "2026-10-11", 할 일 이름이 가리키는 품앗이가 하나일 때만 고른다.
+    hits = []
+    for item in available_list:
+        date = str(item.get("work_date") or "")
+        task = str(item.get("task") or "")
+        spoken_date = ""
+        parts = date.split("-")
+        if len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
+            spoken_date = f"{int(parts[1])}월 {int(parts[2])}일"
+        if (date and date in text) or (spoken_date and spoken_date in text) or (task and task in text):
+            hits.append(item)
+    if len(hits) == 1:
+        return hits[0]
+    return None
+
 def pumasi_apply_node(state: AppState):
     text = state.get("user_message", "")
 
@@ -816,6 +887,13 @@ def pumasi_apply_node(state: AppState):
     if has_filter_cue(text):
         list_filter = pumasi_list_filter(text, all_list, PUMASI_FAST_APPLY_RE)
         if has_list_filter(list_filter):
+            # 날짜·할 일로 지목했고 그 조건에 맞는 지원 가능한 품앗이가 하나뿐이면 목록 대신 바로 지원 확인 [AI 추가] 261012
+            # ("9월 22일 거 지원할래" -> 그날 지원 가능한 것이 하나면 그것). 장소·시간대만 말했으면 목록을 보여준다.
+            if list_filter.date_from or list_filter.task:
+                matched = [item for item in available_list if matches_list_filter(item, list_filter)]
+                if len(matched) == 1:
+                    print(f"[pumasi-fastpath] apply select by filter -> {matched[0]['help_request_id']}")
+                    return select_apply_target(matched[0]["help_request_id"], all_list, available_list)
             print("[pumasi-fastpath] apply with filter (apply decision skipped)")
             return apply_list_response(available_list, list_filter)
 
@@ -865,9 +943,15 @@ def pumasi_apply_node(state: AppState):
    help_request_id=null
 """
 
-    decision = model.with_structured_output(
-        PumasiApplyDecision
-    ).invoke(prompt)
+    decision = model.with_structured_output(PumasiApplyDecision).invoke(prompt)
+
+    # [백엔드 추가] 261012
+    # 날짜나 할 일이 목록의 하나와만 맞으면, 고르지 못했다고 해도 그 품앗이로 연다.
+    if not decision.has_target and not decision.wants_filter:
+        named = _unique_named_pumasi(text, available_list)
+        if named:
+            decision.has_target = True
+            decision.help_request_id = named["help_request_id"]
 
     # 1. 특정 항목을 말하지 않은 경우 → 지원 가능 목록 (조건을 말했으면 그 조건으로 추린다)
     if not decision.has_target or decision.wants_filter:  # [AI 수정] 260928
@@ -1518,6 +1602,8 @@ PUMASI_REQUEST_INFO_SYSTEM = """
 
 - place:
   품앗이를 진행할 장소
+  사용자가 장소를 따로 말한 경우만 뽑는다. 할 일 이름에서 장소를 짐작하지 않는다.
+  ("밭일 도와줄 사람" -> null, "고추밭에서 고추 딸 사람" -> "고추밭", "마을회관 앞에서" -> "마을회관 앞")
 
 - task:
   도와줄 사람이 해야 할 일
@@ -1525,7 +1611,7 @@ PUMASI_REQUEST_INFO_SYSTEM = """
 - equipment:
   필요한 도구 또는 준비물
   필요 없다고 하면 "없음"
-  준비물이 현장에 이미 있다는 뜻이면 "현장에 있음" ("장비는 거기 있을 거야", "도구는 밭에 다 있어")
+  준비물이 현장에 이미 있다는 뜻이면 "현장에 있음" ("장비는 거기 있을 거야", "도구는 가 보면 다 있어")
 
 - headcount:
   필요한 인원 수. 정수로 반환
@@ -1558,6 +1644,11 @@ PUMASI_REQUEST_CONFIRM_CHOICE = Choice(
         "modify": "현재 내용 중 일부를 바꾼다. 예: 장소를 바꿀래, 세 명 말고 두 명으로 해줘, 시간을 오후로 바꿀래",
         # [AI 추가] 261012 망설이는 말이 reject(모집 삭제)나 modify(GPT 호출)로 갈리던 문제 -> 요약을 다시 보여주고 사용자가 정하게 한다
         "hold": "아직 정하지 않았거나 잠깐 멈춘다. 등록·취소·수정 어느 쪽인지 분명하지 않다. 예: 잠깐, 응 아니 잠깐, 생각 좀 해볼게, 음, 다시 한번 볼게",
+        # [AI 추가] 261012 상관없는 말이 등록(confirm)으로 분류돼 모집이 올라가던 문제
+        "other": (
+            "이 모집을 등록할지와 상관없는 다른 품앗이 요청이다. "
+            "예: 품앗이 결과 알려줄게, 누가 왔는지 알려줄게, 품앗이 목록 보여줘, 다른 품앗이 지원할래, 지원한 거 취소할래"
+        ),
     },
 )
 
@@ -1838,11 +1929,11 @@ PUMASI_SLOT_ANSWER_CHOICE = Choice(
             "준비물을 물었을 때 '필요 없어', '없어', '안 해도 돼'처럼 준비물이 없다는 답도 VALUE 다. "
             "예: 모레쯤, 우리 밭으로 와줘, 장비는 거기 있을 거야, 두 명 더 불러줘, 다음 장날 전쯤"
         ),
-        "DEFER": "지금은 정하지 못했고 나중에 정하거나 알려주겠다. 예: 주소는 나중에 알려줄게, 아직 안 정했어, 그건 이따가 말할게",
+        "DEFER": "물은 항목을 지금은 정하지 못했고 나중에 정하거나 알려주겠다. 예: 주소는 나중에 알려줄게, 아직 안 정했어, 그건 이따가 말할게",
         "STOP": "모집 등록 자체를 그만둔다. 예: 아 됐다 필요없겠다, 그만할래, 모집 안 해도 되겠다, 그냥 안 할래",
         "OTHER": (
-            "물은 항목의 값도 다른 모집 정보도 없는 말. 확인·재촉·되묻기 등. "
-            "예: 그대로 등록해, 응, 알아서 해줘, 뭐라고?, 빨리 올려줘"
+            "물은 항목의 값도 다른 모집 정보도 없는 말. 확인·재촉·되묻기, 모집이 아닌 다른 품앗이 요청 등. "
+            "예: 그대로 등록해, 응, 알아서 해줘, 뭐라고?, 빨리 올려줘, 품앗이 결과 알려줄게, 누가 왔는지 알려줄게, 품앗이 목록 보여줘"
         ),
     },
 )
@@ -1924,7 +2015,8 @@ def pumasi_request_node(state: AppState):
             print(f"[pumasi-fastpath] request answer {expected_field} -> {values}")
             return collecting_result({**current_request, **values}, notice)
 
-        disposition = classify_pumasi_choice(
+        # 답의 성격은 pumasi_node 가 이미 봤다 [AI 수정] 261012 (노드를 따로 부를 때만 여기서 본다)
+        disposition = state.get("pumasi_slot_answer") or classify_pumasi_choice(
             "slot_answer", PUMASI_SLOT_ANSWER_CHOICE, {"expected_field": expected_field, "user_message": text}
         )
 
@@ -2480,4 +2572,22 @@ def connect_backend_pumasi_cancel_node(state: AppState):  # 품앗이 취소 사
         **clear,
         "response": f"'{selected['task']}' 품앗이 지원을 취소했어요.",
         "action": "PUMASI_CANCEL_COMPLETED"
+    }
+
+
+# # 품앗이 결과 보고 # # [AI 추가] 261012
+# 지금 단계에서는 결과 보고 화면(내 품앗이, E-10)으로 보내기만 한다.
+# 보고할 품앗이 고르기·결과 저장(/help-requests/{id}/completion)·보고 가능 여부 판단은 화면이 한다.
+def pumasi_result_report_node(state: AppState):
+    if not state.get("member_id"):
+        return {
+            "response": "품앗이 결과보고는 본인 확인을 하신 뒤에 할 수 있어요.",
+            "action": "PUMASI_RESULT_REPORT_MEMBER_ONLY"
+        }
+
+    # 모집을 쓰던 중에 넘어왔으면 그 내용은 지우지 않는다 ("품앗이 사람 모집해줘" 하면 이어서 빠진 것만 묻는다)
+    kept = " 작성하던 모집 내용은 그대로 남겨 둘게요." if state.get("pumasi_request_state") else ""
+    return {
+        "response": "품앗이 결과보고 화면을 열어드릴게요." + kept,
+        "action": "PUMASI_RESULT_REPORT"
     }

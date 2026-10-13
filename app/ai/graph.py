@@ -61,6 +61,7 @@ from app.ai.nodes.pumasi import (
     check_cancel_node,
     route_after_check_cancel,
     connect_backend_pumasi_cancel_node,
+    pumasi_result_report_node,  # [AI 추가] 261012
 )
 # [백엔드 수정] connect_backend_pumasi_apply / connect_backend_pumasi_apply_conflict 는
 # pumasi_service.py 가 아니라 app/ai/nodes/pumasi.py 에 정의되어 있어 ImportError 가 발생함
@@ -143,6 +144,9 @@ builder.add_node("connect_backend_pumasi_request", connect_backend_pumasi_reques
 builder.add_node("pumasi_cancel", pumasi_cancel_node)  # 취소할 품앗이 목록 / 선택
 builder.add_node("check_cancel", check_cancel_node)  # 정말 취소할지 확인
 builder.add_node("connect_backend_pumasi_cancel", connect_backend_pumasi_cancel_node)  # 취소를 백엔드에 전달
+
+# 품앗이 결과 보고 [AI 추가] 261012 (지금은 결과 보고 화면으로 보내기만 한다)
+builder.add_node("pumasi_result_report", pumasi_result_report_node)
 
 
 # # 대화 세션 종료 # #
@@ -267,9 +271,11 @@ builder.add_conditional_edges(
         "PUMASI_REQUEST": "pumasi_request",
         "PUMASI_LIST": "pumasi_list",
         "PUMASI_APPLY": "pumasi_apply",
-        "PUMASI_CANCEL": "pumasi_cancel"  # [AI 수정] 260928
+        "PUMASI_CANCEL": "pumasi_cancel",  # [AI 수정] 260928
+        "PUMASI_RESULT_REPORT": "pumasi_result_report",  # [AI 추가] 261012
     }
 )
+builder.add_edge("pumasi_result_report", END)  # [AI 추가] 261012
 
 # 품앗이 지원
 builder.add_conditional_edges(  # 지원 의사를 밝힘
