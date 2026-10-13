@@ -13,6 +13,7 @@ api_router.include_router(ai.router)
 api_router.include_router(pumasi.router)
 api_router.include_router(pumasi_apply.router)
 api_router.include_router(market.router)
+api_router.include_router(market_admin.router)
 api_router.include_router(market_request.router)
 api_router.include_router(tts.router)
 api_router.include_router(stt.router)  # [백엔드 추가]
