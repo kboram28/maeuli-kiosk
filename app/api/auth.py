@@ -251,6 +251,20 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
 
     matched = [m for m in open_cands if verify_secret(body.pin, m.pin_hash)]
 
+    # [백엔드 추가] 261013 — 동명이인이면서 생년월일·비밀번호(PIN)까지 같은 두 사람 이상이
+    # 매칭되면 "누구인지" 가릴 방법이 없다. 이건 원래 등록 때(API-MBR-01, 아직 미구현) 막아야
+    # 하는 데이터 문제라, 다시 눌러도 똑같이 안 되는데 "틀렸다"고 재시도를 유도하면 안 된다.
+    # 담당자 확인으로 보낸다.
+    if len(matched) > 1:
+        write_audit(db, stage="ERROR", actor_type="SYSTEM", result="FAILURE",
+                    session_id=session_id, target_type="kiosk_session",
+                    target_id=str(session_id), error_code="IDENTITY_AMBIGUOUS")
+        await db.commit()
+        raise AppError("IDENTITY_AMBIGUOUS", 409, "생년월일·비밀번호가 같은 회원이 2명 이상",
+                       "connect_operator",
+                       ["확인이 더 필요해요.", "담당자에게 말씀해 주세요."],
+                       details={"candidate_count": len(matched)})
+
     # 4) 성공
     if len(matched) == 1:
         member = matched[0]
