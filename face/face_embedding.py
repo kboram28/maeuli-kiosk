@@ -5,6 +5,7 @@ webcam_insightface.py와 같은 모델(buffalo_m, detection + recognition)을 �
 """
 import cv2
 import numpy as np
+import onnxruntime as ort
 from insightface.app import FaceAnalysis
 
 MIN_DET_SCORE = 0.6  # 이보다 낮으면 흐리거나 옆모습인 프레임이라 버림
@@ -12,14 +13,26 @@ MIN_FACE_SIZE = 80   # 얼굴 박스의 짧은 변(px). 이보다 작으면 너�
 
 _app = None
 
+# [AI 추가] 261013
+def build_app(allowed_modules=('detection', 'recognition'), **kwargs):
+    """모델을 불러온다. camera_server.py는 고개 각도(landmark_3d_68)·라이브니스까지 더해서 쓴다."""
+    # onnxruntime 기본값(코어 수만큼 스레드 + 대기 중 스핀)은 같은 프로세스에서 웹캠을 읽는 동안 CPU를 서로 다퉈서
+    # 오히려 크게 느려진다 (22코어 PC에서 임베딩 880ms → 스레드 4개·스핀 끔 109ms).
+    if 'sess_options' not in kwargs:
+        kwargs['sess_options'] = ort.SessionOptions()
+        kwargs['sess_options'].intra_op_num_threads = 4
+        kwargs['sess_options'].add_session_config_entry('session.intra_op.allow_spinning', '0')
+    app = FaceAnalysis(name='buffalo_m', providers=['CPUExecutionProvider'],
+                       allowed_modules=list(allowed_modules), **kwargs)
+    app.prepare(ctx_id=-1, det_size=(320, 320))  # 웹캠 얼굴은 가까워서 320이면 충분
+    return app
+
 
 def get_app():
     """모델은 처음 쓸 때 한 번만 불러온다."""
     global _app
     if _app is None:
-        _app = FaceAnalysis(name='buffalo_m', providers=['CPUExecutionProvider'],
-                            allowed_modules=['detection', 'recognition'])
-        _app.prepare(ctx_id=-1, det_size=(320, 320))  # 웹캠 얼굴은 가까워서 320이면 충분
+        _app = build_app()  # [AI 추가] 261013
     return _app
 
 
@@ -82,7 +95,7 @@ def capture_embedding(num_frames=5, camera_index=0, window="Face capture"):
         cv2.destroyAllWindows()
 
     # 프레임마다 조금씩 다른 임베딩을 평균 내서 흔들림을 줄인다.
-    return _normalized_mean(collected)
+    return normalized_mean(collected)  # [AI 추가] 261013
 
 
 def capture_registration_embedding(camera_index=0):
@@ -97,10 +110,10 @@ def capture_registration_embedding(camera_index=0):
         if embedding is None:
             return None
         embeddings.append(embedding)
-    return _normalized_mean(embeddings)
+    return normalized_mean(embeddings)  # [AI 추가] 261013
 
 
-def _normalized_mean(embeddings):
+def normalized_mean(embeddings):
     mean = np.mean(embeddings, axis=0)
     return (mean / np.linalg.norm(mean)).tolist()
 
