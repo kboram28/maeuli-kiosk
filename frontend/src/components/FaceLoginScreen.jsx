@@ -5,10 +5,11 @@ import { verifyIdentityFace } from '../api/kiosk';
 import { cancelIdentity } from '../guestAccess';
 import { useFaceCapture } from '../kiosk/face/useFaceCapture';
 import { LOGIN_TIMEOUT_MS } from '../kiosk/face/faceConfig';
+import { nextFaceAttempt } from '../kiosk/face/faceFail';
 import { lineCopy, statusCopy, WARN_CODES } from '../kiosk/face/faceMessages';
 import { applyVerified } from '../kiosk/identitySuccess';
 import { announce } from '../kiosk/speech/announce';
-import { SESSION_ID_KEY } from '../kioskSession';
+import { FACE_FAIL_COUNT_KEY, FACE_PAUSED_KEY, SESSION_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import FacePreview from './FacePreview';
 import HelpPress from './HelpPress';
@@ -20,6 +21,10 @@ const WAIT_MS = 2000;
 
 function wait(ms) {
   return new Promise((resolve) => { window.setTimeout(resolve, ms); });
+}
+
+function readFailCount() {
+  return Number(window.sessionStorage.getItem(FACE_FAIL_COUNT_KEY) || '0') || 0;
 }
 
 export default function FaceLoginScreen({ fontSizeMode, onToggleFontSize }) {
@@ -52,6 +57,22 @@ export default function FaceLoginScreen({ fontSizeMode, onToggleFontSize }) {
     goToScreen('A-02');
   };
 
+  const retryCapture = async () => {
+    const ticket = ticketRef.current + 1;
+    ticketRef.current = ticket;
+    window.clearTimeout(timerRef.current);
+    cancel();
+    busyRef.current = false;
+    const next = lineCopy('FACE_RETRY');
+    setCopy(next);
+    setTone('warn');
+    setShowCount(false);
+    await announce([next.title], { caption: false, listenAfter: false });
+    await wait(WAIT_MS);
+    if (ticket !== ticketRef.current) return;
+    start();
+  };
+
   const onEmbedding = async (embedding) => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -66,6 +87,7 @@ export default function FaceLoginScreen({ fontSizeMode, onToggleFontSize }) {
       const sessionId = window.sessionStorage.getItem(SESSION_ID_KEY);
       const res = await verifyIdentityFace(sessionId, payload);
       payload = null;
+      window.sessionStorage.removeItem(FACE_FAIL_COUNT_KEY);
       applyVerified(res, 'FACE');
       goToScreen('A-04');
     } catch (err) {
@@ -76,24 +98,37 @@ export default function FaceLoginScreen({ fontSizeMode, onToggleFontSize }) {
         goToScreen('A-04');
         return;
       }
-      if (
-        err instanceof ApiError
-        && err.code === 'IDENTITY_FAILED'
-        && err.details?.fallback_reason === 'FACE_FAILED'
-      ) {
+      const outcome = nextFaceAttempt(readFailCount(), {
+        code: err instanceof ApiError ? err.code : '',
+        reason: err instanceof ApiError ? err.details?.fallback_reason : '',
+      });
+      if (outcome.action === 'retry' || outcome.action === 'pin') {
+        window.sessionStorage.setItem(FACE_FAIL_COUNT_KEY, String(outcome.count));
+      }
+      if (outcome.action === 'retry') {
+        retryCapture();
+        return;
+      }
+      if (outcome.action === 'pin') {
+        window.sessionStorage.setItem(FACE_PAUSED_KEY, '1');
         leaveToPin('FACE_FAILED');
         return;
       }
-      // 카메라 오류 · 숫자 형식 오류 · 연결 실패 · 서버 오류는 번호 확인으로 넘긴다.
+      // 카메라 오류 · 숫자 형식 오류 · 연결 실패 · 서버 오류는 횟수에 넣지 않는다.
       leaveToPin('CAMERA_ERROR');
     }
   };
 
-  const { phase, statusCode, progress, start, cancel } = useFaceCapture({
+  const { phase, statusCode, progress, step, runId, start, cancel } = useFaceCapture({
     mode: 'verify',
     onEmbedding,
-    onFail: () => {
+    onFail: (code) => {
       if (busyRef.current) return;
+      // 연결이 안 되면 문구 없이 바로 번호로 간다.
+      if (code === 'CAMERA_OFF') {
+        goPinNow();
+        return;
+      }
       leaveToPin('CAMERA_ERROR');
     },
   });
@@ -101,10 +136,6 @@ export default function FaceLoginScreen({ fontSizeMode, onToggleFontSize }) {
   useEffect(() => {
     announce([lineCopy('LOGIN_START').title], { caption: false, listenAfter: false });
     start();
-    timerRef.current = window.setTimeout(() => {
-      if (busyRef.current) return;
-      leaveToPin('LOGIN_TIMEOUT');
-    }, LOGIN_TIMEOUT_MS);
     return () => {
       window.clearTimeout(timerRef.current);
       ticketRef.current += 1;
@@ -114,12 +145,30 @@ export default function FaceLoginScreen({ fontSizeMode, onToggleFontSize }) {
   }, []);
 
   useEffect(() => {
+    // 15초는 카메라 ready 뒤에만 센다. 다시 찍으면 runId 가 바뀌어 새로 센다.
+    if (phase !== 'capturing') return undefined;
+    const ticket = ticketRef.current;
+    timerRef.current = window.setTimeout(() => {
+      if (busyRef.current || ticket !== ticketRef.current) return;
+      leaveToPin('LOGIN_TIMEOUT');
+    }, LOGIN_TIMEOUT_MS);
+    return () => window.clearTimeout(timerRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, runId]);
+
+  useEffect(() => {
     if (busyRef.current) return;
+    if (phase === 'preparing') {
+      setCopy(lineCopy('PREPARING'));
+      setTone('normal');
+      setShowCount(false);
+      return;
+    }
     if (!statusCode) return;
-    setCopy(statusCopy(statusCode));
+    setCopy(statusCopy(statusCode, step || 'front'));
     setTone(WARN_CODES.has(statusCode) ? 'warn' : 'normal');
     setShowCount(statusCode === 'HOLDING');
-  }, [statusCode, phase]);
+  }, [statusCode, phase, step]);
 
   return (
     <div className="idle-shell">
@@ -129,7 +178,7 @@ export default function FaceLoginScreen({ fontSizeMode, onToggleFontSize }) {
       </header>
       <section className="idle-stage" aria-label="얼굴로 본인 확인">
         <div className="confirm-hero face-hero">
-          <FacePreview progress={progress} tone={tone} showCount={showCount} />
+          <FacePreview progress={progress} tone={tone} preparing={phase === 'preparing'} showCount={showCount} />
           <AccessibleText className="confirm-title">{copy.title}</AccessibleText>
           {copy.sub ? <AccessibleText className="confirm-guide">{copy.sub}</AccessibleText> : null}
           <HelpPress className="notice-ghost face-alt" label="번호로 확인하기" onActivate={goPinNow} />

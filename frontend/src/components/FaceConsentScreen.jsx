@@ -1,8 +1,9 @@
+import { useEffect } from 'react';
 import AccessibleText from '../AccessibleText';
 import { consumeAfterLogin } from '../guestAccess';
 import { setConsentDraft } from '../kiosk/face/consentDraft';
 import { useSpokenLines } from '../kiosk/speech/announce';
-import { FACE_DECLINED_KEY } from '../kioskSession';
+import { AFTER_LOGIN_KEY, FACE_DECLINED_KEY, IDENTITY_METHOD_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import HelpPress from './HelpPress';
 import KioskBar from './KioskBar';
@@ -12,26 +13,34 @@ import TopBarActions from './TopBarActions';
 // 개인정보보호법 제23조 별도 동의 — 거부 버튼을 약하게 만들면 안 된다.
 const LINES = [
   '얼굴로 본인 확인을 하시겠어요?',
-  '얼굴 모양을 숫자로 바꾼 값만 보관해요. 사진은 저장하지 않아요.',
-  '다음부터 카메라만 보면 본인 확인이 되게 하려고요.',
-  '얼굴 등록을 지우실 때까지 보관해요.',
-  '동의하지 않아도 번호로 똑같이 이용할 수 있어요.',
-  '지우고 싶으시면 마을 담당자에게 말씀해 주세요.',
+  '다음부터 얼굴로 본인 확인을 하려고요.',
+  '얼굴 특징값(얼굴 모양을 바꾼 숫자)만 보관해요. 사진은 저장하지 않아요.',
+  '얼굴 등록을 지우시거나 탈퇴하실 때까지 보관해요.',
+  '동의 안 하셔도 번호로 다 쓰실 수 있어요. 불이익은 없어요.',
+  '등록한 얼굴은 내 정보에서 언제든 바꾸거나 지울 수 있어요.',
 ];
 
 const ROWS = [
-  ['무엇을', '얼굴 모양을 숫자로 바꾼 값만 보관해요. 사진은 저장하지 않아요.'],
-  ['왜', '다음부터 카메라만 보면 본인 확인이 되게 하려고요.'],
-  // 보관 기간은 백엔드 확인이 필요하다(Q5).
-  ['언제까지', '얼굴 등록을 지우실 때까지 보관해요.'],
-  ['안 해도 돼요', '동의하지 않아도 번호로 똑같이 이용할 수 있어요.'],
+  ['어디에 쓰나요', '다음부터 얼굴로 본인 확인을 하려고요.'],
+  ['무엇을 보관하나요', '얼굴 특징값(얼굴 모양을 바꾼 숫자)만 보관해요. 사진은 저장하지 않아요.'],
+  ['언제까지', '얼굴 등록을 지우시거나 탈퇴하실 때까지 보관해요.'],
+  ['안 해도 돼요', '동의 안 하셔도 번호로 다 쓰실 수 있어요. 불이익은 없어요.'],
 ];
 
 export default function FaceConsentScreen({ fontSizeMode, onToggleFontSize }) {
   useSpokenLines(true, LINES);
 
+  useEffect(() => {
+    // 주소로 바로 열어도 얼굴 로그인 세션에서는 동의를 받지 않는다.
+    if (window.sessionStorage.getItem(IDENTITY_METHOD_KEY) !== 'PIN') {
+      goToScreen('A-09', { replace: true });
+    }
+  }, []);
+
   const decline = () => {
-    window.sessionStorage.setItem(FACE_DECLINED_KEY, '1');
+    const backToInfo = window.sessionStorage.getItem(AFTER_LOGIN_KEY) === 'A-09';
+    // 내 정보에서 다시 등록하다 거절하면 이미 등록된 얼굴은 그대로 남는다.
+    if (!backToInfo) window.sessionStorage.setItem(FACE_DECLINED_KEY, '1');
     goToScreen(consumeAfterLogin('A-05'));
   };
 
@@ -59,8 +68,8 @@ export default function FaceConsentScreen({ fontSizeMode, onToggleFontSize }) {
                 </div>
               ))}
             </div>
-            {/* 삭제 API 가 생기면 이 문장을 버튼으로 바꾼다(Q4). */}
-            <AccessibleText className="confirm-guide">지우고 싶으시면 마을 담당자에게 말씀해 주세요.</AccessibleText>
+            {/* 주민 본인이 내 정보(A-09)에서 고치고 지운다 — 10/13 15:18 결정 */}
+            <AccessibleText className="confirm-guide">등록한 얼굴은 [내 정보]에서 언제든 바꾸거나 지울 수 있어요.</AccessibleText>
             <div className="face-actions">
               <HelpPress className="notice-secondary" label="동의하지 않아요" onActivate={decline} />
               <HelpPress className="notice-primary" label="동의해요" onActivate={agree} />

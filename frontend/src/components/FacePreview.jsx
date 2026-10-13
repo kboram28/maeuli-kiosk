@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { CAMERA_PREVIEW_URL } from '../kiosk/face/faceConfig';
+import { CAMERA_MOCK, CAMERA_PREVIEW_URL } from '../kiosk/face/faceConfig';
 
 // 진행 0~1 을 3·2·1 로 보여 준다. 막 시작이면 3이다.
 function holdCount(progress) {
@@ -22,14 +22,21 @@ function Silhouette() {
 
 /**
  * 얼굴 미리보기. 주소가 있으면 그 영상을 거울처럼 뒤집고, 없으면 그림만 둔다.
- * 사진은 여기서 만들지 않는다.
+ * 카메라는 원본을 준다. 각도 판단은 카메라 프로그램이 원본으로 한다(AI 10/13).
+ * 사진은 여기서 만들지 않는다. 목 모드에는 영상이 없어 그림만 쓴다.
  */
-export default function FacePreview({ progress = 0, tone = 'normal', arrow = null, showCount = false }) {
+export default function FacePreview({ progress = 0, tone = 'normal', arrow = null, showCount = false, preparing = false }) {
   const [photoFailed, setPhotoFailed] = useState(false);
-  const showPhoto = Boolean(CAMERA_PREVIEW_URL) && !photoFailed;
+  const photoRef = useRef(null);
+  const showPhoto = !preparing && !CAMERA_MOCK && Boolean(CAMERA_PREVIEW_URL) && !photoFailed;
   const radius = 290;
   const length = 2 * Math.PI * radius;
   const filled = Math.max(0, Math.min(1, progress)) * length;
+
+  useEffect(() => () => {
+    // 영상이 계속 흐르지 않게
+    if (photoRef.current) photoRef.current.src = '';
+  }, []);
 
   return (
     <div className={`face-preview face-preview--${tone}`}>
@@ -37,6 +44,7 @@ export default function FacePreview({ progress = 0, tone = 'normal', arrow = nul
       <div className="face-preview-frame">
         {showPhoto ? (
           <img
+            ref={photoRef}
             className="face-preview-photo"
             src={CAMERA_PREVIEW_URL}
             alt=""
@@ -47,17 +55,20 @@ export default function FacePreview({ progress = 0, tone = 'normal', arrow = nul
           <Silhouette />
         )}
         <svg className="face-preview-guide" viewBox="0 0 620 620" aria-hidden="true">
-          <circle
-            cx="310"
-            cy="310"
-            r={radius}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="16"
-            strokeLinecap="round"
-            strokeDasharray={`${filled} ${length}`}
-            transform="rotate(-90 310 310)"
-          />
+          {preparing ? null : (
+            <circle
+              cx="310"
+              cy="310"
+              r={radius}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="16"
+              strokeLinecap="round"
+              strokeDasharray={`${filled} ${length}`}
+              transform="rotate(-90 310 310)"
+              style={{ transition: 'none' }}
+            />
+          )}
           <ellipse
             cx="310"
             cy="300"
@@ -68,11 +79,11 @@ export default function FacePreview({ progress = 0, tone = 'normal', arrow = nul
             strokeWidth="6"
             strokeDasharray="14 16"
           />
-          {tone === 'ok' ? (
+          {tone === 'ok' && !preparing ? (
             <path d="M250 310l40 40 80-90" fill="none" stroke="currentColor" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" />
           ) : null}
         </svg>
-        {showCount ? (
+        {showCount && !preparing ? (
           <AccessibleText as="span" className="face-count">{holdCount(progress)}</AccessibleText>
         ) : null}
       </div>

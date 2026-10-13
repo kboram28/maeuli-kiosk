@@ -205,6 +205,7 @@ export const handlers = [
     return HttpResponse.json({
       identity_status: 'verified',
       identity_method: 'PIN',                    // ★ MVP는 PIN 고정
+      face_registered: Array.isArray(m.face_embedding) && m.face_embedding.length > 0,
       member: { member_id: m.member_id, display_name: m.display_name, village_name: village.village_name },
       personal_access: true,
       sentences: [`${m.display_name} 님, 반가워요.`],
@@ -237,6 +238,7 @@ export const handlers = [
     return HttpResponse.json({
       identity_status: 'verified',
       identity_method: 'FACE',
+      face_registered: true,
       member: { member_id: m.member_id, display_name: m.display_name, village_name: village.village_name },
       personal_access: true,
       sentences: [`${m.display_name} 님, 반가워요.`],
@@ -257,6 +259,18 @@ export const handlers = [
     const m = members.find((item) => item.member_id === session.member_id);
     if (m) m.face_embedding = embedding;
     return HttpResponse.json({ registered: true });
+  }),
+
+  // ── 시연·시험용 얼굴 지우기 ───────────────────────────────────────────────
+  http.delete(`${BASE}/sessions/:sessionId/identity/face-registration`, async ({ request }) => {
+    const { err, session } = requireSession(request);
+    if (err) return err;
+    if (session.identity_status !== 'verified') {
+      return fail(401, 'IDENTITY_REQUIRED', 'none', ['먼저 본인 확인을 해 주세요.']);
+    }
+    const m = members.find((item) => item.member_id === session.member_id);
+    if (m) m.face_embedding = null;
+    return HttpResponse.json({ registered: false });
   }),
 
   // ── MVP-02 종료 (= API-SES-05) ────────────────────────────────────────────

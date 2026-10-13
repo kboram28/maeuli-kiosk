@@ -1,7 +1,7 @@
 import { IDENTITY_SCREENS, identityCancelScreen } from './identityReturn';
 import { FACE_ON } from './kiosk/face/faceConfig';
 import { clearIdentityDraft } from './kiosk/identityDraft';
-import { AFTER_LOGIN_KEY, IDENTITY_CANCEL_KEY, IDENTITY_ENTRY_KEY, MEMBER_NAME_KEY } from './kioskSession';
+import { AFTER_LOGIN_KEY, FACE_PAUSED_KEY, IDENTITY_CANCEL_KEY, IDENTITY_ENTRY_KEY, MEMBER_NAME_KEY } from './kioskSession';
 import { getScreenFromUrl, goToScreen } from './screenFlow';
 
 // 본인 확인을 연 곳. 성공은 누르려던 화면(resume), 취소는 그 구역의 비회원 화면.
@@ -61,7 +61,9 @@ export function clearMemberMark() {
 
 /** 얼굴 스위치가 켜져 있으면 얼굴 로그인, 꺼져 있으면 생년월일로 연다. */
 export function goToIdentityStart(options) {
-  goToScreen(FACE_ON ? 'A-06' : 'A-02', options);
+  // 이번 세션은 얼굴 3번 실패 — 번호로만
+  const paused = window.sessionStorage.getItem(FACE_PAUSED_KEY) === '1';
+  goToScreen(FACE_ON && !paused ? 'A-06' : 'A-02', options);
 }
 
 /** 회원 전용 요청이 거절되면 본인 확인으로 보내고, 끝나면 returnScreen으로 돌아온다. */

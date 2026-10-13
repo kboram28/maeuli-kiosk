@@ -53,7 +53,7 @@ export const verifyIdentity = (sessionId, { birthDate, pin }) =>
   api(`/api/sessions/${sessionId}/identity/verification`, {
     method: 'POST', body: { birth_date: birthDate, pin },
   });
-  // → { identity_status:'verified', identity_method:'PIN', member{member_id,display_name,village_name}, personal_access, sentences }
+  // → { identity_status:'verified', identity_method:'PIN', face_registered, member{member_id,display_name,village_name}, personal_access, sentences }
 
 // 512개가 아니면 서버로 보내지 않는다. 화면은 이 오류를 카메라 오류로 본다.
 function assertEmbedding(embedding) {
@@ -63,6 +63,7 @@ function assertEmbedding(embedding) {
 /**
  * 얼굴로 본인 확인 — POST /api/sessions/{id}/identity/verification/face  (BE 10/12 e07787d)
  * 성공 응답은 PIN(verifyIdentity)과 같은 모양이고 identity_method 만 'FACE'.
+ * 최상위에 face_registered 가 있다. 얼굴 확인 성공은 항상 true.
  * 실패: 401 IDENTITY_FAILED + details.fallback_reason='FACE_FAILED' → PIN 화면으로
  *       409 ALREADY_VERIFIED → 이미 확인됨(성공처럼 처리) · SESSION_INVALID
  * 얼굴 대조에는 PIN 의 단계별 잠금이 없다(BE 커밋 메시지).
@@ -85,6 +86,14 @@ export const registerFace = (sessionId, { embedding, consent }) => {
     method: 'POST', body: { embedding, consent },
   });
 };
+
+/**
+ * 얼굴 지우기(동의 철회) — DELETE /api/sessions/{id}/identity/face-registration (BE 8b42aa0)
+ * 본인 확인이 끝난 세션에서만. 성공 200 { registered: false } · 본인 확인 전이면 401 IDENTITY_REQUIRED.
+ * 화면에서는 번호(PIN)로 확인한 세션에서만 부른다(서버는 아직 그 검사를 안 함 — BE 요청 중).
+ */
+export const deleteFaceRegistration = (sessionId) =>
+  api(`/api/sessions/${sessionId}/identity/face-registration`, { method: 'DELETE' });
 
 /**
  * MVP-02 종료 — API-SES-05 · 화면 26 이용 종료 확인

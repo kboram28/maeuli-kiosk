@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { consumeAfterLogin } from '../guestAccess';
 import { FACE_ON } from '../kiosk/face/faceConfig';
+import { shouldOfferFace as offerFace } from '../kiosk/face/faceOffer';
 import { useSpokenLines } from '../kiosk/speech/announce';
-import { FACE_DECLINED_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_KEY } from '../kioskSession';
+import { FACE_DECLINED_KEY, FACE_REGISTERED_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import HelpPress from './HelpPress';
 import KioskBar from './KioskBar';
@@ -14,11 +15,12 @@ const AUTO_NEXT_MS = 2500;
 const OFFER_IDLE_MS = 15000;
 
 function shouldOfferFace() {
-  // 백엔드가 face_registered 를 주면 그 값도 조건에 넣는다. Q3 회신 대기.
-  if (!FACE_ON) return false;
-  if (window.sessionStorage.getItem(IDENTITY_METHOD_KEY) !== 'PIN') return false;
-  if (window.sessionStorage.getItem(FACE_DECLINED_KEY)) return false;
-  return true;
+  return offerFace({
+    faceOn: FACE_ON,
+    method: window.sessionStorage.getItem(IDENTITY_METHOD_KEY),
+    declined: Boolean(window.sessionStorage.getItem(FACE_DECLINED_KEY)),
+    faceRegistered: window.sessionStorage.getItem(FACE_REGISTERED_KEY),
+  });
 }
 
 function IconCheck() {

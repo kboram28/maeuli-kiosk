@@ -110,6 +110,7 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
       //   정리·대기 화면·P-01 은 SessionEndedPopup 이 이미 했다. 여기서는 아무것도 하지 않는다.
       if (err instanceof ApiError && err.code === 'SESSION_INVALID') return;
 
+      // 얼굴은 얼굴만 쉬고 번호는 그대로 쓸 수 있다. 서버도 얼굴 실패를 PIN 잠금에 넣지 않는다(회원 없이 기록됨)
       if (err instanceof ApiError && err.code === 'IDENTITY_LOCKED') {
         const level = String(err.details?.lock_level || '');
         const nextLock = /account/i.test(level) ? 'account' : /30/.test(level) ? '30min' : '1min';

@@ -12,10 +12,13 @@ export function useFaceCapture({ mode, onEmbedding, onFail }) {
   const [phase, setPhase] = useState('connecting');
   const [statusCode, setStatusCode] = useState('');
   const [progress, setProgress] = useState(0);
-  const [step, setStep] = useState(mode === 'register' ? 'front' : '');
+  const [step, setStep] = useState('front');
+  const [runId, setRunId] = useState(0);
   const clientRef = useRef(null);
   const stepTimer = useRef(null);
   const pendingRef = useRef(null);
+  const stepRef = useRef('front');
+  const phaseRef = useRef('connecting');
   const spokenRef = useRef({ text: '', at: 0, holding: false });
   const onEmbeddingRef = useRef(onEmbedding);
   const onFailRef = useRef(onFail);
@@ -26,10 +29,10 @@ export function useFaceCapture({ mode, onEmbedding, onFail }) {
     if (!text) return;
     const now = Date.now();
     const prev = spokenRef.current;
-    // 유지 안내는 한 번만. 진행 숫자가 바뀔 때마다 다시 읽지 않는다.
+    // 유지 안내는 같은 구간에서 한 번만. 실패 뒤에 다시 유지가 오면 또 읽는다.
     if (holding && prev.holding) return;
     if (text === prev.text && now - prev.at < SPEAK_GAP_MS) return;
-    spokenRef.current = { text, at: now, holding: prev.holding || holding };
+    spokenRef.current = { text, at: now, holding };
     announce([text], { caption: false, listenAfter: false });
   }, []);
 
@@ -39,36 +42,62 @@ export function useFaceCapture({ mode, onEmbedding, onFail }) {
     onEmbeddingRef.current?.(value);
   }, []);
 
+  const armCapture = useCallback(() => {
+    phaseRef.current = 'capturing';
+    setPhase('capturing');
+    setRunId((value) => value + 1);
+  }, []);
+
   useEffect(() => {
     const client = createCameraClient({
-      onStatus(code, nextProgress) {
-        setPhase((current) => (current === 'done' || current === 'error' || current === 'stepDone' ? current : 'capturing'));
+      onReady() {
+        if (phaseRef.current === 'done' || phaseRef.current === 'error') return;
+        armCapture();
+        if (mode === 'register') speak(lineCopy(`STEP_${stepRef.current || 'front'}`).title);
+      },
+      onStatus(code, nextProgress, statusStep) {
+        // 늦게 온 이전 단계 신호는 버린다. step 이 없으면 구버전이라 받는다.
+        if (statusStep && stepRef.current && statusStep !== stepRef.current) return;
+        if (phaseRef.current === 'preparing' || phaseRef.current === 'done' || phaseRef.current === 'error' || phaseRef.current === 'stepDone') return;
+        if (phaseRef.current !== 'stepDone') {
+          phaseRef.current = 'capturing';
+          setPhase('capturing');
+        }
         setStatusCode(code || '');
         if (typeof nextProgress === 'number') setProgress(nextProgress);
-        const copy = statusCopy(code);
+        if (code !== 'HOLDING') {
+          spokenRef.current = { ...spokenRef.current, holding: false };
+        }
+        const copy = statusCopy(code, stepRef.current || statusStep);
         speak(copy.title, { holding: code === 'HOLDING' });
       },
       onStepDone(doneStep) {
+        phaseRef.current = 'stepDone';
         setPhase('stepDone');
         setStatusCode('');
         speak(lineCopy('STEP_DONE').title);
         stepTimer.current = setTimeout(() => {
           const next = REGISTER_STEPS[REGISTER_STEPS.indexOf(doneStep) + 1];
           if (next) {
+            stepRef.current = next;
             setStep(next);
             setProgress(0);
             setStatusCode('');
+            phaseRef.current = 'capturing';
             setPhase('capturing');
+            setRunId((value) => value + 1);
             speak(lineCopy(`STEP_${next}`).title);
             client.start('register', next);
             return;
           }
+          phaseRef.current = 'done';
           setPhase('done');
           giveEmbedding(pendingRef.current);
         }, 1000);
       },
       onResult(embedding) {
         if (mode === 'verify') {
+          phaseRef.current = 'done';
           setPhase('done');
           onEmbeddingRef.current?.(embedding);
           return;
@@ -77,6 +106,8 @@ export function useFaceCapture({ mode, onEmbedding, onFail }) {
         pendingRef.current = embedding;
       },
       onError(code) {
+        clearTimeout(stepTimer.current);
+        phaseRef.current = 'error';
         setPhase('error');
         setStatusCode(code || 'CAMERA_ERROR');
         onFailRef.current?.(code || 'CAMERA_ERROR');
@@ -90,22 +121,31 @@ export function useFaceCapture({ mode, onEmbedding, onFail }) {
       client.close();
       clientRef.current = null;
     };
-  }, [giveEmbedding, mode, speak]);
+  }, [armCapture, giveEmbedding, mode, speak]);
 
   const start = useCallback(() => {
     spokenRef.current = { text: '', at: 0, holding: false };
     pendingRef.current = null;
     setProgress(0);
     setStatusCode('');
-    setPhase('connecting');
     if (mode === 'register') {
+      stepRef.current = 'front';
       setStep('front');
-      speak(lineCopy('STEP_front').title);
-      clientRef.current?.start('register', 'front');
+    } else {
+      stepRef.current = 'front';
+      setStep('front');
+    }
+    if (clientRef.current?.isReady()) {
+      armCapture();
+      if (mode === 'register') speak(lineCopy('STEP_front').title);
+      clientRef.current.start(mode === 'register' ? 'register' : 'verify', mode === 'register' ? 'front' : undefined);
       return;
     }
-    clientRef.current?.start('verify');
-  }, [mode, speak]);
+    phaseRef.current = 'preparing';
+    setPhase('preparing');
+    speak(lineCopy('PREPARING').title);
+    clientRef.current?.start(mode === 'register' ? 'register' : 'verify', mode === 'register' ? 'front' : undefined);
+  }, [armCapture, mode, speak]);
 
   const cancel = useCallback(() => {
     clearTimeout(stepTimer.current);
@@ -113,5 +153,5 @@ export function useFaceCapture({ mode, onEmbedding, onFail }) {
     clientRef.current?.cancel();
   }, []);
 
-  return { phase, statusCode, progress, step, start, cancel };
+  return { phase, statusCode, progress, step, runId, start, cancel };
 }

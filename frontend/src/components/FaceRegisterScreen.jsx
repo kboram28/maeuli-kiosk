@@ -8,7 +8,7 @@ import { STEP_TIMEOUT_MS } from '../kiosk/face/faceConfig';
 import { lineCopy, statusCopy, WARN_CODES } from '../kiosk/face/faceMessages';
 import { useFaceCapture } from '../kiosk/face/useFaceCapture';
 import { announce, useSpokenLines } from '../kiosk/speech/announce';
-import { FACE_DECLINED_KEY, SESSION_ID_KEY } from '../kioskSession';
+import { AFTER_LOGIN_KEY, FACE_DECLINED_KEY, FACE_REGISTERED_KEY, IDENTITY_METHOD_KEY, SESSION_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import FacePreview from './FacePreview';
 import HelpPress from './HelpPress';
@@ -23,6 +23,7 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
   const [copy, setCopy] = useState(() => lineCopy('STEP_front'));
   const [popup, setPopup] = useState('');
   const [registered, setRegistered] = useState(false);
+  const [doneKey, setDoneKey] = useState('REGISTERED');
   const embeddingRef = useRef(null);
   const savingRef = useRef(false);
   const leftRef = useRef(false);
@@ -37,7 +38,9 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
 
   const decline = () => {
     cancel();
-    window.sessionStorage.setItem(FACE_DECLINED_KEY, '1');
+    // 내 정보에서 다시 찍다 그만두면 이미 있는 얼굴은 그대로 둔다.
+    const backToInfo = window.sessionStorage.getItem(AFTER_LOGIN_KEY) === 'A-09';
+    if (!backToInfo) window.sessionStorage.setItem(FACE_DECLINED_KEY, '1');
     leaveNext();
   };
 
@@ -55,8 +58,12 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
       if (!res?.registered) throw new Error('FACE_SAVE_FAILED');
       embeddingRef.current = null;
       clearConsentDraft();
+      const again = window.sessionStorage.getItem(FACE_REGISTERED_KEY) === 'true';
+      const key = again ? 'REREGISTERED' : 'REGISTERED';
+      window.sessionStorage.setItem(FACE_REGISTERED_KEY, 'true');
+      setDoneKey(key);
       setRegistered(true);
-      setCopy(lineCopy('REGISTERED'));
+      setCopy(lineCopy(key));
     } catch (err) {
       if (err?.message === 'FACE_EMBEDDING_INVALID') {
         embeddingRef.current = null;
@@ -104,6 +111,11 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
   });
 
   useEffect(() => {
+    // 주소로 바로 열어도 얼굴 로그인 세션에서는 등록을 막는다.
+    if (window.sessionStorage.getItem(IDENTITY_METHOD_KEY) !== 'PIN') {
+      goToScreen('A-09', { replace: true });
+      return undefined;
+    }
     if (!readConsentDraft()) {
       goToScreen('A-07', { replace: true });
       return undefined;
@@ -127,11 +139,15 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
 
   useEffect(() => {
     if (registered || savingRef.current) return;
+    if (phase === 'preparing') {
+      setCopy(lineCopy('PREPARING'));
+      return;
+    }
     if (phase === 'stepDone') {
       setCopy(lineCopy('STEP_DONE'));
       return;
     }
-    if (statusCode) setCopy(statusCopy(statusCode));
+    if (statusCode) setCopy(statusCopy(statusCode, step));
     else if (step) setCopy(lineCopy(`STEP_${step}`));
   }, [phase, statusCode, step, registered]);
 
@@ -145,7 +161,7 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
   useSpokenLines(popup === 'save', [lineCopy('SAVE_FAILED').title, lineCopy('SAVE_FAILED').sub]);
   useSpokenLines(popup === 'slow', [lineCopy('STEP_SLOW').title, lineCopy('STEP_SLOW').sub]);
   useSpokenLines(popup === 'camera', [lineCopy('CAMERA_ERROR').title]);
-  useSpokenLines(registered, [lineCopy('REGISTERED').title, lineCopy('REGISTERED').sub]);
+  useSpokenLines(registered, [lineCopy(doneKey).title, lineCopy(doneKey).sub]);
 
   const tone = phase === 'stepDone' ? 'ok' : (WARN_CODES.has(statusCode) ? 'warn' : 'normal');
   const arrow = step === 'left' || step === 'right' ? step : null;
@@ -188,6 +204,7 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
             progress={progress}
             tone={tone}
             arrow={arrow}
+            preparing={phase === 'preparing'}
             showCount={statusCode === 'HOLDING' && phase === 'capturing'}
           />
           <AccessibleText className="confirm-title">{copy.title}</AccessibleText>
