@@ -1,0 +1,112 @@
+# ============================================================
+# 마이페이지 — 내 신청 현황 한눈에 보기 [백엔드 추가] 261013
+#   GET /api/me/applications   품앗이 지원·마트 주문·농기계 신청을 한 목록으로 모아 보여준다
+#
+# 복지 혜택은 빠진다 — 지금 시스템은 복지 정보를 보여주기만 하고(WelfareProgram),
+# 신청 자체를 받거나 상태를 추적하지 않는다(주민이 기관에 직접 신청). 추적할 상태가
+# 없어서 이 목록에 넣을 게 없다.
+#
+# 각 항목의 상세·변경(취소 등)은 그 도메인 API(품앗이/마트/농기계)를 그대로 쓴다 —
+# 이 API는 "모아서 보여주기"만 하는 조회 전용 API다.
+# ============================================================
+from datetime import date, datetime
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.equipment import STATUS_LABELS as EQUIPMENT_STATUS_LABELS
+from app.api.market_request import _item_status
+from app.api.pumasi import application_status_out
+from app.core.db import get_session
+from app.core.kiosk import require_member
+from app.models.mvp import (
+    EquipmentModel,
+    EquipmentRequest,
+    HelpApplication,
+    HelpRequest,
+    MarketRequest,
+    MarketRequestItem,
+    MarketVisit,
+)
+
+router = APIRouter(tags=["my_page"])
+
+CATEGORY_LABELS = {"PUMASI": "품앗이 지원", "MARKET": "마트 주문", "EQUIPMENT": "농기계 신청"}
+
+
+# 세 도메인(pumasi/market/equipment)이 각자 StatusOut 모양의 클래스를 따로 두고 있어서
+# (code, label 모양은 같아도 클래스가 달라 pydantic이 서로 안 바꿔 줌) 여기서 쓸 공통 모양을 둔다.
+class StatusOut(BaseModel):
+    code: str
+    label: str
+
+
+class MyApplicationOut(BaseModel):
+    category: str          # PUMASI | MARKET | EQUIPMENT
+    category_label: str
+    item_id: str            # 상세 화면 이동용 — 그 도메인 API가 쓰는 id 그대로
+    title: str
+    status: StatusOut
+    reference_date: date | None   # 품앗이 작업일 · 마트 방문일 · 농기계 희망일
+    created_at: datetime           # 정렬용 (지원·주문·신청 시각)
+
+
+class MyApplicationsOut(BaseModel):
+    items: list[MyApplicationOut]
+    total_count: int
+
+
+@router.get("/me/applications", response_model=MyApplicationsOut,
+            summary="내 신청 현황 한눈에 보기 (품앗이 지원·마트 주문·농기계 신청)")
+async def my_applications(member: dict = Depends(require_member),
+                          db: AsyncSession = Depends(get_session)):
+    member_id = member["member_id"]
+    items: list[MyApplicationOut] = []
+
+    # 품앗이 — 내가 지원한 것 (모집한 것은 "내가 올린 글"이라 다른 성격이라 뺐다)
+    pumasi_rows = (await db.execute(
+        select(HelpApplication, HelpRequest)
+        .join(HelpRequest, HelpRequest.help_request_id == HelpApplication.help_request_id)
+        .where(HelpApplication.applicant_member_id == member_id)
+    )).all()
+    for a, r in pumasi_rows:
+        items.append(MyApplicationOut(
+            category="PUMASI", category_label=CATEGORY_LABELS["PUMASI"],
+            item_id=a.application_id, title=r.task,
+            status=StatusOut(**application_status_out(a.application_status).model_dump()),
+            reference_date=r.work_date, created_at=a.applied_at))
+
+    # 마트 주문 — 품목 단위 (품목마다 상태가 다를 수 있어서 주문 단위로 묶지 않는다)
+    market_rows = (await db.execute(
+        select(MarketRequestItem, MarketRequest, MarketVisit)
+        .join(MarketRequest, MarketRequest.request_id == MarketRequestItem.request_id)
+        .outerjoin(MarketVisit, MarketVisit.visit_id == MarketRequest.visit_id)
+        .where(MarketRequest.member_id == member_id)
+    )).all()
+    for item, req, visit in market_rows:
+        name = item.product_name or item.requested_name or "주문 품목"
+        items.append(MyApplicationOut(
+            category="MARKET", category_label=CATEGORY_LABELS["MARKET"],
+            item_id=item.request_item_id, title=f"{name} x{item.quantity}",
+            status=StatusOut(**_item_status(item, visit).model_dump()),
+            reference_date=visit.visit_date if visit else None,
+            created_at=req.submitted_at))
+
+    # 농기계 신청
+    equipment_rows = (await db.execute(
+        select(EquipmentRequest, EquipmentModel)
+        .join(EquipmentModel, EquipmentModel.model_id == EquipmentRequest.model_id)
+        .where(EquipmentRequest.member_id == member_id)
+    )).all()
+    for req, model in equipment_rows:
+        items.append(MyApplicationOut(
+            category="EQUIPMENT", category_label=CATEGORY_LABELS["EQUIPMENT"],
+            item_id=req.request_id, title=model.model_name,
+            status=StatusOut(code=req.status,
+                             label=EQUIPMENT_STATUS_LABELS.get(req.status, req.status)),
+            reference_date=req.desired_date, created_at=req.created_at))
+
+    items.sort(key=lambda x: x.created_at, reverse=True)
+    return MyApplicationsOut(items=items, total_count=len(items))
