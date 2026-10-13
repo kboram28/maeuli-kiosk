@@ -1,6 +1,6 @@
 ﻿from fastapi import APIRouter
 
-from app.api import dev_mic_test, pumasi_manage, drafts, welfare, admin, ai, auth, equipment, idle, market, market_request, my_page, notice, pumasi, pumasi_apply, stt, tts
+from app.api import dev_mic_test, pumasi_manage, drafts, welfare, admin, ai, auth, equipment, idle, market, market_admin, market_request, member_admin, my_page, notice, pumasi, pumasi_apply, stt, tts
 
 # [백엔드 연동 추가]
 # 품앗이 API 라우터 등록
@@ -23,3 +23,4 @@ api_router.include_router(drafts.router)
 api_router.include_router(pumasi_manage.router)
 api_router.include_router(equipment.router)  # [백엔드 추가] 261012 — 농기계(PRD MA-FR-208)
 api_router.include_router(my_page.router)  # [백엔드 추가] 261013 — 내 신청 현황 한눈에 보기
+api_router.include_router(member_admin.router)  # [백엔드 추가] 261013 — 회원 등록·관리(API-MBR-01·02·03·05)
