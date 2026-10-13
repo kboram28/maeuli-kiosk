@@ -131,6 +131,24 @@ ACTION_SCREEN_MAP = {
 }
 
 
+# [백엔드 추가] 261013 — 명세서 API-SES-02의 next_action(6종: reply/update_draft/
+# confirm_draft/call_api/verify_identity/end_confirm)과 지금 쓰는 action(위 그래프
+# 상태 이름)을 맞춰 보기 위한 분류표. call_api는 안 쓴다 — 우리 구조는 프론트가 직접
+# 다음 API를 호출하는 게 아니라, 모델 그래프가 이미 백엔드 호출까지 끝낸 "결과"를
+# 응답에 담아 보내기 때문에(아래 help_request_id 등) target_api 개념 자체가 없다.
+# 표에 없는 action은 reply로 본다(기본값) — 대부분 "조회·안내만 하고 끝"이라 맞는다.
+ACTION_NEXT_ACTION_MAP = {
+    "OPEN_IDENTITY": "verify_identity",
+    "PUMASI_REQUEST_COLLECTING": "update_draft",
+    "market_confirm": "confirm_draft",
+    "END_SESSION": "end_confirm",
+}
+
+
+def _next_action(action: str | None) -> str:
+    return ACTION_NEXT_ACTION_MAP.get(action, "reply")
+
+
 class AIChatIn(BaseModel):
     # [회원/비회원] member_id 는 무시된다(모델 호환용으로만 남김).
     # 회원 여부와 회원 ID 는 세션 토큰의 본인 확인 상태로만 정한다 (클라이언트가 보낸 값을 믿지 않음).
@@ -171,6 +189,11 @@ class AIChatOut(BaseModel):
     selected_agent: str | None = None
     should_end: bool = False
     action: str | None = None  # [AI 추가] 260929 프론트엔드에 전달할 명령. 예) OPEN_IDENTITY: 본인 확인 화면을 띄움 (생년월일·비밀번호는 화면에서 받아 ACC-03 호출)
+    # [백엔드 추가] 261013 — 명세서 API-SES-02 next_action과 맞춰 보기 위해 추가. action을
+    # ACTION_NEXT_ACTION_MAP으로 분류한 값(reply/update_draft/confirm_draft/verify_identity/
+    # end_confirm 중 하나). 기존 action·screen 필드는 그대로 두었으니 지금 프론트 코드는
+    # 안 바꿔도 된다 — 이 필드는 참고용으로 추가된 것.
+    next_action: str = "reply"
     is_member: bool = False       # 이 대화가 본인 확인을 마친 회원 대화인지
     audio: TtsOut | None = None  # tts=true 요청일 때만. 합성에 실패하면 null (자막으로 대체)
     # [백엔드 추가] 값이 있으면 프론트가 이 화면 코드로 이동해도 좋다(그 화면이 필요한 데이터는
@@ -184,6 +207,11 @@ class AIChatOut(BaseModel):
     # 그 공지의 ID·버전. 있으면 공지 상세(C-02/C-03)로 정확히 이동시킬 수 있다.
     notice_id: str | None = None
     notice_version_no: int | None = None
+    # [백엔드 추가] 261013 — 명세서의 focus_record_id(화면 강조 대상, 범용 1개 필드)와
+    # 맞춰 보기 위해 추가. help_request_id/market_request_id/notice_id 중 이번 턴에
+    # 채워진 값 하나를 그대로 담는다. 기존 필드들은 그대로 두었으니 지금 프론트 코드는
+    # 안 바꿔도 된다 — 이 필드는 참고용으로 추가된 것.
+    focus_record_id: str | None = None
     # [백엔드 추가] 260930 — response를 문장 단위로 미리 쪼개 둔 것. 긴 답변(공지 목록 등)을
     # 한 덩어리로 음성 합성하면 시간이 아주 오래 걸리거나(수십 초~분 단위) 글자 수 제한에 걸려
     # 소리가 아예 안 나올 수 있다. speak() 처럼 문장 배열을 순서대로 재생하는 함수에 response
@@ -287,6 +315,9 @@ async def chat(
 
     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
+    # [백엔드 추가] 261013
+    next_action = "end_confirm" if should_end else _next_action(action)
+    focus_record_id = help_request_id or market_request_id or notice_id
 
     t_tts = time.perf_counter()  # [AI 추가] 261006
 
@@ -311,6 +342,7 @@ async def chat(
         selected_agent=selected_agent,
         should_end=should_end,
         action=action,  # [AI 추가] 260929
+        next_action=next_action,  # [백엔드 추가] 261013
         is_member=member,
         audio=audio,
         screen=screen,
@@ -318,6 +350,7 @@ async def chat(
         market_request_id=market_request_id,
         notice_id=notice_id,
         notice_version_no=notice_version_no,
+        focus_record_id=focus_record_id,  # [백엔드 추가] 261013
         response_sentences=_split_sentences(response_text),
         pumasi_request_state=pumasi_request_state,
         market_cancel=market_cancel,
