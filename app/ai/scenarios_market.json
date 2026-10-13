@@ -1,0 +1,496 @@
+{
+  "repeat": 1,
+  "login": {
+    "birth_date": "1951-07-04",
+    "pin": "5182"
+  },
+  "scenarios": [
+    {
+      "name": "market_product_list_basic",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "오늘 장터에 뭐 들어왔는지 좀 보여줘봐"
+      ]
+    },
+    {
+      "name": "market_visit_schedule_basic",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "장터 언제 와?"
+      ]
+    },
+    {
+      "name": "market_search_ramen",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "라면 있어?"
+      ]
+    },
+    {
+      "name": "market_search_detergent",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "세제 종류만 보여줘"
+      ]
+    },
+    {
+      "name": "market_search_drink_category",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "마실 거 뭐 있어?"
+      ]
+    },
+    {
+      "name": "market_search_water_alias",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "물 있어?"
+      ]
+    },
+    {
+      "name": "market_search_no_result",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "사과 있어?"
+      ]
+    },
+    {
+      "name": "market_nonmember_browse",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "장터 물건 좀 보여줘"
+      ]
+    },
+    {
+      "name": "market_nonmember_order_attempt",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "계란 한 판 살래"
+      ]
+    },
+    {
+      "name": "market_one_shot_single_item",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주문할래",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_one_shot_multiple_items",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판하고 라면 한 묶음 주문할래",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_product_then_quantity",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 살래",
+        "두 판",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_multiple_items_one_missing_quantity",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판하고 우유도 살래",
+        "우유는 두 팩",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_select_by_number",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "장터 물건 보여줘",
+        "2번 두 개",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_select_first_item",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "라면 있는 것만 보여줘",
+        "첫 번째 거 한 묶음",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_add_item_during_order",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판하고 라면 한 묶음 살래",
+        "우유도 한 팩 추가하자",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_check_cart_mid_order",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 살래",
+        "장바구니에 뭐 담겼어?",
+        "우유도 한 팩 추가해줘",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_check_visit_mid_order",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 살래",
+        "근데 장터 언제 와?",
+        "우유 한 팩도 담아줘",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_search_mid_confirmation",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 살래",
+        "마실 것도 있나?",
+        "우유 한 팩 담아줘",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_modify_quantity_before_confirm",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 살래",
+        "세 판으로 바꿔줘",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_add_one_to_existing_cart_item",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 살래",
+        "계란 한 판 더",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_reduce_quantity_before_confirm",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "우유 세 팩 살래",
+        "두 팩으로 줄여줘",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_remove_item_before_confirm",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판하고 우유 한 팩 살래",
+        "우유는 빼줘",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_remove_all_items_then_recover",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 살래",
+        "계란 빼줘",
+        "두부 한 팩 담아줘",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_invalid_product_order",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "사과 두 개 주문할래"
+      ]
+    },
+    {
+      "name": "market_mixed_valid_invalid_products",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판하고 사과 두 개 주문할래",
+        "우유 한 팩도 담아줘",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_confirm_yes",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "두부 한 팩 살래",
+        "응"
+      ]
+    },
+    {
+      "name": "market_confirm_explicit",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "두부 한 팩 살래",
+        "확정해줘"
+      ]
+    },
+    {
+      "name": "market_confirm_colloquial_done",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판하고 우유 한 팩 살래",
+        "이 정도면 된 것 같다"
+      ]
+    },
+    {
+      "name": "market_reject_confirmation_keep_cart",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 살래",
+        "안 살래",
+        "장바구니 보여줘"
+      ]
+    },
+    {
+      "name": "market_reject_with_done_not_exit",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 살래",
+        "됐어",
+        "장바구니 보여줘"
+      ]
+    },
+    {
+      "name": "market_resume_after_reject",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 살래",
+        "안 살래",
+        "우유 한 팩 더 담아줘",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_cart_empty",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "장바구니 보여줘"
+      ]
+    },
+    {
+      "name": "market_history_basic",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "내가 지금까지 주문한 물건 보여줘"
+      ]
+    },
+    {
+      "name": "market_order_then_history",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주문할래",
+        "그래",
+        "내가 방금 뭐 주문했지?"
+      ]
+    },
+    {
+      "name": "market_history_colloquial",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "내가 장터에서 뭐 샀더라?"
+      ]
+    },
+    {
+      "name": "market_cancel_direct_item",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주문할래",
+        "그래",
+        "계란 주문한 거 취소해줘",
+        "응"
+      ]
+    },
+    {
+      "name": "market_cancel_via_list_number",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판하고 우유 한 팩 주문할래",
+        "그래",
+        "주문한 거 하나 취소할래",
+        "첫 번째 거",
+        "응"
+      ]
+    },
+    {
+      "name": "market_cancel_via_list_name",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판하고 우유 한 팩 주문할래",
+        "그래",
+        "주문 취소할래",
+        "우유",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_cancel_reject",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주문할래",
+        "그래",
+        "계란 주문 취소해줘",
+        "아니 그냥 둘래"
+      ]
+    },
+    {
+      "name": "market_cancel_stop_at_list",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판하고 우유 한 팩 주문할래",
+        "그래",
+        "주문 취소할래",
+        "됐어 그냥 둘래"
+      ]
+    },
+    {
+      "name": "market_cancel_unknown_target",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주문할래",
+        "그래",
+        "주문 취소할래",
+        "사과"
+      ]
+    },
+    {
+      "name": "market_cancel_then_history",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판하고 우유 한 팩 주문할래",
+        "그래",
+        "계란 주문 취소해줘",
+        "응",
+        "주문 내역 보여줘"
+      ]
+    },
+    {
+      "name": "market_reorder_after_submission",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주문할래",
+        "그래",
+        "우유 한 팩도 새로 주문할래",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_confirm_twice_regression",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주문할래",
+        "응",
+        "확정해줘"
+      ]
+    },
+    {
+      "name": "market_search_then_order_found_item",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "세제 종류 보여줘",
+        "주방세제 하나 담아줘",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_dialect_style_order",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 주고, 고등어도 두 마리 줘",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_vague_purchase_then_specific",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "물건 좀 살래",
+        "두부 한 팩하고 생수 한 묶음",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_cart_check_after_modification",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 두 판하고 우유 한 팩 살래",
+        "계란 세 판으로 바꿔줘",
+        "장바구니 보여줘",
+        "주문해줘",
+        "그래"
+      ]
+    },
+    {
+      "name": "market_switch_search_categories_mid_order",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "계란 한 판 살래",
+        "생활용품도 좀 보여줘",
+        "휴지 한 팩 담아줘",
+        "그래"
+      ]
+    }
+  ]
+}

@@ -206,7 +206,7 @@ def normalize_ordinal_text(text: str) -> str:
         "번재": "번째",
         "번쨰": "번째",
     }
-
+    
     for wrong, correct in replacements.items():
         t = t.replace(wrong, correct)
 

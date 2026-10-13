@@ -1,0 +1,8 @@
+# 키오스크 PC에서 도는 얼굴 카메라 프로그램(camera_server.py)·테스트 도구용. 백엔드 서버에는 필요 없음
+# 설치: pip install -r face/requirements.txt
+opencv-python
+numpy
+insightface>=2.0  # 2.0부터 라이브니스(--liveness) 애드온이 있음
+onnxruntime
+fastapi==0.115.*
+uvicorn[standard]==0.32.*

@@ -6,9 +6,9 @@ from typing import Optional
 from app.ai.state import AppState
 from app.ai.llm import model
 from app.ai.services.notice_service import (
-    NOTICE_SOURCE_LABELS,  # [AI 추가] 260929
-    fetch_notice_list,
-    fetch_notice_detail,
+    source_tag, shown_notices, without_turn_keys, load_notice_list, notice_lines,  # [AI 수정] 261013
+    fetch_notice_list, fetch_notice_detail,
+    NOTICE_UNCLEAR_MESSAGE, NOTICE_VIEWED_LIMIT,  # [백엔드 수정] 261013 — notice_service로 옮겨간 뒤 빠져 있었음
 )
 from app.ai.services.backend_client import BackendUserError  # [AI 추가] 260925
 from app.ai.services.list_filter import valid_day
@@ -27,33 +27,6 @@ from app.ai.nodes.notice_search import (  # 공지 검색
 #     - BROWSE  -> browse_notices: 같은 조건으로 Python 검색 (LLM 없음)
 #     - REFERENCE/QUESTION -> 보여준 목록에서 Python 으로 공지를 찾는다 -> question_notice
 #   question_notice: 고르기만 했으면 요약, 상세 항목 질문이면 그 값, 뜻 설명이 필요할 때만 RAG LLM
-
-# notice_context 에 이번 턴에만 싣는 값 (다음 턴에 남지 않게 지운다)
-NOTICE_TURN_KEYS = ("query", "target", "candidates", "keyword_rule", "target_version", "nav_edge")
-NOTICE_UNCLEAR_MESSAGE = "제가 잘못 알아들었나 봐요. 어떤 소식이 필요하신지 다시 말씀해 주세요."  # [AI 추가] 261011
-NOTICE_VIEWED_LIMIT = 3  # 최근에 본 공지를 몇 개까지 기억할지 [AI 추가] 261011
-NOTICE_LIST_ERROR = "마을 소식을 불러오는 중 문제가 생겼어요. 잠시 후 다시 이용해 주세요."
-
-
-def source_tag(notice: dict) -> str:  # 예: "[마을이장] " — 출처를 모르면 빈 문자열 [AI 추가] 260929
-    label = NOTICE_SOURCE_LABELS.get(notice.get("noticeSource"))
-    return f"[{label}] " if label else ""
-
-def shown_notices(state: AppState) -> list[dict]:  # 사용자에게 번호를 붙여 보여준 목록 (조건 검색 결과일 수 있다)
-    return (state.get("notice_context") or {}).get("items") or state.get("notice_list", [])
-
-def without_turn_keys(notice_context: Optional[dict]) -> dict:
-    return {k: v for k, v in (notice_context or {}).items() if k not in NOTICE_TURN_KEYS}
-
-def load_notice_list(state: AppState) -> tuple[list[dict], Optional[dict]]:  # (목록, 오류 응답)
-    if notices := state.get("notice_list"):
-        return notices, None
-    try:
-        return fetch_notice_list(state.get("session_id"), state.get("session_token")), None
-    except BackendUserError as e:  # [AI 수정] 260925
-        return [], {"response": e.message, "action": "NOTICE_API_ERROR", "notice_list": []}
-    except requests.RequestException:
-        return [], {"response": NOTICE_LIST_ERROR, "action": "NOTICE_API_ERROR", "notice_list": []}
 
 
 def village_info_agent_node(state: AppState):
@@ -119,15 +92,6 @@ def village_info_agent_node(state: AppState):
 
 def route_village_info(state: AppState):
     return state["village_intent"]
-
-
-def notice_lines(notices: list[dict], with_source: bool = True, with_summary: bool = True) -> list[str]:
-    lines = []
-    for i, n in enumerate(notices, 1):
-        summary = n.get("summary") if with_summary else None  # 요약이 없는 공지는 제목만 [AI 수정] 260929
-        tag = source_tag(n) if with_source else ""
-        lines.append(f'{i}. {tag}{n.get("title", "")}' + (f' — {summary}' if summary else ""))
-    return lines
 
 
 # NOTICE_BROWSE : 마을 공지 목록을 보여달라는 요청 — village_info 가 읽은 조건으로 Python 검색만 한다 (LLM 없음)

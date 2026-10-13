@@ -1,0 +1,102 @@
+[
+    {
+        "help_request_id": "HR001",
+        "request_version": 1,
+        "work_date": "2026-09-21",
+        "time_slot": {
+            "code": "MORNING",
+            "label": "오전"
+        },
+        "place": "마을회관 앞 화단",
+        "task": "마을회관 화단 잡초 뽑기",
+        "task_type": "FARM_WORK",
+        "equipment": "호미, 장갑",
+        "headcount": 3,
+        "applied_count": 1,
+        "request_status": {
+            "code": "RECRUITING",
+            "label": "모집 중"
+        },
+        "apply_deadline_at": "2026-09-20T18:00:00+09:00"
+    },
+    {
+        "help_request_id": "HR002",
+        "request_version": 1,
+        "work_date": "2026-09-22",
+        "time_slot": {
+            "code": "MORNING",
+            "label": "오전"
+        },
+        "place": "마을 동쪽 고추밭",
+        "task": "고추밭 고추 따기",
+        "task_type": "HARVEST",
+        "equipment": "없음",
+        "headcount": 4,
+        "applied_count": 2,
+        "request_status": {
+            "code": "RECRUITING",
+            "label": "모집 중"
+        },
+        "apply_deadline_at": "2026-09-21T18:00:00+09:00"
+    },
+    {
+        "help_request_id": "HR003",
+        "request_version": 1,
+        "work_date": "2026-09-23",
+        "time_slot": {
+            "code": "AFTERNOON",
+            "label": "오후"
+        },
+        "place": "마을 공동창고",
+        "task": "창고에 쌀 포대 옮기기",
+        "task_type": "CARRY",
+        "equipment": "없음",
+        "headcount": 2,
+        "applied_count": 2,
+        "request_status": {
+            "code": "FULL",
+            "label": "정원 마감"
+        },
+        "apply_deadline_at": "2026-09-22T18:00:00+09:00"
+    },
+    {
+        "help_request_id": "HR004",
+        "request_version": 1,
+        "work_date": "2026-09-25",
+        "time_slot": {
+            "code": "ALL_DAY",
+            "label": "종일"
+        },
+        "place": "마을회관",
+        "task": "마을회관 대청소",
+        "task_type": "HOUSEWORK",
+        "equipment": "고무장갑",
+        "headcount": 5,
+        "applied_count": 0,
+        "request_status": {
+            "code": "RECRUITING",
+            "label": "모집 중"
+        },
+        "apply_deadline_at": "2026-09-24T18:00:00+09:00"
+    },
+    {
+        "help_request_id": "HR005",
+        "request_version": 1,
+        "work_date": "2026-09-21",
+        "time_slot": {
+            "code": "MORNING",
+            "label": "오전"
+        },
+        "place": "마을 서쪽 감자밭",
+        "task": "감자밭 감자 캐기",
+        "task_type": "HARVEST",
+        "equipment": "장갑, 바구니",
+        "headcount": 4,
+        "applied_count": 1,
+        "request_status": {
+            "code": "RECRUITING",
+            "label": "모집 중"
+        },
+        "apply_deadline_at": "2026-09-20T18:00:00+09:00"
+    }
+]

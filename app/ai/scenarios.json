@@ -1,0 +1,35 @@
+{
+  "repeat": 3,
+  "login": {
+    "birth_date": "1951-07-04",
+    "pin": "5182"
+  },
+  "scenarios": [
+    {
+      "name": "notice_browse",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "오늘 소식 뭐가있는지 좀 들어보자",
+        "첫 번째 거",
+        "누가 받을 수 있어?"
+      ]
+    },
+    {
+      "name": "pumasi_list",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "품앗이 뭐 있어?"
+      ]
+    },
+    {
+      "name": "market_cart_member",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "장바구니에 뭐 담겨 있어?"
+      ]
+    }
+  ]
+}

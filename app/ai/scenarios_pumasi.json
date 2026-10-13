@@ -1,0 +1,480 @@
+{
+  "repeat": 1,
+  "login": {
+    "birth_date": "1951-07-04",
+    "pin": "5182"
+  },
+  "scenarios": [
+    {
+      "name": "pumasi_list_basic_guest",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "품앗이 뭐 있어?"
+      ]
+    },
+    {
+      "name": "pumasi_list_basic_member",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "지금 할 수 있는 품앗이 목록 좀 보여줘"
+      ]
+    },
+    {
+      "name": "pumasi_list_filter_place",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "마을회관에서 하는 품앗이만 보여줘"
+      ]
+    },
+    {
+      "name": "pumasi_list_filter_task",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "고추 따는 일 있나?"
+      ]
+    },
+    {
+      "name": "pumasi_list_filter_morning",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "오전에 하는 품앗이만 보여줘"
+      ]
+    },
+    {
+      "name": "pumasi_list_filter_afternoon",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "오후에 할 수 있는 품앗이 있어?"
+      ]
+    },
+    {
+      "name": "pumasi_list_filter_date",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 10일에 하는 품앗이 보여줘"
+      ]
+    },
+    {
+      "name": "pumasi_list_filter_date_range",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 10일부터 15일까지 있는 품앗이만 보여줘"
+      ]
+    },
+    {
+      "name": "pumasi_list_filter_combined",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "이번 주 오전에 마을회관에서 하는 품앗이만 보여줘"
+      ]
+    },
+    {
+      "name": "pumasi_list_filter_no_result",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "12월 31일 밤에 서울역에서 하는 고추 따기 품앗이 있어?"
+      ]
+    },
+    {
+      "name": "pumasi_apply_basic_list_then_first",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 지원하고 싶어",
+        "첫 번째 거 할게",
+        "응"
+      ]
+    },
+    {
+      "name": "pumasi_apply_specific_existing",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "고추 따는 품앗이 있으면 내가 할게",
+        "응"
+      ]
+    },
+    {
+      "name": "pumasi_apply_nonexistent_task",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "소 키우는 품앗이에 지원할래"
+      ]
+    },
+    {
+      "name": "pumasi_apply_search_then_select",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "마을회관에서 하는 품앗이에 지원하고 싶어",
+        "첫 번째 거",
+        "그래"
+      ]
+    },
+    {
+      "name": "pumasi_apply_date_filter_then_select",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "이번 주에 하는 품앗이에 지원할래",
+        "첫 번째 걸로",
+        "응"
+      ]
+    },
+    {
+      "name": "pumasi_apply_reject_at_confirm",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 지원할래",
+        "첫 번째 거",
+        "아니, 지원 안 할래"
+      ]
+    },
+    {
+      "name": "pumasi_apply_nonmember",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "품앗이 지원할래"
+      ]
+    },
+    {
+      "name": "pumasi_apply_ambiguous_target",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "저번에 본 그 품앗이 내가 할게"
+      ]
+    },
+    {
+      "name": "pumasi_apply_unavailable_or_full",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "모집 끝난 품앗이에도 지원할 수 있어?"
+      ]
+    },
+    {
+      "name": "pumasi_apply_duplicate",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "내가 이미 지원한 품앗이에 다시 지원할래"
+      ]
+    },
+    {
+      "name": "pumasi_apply_by_number_after_filtered_list",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "오전에 하는 품앗이에 지원하고 싶어",
+        "2번 할게",
+        "응"
+      ]
+    },
+    {
+      "name": "pumasi_apply_conflict_keep_existing",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "기존에 지원한 것과 같은 시간대의 다른 품앗이에 지원할래",
+        "새로 지원하려는 품앗이 골라줘",
+        "기존 거 그대로 할게"
+      ]
+    },
+    {
+      "name": "pumasi_apply_conflict_change_new",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "기존에 지원한 것과 같은 시간대의 다른 품앗이에 지원할래",
+        "새로 지원하려는 품앗이 골라줘",
+        "새 거로 바꿀게"
+      ]
+    },
+    {
+      "name": "pumasi_apply_conflict_choose_number_one",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "같은 시간대에 겹치는 품앗이에 지원할래",
+        "지원 가능한 걸 골라줘",
+        "1번 할게"
+      ]
+    },
+    {
+      "name": "pumasi_apply_conflict_choose_number_two",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "같은 시간대에 겹치는 품앗이에 지원할래",
+        "지원 가능한 걸 골라줘",
+        "2번 할게"
+      ]
+    },
+    {
+      "name": "pumasi_apply_all_day_overlap",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "내가 오전 품앗이 지원한 날에 종일 품앗이도 지원해볼래",
+        "종일 하는 걸로",
+        "새 품앗이로 바꿀게"
+      ]
+    },
+    {
+      "name": "pumasi_apply_race_condition_backend_reject",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 지원할래",
+        "첫 번째 거",
+        "응"
+      ]
+    },
+    {
+      "name": "pumasi_request_all_info_one_turn",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 20일 오전에 마을회관 앞에서 화단 물주기 도와줄 사람 2명 구해줘. 준비물은 없고 10월 18일 오후 6시까지 모집해",
+        "응"
+      ]
+    },
+    {
+      "name": "pumasi_request_step_by_step",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 사람 좀 모집해줘",
+        "10월 20일",
+        "오전",
+        "마을회관 앞",
+        "화단에 물주기",
+        "없어",
+        "2명",
+        "10월 18일 오후 6시까지",
+        "그래"
+      ]
+    },
+    {
+      "name": "pumasi_request_partial_then_collect",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 20일에 화단 물주기 도와줄 사람 구해줘",
+        "오전",
+        "마을회관 앞",
+        "없어",
+        "2명",
+        "10월 18일까지",
+        "응"
+      ]
+    },
+    {
+      "name": "pumasi_request_stop_immediately",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 사람 좀 모집해야겠다",
+        "아냐, 그냥 안 해도 되겠다"
+      ]
+    },
+    {
+      "name": "pumasi_request_stop_mid_flow",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 모집해줘",
+        "10월 20일",
+        "오전",
+        "됐어. 그냥 모집 안 할래"
+      ]
+    },
+    {
+      "name": "pumasi_request_stop_when_asking_place",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 사람 구해줘",
+        "10월 20일",
+        "오전",
+        "아 됐다 필요 없겠다"
+      ]
+    },
+    {
+      "name": "pumasi_request_equipment_none_not_stop",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 사람 모집해줘",
+        "10월 20일",
+        "오전",
+        "마을회관 앞",
+        "화단 물주기",
+        "필요 없어",
+        "2명",
+        "10월 18일까지",
+        "응"
+      ]
+    },
+    {
+      "name": "pumasi_request_reject_final_confirm",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 20일 오전 마을회관 앞 화단 물주기 2명 모집해줘. 준비물 없고 10월 18일까지",
+        "아니, 등록하지 말자"
+      ]
+    },
+    {
+      "name": "pumasi_request_modify_headcount",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 20일 오전 마을회관 앞 화단 물주기 3명 모집해줘. 준비물 없고 10월 18일까지",
+        "세 명 말고 두 명으로 해줘",
+        "응"
+      ]
+    },
+    {
+      "name": "pumasi_request_modify_place",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 20일 오전 마을회관 앞에서 짐 나르기 2명 모집해줘. 준비물 없고 10월 18일까지",
+        "장소를 느티나무 옆 창고로 바꿔줘",
+        "응"
+      ]
+    },
+    {
+      "name": "pumasi_request_modify_time",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 20일 오전 마을회관 앞 청소 2명 모집해줘. 준비물은 빗자루고 10월 18일까지",
+        "오전 말고 오후로 바꿀래",
+        "응"
+      ]
+    },
+    {
+      "name": "pumasi_request_relative_date",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "다음 주 금요일 오전에 마을회관 청소할 사람 2명 구해줘. 빗자루 필요하고 전날 오후 6시까지 모집해",
+        "그래"
+      ]
+    },
+    {
+      "name": "pumasi_request_deadline_after_workdate",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "10월 20일 오전에 화단 물주기 2명 구해줘. 마을회관 앞이고 준비물 없고 10월 21일까지 모집해",
+        "응"
+      ]
+    },
+    {
+      "name": "pumasi_request_nonmember",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "품앗이 사람 모집해줘"
+      ]
+    },
+    {
+      "name": "pumasi_request_change_mind_to_other_flow",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 사람 모집해줘",
+        "10월 20일",
+        "오전",
+        "됐고 품앗이 목록이나 보여줘"
+      ]
+    },
+    {
+      "name": "pumasi_my_applications_only",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "내가 지원한 품앗이 목록 보여줘"
+      ]
+    },
+    {
+      "name": "pumasi_my_applications_alias_sinchung",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "내가 신청한 내역 좀 보여줘"
+      ]
+    },
+    {
+      "name": "pumasi_cancel_list_then_first_confirm",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "내가 지원한 품앗이 하나 취소할래",
+        "첫 번째 거",
+        "응, 취소해"
+      ]
+    },
+    {
+      "name": "pumasi_cancel_specific_direct",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "내가 지원한 고추 따기 품앗이 취소할래",
+        "응"
+      ]
+    },
+    {
+      "name": "pumasi_cancel_abort_at_selection",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 지원한 거 취소할래",
+        "됐어, 그냥 둘래"
+      ]
+    },
+    {
+      "name": "pumasi_cancel_reject_final_confirm",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "품앗이 지원한 거 취소할래",
+        "첫 번째 거",
+        "아니, 그냥 할게"
+      ]
+    },
+    {
+      "name": "pumasi_cancel_nonmember",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "내가 지원한 품앗이 취소할래"
+      ]
+    },
+    {
+      "name": "pumasi_cancel_no_cancelable_items",
+      "member": true,
+      "tts": false,
+      "turns": [
+        "취소할 수 있는 품앗이 지원 있으면 보여줘"
+      ]
+    }
+  ]
+}
