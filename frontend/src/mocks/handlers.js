@@ -211,6 +211,54 @@ export const handlers = [
     });
   }),
 
+  // ── 시연·시험용 얼굴 본인 확인 ─────────────────────────────────────────────
+  // 등록된 임베딩과 첫 숫자만 비교한다. 값은 응답·저장소에 다시 적지 않는다.
+  http.post(`${BASE}/sessions/:sessionId/identity/verification/face`, async ({ request }) => {
+    const { err, session } = requireSession(request);
+    if (err) return err;
+    if (window.localStorage.getItem('MOCK_FACE_FAIL') === '1') {
+      return fail(401, 'IDENTITY_FAILED', 'reprompt',
+        ['확인이 안 돼요.', '번호로 다시 확인해 주세요.'],
+        { details: { fallback_reason: 'FACE_FAILED' } });
+    }
+    if (session.identity_status === 'verified') {
+      return fail(409, 'ALREADY_VERIFIED', 'none', ['이미 확인이 끝났어요.']);
+    }
+    const { embedding } = await request.json();
+    const probe = Array.isArray(embedding) ? embedding[0] : undefined;
+    const m = members.find((item) => Array.isArray(item.face_embedding) && item.face_embedding[0] === probe);
+    if (!m) {
+      return fail(401, 'IDENTITY_FAILED', 'reprompt',
+        ['확인이 안 돼요.', '번호로 다시 확인해 주세요.'],
+        { details: { fallback_reason: 'FACE_FAILED' } });
+    }
+    session.identity_status = 'verified';
+    session.member_id = m.member_id;
+    return HttpResponse.json({
+      identity_status: 'verified',
+      identity_method: 'FACE',
+      member: { member_id: m.member_id, display_name: m.display_name, village_name: village.village_name },
+      personal_access: true,
+      sentences: [`${m.display_name} 님, 반가워요.`],
+    });
+  }),
+
+  // ── 시연·시험용 얼굴 등록 ─────────────────────────────────────────────────
+  http.post(`${BASE}/sessions/:sessionId/identity/face-registration`, async ({ request }) => {
+    const { err, session } = requireSession(request);
+    if (err) return err;
+    if (session.identity_status !== 'verified') {
+      return fail(401, 'IDENTITY_REQUIRED', 'none', ['먼저 본인 확인을 해 주세요.']);
+    }
+    const { embedding, consent } = await request.json();
+    if (consent !== true) {
+      return fail(400, 'CONSENT_REQUIRED', 'none', ['얼굴 정보를 등록하려면 동의가 필요해요.']);
+    }
+    const m = members.find((item) => item.member_id === session.member_id);
+    if (m) m.face_embedding = embedding;
+    return HttpResponse.json({ registered: true });
+  }),
+
   // ── MVP-02 종료 (= API-SES-05) ────────────────────────────────────────────
   http.post(`${BASE}/sessions/:sessionId/end`, async ({ request }) => {
     const { err } = requireSession(request);

@@ -11,6 +11,9 @@ import IdleScreen from './components/IdleScreen';
 import BirthDateScreen from './components/BirthDateScreen';
 import PinScreen from './components/PinScreen';
 import IdentityConfirmedScreen from './components/IdentityConfirmedScreen';
+import FaceLoginScreen from './components/FaceLoginScreen';
+import FaceConsentScreen from './components/FaceConsentScreen';
+import FaceRegisterScreen from './components/FaceRegisterScreen';
 import HomeMenuScreen from './components/HomeMenuScreen';
 import NoticeListScreen from './components/NoticeListScreen';
 import NoticeDetailScreen from './components/NoticeDetailScreen';
@@ -38,6 +41,18 @@ function A03Screen({ fontSizeMode, onToggleFontSize }) {
 
 function A04Screen({ fontSizeMode, onToggleFontSize }) {
   return <IdentityConfirmedScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function A06Screen({ fontSizeMode, onToggleFontSize }) {
+  return <FaceLoginScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function A07Screen({ fontSizeMode, onToggleFontSize }) {
+  return <FaceConsentScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function A08Screen({ fontSizeMode, onToggleFontSize }) {
+  return <FaceRegisterScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
 function A05Screen({ fontSizeMode, onToggleFontSize }) {
@@ -158,6 +173,9 @@ const SCREENS = {
   'A-02': A02Screen,
   'A-03': A03Screen,
   'A-04': A04Screen,
+  'A-06': A06Screen,
+  'A-07': A07Screen,
+  'A-08': A08Screen,
   'A-05': A05Screen,
   'C-01': C01Screen,
   'C-02': C02Screen,

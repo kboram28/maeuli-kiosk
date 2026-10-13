@@ -13,7 +13,8 @@ import {
 import { cancelIdentity } from '../guestAccess';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
-import { MEMBER_NAME_KEY, SESSION_ID_KEY } from '../kioskSession';
+import { applyVerified } from '../kiosk/identitySuccess';
+import { SESSION_ID_KEY } from '../kioskSession';
 import KioskBar from './KioskBar';
 import TopBarActions from './TopBarActions';
 
@@ -100,10 +101,7 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
         birthDate: parsed.birth_date,
         pin: digits,
       });
-      if (res?.member?.display_name) {
-        window.sessionStorage.setItem(MEMBER_NAME_KEY, res.member.display_name);
-      }
-      clearBirthDigits(); // 본인 확인 끝나면 생년월일 초안 비움
+      applyVerified(res, 'PIN');
       window.dispatchEvent(new CustomEvent('kiosk-action', {
         detail: { screen: 'A-03', label: '확인' },
       }));

@@ -26,7 +26,8 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
   const chat = (spoken.length ? spoken : (lines && lines.length ? lines : DEFAULT_LINES)).filter((line) => line?.text);
   const current = screen || getScreenFromUrl();
   // 본인 확인 키패드의 뒤로는 세션을 끝내지 않고, 들어온 곳의 비회원 화면으로 간다.
-  const leaveIdentity = current === 'A-02' || current === 'A-03';
+  // 얼굴 로그인 뒤로도 비밀번호 화면과 같이, 들어온 곳의 비회원 화면으로 간다.
+  const leaveIdentity = current === 'A-02' || current === 'A-03' || current === 'A-06';
   const backEnabled = leaveIdentity || canGoBack();
 
   const goHome = () => {
