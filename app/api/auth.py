@@ -90,6 +90,9 @@ class VerifyOut(BaseModel):
     member: MemberBrief
     personal_access: bool
     sentences: list[str]
+    # [백엔드 추가] 261013 — 얼굴 등록 여부. 프론트가 PIN 로그인 때마다 "얼굴로 등록할까요?"를
+    # 물을지 말지 판단하는 데 쓴다(이미 등록돼 있으면 다시 안 물어도 됨).
+    face_registered: bool = False
 
 
 def _start_out(s: KioskSession, token: str, is_new: bool) -> SessionStartOut:
@@ -286,6 +289,7 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
                                village_name=village.village_name),
             personal_access=True,
             sentences=[f"{member.name} 님, 반가워요."],
+            face_registered=member.face_embedding is not None,
         )
 
     # 5) 실패 — 없는 생년월일: 같은 모양으로 응답 (회원 존재 여부를 숨김)
@@ -402,6 +406,27 @@ async def register_face(session_id: uuid.UUID, body: FaceRegisterIn,
     return FaceRegisterOut(registered=True)
 
 
+# ── 얼굴 등록 삭제(동의 철회) [백엔드 추가] 261013 ───────────
+# 동의 화면에서 "동의 안 해도 PIN으로 다 쓸 수 있다"고 안내하는 것과 짝이 되는 API.
+# 보관 기간 문구("얼굴 등록을 지우실 때까지")가 뜻대로 동작하려면 지우는 방법이 있어야 한다.
+@router.delete("/sessions/{session_id}/identity/face-registration", response_model=FaceRegisterOut,
+               tags=["identity"], summary="얼굴 특징값 삭제(동의 철회)")
+async def delete_face(session_id: uuid.UUID,
+                      state: dict = Depends(require_session),
+                      db: AsyncSession = Depends(get_session)):
+    if state.get("identity_status") != "verified" or not state.get("member_id"):
+        raise AppError("IDENTITY_REQUIRED", 401, "본인 확인 전", "none",
+                       ["먼저 본인 확인을 해 주세요."])
+
+    member = await db.get(Member, uuid.UUID(state["member_id"]))
+    member.face_embedding = None
+    write_audit(db, stage="SAVE", actor_type="MEMBER", result="SUCCESS",
+                session_id=session_id, member_id=member.member_id,
+                target_type="member", target_id=str(member.member_id))
+    await db.commit()
+    return FaceRegisterOut(registered=False)
+
+
 # ── 얼굴 대조(본인 확인) [백엔드 추가] 261012 ────────────────
 # PIN 확인(verify_identity)과 같은 자리지만, 후보를 생년월일로 좁히는 대신 같은 마을에서
 # 얼굴 특징값이 등록된 회원 중 가장 가까운 한 명을 코사인 거리로 찾는다. 임계값을 넘으면
@@ -479,6 +504,7 @@ async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
                            village_name=village.village_name),
         personal_access=True,
         sentences=[f"{member.name} 님, 반가워요."],
+        face_registered=True,   # 얼굴로 들어왔다는 것 자체가 이미 등록돼 있다는 뜻
     )
 
 
