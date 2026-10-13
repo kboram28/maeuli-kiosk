@@ -1,13 +1,15 @@
 # ============================================================
 # 마이페이지 — 내 신청 현황 한눈에 보기 [백엔드 추가] 261013
-#   GET /api/me/applications   품앗이 지원·마트 주문·농기계 신청을 카테고리별로 모아 보여준다
+#   GET /api/me/applications   품앗이 지원·마트 주문·농기계 신청 + 복지 관심 등록을
+#                               카테고리별로 모아 보여준다
 #
-# 복지 혜택은 빠진다 — 지금 시스템은 복지 정보를 보여주기만 하고(WelfareProgram),
-# 신청 자체를 받거나 상태를 추적하지 않는다(주민이 기관에 직접 신청). 추적할 상태가
-# 없어서 이 목록에 넣을 게 없다.
+# 복지 혜택은 "신청 현황"이 없다 — 지금 시스템은 복지 정보를 보여주기만 하고
+# (WelfareProgram), 신청 자체를 받거나 상태를 추적하지 않는다(주민이 기관에 직접
+# 신청). 그래서 대신 "관심 등록"(WelfareInterest, 북마크)을 보여준다 — status는
+# 고정값(INTERESTED)이고 실제 신청 여부와는 무관하다.
 #
-# 각 항목의 상세·변경(취소 등)은 그 도메인 API(품앗이/마트/농기계)를 그대로 쓴다 —
-# 이 API는 "모아서 보여주기"만 하는 조회 전용 API다.
+# 각 항목의 상세·변경(취소 등)은 그 도메인 API(품앗이/마트/농기계/복지)를 그대로
+# 쓴다 — 이 API는 "모아서 보여주기"만 하는 조회 전용 API다.
 # ============================================================
 from datetime import date, datetime
 
@@ -19,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.equipment import STATUS_LABELS as EQUIPMENT_STATUS_LABELS
 from app.api.market_request import _item_status
 from app.api.pumasi import application_status_out
+from app.api.welfare import member_interests
 from app.core.db import get_session
 from app.core.kiosk import require_member
 from app.models.mvp import (
@@ -33,7 +36,8 @@ from app.models.mvp import (
 
 router = APIRouter(tags=["my_page"])
 
-CATEGORY_LABELS = {"PUMASI": "품앗이 지원", "MARKET": "마트 주문", "EQUIPMENT": "농기계 신청"}
+CATEGORY_LABELS = {"PUMASI": "품앗이 지원", "MARKET": "마트 주문", "EQUIPMENT": "농기계 신청",
+                   "WELFARE": "복지 관심 등록"}
 
 
 # 세 도메인(pumasi/market/equipment)이 각자 StatusOut 모양의 클래스를 따로 두고 있어서
@@ -57,6 +61,7 @@ class MyApplicationsOut(BaseModel):
     pumasi: list[MyApplicationOut]
     market: list[MyApplicationOut]
     equipment: list[MyApplicationOut]
+    welfare: list[MyApplicationOut]
     total_count: int
 
 
@@ -111,6 +116,15 @@ async def my_applications(member: dict = Depends(require_member),
         reference_date=req.desired_date, created_at=req.created_at)
         for req, model in equipment_rows]
 
-    pumasi, market, equipment = _sorted(pumasi), _sorted(market), _sorted(equipment)
-    return MyApplicationsOut(pumasi=pumasi, market=market, equipment=equipment,
-                             total_count=len(pumasi) + len(market) + len(equipment))
+    # 복지 — 관심 등록(북마크). status는 고정값이고 실제 신청 여부는 추적하지 않는다
+    welfare_rows = await member_interests(db, member_id)
+    welfare = [MyApplicationOut(
+        category="WELFARE", category_label=CATEGORY_LABELS["WELFARE"],
+        item_id=program.program_id, title=program.title,
+        status=StatusOut(code="INTERESTED", label="관심 등록"),
+        reference_date=program.application_end, created_at=interest.created_at)
+        for interest, program in welfare_rows]
+
+    pumasi, market, equipment, welfare = _sorted(pumasi), _sorted(market), _sorted(equipment), _sorted(welfare)
+    return MyApplicationsOut(pumasi=pumasi, market=market, equipment=equipment, welfare=welfare,
+                             total_count=len(pumasi) + len(market) + len(equipment) + len(welfare))
