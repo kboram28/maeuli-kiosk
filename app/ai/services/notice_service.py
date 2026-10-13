@@ -56,6 +56,41 @@ def get_mock_notices():  # 모의 데이터 용
 
     return result
 
+def source_tag(notice: dict) -> str:  # 예: "[마을이장] " — 출처를 모르면 빈 문자열 [AI 추가] 260929
+    label = NOTICE_SOURCE_LABELS.get(notice.get("noticeSource"))
+    return f"[{label}] " if label else ""
+
+# notice_context 에 이번 턴에만 싣는 값 (다음 턴에 남지 않게 지운다)
+NOTICE_TURN_KEYS = ("query", "target", "candidates", "keyword_rule", "target_version", "nav_edge")
+NOTICE_UNCLEAR_MESSAGE = "제가 잘못 알아들었나 봐요. 어떤 소식이 필요하신지 다시 말씀해 주세요."  # [AI 추가] 261011
+NOTICE_VIEWED_LIMIT = 3  # 최근에 본 공지를 몇 개까지 기억할지 [AI 추가] 261011
+NOTICE_LIST_ERROR = "마을 소식을 불러오는 중 문제가 생겼어요. 잠시 후 다시 이용해 주세요."
+
+
+def shown_notices(state: AppState) -> list[dict]:  # 사용자에게 번호를 붙여 보여준 목록 (조건 검색 결과일 수 있다)
+    return (state.get("notice_context") or {}).get("items") or state.get("notice_list", [])
+
+def without_turn_keys(notice_context: Optional[dict]) -> dict:
+    return {k: v for k, v in (notice_context or {}).items() if k not in NOTICE_TURN_KEYS}
+
+def load_notice_list(state: AppState) -> tuple[list[dict], Optional[dict]]:  # (목록, 오류 응답)
+    if notices := state.get("notice_list"):
+        return notices, None
+    try:
+        return fetch_notice_list(state.get("session_id"), state.get("session_token")), None
+    except BackendUserError as e:  # [AI 수정] 260925
+        return [], {"response": e.message, "action": "NOTICE_API_ERROR", "notice_list": []}
+    except requests.RequestException:
+        return [], {"response": NOTICE_LIST_ERROR, "action": "NOTICE_API_ERROR", "notice_list": []}
+
+def notice_lines(notices: list[dict], with_source: bool = True, with_summary: bool = True) -> list[str]:
+    lines = []
+    for i, n in enumerate(notices, 1):
+        summary = n.get("summary") if with_summary else None  # 요약이 없는 공지는 제목만 [AI 수정] 260929
+        tag = source_tag(n) if with_source else ""
+        lines.append(f'{i}. {tag}{n.get("title", "")}' + (f' — {summary}' if summary else ""))
+    return lines
+
 # ============================================================
 # [백엔드 수정] 실제 백엔드 공지 API 연동
 # 백엔드 공지 API(API-NTC-01/02)는 세션이 필수이므로
