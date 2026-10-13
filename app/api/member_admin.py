@@ -113,6 +113,11 @@ class MemberRegisterIn(BaseModel):
     birth_date: date
     gender: str | None = None
     pin: str = Field(pattern=r"^\d{4}$")
+    # [백엔드 수정] 261013 — 이름·생년월일이 같다고 무조건 거절하면 진짜 동명이인+생일
+    # 같은 두 사람을 등록 자체를 못 하게 막아버린다. 그래서 확인(confirmed=true) 없이
+    # 처음 시도했을 때만 "이미 있는데 맞냐"고 한 번 묻고, 확인하면 등록을 진행한다.
+    # (실제 구분이 안 되는 상황은 PIN까지 겹칠 때뿐이라, 그건 그대로 막는다.)
+    confirmed: bool = False
 
 
 class MemberRegisterOut(BaseModel):
@@ -179,13 +184,17 @@ async def register_member(data: MemberRegisterIn,
     if village is None:
         raise validation_failed([{"field": "village_id", "reason": "not_found"}])
 
-    # 같은 마을·이름·생년월일 회원이 이미 있으면 중복 등록으로 거절
+    # 같은 마을·이름·생년월일 회원이 이미 있으면 — 보통은 중복 등록(같은 사람을 다시 등록)이지만,
+    # 진짜 동명이인+생일까지 같은 두 사람일 수도 있어서 확정 거절은 아니다. 담당자가 한 번 더
+    # 확인(confirmed=true)하면 등록을 진행한다. 실제로 구분 안 되는 상황(PIN까지 겹침)은
+    # 아래 _check_pin에서 그대로 막는다.
     existing = (await db.execute(
         select(Member).where(Member.village_id == data.village_id, Member.name == data.name,
                              Member.birth_date == data.birth_date))).scalars().first()
-    if existing:
-        raise AppError("DUPLICATE_REQUEST", 409, "같은 마을·이름·생년월일 회원이 이미 있음", "none",
-                       ["이미 등록된 회원이에요."], details={"existing_id": str(existing.member_id)})
+    if existing and not data.confirmed:
+        raise AppError("DUPLICATE_REQUEST", 409, "같은 마을·이름·생년월일 회원이 이미 있음", "reprompt",
+                       ["이미 등록된 회원과 이름·생년월일이 같아요.", "다른 사람이 맞으면 확인하고 다시 등록해 주세요."],
+                       details={"existing_id": str(existing.member_id)})
 
     await _check_pin(db, data.village_id, data.birth_date, data.pin)
 
