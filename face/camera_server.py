@@ -57,6 +57,7 @@ MAX_FACE_RATIO = 0.75    # 얼굴 높이가 화면 높이의 이 비율을 넘�
 SECOND_FACE_RATIO = 0.5  # 두 번째 얼굴이 가장 큰 얼굴의 이 비율 이상이면 여러 명. 뒤에 멀리 지나가는 사람은 무시
 MIN_BRIGHTNESS = 50      # 얼굴 영역 평균 밝기(0~255)
 MAX_DRIFT = 0.25         # 유지하는 동안 얼굴 중심이 얼굴 너비의 이 비율 넘게 움직이면 처음부터
+FAIL_SHOW_SECONDS = 1.5  # 유지가 끊기면 이 시간 동안 끊긴 이유 코드를 계속 보내고 나서 다시 센다
 
 # 고개 각도(도). 팀원 4명으로 --pose-check 해 보고 맞출 값이다.
 MAX_PITCH = 20           # 위아래로 이보다 많이 숙이거나 들면 다시
@@ -136,15 +137,15 @@ def check_angle(step, pose):  # 각도 확인
     """요청한 각도가 맞으면 None, 아니면 WRONG_ANGLE / TOO_MUCH_ANGLE."""
     pitch, yaw, _roll = pose
     if abs(yaw) > MAX_SIDE_YAW:
-        return "고개를 너무 돌리셨어요."  # TOO_MUCH_ANGLE
+        return "TOO_MUCH_ANGLE"  # "고개를 너무 돌리셨어요"
     if abs(pitch) > MAX_PITCH:
-        return "-"  # WRONG_ANGLE
+        return "WRONG_ANGLE"  # "고개를 조금만 들어/숙여주세요"
     if step == "front":
-        return None if abs(yaw) <= MAX_FRONT_YAW else "-"  # WRONG_ANGLE
+        return None if abs(yaw) <= MAX_FRONT_YAW else "WRONG_ANGLE"  # "정면을 바라봐 주세요"
     turned_left = yaw * YAW_SIGN
     turned = turned_left if step == "left" else -turned_left
 
-    return None if turned >= MIN_SIDE_YAW else "-"  # WRONG_ANGLE
+    return None if turned >= MIN_SIDE_YAW else "WRONG_ANGLE"  # "왼쪽/오른쪽으로 고개를 조금 더 돌려주세요"
 
 
 def judge(frame, faces, step, anchor=None):
@@ -195,12 +196,14 @@ class Capture:
         self.mode = None  # None이면 촬영하지 않는 중
         self.step = None
         self.done_steps = {}  # 등록: 끝난 각도별 평균 임베딩
+        self.fail_code, self.fail_until = None, 0.0  # 유지가 끊긴 이유와, 그 코드를 언제까지 보낼지
         self._reset_hold()
 
     def start(self, mode, step):
         if mode == "verify" or step == "front":
             self.done_steps = {}
         self.mode, self.step = mode, step
+        self.fail_code, self.fail_until = None, 0.0
         self._reset_hold()
 
     def cancel(self):
@@ -217,14 +220,21 @@ class Capture:
         """code·face는 judge(frame, faces, self.step, self.anchor)의 결과. 통과한 face에는 임베딩이 있어야 한다."""
         if self.mode is None:
             return []
+        if now < self.fail_until:
+            # 유지가 끊긴 직후. MOVED처럼 원인이 바로 사라지는 코드는 한 번만 보내면 화면에 0.05초만 떠서
+            # 사용자가 이유를 못 읽으므로, 잠시 같은 코드를 계속 보내고 그다음에 다시 센다.
+            return [self._status(self.fail_code, 0.0)]
         if code is None:
             if self.hold_start is None:
                 self.hold_start, self.anchor = now, _center(face)
             self.last_good = now
             self.embeddings.append(face.normed_embedding)
-        elif self.hold_start is None or now - self.last_good > GRACE_SECONDS:
+        elif self.hold_start is None:
+            return [self._status(code, 0.0)]  # ④ 안내 신호: NO_FACE, TOO_FAR 등 문제 코드
+        elif now - self.last_good > GRACE_SECONDS:
             self._reset_hold()
-            return [self._status(code, 0.0)]  # ④ 안내 신호: NO_FACE, TOO_FAR 등 문제 코드 (진행률은 0부터 다시)
+            self.fail_code, self.fail_until = code, now + FAIL_SHOW_SECONDS
+            return [self._status(code, 0.0)]  # ④ 안내 신호: 유지가 끊김 (진행률은 0부터 다시)
 
         progress = min(1.0, (now - self.hold_start) / HOLD_SECONDS)
         if progress < 1.0 or len(self.embeddings) < MIN_FRAMES:
