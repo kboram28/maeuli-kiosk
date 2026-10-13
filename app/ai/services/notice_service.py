@@ -1,5 +1,8 @@
+from typing import Optional  # [백엔드 수정] 261013 — shown_notices·load_notice_list 등이 쓰는데 빠져 있었음
+
 import requests
 
+from app.ai.state import AppState  # [백엔드 수정] 261013 — 위와 같은 이유로 빠져 있었음
 from app.core.config import settings
 from app.ai.services.backend_client import (
     auth_headers,  # [백엔드 수정]

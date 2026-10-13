@@ -3,7 +3,7 @@ import AccessibleText from '../AccessibleText';
 import helpIcon from '../assets/idle-help.png';
 import { ApiError, getSessionToken } from '../api/client';
 import { getIdlePanel, startSession } from '../api/kiosk';
-import { setIdentityEntry } from '../guestAccess';
+import { goToIdentityStart, setIdentityEntry } from '../guestAccess';
 import { AFTER_LOGIN_KEY, SESSION_ID_KEY } from '../kioskSession';
 import { useSpokenError } from '../kiosk/speech/announce';
 import { unlockAudio } from '../kiosk/speech/speak';
@@ -312,7 +312,7 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
       // 성공하면 회원 홈, 취소하면 비회원 홈. 둘 다 A-05 이고 이름 유무로 갈린다.
       setIdentityEntry('login');
       window.sessionStorage.setItem(AFTER_LOGIN_KEY, 'A-05');
-      goToScreen('A-02');
+      goToIdentityStart();
     } catch (err) {
       const sentence = err instanceof ApiError ? err.sentences?.[0] : '';
       setLoginError(sentence || '지금 들어갈 수 없어요. 잠시 뒤 다시 눌러 주세요.');

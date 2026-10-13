@@ -16,6 +16,7 @@ from app.ai.nodes import notice_query as nq
 from app.ai.nodes import supervisor as sv
 from app.ai.nodes.notice_query import NoticeSearchQuery as Q
 from app.ai.nodes.notice_search import notice_text
+from app.ai.services import notice_service as ns
 from app.ai.services.notice_service import get_mock_notice_versions, get_mock_notices
 
 NOTICES = get_mock_notices()
@@ -65,6 +66,11 @@ def kiosk(monkeypatch):
     monkeypatch.setattr(cm, "model", s.chat)
     monkeypatch.setattr(nt, "fetch_notice_list", fetch_list)
     monkeypatch.setattr(nt, "fetch_notice_detail", lambda notice_id, *a, **k: get_mock_notice_versions(notice_id))
+    # [백엔드 수정] 261013 — load_notice_list 등이 notice_service.py로 옮겨가면서, 그 안에서 부르는
+    # fetch_notice_list도 notice_service 쪽에서 patch해야 한다(nt.fetch_notice_list만 바꾸면 notice_service
+    # 내부 호출에는 적용 안 됨 — 모듈이 각자 들고 있는 이름이라 따로 바꿔줘야 한다).
+    monkeypatch.setattr(ns, "fetch_notice_list", fetch_list)
+    monkeypatch.setattr(ns, "fetch_notice_detail", lambda notice_id, *a, **k: get_mock_notice_versions(notice_id))
 
     def say(text, parsed=None, route="village_info", followup="other"):
         s.jev.answers["route"], s.followup.answers["followup"] = route, followup

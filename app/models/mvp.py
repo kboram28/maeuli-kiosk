@@ -467,6 +467,18 @@ class WelfareProgram(Base):
     is_virtual: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class WelfareInterest(Base):
+    """주민이 복지 정보에 "관심 등록"한 기록. [백엔드 추가] 261013 — 복지는 신청 상태를
+    추적하지 않아서(주민이 기관에 직접 신청) 대신 "나중에 보기" 북마크만 마이페이지에 보여준다."""
+    __tablename__ = "welfare_interest"
+
+    member_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("member.member_id"), primary_key=True)
+    program_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("welfare_program.program_id"), primary_key=True)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
 class HelpRequestEvent(Base):
     """모집 변경 이력 (명세 v15 HELP_REQUEST_EVENT). 내 품앗이 상세의 change_history 로 본다."""
     __tablename__ = "help_request_event"

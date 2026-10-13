@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { getHelpRequest, getHelpRequests, getMyHelpApplications, getMyHelpRequests, previewHelpApplication, submitHelpApplication } from '../api/kiosk';
+import { getHelpRequest, getHelpRequestStatus, getHelpRequests, getMyHelpApplications, getMyHelpRequests, previewHelpApplication, submitHelpApplication } from '../api/kiosk';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
 import { clearAiHandoff, readAiHandoff, writeAiHandoff } from '../kiosk/ai/aiHandoff';
 import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, on } from '../kiosk/events';
@@ -17,9 +17,36 @@ import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
 import SaveFailedPopup from './SaveFailedPopup';
 
+const STATUS_POLL_MS = 10000;
+
 function remainingText(item) {
   const left = Math.max((item.headcount ?? 0) - (item.applied_count ?? 0), 0);
   return `${left}명 남음`;
+}
+
+function carouselOrder(items, pickedDate) {
+  if (!pickedDate) return items;
+  return [...items].sort((a, b) => {
+    const aHit = isoDay(a.work_date) === pickedDate ? 0 : 1;
+    const bHit = isoDay(b.work_date) === pickedDate ? 0 : 1;
+    return aHit - bHit;
+  });
+}
+
+function paintStatus(item, res) {
+  if (!item || item.help_request_id !== res.help_request_id) return item;
+  if (
+    item.applied_count === res.applied_count
+    && item.headcount === res.headcount
+    && item.status?.code === res.status?.code
+    && item.status?.label === res.status?.label
+  ) return item;
+  return {
+    ...item,
+    applied_count: res.applied_count,
+    headcount: res.headcount,
+    status: res.status,
+  };
 }
 
 function isoDay(value) {
@@ -63,6 +90,8 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
   const [saveFail, setSaveFail] = useState(null);
   // 다시 보낼 때 처음 보낸 내용을 그대로 쓴다.
   const pendingRef = useRef(null);
+  // 모집 번호별 마지막 updated_at. 같으면 인원 숫자를 다시 그리지 않는다.
+  const statusStamp = useRef(new Map());
   const [page, setPage] = useState(0);
   const [pickedDate, setPickedDate] = useState(() => {
     const saved = window.sessionStorage.getItem(HELP_DATE_KEY);
@@ -88,6 +117,63 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
       });
     return () => { alive = false; };
   }, []);
+
+  const statusKey = mode === 'detail'
+    ? (detail?.help_request_id || '')
+    : (mode === 'list'
+      ? carouselOrder(items, pickedDate).slice(page * 3, page * 3 + 3).map((item) => item.help_request_id).join(',')
+      : '');
+
+  useEffect(() => {
+    // 함께하기 목록의 보이는 카드, 상세의 그 모집만 10초마다 인원을 다시 받는다.
+    if (!statusKey || (mode !== 'list' && mode !== 'detail')) return undefined;
+    const ids = statusKey.split(',');
+    let alive = true;
+    let pending = false;
+
+    const pull = () => {
+      if (pending) return;
+      pending = true;
+      Promise.all(ids.map((id) => getHelpRequestStatus(id).catch(() => null)))
+        .then((rows) => {
+          if (!alive) return;
+          const fresh = [];
+          rows.forEach((res) => {
+            if (!res?.help_request_id) return;
+            const prev = statusStamp.current.get(res.help_request_id);
+            if (prev !== undefined && prev === res.updated_at) return;
+            statusStamp.current.set(res.help_request_id, res.updated_at ?? null);
+            fresh.push(res);
+          });
+          if (fresh.length === 0) return;
+          if (mode === 'detail') {
+            setDetail((current) => {
+              const res = fresh.find((row) => row.help_request_id === current?.help_request_id);
+              return res ? paintStatus(current, res) : current;
+            });
+            return;
+          }
+          setItems((current) => {
+            let changed = false;
+            const next = current.map((item) => {
+              const res = fresh.find((row) => row.help_request_id === item.help_request_id);
+              if (!res) return item;
+              const painted = paintStatus(item, res);
+              if (painted !== item) changed = true;
+              return painted;
+            });
+            return changed ? next : current;
+          });
+        })
+        .finally(() => { pending = false; });
+    };
+
+    const timer = window.setInterval(pull, STATUS_POLL_MS);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [mode, statusKey]);
 
   useEffect(() => {
     if (mode === 'list') return undefined;
@@ -436,12 +522,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
                 <span aria-hidden="true">‹</span>
               </button>
               <div className="help-carousel-cards">
-                {([...items].sort((a, b) => {
-                  if (!pickedDate) return 0;
-                  const aHit = isoDay(a.work_date) === pickedDate ? 0 : 1;
-                  const bHit = isoDay(b.work_date) === pickedDate ? 0 : 1;
-                  return aHit - bHit;
-                })).slice(page * 3, page * 3 + 3).map((item) => (
+                {carouselOrder(items, pickedDate).slice(page * 3, page * 3 + 3).map((item) => (
                   <article
                     className={`help-pick${pickedDate && isoDay(item.work_date) === pickedDate ? ' is-picked' : ''}`}
                     key={item.help_request_id}

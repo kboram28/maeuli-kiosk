@@ -1,4 +1,5 @@
 import { IDENTITY_SCREENS, identityCancelScreen } from './identityReturn';
+import { FACE_ON } from './kiosk/face/faceConfig';
 import { clearIdentityDraft } from './kiosk/identityDraft';
 import { AFTER_LOGIN_KEY, IDENTITY_CANCEL_KEY, IDENTITY_ENTRY_KEY, MEMBER_NAME_KEY } from './kioskSession';
 import { getScreenFromUrl, goToScreen } from './screenFlow';
@@ -58,13 +59,18 @@ export function clearMemberMark() {
   window.sessionStorage.removeItem(MEMBER_NAME_KEY);
 }
 
+/** 얼굴 스위치가 켜져 있으면 얼굴 로그인, 꺼져 있으면 생년월일로 연다. */
+export function goToIdentityStart(options) {
+  goToScreen(FACE_ON ? 'A-06' : 'A-02', options);
+}
+
 /** 회원 전용 요청이 거절되면 본인 확인으로 보내고, 끝나면 returnScreen으로 돌아온다. */
 export function reopenIdentity(returnScreen) {
   const from = getScreenFromUrl();
   clearMemberMark();
   if (returnScreen) window.sessionStorage.setItem(AFTER_LOGIN_KEY, returnScreen);
   rememberIdentityCancel(from, returnScreen || from);
-  goToScreen('A-02');
+  goToIdentityStart();
 }
 
 /**
@@ -80,7 +86,7 @@ export function openIdentityHere(options) {
     window.sessionStorage.setItem(AFTER_LOGIN_KEY, from);
     rememberIdentityCancel(from, from);
   }
-  goToScreen('A-02', options);
+  goToIdentityStart(options);
 }
 
 // 본인 확인이 다시 필요한 경우만. SESSION_INVALID 는 전역 팝업(SessionEndedPopup)이 처리한다.
@@ -117,5 +123,5 @@ export function goIfMember(screenCode, options) {
   rememberIdentityCancel(from, screenCode);
   const { entry, ...screenOptions } = options || {};
   // keepAudio 가 있으면 생년월일 화면에서도 답 소리를 이어서 읽는다.
-  goToScreen('A-02', screenOptions);
+  goToIdentityStart(screenOptions);
 }

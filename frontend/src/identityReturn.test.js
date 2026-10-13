@@ -23,4 +23,8 @@ describe('본인 확인 취소 때 갈 화면', () => {
   it('홈에서 본인 확인만 열었으면 홈으로 간다', () => {
     expect(identityCancelScreen('A-05', 'A-05')).toBe('A-05');
   });
+
+  it('얼굴 로그인에서 취소하면 생년월일 화면과 같은 곳으로 간다', () => {
+    expect(identityCancelScreen('A-06', 'E-02')).toBe(identityCancelScreen('A-02', 'E-02'));
+  });
 });

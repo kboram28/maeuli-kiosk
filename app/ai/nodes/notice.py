@@ -8,6 +8,7 @@ from app.ai.llm import model
 from app.ai.services.notice_service import (
     source_tag, shown_notices, without_turn_keys, load_notice_list, notice_lines,  # [AI 수정] 261013
     fetch_notice_list, fetch_notice_detail,
+    NOTICE_UNCLEAR_MESSAGE, NOTICE_VIEWED_LIMIT,  # [백엔드 수정] 261013 — notice_service로 옮겨간 뒤 빠져 있었음
 )
 from app.ai.services.backend_client import BackendUserError  # [AI 추가] 260925
 from app.ai.services.list_filter import valid_day

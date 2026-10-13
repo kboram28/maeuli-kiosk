@@ -10,6 +10,7 @@
 // ★ 세션 토큰은 client.js가 자동으로 붙인다 — 함수마다 넘기지 않는다.
 // ─────────────────────────────────────────────────────────────────────────────
 import { api, setSessionToken } from './client';
+import { isValidEmbedding } from '../kiosk/face/faceConfig';
 
 // ═══ 세션 ════════════════════════════════════════════════════════════════════
 
@@ -53,6 +54,37 @@ export const verifyIdentity = (sessionId, { birthDate, pin }) =>
     method: 'POST', body: { birth_date: birthDate, pin },
   });
   // → { identity_status:'verified', identity_method:'PIN', member{member_id,display_name,village_name}, personal_access, sentences }
+
+// 512개가 아니면 서버로 보내지 않는다. 화면은 이 오류를 카메라 오류로 본다.
+function assertEmbedding(embedding) {
+  if (!isValidEmbedding(embedding)) throw new Error('FACE_EMBEDDING_INVALID');
+}
+
+/**
+ * 얼굴로 본인 확인 — POST /api/sessions/{id}/identity/verification/face  (BE 10/12 e07787d)
+ * 성공 응답은 PIN(verifyIdentity)과 같은 모양이고 identity_method 만 'FACE'.
+ * 실패: 401 IDENTITY_FAILED + details.fallback_reason='FACE_FAILED' → PIN 화면으로
+ *       409 ALREADY_VERIFIED → 이미 확인됨(성공처럼 처리) · SESSION_INVALID
+ * 얼굴 대조에는 PIN 의 단계별 잠금이 없다(BE 커밋 메시지).
+ */
+export const verifyIdentityFace = (sessionId, embedding) => {
+  assertEmbedding(embedding);
+  return api(`/api/sessions/${sessionId}/identity/verification/face`, {
+    method: 'POST', body: { embedding },
+  });
+};
+
+/**
+ * 얼굴 등록 — POST /api/sessions/{id}/identity/face-registration  (PIN 으로 확인 끝난 세션에서만)
+ * 응답 { registered: true }. 서버는 덮어쓰기라 같은 값을 다시 보내도 안전하다.
+ * 실패: 401 IDENTITY_REQUIRED(본인 확인 전) · 400 CONSENT_REQUIRED(동의 없음)
+ */
+export const registerFace = (sessionId, { embedding, consent }) => {
+  assertEmbedding(embedding);
+  return api(`/api/sessions/${sessionId}/identity/face-registration`, {
+    method: 'POST', body: { embedding, consent },
+  });
+};
 
 /**
  * MVP-02 종료 — API-SES-05 · 화면 26 이용 종료 확인
@@ -140,6 +172,14 @@ export const getHelpRequests = (q = {}) =>
 export const getHelpRequest = (requestId) =>
   api(`/api/help-requests/${requestId}`);
   // → { ..., headcount, applied_count, remaining_count, apply_deadline_at, status{code,label} }
+
+/**
+ * API-HLP-15 모집 현황. 참여 인원만 다시 받는다.
+ * 목록·상세를 연 뒤 10초마다 부르고, updated_at 이 같으면 화면은 그대로 둔다.
+ */
+export const getHelpRequestStatus = (requestId) =>
+  api(`/api/help-requests/${requestId}/status`);
+  // → { help_request_id, request_version, applied_count, headcount, status, apply_deadline_at, seconds_to_deadline, updated_at, my_application_status? }
 
 /**
  * MVP-09 품앗이 지원 — 미리보기 — API-HLP-05 mode=preview · 화면 16 지원 최종 확인

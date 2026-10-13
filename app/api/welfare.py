@@ -6,17 +6,19 @@
 # 비회원도 볼 수 있다(유효한 세션은 필요).
 # ============================================================
 import re
+import uuid
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
 from app.core.errors import AppError
-from app.core.kiosk import require_valid_session
-from app.models.mvp import WelfareProgram
+from app.core.kiosk import require_member, require_valid_session
+from app.models.mvp import WelfareInterest, WelfareProgram
 
 router = APIRouter(tags=["welfare"])
 
@@ -92,3 +94,48 @@ async def get_welfare_program(program_id: str,
         how_to_apply=p.how_to_apply, contact_org=p.contact_org, contact_phone=p.contact_phone,
         contact_place=p.contact_place, as_of=p.as_of, is_virtual=p.is_virtual,
         read_sentences=[p.title, *_sentences(p.target_summary, p.how_to_apply)])
+
+
+# ── 관심 등록(북마크) [백엔드 추가] 261013 ──────────────────
+# 복지는 신청 상태를 추적하지 않아서(주민이 기관에 직접 신청) 마이페이지에 보여줄
+# "신청 현황"이 없다. 대신 "나중에 보기" 용도의 관심 등록만 둔다.
+class InterestOut(BaseModel):
+    program_id: str
+    interested: bool
+
+
+async def member_interests(db: AsyncSession, member_id: str) -> list[tuple[WelfareInterest, WelfareProgram]]:
+    """이 회원이 관심 등록한 복지 정보 (my_page.py 에서도 쓴다)."""
+    rows = (await db.execute(
+        select(WelfareInterest, WelfareProgram)
+        .join(WelfareProgram, WelfareProgram.program_id == WelfareInterest.program_id)
+        .where(WelfareInterest.member_id == uuid.UUID(member_id))
+        .order_by(WelfareInterest.created_at.desc()))).all()
+    return rows
+
+
+@router.post("/welfare-programs/{program_id}/interest", response_model=InterestOut,
+             summary="복지 정보 관심 등록")
+async def add_interest(program_id: str, member: dict = Depends(require_member),
+                       db: AsyncSession = Depends(get_session)):
+    if await db.get(WelfareProgram, program_id) is None:
+        raise AppError("RESOURCE_NOT_FOUND", 404, "복지 정보를 찾을 수 없음", "retry",
+                       ["찾는 내용이 없어요."])
+    # 이미 등록돼 있어도 같은 결과 (두 번 눌러도 안전)
+    stmt = pg_insert(WelfareInterest).values(
+        member_id=uuid.UUID(member["member_id"]), program_id=program_id)
+    await db.execute(stmt.on_conflict_do_nothing(
+        index_elements=["member_id", "program_id"]))
+    await db.commit()
+    return InterestOut(program_id=program_id, interested=True)
+
+
+@router.delete("/welfare-programs/{program_id}/interest", response_model=InterestOut,
+               summary="복지 정보 관심 등록 취소")
+async def remove_interest(program_id: str, member: dict = Depends(require_member),
+                          db: AsyncSession = Depends(get_session)):
+    await db.execute(delete(WelfareInterest).where(
+        WelfareInterest.member_id == uuid.UUID(member["member_id"]),
+        WelfareInterest.program_id == program_id))
+    await db.commit()
+    return InterestOut(program_id=program_id, interested=False)
