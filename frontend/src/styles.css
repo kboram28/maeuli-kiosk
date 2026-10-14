@@ -1236,12 +1236,14 @@ button {
   gap: 16px;
 }
 
-.home-info-btn {
-  flex: 0 0 auto;
-  width: auto;
-  min-height: 72px;
-  padding: 0 28px;
-  font-size: 28px;
+/* 하단 바가 빠진 자리. [메뉴] 버튼과 타일이 겹치지 않게 둔다. */
+.idle-shell.is-side-menu .home-stage {
+  padding-bottom: var(--side-menu-safe);
+}
+
+/* 마치실까요 팝업이 떠 있으면 [메뉴] 버튼은 그 막 아래에 깔린다. */
+.idle-shell.is-side-menu .home-stage:has(.home-modal-layer) {
+  z-index: 4;
 }
 
 .home-hello {
