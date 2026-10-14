@@ -65,6 +65,7 @@ SATURATED = 250          # 얼굴 영역에서 이 밝기 이상인 픽셀은 �
 MAX_OVEREXPOSED = 0.15   # 날아간 픽셀이 얼굴 영역의 이 비율을 넘으면 TOO_BRIGHT (아직 실측 전 값, --show-scores로 맞출 것)
 MAX_DRIFT = 0.25         # 유지하는 동안 얼굴 중심이 얼굴 너비의 이 비율 넘게 움직이면 처음부터
 FAIL_SHOW_SECONDS = 1.5  # 유지가 끊기면 이 시간 동안 끊긴 이유 코드를 계속 보내고 나서 다시 센다
+MAX_NOT_LIVE_RATIO = 0.10  # 유지 구간의 라이브니스 판정 프레임 중 NOT_LIVE가 이 비율을 넘으면 처음부터 (임시값, --show-scores 요약으로 맞출 것)
 
 # 고개 각도(도). 팀원 4명으로 --pose-check 해 보고 맞출 값이다.
 MAX_PITCH = 20           # 위아래로 이보다 많이 숙이거나 들면 다시
@@ -241,6 +242,7 @@ class Capture:
         self.step = None
         self.done_steps = {}  # 등록: 끝난 각도별 평균 임베딩
         self.fail_code, self.fail_until = None, 0.0  # 유지가 끊긴 이유와, 그 코드를 언제까지 보낼지
+        self.summary = None  # 유지 구간이 끝나거나 끊길 때 남기는 라이브니스 요약 한 줄 (--show-scores로 출력)
         self._reset_hold()
 
     def start(self, mode, step):
@@ -259,9 +261,16 @@ class Capture:
         self.last_good = None
         self.anchor = None
         self.embeddings = []
+        self.live_scores = []  # 유지 구간에서 라이브니스를 판정한 프레임(통과·NOT_LIVE)의 점수
+        self.not_live = 0
 
-    def feed(self, code, face, now):
-        """code·face는 judge(frame, faces, self.step, self.anchor)의 결과. 통과한 face에는 임베딩이 있어야 한다."""
+    def feed(self, code, face, now, live_score=None):
+        """code·face는 judge(frame, faces, self.step, self.anchor)의 결과. 통과한 face에는 임베딩이 있어야 한다.
+
+        live_score는 그 프레임의 라이브니스 점수(--liveness가 아니면 None).
+        프레임 하나는 GRACE_SECONDS 봐주기로 넘어가도, 유지 구간 전체의 NOT_LIVE 비율로 다시 판정한다.
+        사진은 통과·NOT_LIVE가 섞여 나와서 프레임 단위로만 보면 3초를 채울 수 있었다.
+        """
         if self.mode is None:
             return []
         if now < self.fail_until:
@@ -276,19 +285,36 @@ class Capture:
         elif self.hold_start is None:
             return [self._status(code, 0.0)]  # ④ 안내 신호: NO_FACE, TOO_FAR 등 문제 코드
         elif now - self.last_good > GRACE_SECONDS:
-            self._reset_hold()
-            self.fail_code, self.fail_until = code, now + FAIL_SHOW_SECONDS
-            return [self._status(code, 0.0)]  # ④ 안내 신호: 유지가 끊김 (진행률은 0부터 다시)
+            return self._break_hold(code, now)  # ④ 안내 신호: 유지가 끊김 (진행률은 0부터 다시)
 
+        if live_score is not None and code in (None, "NOT_LIVE"):
+            self.live_scores.append(live_score)
+            self.not_live += code == "NOT_LIVE"
         progress = min(1.0, (now - self.hold_start) / HOLD_SECONDS)
         if progress < 1.0 or len(self.embeddings) < MIN_FRAMES:
             return [self._status("HOLDING", progress)]  # ④ 진행률: 자세 유지 중, 3초 기준 0.0~1.0
+        if self.live_scores and self.not_live / len(self.live_scores) > MAX_NOT_LIVE_RATIO:
+            return self._break_hold("NOT_LIVE", now)  # 3초는 채웠지만 구간 전체로 보면 사진·화면으로 판단
         return self._finish_step()
+
+    def _break_hold(self, code, now):
+        self.summary = self._hold_summary(f"끊김 {code}")
+        self._reset_hold()
+        self.fail_code, self.fail_until = code, now + FAIL_SHOW_SECONDS
+        return [self._status(code, 0.0)]
+
+    def _hold_summary(self, result):
+        if not self.live_scores:
+            return None
+        n = len(self.live_scores)
+        return (f"[유지 구간] {result} · 라이브니스 프레임 {n}개 · NOT_LIVE {self.not_live / n:.0%}"
+                f" · 평균 {np.mean(self.live_scores):.2f} / 최저 {min(self.live_scores):.2f}")
 
     def _status(self, code, progress):
         return {"type": "status", "code": code, "progress": round(progress, 2), "step": self.step}
 
     def _finish_step(self):
+        self.summary = self._hold_summary("촬영 끝")
         # 프레임마다 조금씩 다른 임베딩을 평균 내서 흔들림을 줄인다.
         embedding = normalized_mean(self.embeddings)
         mode, step = self.mode, self.step
@@ -376,8 +402,14 @@ def create_app(camera_index, allowed_origins, liveness, show_scores=False):
                 # 4. 판단 결과를 안내 신호·진행률 메시지로 바꿔(Capture.feed) 화면에 보낸다
                 # 안내 신호: Capture.feed(): 문제 코드를 보내고 진행률을 0으로 되돌림
                 # 진행률: Capture.feed(): HOLDING과 3초 기준 0.0~1.0
-                for message in capture.feed(code, face, time.monotonic()):
+                live = faces[0].liveness if faces else None
+                live_score = live["live_score"] if live else None
+                for message in capture.feed(code, face, time.monotonic(), live_score):
                     await ws.send_json(message)
+                if capture.summary:
+                    if show_scores:
+                        print(capture.summary)
+                    capture.summary = None
         except asyncio.CancelledError:
             raise
         except WebSocketDisconnect:
