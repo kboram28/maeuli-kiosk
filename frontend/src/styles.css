@@ -1629,6 +1629,13 @@ button {
   font-weight: var(--fw-regular);
 }
 
+/* S-19e 카탈로그 빈 카드 */
+.market-empty {
+  background: #f4f4f4;
+  border-radius: 24px;
+  border: 1px solid #e3e3e3;
+}
+
 /* S-04e 빈 목록 · S-04f 불러오기 실패 */
 .notice-state {
   display: flex;

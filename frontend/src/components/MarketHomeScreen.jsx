@@ -19,6 +19,7 @@ import {
   cartLines,
   cartTotals,
   formatWon,
+  isCatalogEmpty,
   isPricedProduct,
   catalogTitle,
   catalogUnitPrice,
@@ -54,6 +55,18 @@ function IconCheck() {
     <svg className="market-check" viewBox="0 0 72 72" aria-hidden="true">
       <circle cx="36" cy="36" r="28" fill="none" stroke="currentColor" strokeWidth="5" />
       <path d="M22 37l10 10 18-22" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+// Figma 07 S-19e 764:8910 아이콘
+function IconMarketEmpty() {
+  return (
+    <svg className="notice-state-icon" viewBox="0 0 140 140" aria-hidden="true">
+      <path fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round" d="M48 46h44l8 62H40L48 46Z" />
+      <path fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" d="M44 46c2-10 8-16 26-16s24 6 26 16" />
+      <path fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" d="M70 104V62" />
+      <path fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" d="M70 74c-12-2-16-12-12-20M70 78c12-2 16-12 12-20M70 90c-10-2-14-10-10-16M70 92c10-2 14-10 10-16" />
     </svg>
   );
 }
@@ -358,6 +371,8 @@ function QtyStepper({ value, onChange }) {
 
 export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMode, onToggleFontSize }) {
   const [products, setProducts] = useState([]);
+  // 처음엔 상품이 빈 배열이라, 불러오는 중과 상품 없음을 가른다.
+  const [loaded, setLoaded] = useState(false);
   const [visit, setVisit] = useState(null);
   // 신청내역의 마감 시각을 방문 번호로 찾기 위해 일정 목록을 같이 둔다.
   const [visitList, setVisitList] = useState([]);
@@ -470,6 +485,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
 
   useEffect(() => {
     let alive = true;
+    setLoaded(false);
     ensureSession()
       .then(() => getMarketVisits({ limit: 5 }))
       .then(async (data) => {
@@ -487,6 +503,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
         setVisit(open);
         setVisitList(visits);
         setProducts(all);
+        setLoaded(true);
         let base = open?.visit_id ? withVisit(readMarketCart(), open.visit_id) : readMarketCart();
         if (isMember() && open?.visit_id) {
           try {
@@ -935,6 +952,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     '취소하면 목록에서 빠져요',
   ]);
   useSpokenLines(failed && mode === 'catalog', ['상품을 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.']);
+  const catalogEmpty = mode === 'catalog' && loaded && !failed && isCatalogEmpty(products);
+  useSpokenLines(catalogEmpty, ['아직 없어요', '지금은 방문 상품이 없어요.', '정해지면 보여 드릴게요.']);
   useSpokenLines(failed && mode === 'history' && !error, ['신청 내역을 불러오지 못했어요.']);
 
   return (
@@ -963,6 +982,14 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
           {failed && mode === 'catalog' ? (
             <AccessibleText className="notice-empty">상품을 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
           ) : null}
+          {catalogEmpty ? (
+            <div className="notice-state market-empty">
+              <IconMarketEmpty />
+              <AccessibleText className="notice-state-title">아직 없어요</AccessibleText>
+              <AccessibleText className="notice-state-body">{'지금은 방문 상품이 없어요.\n정해지면 보여 드릴게요.'}</AccessibleText>
+              <HelpPress className="notice-primary" label="처음으로" onActivate={() => goToScreen('A-05')} />
+            </div>
+          ) : (
           <div className="market-board">
             <button
               type="button"
@@ -998,7 +1025,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               <IconChevron direction="right" />
             </button>
           </div>
-          {member ? (
+          )}
+          {member ? (catalogEmpty ? null : (
           <div className="market-summary">
             <HelpPress
               className="market-summary-link"
@@ -1014,7 +1042,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             <span className="market-summary-rule" aria-hidden="true" />
             <HelpPress className="notice-primary" label="신청 확인" onActivate={goConfirm} />
           </div>
-          ) : (
+          )) : (
             <p className="market-guest-note">
               <AccessibleText as="span">주문하려면 [내 신청내역]을 눌러 본인 확인을 해 주세요</AccessibleText>
             </p>
