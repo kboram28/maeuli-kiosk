@@ -23,6 +23,9 @@ class AppState(TypedDict, total=False):
     selected_agent: str
     active_flow: Optional[str]  # 현재 활성 기능. 특정 기능이 완전히 끝나거나 빠져나오면 None
 
+    # # 회원 요청 # # [AI 추가] 261014
+    member_request_intent: str  # CHANGE_REQUEST | FEEDBACK
+
     # # 마을 정보 # #
     village_intent: str
     notice_list: list[dict]
