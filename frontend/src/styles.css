@@ -735,12 +735,12 @@ button {
   color: var(--color-accent);
 }
 
-/* 메인 [메뉴] 버튼. 하단 바 자리에 왼쪽 아래로 붙는다. */
+/* 10/14 결정 — [메뉴] 버튼은 청록(Figma 초안8/SidebarTrigger). 앞으로 [메뉴]를 넣는 화면도 같은 버튼 */
 .side-menu-open {
   position: absolute;
   left: 32px;
   bottom: 32px;
-  z-index: 2; /* 이용 종료 팝업(z-index 4)보다 아래 */
+  z-index: 2; /* 이용 종료·공지 팝업(z-index 4)보다 아래 */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -749,15 +749,21 @@ button {
   height: 112px;
   border: 0;
   border-radius: 40px;
-  background: var(--color-surface);
-  color: var(--color-text);
+  background: var(--side-menu-teal);
+  color: #fff;
   font-size: 40px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 6px 0 #02303a, 0 12px 20px rgba(0, 0, 0, 0.14), inset 0 3px 0 rgba(255, 255, 255, 0.18);
+}
+
+.side-menu-open:active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 #02303a;
 }
 
 .side-menu-open-icon {
   width: 40px;
   height: 40px;
+  color: var(--side-menu-lime);
 }
 
 /* 왼쪽에서 나오는 사이드바. dialog 가 아니라서 무응답 시간은 계속 센다. */
