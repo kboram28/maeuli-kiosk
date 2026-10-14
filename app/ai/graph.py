@@ -17,6 +17,12 @@ from app.ai.nodes.community import (
     community_chat_node,
 )
 from app.ai.nodes.login import login_node
+from app.ai.nodes.member_request import (  # [AI 추가] 261014
+    member_request_node,
+    route_member_request,
+    info_change_request_node,
+    member_feedback_node,
+)
 from app.ai.nodes.notice import ( 
     village_info_agent_node,
     route_village_info,
@@ -79,6 +85,12 @@ builder.add_node("supervisor", supervisor_node)
 
 # # 로그인 # #
 builder.add_node("login", login_node)
+
+
+# # 회원 요청 # #
+builder.add_node("member_request", member_request_node)
+builder.add_node("info_change_request", info_change_request_node)
+builder.add_node("member_feedback", member_feedback_node)
 
 
 # # 마을 정보 # #
@@ -161,6 +173,7 @@ builder.add_conditional_edges(
     route_after_supervisor,
     {
         "login": "login", 
+        "member_request": "member_request",
         "village_info": "village_info",
         "market": "market",
         "pumasi": "pumasi",
@@ -171,6 +184,19 @@ builder.add_conditional_edges(
 
 # # 로그인 # #
 builder.add_edge("login", END)
+
+
+# # 회원 요청 # #
+builder.add_conditional_edges(
+    "member_request",
+    route_member_request,
+    {
+        "CHANGE_REQUEST": "info_change_request",
+        "FEEDBACK": "member_feedback",
+    },
+)
+builder.add_edge("info_change_request", END)  # [AI 추가] 261014
+builder.add_edge("member_feedback", END)  # [AI 추가] 261014
 
 
 # # 일상 대화 # #

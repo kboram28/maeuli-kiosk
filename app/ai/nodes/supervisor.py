@@ -51,6 +51,12 @@ SUPERVISOR_ROUTE_CHOICE = Choice(
             "목록을 좁혀 달라는 후속 요청도 포함한다. "
             "복지제도나 지원금 문의는 여기에 포함하지 않는다."
         ),
+        "member_request": (  # [AI 추가] 261014
+            "본인 정보가 바뀌었거나 틀려서 고쳐 달라는 요청, "
+            "또는 품앗이·장터를 이용하고 나서 남기는 불만·건의·후기. "
+            "예: 전화번호가 바뀌었어, 이사했어, 내 정보 고쳐줘, "
+            "품앗이 온 사람이 일을 대충 했어, 장터 물건이 상했더라, 이런 게 있으면 좋겠어."
+        ),
         "exit_check": (
             "사용자가 대화나 키오스크 이용 자체를 끝내려는 의사를 "
             "명확하게 표현한 경우. "
@@ -120,10 +126,14 @@ def supervisor_node(state: AppState):
     # 본인 확인 창을 띄우라는 명령은 한 번만 보낸다. 다음 턴에 남아 있으면 창이 다시 뜨므로 지운다.
     clear_login = {"action": None} if state.get("action") == "OPEN_IDENTITY" else {}  # [AI 추가] 260929
 
+    # 불확실한 슬롯 목록은 그 턴에만 의미가 있다. 다음 턴에 남아 있으면 이전 값이 응답에 다시 나가므로 매 턴 비운다. [AI 추가] 261014
+    clear_turn = {"uncertain_fields": []}
+
     # 종료 확인 질문에 대한 답변을 기다리는 중이면 일반 의도 분류를 하지 않고 종료 확인 노드로 보낸다.
     if state.get("exit_confirm_pending"):
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": "exit_check",
             "should_end": False,
         }
@@ -188,6 +198,7 @@ def supervisor_node(state: AppState):
     if route == "exit_check":  # [AI 수정] 261007
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": "exit_check",
             "should_end": False,
             "active_flow": None,
@@ -198,13 +209,14 @@ def supervisor_node(state: AppState):
     # if decision.route == "login":  
     if route == "login":  # [AI 수정] 261007
         return {
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": "login",
             "should_end": False,
         }
 
     # 3. 명확하게 다른 기능을 요청했다면 그쪽으로 전환
     # if decision.route in ["village_info", "market", "pumasi"]:  
-    if route in ["village_info", "market", "pumasi"]:
+    if route in ["village_info", "market", "pumasi", "member_request"]:  # [AI 수정] 261014
         # 다른 기능으로 넘어가면 이전 기능에서 진행 중이던 단계(action 등)를 비운다.
         # 나중에 그 기능으로 돌아왔을 때 끝나지 않은 단계(예: 품앗이 취소 확인)에서 이어지는 현상 방지 목적
         # reset = flow_state_reset() if decision.route != active_flow else {}  # [AI 수정] 260928
@@ -222,6 +234,7 @@ def supervisor_node(state: AppState):
 
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             **reset,  # [AI 수정] 260928
             # "selected_agent": decision.route,  
             "selected_agent": route,  # [AI 수정] 261007
@@ -235,6 +248,7 @@ def supervisor_node(state: AppState):
     if route == "other" and active_flow: # [AI 수정] 261007
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": active_flow,
             "should_end": False,
         }
@@ -242,6 +256,7 @@ def supervisor_node(state: AppState):
     # 5. 진행 중인 기능도 없으면 일반 대화
     return {
         **clear_login,  # [AI 추가] 260929
+        **clear_turn,  # [AI 추가] 261014
         "selected_agent": "other",
         "should_end": False,
     }
@@ -356,6 +371,9 @@ def flow_state_reset() -> dict:
         "current_notice_version_no": None,  # [AI 추가] 260929
         "question": None,
         "notice_context": {},
+        
+        # 회원 요청 [AI 추가] 261014
+        "member_request_intent": None,
     }
 
 # 대화 종료 노드
