@@ -120,10 +120,14 @@ def supervisor_node(state: AppState):
     # 본인 확인 창을 띄우라는 명령은 한 번만 보낸다. 다음 턴에 남아 있으면 창이 다시 뜨므로 지운다.
     clear_login = {"action": None} if state.get("action") == "OPEN_IDENTITY" else {}  # [AI 추가] 260929
 
+    # 불확실한 슬롯 목록은 그 턴에만 의미가 있다. 다음 턴에 남아 있으면 이전 값이 응답에 다시 나가므로 매 턴 비운다. [AI 추가] 261014
+    clear_turn = {"uncertain_fields": []}
+
     # 종료 확인 질문에 대한 답변을 기다리는 중이면 일반 의도 분류를 하지 않고 종료 확인 노드로 보낸다.
     if state.get("exit_confirm_pending"):
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": "exit_check",
             "should_end": False,
         }
@@ -188,6 +192,7 @@ def supervisor_node(state: AppState):
     if route == "exit_check":  # [AI 수정] 261007
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": "exit_check",
             "should_end": False,
             "active_flow": None,
@@ -198,6 +203,7 @@ def supervisor_node(state: AppState):
     # if decision.route == "login":  
     if route == "login":  # [AI 수정] 261007
         return {
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": "login",
             "should_end": False,
         }
@@ -222,6 +228,7 @@ def supervisor_node(state: AppState):
 
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             **reset,  # [AI 수정] 260928
             # "selected_agent": decision.route,  
             "selected_agent": route,  # [AI 수정] 261007
@@ -235,6 +242,7 @@ def supervisor_node(state: AppState):
     if route == "other" and active_flow: # [AI 수정] 261007
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": active_flow,
             "should_end": False,
         }
@@ -242,6 +250,7 @@ def supervisor_node(state: AppState):
     # 5. 진행 중인 기능도 없으면 일반 대화
     return {
         **clear_login,  # [AI 추가] 260929
+        **clear_turn,  # [AI 추가] 261014
         "selected_agent": "other",
         "should_end": False,
     }

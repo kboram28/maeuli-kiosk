@@ -89,3 +89,4 @@ class AppState(TypedDict, total=False):
     # TypedDict에 키를 먼저 선언해야 그래프가 이 값을 실어 나른다(선언 안 하면 조용히 사라짐).
     help_request_id: Optional[str]
     market_request_id: Optional[str]
+    uncertain_fields: list[str]  # [AI, 백엔드 추가] 261014
