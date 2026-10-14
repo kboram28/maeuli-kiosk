@@ -1247,8 +1247,19 @@ button {
   padding-bottom: var(--side-menu-safe);
 }
 
+/* 공지·복지 내용과 맨 아래 버튼이 [메뉴]에 가리지 않게 같은 여백을 둔다. */
+.idle-shell.is-side-menu .notice-stage {
+  padding-bottom: var(--side-menu-safe);
+}
+
 /* 마치실까요 팝업이 떠 있으면 [메뉴] 버튼은 그 막 아래에 깔린다. */
 .idle-shell.is-side-menu .home-stage:has(.home-modal-layer) {
+  z-index: 4;
+}
+
+/* 공지 팝업(내용이 바뀌었어요 등)도 [메뉴] 버튼보다 위에 둔다. */
+.idle-shell.is-side-menu .notice-stage:has(.help-dialog-layer),
+.idle-shell.is-side-menu .notice-stage:has(.home-modal-layer) {
   z-index: 4;
 }
 

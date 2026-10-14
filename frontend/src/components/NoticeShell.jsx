@@ -1,4 +1,5 @@
 import AccessibleText from '../AccessibleText';
+import { usesSideMenu } from '../kiosk/menu/sideMenu';
 import { goToScreen } from '../screenFlow';
 import KioskBar from './KioskBar';
 import TopBarActions from './TopBarActions';
@@ -15,8 +16,11 @@ export default function NoticeShell({
   extraOverlay = null,
   children,
 }) {
+  // 마을정보만 [메뉴]를 쓴다. 품앗이·공동구매는 하단 바를 그대로 둔다.
+  const shellClass = usesSideMenu(screen) ? 'idle-shell is-side-menu' : 'idle-shell';
+
   return (
-    <div className="idle-shell">
+    <div className={shellClass}>
       <header className="idle-topbar">
         <AccessibleText className="idle-brand">{brand}</AccessibleText>
         <TopBarActions authAction="logout" onExit={() => goToScreen('F-03')} />
