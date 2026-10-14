@@ -1,4 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// marketCart 가 세션 모듈을 가져오므로, 브라우저 없이 시험할 때 빈 저장소를 먼저 둔다.
+vi.hoisted(() => {
+  const storage = {
+    getItem: () => null,
+    setItem: () => {},
+    removeItem: () => {},
+  };
+  globalThis.window = { sessionStorage: storage, localStorage: storage };
+});
+
 import { isCatalogEmpty } from './marketCart';
 
 describe('isCatalogEmpty', () => {
