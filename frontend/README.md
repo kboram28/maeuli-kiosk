@@ -29,8 +29,10 @@ docker compose -f compose.dev.yml up -d --build
 
 - 카메라 프로그램: `python face/camera_server.py` (라이브니스 켜기 `--liveness`) → `ws://127.0.0.1:8765/face` · 미리보기 `http://127.0.0.1:8765/preview.mjpg` (같은 PC에서 실행)
 - Chrome 정책 `LocalNetworkAccessAllowedForUrls` 에 운영 도메인 추가 (설치 담당: BE — 10/13)
-- 카메라 프로그램은 Origin 을 검사한다 → 카메라 PC 환경변수 `FACE_ALLOWED_ORIGINS` 에 운영 화면 주소를 넣는다(쉼표 구분 · 기본값은 `http://localhost:5173`, `http://127.0.0.1:5173`)
-- 얼굴 다시 등록·지우기는 주민이 「내 정보」(A-09)에서 직접 · 번호(PIN)로 확인한 세션에서만 (10/13)
+- 카메라 프로그램은 Origin 을 검사한다 → 카메라 PC 환경변수 `FACE_ALLOWED_ORIGINS` 에 운영 화면 주소를 넣는다(쉼표 구분). 개발 주소 `http://localhost:5173`, `http://127.0.0.1:5173` 은 기본값에 이미 들어 있다
+- PC를 켜자마자는 카메라 프로그램이 늦게 뜰 수 있다. 화면은 그때 15초 동안 다시 연결한다 (10/14)
+- 얼굴 다시 등록·지우기는 주민이 「내 정보」(A-09)에서 직접 한다. 서버도 번호(PIN)로 확인한 세션만 허용하고, 얼굴로 들어온 세션은 403 `PIN_REQUIRED` 이다 (10/14)
+- 단말 얼굴 잠금(기본 10분 안에 10번 실패하면 10분)은 서버 `app_config` 에서 바꾼다. 현장 데이터를 보고 조정한다 (10/14)
 
 ### (a) 백엔드 연결 모드 (기본)
  

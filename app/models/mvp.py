@@ -140,6 +140,25 @@ class InfoChangeRequest(Base):
     created_at: Mapped[datetime] = ts_column(default=utcnow)
 
 
+class MemberFeedback(Base):
+    """이용 후기·건의 (명세서 3.3 · API-HLP-09·13·14). 1년 보존은 운영 작업으로 별도 처리."""
+    __tablename__ = "member_feedback"
+    member_feedback_id: Mapped[uuid.UUID] = pk()
+    member_id: Mapped[uuid.UUID] = fk("member.member_id")
+    created_by_type: Mapped[str] = mapped_column(String(30), default="MEMBER")  # MEMBER · PROXY
+    service_type: Mapped[str] = mapped_column(String(30))        # help · market
+    category: Mapped[str] = mapped_column(String(30))            # no_show · late · tool_damage · other
+    summary_text: Mapped[str] = mapped_column(Text)
+    help_request_id: Mapped[str | None] = mapped_column(
+        String(30), ForeignKey("help_request.help_request_id"), nullable=True)
+    market_visit_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    counterpart_application_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    feedback_status: Mapped[str] = mapped_column(String(30), default="RECEIVED")
+    processed_by_account_id: Mapped[uuid.UUID | None] = fk("admin_account.account_id", nullable=True)
+    processed_at: Mapped[datetime | None] = ts_column(nullable=True)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
 # ── 세션·로그 ─────────────────────────────────────────────
 class KioskSession(Base):
     __tablename__ = "kiosk_session"

@@ -79,6 +79,8 @@ export const verifyIdentityFace = (sessionId, embedding) => {
  * 얼굴 등록 — POST /api/sessions/{id}/identity/face-registration  (PIN 으로 확인 끝난 세션에서만)
  * 응답 { registered: true }. 서버는 덮어쓰기라 같은 값을 다시 보내도 안전하다.
  * 실패: 401 IDENTITY_REQUIRED(본인 확인 전) · 400 CONSENT_REQUIRED(동의 없음)
+ * 403 PIN_REQUIRED — 얼굴로 들어온 세션. 서버가 Redis identity_method 로 막는다(BE 10/14)
+ * 동의 시각은 서버가 member.face_consent_at 에 저장하고, 삭제하면 비운다. 프론트는 그 시각을 보내지 않는다.
  */
 export const registerFace = (sessionId, { embedding, consent }) => {
   assertEmbedding(embedding);
@@ -90,7 +92,8 @@ export const registerFace = (sessionId, { embedding, consent }) => {
 /**
  * 얼굴 지우기(동의 철회) — DELETE /api/sessions/{id}/identity/face-registration (BE 8b42aa0)
  * 본인 확인이 끝난 세션에서만. 성공 200 { registered: false } · 본인 확인 전이면 401 IDENTITY_REQUIRED.
- * 화면에서는 번호(PIN)로 확인한 세션에서만 부른다(서버는 아직 그 검사를 안 함 — BE 요청 중).
+ * 403 PIN_REQUIRED — 얼굴로 들어온 세션. 서버가 Redis identity_method 로 막는다(BE 10/14)
+ * 동의 시각은 서버가 member.face_consent_at 에 저장하고, 지우면 비운다. 프론트는 그 시각을 보내지 않는다.
  */
 export const deleteFaceRegistration = (sessionId) =>
   api(`/api/sessions/${sessionId}/identity/face-registration`, { method: 'DELETE' });

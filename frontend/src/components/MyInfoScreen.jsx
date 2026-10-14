@@ -4,7 +4,9 @@ import { ApiError } from '../api/client';
 import { deleteFaceRegistration } from '../api/kiosk';
 import { reopenIdentity } from '../guestAccess';
 import { FACE_ON } from '../kiosk/face/faceConfig';
+import { lineCopy } from '../kiosk/face/faceMessages';
 import { myInfoView } from '../kiosk/face/myInfoView';
+import { planPinRequired } from '../kiosk/face/pinRequired';
 import { announce, useSpokenLines } from '../kiosk/speech/announce';
 import { AFTER_LOGIN_KEY, FACE_REGISTERED_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_KEY, SESSION_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
@@ -29,8 +31,10 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   const [busy, setBusy] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
   const isSubmittingRef = useRef(false);
-  const method = window.sessionStorage.getItem(IDENTITY_METHOD_KEY);
+  // 지우기가 403이면 이 값을 FACE 로 바꿔 안내 화면으로 다시 그린다. 10/14
+  const [method, setMethod] = useState(() => window.sessionStorage.getItem(IDENTITY_METHOD_KEY));
   const view = myInfoView({ faceOn: FACE_ON, method, registered });
+  const pinGuide = lineCopy('PIN_REQUIRED');
   const statusLine = registered ? '얼굴이 등록되어 있어요' : '아직 얼굴을 등록하지 않았어요';
 
   useEffect(() => {
@@ -38,7 +42,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   }, []);
 
   useSpokenLines(view !== 'off', [view === 'off' ? '' : statusLine]);
-  useSpokenLines(view === 'face-session', ['얼굴을 바꾸거나 지우려면 번호로 로그인해 주세요']);
+  useSpokenLines(view === 'face-session', [pinGuide.title]);
   useSpokenLines(view === 'off', ['얼굴 인식을 쓰지 않는 기기예요']);
 
   const goRegister = () => {
@@ -64,6 +68,13 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
       if (err instanceof ApiError && err.code === 'IDENTITY_REQUIRED') {
         setDeleteOpen(false);
         reopenIdentity('A-09');
+        return;
+      }
+      // 서버가 얼굴 세션이라고 했다. 실패 팝업을 띄우지 않고 안내만 바꾼다. 10/14
+      const blocked = err instanceof ApiError ? planPinRequired(err) : null;
+      if (blocked) {
+        setMethod('FACE');
+        if (blocked.closePopup) setDeleteOpen(false);
         return;
       }
       setDeleteError(true);
@@ -102,7 +113,11 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
               ) : null}
               {view === 'face-session' ? (
                 // 사진 속임 방지가 없어서 얼굴로 들어온 세션에서는 얼굴을 바꾸지 못하게 한다 — 10/13
-                <AccessibleText className="confirm-guide">얼굴을 바꾸거나 지우려면 번호로 로그인해 주세요</AccessibleText>
+                // 같은 세션에서 번호 확인은 409라 버튼 없이 안내만 둔다. 10/14
+                <>
+                  <AccessibleText className="confirm-guide">{pinGuide.title}</AccessibleText>
+                  <AccessibleText className="confirm-guide face-pin-hint">{pinGuide.sub}</AccessibleText>
+                </>
               ) : null}
             </div>
           )}

@@ -8,6 +8,13 @@
   background: var(--color-stage);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  /* 10/14 UI/UX 초안 값 — 확정되면 교체 */
+  --side-menu-teal: #064b57; /* 사이드바 바탕 (캡처 초안) */
+  --side-menu-lime: #d0f52a; /* 사이드바 아이콘 */
+  --side-menu-item-bg: rgba(255, 255, 255, 0.12);
+  --side-menu-scrim: rgba(6, 75, 87, 0.35);
+  --side-menu-width: 464px;
+  --side-menu-safe: 176px;
 }
 
 /* Jua 를 쓰는 곳 — 인사말 · 메뉴명 · 큰 제목.
@@ -16,6 +23,7 @@
 
 /* 브랜드 로고 */
 .idle-brand,
+.side-menu-brand,
 /* 인사말 */
 .home-hello,
 /* 메뉴명 */
@@ -727,6 +735,127 @@ button {
   color: var(--color-accent);
 }
 
+/* 메인 [메뉴] 버튼. 하단 바 자리에 왼쪽 아래로 붙는다. */
+.side-menu-open {
+  position: absolute;
+  left: 32px;
+  bottom: 32px;
+  z-index: 2; /* 이용 종료 팝업(z-index 4)보다 아래 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 220px;
+  height: 112px;
+  border: 0;
+  border-radius: 40px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 40px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.side-menu-open-icon {
+  width: 40px;
+  height: 40px;
+}
+
+/* 왼쪽에서 나오는 사이드바. dialog 가 아니라서 무응답 시간은 계속 센다. */
+.side-menu {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  width: var(--side-menu-width);
+  height: 100%;
+  padding: 48px 24px;
+  background: var(--side-menu-teal);
+  transform: translateX(-100%);
+  transition: transform 220ms;
+  pointer-events: none;
+}
+
+.side-menu.is-open {
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+.side-menu-brand {
+  margin: 0;
+  color: var(--color-surface);
+  font-size: var(--fs-topbar);
+  font-weight: var(--fw-regular);
+  line-height: 1.1;
+}
+
+.side-menu-block {
+  margin-top: auto;
+}
+
+.side-menu-label {
+  margin: 0 0 16px 8px;
+  color: var(--color-surface);
+  font-size: 28px;
+}
+
+.side-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.side-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 416px;
+  height: 96px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--side-menu-item-bg);
+  color: var(--color-surface);
+  font-size: 34px;
+  text-align: left;
+}
+
+.side-menu-item:disabled {
+  opacity: 0.35;
+}
+
+.side-menu-icon-wrap {
+  display: flex;
+  flex: 0 0 48px;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  color: var(--side-menu-lime);
+}
+
+.side-menu-icon {
+  width: 48px;
+  height: 48px;
+}
+
+.side-menu-icon-wrap.is-login svg {
+  width: 48px;
+  height: 48px;
+}
+
+.side-menu-scrim {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--side-menu-width);
+  z-index: 3;
+  border: 0;
+  background: var(--side-menu-scrim);
+}
+
 .kiosk-ai-icon {
   width: 120px;
   height: 120px;
@@ -1107,12 +1236,14 @@ button {
   gap: 16px;
 }
 
-.home-info-btn {
-  flex: 0 0 auto;
-  width: auto;
-  min-height: 72px;
-  padding: 0 28px;
-  font-size: 28px;
+/* 하단 바가 빠진 자리. [메뉴] 버튼과 타일이 겹치지 않게 둔다. */
+.idle-shell.is-side-menu .home-stage {
+  padding-bottom: var(--side-menu-safe);
+}
+
+/* 마치실까요 팝업이 떠 있으면 [메뉴] 버튼은 그 막 아래에 깔린다. */
+.idle-shell.is-side-menu .home-stage:has(.home-modal-layer) {
+  z-index: 4;
 }
 
 .home-hello {
@@ -1627,6 +1758,13 @@ button {
   color: var(--color-text-faint);
   font-size: var(--fs-body-3);
   font-weight: var(--fw-regular);
+}
+
+/* S-19e 카탈로그 빈 카드 */
+.market-empty {
+  background: #f4f4f4;
+  border-radius: 24px;
+  border: 1px solid #e3e3e3;
 }
 
 /* S-04e 빈 목록 · S-04f 불러오기 실패 */
@@ -4407,6 +4545,11 @@ button {
   width: 72px;
   height: 72px;
   margin: 0 auto 8px;
+}
+
+/* 얼굴 세션 안내 아래 한 줄. 본문보다 작게, 버튼은 두지 않는다. 10/14 */
+.face-pin-hint {
+  font-size: var(--fs-body-3);
 }
 
 .face-consent {

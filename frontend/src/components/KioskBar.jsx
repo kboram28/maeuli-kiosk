@@ -5,15 +5,18 @@ import AccessibleText from '../AccessibleText';
 import backIcon from '../assets/dock/back.svg';
 import homeIcon from '../assets/dock/home.svg';
 import textIcon from '../assets/dock/text.svg';
-import { cancelIdentity } from '../guestAccess';
+import { cancelIdentity, isMember, openIdentityHere } from '../guestAccess';
 import { hasUnsavedWork, rememberLeaveFrom } from '../draftGuard';
+import { usesSideMenu } from '../kiosk/menu/sideMenu';
 import { canGoBack, getScreenFromUrl, goBack, goToScreen } from '../screenFlow';
 import HelpPress from './HelpPress';
+import SideMenu from './SideMenu';
 
 const DEFAULT_LINES = [{ role: 'ai', text: '화면의 버튼을 눌러 주세요.' }];
 
 /**
  * 하단 바. 뒤로가기 · 홈으로 · 문자로 표시.
+ * 메인(A-05)과 이용 종료 확인(F-03)만 [메뉴]·사이드바로 바꾼다.
  * 글씨 크게는 하단 버튼이 아니라 대화창 안에만 둔다.
  */
 export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines }) {
@@ -70,6 +73,19 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
         </div>
       ) : null}
 
+      {usesSideMenu(current) ? (
+        <SideMenu
+          screen={current}
+          member={isMember()}
+          backEnabled={backEnabled}
+          onHome={goHome}
+          onBack={leaveIdentity ? cancelIdentity : goBack}
+          onText={() => setOpen(true)}
+          onInfo={() => goToScreen('A-09')}
+          onLogin={() => openIdentityHere()}
+          onLogout={() => goToScreen('F-03')}
+        />
+      ) : (
       <footer className="kiosk-ai-bar">
         <button
           type="button"
@@ -96,6 +112,7 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           <span>문자로 표시</span>
         </button>
       </footer>
+      )}
     </>
   );
 }
