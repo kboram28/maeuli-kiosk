@@ -14,6 +14,7 @@ import IdentityConfirmedScreen from './components/IdentityConfirmedScreen';
 import FaceLoginScreen from './components/FaceLoginScreen';
 import FaceConsentScreen from './components/FaceConsentScreen';
 import FaceRegisterScreen from './components/FaceRegisterScreen';
+import MyInfoScreen from './components/MyInfoScreen';
 import HomeMenuScreen from './components/HomeMenuScreen';
 import NoticeListScreen from './components/NoticeListScreen';
 import NoticeDetailScreen from './components/NoticeDetailScreen';
@@ -53,6 +54,10 @@ function A07Screen({ fontSizeMode, onToggleFontSize }) {
 
 function A08Screen({ fontSizeMode, onToggleFontSize }) {
   return <FaceRegisterScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function A09Screen({ fontSizeMode, onToggleFontSize }) {
+  return <MyInfoScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
 function A05Screen({ fontSizeMode, onToggleFontSize }) {
@@ -176,6 +181,7 @@ const SCREENS = {
   'A-06': A06Screen,
   'A-07': A07Screen,
   'A-08': A08Screen,
+  'A-09': A09Screen,
   'A-05': A05Screen,
   'C-01': C01Screen,
   'C-02': C02Screen,

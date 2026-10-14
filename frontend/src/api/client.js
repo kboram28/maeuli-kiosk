@@ -62,13 +62,16 @@ export async function api(path, { method = 'GET', body, query, noAuth = false, s
   }
 
   // 파일 업로드는 경계값을 브라우저가 붙여야 해서 JSON 헤더를 넣지 않는다.
+  // DELETE 는 본문 없이 보낸다. JSON 헤더를 붙이면 서버가 본문을 기다릴 수 있다.
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+  const hasBody = body !== undefined && body !== null;
+  const skipJsonHeader = isForm || (!hasBody && method === 'DELETE');
   let res;
   try {
     res = await fetch(url.toString(), {
       method,
       headers: {
-        ...(isForm ? {} : { 'Content-Type': 'application/json' }),
+        ...(skipJsonHeader ? {} : { 'Content-Type': 'application/json' }),
         'X-Kiosk-Key': KIOSK_KEY,                 // 서버가 이 키로 어느 마을 단말인지 정한다
         ...(!noAuth && sessionToken && { Authorization: `Bearer ${sessionToken}` }),
       },

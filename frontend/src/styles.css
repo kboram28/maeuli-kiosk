@@ -101,7 +101,8 @@ button {
 }
 
 /* 구간 색 — 프레임 테두리 8px. Figma v0.4 「2. 구간 색」 */
-.kiosk-frame.screen-A-05 { --frame-accent: var(--section-home); }
+.kiosk-frame.screen-A-05,
+.kiosk-frame.screen-A-09 { --frame-accent: var(--section-home); }
 .kiosk-frame.screen-A-01,
 .kiosk-frame.screen-C-01,
 .kiosk-frame.screen-C-02,
@@ -1083,6 +1084,7 @@ button {
 }
 
 .home-summary {
+  position: relative;
   display: flex;
   flex: 0 0 420px;
   flex-direction: column;
@@ -1096,6 +1098,21 @@ button {
   border-radius: var(--radius-36);
   background: var(--color-fill);
   color: var(--color-text);
+}
+
+.home-summary-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.home-info-btn {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 72px;
+  padding: 0 28px;
+  font-size: 28px;
 }
 
 .home-hello {
@@ -4382,6 +4399,16 @@ button {
   min-height: 110px;
 }
 
+.face-info-ok {
+  color: var(--color-success);
+}
+
+.face-info-ok .confirm-check {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 8px;
+}
+
 .face-consent {
   display: flex;
   flex-direction: column;
@@ -4393,7 +4420,7 @@ button {
 
 .face-consent-line {
   display: grid;
-  grid-template-columns: 200px 1fr;
+  grid-template-columns: 320px 1fr;
   gap: 12px;
   align-items: start;
 }

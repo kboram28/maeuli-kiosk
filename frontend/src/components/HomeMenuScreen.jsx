@@ -320,7 +320,13 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
 
       <section className="home-stage" data-geometry-lock aria-label="로그인 후 메뉴">
         <section className="home-summary" data-geometry-lock aria-label={cardMode === 'guest' ? '마을 소식' : '내 현황'}>
-          <AccessibleText className={`home-hello${cardMode === 'guest' ? ' home-hello--guest' : ''}`}>{greeting}</AccessibleText>
+          <div className="home-summary-top">
+            <AccessibleText className={`home-hello${cardMode === 'guest' ? ' home-hello--guest' : ''}`}>{greeting}</AccessibleText>
+            {cardMode === 'member' ? (
+              // 임시 위치. Figma S-35·회원 홈 버튼 확정 전 — 10/13. 나중에 『내 신청 현황』도 이 화면에 모을 수 있음
+              <HelpPress className="notice-secondary home-info-btn" label="내 정보" onActivate={() => goToScreen('A-09')} />
+            ) : null}
+          </div>
           <div className="home-stats">
             {stats.map((stat) => (
               <div className="home-stat" key={stat.id}>

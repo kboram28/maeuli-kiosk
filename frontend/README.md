@@ -24,6 +24,14 @@ docker compose -f compose.dev.yml up -d --build
  
 - 브라우저: http://localhost:5173
 - 프록시 확인: `curl.exe -i http://localhost:5173/api/health`
+
+## 키오스크 PC 설치
+
+- 카메라 프로그램: `python face/camera_server.py` (라이브니스 켜기 `--liveness`) → `ws://127.0.0.1:8765/face` · 미리보기 `http://127.0.0.1:8765/preview.mjpg` (같은 PC에서 실행)
+- Chrome 정책 `LocalNetworkAccessAllowedForUrls` 에 운영 도메인 추가 (설치 담당: BE — 10/13)
+- 카메라 프로그램은 Origin 을 검사한다 → 카메라 PC 환경변수 `FACE_ALLOWED_ORIGINS` 에 운영 화면 주소를 넣는다(쉼표 구분 · 기본값은 `http://localhost:5173`, `http://127.0.0.1:5173`)
+- 얼굴 다시 등록·지우기는 주민이 「내 정보」(A-09)에서 직접 · 번호(PIN)로 확인한 세션에서만 (10/13)
+
 ### (a) 백엔드 연결 모드 (기본)
  
 `.env.docker` 예시:

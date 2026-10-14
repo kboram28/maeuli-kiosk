@@ -7,23 +7,34 @@ const NO_FACE = {
   sub: '',
 };
 
+// 카메라는 고개를 너무 숙이거나 들 때도 WRONG_ANGLE 을 보낸다 — 위아래 코드를 따로 달라고 AI 담당에게 요청함(10/13)
+const WRONG_ANGLE = {
+  front: { title: '정면을 바라봐 주세요', sub: '' },
+  left: { title: '왼쪽으로 고개를 조금 더 돌려 주세요', sub: '' },
+  right: { title: '오른쪽으로 고개를 조금 더 돌려 주세요', sub: '' },
+};
+
 const STATUS = {
   NO_FACE,
   TOO_FAR: { title: '조금 더 가까이 와 주세요', sub: '' },
   TOO_CLOSE: { title: '조금만 뒤로 가 주세요', sub: '' },
   MULTI_FACE: { title: '한 분만 화면에 나오게 해 주세요', sub: '' },
-  OCCLUDED: { title: '모자나 마스크를 잠깐 벗어 주세요', sub: '' },
+  // AI 10/13 — 가림은 정확히 못 잡아서 흐릿할 때도 이 코드를 쓴다
+  OCCLUDED: { title: '얼굴이 흐릿해요. 잠깐 그대로 계세요', sub: '모자나 마스크가 있으면 잠깐 벗어 주세요' },
   TOO_DARK: { title: '얼굴이 어두워요. 밝은 쪽을 봐 주세요', sub: '' },
   MOVED: { title: '움직이셨어요. 다시 그대로 계세요', sub: '' },
-  WRONG_ANGLE: { title: '조금만 더 돌려 주세요', sub: '' },
-  TOO_MUCH_ANGLE: { title: '너무 많이 돌리셨어요. 조금만 돌아오세요', sub: '' },
+  TOO_MUCH_ANGLE: { title: '고개를 너무 돌리셨어요', sub: '조금만 돌아오세요' },
+  NOT_LIVE: { title: '카메라를 직접 봐 주세요', sub: '사진이나 화면 속 얼굴은 안 돼요' },
   HOLDING: { title: '그대로 계세요', sub: '' },
   CAMERA_ERROR: { title: '카메라가 준비되지 않았어요', sub: '번호로 확인할게요' },
+  CAMERA_OFF: { title: '카메라가 꺼져 있어요', sub: '번호로 확인할게요' },
 };
 
 const LINES = {
   LOGIN_START: { title: '카메라를 봐 주세요', sub: '얼굴을 동그라미 안에 맞춰 주세요' },
+  PREPARING: { title: '카메라를 준비하고 있어요', sub: '잠시만 기다려 주세요' },
   VERIFYING: { title: '확인하고 있어요', sub: '' },
+  FACE_RETRY: { title: '얼굴로 확인이 안 됐어요', sub: '한 번 더 볼게요' },
   FACE_FAILED: { title: '얼굴로 확인이 안 됐어요', sub: '번호로 확인할게요' },
   LOGIN_TIMEOUT: { title: '번호로 확인할게요', sub: '' },
   STEP_front: { title: '정면을 봐 주세요', sub: '3초만 그대로 계세요' },
@@ -32,12 +43,14 @@ const LINES = {
   STEP_DONE: { title: '잘 됐어요', sub: '' },
   SAVING: { title: '등록하고 있어요', sub: '' },
   REGISTERED: { title: '얼굴 등록이 끝났어요', sub: '다음부터는 카메라만 보시면 돼요' },
+  REREGISTERED: { title: '얼굴을 다시 등록했어요', sub: '다음부터는 새 얼굴로 확인해요' },
   STEP_SLOW: { title: '잘 안 되네요', sub: '다시 해 볼까요?' },
   SAVE_FAILED: { title: '등록이 안 됐어요', sub: '다시 해 볼까요?' },
 };
 
-/** 모르는 상태 코드는 얼굴이 안 보이는 안내로 돌린다. */
-export function statusCopy(code) {
+/** 모르는 상태 코드는 얼굴이 안 보이는 안내로 돌린다. step 이 없으면 정면 문구다. */
+export function statusCopy(code, step) {
+  if (code === 'WRONG_ANGLE') return WRONG_ANGLE[step] || WRONG_ANGLE.front;
   return STATUS[code] || NO_FACE;
 }
 
@@ -57,5 +70,7 @@ export const WARN_CODES = new Set([
   'MOVED',
   'WRONG_ANGLE',
   'TOO_MUCH_ANGLE',
+  'NOT_LIVE',
   'CAMERA_ERROR',
+  'CAMERA_OFF',
 ]);
