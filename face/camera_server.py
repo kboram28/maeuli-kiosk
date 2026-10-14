@@ -28,6 +28,7 @@ import argparse
 import asyncio
 import collections
 import contextlib
+import importlib.util
 import json
 import os
 import threading
@@ -483,6 +484,9 @@ if __name__ == "__main__":
     if args.pose_check:
         pose_check(args.camera)
     else:
+        # uvicorn은 WebSocket 라이브러리가 없어도 그냥 뜨고, /face 연결에 404만 돌려줘서 원인을 알기 어렵다
+        if importlib.util.find_spec("websockets") is None and importlib.util.find_spec("wsproto") is None:
+            raise SystemExit("WebSocket 라이브러리가 없어요. pip install -r face/requirements.txt 후 다시 켜 주세요.")
         origins = {o.strip() for o in os.environ.get("FACE_ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",") if o.strip()}
         print(f"ws://{HOST}:{args.port}/face  ·  http://{HOST}:{args.port}/preview.mjpg  ·  허용 화면: {sorted(origins)}")
         uvicorn.run(create_app(args.camera, origins, args.liveness), host=HOST, port=args.port, log_level="warning")

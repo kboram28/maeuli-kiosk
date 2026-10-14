@@ -3,6 +3,7 @@
 테스트 사용법 (백엔드 서버와, PIN이 설정된 테스트 회원이 있어야 함):
     python face/face_api.py register --birth-date 1950-01-01 --pin 1234   # PIN 확인 → 정면·좌·우 촬영 → 등록
     python face/face_api.py login                                         # 얼굴로 로그인
+    python face/face_api.py --via-server login                            # camera_server.py로 찍기 (실제 키오스크 방식)
 
 서버 주소와 단말 키는 환경변수 FACE_API_BASE_URL(기본 http://localhost:8000), KIOSK_KEY 로 준다.
 원본 사진은 보내지 않고 512차원 임베딩만 보낸다.
@@ -77,15 +78,22 @@ class FaceApiClient:
 
 
 if __name__ == "__main__":
-    from face_embedding import capture_embedding, capture_registration_embedding
-
     parser = argparse.ArgumentParser()
+    parser.add_argument("--via-server", action="store_true",
+                        help="camera_server.py로 찍기 (실제 키오스크 방식: 3초 유지·각도 확인). 없으면 SPACE 방식")
     sub = parser.add_subparsers(dest="command", required=True)
     register_parser = sub.add_parser("register")
     register_parser.add_argument("--birth-date", required=True, help="YYYY-MM-DD")
     register_parser.add_argument("--pin", required=True)
     sub.add_parser("login")
     args = parser.parse_args()
+
+    if args.via_server:
+        from server_client import capture_via_server
+        capture_embedding = lambda: capture_via_server("verify")
+        capture_registration_embedding = lambda: capture_via_server("register")
+    else:
+        from face_embedding import capture_embedding, capture_registration_embedding
 
     kiosk_key = os.environ.get("KIOSK_KEY")
     if not kiosk_key:
@@ -94,8 +102,9 @@ if __name__ == "__main__":
 
     if args.command == "register":
         session_id, token = client.start_session()
-        client.verify_pin(session_id, token, args.birth_date, args.pin)
-        print("PIN 확인 완료. 정면 → 왼쪽 → 오른쪽 순서로 SPACE를 눌러 촬영하세요.")
+        verified = client.verify_pin(session_id, token, args.birth_date, args.pin)
+        print(f"PIN 확인 완료: {verified['member']['display_name']} (얼굴 등록 여부: {verified.get('face_registered')})")
+        print("정면 → 왼쪽 → 오른쪽 순서로 촬영합니다." + ("" if args.via_server else " 각 각도에서 SPACE를 누르세요."))
         embedding = capture_registration_embedding()
         if embedding is None:
             print("취소됨")
