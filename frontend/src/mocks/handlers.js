@@ -354,15 +354,17 @@ export const handlers = [
     const askedNo = Number.isFinite(asked) ? asked : n.version_no;
     // 고른 번호가 목의 최신보다 작으면 스위치 없이도 changed 가 된다.
     let latest = n.version_no;
-    const forceChanged = typeof localStorage !== 'undefined' && localStorage.getItem('MOCK_NOTICE_CHANGED') === '1';
-    if (forceChanged && askedNo === n.version_no) {
-      localStorage.removeItem('MOCK_NOTICE_CHANGED');
-      latest = n.version_no + 1;
-    } else if (askedNo > n.version_no) {
+    const forceChanged = typeof localStorage !== 'undefined'
+      && localStorage.getItem('MOCK_NOTICE_CHANGED') === '1'
+      && askedNo === n.version_no;
+    if (forceChanged) latest = n.version_no + 1;
+    else if (askedNo > n.version_no) {
       // 새 내용 보기가 한 단계 큰 번호를 다시 묻는다. 목 글은 같고 그 번호를 최신으로 인정한다.
       latest = askedNo;
     }
     await slow();
+    // 개발 모드가 같은 요청을 두 번 보내도 둘 다 바뀐 내용으로 답한 뒤에 스위치를 지운다.
+    if (forceChanged && typeof localStorage !== 'undefined') localStorage.removeItem('MOCK_NOTICE_CHANGED');
     return HttpResponse.json({
       category: n.category, origin: n.origin, title: n.title,
       easy_description: n.easy_description, original_text: n.original_text,
