@@ -149,6 +149,31 @@ def _next_action(action: str | None) -> str:
     return ACTION_NEXT_ACTION_MAP.get(action, "reply")
 
 
+# [백엔드 추가] 261014 — 명세서 1.4 intent(7종)와 그래프의 *_intent를 맞춰 보기 위한 표.
+# 모델 담당자 확인: 그래프는 7종을 한 번에 안 정하고 두 단계(selected_agent → 각 노드의
+# *_intent)로 나눠 정한다. 깔끔하게 대응되는 것만 옮기고, 명세서에 없는 값(PUMASI_LIST·
+# PUMASI_CANCEL·PUMASI_RESULT_REPORT·MARKET_CANCEL)과 아직 모델에 없는 값
+# (info_change_request·member_feedback)은 억지로 끼워 맞추지 않고 그냥 None으로 둔다.
+GRAPH_TO_SPEC_INTENT = {
+    "PUMASI_REQUEST": "help_request",
+    "PUMASI_APPLY": "help_participation",
+    "MARKET_PURCHASE": "market_order",
+}
+
+
+def _spec_intent(selected_agent: str | None, pumasi_intent: str | None,
+                 market_intent: str | None, village_intent: str | None) -> str | None:
+    if pumasi_intent in GRAPH_TO_SPEC_INTENT:
+        return GRAPH_TO_SPEC_INTENT[pumasi_intent]
+    if market_intent in GRAPH_TO_SPEC_INTENT:
+        return GRAPH_TO_SPEC_INTENT[market_intent]
+    if selected_agent == "village_info" and village_intent in ("NOTICE_BROWSE", "NOTICE_QUESTION"):
+        return "info_query"
+    if selected_agent == "other":
+        return "chat"
+    return None
+
+
 class AIChatIn(BaseModel):
     # [회원/비회원] member_id 는 무시된다(모델 호환용으로만 남김).
     # 회원 여부와 회원 ID 는 세션 토큰의 본인 확인 상태로만 정한다 (클라이언트가 보낸 값을 믿지 않음).
@@ -182,6 +207,16 @@ def _pumasi_draft(raw: dict | None) -> dict | None:
     }
     draft = {k: v for k, v in draft.items() if v not in (None, "")}
     return draft or None
+
+
+# [백엔드 추가] 261014 — market_order_state(items[{product,quantity}])를 pumasi_request_state와
+# 같은 방식으로 꺼낸다. 모델 담당자 확인: 아직 수량을 안 말해 담지 못한 상품도 포함된다.
+def _market_draft(raw: dict | None) -> list[dict] | None:
+    if not raw:
+        return None
+    items = [{"product": i.get("product"), "quantity": i.get("quantity")}
+             for i in (raw.get("items") or []) if i.get("product")]
+    return items or None
 
 
 class AIChatOut(BaseModel):
@@ -225,6 +260,18 @@ class AIChatOut(BaseModel):
     market_cancel: dict | None = None
     # [AI 추가] 261012 요청에 debug_trace=true 일 때만. 그 외에는 null
     debug_trace: dict | None = None
+    # [백엔드 추가] 261014 — 장터 주문 담는 중(awaiting_product·collecting)일 때만 채워진다.
+    # items[{product, quantity}] — 수량을 아직 안 말한 상품은 quantity가 null.
+    market_order_state: list[dict] | None = None
+    # [백엔드 추가] 261014 — 명세서 1.4 intent(7종)와 맞춰 보기 위해 추가. 모델 담당자가 확인해 준
+    # 그래프의 *_intent를 GRAPH_TO_SPEC_INTENT로 옮긴 값. 대응이 없으면(PUMASI_LIST 등) null —
+    # 억지로 7종에 끼워 맞추지 않는다. pumasi_intent·market_intent·village_intent는 그래프가 실제로
+    # 쓰는 원래 값 그대로(참고용) — 이번 턴에 그 도메인이 실제로 선택됐을 때만 채워진다(상태가 다음
+    # 턴까지 남는 문제 방지).
+    intent: str | None = None
+    pumasi_intent: str | None = None
+    market_intent: str | None = None
+    village_intent: str | None = None
 
 
 @router.post("/chat", response_model=AIChatOut)
@@ -298,6 +345,15 @@ async def chat(
         notice_version_no = result.get("current_notice_version_no") if action == "SHOW_NOTICE_ANSWER" else None
         pumasi_request_state = _pumasi_draft(result.get("pumasi_request_state")) \
             if action == "PUMASI_REQUEST_COLLECTING" else None
+        # [백엔드 추가] 261014 — *_intent는 thread state에 남아 다음 턴까지 이어질 수 있어서
+        # (help_request_id에서 겪은 것과 같은 문제, 모델 담당자 지적), 이번 턴에 그 도메인이
+        # 실제로 선택됐을 때(selected_agent)만 믿는다.
+        pumasi_intent = result.get("pumasi_intent") if selected_agent == "pumasi" else None
+        market_intent = result.get("market_intent") if selected_agent == "market" else None
+        village_intent = result.get("village_intent") if selected_agent == "village_info" else None
+        intent = _spec_intent(selected_agent, pumasi_intent, market_intent, village_intent)
+        market_order_state = _market_draft(result.get("market_order_state")) \
+            if result.get("market_order_phase") in ("awaiting_product", "collecting") else None
     except BackendUserError as e:
         # 백엔드가 사용자에게 알려 주라고 한 오류(회원 전용, 마감, 중복 지원 등)는 대화 응답으로 돌려준다
         response_text, selected_agent, should_end, action = e.message, None, False, None  # [AI 수정] 260929
@@ -305,6 +361,8 @@ async def chat(
         notice_id = notice_version_no = None
         pumasi_request_state = None
         market_cancel = None
+        pumasi_intent = market_intent = village_intent = intent = None  # [백엔드 추가] 261014
+        market_order_state = None
     except requests.RequestException:
         response_text = "잠시 문제가 생겼어요. 조금 뒤 다시 말씀해 주세요."
         selected_agent, should_end, action = None, False, None  # [AI 수정] 260929
@@ -312,6 +370,8 @@ async def chat(
         notice_id = notice_version_no = None
         pumasi_request_state = None
         market_cancel = None
+        pumasi_intent = market_intent = village_intent = intent = None  # [백엔드 추가] 261014
+        market_order_state = None
 
     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
@@ -364,4 +424,9 @@ async def chat(
                 "total": round((t_end - t_start) * 1000),
             },
         } if trace else None,
+        market_order_state=market_order_state,  # [백엔드 추가] 261014
+        intent=intent,  # [백엔드 추가] 261014
+        pumasi_intent=pumasi_intent,
+        market_intent=market_intent,
+        village_intent=village_intent,
     )
