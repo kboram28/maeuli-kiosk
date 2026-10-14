@@ -149,6 +149,11 @@ export function isPricedProduct(product) {
   return Boolean(product) && product.expected_unit_price != null;
 }
 
+// 카탈로그에 보여 줄 상품이 하나도 없으면 true. 가격 미정 상품만 있어도 카탈로그에는 안 나오므로 빈 것으로 본다.
+export function isCatalogEmpty(products) {
+  return !products.some(isPricedProduct);
+}
+
 export function cartLines(products, cart) {
   return products
     .filter(isPricedProduct)

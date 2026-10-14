@@ -181,6 +181,7 @@ export default function FaceLoginScreen({ fontSizeMode, onToggleFontSize }) {
           <FacePreview progress={progress} tone={tone} preparing={phase === 'preparing'} showCount={showCount} />
           <AccessibleText className="confirm-title">{copy.title}</AccessibleText>
           {copy.sub ? <AccessibleText className="confirm-guide">{copy.sub}</AccessibleText> : null}
+          {/* 준비·재시도 중에도 막지 않는다. 카메라가 늦게 떠도 번호로 바로 갈 수 있게. 10/14 */}
           <HelpPress className="notice-ghost face-alt" label="번호로 확인하기" onActivate={goPinNow} />
         </div>
       </section>

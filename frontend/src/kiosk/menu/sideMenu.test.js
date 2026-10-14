@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { sideMenuItems, usesSideMenu } from './sideMenu';
+
+describe('usesSideMenu', () => {
+  it('메인은 메뉴를 쓴다', () => {
+    expect(usesSideMenu('A-05')).toBe(true);
+  });
+
+  it('공지 화면은 하단 바를 유지한다', () => {
+    expect(usesSideMenu('E-01')).toBe(false);
+  });
+});
+
+describe('sideMenuItems', () => {
+  it('회원은 내 정보와 로그아웃이 있는 여섯 개다', () => {
+    expect(sideMenuItems({ member: true, backEnabled: true }).map((item) => item.label)).toEqual([
+      '처음으로 가기',
+      '뒤로',
+      '문자로 보기',
+      '내 정보',
+      '로그아웃',
+      '닫기',
+    ]);
+  });
+
+  it('비회원은 내 정보 없이 로그인이 있는 다섯 개다', () => {
+    const labels = sideMenuItems({ member: false, backEnabled: true }).map((item) => item.label);
+    expect(labels).toEqual([
+      '처음으로 가기',
+      '뒤로',
+      '문자로 보기',
+      '로그인',
+      '닫기',
+    ]);
+    expect(labels).not.toContain('내 정보');
+  });
+
+  it('뒤로 갈 곳이 없으면 뒤로를 흐리게 둔다', () => {
+    const back = sideMenuItems({ member: false, backEnabled: false }).find((item) => item.id === 'back');
+    expect(back.disabled).toBe(true);
+  });
+});

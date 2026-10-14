@@ -278,9 +278,12 @@ export default function App({ DemoBridge = null }) {
   useEffect(() => {
     const handleScreenChange = () => setScreen(getScreenFromUrl());
 
-    if (new URLSearchParams(window.location.search).get('screen') !== screen) {
-      goToScreen(screen, { replace: true });
-    }
+    const raw = new URLSearchParams(window.location.search).get('screen');
+    const urlScreen = getScreenFromUrl();
+    // 자식 화면이 마운트되며 주소를 바꾸는 경우(얼굴 세션의 A-08 → A-09)를 되돌리지 않는다.
+    // 주소가 이미 다른 화면이면 그 주소를 따른다. 10/14
+    if (urlScreen !== screen) setScreen(urlScreen);
+    else if (raw !== screen) goToScreen(screen, { replace: true });
 
     window.addEventListener('popstate', handleScreenChange);
     return () => window.removeEventListener('popstate', handleScreenChange);

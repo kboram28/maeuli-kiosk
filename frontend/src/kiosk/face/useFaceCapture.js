@@ -141,6 +141,7 @@ export function useFaceCapture({ mode, onEmbedding, onFail }) {
       clientRef.current.start(mode === 'register' ? 'register' : 'verify', mode === 'register' ? 'front' : undefined);
       return;
     }
+    // 연결을 다시 시도하는 동안은 준비 중으로 둔다. 15초 결과 시계는 ready 뒤에만 돈다. 10/14
     phaseRef.current = 'preparing';
     setPhase('preparing');
     speak(lineCopy('PREPARING').title);

@@ -49,6 +49,21 @@ const fail = (status, error_code, next_action, sentences, extra) => {
   return HttpResponse.json(body, { status });
 };
 
+/**
+ * 얼굴 등록·삭제 거절. 본인 확인 전이면 401, 얼굴로 들어온 세션이면 403.
+ * 번호로 확인한 세션만 null. 10/14
+ * @param {{ identity_status?: string, member_id?: string, identity_method?: string } | null | undefined} session
+ */
+export function faceChangeBlock(session) {
+  if (!session || session.identity_status !== 'verified' || !session.member_id) {
+    return { status: 401, code: 'IDENTITY_REQUIRED' };
+  }
+  if (session.identity_method !== 'PIN') {
+    return { status: 403, code: 'PIN_REQUIRED' };
+  }
+  return null;
+}
+
 /** Authorization 헤더에서 세션을 꺼낸다. 없으면 null. */
 function getSession(request) {
   const raw = request.headers.get('Authorization') || '';
@@ -79,6 +94,13 @@ function requireVerified(request) {
  *   localStorage.setItem('MOCK_SAVE_FAIL','1')     → 다음 저장 한 번을 저장하지 않고 실패시킨다
  *   localStorage.setItem('MOCK_SAVE_FAIL','after') → 저장은 해 두고 응답만 실패시킨다 (저장됐는데 응답을 못 받은 경우)
  * 실서버처럼 500 INTERNAL_ERROR · 「잠시 문제가 생겼어요.」로 답한다. 한 번 쓰면 스위치를 지운다.
+ *
+ *   localStorage.setItem('MOCK_NOTICE_CHANGED','1')
+ *     → 다음 공지 상세 한 번을 최신보다 한 단계 뒤인 것처럼 돌려준다. 쓰면 지운다.
+ *   localStorage.setItem('MOCK_MARKET_EMPTY','1')
+ *     → 상품 목록을 비운다. 켜 둔 동안 계속이다.
+ *   localStorage.setItem('MOCK_MARKET_EMPTY','unpriced')
+ *     → 상품은 주되 가격은 모두 비운다. 켜 둔 동안 계속이다.
  */
 function takeSaveFail() {
   if (typeof localStorage === 'undefined') return null;
@@ -200,6 +222,8 @@ export const handlers = [
 
     session.identity_status = 'verified';
     session.member_id = m.member_id;
+    // 등록·삭제는 이 값이 PIN 일 때만 통과한다. 10/14
+    session.identity_method = 'PIN';
     session.fail_count = 0;
     await slow(400);
     return HttpResponse.json({
@@ -235,6 +259,8 @@ export const handlers = [
     }
     session.identity_status = 'verified';
     session.member_id = m.member_id;
+    // 얼굴로 들어온 세션은 등록·삭제를 403으로 막는다. 10/14
+    session.identity_method = 'FACE';
     return HttpResponse.json({
       identity_status: 'verified',
       identity_method: 'FACE',
@@ -249,8 +275,13 @@ export const handlers = [
   http.post(`${BASE}/sessions/:sessionId/identity/face-registration`, async ({ request }) => {
     const { err, session } = requireSession(request);
     if (err) return err;
-    if (session.identity_status !== 'verified') {
+    // 본인 확인 전이면 PIN_REQUIRED 보다 401이 먼저다. 10/14
+    const registerBlock = faceChangeBlock(session);
+    if (registerBlock?.code === 'IDENTITY_REQUIRED') {
       return fail(401, 'IDENTITY_REQUIRED', 'none', ['먼저 본인 확인을 해 주세요.']);
+    }
+    if (registerBlock) {
+      return fail(403, 'PIN_REQUIRED', 'none', ['번호로 다시 확인해 주세요.']);
     }
     const { embedding, consent } = await request.json();
     if (consent !== true) {
@@ -265,8 +296,12 @@ export const handlers = [
   http.delete(`${BASE}/sessions/:sessionId/identity/face-registration`, async ({ request }) => {
     const { err, session } = requireSession(request);
     if (err) return err;
-    if (session.identity_status !== 'verified') {
+    const deleteBlock = faceChangeBlock(session);
+    if (deleteBlock?.code === 'IDENTITY_REQUIRED') {
       return fail(401, 'IDENTITY_REQUIRED', 'none', ['먼저 본인 확인을 해 주세요.']);
+    }
+    if (deleteBlock) {
+      return fail(403, 'PIN_REQUIRED', 'none', ['번호로 다시 확인해 주세요.']);
     }
     const m = members.find((item) => item.member_id === session.member_id);
     if (m) m.face_embedding = null;
@@ -315,13 +350,27 @@ export const handlers = [
     const n = notices.find((x) => x.notice_id === params.noticeId);
     if (!n) return fail(410, 'NOTICE_UNAVAILABLE', 'none',
       ['게시가 끝났거나 중단된 공지예요.', '다른 공지를 보여드릴게요.']);
+    const asked = Number(new URL(request.url).searchParams.get('version_no'));
+    const askedNo = Number.isFinite(asked) ? asked : n.version_no;
+    // 고른 번호가 목의 최신보다 작으면 스위치 없이도 changed 가 된다.
+    let latest = n.version_no;
+    const forceChanged = typeof localStorage !== 'undefined'
+      && localStorage.getItem('MOCK_NOTICE_CHANGED') === '1'
+      && askedNo === n.version_no;
+    if (forceChanged) latest = n.version_no + 1;
+    else if (askedNo > n.version_no) {
+      // 새 내용 보기가 한 단계 큰 번호를 다시 묻는다. 목 글은 같고 그 번호를 최신으로 인정한다.
+      latest = askedNo;
+    }
     await slow();
+    // 개발 모드가 같은 요청을 두 번 보내도 둘 다 바뀐 내용으로 답한 뒤에 스위치를 지운다.
+    if (forceChanged && typeof localStorage !== 'undefined') localStorage.removeItem('MOCK_NOTICE_CHANGED');
     return HttpResponse.json({
       category: n.category, origin: n.origin, title: n.title,
       easy_description: n.easy_description, original_text: n.original_text,
       provider_org: n.provider_org, as_of: n.as_of,
       fields: n.fields,                          // ★ 값이 'not_stated'면 화면에 "안내 없음"
-      version_no: n.version_no, latest_version_no: n.version_no, changed: false,
+      version_no: askedNo, latest_version_no: latest, changed: askedNo < latest,
       read_sentences: [n.easy_description],
     });
   }),
@@ -742,6 +791,13 @@ export const handlers = [
     const { err } = requireSession(request);
     if (err) return err;
     await slow();
+    const emptyMode = typeof localStorage === 'undefined' ? null : localStorage.getItem('MOCK_MARKET_EMPTY');
+    if (emptyMode === '1') return HttpResponse.json({ products: [] });
+    if (emptyMode === 'unpriced') {
+      return HttpResponse.json({
+        products: products.map((product) => ({ ...product, expected_unit_price: null })),
+      });
+    }
     return HttpResponse.json({ products });
   }),
 
