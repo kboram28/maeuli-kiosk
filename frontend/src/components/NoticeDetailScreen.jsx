@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getNotice } from '../api/kiosk';
 import {
@@ -9,6 +9,7 @@ import {
 import { goBack, goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import { useSpokenLines } from '../kiosk/speech/announce';
+import NoticeChangedPopup from './NoticeChangedPopup';
 import NoticeShell from './NoticeShell';
 import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳에서
 import { isVillageNotice } from '../kiosk/notice/noticeOrigin';
@@ -72,6 +73,11 @@ function readStoredQuestion() {
 export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSize }) {
   const [notice, setNotice] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [changedOpen, setChangedOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // setState 보다 먼저 연타가 들어온다. 동기 잠금으로 막는다.
+  const isSubmittingRef = useRef(false);
+  const loadRef = useRef(null);
   // 공지 본문은 버튼으로만 읽는다. 불러오기 실패 문장만 소리로 읽는다.
   useSpokenLines(failed && mode !== 'relay', ['공지를 불러오지 못했어요. 목록에서 다시 골라 주세요.']);
   const stored = readStoredQuestion();
@@ -85,19 +91,58 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
     }
 
     let alive = true;
-    ensureSession()
-      .then(() => getNotice(noticeId, { versionNo }))
+    // 처음 불러오기와 [새 내용 보기]가 같은 함수를 쓴다.
+    const load = (nextVersion) => ensureSession()
+      .then(() => getNotice(noticeId, { versionNo: nextVersion }))
       .then((data) => {
-        if (!alive) return;
+        if (!alive) return null;
         setNotice(data);
         setFailed(false);
+        // 질문 답 화면은 이미 그 버전으로 답했다 — 상세 화면에서만 알린다.
+        // changed 가 없으면 구버전 서버라 띄우지 않는다.
+        if (mode === 'detail' && data?.changed === true) setChangedOpen(true);
+        return data;
       })
       .catch(() => {
-        if (!alive) return;
+        if (!alive) return null;
+        // 410 NOTICE_UNAVAILABLE 도 같은 실패다. P-06 은 이번 범위가 아니다.
+        setNotice(null);
         setFailed(true);
+        setChangedOpen(false);
+        return null;
       });
-    return () => { alive = false; };
-  }, []);
+    loadRef.current = load;
+    load(versionNo);
+    return () => {
+      alive = false;
+      loadRef.current = null;
+    };
+  }, [mode]);
+
+  const onReload = async () => {
+    if (isSubmittingRef.current) return;
+    const latest = notice?.latest_version_no;
+    if (typeof latest !== 'number' || !Number.isFinite(latest)) {
+      setChangedOpen(false);
+      setNotice(null);
+      setFailed(true);
+      return;
+    }
+    isSubmittingRef.current = true;
+    setBusy(true);
+    window.sessionStorage.setItem(NOTICE_VERSION_KEY, String(latest));
+    const data = await loadRef.current?.(latest);
+    isSubmittingRef.current = false;
+    setBusy(false);
+    if (data) setChangedOpen(false);
+  };
+
+  const onList = () => {
+    if (isSubmittingRef.current) return;
+    setChangedOpen(false);
+    // 뒤로 가면 같은 옛 공지로 돌아올 수 있어 목록(C-01)으로 간다.
+    goToScreen('C-01');
+  };
 
   const fields = notice?.fields ?? {};
   const when = dateWithWeekday(fields.event_date);
@@ -236,6 +281,7 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
       {!notice && !failed && mode !== 'relay' ? (
         <AccessibleText className="notice-empty">잠시만요…</AccessibleText>
       ) : null}
+      <NoticeChangedPopup open={changedOpen && mode === 'detail'} busy={busy} onList={onList} onReload={onReload} />
     </NoticeShell>
   );
 }
