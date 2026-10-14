@@ -61,6 +61,8 @@ MIN_BRIGHTNESS = 30      # 얼굴 영역 평균 밝기(0~255, 보정 전). 이�
 BRIGHTEN_BELOW = 90      # 얼굴 영역이 이보다 어두우면 감마 보정한 프레임으로 각도·라이브니스·임베딩을 뽑는다
 BRIGHTEN_TARGET = 120    # 감마 보정 후 얼굴 영역 평균 밝기 목표
 DARK_FRAME = 70          # 얼굴을 못 찾았는데 화면 전체가 이보다 어두우면 밝혀서 한 번 더 찾는다
+SATURATED = 250          # 얼굴 영역에서 이 밝기 이상인 픽셀은 하얗게 날아간 것으로 본다
+MAX_OVEREXPOSED = 0.15   # 날아간 픽셀이 얼굴 영역의 이 비율을 넘으면 TOO_BRIGHT (아직 실측 전 값, --show-scores로 맞출 것)
 MAX_DRIFT = 0.25         # 유지하는 동안 얼굴 중심이 얼굴 너비의 이 비율 넘게 움직이면 처음부터
 FAIL_SHOW_SECONDS = 1.5  # 유지가 끊기면 이 시간 동안 끊긴 이유 코드를 계속 보내고 나서 다시 센다
 
@@ -118,10 +120,14 @@ def _center(face):
     return np.array([(x1 + x2) / 2, (y1 + y2) / 2])
 
 
-def _brightness(frame, face):
+def _exposure(frame, face):
+    """얼굴 영역의 (평균 밝기, 하얗게 날아간 픽셀 비율)."""
     x1, y1, x2, y2 = face.bbox
     crop = frame[max(int(y1), 0):int(y2), max(int(x1), 0):int(x2)]
-    return float(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY).mean()) if crop.size else 0.0
+    if not crop.size:
+        return 0.0, 0.0
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+    return float(gray.mean()), float((gray >= SATURATED).mean())
 
 
 def _gamma(frame, mean, target):
@@ -141,7 +147,7 @@ def detect(model, frame):  # 얼굴 검출
     """얼굴 검출 + 가장 큰 얼굴의 고개 각도(·라이브니스)까지만 한다. (얼굴들, 이후 단계에 쓸 프레임)을 반환한다.
 
     적당히 어두우면 감마 보정한 프레임을 돌려주고, 각도·라이브니스·임베딩은 모두 그 프레임으로 뽑는다.
-    face.brightness에는 보정 전 밝기를 남겨서 TOO_DARK 판단에 쓴다.
+    face.brightness·face.overexposed에는 보정 전 값을 남겨서 TOO_DARK·TOO_BRIGHT 판단에 쓴다.
     임베딩(recognition)은 CPU에서 제일 무거워서(한 얼굴 ~140ms) 판단을 통과한 프레임에서만 embed()로 뽑는다.
     """
     faces = _detect_faces(model, frame)
@@ -154,7 +160,7 @@ def detect(model, frame):  # 얼굴 검출
         if not faces:
             return faces, frame
     for face in faces:
-        face.brightness = _brightness(frame, face)
+        face.brightness, face.overexposed = _exposure(frame, face)
 
     main = faces[0]
     if MIN_BRIGHTNESS <= main.brightness < BRIGHTEN_BELOW:
@@ -208,6 +214,8 @@ def judge(frame, faces, step, anchor=None):
     # 3-3. 보정해도 안 될 만큼 어둡지 않은지 (적당히 어두운 건 detect()에서 밝혀 놓았다)
     if face.brightness < MIN_BRIGHTNESS:
         return "TOO_DARK", None
+    if face.overexposed > MAX_OVEREXPOSED:
+        return "TOO_BRIGHT", None  # 조명이 너무 강해 얼굴이 하얗게 날아감. 보정으로는 되살릴 수 없다
     
     # 3-4. 요청한 방향을 보고 있는지
     angle = check_angle(step, face.pose)
@@ -304,7 +312,7 @@ def _score_line(face, code):
     live = face.get("liveness")
     live = "-" if live is None else "잘림" if live["live_score"] is None else f"{live['live_score']:.2f}"
     brightened = " (보정)" if MIN_BRIGHTNESS <= face.brightness < BRIGHTEN_BELOW else ""
-    return (f"밝기 {face.brightness:5.1f}{brightened} · 검출 {face.det_score:.2f} · 라이브니스 {live}"
+    return (f"밝기 {face.brightness:5.1f}{brightened} · 과노출 {face.overexposed:4.0%} · 검출 {face.det_score:.2f} · 라이브니스 {live}"
             f" · {code or 'OK'}")
 
 
