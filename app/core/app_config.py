@@ -22,6 +22,13 @@ DEFAULTS: dict[str, str] = {
     # 모델 담당자가 보낸 실제 InsightFace buffalo_m 샘플(4명×3장)로 검증한 값.
     # 같은 사람 거리 0.139~0.356, 다른 사람 거리 0.820~1.017로 간격이 커서 0.55로 둔다.
     "identity.face_match_max_distance": "0.55",
+    # [백엔드 추가] 261014 — 얼굴 대조는 PIN과 달리 회원 단위로 실패를 셀 수 없어(누군지 모르니까)
+    # 단말 단위로 센다. 이 창(window) 시간 안에 이 횟수만큼 실패하면, 그 단말의 얼굴 대조를
+    # 이 시간(lock_minutes)만큼 막는다 — 잠긴 동안은 그냥 평소와 같은 FACE_FAILED로 응답해서
+    # 프론트는 손 안 대도 된다(세션을 새로 열어도 단말 기준이라 우회가 안 됨).
+    "identity.face_fail_lock_window_minutes": "10",
+    "identity.face_fail_lock_count": "10",
+    "identity.face_fail_lock_minutes": "10",
 }
 
 

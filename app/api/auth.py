@@ -292,7 +292,8 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
         ttl = await get_config_int(db, "session.server_idle_minutes") * 60
         skey = session_key(session_id)
         await redis_client.hset(skey, mapping={"identity_status": "verified",
-                                               "member_id": str(member.member_id)})
+                                               "member_id": str(member.member_id),
+                                               "identity_method": "PIN"})  # [백엔드 추가] 261014
         await redis_client.expire(skey, ttl)
         await redis_client.expire(token_key(state["token"]), ttl)
 
@@ -394,6 +395,19 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
     raise _failed(rep_remaining)
 
 
+# [백엔드 추가] 261014 — 얼굴 등록·삭제는 PIN으로 본인 확인한 세션에서만 허용한다.
+# 그냥 "본인 확인 됐나"만 보면, 얼굴로(심지어 사진 등으로 속여서) 한 번 들어온 세션에서도
+# 자기 얼굴로 등록 API를 또 불러서 그 계정의 얼굴을 자기 것으로 바꿔버릴 수 있다(모델 담당자
+# 지적). 등록·삭제처럼 생체정보를 바꾸는 작업은 그보다 강한 확인(PIN)을 다시 거치게 한다.
+def _require_pin_verified(state: dict) -> None:
+    if state.get("identity_status") != "verified" or not state.get("member_id"):
+        raise AppError("IDENTITY_REQUIRED", 401, "본인 확인 전", "none",
+                       ["먼저 본인 확인을 해 주세요."])
+    if state.get("identity_method") != "PIN":
+        raise AppError("PIN_REQUIRED", 403, "PIN으로 확인한 세션이 아님", "none",
+                       ["번호로 다시 확인해 주세요."])
+
+
 # ── 얼굴 등록 [백엔드 추가] 261012 ──────────────────────────
 # 특징값(임베딩)은 모델 쪽 별도 프로그램이 카메라로 뽑아서 보내준다 — 백엔드는 사진을
 # 받지 않고 받은 값을 비교·저장만 한다. 지금은 PIN으로 본인 확인을 끝낸 세션에서만
@@ -403,9 +417,7 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
 async def register_face(session_id: uuid.UUID, body: FaceRegisterIn,
                         state: dict = Depends(require_session),
                         db: AsyncSession = Depends(get_session)):
-    if state.get("identity_status") != "verified" or not state.get("member_id"):
-        raise AppError("IDENTITY_REQUIRED", 401, "본인 확인 전", "none",
-                       ["먼저 본인 확인을 해 주세요."])
+    _require_pin_verified(state)  # [백엔드 수정] 261014
     # 명세 v15: biometric(얼굴 특징값) 동의는 face_embedding을 보낼 때만 필수
     if not body.consent:
         raise AppError("CONSENT_REQUIRED", 400, "생체정보 동의 없음", "none",
@@ -413,6 +425,7 @@ async def register_face(session_id: uuid.UUID, body: FaceRegisterIn,
 
     member = await db.get(Member, uuid.UUID(state["member_id"]))
     member.face_embedding = body.embedding
+    member.face_consent_at = utcnow()  # [백엔드 추가] 261014 — 동의했다는 사실·시점을 실제로 남긴다
     write_audit(db, stage="SAVE", actor_type="MEMBER", result="SUCCESS",
                 session_id=session_id, member_id=member.member_id,
                 target_type="member", target_id=str(member.member_id))
@@ -428,12 +441,11 @@ async def register_face(session_id: uuid.UUID, body: FaceRegisterIn,
 async def delete_face(session_id: uuid.UUID,
                       state: dict = Depends(require_session),
                       db: AsyncSession = Depends(get_session)):
-    if state.get("identity_status") != "verified" or not state.get("member_id"):
-        raise AppError("IDENTITY_REQUIRED", 401, "본인 확인 전", "none",
-                       ["먼저 본인 확인을 해 주세요."])
+    _require_pin_verified(state)  # [백엔드 수정] 261014 — 등록과 같은 이유(생체정보를 바꾸는 작업)
 
     member = await db.get(Member, uuid.UUID(state["member_id"]))
     member.face_embedding = None
+    member.face_consent_at = None  # [백엔드 추가] 261014
     write_audit(db, stage="SAVE", actor_type="MEMBER", result="SUCCESS",
                 session_id=session_id, member_id=member.member_id,
                 target_type="member", target_id=str(member.member_id))
@@ -453,6 +465,33 @@ def _face_failed() -> AppError:
                     details={"fallback_reason": "FACE_FAILED"})
 
 
+# [백엔드 추가] 261014 — 단말 단위 얼굴 실패 제한. 프론트는 세션당 3번이면 PIN으로 넘기지만
+# 새 세션을 열면 다시 셀 수 있어서(모델 담당자 지적), 세션과 상관없이 단말 기준으로 서버에서도 센다.
+def _face_fail_key(device_id: uuid.UUID) -> str:
+    return f"face_fail:{device_id}"
+
+
+def _face_lock_key(device_id: uuid.UUID) -> str:
+    return f"face_fail_lock:{device_id}"
+
+
+async def _face_device_locked(device_id: uuid.UUID) -> bool:
+    return bool(await redis_client.exists(_face_lock_key(device_id)))
+
+
+async def _record_face_failure(db: AsyncSession, device_id: uuid.UUID) -> None:
+    window_min = await get_config_int(db, "identity.face_fail_lock_window_minutes")
+    limit_n = await get_config_int(db, "identity.face_fail_lock_count")
+    lock_min = await get_config_int(db, "identity.face_fail_lock_minutes")
+    key = _face_fail_key(device_id)
+    n = await redis_client.incr(key)
+    if n == 1:
+        await redis_client.expire(key, window_min * 60)
+    if n >= limit_n:
+        await redis_client.set(_face_lock_key(device_id), "1", ex=lock_min * 60)
+        await redis_client.delete(key)
+
+
 @router.post("/sessions/{session_id}/identity/verification/face", response_model=VerifyOut,
              tags=["identity"], summary="얼굴로 본인 확인")
 async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
@@ -465,6 +504,10 @@ async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
     now = utcnow()
     device_id = uuid.UUID(state["device_id"])
     village_id = uuid.UUID(state["village_id"])
+
+    # 잠긴 단말이면 매칭 자체를 해보지도 않고 평소와 같은 실패 응답 — 프론트는 그대로 PIN으로 넘긴다
+    if await _face_device_locked(device_id):
+        raise _face_failed()
 
     max_distance = await get_config_float(db, "identity.face_match_max_distance")
     row = (await db.execute(
@@ -486,6 +529,7 @@ async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
                     session_id=session_id, target_type="kiosk_session",
                     target_id=str(session_id), error_code="IDENTITY_FAILED")
         await db.commit()
+        await _record_face_failure(db, device_id)  # [백엔드 추가] 261014
         raise _face_failed()
 
     member, _dist = row
@@ -504,10 +548,13 @@ async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
     village = await db.get(Village, village_id)
     await db.commit()
 
+    await redis_client.delete(_face_fail_key(device_id))  # [백엔드 추가] 261014 — 성공했으니 실패 횟수 리셋
+
     ttl = await get_config_int(db, "session.server_idle_minutes") * 60
     skey = session_key(session_id)
     await redis_client.hset(skey, mapping={"identity_status": "verified",
-                                           "member_id": str(member.member_id)})
+                                           "member_id": str(member.member_id),
+                                           "identity_method": "FACE"})  # [백엔드 추가] 261014
     await redis_client.expire(skey, ttl)
     await redis_client.expire(token_key(state["token"]), ttl)
 

@@ -89,6 +89,9 @@ class Member(Base):
     # 있어야 함(애플리케이션에서 강제). G3는 비어 있음 — 얼굴인식 도입 때부터 값이 생김.
     face_embedding: Mapped[list[float] | None] = mapped_column(
         Vector(FACE_EMBEDDING_DIM), nullable=True)
+    # [백엔드 추가] 261014 — 생체정보(얼굴) 동의를 실제로 언제 했는지 남긴다(모델 담당자 지적:
+    # 전엔 등록 요청의 consent=true를 그 순간 검사만 하고 기록은 안 남겼음). 삭제(동의 철회)하면 null로.
+    face_consent_at: Mapped[datetime | None] = ts_column(nullable=True)
     # [백엔드 수정] name_search_key 삭제(PM 검토): v15 에서 이름 고르기 화면이 빠지면서 이 컬럼을
     # 쓰는 코드가 전혀 없었다(세팅도 조회도 안 함). 죽은 컬럼이라 컬럼 자체를 지웠다(마이그레이션 a1b2c3d4e5f6).
     profile_version: Mapped[int] = mapped_column(Integer, default=1)
