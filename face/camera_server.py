@@ -68,7 +68,8 @@ FAIL_SHOW_SECONDS = 1.5  # 유지가 끊기면 이 시간 동안 끊긴 이유 �
 MAX_NOT_LIVE_RATIO = 0.10  # 유지 구간의 라이브니스 판정 프레임 중 NOT_LIVE가 이 비율을 넘으면 처음부터 (임시값, --show-scores 요약으로 맞출 것)
 
 # 고개 각도(도). 팀원 4명으로 --pose-check 해 보고 맞출 값이다.
-MAX_PITCH = 20           # 위아래로 이보다 많이 숙이거나 들면 다시
+MAX_PITCH = 20           # 위아래로 이보다 많이 들면 LOOKING_UP, 숙이면 LOOKING_DOWN
+PITCH_SIGN = 1           # 고개를 들었을 때 pitch가 +로 나온다고 가정 (아직 --pose-check로 확인 전). -로 나오면 -1
 MAX_FRONT_YAW = 12       # 정면: 좌우 이 안쪽
 MIN_SIDE_YAW = 15        # 왼쪽/오른쪽: 이 이상 돌림
 MAX_SIDE_YAW = 40        # 이보다 많이 돌리면 TOO_MUCH_ANGLE
@@ -178,12 +179,13 @@ def embed(model, frame, face):
 
 
 def check_angle(step, pose):  # 각도 확인
-    """요청한 각도가 맞으면 None, 아니면 WRONG_ANGLE / TOO_MUCH_ANGLE."""
+    """요청한 각도가 맞으면 None, 아니면 TOO_MUCH_ANGLE / LOOKING_UP / LOOKING_DOWN / WRONG_ANGLE."""
     pitch, yaw, _roll = pose
     if abs(yaw) > MAX_SIDE_YAW:
         return "TOO_MUCH_ANGLE"  # "고개를 너무 돌리셨어요"
     if abs(pitch) > MAX_PITCH:
-        return "WRONG_ANGLE"  # "고개를 조금만 들어/숙여주세요"
+        # 상태 코드(지금 고개가 들렸는지/숙여졌는지). 안내 문장("조금 숙여/들어 주세요")은 화면이 정한다
+        return "LOOKING_UP" if pitch * PITCH_SIGN > 0 else "LOOKING_DOWN"
     if step == "front":
         return None if abs(yaw) <= MAX_FRONT_YAW else "WRONG_ANGLE"  # "정면을 바라봐 주세요"
     turned_left = yaw * YAW_SIGN
@@ -535,7 +537,8 @@ def pose_check(camera_index):
                 recent.append((pitch, yaw))
 
                 side = "L" if yaw * YAW_SIGN > 0 else "R"
-                lines.append(f"yaw {abs(yaw):.0f} {side}   pitch {pitch:+.0f}")  # [화면 텍스트] 1줄: 지금 각도 숫자
+                updown = "UP" if pitch * PITCH_SIGN > 0 else "DOWN"
+                lines.append(f"yaw {abs(yaw):.0f} {side}   pitch {abs(pitch):.0f} {updown}")  # [화면 텍스트] 1줄: 지금 각도 숫자
                 _draw_gauges(view, pitch, yaw)  # [각도 측정기] 카메라에서 막대로 표시
             else:
                 recent.clear()
