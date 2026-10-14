@@ -14,6 +14,13 @@ describe('얼굴 안내 문장', () => {
     expect(lineCopy('PREPARING').title).toBe('카메라를 준비하고 있어요');
   });
 
+  it('번호 재확인 안내는 서버 문장을 그대로 읽지 않는다', () => {
+    const copy = lineCopy('PIN_REQUIRED');
+    expect(copy.title).toBe('얼굴을 바꾸거나 지우려면 번호로 로그인해 주세요');
+    expect(copy.sub).toBe('로그아웃한 뒤 다시 로그인할 때 [번호로 확인하기]를 눌러 주세요');
+    expect(copy.title).not.toBe('번호로 다시 확인해 주세요.');
+  });
+
   it('1·2번째 실패는 한 번 더 본다는 문장이다', () => {
     expect(lineCopy('FACE_RETRY')).toEqual({
       title: '얼굴로 확인이 안 됐어요',
@@ -34,5 +41,6 @@ describe('얼굴 안내 문장', () => {
       sub: '조금만 돌아오세요',
     });
     expect(statusCopy('NOT_LIVE').title).toBe('카메라를 직접 봐 주세요');
+    expect(statusCopy('NOT_LIVE').sub).toBe('사진이나 화면은 안 돼요');
   });
 });

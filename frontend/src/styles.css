@@ -4409,6 +4409,11 @@ button {
   margin: 0 auto 8px;
 }
 
+/* 얼굴 세션 안내 아래 한 줄. 본문보다 작게, 버튼은 두지 않는다. 10/14 */
+.face-pin-hint {
+  font-size: var(--fs-body-3);
+}
+
 .face-consent {
   display: flex;
   flex-direction: column;

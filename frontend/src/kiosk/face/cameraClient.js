@@ -3,11 +3,12 @@
 // 카메라는 카메라 프로그램이 연다. 여기서는 숫자를 받아 바로 넘기고, 이 파일 안에 저장하지 않는다.
 import {
   CAMERA_MOCK,
+  CAMERA_START_LIMIT_MS,
   CAMERA_WS_URL,
+  CONNECT_RETRY_MS,
   CONNECT_TIMEOUT_MS,
   FACE_EMBEDDING_DIM,
   HOLD_MS,
-  READY_TIMEOUT_MS,
   isValidEmbedding,
 } from './faceConfig';
 
@@ -37,6 +38,12 @@ export function createCameraClient({ onStatus, onStepDone, onResult, onError, on
   let ws = null;
   let connectTimer = null;
   let readyTimer = null;
+  // 다시 붙이기 전에 쉬는 타이머. 화면을 떠나면 반드시 지운다. 10/14
+  let retryTimer = null;
+  // 첫 연결 시각. 재시도할 때 새로 재지 않아 전체 15초를 넘기지 않는다. 10/14
+  let startedAt = null;
+  let connectGen = 0;
+  let retryCount = 0;
   let run = 0;
   let pending = null;
   let currentMode = null;
@@ -58,6 +65,19 @@ export function createCameraClient({ onStatus, onStepDone, onResult, onError, on
     if (readyTimer) {
       clearTimeout(readyTimer);
       readyTimer = null;
+    }
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+  }
+
+  // 진행 중인 연결 시도를 무효로 한다. 취소·종료 뒤에 거절이 와도 다시 붙지 않게. 10/14
+  function dropConnectAttempt() {
+    connectGen += 1;
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
     }
   }
 
@@ -146,51 +166,87 @@ export function createCameraClient({ onStatus, onStepDone, onResult, onError, on
     }
   }
 
+  // 한 번 붙기가 거절됐을 때. 15초가 남았으면 쉬었다가 다시 붙고, 넘었으면 꺼진 것으로 본다. 10/14
+  function failConnect(gen) {
+    if (closed || gen !== connectGen) return;
+    connectGen += 1;
+    if (connectTimer) {
+      clearTimeout(connectTimer);
+      connectTimer = null;
+    }
+    dropSocket();
+    const elapsed = Date.now() - startedAt;
+    if (elapsed < CAMERA_START_LIMIT_MS) {
+      retryCount += 1;
+      // 얼굴 숫자는 여기 없다. 몇 번째 재시도인지만 개발 화면에 남긴다. 10/14
+      if (import.meta.env.DEV) console.debug(`[camera] 연결 재시도 ${retryCount}`);
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        if (closed) return;
+        connect();
+      }, CONNECT_RETRY_MS);
+      return;
+    }
+    report('CAMERA_OFF');
+  }
+
   function connect() {
     if (closed) return;
     if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
     dropSocket();
     reported = false;
+    // 재시도는 이 시각을 유지한다. 호출할 때마다 15초가 늘어나지 않게. 10/14
+    if (startedAt == null) startedAt = Date.now();
+    const gen = connectGen;
     ws = new WebSocket(CAMERA_WS_URL);
-    // 연결이 안 되면 카메라 프로그램이 꺼진 것 — 바로 번호로(AI 10/13)
     connectTimer = setTimeout(() => {
-      if (!opened && !closed) {
-        dropSocket();
-        report('CAMERA_OFF');
-      }
+      if (!opened && !closed) failConnect(gen);
     }, CONNECT_TIMEOUT_MS);
     ws.onopen = () => {
-      if (closed) return;
+      if (closed || gen !== connectGen) return;
       opened = true;
       if (connectTimer) {
         clearTimeout(connectTimer);
         connectTimer = null;
       }
+      // ready 한도는 연결 시각이 아니라 처음 시도부터 15초다. 연결 15초 + ready 15초로 겹치지 않게. 10/14
+      const left = CAMERA_START_LIMIT_MS - (Date.now() - startedAt);
+      if (left <= 0) {
+        dropSocket();
+        report('CAMERA_ERROR');
+        return;
+      }
       readyTimer = setTimeout(() => {
-        if (!ready && !closed) {
+        if (!ready && !closed && gen === connectGen) {
           dropSocket();
           report('CAMERA_ERROR');
         }
-      }, READY_TIMEOUT_MS);
+      }, left);
     };
     ws.onmessage = onSocketMessage;
     ws.onerror = () => {
+      if (gen !== connectGen) return;
       if (!opened) {
-        dropSocket();
-        report('CAMERA_OFF');
+        failConnect(gen);
         return;
       }
       report('CAMERA_ERROR');
     };
     ws.onclose = () => {
+      // 이미 버린 시도의 끊김이 다음 소켓을 지우지 않게 한다. 10/14
+      if (gen !== connectGen) return;
       const wasOpen = opened;
       opened = false;
       ready = false;
       readyNotified = false;
       ws = null;
       mustFront = true;
-      if (!wasOpen) report('CAMERA_OFF');
-      else report('CAMERA_ERROR');
+      if (!wasOpen) {
+        failConnect(gen);
+        return;
+      }
+      // 한 번 붙은 뒤의 끊김은 부팅 대기가 아니다. 다시 붙이지 않는다. 10/14
+      report('CAMERA_ERROR');
     };
   }
 
@@ -282,9 +338,12 @@ export function createCameraClient({ onStatus, onStepDone, onResult, onError, on
       run += 1;
       listening = false;
       mustFront = true;
+      // 쉬는 중인 재시도를 지우고, 아직 안 열린 소켓의 늦은 거절이 다시 붙지 않게 한다. 10/14
+      dropConnectAttempt();
       clearTimers();
       pending = null;
       if (ws && opened) ws.send(JSON.stringify({ type: 'cancel' }));
+      else if (ws) dropSocket();
     },
     close() {
       closed = true;
@@ -292,6 +351,7 @@ export function createCameraClient({ onStatus, onStepDone, onResult, onError, on
       mustFront = true;
       run += 1;
       pending = null;
+      dropConnectAttempt();
       clearTimers();
       dropSocket();
     },

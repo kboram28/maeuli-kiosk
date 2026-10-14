@@ -49,6 +49,21 @@ const fail = (status, error_code, next_action, sentences, extra) => {
   return HttpResponse.json(body, { status });
 };
 
+/**
+ * 얼굴 등록·삭제 거절. 본인 확인 전이면 401, 얼굴로 들어온 세션이면 403.
+ * 번호로 확인한 세션만 null. 10/14
+ * @param {{ identity_status?: string, member_id?: string, identity_method?: string } | null | undefined} session
+ */
+export function faceChangeBlock(session) {
+  if (!session || session.identity_status !== 'verified' || !session.member_id) {
+    return { status: 401, code: 'IDENTITY_REQUIRED' };
+  }
+  if (session.identity_method !== 'PIN') {
+    return { status: 403, code: 'PIN_REQUIRED' };
+  }
+  return null;
+}
+
 /** Authorization 헤더에서 세션을 꺼낸다. 없으면 null. */
 function getSession(request) {
   const raw = request.headers.get('Authorization') || '';
@@ -200,6 +215,8 @@ export const handlers = [
 
     session.identity_status = 'verified';
     session.member_id = m.member_id;
+    // 등록·삭제는 이 값이 PIN 일 때만 통과한다. 10/14
+    session.identity_method = 'PIN';
     session.fail_count = 0;
     await slow(400);
     return HttpResponse.json({
@@ -235,6 +252,8 @@ export const handlers = [
     }
     session.identity_status = 'verified';
     session.member_id = m.member_id;
+    // 얼굴로 들어온 세션은 등록·삭제를 403으로 막는다. 10/14
+    session.identity_method = 'FACE';
     return HttpResponse.json({
       identity_status: 'verified',
       identity_method: 'FACE',
@@ -249,8 +268,13 @@ export const handlers = [
   http.post(`${BASE}/sessions/:sessionId/identity/face-registration`, async ({ request }) => {
     const { err, session } = requireSession(request);
     if (err) return err;
-    if (session.identity_status !== 'verified') {
+    // 본인 확인 전이면 PIN_REQUIRED 보다 401이 먼저다. 10/14
+    const registerBlock = faceChangeBlock(session);
+    if (registerBlock?.code === 'IDENTITY_REQUIRED') {
       return fail(401, 'IDENTITY_REQUIRED', 'none', ['먼저 본인 확인을 해 주세요.']);
+    }
+    if (registerBlock) {
+      return fail(403, 'PIN_REQUIRED', 'none', ['번호로 다시 확인해 주세요.']);
     }
     const { embedding, consent } = await request.json();
     if (consent !== true) {
@@ -265,8 +289,12 @@ export const handlers = [
   http.delete(`${BASE}/sessions/:sessionId/identity/face-registration`, async ({ request }) => {
     const { err, session } = requireSession(request);
     if (err) return err;
-    if (session.identity_status !== 'verified') {
+    const deleteBlock = faceChangeBlock(session);
+    if (deleteBlock?.code === 'IDENTITY_REQUIRED') {
       return fail(401, 'IDENTITY_REQUIRED', 'none', ['먼저 본인 확인을 해 주세요.']);
+    }
+    if (deleteBlock) {
+      return fail(403, 'PIN_REQUIRED', 'none', ['번호로 다시 확인해 주세요.']);
     }
     const m = members.find((item) => item.member_id === session.member_id);
     if (m) m.face_embedding = null;

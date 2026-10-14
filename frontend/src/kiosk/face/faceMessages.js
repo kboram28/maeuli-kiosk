@@ -24,7 +24,8 @@ const STATUS = {
   TOO_DARK: { title: '얼굴이 어두워요. 밝은 쪽을 봐 주세요', sub: '' },
   MOVED: { title: '움직이셨어요. 다시 그대로 계세요', sub: '' },
   TOO_MUCH_ANGLE: { title: '고개를 너무 돌리셨어요', sub: '조금만 돌아오세요' },
-  NOT_LIVE: { title: '카메라를 직접 봐 주세요', sub: '사진이나 화면 속 얼굴은 안 돼요' },
+  // AI 10/14 — --liveness 켰을 때만 옴. 조명 때문에 진짜 사람에게도 가끔 뜸
+  NOT_LIVE: { title: '카메라를 직접 봐 주세요', sub: '사진이나 화면은 안 돼요' },
   HOLDING: { title: '그대로 계세요', sub: '' },
   CAMERA_ERROR: { title: '카메라가 준비되지 않았어요', sub: '번호로 확인할게요' },
   CAMERA_OFF: { title: '카메라가 꺼져 있어요', sub: '번호로 확인할게요' },
@@ -46,6 +47,12 @@ const LINES = {
   REREGISTERED: { title: '얼굴을 다시 등록했어요', sub: '다음부터는 새 얼굴로 확인해요' },
   STEP_SLOW: { title: '잘 안 되네요', sub: '다시 해 볼까요?' },
   SAVE_FAILED: { title: '등록이 안 됐어요', sub: '다시 해 볼까요?' },
+  // 서버 문장 「번호로 다시 확인해 주세요.」는 읽지 않는다.
+  // 같은 세션에서 번호 확인을 다시 하면 409 ALREADY_VERIFIED 라, 바로 되는 것처럼 오해를 준다. 10/14
+  PIN_REQUIRED: {
+    title: '얼굴을 바꾸거나 지우려면 번호로 로그인해 주세요',
+    sub: '로그아웃한 뒤 다시 로그인할 때 [번호로 확인하기]를 눌러 주세요',
+  },
 };
 
 /** 모르는 상태 코드는 얼굴이 안 보이는 안내로 돌린다. step 이 없으면 정면 문구다. */

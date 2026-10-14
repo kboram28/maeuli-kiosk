@@ -28,16 +28,25 @@ export const LOGIN_TIMEOUT_MS = 15000;
 /** 등록 한 단계가 이 시간을 넘기면 「잘 안 되네요」를 보여 준다. ready 뒤에 센다. */
 export const STEP_TIMEOUT_MS = 20000;
 
-/** 카메라 프로그램에 이 시간 안에 못 붙으면 카메라가 꺼진 것으로 본다. */
+/** 한 번 연결 시도의 한도. 이 안에 소켓이 안 열리면 바로 포기하지 않고 다시 붙는다. 10/14 */
 export const CONNECT_TIMEOUT_MS = 2000;
 
-/** 카메라 프로그램은 연결 직후 모델을 불러오고 ready 를 보낸다. 이 시간 안에 안 오면 카메라 없음. FE 제안값 */
-export const READY_TIMEOUT_MS = 15000;
+/** 연결이 거절되면 이만큼 쉬고 다시 붙는다. 켜지는 중인 프로그램에 바로 또 두드리지 않으려고. 10/14 */
+export const CONNECT_RETRY_MS = 1500;
+
+/**
+ * 연결 시도와 ready 를 합친 전체 한도.
+ * PC를 켜자마자 카메라 프로그램이 늦게 뜰 수 있어, 한 번의 2초로 끊지 않는다(AI 10/14).
+ */
+export const CAMERA_START_LIMIT_MS = 15000;
 
 /** 같은 안내 문장은 이 시간 안에 다시 읽지 않는다. */
 export const SPEAK_GAP_MS = 3000;
 
-/** 한 세션에서 얼굴 401(FACE_FAILED)을 이만큼 받으면 번호로. BE 10/13 */
+/**
+ * 한 세션에서 얼굴 401(FACE_FAILED)을 이만큼 받으면 번호로. BE 10/13
+ * 세션 기준(프론트) · 단말 기준(서버)은 따로. 10/14
+ */
 export const FACE_MAX_FAILS = 3;
 
 /** 길이 512의 유한한 숫자 배열인지. 저장하거나 출력하지 않고 모양만 본다. */

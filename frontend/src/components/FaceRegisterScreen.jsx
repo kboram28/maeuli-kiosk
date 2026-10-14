@@ -4,6 +4,7 @@ import { ApiError } from '../api/client';
 import { registerFace } from '../api/kiosk';
 import { consumeAfterLogin, reopenIdentity } from '../guestAccess';
 import { clearConsentDraft, readConsentDraft } from '../kiosk/face/consentDraft';
+import { planPinRequired } from '../kiosk/face/pinRequired';
 import { STEP_TIMEOUT_MS } from '../kiosk/face/faceConfig';
 import { lineCopy, statusCopy, WARN_CODES } from '../kiosk/face/faceMessages';
 import { useFaceCapture } from '../kiosk/face/useFaceCapture';
@@ -71,6 +72,14 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
         return;
       }
       if (err instanceof ApiError && err.code === 'SESSION_INVALID') return;
+      // 얼굴로 들어온 세션이다. 저장 실패 팝업을 띄우지 않고 내 정보 안내로 보낸다. 10/14
+      const blocked = err instanceof ApiError ? planPinRequired(err) : null;
+      if (blocked) {
+        embeddingRef.current = null;
+        clearConsentDraft();
+        goToScreen(blocked.screen, { replace: blocked.replace });
+        return;
+      }
       if (err instanceof ApiError && err.code === 'IDENTITY_REQUIRED') {
         embeddingRef.current = null;
         clearConsentDraft();
@@ -139,6 +148,7 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
 
   useEffect(() => {
     if (registered || savingRef.current) return;
+    // 카메라 프로그램이 늦게 뜨면 재시도하는 동안 이 문장을 유지한다. 10/14
     if (phase === 'preparing') {
       setCopy(lineCopy('PREPARING'));
       return;
