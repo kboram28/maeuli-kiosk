@@ -94,6 +94,13 @@ function requireVerified(request) {
  *   localStorage.setItem('MOCK_SAVE_FAIL','1')     → 다음 저장 한 번을 저장하지 않고 실패시킨다
  *   localStorage.setItem('MOCK_SAVE_FAIL','after') → 저장은 해 두고 응답만 실패시킨다 (저장됐는데 응답을 못 받은 경우)
  * 실서버처럼 500 INTERNAL_ERROR · 「잠시 문제가 생겼어요.」로 답한다. 한 번 쓰면 스위치를 지운다.
+ *
+ *   localStorage.setItem('MOCK_NOTICE_CHANGED','1')
+ *     → 다음 공지 상세 한 번을 최신보다 한 단계 뒤인 것처럼 돌려준다. 쓰면 지운다.
+ *   localStorage.setItem('MOCK_MARKET_EMPTY','1')
+ *     → 상품 목록을 비운다. 켜 둔 동안 계속이다.
+ *   localStorage.setItem('MOCK_MARKET_EMPTY','unpriced')
+ *     → 상품은 주되 가격은 모두 비운다. 켜 둔 동안 계속이다.
  */
 function takeSaveFail() {
   if (typeof localStorage === 'undefined') return null;
@@ -343,13 +350,25 @@ export const handlers = [
     const n = notices.find((x) => x.notice_id === params.noticeId);
     if (!n) return fail(410, 'NOTICE_UNAVAILABLE', 'none',
       ['게시가 끝났거나 중단된 공지예요.', '다른 공지를 보여드릴게요.']);
+    const asked = Number(new URL(request.url).searchParams.get('version_no'));
+    const askedNo = Number.isFinite(asked) ? asked : n.version_no;
+    // 고른 번호가 목의 최신보다 작으면 스위치 없이도 changed 가 된다.
+    let latest = n.version_no;
+    const forceChanged = typeof localStorage !== 'undefined' && localStorage.getItem('MOCK_NOTICE_CHANGED') === '1';
+    if (forceChanged && askedNo === n.version_no) {
+      localStorage.removeItem('MOCK_NOTICE_CHANGED');
+      latest = n.version_no + 1;
+    } else if (askedNo > n.version_no) {
+      // 새 내용 보기가 한 단계 큰 번호를 다시 묻는다. 목 글은 같고 그 번호를 최신으로 인정한다.
+      latest = askedNo;
+    }
     await slow();
     return HttpResponse.json({
       category: n.category, origin: n.origin, title: n.title,
       easy_description: n.easy_description, original_text: n.original_text,
       provider_org: n.provider_org, as_of: n.as_of,
       fields: n.fields,                          // ★ 값이 'not_stated'면 화면에 "안내 없음"
-      version_no: n.version_no, latest_version_no: n.version_no, changed: false,
+      version_no: askedNo, latest_version_no: latest, changed: askedNo < latest,
       read_sentences: [n.easy_description],
     });
   }),
@@ -770,6 +789,13 @@ export const handlers = [
     const { err } = requireSession(request);
     if (err) return err;
     await slow();
+    const emptyMode = typeof localStorage === 'undefined' ? null : localStorage.getItem('MOCK_MARKET_EMPTY');
+    if (emptyMode === '1') return HttpResponse.json({ products: [] });
+    if (emptyMode === 'unpriced') {
+      return HttpResponse.json({
+        products: products.map((product) => ({ ...product, expected_unit_price: null })),
+      });
+    }
     return HttpResponse.json({ products });
   }),
 
