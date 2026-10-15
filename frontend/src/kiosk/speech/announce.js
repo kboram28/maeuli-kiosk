@@ -2,7 +2,7 @@
 import { useEffect } from 'react';
 import { addCaption } from '../ai/captions';
 import { LISTEN_REQUEST, emit, setAiStatus } from '../events';
-import { getPlayToken, speak, stopSpeaking } from './speak';
+import { getPlayToken, isSpeaking, speak, stopSpeaking } from './speak';
 
 function linesOf(value) {
   const source = Array.isArray(value) ? value : [value];
@@ -40,7 +40,8 @@ export async function announce(lines, {
     },
   });
   // 왜: 끊긴 앞 멘트가 늦게 끝나며 새 멘트의 「말하는 중」 표시를 지우지 않게. 소리 꺼짐처럼 토큰이 없으면 끝까지 읽힌 경우만 끈다. 10/15
-  if (status && (ok || getPlayToken() === myToken)) setAiStatus('idle');
+  // 왜: 화면이 자기 소리를 끄고 뒤를 이을 멘트가 없으면 말하는 중 표시를 끈다. 새 멘트가 이미 읽고 있으면 건드리지 않는다. 10/15
+  if (status && (ok || getPlayToken() === myToken || !isSpeaking())) setAiStatus('idle');
   // 왜: 전역 멈춤 표시는 다음 멘트가 덮어쓴다. 이 멘트가 끝까지 읽혔을 때만 듣기를 연다. 10/15
   if (ok && listenAfter) emit(LISTEN_REQUEST);
   return ok;

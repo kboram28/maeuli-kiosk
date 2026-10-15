@@ -83,6 +83,11 @@ export function getPlayToken() {
   return playToken;
 }
 
+/** 지금 읽는 소리가 있는지. 끊긴 뒤 상태 표시를 끌지 말지 가릴 때 쓴다. */
+export function isSpeaking() {
+  return currentPriority >= 0;
+}
+
 function playUrl(url, token) {
   return new Promise((resolve, reject) => {
     if (playToken !== token) {
