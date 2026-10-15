@@ -888,6 +888,15 @@
   width: 840px;
 }
 
+/* 하단 바만 흐름에 남아서 머리줄(마을이·새싹) 위에 겹친다. 아래 32 칸에 고정. y 1712 */
+.photo-shell .kiosk-ai-bar {
+  position: absolute;
+  left: 40px;
+  top: 1712px;
+  z-index: 3;
+  margin: 0;
+}
+
 /* RUN018 토스트. 가림판 없음. 1143:4429 */
 .photo-toast {
   position: absolute;
