@@ -1,43 +1,82 @@
-from app.ai.state import AppState
 from pydantic import BaseModel, Field
 from typing import Literal
 
 # [백엔드 수정] SystemMessage / HumanMessage 를 사용하지만 import 가 누락되어 NameError 발생 -> 추가
 from langchain_core.messages import SystemMessage, HumanMessage
+from langchain_typesafe import Choice, TypeSafeClassifier  # [AI 추가] 261007
 
+from app.ai.state import AppState
 from app.ai.llm import model
 from app.ai.nodes.market import pause_market_order  # [AI 추가] 260929
 
-# # 입력 방식 인식: 음성/텍스트, 터치 # #
-def route_input_mode(state: AppState):
-    if state.get("input_mode") == "TOUCH":
-        return "touch"
-    return "ai"
-
-def touch_router(state: AppState):
-    action = state.get("touch_action")
-
-    if action == "OPEN_NOTICE_LIST":
-        return {"selected_agent": "village_info"}
-
-    if action == "SELECT_PUMASI":
-        return {"selected_agent": "pumasi"}
-
-    if action == "SELECT_MARKET_PRODUCT":
-        return {"selected_agent": "market"}
-
-    return {"selected_agent": "other"}
-
-def route_after_touch(state: AppState):
-    return state.get("selected_agent", "other")
 
 # # 에이전트 감독관 # #
-class SupervisorDecision(BaseModel):
-    route: Literal["login", "village_info", "market", "pumasi", "other", "exit_check"] = Field(
-        description="사용자 요청을 처리할 담당 영역"
-    )
-
-supervisor_model = model.with_structured_output(SupervisorDecision)
+# class SupervisorDecision(BaseModel):
+#     route: Literal["login", "village_info", "market", "pumasi", "other", "exit_check"] = Field(
+#         description="사용자 요청을 처리할 담당 영역"
+#     )
+# supervisor_classifier = model.with_structured_output(SupervisorDecision)
+# # Jev # #
+supervisor_classifier = TypeSafeClassifier()
+SUPERVISOR_ROUTE_CHOICE = Choice(
+    instructions=(
+        "농촌 고령자용 AI 키오스크에서 사용자의 현재 발화를 "
+        "어느 담당 영역으로 전달해야 하는지 하나만 선택한다. "
+        "현재 진행 중인 기능과 답을 기다리는 상태를 반드시 함께 고려한다."
+    ),
+    criteria={
+        "login": (
+            "로그인이나 본인 확인을 명확하게 요청하는 경우. "
+            "예: 로그인할래, 본인 확인할게, 내 이름으로 들어갈래, 회원으로 할래."
+        ),
+        "village_info": (
+            "마을 소식, 공지, 복지, 행사, 건강검진, 지원금, 공동수거 등 "
+            "마을정보 관련 요청. "
+            "마을 공지를 보고 있는 중 날짜, 기간, 키워드, 분류 등의 조건으로 "
+            "공지 목록을 좁혀 달라는 요청도 포함한다. "
+            "단, 사용자가 품앗이에 참여하거나 지원하는 의미의 '지원'은 포함하지 않는다."
+        ),
+        "market": (
+            "이동장터, 장보기, 상품 검색, 물건 주문, 장바구니, "
+            "주문 내역 확인, 주문 취소, 장터 방문 일정 관련 요청. "
+            # [AI 추가] 261007 "물 있어?", "계란 살래" 처럼 '장터' 없이 상품만 말하면 일상대화로 빠지던 문제
+            "'장터'라는 말이 없어도 식료품·생활용품이 있는지 묻거나 사겠다는 말은 장터 요청이다. "
+            "예: 물 있어?, 휴지 있어?, 라면 있어?, 계란 살래, 우유 두 팩 줘, 마실 거 뭐 있어?, 반찬거리 뭐 있나, 생활용품 뭐 있어?. "
+            "장터 기능을 사용 중 상품을 조건에 따라 찾아 달라는 후속 요청도 포함한다."
+        ),
+        "pumasi": (
+            "품앗이, 일손 돕기, 도움 요청, 품앗이 참여·지원, "
+            "지원 내역 확인·취소, 품앗이 목록 조회 관련 요청. "
+            "현재 품앗이 기능을 사용하는 중 장소, 날짜, 기간 등의 조건으로 "
+            "목록을 좁혀 달라는 후속 요청도 포함한다. "
+            "복지제도나 지원금 문의는 여기에 포함하지 않는다."
+        ),
+        "member_request": (  # [AI 추가] 261014
+            "본인 정보가 바뀌었거나 틀려서 고쳐 달라는 요청, "
+            "또는 품앗이·장터를 이용하고 나서 남기는 불만·건의·후기. "
+            "예: 전화번호가 바뀌었어, 이사했어, 내 정보 고쳐줘, "
+            "품앗이 온 사람이 일을 대충 했어, 장터 물건이 상했더라, 이런 게 있으면 좋겠어, "
+            "보고할 게 있어, 불편한 게 있었어, 건의할 게 있어. "  # [AI 수정] 261015
+            "단, 모집한 품앗이가 끝나고 누가 와서 일했는지 알리는 '품앗이 결과 보고'는 pumasi 다."
+        ),
+        "exit_check": (
+            "사용자가 대화나 키오스크 이용 자체를 끝내려는 의사를 "
+            "명확하게 표현한 경우. "
+            "예: 그만하자, 이제 갈란다, 오늘은 여기까지, 이제 끝낼게. "
+            "단, 어떤 확인 질문의 답을 기다리는 중 나온 '됐어', '아니', "
+            "'그냥 둘래', '그만할게' 같은 짧은 답은 종료로 분류하지 않는다."
+        ),
+        "other": (
+            "위 영역에 해당하지 않는 일반 대화 "
+            "(예: 날씨, 안부, 건강 이야기, '손주가 라면을 좋아해'처럼 물건을 사거나 찾지 않는 이야기, "
+            "'물 마시고 싶다', '배고프다'처럼 지금 먹거나 마시고 싶다는 말). "  # [AI 추가] 261007
+            "또는 '첫 번째 거', '2개', '언제까지?', '그걸로 해줘', "
+            "'됐어', '응', '아니'처럼 현재 대화 문맥 없이는 의미가 완전하지 않은 "
+            "후속 발화. 현재 진행 중인 기능이 있다면 이 선택 이후 기존 기능을 유지한다."
+        ),
+    },
+)
+# # Jev # #
 
 # [AI 수정] 260927, 260928, 260929
 SUPERVISOR_SYSTEM = '''
@@ -80,6 +119,21 @@ WAITING_ACTIONS = {
     # 장터 주문 취소 [AI 추가] 260929
     "MARKET_CANCEL_LIST": "장터 주문 취소: 취소할 물건을 고르는 중 (\"됐어\", \"그냥 둘래\"는 취소를 그만둔다는 답)",
     "market_cancel_confirm": "장터 주문 취소: '이 주문을 정말 취소할까요?'에 대한 답을 기다리는 중",
+    # 정보 수정 요청 [AI 추가] 261015
+    "info_change_confirm": "정보 수정 요청: 요약 문장을 들려주고 '이 내용이 맞나요?'에 대한 답을 기다리는 중 (\"아니\"는 요약이 틀렸다는 답, \"됐어\"는 요청을 그만둔다는 답)",
+    # 이용 후기·건의 [AI 추가] 261015
+    "feedback_confirm": "이용 후기: 요약 문장을 들려주고 '이 내용으로 전달할까요?'에 대한 답을 기다리는 중 (\"아니\"는 요약이 틀렸다는 답, \"됐어\"는 전하지 않겠다는 답)",
+}
+
+# 자유롭게 답하는 질문을 기다리는 단계: 답에 '기초연금', '지원', '소득' 같은 말이 섞여 다른 기능(마을정보 등)으로
+# 빠지기 쉬우므로 분류하지 않고 진행 중인 기능으로 보낸다. 그만두는 말은 그 노드가 처리한다. [AI 추가] 261015
+FREE_ANSWER_ACTIONS = {
+    "INFO_CHANGE_TOPIC": "member_request",
+    "INFO_CHANGE_DETAIL": "member_request",
+    # 이용 후기: "품앗이", "공동구매", "장터 차가 안 왔어" 같은 답이 품앗이·장터 기능으로 빠지지 않도록 [AI 추가] 261015
+    "FEEDBACK_SERVICE": "member_request",
+    "FEEDBACK_CATEGORY": "member_request",
+    "FEEDBACK_DETAIL": "member_request",
 }
 
 def supervisor_node(state: AppState):
@@ -89,11 +143,22 @@ def supervisor_node(state: AppState):
     # 본인 확인 창을 띄우라는 명령은 한 번만 보낸다. 다음 턴에 남아 있으면 창이 다시 뜨므로 지운다.
     clear_login = {"action": None} if state.get("action") == "OPEN_IDENTITY" else {}  # [AI 추가] 260929
 
+    # 불확실한 슬롯 목록은 그 턴에만 의미가 있다. 다음 턴에 남아 있으면 이전 값이 응답에 다시 나가므로 매 턴 비운다. [AI 추가] 261014
+    clear_turn = {"uncertain_fields": []}
+
     # 종료 확인 질문에 대한 답변을 기다리는 중이면 일반 의도 분류를 하지 않고 종료 확인 노드로 보낸다.
     if state.get("exit_confirm_pending"):
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": "exit_check",
+            "should_end": False,
+        }
+
+    if free_answer_flow := FREE_ANSWER_ACTIONS.get(state.get("action")):  # [AI 추가] 261015
+        return {
+            **clear_turn,
+            "selected_agent": free_answer_flow,
             "should_end": False,
         }
 
@@ -102,33 +167,62 @@ def supervisor_node(state: AppState):
     active_flow = state.get("active_flow")
 
     # 1. 우선 현재 발화의 의도를 판단 [AI 수정] 260928
-    decision = supervisor_model.invoke([
-        {"role": "system", "content": SUPERVISOR_SYSTEM},
+#     decision = supervisor_classifier.invoke([
+#         {"role": "system", "content": SUPERVISOR_SYSTEM},
+#         {
+#             "role": "user",
+#             "content": f"""
+# 현재 보고 있는 마을 공지: {current_notice_id or "없음"}
+# 현재 진행 중인 기능: {active_flow or "없음"}
+# 답을 기다리는 질문: {waiting or "없음"}
+# 사용자 발화: {text}
+
+# 사용자가 마을정보, 장터, 품앗이 등 다른 기능을 명확하게 요청하면
+# 현재 진행 중인 기능과 관계없이 해당 기능으로 분류하라.
+
+# 답을 기다리는 질문이 있으면 "됐어", "아니", "그냥 둘래", "그만할게" 같은 짧은 답은
+# 대화 종료(exit_check)가 아니라 그 질문에 대한 답이므로 other로 분류하라.
+# 대화 자체를 끝내려는 뜻이 분명할 때(예: "이제 집에 갈란다", "오늘은 여기까지 하고 끝낼게")만 exit_check로 분류하라.
+
+# 반대로 '2개', '첫 번째 거', '언제까지?', '그걸로 해줘'처럼
+# 현재 문맥 없이는 의미가 불완전한 후속 발화는 other로 분류해도 된다.
+# """
+#         },
+#     ])
+    # # Jev # #  # [AI 수정] 261007
+    decision = supervisor_classifier.invoke(
         {
-            "role": "user",
-            "content": f"""
-현재 보고 있는 마을 공지: {current_notice_id or "없음"}
-현재 진행 중인 기능: {active_flow or "없음"}
-답을 기다리는 질문: {waiting or "없음"}
-사용자 발화: {text}
+            "state": {
+                "user_message": text,
+                "current_notice_id": current_notice_id,
+                "active_flow": active_flow,
+                "waiting": waiting,
+            },
+            "questions": {
+                "route": SUPERVISOR_ROUTE_CHOICE,
+            },
+        }
+    )
 
-사용자가 마을정보, 장터, 품앗이 등 다른 기능을 명확하게 요청하면
-현재 진행 중인 기능과 관계없이 해당 기능으로 분류하라.
+    route_answer = decision.choices["route"]
+    route = route_answer.choice
 
-답을 기다리는 질문이 있으면 "됐어", "아니", "그냥 둘래", "그만할게" 같은 짧은 답은
-대화 종료(exit_check)가 아니라 그 질문에 대한 답이므로 other로 분류하라.
-대화 자체를 끝내려는 뜻이 분명할 때(예: "이제 집에 갈란다", "오늘은 여기까지 하고 끝낼게")만 exit_check로 분류하라.
-
-반대로 '2개', '첫 번째 거', '언제까지?', '그걸로 해줘'처럼
-현재 문맥 없이는 의미가 불완전한 후속 발화는 other로 분류해도 된다.
-"""
-        },
-    ])
+    print(
+        "[JEV supervisor]",
+        {
+            "route": route,
+            "confidence": route_answer.confidence,
+            "probabilities": route_answer.probabilities,
+        }
+    )
+    # # Jev # #
 
     # 2. 종료 의사
-    if decision.route == "exit_check":
+    # if decision.route == "exit_check":  
+    if route == "exit_check":  # [AI 수정] 261007
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": "exit_check",
             "should_end": False,
             "active_flow": None,
@@ -136,17 +230,21 @@ def supervisor_node(state: AppState):
 
     # 2-1. 로그인(본인 확인) 요청: 창만 띄우고, 하던 기능(active_flow)은 그대로 둔다. [AI 추가] 260929
     # 본인 확인 뒤 "주문할래"처럼 이어서 말하면 하던 기능으로 돌아간다.
-    if decision.route == "login":
+    # if decision.route == "login":  
+    if route == "login":  # [AI 수정] 261007
         return {
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": "login",
             "should_end": False,
         }
 
     # 3. 명확하게 다른 기능을 요청했다면 그쪽으로 전환
-    if decision.route in ["village_info", "market", "pumasi"]:
+    # if decision.route in ["village_info", "market", "pumasi"]:  
+    if route in ["village_info", "market", "pumasi", "member_request"]:  # [AI 수정] 261014
         # 다른 기능으로 넘어가면 이전 기능에서 진행 중이던 단계(action 등)를 비운다.
         # 나중에 그 기능으로 돌아왔을 때 끝나지 않은 단계(예: 품앗이 취소 확인)에서 이어지는 현상 방지 목적
-        reset = flow_state_reset() if decision.route != active_flow else {}  # [AI 수정] 260928
+        # reset = flow_state_reset() if decision.route != active_flow else {}  # [AI 수정] 260928
+        reset = flow_state_reset() if route != active_flow else {}  # [AI 수정] 261007
 
         # 단, 장터에서 담아 둔 물건은 잠시 다른 기능을 써도 남긴다 (확인 단계만 되돌린다) [AI 추가] 260929
         # 대화를 끝낼 때(end_session_node)는 다음 사용자를 위해 모두 비운다.
@@ -160,16 +258,21 @@ def supervisor_node(state: AppState):
 
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             **reset,  # [AI 수정] 260928
-            "selected_agent": decision.route,
+            # "selected_agent": decision.route,  
+            "selected_agent": route,  # [AI 수정] 261007
             "should_end": False,
-            "active_flow": decision.route,
+            # "active_flow": decision.route, 
+            "active_flow": route,  # [AI 수정] 261007
         }
 
     # 4. 현재 발화가 other라면 기존 대화 문맥 유지
-    if decision.route == "other" and active_flow:
+    # if decision.route == "other" and active_flow: 
+    if route == "other" and active_flow: # [AI 수정] 261007
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": active_flow,
             "should_end": False,
         }
@@ -177,6 +280,7 @@ def supervisor_node(state: AppState):
     # 5. 진행 중인 기능도 없으면 일반 대화
     return {
         **clear_login,  # [AI 추가] 260929
+        **clear_turn,  # [AI 추가] 261014
         "selected_agent": "other",
         "should_end": False,
     }
@@ -291,6 +395,13 @@ def flow_state_reset() -> dict:
         "current_notice_version_no": None,  # [AI 추가] 260929
         "question": None,
         "notice_context": {},
+        
+        # 회원 요청 [AI 추가] 261014
+        "member_request_intent": None,
+        "info_change_state": None,  # [AI 추가] 261015
+        "info_change_next": None,
+        "feedback_state": None,  # [AI 추가] 261015
+        "feedback_next": None,
     }
 
 # 대화 종료 노드

@@ -2,11 +2,14 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
+from pgvector.sqlalchemy import Vector  # [백엔드 추가] 261012 — 얼굴 임베딩(512차원)
 
 from app.models.base import Base, ts_column, utcnow
+
+FACE_EMBEDDING_DIM = 512  # [백엔드 추가] 261012 — 명세(ERD) 기준 pgvector 512차원
 
 
 def pk():
@@ -48,6 +51,8 @@ class AdminAccount(Base):
     created_at: Mapped[datetime] = ts_column(default=utcnow)
     display_name: Mapped[str | None] = mapped_column(String(60), nullable=True)
     mart_id: Mapped[str | None] = mapped_column(String(30), nullable=True)   # 마트 담당자의 소속 마트
+    # [백엔드 추가] 261012 — 농기계 담당자의 소속 사업소 (mart_id와 같은 역할)
+    equipment_site_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
 
 
 class AccountVillage(Base):
@@ -80,6 +85,13 @@ class Member(Base):
     pin_hash: Mapped[str] = mapped_column(String(255))
     pin_failed_total: Mapped[int] = mapped_column(Integer, default=0)
     account_locked_at: Mapped[datetime | None] = ts_column(nullable=True)
+    # [백엔드 추가] 261012 — 얼굴 특징값(사진 원본 저장 금지). 값이 있으면 생체정보 동의가
+    # 있어야 함(애플리케이션에서 강제). G3는 비어 있음 — 얼굴인식 도입 때부터 값이 생김.
+    face_embedding: Mapped[list[float] | None] = mapped_column(
+        Vector(FACE_EMBEDDING_DIM), nullable=True)
+    # [백엔드 추가] 261014 — 생체정보(얼굴) 동의를 실제로 언제 했는지 남긴다(모델 담당자 지적:
+    # 전엔 등록 요청의 consent=true를 그 순간 검사만 하고 기록은 안 남겼음). 삭제(동의 철회)하면 null로.
+    face_consent_at: Mapped[datetime | None] = ts_column(nullable=True)
     # [백엔드 수정] name_search_key 삭제(PM 검토): v15 에서 이름 고르기 화면이 빠지면서 이 컬럼을
     # 쓰는 코드가 전혀 없었다(세팅도 조회도 안 함). 죽은 컬럼이라 컬럼 자체를 지웠다(마이그레이션 a1b2c3d4e5f6).
     profile_version: Mapped[int] = mapped_column(Integer, default=1)
@@ -123,6 +135,25 @@ class InfoChangeRequest(Base):
     request_status: Mapped[str] = mapped_column(String(30), default="RECEIVED")
     contacted_at: Mapped[datetime | None] = ts_column(nullable=True)
     proxy_account_id: Mapped[uuid.UUID | None] = fk("admin_account.account_id", nullable=True)
+    processed_by_account_id: Mapped[uuid.UUID | None] = fk("admin_account.account_id", nullable=True)
+    processed_at: Mapped[datetime | None] = ts_column(nullable=True)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
+class MemberFeedback(Base):
+    """이용 후기·건의 (명세서 3.3 · API-HLP-09·13·14). 1년 보존은 운영 작업으로 별도 처리."""
+    __tablename__ = "member_feedback"
+    member_feedback_id: Mapped[uuid.UUID] = pk()
+    member_id: Mapped[uuid.UUID] = fk("member.member_id")
+    created_by_type: Mapped[str] = mapped_column(String(30), default="MEMBER")  # MEMBER · PROXY
+    service_type: Mapped[str] = mapped_column(String(30))        # help · market
+    category: Mapped[str] = mapped_column(String(30))            # no_show · late · tool_damage · other
+    summary_text: Mapped[str] = mapped_column(Text)
+    help_request_id: Mapped[str | None] = mapped_column(
+        String(30), ForeignKey("help_request.help_request_id"), nullable=True)
+    market_visit_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    counterpart_application_id: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    feedback_status: Mapped[str] = mapped_column(String(30), default="RECEIVED")
     processed_by_account_id: Mapped[uuid.UUID | None] = fk("admin_account.account_id", nullable=True)
     processed_at: Mapped[datetime | None] = ts_column(nullable=True)
     created_at: Mapped[datetime] = ts_column(default=utcnow)
@@ -397,10 +428,54 @@ class MarketRequestItem(Base):
     mart_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+# ── 농기계 (PRD MA-FR-208. 명세서 v15에는 범위 밖으로 빠져 있었으나,
+# PRD는 Must/G3 최소 요구로 유지 — 범위 충돌을 "진행"으로 결정하고 추가함) [백엔드 추가] 261012
+class EquipmentSite(Base):
+    """공개 농기계 사업소. 보유 대수는 총 보유 수일 뿐 실시간 가능 수량이 아니다(PRD 예외 처리)."""
+    __tablename__ = "equipment_site"
+
+    site_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    site_name: Mapped[str] = mapped_column(String(100))
+    contact: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class EquipmentModel(Base):
+    """사업소가 보유한 농기계 기종."""
+    __tablename__ = "equipment_model"
+
+    model_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    site_id: Mapped[str] = mapped_column(String(30), ForeignKey("equipment_site.site_id"))
+    model_name: Mapped[str] = mapped_column(String(100))
+    owned_count: Mapped[int] = mapped_column(Integer)  # 총 보유 대수 (가능 수량 아님)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class EquipmentRequest(Base):
+    """신청은 바로 확정되지 않고 사업소 담당자 회신을 기다린다(PRD: 관리자 확인 대기 → 가능/불가)."""
+    __tablename__ = "equipment_request"
+
+    request_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    member_id: Mapped[str] = mapped_column(String(64), index=True)
+    site_id: Mapped[str] = mapped_column(String(30), ForeignKey("equipment_site.site_id"))
+    model_id: Mapped[str] = mapped_column(String(30), ForeignKey("equipment_model.model_id"))
+    desired_date: Mapped[date] = mapped_column(Date)
+    desired_time_text: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # 운용/수령 조건 등 신청자가 남긴 메모 (PRD: 신청자·운용/수령 조건 재확인)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # PENDING(관리자 확인 대기) · CONFIRMED(가능) · REJECTED(불가)
+    status: Mapped[str] = mapped_column(String(30), default="PENDING")
+    reply_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reply_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    replied_by_account_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
 # ── 복지 정보 (명세서 v15 MVP-17) ─────────────────────────────
 class WelfareProgram(Base):
     """일반적인 대상 조건과 신청 방법 안내. 개인 조건과 자동 비교하는 맞춤 안내(G5)는 MVP 밖이다."""
     __tablename__ = "welfare_program"
+    __table_args__ = (UniqueConstraint("source", "external_id", name="uq_welfare_program_source_external_id"),)
 
     program_id: Mapped[str] = mapped_column(String(40), primary_key=True)
     title: Mapped[str] = mapped_column(String(300))
@@ -413,6 +488,29 @@ class WelfareProgram(Base):
     contact_place: Mapped[str | None] = mapped_column(String(200), nullable=True)
     as_of: Mapped[datetime] = ts_column()
     is_virtual: Mapped[bool] = mapped_column(Boolean, default=True)
+    # [백엔드 추가] 261015 — 데이터 담당 수집(scripts/import_welfare_yeongam.py)으로 들어오는
+    # 실제 복지 정보. source+external_id로 재수집 때 같은 사업인지 식별(덮어쓰기), 원문 그대로
+    # 둘 안내용 필드 보존. eligibility_conditions는 데이터 담당이 지원대상·선정기준 원문에서
+    # 구조화해 주면 채워지는 자리(아직 비어 있을 수 있음 — G5 맞춤 추천 연결용).
+    source: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    external_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    selection_criteria: Mapped[str | None] = mapped_column(Text, nullable=True)   # 원문에 적힌 선정기준
+    required_documents: Mapped[str | None] = mapped_column(Text, nullable=True)
+    application_period_text: Mapped[str | None] = mapped_column(Text, nullable=True)   # 시작·종료일로 못 나눈 신청기한 원문
+    source_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    eligibility_conditions: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+
+
+class WelfareInterest(Base):
+    """주민이 복지 정보에 "관심 등록"한 기록. [백엔드 추가] 261013 — 복지는 신청 상태를
+    추적하지 않아서(주민이 기관에 직접 신청) 대신 "나중에 보기" 북마크만 마이페이지에 보여준다."""
+    __tablename__ = "welfare_interest"
+
+    member_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("member.member_id"), primary_key=True)
+    program_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("welfare_program.program_id"), primary_key=True)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
 
 
 class HelpRequestEvent(Base):

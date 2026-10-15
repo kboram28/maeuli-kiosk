@@ -6,20 +6,42 @@ from langgraph.checkpoint.memory import MemorySaver
 from app.ai.state import AppState
 
 from app.ai.nodes.supervisor import (
-    supervisor_node,
-    touch_router, 
+    supervisor_node, 
     confirm_end_session_node, 
     end_session_node, 
+    route_after_supervisor, 
     # [백엔드 수정] 아래 3개 라우팅 함수는 그래프에서 사용하지만 import 가 누락되어 NameError 발생 -> 추가
-    route_input_mode,
-    route_after_touch,
-    route_after_supervisor,
     route_after_confirm_end_session,
 )
 from app.ai.nodes.community import (
     community_chat_node,
 )
 from app.ai.nodes.login import login_node
+from app.ai.nodes.member_request import (  # [AI 추가] 261014
+    # info_change_request(정보 수정 요청)
+    member_request_node,
+    route_member_request,
+    info_change_request_node,
+    route_info_change,
+    topic_selection_node,
+    change_detail_node,
+    change_summary_node,
+    change_confirm_node,
+    route_after_change_confirm,
+    connect_backend_info_change_node,
+
+    # member_feedback(이용 후기, 건의)
+    member_feedback_node,
+    route_member_feedback,
+    feedback_service_type_check_node,
+    route_after_feedback_service,
+    feedback_category_node,
+    feedback_detail_node,
+    feedback_summary_node,
+    feedback_confirm_node,
+    route_after_feedback_confirm,
+    connect_backend_member_feedback_node,
+)
 from app.ai.nodes.notice import ( 
     village_info_agent_node,
     route_village_info,
@@ -32,8 +54,7 @@ from app.ai.nodes.market import (
     market_visit_node,
     market_cart_node,
     market_history_node,
-    market_order_node, check_order_node, check_order_required_fields, route_after_market_order,
-    confirm_market_node, confirm_market, connect_backend_market_node,
+    market_order_node, check_order_node, check_order_required_fields, route_after_market_order, confirm_market_node, confirm_market, connect_backend_market_node,
     # 장터 취소
     market_cancel_node, check_market_cancel_node, connect_backend_market_cancel_node, route_after_market_cancel, confirm_market_cancel
 )
@@ -64,6 +85,7 @@ from app.ai.nodes.pumasi import (
     check_cancel_node,
     route_after_check_cancel,
     connect_backend_pumasi_cancel_node,
+    pumasi_result_report_node,  # [AI 추가] 261012
 )
 # [백엔드 수정] connect_backend_pumasi_apply / connect_backend_pumasi_apply_conflict 는
 # pumasi_service.py 가 아니라 app/ai/nodes/pumasi.py 에 정의되어 있어 ImportError 가 발생함
@@ -77,11 +99,31 @@ from app.ai.nodes.pumasi import (
 builder = StateGraph(AppState)
 
 # # # 노드 생성 # # #
-builder.add_node("touch_router", touch_router)
 builder.add_node("supervisor", supervisor_node)
 
 # # 로그인 # #
 builder.add_node("login", login_node)
+
+
+# # 회원 요청 # #
+builder.add_node("member_request", member_request_node)
+
+# 이용 후기·건의 [AI 추가] 261015
+builder.add_node("member_feedback", member_feedback_node)  # 진입점: 새로 시작 / 어느 단계의 답인지
+builder.add_node("feedback_service_type_check", feedback_service_type_check_node)  # 품앗이 / 공동구매
+builder.add_node("feedback_category", feedback_category_node)  # 안 옴 / 늦음 / 도구 파손 / 기타
+builder.add_node("feedback_detail", feedback_detail_node)  # 있었던 일 받기
+builder.add_node("feedback_summary", feedback_summary_node)  # 한 문장 요약 + preview(1번째 호출)
+builder.add_node("feedback_confirm", feedback_confirm_node)  # 요약 확인 답
+builder.add_node("connect_backend_member_feedback", connect_backend_member_feedback_node)  # submit(2번째 호출)
+
+# 정보 수정 요청 [AI 추가] 261015
+builder.add_node("info_change_request", info_change_request_node)  # 진입점: 새로 시작 / 어느 단계의 답인지
+builder.add_node("topic_selection", topic_selection_node)  # 주제 고르기
+builder.add_node("change_detail", change_detail_node)  # 바뀐 내용 받기
+builder.add_node("change_summary", change_summary_node)  # 한 문장 요약 + "맞나요?"
+builder.add_node("change_confirm", change_confirm_node)  # 요약 확인 답
+builder.add_node("connect_backend_info_change", connect_backend_info_change_node)  # 백엔드에 접수
 
 
 # # 마을 정보 # #
@@ -148,6 +190,9 @@ builder.add_node("pumasi_cancel", pumasi_cancel_node)  # 취소할 품앗이 목
 builder.add_node("check_cancel", check_cancel_node)  # 정말 취소할지 확인
 builder.add_node("connect_backend_pumasi_cancel", connect_backend_pumasi_cancel_node)  # 취소를 백엔드에 전달
 
+# 품앗이 결과 보고 [AI 추가] 261012 (지금은 결과 보고 화면으로 보내기만 한다)
+builder.add_node("pumasi_result_report", pumasi_result_report_node)
+
 
 # # 대화 세션 종료 # #
 builder.add_node("confirm_end_session", confirm_end_session_node)  # 종료 전 확인
@@ -155,20 +200,13 @@ builder.add_node("end_session", end_session_node)  # 종료 결정
 
 
 # # # 엣지 연결 # # #
-# builder.add_edge(START, "supervisor")
-builder.add_conditional_edges(
-    START,
-    route_input_mode,
-    {
-        "touch": "touch_router",
-        "ai": "supervisor"
-    }
-)
+builder.add_edge(START, "supervisor")
 builder.add_conditional_edges(
     "supervisor",
     route_after_supervisor,
     {
         "login": "login", 
+        "member_request": "member_request",
         "village_info": "village_info",
         "market": "market",
         "pumasi": "pumasi",
@@ -176,21 +214,79 @@ builder.add_conditional_edges(
         "exit_check": "confirm_end_session",
     },
 )
-builder.add_conditional_edges(
-    "touch_router",
-    route_after_touch,
-    {
-        "login": "login", 
-        "village_info": "village_info",
-        "pumasi": "pumasi",
-        "market": "market",
-        "other": "community_chat",
-        "exit_check": "confirm_end_session",
-    }
-)
 
 # # 로그인 # #
 builder.add_edge("login", END)
+
+
+# # 회원 요청 # #
+builder.add_conditional_edges(
+    "member_request",
+    route_member_request,
+    {
+        "CHANGE_REQUEST": "info_change_request",
+        "FEEDBACK": "member_feedback",
+    },
+)
+
+# 이용 후기·건의 [AI 추가] 261015
+builder.add_conditional_edges(
+    "member_feedback",
+    route_member_feedback,
+    {
+        "service": "feedback_service_type_check",
+        "category": "feedback_category",
+        "detail": "feedback_detail",
+        "confirm": "feedback_confirm",
+        "end": END,  # 비회원 안내
+    },
+)
+builder.add_conditional_edges(
+    "feedback_service_type_check",
+    route_after_feedback_service,
+    {
+        "category": "feedback_category",  # 서비스가 정해지면 같은 턴에 문제 종류로
+        "wait": END,  # "품앗이인가요, 공동구매인가요?"의 답을 기다린다
+    },
+)
+builder.add_edge("feedback_category", END)  # 문제 종류 또는 자세한 내용을 묻고 답을 기다린다
+builder.add_edge("feedback_detail", "feedback_summary")
+builder.add_edge("feedback_summary", END)  # 요약 + "이 내용으로 전달할까요?"의 답을 기다린다
+builder.add_conditional_edges(
+    "feedback_confirm",
+    route_after_feedback_confirm,
+    {
+        "submit": "connect_backend_member_feedback",  # "맞다" -> submit
+        "summary": "feedback_summary",  # 바로잡은 내용으로 다시 요약 + preview
+        "wait": END,
+    },
+)
+builder.add_edge("connect_backend_member_feedback", END)
+
+# 정보 수정 요청 [AI 추가] 261015
+builder.add_conditional_edges(
+    "info_change_request",
+    route_info_change,
+    {
+        "topic": "topic_selection",
+        "detail": "change_detail",
+        "confirm": "change_confirm",
+        "end": END,  # 비회원 안내
+    },
+)
+builder.add_edge("topic_selection", END)  # 주제 또는 바뀐 내용을 묻고 답을 기다린다
+builder.add_edge("change_detail", "change_summary")
+builder.add_edge("change_summary", END)  # 요약을 들려주고 "맞나요?"의 답을 기다린다
+builder.add_conditional_edges(
+    "change_confirm",
+    route_after_change_confirm,
+    {
+        "submit": "connect_backend_info_change",  # "맞다" -> 접수
+        "summary": "change_summary",  # 바로잡은 내용으로 다시 요약
+        "wait": END,
+    },
+)
+builder.add_edge("connect_backend_info_change", END)
 
 
 # # 일상 대화 # #
@@ -291,9 +387,11 @@ builder.add_conditional_edges(
         "PUMASI_REQUEST": "pumasi_request",
         "PUMASI_LIST": "pumasi_list",
         "PUMASI_APPLY": "pumasi_apply",
-        "PUMASI_CANCEL": "pumasi_cancel"  # [AI 수정] 260928
+        "PUMASI_CANCEL": "pumasi_cancel",  # [AI 수정] 260928
+        "PUMASI_RESULT_REPORT": "pumasi_result_report",  # [AI 추가] 261012
     }
 )
+builder.add_edge("pumasi_result_report", END)  # [AI 추가] 261012
 
 # 품앗이 지원
 builder.add_conditional_edges(  # 지원 의사를 밝힘

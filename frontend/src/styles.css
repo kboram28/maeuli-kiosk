@@ -1,4 +1,5 @@
 @import './styles/tokens.css';
+@import './styles/photo.css';
 
 /* 글꼴: Figma 지정 'Noto Sans KR' — public/fonts/noto-sans-kr (index.html에서 로드)
    행간은 --lh-text 한 곳에서 관리 (1.45 → 1.55) */
@@ -8,6 +9,14 @@
   background: var(--color-stage);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  /* 10/14 UI/UX 초안 값 — 확정되면 교체 */
+  --side-menu-teal: #064b57; /* 사이드바 바탕 (캡처 초안) */
+  --side-menu-lime: #d0f52a; /* 사이드바 아이콘 */
+  --side-menu-item-bg: rgba(255, 255, 255, 0.12);
+  --side-menu-scrim: rgba(6, 75, 87, 0.35);
+  --side-menu-width: 464px;
+  /* 10/15 [메뉴]+[뒤로] 두 칸(112+24+112)과 아래 32. 공지·복지 내용이 가리지 않게. */
+  --side-menu-safe: 280px;
 }
 
 /* Jua 를 쓰는 곳 — 인사말 · 메뉴명 · 큰 제목.
@@ -16,6 +25,7 @@
 
 /* 브랜드 로고 */
 .idle-brand,
+.side-menu-brand,
 /* 인사말 */
 .home-hello,
 /* 메뉴명 */
@@ -101,7 +111,8 @@ button {
 }
 
 /* 구간 색 — 프레임 테두리 8px. Figma v0.4 「2. 구간 색」 */
-.kiosk-frame.screen-A-05 { --frame-accent: var(--section-home); }
+.kiosk-frame.screen-A-05,
+.kiosk-frame.screen-A-09 { --frame-accent: var(--section-home); }
 .kiosk-frame.screen-A-01,
 .kiosk-frame.screen-C-01,
 .kiosk-frame.screen-C-02,
@@ -114,7 +125,10 @@ button {
 .kiosk-frame.screen-W-02 { --frame-accent: var(--section-notice); }
 .kiosk-frame.screen-A-02,
 .kiosk-frame.screen-A-03,
-.kiosk-frame.screen-A-04 { --frame-accent: var(--section-identity); }
+.kiosk-frame.screen-A-04,
+.kiosk-frame.screen-A-06,
+.kiosk-frame.screen-A-07,
+.kiosk-frame.screen-A-08 { --frame-accent: var(--section-identity); }
 .kiosk-frame.screen-E-01,
 .kiosk-frame.screen-E-02,
 .kiosk-frame.screen-E-03,
@@ -534,6 +548,25 @@ button {
   cursor: pointer;
 }
 
+/* 밀어서 넘기기: 가로로 끄는 동작은 브라우저가 가로채지 않게(세로 스크롤만 허용),
+   끄는 동안 글자가 파랗게 선택되지 않게 막는다 */
+.idle-hero--swipe {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  will-change: transform;
+}
+
+/* 끄는 중에는 손 모양 커서를 '잡은 손'으로 */
+.idle-hero--swipe.is-dragging {
+  cursor: grabbing;
+}
+
+/* 카드가 옆으로 밀려 나갈 때 바깥(하단 독·화면 밖)으로 비치지 않게 자른다 */
+.idle-stage {
+  overflow: hidden;
+}
+
 .idle-hero-icon {
   display: block;
   flex: 0 0 auto;
@@ -704,6 +737,170 @@ button {
   color: var(--color-accent);
 }
 
+/* 10/15 청록 → 흰 버튼. 공통/하단조작/메뉴+뒤로 v0.3 (1085:4076) */
+.photo-dock {
+  position: absolute;
+  left: 32px;
+  top: 1640px; /* 아래 32 */
+  z-index: 2; /* 이용 종료·공지 팝업(z-index 4)보다 아래 */
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.side-menu-open,
+.photo-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  width: 220px;
+  height: 112px;
+  border: 2.5px solid var(--maeuli-photo-forest);
+  border-radius: 36px;
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-forest);
+  font-size: 40px;
+  font-weight: var(--fw-medium);
+  box-shadow: inset -1px -3px 3px rgba(27, 53, 41, 0.12), inset 2px 2px 2px rgba(255, 255, 255, 0.95);
+  filter: drop-shadow(2px 10px 7px rgba(27, 53, 41, 0.18)) drop-shadow(0 6px 1px rgba(27, 53, 41, 0.24)) drop-shadow(0 1px 2px rgba(27, 53, 41, 0.12));
+}
+
+.side-menu-open.is-pressed,
+.photo-back.is-pressed {
+  transform: translateY(4px);
+  filter: drop-shadow(1px 4px 3px rgba(27, 53, 41, 0.16)) drop-shadow(0 2px 1px rgba(27, 53, 41, 0.2));
+}
+
+.photo-back:disabled {
+  opacity: 0.35;
+}
+
+.side-menu-open-icon,
+.photo-back img {
+  width: 48px;
+  height: 48px;
+}
+
+.side-menu-open-icon {
+  color: var(--maeuli-photo-forest);
+}
+
+/* 왼쪽에서 나오는 사이드바. dialog 가 아니라서 무응답 시간은 계속 센다. */
+.side-menu {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: var(--side-menu-width);
+  height: 100%;
+  padding: 64px 32px 32px; /* 초안8/SidebarOverlay 792:1959 */
+  background: var(--maeuli-photo-sidebar-bg);
+  transform: translateX(-100%);
+  transition: transform 220ms;
+  pointer-events: none;
+}
+
+.side-menu.is-open {
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+.side-menu-brand {
+  margin: 0;
+  color: var(--maeuli-photo-text-light);
+  font-family: var(--font-brand);
+  font-size: 128px;
+  font-weight: var(--fw-regular);
+  line-height: 166px;
+}
+
+.side-menu-block {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  margin-top: auto;
+}
+
+.side-menu-label {
+  margin: 0;
+  color: var(--maeuli-photo-text-light);
+  font-size: 40px;
+  font-weight: var(--fw-medium);
+  line-height: 1.2;
+}
+
+.side-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* 초안8/SidebarAction 792:1949. 닫기만 112. */
+.side-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  width: 400px;
+  height: 144px;
+  padding: 0 24px;
+  border: 2.5px solid var(--maeuli-photo-forest);
+  border-radius: 40px;
+  background: var(--maeuli-photo-sidebar-action-tint);
+  color: var(--maeuli-photo-text-light);
+  font-size: 40px;
+  font-weight: var(--fw-medium);
+  text-align: left;
+  box-shadow: inset -1px -3px 3px rgba(27, 53, 41, 0.12), inset 2px 2px 2px rgba(255, 255, 255, 0.95);
+  filter: drop-shadow(2px 10px 7px rgba(27, 53, 41, 0.18)) drop-shadow(0 6px 1px rgba(27, 53, 41, 0.24)) drop-shadow(0 1px 2px rgba(27, 53, 41, 0.12));
+}
+
+.side-menu-item.is-close {
+  height: 112px;
+}
+
+.side-menu-item.is-pressed {
+  transform: translateY(4px);
+  filter: drop-shadow(1px 4px 3px rgba(27, 53, 41, 0.16));
+}
+
+.side-menu-text {
+  width: 264px;
+  text-align: left;
+}
+
+.side-menu-item:disabled {
+  opacity: 0.35;
+}
+
+.side-menu-icon-wrap {
+  display: flex;
+  flex: 0 0 64px;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  color: var(--maeuli-photo-card-label);
+}
+
+.side-menu-icon,
+.side-menu-icon-wrap img {
+  width: 64px;
+  height: 64px;
+}
+
+.side-menu-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 0;
+  background: var(--maeuli-photo-sidebar-backdrop);
+  backdrop-filter: blur(14px);
+}
+
 .kiosk-ai-icon {
   width: 120px;
   height: 120px;
@@ -761,6 +958,7 @@ button {
   box-shadow: 0 8px 28px var(--c-ink-a16);
 }
 
+/* 10/15 RUN 교체로 미사용. 「이용 전 본인 확인」 제목 줄. */
 .id-card-head {
   display: flex;
   flex: 0 0 auto;
@@ -1060,7 +1258,9 @@ button {
   padding: 10px 52px 0; /* 테두리 8px를 빼면 카드 x=60, y=270 */
 }
 
+/* 10/15 RUN 교체로 미사용. 인사 카드는 화면에서 뺐다. */
 .home-summary {
+  position: relative;
   display: flex;
   flex: 0 0 420px;
   flex-direction: column;
@@ -1074,6 +1274,34 @@ button {
   border-radius: var(--radius-36);
   background: var(--color-fill);
   color: var(--color-text);
+}
+
+.home-summary-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* 하단 바가 빠진 자리. [메뉴] 버튼과 타일이 겹치지 않게 둔다. */
+.idle-shell.is-side-menu .home-stage {
+  padding-bottom: var(--side-menu-safe);
+}
+
+/* 공지·복지 내용과 맨 아래 버튼이 [메뉴]에 가리지 않게 같은 여백을 둔다. */
+.idle-shell.is-side-menu .notice-stage {
+  padding-bottom: var(--side-menu-safe);
+}
+
+/* 마치실까요 팝업이 떠 있으면 [메뉴] 버튼은 그 막 아래에 깔린다. */
+.idle-shell.is-side-menu .home-stage:has(.home-modal-layer) {
+  z-index: 4;
+}
+
+/* 공지 팝업(내용이 바뀌었어요 등)도 [메뉴] 버튼보다 위에 둔다. */
+.idle-shell.is-side-menu .notice-stage:has(.help-dialog-layer),
+.idle-shell.is-side-menu .notice-stage:has(.home-modal-layer) {
+  z-index: 4;
 }
 
 .home-hello {
@@ -1161,6 +1389,7 @@ button {
   font-weight: var(--fw-medium);
 }
 
+/* 10/15 RUN 교체로 미사용. 4칸 타일. */
 .home-grid {
   display: grid;
   flex: 0 0 910px;
@@ -1588,6 +1817,13 @@ button {
   color: var(--color-text-faint);
   font-size: var(--fs-body-3);
   font-weight: var(--fw-regular);
+}
+
+/* S-19e 카탈로그 빈 카드 */
+.market-empty {
+  background: #f4f4f4;
+  border-radius: 24px;
+  border: 1px solid #e3e3e3;
 }
 
 /* S-04e 빈 목록 · S-04f 불러오기 실패 */
@@ -3239,6 +3475,20 @@ button {
   min-height: 104px;
 }
 
+/* P-10 이미 신청. P-09 와 같은 780×556 에 버튼 둘 330×110, 위에서 376, 사이 24. */
+.help-popup--self.help-popup--pair .help-modal-actions {
+  top: 376px;
+  gap: 24px;
+}
+
+.notice-stage .help-popup--self.help-popup--pair .help-modal-actions .notice-ghost,
+.notice-stage .help-popup--self.help-popup--pair .help-modal-actions .notice-primary {
+  width: 330px;
+  min-width: 330px;
+  height: 110px;
+  min-height: 110px;
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    D-01~D-06 공동구매 — Figma v0.3 03_공동구매
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -3525,6 +3775,7 @@ button {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 160px 220px max-content;
   column-gap: 12px;
+  row-gap: 16px;
   align-items: center;
 }
 
@@ -3887,6 +4138,8 @@ button {
   gap: 16px;
   min-height: 0;
   overflow: auto;
+  /* 막대 자리를 미리 비워 둔다. 햄버거를 열어도 카드가 옆으로 밀리지 않는다. */
+  scrollbar-gutter: stable;
 }
 
 .market-history-card {
@@ -3929,6 +4182,41 @@ button {
 .common-modal-actions .notice-ghost {
   width: auto;
   min-width: 200px;
+}
+
+.market-cancel-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 28px;
+  color: var(--color-text);
+  font-size: 36px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.market-cancel-lines p {
+  margin: 0;
+}
+
+.notice-stage .market-cancel-actions .notice-ghost,
+.notice-stage .market-cancel-actions .notice-primary {
+  width: auto;
+  flex: 1;
+  min-height: 110px;
+  border-style: solid;
+  border-width: 3px;
+}
+
+.market-cancel-actions .notice-ghost {
+  border-color: var(--color-line);
+  background: var(--color-surface);
+}
+
+.market-cancel-actions .notice-primary {
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-surface);
 }
 
 .common-outline {
@@ -4070,4 +4358,287 @@ button {
 .caption-font.is-selected {
   background: var(--color-accent-surface);
   color: var(--color-accent);
+}
+
+/* ── 품앗이 모집 신청: 할 일·장소 고르기 — 아래로 펼쳐지는 목록 (10/12 · Figma S-10s · S-11s) ── */
+.help-select {
+  position: relative;
+  width: 100%;
+}
+
+/* 줄 모양은 기존 .help-option 을 그대로 쓰고, 오른쪽 동그라미 자리에 ▼ 를 둔다 */
+.help-select-row {
+  cursor: pointer;
+}
+
+.help-select-row.is-open {
+  border-color: var(--color-accent);
+}
+
+.help-select-arrow {
+  justify-self: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* ▼ — 열리면 ▲ 로 돌린다 */
+.help-select-arrow::before {
+  content: '';
+  display: block;
+  margin: 12px auto 0;
+  width: 0;
+  height: 0;
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  border-top: 18px solid var(--color-text);
+  transition: transform 0.15s;
+}
+
+.help-select-row.is-open .help-select-arrow::before {
+  transform: rotate(180deg);
+}
+
+/* 목록이 열려 있을 때만 모집 신청 칸(높이 560 · 넘침 숨김) 밖으로 나와 달력 위에 겹친다 */
+.help-screen > .help-form:has(.help-select-list) {
+  position: relative;
+  z-index: 20;
+  overflow: visible;
+}
+
+.help-select-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: 0;
+  z-index: 30;
+  max-height: 600px;
+  margin: 0;
+  padding: 8px;
+  overflow-y: auto;
+  list-style: none;
+  border: 3px solid var(--color-accent);
+  border-radius: var(--radius-24);
+  background: var(--color-surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
+}
+
+.help-select-list li + li {
+  border-top: 2px solid var(--color-border-light);
+}
+
+.help-select-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 100px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 36px;
+  font-weight: var(--fw-medium);
+  text-align: left;
+}
+
+.help-select-item.is-selected {
+  background: var(--color-primary-surface);
+}
+
+/* 기타 — 직접 쓰는 항목은 파란 글씨로 구분 */
+.help-select-item.is-other {
+  color: var(--color-accent);
+}
+
+/* 기타를 고르면 같은 줄의 값 자리가 입력칸이 된다 (줄 높이는 그대로) */
+.help-select-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 68px;
+  padding: 0 20px;
+  border: 3px solid var(--color-primary-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 36px;
+  font-weight: var(--fw-medium);
+}
+
+.help-select-input::placeholder {
+  color: var(--color-text-faint);
+}
+
+.help-select-input:focus {
+  border-color: var(--color-accent);
+  outline: none;
+}
+
+/* 기타로 비워 둔 채 넘어가려 할 때 — 줄 빨간 테두리 · 안내 줄은 .help-form-guide.is-error (10/12 · Figma S-10e · S-11e) */
+.help-select-row.is-missing {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 2px var(--color-danger); /* 테두리 굵기를 바꾸지 않아 줄이 밀리지 않게 */
+}
+
+.help-select-row.is-missing .help-select-input {
+  border-color: var(--color-danger);
+}
+
+/* A-06·A-07·A-08 얼굴. Figma 가 없어 A-04 카드 위에 얹는다. 본문 폭 960 기준 지름 약 620. */
+.face-hero {
+  cursor: default;
+}
+
+.face-preview {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 860px;
+  max-width: 100%;
+  height: 660px;
+}
+
+.face-preview-frame {
+  position: relative;
+  width: 620px;
+  height: 620px;
+  max-width: 100%;
+  color: var(--color-text-muted);
+}
+
+.face-preview--warn {
+  color: var(--color-warn);
+}
+
+.face-preview--ok {
+  color: var(--color-success);
+}
+
+.face-preview-art,
+.face-preview-photo,
+.face-preview-guide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.face-preview-photo {
+  object-fit: cover;
+  border-radius: 48px;
+  background: var(--color-surface-sunken);
+}
+
+.face-preview-guide {
+  color: inherit;
+}
+
+.face-count {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: 0;
+  color: var(--color-text);
+  font-size: 120px;
+  font-weight: var(--fw-medium);
+  line-height: 1;
+  transform: translate(-50%, -50%);
+}
+
+.face-arrow {
+  margin: 0 12px;
+  color: var(--color-text);
+  font-size: 96px;
+  font-weight: var(--fw-medium);
+  line-height: 1;
+}
+
+.face-steps {
+  display: flex;
+  gap: 28px;
+  justify-content: center;
+}
+
+.face-step {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 36px;
+  font-weight: var(--fw-regular);
+  line-height: 1.2;
+}
+
+.face-step.is-current {
+  color: var(--color-text);
+  font-weight: var(--fw-medium);
+}
+
+.face-actions {
+  display: flex;
+  gap: 16px;
+  width: 100%;
+  margin-top: 28px;
+}
+
+.face-actions .notice-primary,
+.face-actions .notice-secondary,
+.face-actions .notice-ghost {
+  flex: 1 1 0;
+  min-height: 110px;
+}
+
+.face-alt {
+  width: min(640px, 100%);
+  min-height: 110px;
+}
+
+.face-info-ok {
+  color: var(--color-success);
+}
+
+.face-info-ok .confirm-check {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 8px;
+}
+
+/* 얼굴 세션 안내 아래 한 줄. 본문보다 작게, 버튼은 두지 않는다. 10/14 */
+.face-pin-hint {
+  font-size: var(--fs-body-3);
+}
+
+.face-consent {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  margin-top: 28px;
+  text-align: left;
+}
+
+.face-consent-line {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.face-consent-label {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 32px;
+  font-weight: var(--fw-medium);
+  line-height: 1.35;
+}
+
+.face-consent-text {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 32px;
+  font-weight: var(--fw-regular);
+  line-height: 1.35;
 }

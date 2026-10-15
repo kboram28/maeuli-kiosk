@@ -1,0 +1,4 @@
+# AI가 읽을 필요 없는 무거운 폴더/파일 제외
+node_modules/
+dist/
+*.zip

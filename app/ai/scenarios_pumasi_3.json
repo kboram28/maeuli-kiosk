@@ -1,0 +1,17 @@
+{
+    "repeat": 1,
+    "login": {
+      "birth_date": "1951-07-04",
+      "pin": "5182"
+    },
+    "scenarios": [
+      {
+        "name": "edge_001_request_missing_task_and_date",
+        "member": true,
+        "tts": false,
+        "turns": [
+          "밭일 좀 도와줘"
+        ]
+      }
+    ]
+  }

@@ -48,11 +48,12 @@ export class ApiError extends Error {
  * @param {string} path  '/api/...' 로 시작하는 경로
  * @param {object} opt
  * @param {string} [opt.method]   기본 GET
- * @param {object} [opt.body]     JSON 본문
+ * @param {object|FormData} [opt.body]  JSON 객체. FormData 면 그대로 보내고 Content-Type 은 브라우저가 넣는다.
  * @param {object} [opt.query]    쿼리스트링 (값이 비면 자동으로 뺀다)
  * @param {boolean}[opt.noAuth]   true면 Authorization을 붙이지 않는다 (SES-06 대기 화면)
+ * @param {AbortSignal} [opt.signal]  중단하면 code 'ABORTED'. 끊김(NETWORK)과 구분한다.
  */
-export async function api(path, { method = 'GET', body, query, noAuth = false } = {}) {
+export async function api(path, { method = 'GET', body, query, noAuth = false, signal } = {}) {
   const url = new URL(BASE + path, window.location.origin);
   if (query) {
     for (const [k, v] of Object.entries(query)) {
@@ -60,18 +61,28 @@ export async function api(path, { method = 'GET', body, query, noAuth = false } 
     }
   }
 
+  // 파일 업로드는 경계값을 브라우저가 붙여야 해서 JSON 헤더를 넣지 않는다.
+  // DELETE 는 본문 없이 보낸다. JSON 헤더를 붙이면 서버가 본문을 기다릴 수 있다.
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+  const hasBody = body !== undefined && body !== null;
+  const skipJsonHeader = isForm || (!hasBody && method === 'DELETE');
   let res;
   try {
     res = await fetch(url.toString(), {
       method,
       headers: {
-        'Content-Type': 'application/json',
+        ...(skipJsonHeader ? {} : { 'Content-Type': 'application/json' }),
         'X-Kiosk-Key': KIOSK_KEY,                 // 서버가 이 키로 어느 마을 단말인지 정한다
         ...(!noAuth && sessionToken && { Authorization: `Bearer ${sessionToken}` }),
       },
-      ...(body && { body: JSON.stringify(body) }),
+      ...(body ? { body: isForm ? body : JSON.stringify(body) } : {}),
+      ...(signal ? { signal } : {}),
     });
-  } catch {
+  } catch (error) {
+    // 우리가 끊은 요청은 네트워크 장애가 아니다.
+    if (error?.name === 'AbortError') {
+      throw new ApiError(0, { error_code: 'ABORTED', next_action: 'none' });
+    }
     // 인터넷이 끊겼거나 서버에 닿지 못함 — 표 D의 NETWORK 문구를 쓴다
     throw new ApiError(0, {
       error_code: 'NETWORK', next_action: 'retry',
@@ -83,8 +94,13 @@ export async function api(path, { method = 'GET', body, query, noAuth = false } 
     const errBody = await res.json().catch(() => null);
     const err = new ApiError(res.status, errBody);
     // ★ 세션이 끝났거나 없는 것 — 들고 있던 토큰은 이제 쓸모없다. 어느 화면에서 났든 먼저 버린다.
-    //   화면 이동(대기 화면)은 각 화면이 한다. (명세: SESSION_INVALID → next_action none → 대기 화면)
-    if (err.code === 'SESSION_INVALID') clearSessionToken();
+    //   대기 화면 이동과 P-01 팝업은 SessionEndedPopup 한 곳이 한다. 화면은 이 오류를 그냥 넘긴다.
+    //   (명세: SESSION_INVALID → next_action none → 대기 화면)
+    if (err.code === 'SESSION_INVALID') {
+      clearSessionToken();
+      // 세션 없이 보내는 요청(noAuth · 대기 화면 패널)은 세션이 끝난 게 아니다.
+      if (!noAuth) window.dispatchEvent(new CustomEvent('kiosk-session-invalid'));
+    }
     throw err;
   }
   if (res.status === 204) return null;

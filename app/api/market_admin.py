@@ -1,0 +1,406 @@
+# ============================================================
+# 장터(공동구매) 마트 대시보드 — 명세서 v15 5.9 MKT (관리자 전용)
+#   GET  /api/admin/market/visits                         방문 일정 목록 (최소)     API-MKT-08 (일부)
+#   GET  /api/admin/market/visits/{visitId}/pickup-list   주민별 수령 목록          API-MKT-10
+#   POST /api/admin/market/visits/{visitId}/replies       품목 회신(준비/품절)      API-MKT-11
+#   POST /api/admin/market/visits/{visitId}/receipts      수령 기록                API-MKT-12
+# 마트 담당자(MART_STAFF, 자기 마트만) · 이장님(VILLAGE_HEAD, 조회만, 자기 마을만).
+# 결제·환불은 시스템 범위 밖이다 — 방문일 현장 결제(1.5 #36), 환불은 다루지 않는다.
+#
+# [백엔드 추가] 261013 — 명세서의 line_key(취합표 줄) 대신 item_ids로 바로 지정한다
+# (API-MKT-09 품목별 취합표를 아직 안 만들어서 line_key를 만들 데이터가 없음).
+#
+# [백엔드 추가] 261013 — 명세서에는 없는 reorder 옵션. OUT_OF_STOCK(품절)·NOT_RECEIVED(미수령)
+# 기록 때 reorder=true를 같이 보내면 그 품목을 다음 방문 일정 장바구니에 그대로 담아 준다.
+# 명세서 1.5 #35 "다시 사려면 새 요청으로만 받고 원래 품목과 연결하지 않는다"는 그대로 지킨다 —
+# DB 외래키로 원래 품목과 연결하지 않고, 그냥 새 장바구니 줄 하나를 만들어 줄 뿐이다.
+# ============================================================
+import hashlib
+import json as _json
+import uuid
+from datetime import date, datetime, timezone
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Header
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.market import (
+    ITEM_STATUS_LABELS,
+    StatusOut,
+    _next_open_visit,
+    _open_cart,
+    visit_status,
+)
+from app.core.admin_auth import accessible_villages, require_roles
+from app.core.audit import write_audit
+from app.core.db import get_session
+from app.core.errors import AppError, permission_denied, validation_failed
+from app.core.redis_client import redis_client
+from app.models.mvp import (
+    AdminAccount,
+    MarketCart,
+    MarketCartItem,
+    MarketRequest,
+    MarketRequestItem,
+    MarketVisit,
+    Member,
+)
+
+router = APIRouter(prefix="/admin/market", tags=["market"])
+
+
+# ── 권한: 마트 담당자는 자기 마트, 이장님은 자기 마을만 ─────────
+async def _check_visit_access(db: AsyncSession, account: AdminAccount, visit: MarketVisit) -> None:
+    if account.role == "MART_STAFF":
+        if not account.mart_id or account.mart_id != visit.mart_id:
+            raise permission_denied()
+    elif account.role == "VILLAGE_HEAD":
+        villages = await accessible_villages(db, account)
+        if visit.village_id not in [str(v.village_id) for v in villages]:
+            raise permission_denied()
+    else:
+        raise permission_denied()
+
+
+async def _get_visit(db: AsyncSession, account: AdminAccount, visit_id: str) -> MarketVisit:
+    visit = await db.get(MarketVisit, visit_id)
+    if visit is None:
+        raise AppError("RESOURCE_NOT_FOUND", 404, "방문 일정을 찾을 수 없음", "retry", ["찾는 내용이 없어요."])
+    await _check_visit_access(db, account, visit)
+    return visit
+
+
+def _visit_not_closed() -> AppError:
+    return AppError("VISIT_NOT_CLOSED", 409, "요청 마감 전이라 마트 회신·수령 기록 불가", "retry",
+                    ["요청 마감 뒤에 할 수 있어요."])
+
+
+def _already_processed() -> AppError:
+    return AppError("ALREADY_PROCESSED", 409, "수령 기록이 끝난 품목", "none", ["이미 처리된 품목이에요."])
+
+
+# ── 재주문: 다음 OPEN 방문 장바구니에 그대로 담는다 (원래 품목과 연결하지 않음) ──
+async def _reorder_to_next_visit(db: AsyncSession, member_id: str, village_id: str | None,
+                                 product_id: str | None, requested_name: str | None,
+                                 quantity: int, unit_note: str | None) -> bool:
+    next_visit = await _next_open_visit(db, village_id)
+    if next_visit is None:
+        return False
+    now = datetime.now(timezone.utc)
+    cart = await _open_cart(db, member_id, next_visit.visit_id, by_visit=True)
+    if cart is None:
+        cart = MarketCart(cart_id=f"cart_{uuid.uuid4().hex[:8]}", member_id=member_id,
+                          visit_id=next_visit.visit_id, created_at=now, updated_at=now)
+        db.add(cart)
+        await db.flush()
+    else:
+        cart.updated_at = now
+        cart.expires_at = None
+    same = select(MarketCartItem).where(MarketCartItem.cart_id == cart.cart_id)
+    same = same.where(MarketCartItem.product_id == product_id) if product_id \
+        else same.where(MarketCartItem.requested_name == requested_name)
+    existing_item = (await db.execute(same.limit(1))).scalar_one_or_none()
+    if existing_item:
+        existing_item.quantity += quantity
+    else:
+        db.add(MarketCartItem(
+            cart_item_id=f"cart_item_{uuid.uuid4().hex[:8]}", cart_id=cart.cart_id,
+            product_id=product_id, requested_name=requested_name,
+            quantity=quantity, unit_note=unit_note,
+            memo="재주문(품절·미수령)", added_at=now))
+    return True
+
+
+# ── 방문 일정 목록 (API-MKT-08 최소) ──────────────────────────
+class VisitAdminOut(BaseModel):
+    visit_id: str
+    visit_date: date
+    mart_name: str | None
+    status: StatusOut
+    requested_item_count: int
+
+
+class VisitsAdminOut(BaseModel):
+    visits: list[VisitAdminOut]
+
+
+@router.get("/visits", response_model=VisitsAdminOut,
+            summary="API-MKT-08 방문 일정 목록 (마트 담당자·이장님, 최소 구현)")
+async def admin_market_visits(
+    account: AdminAccount = Depends(require_roles("MART_STAFF", "VILLAGE_HEAD")),
+    db: AsyncSession = Depends(get_session),
+):
+    if account.role == "MART_STAFF":
+        if not account.mart_id:
+            return VisitsAdminOut(visits=[])
+        stmt = select(MarketVisit).where(MarketVisit.mart_id == account.mart_id)
+    else:
+        villages = await accessible_villages(db, account)
+        village_ids = [str(v.village_id) for v in villages]
+        stmt = select(MarketVisit).where(MarketVisit.village_id.in_(village_ids or ["-"]))
+    visits = (await db.execute(stmt.order_by(MarketVisit.visit_date.desc()))).scalars().all()
+
+    counts: dict[str, int] = {}
+    if visits:
+        rows = (await db.execute(
+            select(MarketRequestItem.request_id, MarketRequest.visit_id)
+            .join(MarketRequest, MarketRequest.request_id == MarketRequestItem.request_id)
+            .where(MarketRequest.visit_id.in_([v.visit_id for v in visits])))).all()
+        for _request_id, vid in rows:
+            counts[vid] = counts.get(vid, 0) + 1
+
+    return VisitsAdminOut(visits=[
+        VisitAdminOut(visit_id=v.visit_id, visit_date=v.visit_date, mart_name=v.mart_name,
+                      status=visit_status(v), requested_item_count=counts.get(v.visit_id, 0))
+        for v in visits
+    ])
+
+
+# ── 주민별 수령 목록 (API-MKT-10) ─────────────────────────────
+class PickupItemOut(BaseModel):
+    item_id: str
+    product_name: str | None
+    requested_name: str | None
+    quantity: int
+    package_unit: str | None
+    status: StatusOut
+    receipt_note: str | None
+
+
+class ResidentPickupOut(BaseModel):
+    pickup_label: str   # 이름 + 요청번호 끝 3자리
+    items: list[PickupItemOut]
+
+
+class PickupSummaryOut(BaseModel):
+    ready: int
+    out_of_stock: int
+    received: int
+    not_received: int
+
+
+class PickupListOut(BaseModel):
+    residents: list[ResidentPickupOut]
+    summary: PickupSummaryOut
+
+
+@router.get("/visits/{visit_id}/pickup-list", response_model=PickupListOut,
+            summary="API-MKT-10 주민별 수령 목록")
+async def pickup_list(visit_id: str,
+                      account: AdminAccount = Depends(require_roles("MART_STAFF", "VILLAGE_HEAD")),
+                      db: AsyncSession = Depends(get_session)):
+    visit = await _get_visit(db, account, visit_id)
+
+    requests = (await db.execute(
+        select(MarketRequest).where(MarketRequest.visit_id == visit.visit_id)
+        .order_by(MarketRequest.submitted_at))).scalars().all()
+    # MarketRequest.member_id 는 문자열, Member.member_id 는 UUID라 조회 전에 변환한다
+    member_uuids = [uuid.UUID(r.member_id) for r in requests]
+    members = {str(m.member_id): m for m in (await db.execute(
+        select(Member).where(Member.member_id.in_(member_uuids or [uuid.uuid4()]))
+    )).scalars().all()} if requests else {}
+
+    residents = []
+    summary = {"ready": 0, "out_of_stock": 0, "received": 0, "not_received": 0}
+    for req in requests:
+        items = (await db.execute(
+            select(MarketRequestItem).where(MarketRequestItem.request_id == req.request_id)
+            .order_by(MarketRequestItem.request_item_id))).scalars().all()
+        if not items:
+            continue
+        name = members[req.member_id].name if req.member_id in members else "이름 없음"
+        pickup_label = f"{name} ({req.request_id[-3:]})"
+        out_items = []
+        for i in items:
+            code = i.item_status if i.item_status != "REQUESTED" else "SENT"   # 요청 마감 지난 방문이라 SENT로 본다
+            out_items.append(PickupItemOut(
+                item_id=i.request_item_id, product_name=i.product_name,
+                requested_name=i.requested_name, quantity=i.quantity, package_unit=i.unit_note,
+                status=StatusOut(code=code, label=ITEM_STATUS_LABELS.get(code, code)),
+                receipt_note=i.mart_note))
+            key = {"READY": "ready", "OUT_OF_STOCK": "out_of_stock",
+                   "RECEIVED": "received", "NOT_RECEIVED": "not_received"}.get(i.item_status)
+            if key:
+                summary[key] += 1
+        residents.append(ResidentPickupOut(pickup_label=pickup_label, items=out_items))
+
+    return PickupListOut(residents=residents, summary=PickupSummaryOut(**summary))
+
+
+# ── 품목 회신: 준비 완료·품절 (API-MKT-11) ─────────────────────
+class ReplyIn(BaseModel):
+    item_ids: list[str]
+    status: Literal["READY", "OUT_OF_STOCK"]
+    mart_note: str | None = None
+    # [백엔드 추가] 261013 — 품절(OUT_OF_STOCK)일 때 true면 다음 방문 장바구니에 그대로 재주문
+    reorder: bool = False
+
+
+class RepliesIn(BaseModel):
+    replies: list[ReplyIn]
+
+
+class RepliesOut(BaseModel):
+    updated_item_count: int
+    notified_count: int
+    item_status_counts: dict[str, int]
+
+
+async def _visit_item_status_counts(db: AsyncSession, visit_id: str) -> dict[str, int]:
+    rows = (await db.execute(
+        select(MarketRequestItem.item_status)
+        .join(MarketRequest, MarketRequest.request_id == MarketRequestItem.request_id)
+        .where(MarketRequest.visit_id == visit_id))).scalars().all()
+    counts: dict[str, int] = {}
+    for status in rows:
+        counts[status] = counts.get(status, 0) + 1
+    return counts
+
+
+@router.post("/visits/{visit_id}/replies", response_model=RepliesOut,
+             summary="API-MKT-11 품목 회신 (준비 완료·품절)")
+async def reply_items(visit_id: str, data: RepliesIn,
+                      account: AdminAccount = Depends(require_roles("MART_STAFF")),
+                      db: AsyncSession = Depends(get_session)):
+    visit = await _get_visit(db, account, visit_id)
+    if visit_status(visit).code == "OPEN":
+        raise _visit_not_closed()
+
+    all_item_ids = [i for r in data.replies for i in r.item_ids]
+    if not all_item_ids:
+        raise validation_failed([{"field": "replies", "reason": "no_item_ids"}])
+
+    updated = 0
+    notified = 0
+    for reply in data.replies:
+        for item_id in reply.item_ids:
+            item = await db.get(MarketRequestItem, item_id, with_for_update=True)
+            req = await db.get(MarketRequest, item.request_id) if item else None
+            if item is None or req is None or req.visit_id != visit.visit_id:
+                raise validation_failed([{"field": "item_ids", "reason": "not_found_in_visit"}])
+            if item.item_status in ("RECEIVED", "NOT_RECEIVED"):
+                raise _already_processed()
+
+            item.item_status = reply.status
+            if reply.mart_note:
+                item.mart_note = reply.mart_note
+            item.item_version += 1
+            updated += 1
+            write_audit(db, stage="SAVE", actor_type="ADMIN", result="SUCCESS",
+                        account_id=account.account_id, target_type="market_request_item",
+                        target_id=item.request_item_id)
+
+            if reply.status == "OUT_OF_STOCK":
+                notified += 1   # 문자 발송은 아직 mock — 알려야 할 사람 수만 센다
+                if reply.reorder:
+                    member = await db.get(Member, uuid.UUID(req.member_id))
+                    await _reorder_to_next_visit(
+                        db, req.member_id, str(member.village_id) if member else None,
+                        item.product_id, item.requested_name, item.quantity, item.unit_note)
+
+    await db.commit()
+    return RepliesOut(updated_item_count=updated, notified_count=notified,
+                      item_status_counts=await _visit_item_status_counts(db, visit.visit_id))
+
+
+# ── 수령 기록 (API-MKT-12) ─────────────────────────────────────
+class ReceiptRecordIn(BaseModel):
+    item_id: str
+    result: Literal["received", "not_received"]
+    received_quantity: int | None = None
+    note: str | None = None
+    # [백엔드 추가] 261013 — 미수령(not_received)일 때 true면 다음 방문 장바구니에 그대로 재주문
+    reorder: bool = False
+
+
+class ReceiptsIn(BaseModel):
+    records: list[ReceiptRecordIn]
+
+
+class ReceiptsOut(BaseModel):
+    recorded_count: int
+    item_status_counts: dict[str, int]
+
+
+def _idempotency_key_of(idempotency_key: str) -> str:
+    return f"idemp:market_receipts:{idempotency_key}"
+
+
+async def _idempotency_replay(idempotency_key: str | None, payload: dict) -> dict | None:
+    """[백엔드 추가] 261013 — 같은 키로 다른 내용이 다시 오면 막는다(IDEMPOTENCY_KEY_REUSED).
+    같은 키·같은 내용이면 재처리하지 않고 저장해 둔 그 응답을 그대로 돌려준다 — 재주문처럼
+    다시 실행하면 중복 저장되는 동작이 섞여 있어서, "다시 처리"가 아니라 "그대로 반복 응답"이어야 한다."""
+    if not idempotency_key:
+        return None
+    digest = hashlib.sha256(_json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+    cached = await redis_client.get(_idempotency_key_of(idempotency_key))
+    if not cached:
+        return None
+    cached = _json.loads(cached)
+    if cached["digest"] != digest:
+        raise AppError("IDEMPOTENCY_KEY_REUSED", 409, "같은 Idempotency-Key, 다른 내용", "none",
+                       ["잠시 뒤 다시 시도해 주세요."])
+    return cached["response"]
+
+
+async def _idempotency_save(idempotency_key: str | None, payload: dict, response: dict) -> None:
+    if not idempotency_key:
+        return
+    digest = hashlib.sha256(_json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+    await redis_client.set(_idempotency_key_of(idempotency_key),
+                           _json.dumps({"digest": digest, "response": response}, default=str),
+                           ex=24 * 3600)
+
+
+@router.post("/visits/{visit_id}/receipts", response_model=ReceiptsOut,
+             summary="API-MKT-12 수령 기록")
+async def record_receipts(visit_id: str, data: ReceiptsIn,
+                          idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+                          account: AdminAccount = Depends(require_roles("MART_STAFF")),
+                          db: AsyncSession = Depends(get_session)):
+    payload = data.model_dump()
+    replay = await _idempotency_replay(idempotency_key, payload)
+    if replay is not None:
+        return ReceiptsOut(**replay)
+
+    visit = await _get_visit(db, account, visit_id)
+    if visit_status(visit).code == "OPEN":
+        raise _visit_not_closed()
+    if not data.records:
+        raise validation_failed([{"field": "records", "reason": "empty"}])
+
+    recorded = 0
+    for rec in data.records:
+        item = await db.get(MarketRequestItem, rec.item_id, with_for_update=True)
+        req = await db.get(MarketRequest, item.request_id) if item else None
+        if item is None or req is None or req.visit_id != visit.visit_id:
+            raise validation_failed([{"field": "item_id", "reason": "not_found_in_visit"}])
+
+        item.item_status = "RECEIVED" if rec.result == "received" else "NOT_RECEIVED"
+        note_parts = []
+        if rec.received_quantity is not None:
+            note_parts.append(f"수령 {rec.received_quantity}개")
+        if rec.note:
+            note_parts.append(rec.note)
+        if note_parts:
+            item.mart_note = " · ".join(note_parts)
+        item.item_version += 1
+        recorded += 1
+        write_audit(db, stage="SAVE", actor_type="ADMIN", result="SUCCESS",
+                    account_id=account.account_id, target_type="market_request_item",
+                    target_id=item.request_item_id)
+
+        if rec.result == "not_received" and rec.reorder:
+            member = await db.get(Member, uuid.UUID(req.member_id))
+            await _reorder_to_next_visit(
+                db, req.member_id, str(member.village_id) if member else None,
+                item.product_id, item.requested_name,
+                rec.received_quantity or item.quantity, item.unit_note)
+
+    await db.commit()
+    result = ReceiptsOut(recorded_count=recorded,
+                         item_status_counts=await _visit_item_status_counts(db, visit.visit_id))
+    await _idempotency_save(idempotency_key, payload, result.model_dump())
+    return result

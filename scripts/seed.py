@@ -7,7 +7,7 @@ import asyncio
 import uuid
 from datetime import date
 
-from sqlalchemy import delete, select
+from sqlalchemy import select, text  # [AI 수정] 261007
 
 from app.core.db import SessionLocal
 from app.core.security import hash_device_key, hash_secret
@@ -47,11 +47,15 @@ CONFIG = [
 
 
 async def main() -> None:
+    # [AI 수정] 261007
     async with SessionLocal() as s:
-        # 1) 정리 — 참조하는 쪽부터
-        for model in (IdentityAttempt, DeviceMemberLock, AuditLog, InfoChangeRequest,
-                      KioskSession, Member, KioskDevice, AppConfig, AccountVillage, AdminAccount, Village):
-            await s.execute(delete(model))
+        # 1) 정리 — CASCADE 로 이 테이블들을 참조하는 다른 시드 데이터(공지 대상 마을, 장터,
+        #    품앗이 등)까지 함께 비웁니다. 재실행 시 FK 위반을 막기 위함이며, 이후 seed_* 스크립트를
+        #    순서대로 다시 돌려 채웁니다.
+        tables = ", ".join(m.__tablename__ for m in (
+            IdentityAttempt, DeviceMemberLock, AuditLog, InfoChangeRequest, KioskSession,
+            Member, KioskDevice, AppConfig, AccountVillage, AdminAccount, Village))
+        await s.execute(text(f"TRUNCATE {tables} CASCADE"))
         await s.commit()
 
         # 2) 마을

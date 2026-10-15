@@ -1,0 +1,453 @@
+{
+  "repeat": 3,
+  "login": {
+    "birth_date": "1951-07-04",
+    "pin": "5182"
+  },
+  "scenarios": [
+    {
+      "name": "notice_browse_general_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "마을 공지 좀 보여줘"
+      ]
+    },
+    {
+      "name": "notice_browse_general_02",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "요즘 마을에 무슨 소식 있나?"
+      ]
+    },
+    {
+      "name": "notice_browse_general_03",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "오늘 볼 만한 소식 좀 알려줘"
+      ]
+    },
+    {
+      "name": "notice_browse_general_04",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "최근에 올라온 공지사항 있어?"
+      ]
+    },
+    {
+      "name": "notice_browse_general_05",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "마을 소식 목록 한번 보자"
+      ]
+    },
+    {
+      "name": "notice_browse_welfare_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "복지 관련 공지만 보여줘"
+      ]
+    },
+    {
+      "name": "notice_browse_welfare_02",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "어르신 복지 혜택 뭐 있나?"
+      ]
+    },
+    {
+      "name": "notice_browse_welfare_03",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "지원금 관련 소식만 찾아줘"
+      ]
+    },
+    {
+      "name": "notice_browse_village_head_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "이장님이 올린 공지만 보여줘"
+      ]
+    },
+    {
+      "name": "notice_browse_village_head_02",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "마을 이장이 전한 소식 있나?"
+      ]
+    },
+    {
+      "name": "notice_browse_local_gov_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "군청에서 온 공지만 보여줘"
+      ]
+    },
+    {
+      "name": "notice_browse_local_gov_02",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "면사무소나 지자체에서 온 소식 찾아줘"
+      ]
+    },
+    {
+      "name": "notice_browse_bus_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "버스 시간 관련 공지 있어?"
+      ]
+    },
+    {
+      "name": "notice_browse_local_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "지역별 소식만 보여줘"
+      ]
+    },
+    {
+      "name": "notice_browse_keyword_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "노인 교육 소식 있나?"
+      ]
+    },
+    {
+      "name": "notice_browse_keyword_02",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "보청기 관련 공지 찾아줘"
+      ]
+    },
+    {
+      "name": "notice_browse_keyword_03",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "청년 지원 소식만 보여줘"
+      ]
+    },
+    {
+      "name": "notice_browse_date_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "이번 주에 올라온 공지 보여줘"
+      ]
+    },
+    {
+      "name": "notice_browse_date_02",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "지난주 마을 소식만 보여줘"
+      ]
+    },
+    {
+      "name": "notice_browse_date_03",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "최근 일주일 공지만 찾아줘"
+      ]
+    },
+    {
+      "name": "notice_select_first_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "마을 소식 보여줘",
+        "첫 번째 거 보여줘"
+      ]
+    },
+    {
+      "name": "notice_select_first_02",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "공지 목록 보여줘",
+        "첫째 거 자세히 알려줘"
+      ]
+    },
+    {
+      "name": "notice_select_second_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "요즘 공지 뭐 있어?",
+        "두 번째 거"
+      ]
+    },
+    {
+      "name": "notice_select_second_02",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "마을 소식 좀 보자",
+        "둘째 거 자세히"
+      ]
+    },
+    {
+      "name": "notice_select_third_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "공지사항 보여줘",
+        "세 번째 거"
+      ]
+    },
+    {
+      "name": "notice_select_third_02",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "최근 공지 보여줘",
+        "셋째 거 내용 알려줘"
+      ]
+    },
+    {
+      "name": "notice_select_fourth_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "마을 소식 목록 보여줘",
+        "네 번째 거"
+      ]
+    },
+    {
+      "name": "notice_select_fourth_02",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "요즘 소식 있나",
+        "넷째 거 좀 봐줘"
+      ]
+    },
+    {
+      "name": "notice_select_numeric_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "공지 좀 보여줘",
+        "2번 공지 알려줘"
+      ]
+    },
+    {
+      "name": "notice_select_numeric_02",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "마을 소식 보여줘",
+        "3번째 공지 자세히"
+      ]
+    },
+    {
+      "name": "notice_followup_target_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "오늘 소식 뭐가 있는지 좀 들어보자",
+        "첫 번째 거",
+        "누가 받을 수 있어?"
+      ]
+    },
+    {
+      "name": "notice_followup_deadline_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "마을 공지 보여줘",
+        "두 번째 거",
+        "언제까지 신청해야 돼?"
+      ]
+    },
+    {
+      "name": "notice_followup_place_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "복지 공지 보여줘",
+        "첫 번째 거",
+        "어디 가서 하는 거야?"
+      ]
+    },
+    {
+      "name": "notice_followup_preparation_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "지원금 소식 찾아줘",
+        "첫 번째 거",
+        "뭘 준비해야 해?"
+      ]
+    },
+    {
+      "name": "notice_followup_cost_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "교육 관련 공지 보여줘",
+        "첫 번째 거",
+        "돈 내야 해?"
+      ]
+    },
+    {
+      "name": "notice_followup_apply_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "청년 지원 공지 보여줘",
+        "첫 번째 거",
+        "신청은 어떻게 해?"
+      ]
+    },
+    {
+      "name": "notice_followup_contact_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "어르신 지원 소식 보여줘",
+        "첫 번째 거",
+        "어디로 물어보면 돼?"
+      ]
+    },
+    {
+      "name": "notice_followup_hours_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "복지관 소식 찾아줘",
+        "첫 번째 거",
+        "몇 시부터 해?"
+      ]
+    },
+    {
+      "name": "notice_followup_event_date_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "행사 관련 소식 보여줘",
+        "첫 번째 거",
+        "그거 언제 하는데?"
+      ]
+    },
+    {
+      "name": "notice_followup_summary_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "군청 공지 보여줘",
+        "첫 번째 거",
+        "그래서 무슨 내용이야?"
+      ]
+    },
+    {
+      "name": "notice_filtered_select_welfare_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "복지 혜택 공지만 보여줘",
+        "두 번째 거",
+        "대상이 누구야?"
+      ]
+    },
+    {
+      "name": "notice_filtered_select_head_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "이장님 공지만 보여줘",
+        "첫 번째 거",
+        "언제 하는 거야?"
+      ]
+    },
+    {
+      "name": "notice_filtered_select_gov_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "군청에서 온 공지 보여줘",
+        "첫 번째 거",
+        "신청 방법 알려줘"
+      ]
+    },
+    {
+      "name": "notice_filtered_select_keyword_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "노인 교육 소식만 찾아줘",
+        "첫 번째 거",
+        "어디에서 해?"
+      ]
+    },
+    {
+      "name": "notice_filtered_select_date_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "이번 주 공지만 보여줘",
+        "첫 번째 거",
+        "뭘 준비해야 하지?"
+      ]
+    },
+    {
+      "name": "notice_colloquial_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "마을에 뭐 새로 올라온 거 없소?"
+      ]
+    },
+    {
+      "name": "notice_colloquial_02",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "이장님이 뭐라고 올렸는지 좀 봐줘"
+      ]
+    },
+    {
+      "name": "notice_colloquial_03",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "복지 쪽으로 받을 만한 거 있나 좀 찾아봐"
+      ]
+    },
+    {
+      "name": "notice_context_short_followup_01",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "마을 공지 보여줘",
+        "첫 번째 거",
+        "얼마고?"
+      ]
+    },
+    {
+      "name": "notice_context_short_followup_02",
+      "member": false,
+      "tts": false,
+      "turns": [
+        "공지 목록 보여줘",
+        "두 번째 거",
+        "언제까지야?"
+      ]
+    }
+  ]
+}

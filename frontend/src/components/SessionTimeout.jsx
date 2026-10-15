@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getScreenFromUrl } from '../screenFlow';
 import { endSession } from '../kiosk/session/endSession';
+import { useSpokenLines } from '../kiosk/speech/announce';
 import HelpPress from './HelpPress';
 
 // P-01 사용시간 끝남 (ST-7). 활성 세션에서 90초 무응답이면 안내하고,
@@ -9,8 +10,9 @@ import HelpPress from './HelpPress';
 const WARN_MS = 90 * 1000;
 const END_SEC = 20;
 
+// 저장 실패 팝업(data-allow-idle)은 떠 있어도 무응답 시간을 센다 — 경로당 공용 기기 안전 · 10/12 결정
 function otherDialogOpen() {
-  return Boolean(document.querySelector('[role="dialog"]:not([data-session-timeout])'));
+  return Boolean(document.querySelector('[role="dialog"]:not([data-session-timeout]):not([data-allow-idle])'));
 }
 
 export default function SessionTimeout() {
@@ -98,6 +100,9 @@ export default function SessionTimeout() {
       clearTimers();
     };
   }, []);
+
+  // 초가 바뀔 때마다 다시 읽지 않는다. 경고가 열릴 때 한 번만.
+  useSpokenLines(left != null, ['사용 시간이 끝났어요', '계속 쓰려면 화면을 눌러 주세요']);
 
   if (left == null) return null;
 

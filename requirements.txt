@@ -16,3 +16,5 @@ python-dotenv
 requests
 python-multipart  # [백엔드 추가] STT 음성 파일 업로드(/api/stt)에 필요
 pytest
+langchain-typesafe  # [백엔드 추가] 261008 — Supervisor/장터 Jev 라우팅(TypeSafeClassifier)에 필요
+pgvector  # [백엔드 추가] 261012 — 얼굴 임베딩 컬럼(member.face_embedding) SQLAlchemy 타입에 필요

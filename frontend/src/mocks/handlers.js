@@ -49,6 +49,21 @@ const fail = (status, error_code, next_action, sentences, extra) => {
   return HttpResponse.json(body, { status });
 };
 
+/**
+ * 얼굴 등록·삭제 거절. 본인 확인 전이면 401, 얼굴로 들어온 세션이면 403.
+ * 번호로 확인한 세션만 null. 10/14
+ * @param {{ identity_status?: string, member_id?: string, identity_method?: string } | null | undefined} session
+ */
+export function faceChangeBlock(session) {
+  if (!session || session.identity_status !== 'verified' || !session.member_id) {
+    return { status: 401, code: 'IDENTITY_REQUIRED' };
+  }
+  if (session.identity_method !== 'PIN') {
+    return { status: 403, code: 'PIN_REQUIRED' };
+  }
+  return null;
+}
+
 /** Authorization 헤더에서 세션을 꺼낸다. 없으면 null. */
 function getSession(request) {
   const raw = request.headers.get('Authorization') || '';
@@ -74,8 +89,36 @@ function requireVerified(request) {
   return { session };
 }
 
+/**
+ * 시연·시험용 저장 실패 스위치. 품앗이 저장 4곳·결과 보고가 쓴다. 장터는 아래에 따로 있다.
+ *   localStorage.setItem('MOCK_SAVE_FAIL','1')     → 다음 저장 한 번을 저장하지 않고 실패시킨다
+ *   localStorage.setItem('MOCK_SAVE_FAIL','after') → 저장은 해 두고 응답만 실패시킨다 (저장됐는데 응답을 못 받은 경우)
+ * 실서버처럼 500 INTERNAL_ERROR · 「잠시 문제가 생겼어요.」로 답한다. 한 번 쓰면 스위치를 지운다.
+ *
+ *   localStorage.setItem('MOCK_NOTICE_CHANGED','1')
+ *     → 다음 공지 상세 한 번을 최신보다 한 단계 뒤인 것처럼 돌려준다. 쓰면 지운다.
+ *   localStorage.setItem('MOCK_MARKET_EMPTY','1')
+ *     → 상품 목록을 비운다. 켜 둔 동안 계속이다.
+ *   localStorage.setItem('MOCK_MARKET_EMPTY','unpriced')
+ *     → 상품은 주되 가격은 모두 비운다. 켜 둔 동안 계속이다.
+ */
+function takeSaveFail() {
+  if (typeof localStorage === 'undefined') return null;
+  const mode = localStorage.getItem('MOCK_SAVE_FAIL');
+  if (mode !== '1' && mode !== 'after') return null;
+  localStorage.removeItem('MOCK_SAVE_FAIL');
+  return mode === 'after' ? 'after' : 'before';
+}
+
+const internalError = () => fail(500, 'INTERNAL_ERROR', 'retry', ['잠시 문제가 생겼어요.']);
+
 /** 지연을 흉내낸다. 로딩 화면이 실제로 보이는지 확인용. */
 const slow = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+
+// 인원이 바뀐 시각. 현황 조회가 이 값이 같을 때 화면을 다시 그리지 않는다.
+function markHelpUpdated(item) {
+  if (item) item.updated_at = new Date().toISOString();
+}
 
 let seq = 1;
 const newId = (prefix) => `${prefix}-${Date.now().toString().slice(-5)}${seq++}`;
@@ -179,15 +222,90 @@ export const handlers = [
 
     session.identity_status = 'verified';
     session.member_id = m.member_id;
+    // 등록·삭제는 이 값이 PIN 일 때만 통과한다. 10/14
+    session.identity_method = 'PIN';
     session.fail_count = 0;
     await slow(400);
     return HttpResponse.json({
       identity_status: 'verified',
       identity_method: 'PIN',                    // ★ MVP는 PIN 고정
+      face_registered: Array.isArray(m.face_embedding) && m.face_embedding.length > 0,
       member: { member_id: m.member_id, display_name: m.display_name, village_name: village.village_name },
       personal_access: true,
       sentences: [`${m.display_name} 님, 반가워요.`],
     });
+  }),
+
+  // ── 시연·시험용 얼굴 본인 확인 ─────────────────────────────────────────────
+  // 등록된 임베딩과 첫 숫자만 비교한다. 값은 응답·저장소에 다시 적지 않는다.
+  http.post(`${BASE}/sessions/:sessionId/identity/verification/face`, async ({ request }) => {
+    const { err, session } = requireSession(request);
+    if (err) return err;
+    if (window.localStorage.getItem('MOCK_FACE_FAIL') === '1') {
+      return fail(401, 'IDENTITY_FAILED', 'reprompt',
+        ['확인이 안 돼요.', '번호로 다시 확인해 주세요.'],
+        { details: { fallback_reason: 'FACE_FAILED' } });
+    }
+    if (session.identity_status === 'verified') {
+      return fail(409, 'ALREADY_VERIFIED', 'none', ['이미 확인이 끝났어요.']);
+    }
+    const { embedding } = await request.json();
+    const probe = Array.isArray(embedding) ? embedding[0] : undefined;
+    const m = members.find((item) => Array.isArray(item.face_embedding) && item.face_embedding[0] === probe);
+    if (!m) {
+      return fail(401, 'IDENTITY_FAILED', 'reprompt',
+        ['확인이 안 돼요.', '번호로 다시 확인해 주세요.'],
+        { details: { fallback_reason: 'FACE_FAILED' } });
+    }
+    session.identity_status = 'verified';
+    session.member_id = m.member_id;
+    // 얼굴로 들어온 세션은 등록·삭제를 403으로 막는다. 10/14
+    session.identity_method = 'FACE';
+    return HttpResponse.json({
+      identity_status: 'verified',
+      identity_method: 'FACE',
+      face_registered: true,
+      member: { member_id: m.member_id, display_name: m.display_name, village_name: village.village_name },
+      personal_access: true,
+      sentences: [`${m.display_name} 님, 반가워요.`],
+    });
+  }),
+
+  // ── 시연·시험용 얼굴 등록 ─────────────────────────────────────────────────
+  http.post(`${BASE}/sessions/:sessionId/identity/face-registration`, async ({ request }) => {
+    const { err, session } = requireSession(request);
+    if (err) return err;
+    // 본인 확인 전이면 PIN_REQUIRED 보다 401이 먼저다. 10/14
+    const registerBlock = faceChangeBlock(session);
+    if (registerBlock?.code === 'IDENTITY_REQUIRED') {
+      return fail(401, 'IDENTITY_REQUIRED', 'none', ['먼저 본인 확인을 해 주세요.']);
+    }
+    if (registerBlock) {
+      return fail(403, 'PIN_REQUIRED', 'none', ['번호로 다시 확인해 주세요.']);
+    }
+    const { embedding, consent } = await request.json();
+    if (consent !== true) {
+      return fail(400, 'CONSENT_REQUIRED', 'none', ['얼굴 정보를 등록하려면 동의가 필요해요.']);
+    }
+    const m = members.find((item) => item.member_id === session.member_id);
+    if (m) m.face_embedding = embedding;
+    return HttpResponse.json({ registered: true });
+  }),
+
+  // ── 시연·시험용 얼굴 지우기 ───────────────────────────────────────────────
+  http.delete(`${BASE}/sessions/:sessionId/identity/face-registration`, async ({ request }) => {
+    const { err, session } = requireSession(request);
+    if (err) return err;
+    const deleteBlock = faceChangeBlock(session);
+    if (deleteBlock?.code === 'IDENTITY_REQUIRED') {
+      return fail(401, 'IDENTITY_REQUIRED', 'none', ['먼저 본인 확인을 해 주세요.']);
+    }
+    if (deleteBlock) {
+      return fail(403, 'PIN_REQUIRED', 'none', ['번호로 다시 확인해 주세요.']);
+    }
+    const m = members.find((item) => item.member_id === session.member_id);
+    if (m) m.face_embedding = null;
+    return HttpResponse.json({ registered: false });
   }),
 
   // ── MVP-02 종료 (= API-SES-05) ────────────────────────────────────────────
@@ -232,13 +350,27 @@ export const handlers = [
     const n = notices.find((x) => x.notice_id === params.noticeId);
     if (!n) return fail(410, 'NOTICE_UNAVAILABLE', 'none',
       ['게시가 끝났거나 중단된 공지예요.', '다른 공지를 보여드릴게요.']);
+    const asked = Number(new URL(request.url).searchParams.get('version_no'));
+    const askedNo = Number.isFinite(asked) ? asked : n.version_no;
+    // 고른 번호가 목의 최신보다 작으면 스위치 없이도 changed 가 된다.
+    let latest = n.version_no;
+    const forceChanged = typeof localStorage !== 'undefined'
+      && localStorage.getItem('MOCK_NOTICE_CHANGED') === '1'
+      && askedNo === n.version_no;
+    if (forceChanged) latest = n.version_no + 1;
+    else if (askedNo > n.version_no) {
+      // 새 내용 보기가 한 단계 큰 번호를 다시 묻는다. 목 글은 같고 그 번호를 최신으로 인정한다.
+      latest = askedNo;
+    }
     await slow();
+    // 개발 모드가 같은 요청을 두 번 보내도 둘 다 바뀐 내용으로 답한 뒤에 스위치를 지운다.
+    if (forceChanged && typeof localStorage !== 'undefined') localStorage.removeItem('MOCK_NOTICE_CHANGED');
     return HttpResponse.json({
       category: n.category, origin: n.origin, title: n.title,
       easy_description: n.easy_description, original_text: n.original_text,
       provider_org: n.provider_org, as_of: n.as_of,
       fields: n.fields,                          // ★ 값이 'not_stated'면 화면에 "안내 없음"
-      version_no: n.version_no, latest_version_no: n.version_no, changed: false,
+      version_no: askedNo, latest_version_no: latest, changed: askedNo < latest,
       read_sentences: [n.easy_description],
     });
   }),
@@ -294,7 +426,7 @@ export const handlers = [
     if (message.includes('계란') && message.includes('물')) {
       const visitId = visits[0]?.visit_id || '';
       mockCart.set(visitId, [
-        { cart_item_id: 'CI-EGG', product_id: 'PD-EGG', quantity: 1, expected_unit_price: 8500 },
+        { cart_item_id: 'CI-EGG', product_id: 'PD-EGG', quantity: 1, expected_unit_price: 7250 },
         { cart_item_id: 'CI-WATER', product_id: 'PD-WATER', quantity: 1, expected_unit_price: 4500 },
         { cart_item_id: 'CI-MILK', product_id: 'PD-MILK', quantity: 1, expected_unit_price: 3000 },
       ]);
@@ -428,6 +560,29 @@ export const handlers = [
     });
   }),
 
+  // ── API-HLP-15 모집 현황 (인원만) ─────────────────────────────────────────
+  http.get(`${BASE}/help-requests/:requestId/status`, async ({ request, params }) => {
+    const { err, session } = requireSession(request);
+    if (err) return err;
+    const h = helpRequests.find((x) => x.help_request_id === params.requestId);
+    if (!h) return fail(404, 'RESOURCE_NOT_FOUND', 'retry',
+      ['내용이 없어졌거나 시간이 지났어요.', '처음부터 다시 진행해 주세요.']);
+    const mine = session.identity_status === 'verified'
+      ? applications.find((a) => a.help_request_id === h.help_request_id && a.member_id === session.member_id)
+      : null;
+    return HttpResponse.json({
+      help_request_id: h.help_request_id,
+      request_version: h.request_version,
+      applied_count: h.applied_count,
+      headcount: h.headcount,
+      status: h.status,
+      apply_deadline_at: h.apply_deadline_at,
+      seconds_to_deadline: 0,
+      updated_at: h.updated_at ?? null,
+      ...(mine?.status ? { my_application_status: mine.status } : {}),
+    });
+  }),
+
   // ── MVP-08 품앗이 모집 내용 ───────────────────────────────────────────────
   http.get(`${BASE}/help-requests/:requestId`, async ({ request, params }) => {
     const { err, session } = requireSession(request);
@@ -523,6 +678,9 @@ export const handlers = [
       return fail(400, 'CONFIRMATION_REQUIRED', 'reprompt',
         ['내용을 확인해 주세요.', '고칠 내용이 있으면 말씀해 주세요.']);
     }
+    // 시연·시험용 저장 실패 (미리보기에서는 쓰지 않는다)
+    const saveFail = takeSaveFail();
+    if (saveFail === 'before') return internalError();
     // 겹치는데 바꾸겠다는 뜻이 없으면 409로 막고 두 건을 함께 돌려준다
     if (dup && !body.replace_application_id) {
       return fail(409, 'SLOT_DUPLICATE_APPLICATION', 'reprompt',
@@ -539,7 +697,10 @@ export const handlers = [
       if (old) {
         old.status = { code: 'CANCELLED', label: '지원 취소' };
         const oh = helpRequests.find((x) => x.help_request_id === old.help_request_id);
-        if (oh) oh.applied_count = Math.max(oh.applied_count - 1, 0);
+        if (oh) {
+          oh.applied_count = Math.max(oh.applied_count - 1, 0);
+          markHelpUpdated(oh);
+        }
         replaced = old.application_id;
       }
     }
@@ -552,7 +713,9 @@ export const handlers = [
     });
     h.applied_count += 1;
     if (h.applied_count >= h.headcount) h.status = { code: 'FULL', label: '모집 완료' };
+    markHelpUpdated(h);
     await slow(500);
+    if (saveFail === 'after') return internalError();
 
     return HttpResponse.json({
       application_id,
@@ -628,6 +791,13 @@ export const handlers = [
     const { err } = requireSession(request);
     if (err) return err;
     await slow();
+    const emptyMode = typeof localStorage === 'undefined' ? null : localStorage.getItem('MOCK_MARKET_EMPTY');
+    if (emptyMode === '1') return HttpResponse.json({ products: [] });
+    if (emptyMode === 'unpriced') {
+      return HttpResponse.json({
+        products: products.map((product) => ({ ...product, expected_unit_price: null })),
+      });
+    }
     return HttpResponse.json({ products });
   }),
 
@@ -806,11 +976,19 @@ export const handlers = [
       ['다른 사람의 기록은 확인할 수 없어요.', '목록으로 돌아갈게요.']);
     if (a.status.code !== 'APPLIED') return fail(409, 'ALREADY_PROCESSED', 'none',
       ['완료된 내용을 다시 처리할 수 없어요.', '현재 상태를 확인해 주세요.']);
+    // 시연·시험용 저장 실패
+    const saveFail = takeSaveFail();
+    if (saveFail === 'before') return internalError();
 
     a.status = { code: 'CANCELLED', label: '지원 취소' };
     const h = helpRequests.find((x) => x.help_request_id === a.help_request_id);
-    if (h) { h.applied_count = Math.max(h.applied_count - 1, 0); h.status = { code: 'RECRUITING', label: '모집 중' }; }
+    if (h) {
+      h.applied_count = Math.max(h.applied_count - 1, 0);
+      h.status = { code: 'RECRUITING', label: '모집 중' };
+      markHelpUpdated(h);
+    }
     await slow();
+    if (saveFail === 'after') return internalError();
     return HttpResponse.json({
       status: { code: 'CANCELLED', label: '지원 취소' },
       request: h ? { applied_count: h.applied_count, headcount: h.headcount, status: h.status } : null,
@@ -843,6 +1021,9 @@ export const handlers = [
       return fail(409, 'SLOT_DUPLICATE_REQUEST', 'reprompt',
         ['같은 시간에 모집한 일이 있어요.', '다른 시간을 골라 주세요.']);
     }
+    // 시연·시험용 저장 실패
+    const saveFail = takeSaveFail();
+    if (saveFail === 'before') return internalError();
 
     const help_request_id = newId('HR');
     helpRequests.push({
@@ -856,8 +1037,10 @@ export const handlers = [
       apply_deadline_at: `${b.work_date}T00:00:00+09:00`,
       requester_member_id: session.member_id, requester_display_name: '나',
       helped_me: false,
+      updated_at: new Date().toISOString(),
     });
     await slow(500);
+    if (saveFail === 'after') return internalError();
     return HttpResponse.json({
       help_request_id, status: { code: 'RECRUITING', label: '모집 중' },
       apply_deadline_at: `${b.work_date}T00:00:00+09:00`,
@@ -891,9 +1074,13 @@ export const handlers = [
       return fail(409, 'HELP_DEADLINE_PASSED', 'connect_operator',
         ['취소 마감이 지났어요.', '이장님께 말씀해 주세요.']);
     }
+    // 시연·시험용 저장 실패
+    const saveFail = takeSaveFail();
+    if (saveFail === 'before') return internalError();
     item.status = { code: 'CANCELLED', label: '모집 취소' };
     item.request_version += 1;
     await slow();
+    if (saveFail === 'after') return internalError();
     return HttpResponse.json({
       help_request_id: item.help_request_id,
       request_version: item.request_version,
@@ -909,10 +1096,14 @@ export const handlers = [
     const { results, confirmed } = await request.json();
     if (!confirmed || !results?.length) return fail(400, 'VALIDATION_FAILED', 'reprompt',
       ['입력한 내용에 틀린 부분이 있어요.', '다시 말씀해 주세요.']);
+    // 시연·시험용 저장 실패
+    const saveFail = takeSaveFail();
+    if (saveFail === 'before') return internalError();
     const h = helpRequests.find((x) => x.help_request_id === params.requestId);
     if (h) h.status = { code: 'COMPLETED', label: '완료' };
     const attended = results.filter((r) => r.attended);
     await slow();
+    if (saveFail === 'after') return internalError();
     return HttpResponse.json({
       status: { code: 'COMPLETED', label: '완료' },
       attended_count: attended.length,

@@ -38,19 +38,28 @@ export function withVisit(cart, visitId) {
     memoItemId: cart.visitId === visitId ? (cart.memoItemId || '') : '',
     memo: cart.visitId === visitId ? cart.memo : '',
     memoTouched: cart.visitId === visitId ? Boolean(cart.memoTouched) : false,
+    // 주문 직후 장바구니를 비워도 접수 팝업(개수·금액·방문일)은 남긴다.
+    receipt: cart.visitId === visitId ? (cart.receipt || null) : null,
   };
   saveMarketCart(next);
   return next;
 }
 
-/** 서버 장바구니의 상품 줄만 화면 수량으로 옮긴다. 메모 물건은 건드리지 않는다. */
+/** 서버 장바구니를 화면 수량으로 옮긴다. 별도 물품 이름도 서버 줄을 따른다. */
 export function applyServerCart(cart, data) {
   const qtys = {};
   const itemIds = {};
   let memoItemId = '';
+  let memoName = '';
+  let memo = '';
   (data?.items || []).forEach((item) => {
     if (!item?.product_id) {
+      // 왜: 이 탭에 적어 둔 메모만 남기면, 서버에 없는 별도 물품이 장바구니에 있는 것처럼 보인다. 10/15
       if (item?.cart_item_id) memoItemId = item.cart_item_id;
+      const label = String(item?.requested_name || '').trim();
+      const qty = Number(item?.quantity) || 0;
+      if (label) memoName = label;
+      memo = qty > 0 && !label.includes(`${qty}개`) ? `${qty}개` : '';
       return;
     }
     qtys[item.product_id] = Number(item.quantity) || 0;
@@ -60,7 +69,10 @@ export function applyServerCart(cart, data) {
     ...cart,
     visitId: data?.cart?.visit_id || cart.visitId || '',
     cartId: data?.cart?.cart_id || data?.cart_id || cart.cartId || '',
-    memoItemId: memoItemId || cart.memoItemId || '',
+    memoItemId,
+    memoName,
+    memo,
+    memoTouched: Boolean(memoName),
     qtys,
     itemIds,
   };
@@ -83,7 +95,7 @@ export function productTitle(product) {
 
 // 카탈로그 문구는 신청내역 상품+단위와 같다. 쌀 10kg, 돼지고기 600g, 양파 1kg.
 const PRODUCT_LABELS = {
-  계란: { title: '계란 15구', name: '계란', unit: '15구' },
+  계란: { title: '계란 15구', name: '계란', unit: '15구', price: 7250 },
   두부: { title: '두부 1모', name: '두부', unit: '1모' },
   우유: { title: '우유 1L 팩', name: '우유', unit: '1L 팩' },
   봉지라면: { title: '신라면', name: '신라면', unit: '' },
@@ -121,6 +133,13 @@ export function catalogTitle(product) {
   return productLabel(product)?.title || productTitle(product);
 }
 
+/** 화면 단가. 계란은 카탈로그 문구(15구 · 7,250원)를 서버 규격보다 먼저 쓴다. */
+export function catalogUnitPrice(product) {
+  const fixed = productLabel(product)?.price;
+  if (fixed != null) return fixed;
+  return product?.expected_unit_price;
+}
+
 export function historyProductName(source) {
   return productLabel(source)?.name || sourceName(source);
 }
@@ -140,13 +159,18 @@ export function isPricedProduct(product) {
   return Boolean(product) && product.expected_unit_price != null;
 }
 
+// 카탈로그에 보여 줄 상품이 하나도 없으면 true. 가격 미정 상품만 있어도 카탈로그에는 안 나오므로 빈 것으로 본다.
+export function isCatalogEmpty(products) {
+  return !products.some(isPricedProduct);
+}
+
 export function cartLines(products, cart) {
   return products
     .filter(isPricedProduct)
     .map((product) => {
       const quantity = Number(cart.qtys?.[product.product_id] || 0);
       if (quantity <= 0) return null;
-      const unit = product.expected_unit_price;
+      const unit = catalogUnitPrice(product);
       return {
         product,
         quantity,

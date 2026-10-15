@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { settleUnsavedEnd } from './kiosk/session/endSession';
+import { useSpokenLines } from './kiosk/speech/announce';
+import { useAiReply } from './kiosk/ai/useAiReply';
+import { useVoiceLoop } from './kiosk/voice/useVoiceLoop';
 import { AccessibilityContext, useAutoFit } from './AccessibleText';
 import { getScreenFromUrl, goToScreen } from './screenFlow';
 import { ROUTES } from './flowRoutes';
@@ -8,7 +11,12 @@ import IdleScreen from './components/IdleScreen';
 import BirthDateScreen from './components/BirthDateScreen';
 import PinScreen from './components/PinScreen';
 import IdentityConfirmedScreen from './components/IdentityConfirmedScreen';
+import FaceLoginScreen from './components/FaceLoginScreen';
+import FaceConsentScreen from './components/FaceConsentScreen';
+import FaceRegisterScreen from './components/FaceRegisterScreen';
+import MyInfoScreen from './components/MyInfoScreen';
 import HomeMenuScreen from './components/HomeMenuScreen';
+import MyVillageScreen from './components/MyVillageScreen';
 import NoticeListScreen from './components/NoticeListScreen';
 import NoticeDetailScreen from './components/NoticeDetailScreen';
 import HelpHomeScreen from './components/HelpHomeScreen';
@@ -18,6 +26,8 @@ import MarketHomeScreen from './components/MarketHomeScreen';
 import LeaveDraftScreen from './components/LeaveDraftScreen';
 import HelpPress from './components/HelpPress';
 import SessionTimeout from './components/SessionTimeout';
+import AlreadyVerifiedToast from './components/AlreadyVerifiedToast';
+import SessionEndedPopup from './components/SessionEndedPopup';
 import WelfareScreen from './components/WelfareScreen';
 
 function A01Screen({ fontSizeMode, onToggleFontSize }) {
@@ -36,8 +46,28 @@ function A04Screen({ fontSizeMode, onToggleFontSize }) {
   return <IdentityConfirmedScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
+function A06Screen({ fontSizeMode, onToggleFontSize }) {
+  return <FaceLoginScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function A07Screen({ fontSizeMode, onToggleFontSize }) {
+  return <FaceConsentScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function A08Screen({ fontSizeMode, onToggleFontSize }) {
+  return <FaceRegisterScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function A09Screen({ fontSizeMode, onToggleFontSize }) {
+  return <MyInfoScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
 function A05Screen({ fontSizeMode, onToggleFontSize }) {
   return <HomeMenuScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function A10Screen({ fontSizeMode, onToggleFontSize }) {
+  return <MyVillageScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
 function C01Screen({ fontSizeMode, onToggleFontSize }) {
@@ -154,7 +184,12 @@ const SCREENS = {
   'A-02': A02Screen,
   'A-03': A03Screen,
   'A-04': A04Screen,
+  'A-06': A06Screen,
+  'A-07': A07Screen,
+  'A-08': A08Screen,
+  'A-09': A09Screen,
   'A-05': A05Screen,
+  'A-10': A10Screen,
   'C-01': C01Screen,
   'C-02': C02Screen,
   'C-03': C03Screen,
@@ -184,6 +219,7 @@ const SCREENS = {
   'F-03': F03Screen,
 };
 
+// 토스트는 읽지 않는다(9/18 결정). 글자만 잠깐 보여 준다.
 function AudioToast() {
   const [text, setText] = useState('');
 
@@ -202,6 +238,8 @@ function AudioToast() {
 
 function UnsavedEndDialog() {
   const [open, setOpen] = useState(false);
+  // 이미 화면에 있는 제목·안내만 읽는다. 버튼 이름은 읽지 않는다.
+  useSpokenLines(open, ['아직 저장하지 않은 내용이 있어요', '그만하실까요?']);
 
   useEffect(() => {
     const openDialog = () => setOpen(true);
@@ -231,6 +269,8 @@ function UnsavedEndDialog() {
 }
 
 export default function App({ DemoBridge = null }) {
+  useVoiceLoop();
+  useAiReply();
   const FONT_SIZE_STORAGE_KEY = 'kiosk-font-size';
   const [scale, setScale] = useState(1);
   const [screen, setScreen] = useState(getScreenFromUrl());
@@ -245,9 +285,12 @@ export default function App({ DemoBridge = null }) {
   useEffect(() => {
     const handleScreenChange = () => setScreen(getScreenFromUrl());
 
-    if (new URLSearchParams(window.location.search).get('screen') !== screen) {
-      goToScreen(screen, { replace: true });
-    }
+    const raw = new URLSearchParams(window.location.search).get('screen');
+    const urlScreen = getScreenFromUrl();
+    // 자식 화면이 마운트되며 주소를 바꾸는 경우(얼굴 세션의 A-08 → A-09)를 되돌리지 않는다.
+    // 주소가 이미 다른 화면이면 그 주소를 따른다. 10/14
+    if (urlScreen !== screen) setScreen(urlScreen);
+    else if (raw !== screen) goToScreen(screen, { replace: true });
 
     window.addEventListener('popstate', handleScreenChange);
     return () => window.removeEventListener('popstate', handleScreenChange);
@@ -290,6 +333,10 @@ export default function App({ DemoBridge = null }) {
           <AccessibilityContext.Provider value={fontSizeMode}>
             <CurrentScreen fontSizeMode={fontSizeMode} onToggleFontSize={toggleFontSize} />
             <SessionTimeout />
+            {/* 서버가 세션을 끝냈을 때 뜨는 P-01 */}
+            <SessionEndedPopup />
+            {/* 이미 확인된 세션이 도착 화면 위에 잠깐 뜨는 T-01. 1143:4429 */}
+            <AlreadyVerifiedToast />
             <UnsavedEndDialog />
             <AudioToast />
             {DemoBridge ? <DemoBridge /> : null}

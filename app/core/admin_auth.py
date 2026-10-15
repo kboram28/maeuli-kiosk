@@ -17,7 +17,8 @@ from app.core.kiosk import authorization_scheme, parse_bearer
 from app.core.redis_client import redis_client
 from app.models.mvp import AccountVillage, AdminAccount, Village
 
-ROLE_LABELS = {"LOCAL_GOV": "지자체 담당자", "VILLAGE_HEAD": "이장님", "MART_STAFF": "마트 담당자"}
+ROLE_LABELS = {"LOCAL_GOV": "지자체 담당자", "VILLAGE_HEAD": "이장님", "MART_STAFF": "마트 담당자",
+              "EQUIPMENT_STAFF": "농기계 담당자"}  # [백엔드 추가] 261012
 
 # 관리자 토큰 유효 시간(분). 명세에 값이 없어 임시로 60분 (팀 결정 후 설정값으로 옮긴다).
 ADMIN_TOKEN_MINUTES = 60
@@ -29,6 +30,7 @@ ROLE_MENUS = {
     "VILLAGE_HEAD": ["notices", "help_schedule", "member_feedbacks", "market_dashboard",
                      "notifications"],
     "MART_STAFF": ["market_dashboard", "notifications"],
+    "EQUIPMENT_STAFF": ["equipment_dashboard", "notifications"],  # [백엔드 추가] 261012
 }
 ROLE_ACTIONS = {
     "LOCAL_GOV": ["member_register", "member_read", "member_update", "info_change_process",
@@ -39,6 +41,8 @@ ROLE_ACTIONS = {
                      "market_read", "notification_read_village"],
     "MART_STAFF": ["market_visit_manage", "market_reply", "market_receipt",
                    "notification_read_market"],
+    # [백엔드 추가] 261012
+    "EQUIPMENT_STAFF": ["equipment_request_read", "equipment_reply"],
 }
 
 
@@ -67,6 +71,7 @@ async def scope_of(db: AsyncSession, account: AdminAccount) -> dict:
         "region_codes": [account.region_code] if account.region_code else [],
         "village_ids": [str(v.village_id) for v in villages],
         "mart_id": account.mart_id,
+        "equipment_site_id": account.equipment_site_id,  # [백엔드 추가] 261012
     }
 
 

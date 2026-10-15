@@ -1,15 +1,18 @@
 // 이용 종료는 이 함수 하나만 쓴다. AI · 종료 버튼 · 무응답이 모두 여기로 온다.
 import { getSessionToken } from '../../api/client';
 import { endSession as postSessionEnd } from '../../api/kiosk';
-import { addCaption } from '../../demo/captions';
-import { speak } from '../speech/speak';
+// 작별은 화면 문구(G-07)와 같은 줄을 읽는다. 끝난 사실은 신호로만 알린다.
+import { feText } from '../../api/fallbackText';
+import { emit, SESSION_ENDED } from '../events';
+import { announce } from '../speech/announce';
 import { SESSION_ID_KEY } from '../../kioskSession';
 import { resetKiosk } from './resetKiosk';
 
-const FAREWELL = '안녕히 가세요. 또 오세요.';
-
 let ending = false;
 let unsavedWait = null;
+// 무응답 종료(no_touch) 중이면 true. 이때 난 401 로는 P-01 팝업을 띄우지 않는다.
+let quietEnding = false;
+export const isQuietEnding = () => quietEnding;
 
 /** 저장 안 된 내용 팝업의 답을 기다린다. */
 function askUnsaved() {
@@ -31,14 +34,14 @@ function wait(ms) {
 }
 
 function tellOperatorEnded() {
-  window.dispatchEvent(new CustomEvent('kiosk-demo-ended'));
+  emit(SESSION_ENDED);
 }
 
 async function farewell() {
-  addCaption('ai', `마을이 : ${FAREWELL}`);
+  const { screen, speech } = feText('G-07');
   // 자막과 소리를 적어도 3초는 보여 준 뒤 대기 화면으로 간다.
   await Promise.all([
-    speak([FAREWELL]),
+    announce(screen, { speech, listenAfter: false }),
     wait(3000),
   ]);
 }
@@ -63,8 +66,19 @@ async function runEnd({ reason, confirmed }) {
       await runEnd({ reason, confirmed: true });
       return;
     }
-    // 세션이 이미 없거나 서버에 닿지 못하면 화면만 처음으로 돌린다.
-    if (error?.code === 'SESSION_INVALID' || error?.code === 'NETWORK' || error?.status === 401) {
+    // 세션이 이미 끝나 있었다.
+    if (error?.code === 'SESSION_INVALID') {
+      if (reason === 'no_touch') {
+        // 아무도 없는 키오스크다. 소리 없이 대기 화면으로만 간다 (10/12 결정 T-2).
+        resetKiosk();
+      }
+      // 그 밖(버튼·말)은 SessionEndedPopup 이 대기 화면과 P-01 을 맡는다. 여기서는 읽지 않는다.
+      tellOperatorEnded();
+      ending = false;
+      return;
+    }
+    // 서버에 닿지 못하면 문장 없이 처음으로 돌린다.
+    if (error?.code === 'NETWORK' || error?.status === 401) {
       resetKiosk();
       tellOperatorEnded();
       ending = false;
@@ -82,5 +96,10 @@ async function runEnd({ reason, confirmed }) {
 export async function endSession({ reason = 'button', confirmed = false } = {}) {
   if (ending) return;
   ending = true;
-  await runEnd({ reason, confirmed });
+  if (reason === 'no_touch') quietEnding = true;
+  try {
+    await runEnd({ reason, confirmed });
+  } finally {
+    quietEnding = false;
+  }
 }

@@ -8,13 +8,16 @@ import { isMember } from '../guestAccess';
 import { slotLabel, toKoreanDate, weekdayShort } from '../helpFormat';
 import { MEMBER_NAME_KEY } from '../kioskSession';
 import { formatMarketDueLine, formatMarketSummary, formatVisitDay } from '../marketSummary';
+import houseIcon from '../assets/photo/house.svg';
+import gridIcon from '../assets/photo/grid.svg';
 import { goToScreen } from '../screenFlow';
 import { ensureSession } from '../ensureSession';
+import { announce, useSpokenLines } from '../kiosk/speech/announce';
+import { getPlayToken, stopSpeaking } from '../kiosk/speech/speak';
 import { endSession } from '../kiosk/session/endSession';
 import usePressFeedback from '../usePressFeedback';
 import HelpPress from './HelpPress';
-import KioskBar from './KioskBar';
-import TopBarActions from './TopBarActions';
+import PhotoShell from './PhotoShell';
 
 function IconNoticeMini() {
   return (
@@ -220,6 +223,49 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
   const endOpen = mode === 'end';
   const cardMode = isMember() ? 'member' : 'guest';
 
+  // 홈 안내는 세션당 한 번. 탭을 옮기거나 홈으로 돌아와도 다시 읽지 않는다.
+  // 첫 인사(G-00)가 들어 있을 때만 다 읽은 뒤에 듣기를 켠다.
+  useEffect(() => {
+    if (mode === 'end') return undefined;
+    const said = (key) => window.sessionStorage.getItem(key) === '1';
+    const keyOf = (id) => (id === 'G-06' ? 'kiosk-said-g06' : id === 'G-05' ? 'kiosk-said-g05' : 'kiosk-said-g00');
+    const parts = [];
+    if (cardMode === 'guest' && !said('kiosk-said-g06')) parts.push('G-06');
+    if (!said('kiosk-said-g05')) parts.push('G-05');
+    if (!said('kiosk-said-g00')) parts.push('G-00');
+    if (!parts.length) return undefined;
+    // 왜: 세 번 따로 읽으면 앞 인사와 뒷 인사가 겹친다. 아직 안 읽은 것만 한 번에 잇는다. 10/15
+    parts.forEach((id) => window.sessionStorage.setItem(keyOf(id), '1'));
+    // 보이는 인사·안내를 읽는다. 듣기 시작은 예전처럼 첫 인사(G-00)가 들어 있을 때만.
+    const hello = cardMode === 'guest'
+      ? '안녕하세요!'
+      : (name ? `${name}님, 안녕하세요!` : '안녕하세요!');
+    const noteLines = cardMode === 'guest'
+      ? ['자세히 보기와 신청은', '로그인 후 이용할 수 있어요.']
+      : ['이용을 마치면 메뉴에서', '로그아웃해주세요.'];
+    const screen = [hello, '원하는 메뉴를 눌러주세요.', ...noteLines];
+    const speech = screen;
+    let myToken = null;
+    announce(screen, {
+      speech,
+      listenAfter: parts.includes('G-00'),
+      onToken: (token) => { myToken = token; },
+    });
+    return () => {
+      if (myToken != null && getPlayToken() === myToken) {
+        // 왜: 내 cleanup이 인사를 끊는 경우(StrictMode 두 번 실행 등)에만 표시를 지워서 다시 읽게 한다.
+        // 버튼으로 화면을 옮겨 이미 끊긴 경우(토큰이 바뀜)는 표시를 남긴다. 홈에 돌아와도 다시 안 읽는다. 10/15
+        parts.forEach((id) => window.sessionStorage.removeItem(keyOf(id)));
+        stopSpeaking(myToken);
+      }
+    };
+  }, [mode, cardMode, name]);
+
+  useSpokenLines(endOpen, [
+    '마치실까요?',
+    '개인정보와 임시 입력 내용을 지우고 대기화면으로 돌아갑니다',
+  ]);
+
   useEffect(() => {
     let alive = true;
     // 비회원 칸은 세션만 있으면 되는 목록을 쓴다. 본인 확인(/api/me)은 부르지 않는다.
@@ -262,9 +308,13 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
   }, [cardMode]);
 
   const greeting = cardMode === 'guest'
-    ? '어서 오세요! 마을 소식이에요'
-    : (name ? `${name} 님, 안녕하세요!` : '안녕하세요!');
-  const stats = summaryCards(cardMode, cardData);
+    ? '안녕하세요!'
+    : (name ? `${name}님, 안녕하세요!` : '안녕하세요!');
+  const footNote = cardMode === 'guest'
+    ? '자세히 보기와 신청은\n로그인 후 이용할 수 있어요.'
+    : '이용을 마치면 메뉴에서\n로그아웃해주세요.';
+  // 10/15 화면에서만 뺌 — 다시 쓸 수 있음. 불러온 값으로 칸을 만들되 그리지 않는다.
+  summaryCards(cardMode, cardData);
 
   const confirmEnd = async () => {
     if (ending) return;
@@ -283,51 +333,23 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
   };
 
   return (
-    <div className="idle-shell">
-      <header className="idle-topbar">
-        <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <TopBarActions authAction="logout" onExit={() => goToScreen('F-03')} />
-      </header>
+    <PhotoShell
+      screen="A-05"
+      member={cardMode === 'member'}
+      menuBlur
+      title={greeting}
+      guide="원하는 메뉴를 눌러주세요."
+      note={footNote}
+      noteInset={cardMode === 'member'}
+      fontSizeMode={fontSizeMode}
+      onToggleFontSize={onToggleFontSize}
+    >
+      <div className="photo-vrow photo-vrow--two">
+        <VillageCard icon={houseIcon} label="내 마을이" caption="마을공지 · 품앗이 · 공동구매" onActivate={() => goToScreen('A-10')} />
+        <VillageCard icon={gridIcon} label="편의기능" caption="준비 중" disabled />
+      </div>
 
-      <section className="home-stage" data-geometry-lock aria-label="로그인 후 메뉴">
-        <section className="home-summary" data-geometry-lock aria-label={cardMode === 'guest' ? '마을 소식' : '내 현황'}>
-          <AccessibleText className={`home-hello${cardMode === 'guest' ? ' home-hello--guest' : ''}`}>{greeting}</AccessibleText>
-          <div className="home-stats">
-            {stats.map((stat) => (
-              <div className="home-stat" key={stat.id}>
-                <div className="home-stat-head">
-                  {STAT_ICONS[stat.id]}
-                  <AccessibleText className="home-stat-title">{stat.title}</AccessibleText>
-                </div>
-                {stat.lines.map((line) => (
-                  <AccessibleText
-                    key={line}
-                    className={`home-stat-line${line === '오늘 마감' || line.startsWith('마감 ') ? ' home-stat-line--due' : ''}`}
-                  >
-                    {line}
-                  </AccessibleText>
-                ))}
-              </div>
-            ))}
-          </div>
-          {cardMode === 'guest' ? (
-            <AccessibleText className="home-guest-note">자세히 보기·신청은 본인 확인 후</AccessibleText>
-          ) : null}
-        </section>
-
-        <div className="home-grid">
-          {TILES.map((tile) => (
-            <MenuTile
-              key={tile.id}
-              label={tile.label}
-              caption={tile.caption}
-              icon={tile.icon}
-              disabled={tile.disabled}
-              onActivate={() => handleTile(tile.label)}
-            />
-          ))}
-        </div>
-
+      <section className="home-stage" aria-label="로그인 후 메뉴">
         {endOpen ? (
           <div className="home-modal-layer" role="presentation">
             <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="end-title">
@@ -340,10 +362,23 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
             </div>
           </div>
         ) : null}
-
       </section>
+    </PhotoShell>
+  );
+}
 
-      <KioskBar screen="A-05" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />
-    </div>
+function VillageCard({ icon, label, caption, disabled, onActivate }) {
+  const { pressed, handlers } = usePressFeedback(onActivate, { enabled: !disabled });
+  return (
+    <button
+      type="button"
+      className={`photo-vcard photo-card-shadow${pressed ? ' is-pressed' : ''}`}
+      disabled={disabled || undefined}
+      {...handlers}
+    >
+      <img src={icon} alt="" width="224" height="224" />
+      <AccessibleText as="strong">{label}</AccessibleText>
+      <AccessibleText as="em">{caption}</AccessibleText>
+    </button>
   );
 }

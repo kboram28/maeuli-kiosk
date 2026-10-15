@@ -10,6 +10,7 @@
 // ★ 세션 토큰은 client.js가 자동으로 붙인다 — 함수마다 넘기지 않는다.
 // ─────────────────────────────────────────────────────────────────────────────
 import { api, setSessionToken } from './client';
+import { isValidEmbedding } from '../kiosk/face/faceConfig';
 
 // ═══ 세션 ════════════════════════════════════════════════════════════════════
 
@@ -22,19 +23,19 @@ export const getIdlePanel = () => api('/api/idle-panel', { noAuth: true });
 
 /**
  * MVP-00 세션 시작 — API-SES-01 · SC-16 → SC-01
- * MVP는 화면 터치로 시작하므로 trigger는 'touch' 고정.
+ * trigger 기본은 'touch'. 사람 앉음으로 열 때만 'seat_detected' 를 넘긴다.
  * ★ village_id는 보내지 않는다 (v14 MVP-00 요청은 trigger뿐).
  *   서버가 X-Kiosk-Key(단말 키)로 마을을 정한다. 등록되지 않은 값을 보내면 400 VALIDATION_FAILED.
  *   — 2026-09-21 백엔드 확인
- * @param {{ applyToken?: boolean }} [opt]
+ * @param {{ applyToken?: boolean, trigger?: string }} [opt]
  *   applyToken=false 이면 메모리 토큰을 당장 넣지 않는다.
  *   StrictMode 이중 mount 때 먼저 끝난(이미 unmount 된) 응답이 최신 토큰을 덮어쓰는 사고를 막기 위함.
  *   호출하는 화면이 살아 있을 때만 setSessionToken 을 부르면 된다.
  */
-export async function startSession({ applyToken = true } = {}) {
+export async function startSession({ applyToken = true, trigger = 'touch' } = {}) {
   const res = await api('/api/sessions', {
     method: 'POST', noAuth: true,
-    body: { trigger: 'touch' },
+    body: { trigger },
   });
   if (applyToken) setSessionToken(res.session_token);
   return res;   // { session_id, session_token, started_at, identity_status, input_mode, is_new_session }
@@ -52,7 +53,50 @@ export const verifyIdentity = (sessionId, { birthDate, pin }) =>
   api(`/api/sessions/${sessionId}/identity/verification`, {
     method: 'POST', body: { birth_date: birthDate, pin },
   });
-  // → { identity_status:'verified', identity_method:'PIN', member{member_id,display_name,village_name}, personal_access, sentences }
+  // → { identity_status:'verified', identity_method:'PIN', face_registered, member{member_id,display_name,village_name}, personal_access, sentences }
+
+// 512개가 아니면 서버로 보내지 않는다. 화면은 이 오류를 카메라 오류로 본다.
+function assertEmbedding(embedding) {
+  if (!isValidEmbedding(embedding)) throw new Error('FACE_EMBEDDING_INVALID');
+}
+
+/**
+ * 얼굴로 본인 확인 — POST /api/sessions/{id}/identity/verification/face  (BE 10/12 e07787d)
+ * 성공 응답은 PIN(verifyIdentity)과 같은 모양이고 identity_method 만 'FACE'.
+ * 최상위에 face_registered 가 있다. 얼굴 확인 성공은 항상 true.
+ * 실패: 401 IDENTITY_FAILED + details.fallback_reason='FACE_FAILED' → PIN 화면으로
+ *       409 ALREADY_VERIFIED → 이미 확인됨(성공처럼 처리) · SESSION_INVALID
+ * 얼굴 대조에는 PIN 의 단계별 잠금이 없다(BE 커밋 메시지).
+ */
+export const verifyIdentityFace = (sessionId, embedding) => {
+  assertEmbedding(embedding);
+  return api(`/api/sessions/${sessionId}/identity/verification/face`, {
+    method: 'POST', body: { embedding },
+  });
+};
+
+/**
+ * 얼굴 등록 — POST /api/sessions/{id}/identity/face-registration  (PIN 으로 확인 끝난 세션에서만)
+ * 응답 { registered: true }. 서버는 덮어쓰기라 같은 값을 다시 보내도 안전하다.
+ * 실패: 401 IDENTITY_REQUIRED(본인 확인 전) · 400 CONSENT_REQUIRED(동의 없음)
+ * 403 PIN_REQUIRED — 얼굴로 들어온 세션. 서버가 Redis identity_method 로 막는다(BE 10/14)
+ * 동의 시각은 서버가 member.face_consent_at 에 저장하고, 삭제하면 비운다. 프론트는 그 시각을 보내지 않는다.
+ */
+export const registerFace = (sessionId, { embedding, consent }) => {
+  assertEmbedding(embedding);
+  return api(`/api/sessions/${sessionId}/identity/face-registration`, {
+    method: 'POST', body: { embedding, consent },
+  });
+};
+
+/**
+ * 얼굴 지우기(동의 철회) — DELETE /api/sessions/{id}/identity/face-registration (BE 8b42aa0)
+ * 본인 확인이 끝난 세션에서만. 성공 200 { registered: false } · 본인 확인 전이면 401 IDENTITY_REQUIRED.
+ * 403 PIN_REQUIRED — 얼굴로 들어온 세션. 서버가 Redis identity_method 로 막는다(BE 10/14)
+ * 동의 시각은 서버가 member.face_consent_at 에 저장하고, 지우면 비운다. 프론트는 그 시각을 보내지 않는다.
+ */
+export const deleteFaceRegistration = (sessionId) =>
+  api(`/api/sessions/${sessionId}/identity/face-registration`, { method: 'DELETE' });
 
 /**
  * MVP-02 종료 — API-SES-05 · 화면 26 이용 종료 확인
@@ -140,6 +184,14 @@ export const getHelpRequests = (q = {}) =>
 export const getHelpRequest = (requestId) =>
   api(`/api/help-requests/${requestId}`);
   // → { ..., headcount, applied_count, remaining_count, apply_deadline_at, status{code,label} }
+
+/**
+ * API-HLP-15 모집 현황. 참여 인원만 다시 받는다.
+ * 목록·상세를 연 뒤 10초마다 부르고, updated_at 이 같으면 화면은 그대로 둔다.
+ */
+export const getHelpRequestStatus = (requestId) =>
+  api(`/api/help-requests/${requestId}/status`);
+  // → { help_request_id, request_version, applied_count, headcount, status, apply_deadline_at, seconds_to_deadline, updated_at, my_application_status? }
 
 /**
  * MVP-09 품앗이 지원 — 미리보기 — API-HLP-05 mode=preview · 화면 16 지원 최종 확인

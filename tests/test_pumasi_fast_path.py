@@ -1,0 +1,608 @@
+"""품앗이 fast path — Python 으로 정해지는 경우는 품앗이 안에서 GPT 를 부르지 않는다. [AI 추가] 261012
+
+서버·DB 없이 실제 LangGraph 를 돌린다. Jev·GPT 는 가짜로 바꾸고 호출 횟수를 센다:
+  docker compose exec api python -m pytest tests/test_pumasi_fast_path.py
+"""
+import copy
+import uuid
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from app.ai import graph
+from app.ai.nodes import pumasi as pm
+from app.ai.nodes import supervisor as sv
+from app.ai.services.list_filter import korean_day
+
+MEMBER = "member-1"
+
+
+class StubJev:
+    """TypeSafeClassifier 대신. answers[tag] 가 없으면 그 분류를 부르면 안 된다는 뜻이다."""
+    def __init__(self, **answers):
+        self.answers = answers
+        self.calls: list[str] = []
+
+    def invoke(self, request):
+        (tag, _), = request["questions"].items()
+        self.calls.append(tag)
+        if tag not in self.answers:
+            raise AssertionError(f"Jev '{tag}' 를 부르면 안 된다")
+        choice = self.answers[tag]
+        return SimpleNamespace(choices={tag: SimpleNamespace(choice=choice, confidence=1.0, probabilities={choice: 1.0})})
+
+
+class StubLLM:
+    """GPT structured output 대신. results 를 차례로 돌려주고, 없으면 부르면 안 된다는 뜻이다."""
+    def __init__(self, name):
+        self.name = name
+        self.results: list = []
+        self.calls = 0
+
+    def invoke(self, messages):
+        self.calls += 1
+        if not self.results:
+            raise AssertionError(f"{self.name} 을 부르면 안 된다")
+        return self.results.pop(0)
+
+
+@pytest.fixture
+def kiosk(monkeypatch):
+    s = SimpleNamespace(
+        supervisor=StubJev(route="pumasi"),
+        jev=StubJev(),
+        request_info=StubLLM("PumasiRequestInfo"),
+        list_filter=StubLLM("PumasiListFilter"),
+        thread=f"pumasi-fast-{uuid.uuid4().hex[:8]}",
+    )
+    monkeypatch.setattr(sv, "supervisor_classifier", s.supervisor)
+    monkeypatch.setattr(pm, "pumasi_classifier", s.jev)
+    monkeypatch.setattr(pm, "pumasi_request_info_model", s.request_info)
+    monkeypatch.setattr(pm, "pumasi_list_filter_model", s.list_filter)
+    # 품앗이의 나머지 GPT 호출(지원 대상 판단, 취소 대상 판단)도 세어 둔다 [AI 추가] 261012
+    s.apply_decision = StubLLM("PumasiApplyDecision")
+    s.cancel_select = StubLLM("PumasiCancelSelectDecision")
+    monkeypatch.setattr(pm, "model", SimpleNamespace(with_structured_output=lambda schema: s.apply_decision))
+    monkeypatch.setattr(pm, "pumasi_cancel_select_model", s.cancel_select)
+    s.gpt_calls = lambda: s.request_info.calls + s.list_filter.calls + s.apply_decision.calls + s.cancel_select.calls
+    # 실행 환경의 USE_MOCK 과 상관없이 모의 데이터로 돌린다 (목록·지원 확정·취소가 실제 백엔드를 부르지 않게) [AI 추가] 261012
+    # settings 는 한 객체를 함께 쓰므로 pumasi 노드와 pumasi_service 모두 모의 경로를 탄다.
+    monkeypatch.setattr(pm.settings, "use_mock", True)
+    # 지원 확정이 모의 목록을 바꾸지 않도록 복사본을 쓰고, 내 확정 일정은 테스트가 정한다
+    monkeypatch.setattr(pm, "MOCK_PUMASI_HELP_REQUEST_LIST", copy.deepcopy(pm.MOCK_PUMASI_HELP_REQUEST_LIST))
+    monkeypatch.setattr(pm, "MOCK_PUMASI_HELP_APPLICATION", copy.deepcopy(pm.MOCK_PUMASI_HELP_APPLICATION))
+    s.schedule = []
+    monkeypatch.setattr(pm, "fetch_my_confirmed_pumasi_schedule", lambda member_id: s.schedule)
+
+    def say(text, member=MEMBER, **jev_answers):
+        s.jev.answers = jev_answers
+        s.jev.calls.clear()
+        return graph.app.invoke(
+            {"input_mode": "TEXT", "user_message": text, "member_id": member, "session_token": "token", "response": ""},
+            config={"configurable": {"thread_id": s.thread}},
+        )
+    s.say = say
+    return s
+
+
+# A. 모집 시작
+@pytest.mark.parametrize("text", ["품앗이 사람 모집해줘", "일손 좀 구해야겠어", "품앗이 요청 하나 등록할래"])
+def test_request_start_without_slot_no_gpt(kiosk, text):
+    out = kiosk.say(text, route="PUMASI_REQUEST")
+    assert kiosk.request_info.calls == 0
+    assert out["action"] == "PUMASI_REQUEST_COLLECTING"
+    assert out["response"] == "품앗이는 언제 진행하실 건가요?"
+    assert out["pumasi_missing_fields"][0] == "work_date"
+
+
+def test_request_start_then_vague_answer_uses_gpt(kiosk):  # Python 으로 정해지지 않는 답만 Jev(답의 성격) -> GPT
+    kiosk.say("품앗이 사람 모집해줘", route="PUMASI_REQUEST")
+    kiosk.request_info.results = [pm.PumasiRequestInfo(work_date="2099-10-20")]
+    out = kiosk.say("모레쯤 아무 때나", slot_answer="VALUE")
+    assert kiosk.request_info.calls == 1
+    assert kiosk.jev.calls == ["slot_answer"]  # 모으는 중에는 품앗이 의도 분류(route)를 다시 하지 않는다
+    assert out["pumasi_request_state"]["work_date"] == "2099-10-20"
+    assert out["response"] == "품앗이는 오전에 하실 건가요, 오후에 하실 건가요?"
+
+
+@pytest.mark.parametrize("text", [
+    "고추 따는 사람 구해줘", "밭일 좀 도와줘", "내일 사람 구해줘", "사람 3명 구해줘",
+    "10월 20일 오전에 마을회관 앞에서 화단 물주기 도와줄 사람 모집해줘",
+])
+def test_request_start_with_slot_uses_gpt(kiosk, text):
+    kiosk.request_info.results = [pm.PumasiRequestInfo()]
+    kiosk.say(text, route="PUMASI_REQUEST")
+    assert kiosk.request_info.calls == 1
+
+
+def test_request_nonmember_no_gpt(kiosk):
+    out = kiosk.say("품앗이 사람 모집해줘", member=None, route="PUMASI_REQUEST")
+    assert kiosk.request_info.calls == 0
+    assert out["action"] == "PUMASI_REQUEST_MEMBER_ONLY"
+
+
+def start_request(kiosk):  # "품앗이 사람 모집해줘" -> 날짜를 묻는 단계
+    out = kiosk.say("품앗이 사람 모집해줘", route="PUMASI_REQUEST")
+    assert out["response"] == "품앗이는 언제 진행하실 건가요?"
+    return out
+
+
+# B. 묻는 항목의 명백한 값은 Python 으로
+def test_request_slots_python_first(kiosk):
+    start_request(kiosk)
+
+    out = kiosk.say("모레 오전에 해줘")  # 날짜 + 함께 말한 시간대
+    assert kiosk.request_info.calls == 0 and kiosk.jev.calls == []
+    assert out["pumasi_request_state"]["time_slot"]["code"] == "MORNING"
+    assert out["response"] == "품앗이를 어디에서 진행하실 건가요?"
+
+    kiosk.request_info.results = [pm.PumasiRequestInfo(place="마을회관")]  # 장소·할 일은 자유로운 말이라 GPT
+    out = kiosk.say("마을회관", slot_answer="VALUE")
+    kiosk.request_info.results = [pm.PumasiRequestInfo(task="화단 물주기")]
+    out = kiosk.say("화단 물주기", slot_answer="VALUE")
+    assert kiosk.request_info.calls == 2
+
+    out = kiosk.say("필요 없어")  # 준비물 없음: 그만두기(STOP)가 아니다
+    assert kiosk.jev.calls == [] and out["pumasi_request_state"]["equipment"] == "없음"
+    assert out["response"] == "몇 명을 모집하시나요?"
+
+    out = kiosk.say("두 명이요")
+    assert kiosk.jev.calls == [] and out["pumasi_request_state"]["headcount"] == 2
+
+    out = kiosk.say("내일 오후 6시까지")
+    assert kiosk.jev.calls == [] and kiosk.request_info.calls == 2
+    assert out["action"] == "pumasi_confirm"
+    assert out["pumasi_request_state"]["apply_deadline_at"].endswith("T18:00:00+09:00")
+
+
+def test_request_past_date_is_asked_again(kiosk):
+    start_request(kiosk)
+    out = kiosk.say("어제 오후에 도와줘")
+    assert kiosk.request_info.calls == 0 and kiosk.jev.calls == []
+    yesterday = korean_day((pm.now_kst().date() - timedelta(days=1)).isoformat())
+    assert out["response"] == (
+        f"{yesterday}은 이미 지난 날짜예요. 작업 날짜는 내일 이후로 정해 주세요.\n품앗이는 언제 진행하실 건가요?"
+    )
+    assert "work_date" not in out["pumasi_request_state"]
+    assert out["pumasi_request_state"]["time_slot"]["code"] == "AFTERNOON"
+
+
+def test_request_invalid_calendar_date(kiosk):
+    start_request(kiosk)
+    out = kiosk.say("2월 30일에 부탁해")
+    assert kiosk.request_info.calls == 0
+    assert out["response"] == "2월 30일은 없는 날짜예요.\n품앗이는 언제 진행하실 건가요?"
+
+
+def test_request_calendar_date_not_guessed(kiosk):  # 달력이 있어야 아는 날은 GPT 가 비워 두고 날짜로 다시 묻는다
+    start_request(kiosk)
+    kiosk.request_info.results = [pm.PumasiRequestInfo()]
+    out = kiosk.say("이번 추석 전날에 부탁해", slot_answer="VALUE")
+    assert kiosk.request_info.calls == 1
+    assert out["response"] == "몇 월 며칠인지 날짜로 말씀해 주세요.\n품앗이는 언제 진행하실 건가요?"
+
+
+# C. 답의 성격 (Jev): DEFER / STOP / OTHER 는 GPT 없이
+def test_request_place_deferred_is_undecided(kiosk):
+    start_request(kiosk)
+    kiosk.say("모레 오전")
+    out = kiosk.say("주소는 나중에 알려줄게", slot_answer="DEFER")
+    assert kiosk.request_info.calls == 0 and kiosk.jev.calls == ["slot_answer"]
+    assert out["pumasi_request_state"]["place"] == "미정"
+    assert out["response"] == "장소는 '미정'으로 둘게요.\n어떤 일을 도와줄 사람을 모집하시나요?"
+
+
+def test_request_date_cannot_be_deferred(kiosk):
+    start_request(kiosk)
+    out = kiosk.say("날짜는 나중에 정할게", slot_answer="DEFER")
+    assert kiosk.request_info.calls == 0
+    assert out["response"] == "모집 글을 올리려면 날짜가 지금 필요해요.\n품앗이는 언제 진행하실 건가요?"
+
+
+def test_request_stop_while_collecting(kiosk):
+    start_request(kiosk)
+    out = kiosk.say("아 됐다 필요없겠다", slot_answer="STOP")
+    assert kiosk.request_info.calls == 0
+    assert out["action"] == "PUMASI_REQUEST_STOPPED" and out["pumasi_request_state"] is None
+
+
+# D. 필수값이 남았는데 확인하는 말만 함
+def test_confirm_words_with_missing_field_asks_again(kiosk):
+    kiosk.request_info.results = [pm.PumasiRequestInfo(
+        time_slot_code="MORNING", time_slot_label="오전", place="마을회관", task="청소", equipment="빗자루",
+        headcount=2, apply_deadline_at="2099-10-18T23:59:00+09:00",
+    )]
+    out = kiosk.say("오전에 마을회관 청소할 사람 2명 모집해줘. 준비물은 빗자루고 10월 18일까지 받을게", route="PUMASI_REQUEST")
+    assert out["response"] == "품앗이는 언제 진행하실 건가요?"
+
+    out = kiosk.say("그대로 등록해", slot_answer="OTHER", route="PUMASI_REQUEST")
+    assert kiosk.request_info.calls == 1  # 첫 턴의 추출 1회뿐
+    assert kiosk.jev.calls == ["slot_answer", "route"]  # 다른 품앗이 기능 요청인지 한 번 더 본다 (모집이면 그대로)
+    assert out["action"] == "PUMASI_REQUEST_COLLECTING"
+    assert out["response"] == "품앗이는 언제 진행하실 건가요?"
+
+
+# E·F. 목록 검색: 목록에 있는 이름은 Python 으로, 내 지원 내역은 따로
+def test_plain_list_has_no_my_applications(kiosk):
+    out = kiosk.say("품앗이 뭐 있어?", route="PUMASI_LIST")
+    assert kiosk.list_filter.calls == 0
+    assert out["action"] == "PUMASI_HELP_REQUEST_LIST"
+    assert "내 품앗이 지원 내역" not in out["response"]
+
+
+def test_list_search_by_task_name_no_gpt(kiosk):
+    out = kiosk.say("창고에 쌀 포대 옮기기 품앗이 보여줘", route="PUMASI_LIST")
+    assert kiosk.list_filter.calls == 0
+    assert [p["task"] for p in out["pumasi_last_list"]] == ["창고에 쌀 포대 옮기기"]
+    assert out["response"].startswith("창고에 쌀 포대 옮기기 조건에 맞는 품앗이 목록이에요.")
+    assert "내 품앗이 지원 내역" not in out["response"]
+
+
+def test_list_search_by_date_and_time_slot_no_gpt(kiosk):
+    out = kiosk.say("오후에 하는 품앗이 있어?", route="PUMASI_LIST")
+    assert kiosk.list_filter.calls == 0
+    assert out["pumasi_last_list"] and all(p["time_slot"]["code"] == "AFTERNOON" for p in out["pumasi_last_list"])
+
+
+def test_my_applications_only(kiosk):
+    out = kiosk.say("내가 지원한 내역 보여줘")
+    assert kiosk.list_filter.calls == 0 and kiosk.jev.calls == []
+    assert out["action"] == "PUMASI_MY_APPLICATION_LIST"
+    assert out["response"].startswith("내 품앗이 지원 내역이에요.")
+    assert "품앗이 목록이에요" not in out["response"]
+
+
+# G. 직전 검색 결과에 대고 "나도 참여할게"
+def test_apply_to_single_full_result_says_unavailable(kiosk):
+    kiosk.say("창고에 쌀 포대 옮기기 품앗이 보여줘", route="PUMASI_LIST")
+    out = kiosk.say("나도 참여할게")
+    assert kiosk.jev.calls == []
+    assert out["action"] == "PUMASI_APPLY_UNAVAILABLE"
+    assert out["response"] == "창고에 쌀 포대 옮기기 품앗이는 현재 지원할 수 없습니다."
+
+
+def test_apply_to_single_open_result_selects_it(kiosk):
+    kiosk.say("고추 거 보여줘", route="PUMASI_LIST")
+    out = kiosk.say("나도 참여할게")
+    assert kiosk.jev.calls == []
+    assert out["selected_pumasi"]["task"] == "고추밭 고추 따기"
+    assert out["action"] in ("pumasi_apply_confirm", "pumasi_apply_conflict_confirm")
+
+
+def test_apply_to_many_results_asks_which_then_number(kiosk):
+    first = kiosk.say("마을회관 거 보여줘", route="PUMASI_LIST")
+    shown = first["pumasi_last_list"]
+    assert len(shown) > 1
+
+    out = kiosk.say("나도 참여할게")
+    assert out["action"] == "PUMASI_APPLY_LIST"
+    assert out["response"].startswith("방금 보여드린 품앗이 중 어느 것에 지원하시겠어요?")
+
+    out = kiosk.say("2번")
+    assert out["selected_pumasi"]["help_request_id"] == shown[1]["help_request_id"]
+
+
+# H. 빈 검색 결과 뒤의 혼잣말은 새 모집으로 바로 가지 않는다
+def test_comment_after_empty_result_asks_what_next(kiosk):
+    kiosk.list_filter.results = [pm.PumasiListFilter(place="서울역", task="고추", date_from="2026-12-31", date_to="2026-12-31")]
+    out = kiosk.say("12월 31일 밤에 서울역에서 하는 고추 따기 품앗이 있어?", route="PUMASI_LIST")
+    assert out["pumasi_last_list"] == []
+
+    out = kiosk.say("도와줄 수 있는 사람이 없네", empty_list_followup="COMMENT")
+    assert kiosk.jev.calls == ["empty_list_followup"]  # 일반 의도 분류(route)는 부르지 않는다
+    assert kiosk.request_info.calls == 0
+    assert out["action"] == "PUMASI_HELP_REQUEST_LIST"
+    assert out["response"] == "다른 조건으로 찾아볼까요, 아니면 새 품앗이를 모집할까요?"
+
+    kiosk.request_info.results = [pm.PumasiRequestInfo()]
+    out = kiosk.say("그럼 내가 모집할래", empty_list_followup="REQUEST")
+    assert out["action"] == "PUMASI_REQUEST_COLLECTING"
+
+
+def pumasi_item(task):
+    return next(dict(p) for p in pm.fetch_pumasi_list() if p["task"] == task)
+
+
+# I. 같은 시간대 충돌에서 "둘 다 갈게"
+def test_conflict_both_is_not_keep(kiosk):
+    kiosk.schedule = [{**pumasi_item("마을회관 화단 잡초 뽑기"), "application_id": "HA-OLD"}]
+    out = kiosk.say("감자밭 감자 캐기 품앗이에 지원할래", route="PUMASI_APPLY")
+    assert out["action"] == "pumasi_apply_conflict_confirm"
+
+    out = kiosk.say("둘 다 갈게")
+    assert kiosk.jev.calls == []  # 규칙으로
+    assert out["action"] == "pumasi_apply_conflict_confirm"
+    assert out["response"].startswith("두 품앗이가 같은 시간대라 모두 참여할 수 없어요.\n기존 품앗이와 새 품앗이 중 하나를 골라 주세요.")
+
+    out = kiosk.say("글쎄 뭐가 좋을까", apply_conflict="unclear")  # 애매하면 Jev
+    assert kiosk.jev.calls == ["apply_conflict"]
+    assert out["action"] == "pumasi_apply_conflict_confirm"
+
+    out = kiosk.say("1번")
+    assert out["action"] == "PUMASI_APPLY_COMPLETED"
+    assert out["response"] == "알겠습니다. 기존에 지원한 '마을회관 화단 잡초 뽑기' 품앗이를 그대로 유지할게요."
+
+
+# M. 끝난 뒤 대상 없이 "다시 …"
+def test_repeat_after_apply_completed_asks_which(kiosk):
+    kiosk.say("고추밭 고추 따기 품앗이에 지원할래", route="PUMASI_APPLY")
+    out = kiosk.say("응", apply_confirm="confirm")
+    assert out["action"] == "PUMASI_APPLY_COMPLETED"
+
+    out = kiosk.say("다시 수락할게")
+    assert kiosk.jev.calls == []
+    assert out["action"] == "PUMASI_APPLY_CLARIFY"
+    assert out["response"] == "'고추밭 고추 따기' 품앗이 지원은 이미 완료됐어요.\n어떤 품앗이를 말씀하시는지 알려 주세요."
+
+
+def test_repeat_with_target_after_completed_applies(kiosk):  # 대상을 말하면 평소처럼 지원
+    kiosk.say("고추밭 고추 따기 품앗이에 지원할래", route="PUMASI_APPLY")
+    kiosk.say("응", apply_confirm="confirm")
+    out = kiosk.say("또 마을회관 대청소도 지원할래")
+    assert out["selected_pumasi"]["task"] == "마을회관 대청소"
+
+
+def test_repeat_list_after_completed_shows_list(kiosk):  # "다시 목록 보여줘" 는 되묻지 않는다
+    kiosk.say("고추밭 고추 따기 품앗이에 지원할래", route="PUMASI_APPLY")
+    kiosk.say("응", apply_confirm="confirm")
+    out = kiosk.say("다시 목록 보여줘", route="PUMASI_LIST")
+    assert out["action"] == "PUMASI_HELP_REQUEST_LIST"
+
+
+# J. GPT 가 뽑은 날짜도 Python 으로 확인한다
+FULL_REQUEST = dict(
+    work_date="2099-10-20", time_slot_code="MORNING", time_slot_label="오전", place="마을회관 앞", task="화단 물주기",
+    equipment="없음", headcount=3, apply_deadline_at="2099-10-18T18:00:00+09:00",
+)
+
+
+def test_gpt_invalid_calendar_date_not_saved(kiosk):
+    kiosk.request_info.results = [pm.PumasiRequestInfo(**{**FULL_REQUEST, "work_date": "2099-02-30"})]
+    out = kiosk.say("2월 30일 오전에 마을회관 앞 화단 물주기 3명 모집해줘", route="PUMASI_REQUEST")
+    assert "work_date" not in out["pumasi_request_state"]
+    assert out["response"] == "2월 30일은 없는 날짜예요.\n품앗이는 언제 진행하실 건가요?"
+
+
+def test_gpt_deadline_after_work_date_not_saved(kiosk):
+    kiosk.request_info.results = [pm.PumasiRequestInfo(**{**FULL_REQUEST, "apply_deadline_at": "2099-10-25T18:00:00+09:00"})]
+    out = kiosk.say("10월 20일 오전 마을회관 앞 화단 물주기 3명, 25일까지 받을게", route="PUMASI_REQUEST")
+    assert "apply_deadline_at" not in out["pumasi_request_state"]
+    assert out["response"] == (
+        "모집 마감(10월 25일 오후 6시까지)이 작업 날짜(10월 20일)보다 늦어요. 작업 날짜 전으로 정해 주세요.\n"
+        "품앗이 지원은 언제까지 받을까요?"
+    )
+
+
+def test_gpt_past_deadline_not_saved(kiosk):
+    kiosk.request_info.results = [pm.PumasiRequestInfo(**{**FULL_REQUEST, "apply_deadline_at": "2020-10-18T18:00:00+09:00"})]
+    out = kiosk.say("화단 물주기 모집해줘", route="PUMASI_REQUEST")
+    assert "apply_deadline_at" not in out["pumasi_request_state"]
+    assert out["response"].startswith("10월 18일 오후 6시까지는 이미 지난 때예요.")
+
+
+def test_unreadable_deadline_is_asked_again_not_saved_as_text(kiosk):  # 발화를 그대로 마감으로 저장하던 모의 보정 제거
+    kiosk.request_info.results = [pm.PumasiRequestInfo(**{**FULL_REQUEST, "apply_deadline_at": None})]
+    kiosk.say("10월 20일 오전 마을회관 앞 화단 물주기 3명 모집해줘", route="PUMASI_REQUEST")
+    kiosk.request_info.results = [pm.PumasiRequestInfo()]
+    out = kiosk.say("작업 전날 저녁쯤", slot_answer="VALUE")
+    assert "apply_deadline_at" not in out["pumasi_request_state"]
+    assert out["response"] == "품앗이 지원은 언제까지 받을까요?"
+
+
+# K. "지금 바로 와줘" 는 오늘/오전 등으로 바꾸지 않는다
+def test_immediate_request_while_asking_date(kiosk):
+    start_request(kiosk)
+    out = kiosk.say("지금 바로 와줘")
+    assert kiosk.request_info.calls == 0 and kiosk.jev.calls == []
+    assert "work_date" not in out["pumasi_request_state"] and "time_slot" not in out["pumasi_request_state"]
+    assert out["response"] == (
+        "품앗이는 지금 바로 오는 방식으로는 모집할 수 없어요. 내일 이후 날짜와 오전·오후·종일 중에서 정해 주세요.\n"
+        "품앗이는 언제 진행하실 건가요?"
+    )
+
+
+def test_immediate_request_at_start_drops_guessed_date(kiosk):
+    today = pm.now_kst().date().isoformat()
+    kiosk.request_info.results = [pm.PumasiRequestInfo(task="고추 따기", work_date=today, time_slot_code="MORNING", time_slot_label="오전")]
+    out = kiosk.say("지금 당장 고추 딸 사람 구해줘", route="PUMASI_REQUEST")
+    assert out["pumasi_request_state"] == {"task": "고추 따기"}
+    assert out["response"].startswith("품앗이는 지금 바로 오는 방식으로는 모집할 수 없어요.")
+
+
+# L. 최종 확인에서 고치기
+def test_modify_at_confirm_updates_and_asks_again(kiosk, monkeypatch):
+    created = []
+    monkeypatch.setattr(pm, "create_pumasi_request", lambda request: created.append(dict(request)) or
+                        {"success": True, "request": {"help_request_id": "HR-NEW"}})
+
+    kiosk.request_info.results = [pm.PumasiRequestInfo(**FULL_REQUEST)]
+    out = kiosk.say("10월 20일 오전 마을회관 앞 화단 물주기 3명 모집해줘. 준비물 없고 18일 오후 6시까지", route="PUMASI_REQUEST")
+    assert out["action"] == "pumasi_confirm" and "- 모집 인원: 3명" in out["response"]
+
+    kiosk.request_info.results = [pm.PumasiRequestInfo(headcount=2, time_slot_code="AFTERNOON", time_slot_label="오후")]
+    out = kiosk.say("세 명 말고 두 명으로, 오전 말고 오후로 해줘", request_confirm="modify")
+    assert kiosk.request_info.calls == 2
+    assert out["action"] == "pumasi_confirm"
+    assert out["response"].startswith("말씀하신 대로 바꿨어요.\n다음 내용으로 품앗이 사람을 모집할까요?")
+    assert "- 모집 인원: 2명" in out["response"] and "- 시간: 오후" in out["response"]
+    assert out["pumasi_request_state"]["place"] == "마을회관 앞"  # 바꾸지 않은 값은 그대로
+
+    kiosk.request_info.results = [pm.PumasiRequestInfo()]  # 새 값 없이 "장소를 바꿔줘"
+    out = kiosk.say("장소를 바꿔줘", request_confirm="modify")
+    assert out["action"] == "pumasi_confirm"
+    assert out["response"].startswith("무엇을 어떻게 바꿀지 말씀해 주세요.")
+
+    out = kiosk.say("응 그렇게 해", request_confirm="confirm")
+    assert out["action"] == "PUMASI_REQUEST_COMPLETED"
+    assert created[0]["headcount"] == 2 and created[0]["time_slot"]["code"] == "AFTERNOON"
+
+
+# 최종 확인에서 망설임("응 아니 잠깐"): 지우지도 GPT 를 부르지도 않고 요약을 다시 보여준다
+def test_hold_at_confirm_shows_summary_again(kiosk):
+    kiosk.request_info.results = [pm.PumasiRequestInfo(**FULL_REQUEST)]
+    kiosk.say("10월 20일 오전 마을회관 앞 화단 물주기 3명 모집해줘. 준비물 없고 18일 오후 6시까지", route="PUMASI_REQUEST")
+
+    out = kiosk.say("응 아니 잠깐", request_confirm="hold")
+    assert kiosk.request_info.calls == 1  # 첫 턴의 추출뿐
+    assert out["action"] == "pumasi_confirm"
+    assert out["pumasi_request_state"]["task"] == "화단 물주기"  # 모으던 내용 그대로
+    assert out["response"].startswith(
+        "네, 천천히 확인해 보세요. 이대로 올릴지, 바꿀 곳이 있는지, 그만둘지 말씀해 주세요.\n다음 내용으로 품앗이 사람을 모집할까요?"
+    )
+
+    out = kiosk.say("응 올려줘", request_confirm="confirm")  # 이어서 정하면 평소처럼
+    assert out["action"] in ("PUMASI_REQUEST_COMPLETED", "PUMASI_REQUEST_FAILED")
+
+
+# 회귀: 지원 취소 흐름 (번호로 고르고 확인) + 빈 검색 결과 뒤의 취소 요청
+def cancel_fixture(kiosk, monkeypatch):
+    item = {**pumasi_item("고추밭 고추 따기"), "status": {"code": "APPLIED", "label": "지원 완료"}, "work_date": "2099-10-20"}
+    monkeypatch.setattr(pm, "fetch_my_pumasi_application_items", lambda member_id: {"success": True, "data": [item]})
+    cancelled = []
+    monkeypatch.setattr(pm, "cancel_existing_pumasi_application",
+                        lambda state, help_request_id: cancelled.append(help_request_id) or {"success": True})
+    return item, cancelled
+
+
+def test_cancel_flow_still_works(kiosk, monkeypatch):
+    item, cancelled = cancel_fixture(kiosk, monkeypatch)
+    out = kiosk.say("품앗이 지원한 거 취소할래", route="PUMASI_CANCEL")
+    assert out["action"] == "PUMASI_CANCEL_LIST"
+    out = kiosk.say("1번")
+    assert out["action"] == "pumasi_cancel_confirm"
+    out = kiosk.say("응", cancel_confirm="confirm")
+    assert out["action"] == "PUMASI_CANCEL_COMPLETED" and cancelled == [item["help_request_id"]]
+    assert kiosk.gpt_calls() == 0
+
+
+def test_cancel_after_empty_search_goes_to_cancel(kiosk, monkeypatch):
+    cancel_fixture(kiosk, monkeypatch)
+    kiosk.list_filter.results = [pm.PumasiListFilter(place="서울역")]
+    kiosk.say("서울역 근처 품앗이 있어?", route="PUMASI_LIST")
+    out = kiosk.say("지원한 거 취소할래", empty_list_followup="CANCEL")
+    assert out["action"] == "PUMASI_CANCEL_LIST"
+
+
+# O. 성능 목표: 아래 말은 품앗이 안에서 GPT 를 한 번도 부르지 않는다 (Jev 는 닫힌 선택에만)
+def test_performance_targets_no_gpt(kiosk, monkeypatch):
+    monkeypatch.setattr(pm, "create_pumasi_request", lambda request: {"success": True, "request": {"help_request_id": "HR-NEW"}})
+    work_day = pm.now_kst().date() + timedelta(days=8)  # "10월 20일" 처럼 말하되 언제 돌려도 앞날이 되도록
+    deadline_day = work_day - timedelta(days=2)
+
+    out = kiosk.say("품앗이 사람 모집해줘", route="PUMASI_REQUEST")
+    assert out["response"] == "품앗이는 언제 진행하실 건가요?"
+    out = kiosk.say("그대로 등록해", slot_answer="OTHER", route="PUMASI_REQUEST")  # 날짜가 빠졌으니 같은 질문
+    assert out["response"] == "품앗이는 언제 진행하실 건가요?"
+    out = kiosk.say(f"{work_day.month}월 {work_day.day}일")
+    assert out["response"] == "품앗이는 오전에 하실 건가요, 오후에 하실 건가요?"
+    out = kiosk.say("오전")
+    assert out["pumasi_request_state"]["time_slot"]["code"] == "MORNING"
+    assert kiosk.gpt_calls() == 0
+
+    kiosk.request_info.results = [pm.PumasiRequestInfo(place="마을회관"), pm.PumasiRequestInfo(task="청소")]
+    kiosk.say("마을회관", slot_answer="VALUE")  # 장소·할 일은 자유로운 말이라 GPT 가 맞다
+    kiosk.say("청소", slot_answer="VALUE")
+    assert kiosk.gpt_calls() == 2
+
+    out = kiosk.say("없어")
+    assert out["pumasi_request_state"]["equipment"] == "없음"
+    out = kiosk.say("2명")
+    assert out["pumasi_request_state"]["headcount"] == 2
+    out = kiosk.say(f"{deadline_day.month}월 {deadline_day.day}일 오후 6시까지")
+    assert out["action"] == "pumasi_confirm"
+    out = kiosk.say("세 명으로 바꿔줘", request_confirm="modify")  # 고치기도 새 값이 명백하면 Python
+    assert out["action"] == "pumasi_confirm" and out["pumasi_request_state"]["headcount"] == 3
+    out = kiosk.say("응", request_confirm="confirm")
+    assert out["action"] == "PUMASI_REQUEST_COMPLETED"
+    assert kiosk.gpt_calls() == 2  # 위의 장소·할 일 2회뿐
+
+    out = kiosk.say("품앗이 지원할래", route="PUMASI_APPLY")
+    assert out["action"] == "PUMASI_APPLY_LIST"
+    out = kiosk.say("첫 번째 거")
+    assert out["action"] == "pumasi_apply_confirm"
+    out = kiosk.say("응", apply_confirm="confirm")
+    assert out["action"] == "PUMASI_APPLY_COMPLETED"
+
+    out = kiosk.say("품앗이 뭐 있어?", route="PUMASI_LIST")
+    assert out["action"] == "PUMASI_HELP_REQUEST_LIST"
+    out = kiosk.say("내 지원 내역 보여줘")
+    assert out["action"] == "PUMASI_MY_APPLICATION_LIST"
+    assert kiosk.gpt_calls() == 2
+
+
+# 결과 보고: 화면(내 품앗이 E-10)으로 보내기만 한다 [AI 추가] 261012
+@pytest.mark.parametrize("text", ["품앗이 결과 보고할래", "결과 알려줄게", "누가 왔는지 알려줄게"])
+def test_result_report_opens_screen(kiosk, text):
+    out = kiosk.say(text, route="PUMASI_RESULT_REPORT")
+    assert kiosk.jev.calls == ["route"] and kiosk.gpt_calls() == 0
+    assert out["action"] == "PUMASI_RESULT_REPORT"
+    assert out["response"] == "품앗이 결과보고 화면을 열어드릴게요."
+
+
+def test_result_report_member_only(kiosk):
+    out = kiosk.say("품앗이 결과 보고할래", member=None, route="PUMASI_RESULT_REPORT")
+    assert kiosk.gpt_calls() == 0
+    assert out["action"] == "PUMASI_RESULT_REPORT_MEMBER_ONLY"
+    assert out["response"] == "품앗이 결과보고는 본인 확인을 하신 뒤에 할 수 있어요."
+
+
+# 모집을 쓰던 중 결과 보고: 쓰던 모집은 지우지 않고 화면으로 간다, 나중에 이어서 할 수 있다
+def test_result_report_while_collecting_keeps_draft(kiosk):
+    start_request(kiosk)
+    kiosk.say("모레 오전")
+    out = kiosk.say("결과 알려줄게", slot_answer="OTHER", route="PUMASI_RESULT_REPORT")
+    assert kiosk.gpt_calls() == 0
+    assert out["action"] == "PUMASI_RESULT_REPORT"
+    assert out["response"] == "품앗이 결과보고 화면을 열어드릴게요. 작성하던 모집 내용은 그대로 남겨 둘게요."
+    assert out["pumasi_request_state"]["time_slot"]["code"] == "MORNING"
+
+    out = kiosk.say("품앗이 사람 모집해줘", route="PUMASI_REQUEST")  # 이어서: 빠진 것부터 묻는다
+    assert out["action"] == "PUMASI_REQUEST_COLLECTING"
+    assert out["response"] == "품앗이를 어디에서 진행하실 건가요?"
+
+
+def test_result_report_while_confirming_keeps_draft(kiosk):
+    kiosk.request_info.results = [pm.PumasiRequestInfo(**FULL_REQUEST)]
+    kiosk.say("10월 20일 오전 마을회관 앞 화단 물주기 3명 모집해줘. 준비물 없고 18일 오후 6시까지", route="PUMASI_REQUEST")
+
+    out = kiosk.say("결과 알려줄게", request_confirm="other", route="PUMASI_RESULT_REPORT")
+    assert out["action"] == "PUMASI_RESULT_REPORT"  # 모집이 등록되지 않는다
+    assert out["pumasi_request_state"]["task"] == "화단 물주기"
+
+
+def test_other_at_confirm_that_is_about_recruiting_shows_summary(kiosk):
+    kiosk.request_info.results = [pm.PumasiRequestInfo(**FULL_REQUEST)]
+    kiosk.say("10월 20일 오전 마을회관 앞 화단 물주기 3명 모집해줘. 준비물 없고 18일 오후 6시까지", route="PUMASI_REQUEST")
+
+    out = kiosk.say("모집은 어떻게 하는 거야", request_confirm="other", route="PUMASI_REQUEST")
+    assert out["action"] == "pumasi_confirm"
+    assert out["response"].startswith("네, 천천히 확인해 보세요.")
+
+
+def test_result_report_after_empty_search(kiosk):
+    kiosk.list_filter.results = [pm.PumasiListFilter(place="서울역")]
+    kiosk.say("서울역 근처 품앗이 있어?", route="PUMASI_LIST")
+    out = kiosk.say("누가 왔는지 알려줄게", empty_list_followup="RESULT_REPORT")
+    assert out["action"] == "PUMASI_RESULT_REPORT"
+
+
+# 날짜로 지목: 그날 지원 가능한 품앗이가 하나면 바로 지원 확인, 여럿이면 목록 [AI 추가] 261012
+# (모의 목록 날짜가 9월이라 연도 추정이 시간에 따라 바뀌지 않게 YYYY-MM-DD 로 말한다)
+def test_apply_by_date_with_one_match_selects_it(kiosk):
+    out = kiosk.say("2026-09-22 거 지원할래", route="PUMASI_APPLY")
+    assert kiosk.gpt_calls() == 0
+    assert out["selected_pumasi"]["task"] == "고추밭 고추 따기"
+    assert out["action"] in ("pumasi_apply_confirm", "pumasi_apply_conflict_confirm")
+
+
+def test_apply_by_date_with_many_matches_shows_list(kiosk):
+    out = kiosk.say("2026-09-21 거 지원할래", route="PUMASI_APPLY")
+    assert kiosk.gpt_calls() == 0
+    assert out["action"] == "PUMASI_APPLY_LIST"
+    assert len(out["pumasi_help_request_list"]) == 2
+
+
+def test_result_report_screen_mapping():
+    from app.api.ai import ACTION_SCREEN_MAP
+    assert ACTION_SCREEN_MAP["PUMASI_RESULT_REPORT"] == "E-10"

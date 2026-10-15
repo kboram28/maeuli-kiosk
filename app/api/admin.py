@@ -39,6 +39,7 @@ class ScopeOut(BaseModel):
     region_codes: list[str]
     village_ids: list[str]
     mart_id: str | None
+    equipment_site_id: str | None = None  # [백엔드 추가] 261012
 
 
 class AdminLoginOut(BaseModel):

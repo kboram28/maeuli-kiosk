@@ -9,6 +9,7 @@ def chat_once(  # 텍스트/음성
     session_token: str | None = None, 
     user_profile: dict | None = None,
     session_id: str | None = None,  # [백엔드 수정] 백엔드 공지 API 호출용 세션 ID 추가
+    callbacks: list | None = None,  # [AI 추가] 261012 로컬 실행 기록(app/ai/local_trace.py) 등
 ):
     result = app.invoke(
         {
@@ -23,32 +24,8 @@ def chat_once(  # 텍스트/음성
         config={
             "configurable": {
                 "thread_id": thread_id
-            }
-        },
-    )
-
-    return result
-
-def touch_once(  # 터치
-    member_id: int, touch_action: str, thread_id: str,
-    selected_id: str | None = None,
-    selected_quantity: int | None = None,
-    confirmed: bool | None = None,
-):
-    result = app.invoke(
-        {
-            "member_id": member_id,
-            "input_mode": "TOUCH",
-            "touch_action": touch_action,
-            "selected_id": selected_id,
-            "selected_quantity": selected_quantity,
-            "confirmed": confirmed,
-            "response": "",
-        },
-        config={
-            "configurable": {
-                "thread_id": thread_id
-            }
+            },
+            **({"callbacks": callbacks} if callbacks else {}),
         },
     )
 

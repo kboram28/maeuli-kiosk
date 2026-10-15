@@ -1,53 +1,45 @@
 import { useEffect, useState } from 'react';
-import AccessibleText from '../AccessibleText';
 import { getSessionToken, setSessionToken } from '../api/client';
 import { startSession } from '../api/kiosk';
-import { formatBirthDisplay, toApiBirthDate } from '../kiosk/device/birthDate';
+import { useSpokenError } from '../kiosk/speech/announce';
+import { toApiBirthDate } from '../kiosk/device/birthDate';
 import {
-  clearIdentityDraft,
   consumeIdentityScreenError,
   setBirthDigits,
 } from '../kiosk/identityDraft';
-import { cancelIdentity } from '../guestAccess';
-import { goToScreen } from '../screenFlow';
-import usePressFeedback from '../usePressFeedback';
+// 취소는 하단 [뒤로]가 한다. KioskBar 가 cancelIdentity 로 들어온 곳의 비회원 화면으로 보낸다.
 import { SESSION_ID_KEY } from '../kioskSession';
-import KioskBar from './KioskBar';
-import TopBarActions from './TopBarActions';
+import { IdentityErrorLine, IdentityPad, IdentitySteps } from './IdentityCard';
+import PhotoShell from './PhotoShell';
 
-// A-02 · SC-01 생년월일 입력 (본인 확인 1/2)
+// A-02 · RUN010 생년월일 (본인 확인 1/2)
 
-function DigitButton({ className = '', label, onPress }) {
-  return (
-    <button
-      type="button"
-      className={`id-key${className ? ` ${className}` : ''}`}
-      onClick={onPress}
-    >
-      <AccessibleText as="span">{label}</AccessibleText>
-    </button>
-  );
+function slotText(value, size) {
+  const chars = String(value || '').split('');
+  return Array.from({ length: size }, (_, index) => chars[index] || '—').join(' ');
 }
 
-function NextButton({ disabled, onActivate }) {
-  const { pressed, handlers } = usePressFeedback(onActivate, { enabled: !disabled });
-
-  return (
-    <button
-      type="button"
-      className={`id-key id-key--next${pressed ? ' is-pressed' : ''}`}
-      disabled={disabled}
-      {...handlers}
-    >
-      <AccessibleText as="span">다음</AccessibleText>
-    </button>
-  );
+// 없는 날짜면 월·일 칸만 빨갛게. 19520230 은 일.
+function badDateParts(digits) {
+  if (digits.length < 8) return {};
+  const year = Number(digits.slice(0, 4));
+  const month = Number(digits.slice(4, 6));
+  const day = Number(digits.slice(6, 8));
+  const bad = {};
+  if (month < 1 || month > 12) bad.month = true;
+  else {
+    const date = new Date(year, month - 1, day);
+    if (date.getMonth() !== month - 1 || date.getDate() !== day) bad.day = true;
+  }
+  return bad;
 }
 
 export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
   const [digits, setDigits] = useState('');
   // VALIDATION_FAILED 등으로 이 단계로 돌아올 때 서버 user_sentences 표시
   const [error, setError] = useState('');
+  // 화면에 뜬 날짜 오류만 읽는다.
+  useSpokenError(error);
 
   useEffect(() => {
     const pending = consumeIdentityScreenError();
@@ -76,7 +68,7 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
     setDigits((current) => {
       if (current.length >= 8) return current;
       const next = `${current}${value}`;
-      setError(next.length === 8 && !toApiBirthDate(next).ok ? '없는 날짜예요. 다시 눌러 주세요.' : '');
+      setError(next.length === 8 && !toApiBirthDate(next).ok ? '없는 날짜예요. 다시 눌러주세요.' : '');
       return next;
     });
   };
@@ -84,12 +76,6 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
   const backspace = () => {
     setError('');
     setDigits((current) => current.slice(0, -1));
-  };
-
-  // 취소는 세션을 끝내지 않는다. 들어온 곳의 비회원 화면으로 돌아간다.
-  const cancelAndLeave = () => {
-    clearIdentityDraft();
-    cancelIdentity();
   };
 
   const goNext = () => {
@@ -104,56 +90,47 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
   };
 
   const ready = toApiBirthDate(digits).ok;
+  const bad = error ? badDateParts(digits) : {};
+  const year = digits.slice(0, 4);
+  const month = digits.slice(4, 6);
+  const day = digits.slice(6, 8);
 
   return (
-    <div className="id-shell">
-      <header className="idle-topbar">
-        <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <TopBarActions authAction="logout" onExit={() => goToScreen('F-03')} />
-      </header>
-
-      <section className="id-stage" data-geometry-lock aria-label="생년월일 입력">
-        <div className="id-card">
-          <div className="id-card-head">
-            <AccessibleText className="id-title">이용 전 본인 확인</AccessibleText>
-            <span className="id-step">1 / 2</span>
+    <PhotoShell
+      screen="A-02"
+      blurBehind
+      brandBlur
+      hideNote
+      title="생년월일을 알려주세요"
+      guide="태어난 날짜 8자리를 눌러주세요."
+      fontSizeMode={fontSizeMode}
+      onToggleFontSize={onToggleFontSize}
+    >
+      <section className="photo-id-card" data-geometry-lock aria-label="생년월일 입력">
+        <IdentitySteps step={1} />
+        <div className="photo-fields">
+          <div className="photo-field is-year">
+            <small>연도</small>
+            <strong>{slotText(year, 4)}</strong>
           </div>
-          <AccessibleText className="id-guide">생년월일 8자리를 눌러주세요</AccessibleText>
-
-          <button
-            type="button"
-            className={`id-display${error ? ' is-error' : ''}`}
-            aria-label="입력한 생년월일, 누르면 한 자리 지워집니다"
-            onClick={backspace}
-          >
-            <AccessibleText as="span" className={digits ? 'id-display-value' : 'id-display-placeholder'}>
-              {digits ? formatBirthDisplay(digits) : '1952 · 03 · 16'}
-            </AccessibleText>
-          </button>
-          {error ? (
-            <AccessibleText className="id-error">{error}</AccessibleText>
-          ) : (
-            <AccessibleText className="id-example">예: 1952년 3월 16일 → 19520316</AccessibleText>
-          )}
-
-          <div className="id-pad">
-            {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((key) => (
-              <DigitButton key={key} label={key} onPress={() => append(key)} />
-            ))}
-            <DigitButton className="id-key--clear" label="지우기" onPress={backspace} />
-            <DigitButton className="id-key--zero" label="0" onPress={() => append('0')} />
-            <NextButton disabled={!ready} onActivate={goNext} />
+          <div className={`photo-field is-month${bad.month ? ' is-error' : ''}`}>
+            <small>월</small>
+            <strong>{slotText(month, 2)}</strong>
           </div>
-
-          <button type="button" className="id-cancel" onClick={cancelAndLeave}>
-            <AccessibleText as="span">취소하고 돌아가기</AccessibleText>
-          </button>
-          <AccessibleText className="id-footnote">
-            처음 온 사람만 생년월일과 비밀번호를 한 번 확인합니다
-          </AccessibleText>
+          <div className={`photo-field is-day${bad.day ? ' is-error' : ''}`}>
+            <small>일</small>
+            <strong>{slotText(day, 2)}</strong>
+          </div>
         </div>
+        <IdentityErrorLine>{error}</IdentityErrorLine>
+        <IdentityPad
+          nextLabel="다음"
+          nextDisabled={!ready}
+          onDigit={append}
+          onClear={backspace}
+          onNext={goNext}
+        />
       </section>
-      <KioskBar screen="A-02" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />
-    </div>
+    </PhotoShell>
   );
 }

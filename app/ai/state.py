@@ -6,13 +6,12 @@ class AppState(TypedDict, total=False):
     session_id: str
 
     # 입력 방식
-    input_mode: str   # "TOUCH" | "VOICE" | "TEXT"
+    input_mode: str   # "VOICE" | "TEXT"
 
     # 음성/텍스트 경로
     user_message: str
 
     # 터치 경로
-    touch_action: str
     selected_id: str
     selected_quantity: int
     confirmed: bool
@@ -23,6 +22,19 @@ class AppState(TypedDict, total=False):
     # # Supervisor # #
     selected_agent: str
     active_flow: Optional[str]  # 현재 활성 기능. 특정 기능이 완전히 끝나거나 빠져나오면 None
+
+    # # 회원 요청 # # [AI 추가] 261014
+    member_request_intent: str  # CHANGE_REQUEST | FEEDBACK
+
+    # 정보 수정 요청 [AI 추가] 261015
+    info_change_state: Optional[dict]  # topic, details(주민이 한 말 목록), summary_text, related_program_id, confirmed
+    info_change_next: Optional[str]  # 이번 턴에 갈 단계 (topic, detail, confirm, summary, submit, wait, end)
+
+    # 이용 후기·건의 [백엔드 추가] 261015 — member_request.py·graph.py는 썼는데 여기 선언이
+    # 빠져 있어서 LangGraph가 이 두 값을 상태에 반영하지 않고 버렸다(선언 안 된 키는 채널이 없어
+    # 다음 노드로 안 넘어감). 그래서 "건의할 게 있어요" 첫 턴이 빈 응답으로 끝나던 버그였음.
+    feedback_state: Optional[dict]  # service_type, category, details, summary_text, help_request_id, market_visit_id, confirmed
+    feedback_next: Optional[str]  # 이번 턴에 갈 단계 (service, category, detail, confirm, submit, summary, wait, end)
 
     # # 마을 정보 # #
     village_intent: str
@@ -55,7 +67,9 @@ class AppState(TypedDict, total=False):
     # 품앗이 지원
     pumasi_intent: str
     pumasi_help_request_list: list[dict]  # 지원 가능한 품앗이 (지원할 품앗이를 번호로 고를 때 씀)
-    my_pumasi_application_list: list[dict]  # 내가 지원한 품앗이 (지원 완료 + 작업일 안 지남) [AI 추가] 260929
+    pumasi_last_list: list[dict]  # 직전에 보여준 일반 품앗이 목록/검색 결과 ("나도 참여할게", "2번 할게" 가 가리키는 대상) [AI 추가] 261012
+    pumasi_list_followup: Optional[str]  # 빈 검색 결과 뒤 혼잣말이면 "COMMENT" (목록 노드가 다음에 할 일을 묻는다) [AI 추가] 261012
+    my_pumasi_application_list: list[dict]  # 내가 지원한 품앗이 (지원 완료·지원 취소 + 작업일 안 지남) [AI 추가] 260929 [AI 수정] 261008
     selected_pumasi: dict
     pumasi_apply_confirm: Optional[str]
     conflicting_pumasi: Optional[dict]
@@ -67,6 +81,8 @@ class AppState(TypedDict, total=False):
     pumasi_request_state: Optional[dict]
     pumasi_missing_fields: Optional[list]
     pumasi_confirm: Optional[str]  # "confirm" | "reject" | "modify"
+    pumasi_slot_answer: Optional[str]  # 묻는 항목에 대한 답의 성격 VALUE/DEFER/STOP/OTHER (pumasi 노드가 보고 pumasi_request 가 쓴다) [AI 추가] 261012
+    pumasi_request_notice: Optional[str]  # 다음 질문 앞에 붙일 안내 (받지 못한 값의 이유 등) [AI 추가] 261012
 
     # 품앗이 지원 취소 [AI 추가] 260928
     pumasi_cancel_list: list[dict]  # 취소할 수 있는 내 지원 목록 (지원 완료 + 작업일 안 지남)
@@ -86,3 +102,4 @@ class AppState(TypedDict, total=False):
     # TypedDict에 키를 먼저 선언해야 그래프가 이 값을 실어 나른다(선언 안 하면 조용히 사라짐).
     help_request_id: Optional[str]
     market_request_id: Optional[str]
+    uncertain_fields: list[str]  # [AI, 백엔드 추가] 261014

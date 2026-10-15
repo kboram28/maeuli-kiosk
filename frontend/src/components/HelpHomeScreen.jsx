@@ -1,19 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import helpIcon from '../assets/idle-help.png';
 import AccessibleText from '../AccessibleText';
 import { cancelHelpApplication, cancelHelpRequest, getHelpRequests, getMyHelpApplications, getMyHelpRequest, getMyHelpRequests } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
-import { addCaption } from '../demo/captions';
-import { clearAiHandoff, readAiHandoff } from '../demo/aiHandoff';
+// 자막·넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
+import { addCaption } from '../kiosk/ai/captions';
+import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { goIfMember, isMember } from '../guestAccess';
 import { canCancelHelp, canCancelRecruit, canCorrectHelpResult, helpCancelDeadline, isPastWorkDate, slotLabel, toKoreanDate, toKstMonthDay } from '../helpFormat';
 import { HELP_CREATED_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
+import { useSpokenLines } from '../kiosk/speech/announce';
+import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import usePressFeedback from '../usePressFeedback';
 import HelpCalendar, { marksFromRequests } from './HelpCalendar';
 import HelpPress from './HelpPress';
 import HelpResultReport from './HelpResultReport';
 import NoticeShell from './NoticeShell';
+import SaveFailedPopup from './SaveFailedPopup';
 
 function IconRecruit() {
   return (
@@ -52,6 +56,7 @@ export function HelpBoard({ onMine }) {
   const [items, setItems] = useState([]);
   const [mine, setMine] = useState([]);
   const [failed, setFailed] = useState(false);
+  useSpokenLines(failed, ['품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.']);
 
   useEffect(() => {
     let alive = true;
@@ -74,10 +79,13 @@ export function HelpBoard({ onMine }) {
   }, []);
 
   const member = isMember();
-  const recruiting = items.filter((item) => item.status?.code !== 'FULL' && item.status?.code !== 'COMPLETED');
-  const headcount = recruiting.reduce((sum, item) => sum + (Number(item.headcount) || 0), 0);
-  const applied = recruiting.reduce((sum, item) => sum + (Number(item.applied_count) || 0), 0);
-  const left = Math.max(headcount - applied, 0);
+  // 진행 중인 품앗이 — 다 찬 것(FULL)은 넣고, 마감·취소·완료는 뺀다.
+  const active = items.filter((item) => !['CLOSED', 'CANCELLED', 'COMPLETED'].includes(item.status?.code));
+  // 남은 품앗이 — 진행 중 가운데 아직 자리가 있는 것(다 찬 것 제외).
+  const recruiting = active.filter((item) => item.status?.code !== 'FULL');
+  // 참여인원·모집인원은 진행 중인 품앗이 전체를 더한다.
+  const headcount = active.reduce((sum, item) => sum + (Number(item.headcount) || 0), 0);
+  const applied = active.reduce((sum, item) => sum + (Number(item.applied_count) || 0), 0);
   const mineIds = new Set(mine.map((item) => item.help_request_id));
   const marks = marksFromRequests(items, mineIds);
 
@@ -86,14 +94,14 @@ export function HelpBoard({ onMine }) {
       <div className="help-tiles">
         <HelpTile
           label="모집하기"
-          caption={member ? `모집인원 ${headcount}명 / 잔여 ${left}석` : '일손이 필요할 때'}
+          caption={member ? `품앗이 ${active.length}건 / 남은 품앗이 ${recruiting.length}건` : '일손이 필요할 때'} // 10/12 문구 통일 (Figma S-09b)
           guestHint={!member}
           icon={<IconRecruit />}
           onActivate={() => goIfMember('E-02', { entry: 'help' })} // 취소하면 품앗이 홈
         />
         <HelpTile
           label="함께하기"
-          caption={member ? `참여인원 ${applied}명 / 대기인원 ${left}명` : `모집 중 ${recruiting.length}건`}
+          caption={member ? `참여인원 ${applied}명 / 모집인원 ${headcount}명` : `모집 중 ${recruiting.length}건`} // 10/12 문구 통일 (Figma S-09b)
           guestHint={!member}
           icon={<IconTogether />}
           onActivate={() => goIfMember('E-06', { entry: 'help' })} // 취소하면 품앗이 홈
@@ -176,7 +184,49 @@ function MinePopup() {
   const [cancelDone, setCancelDone] = useState(null);
   const [errorKind, setErrorKind] = useState('');
   const [errorText, setErrorText] = useState('');
+  const cancelTitle = confirmItem
+    ? (confirmItem.kind === 'recruit' ? '모집을 취소할까요?' : '신청을 취소할까요?')
+    : '';
+  const cancelGuide = confirmItem
+    ? `${confirmItem.task} · ${toKoreanDate(confirmItem.work_date)} ${confirmItem.time_slot?.code ? slotLabel(confirmItem.time_slot.code) : ''}`.trim()
+    : '';
+  const cancelCaption = confirmItem
+    ? (confirmItem.kind === 'recruit' ? '취소하면 모집 글이 내려가요' : '취소하면 다른 분이 신청할 수 있어요')
+    : '';
+  const doneTitle = cancelDone
+    ? (cancelDone.kind === 'recruit' ? '모집을 취소했어요' : '신청을 취소했어요')
+    : '';
+  const doneGuide = cancelDone ? `${cancelDone.task} · ${toKoreanDate(cancelDone.work_date)}`.trim() : '';
+  const errorTitle = !errorKind
+    ? ''
+    : errorKind === 'processed'
+      ? '이미 처리된 일이에요'
+      : errorKind === 'deadline'
+        ? '취소 마감이 지났어요'
+        : errorKind === 'version'
+          ? '그사이 내용이 바뀌었어요'
+          : '신청을 취소하지 못했어요';
+  const errorGuide = !errorKind
+    ? ''
+    : (errorText || (errorKind === 'processed'
+      ? '완료된 내용을 다시 처리할 수 없어요.'
+      : errorKind === 'deadline'
+        ? '작업일 전날 저녁 6시가 지났어요.'
+        : errorKind === 'version'
+          ? '목록을 다시 확인한 뒤 취소해 주세요.'
+          : '잠시 뒤 다시 눌러 주세요.'));
+  // 취소 확인·완료·실패 팝업의 제목과 안내만 읽는다.
+  useSpokenLines(Boolean(confirmItem), [cancelTitle, cancelGuide, cancelCaption]);
+  useSpokenLines(Boolean(cancelDone), [doneTitle, doneGuide]);
+  useSpokenLines(Boolean(errorKind), [errorTitle, errorGuide]);
+  useSpokenLines(failed, ['품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.']);
   const [cancelling, setCancelling] = useState(false);
+  // setState 는 비동기라 연타가 cancelling 보다 먼저 들어온다. 동기 잠금으로 막는다.
+  const isSubmittingRef = useRef(false);
+  // 저장 실패 팝업. checking 동안은 버튼을 잠근다.
+  const [saveFail, setSaveFail] = useState(null);
+  // 다시 보낼 때 처음 보낸 취소를 그대로 쓴다.
+  const pendingRef = useRef(null);
   const [reportItem, setReportItem] = useState(null);
   const [ready, setReady] = useState(false);
 
@@ -233,6 +283,8 @@ function MinePopup() {
   }, [ready, recruit, reportAsk]);
 
   const openCancelError = (error) => {
+    // 세션이 끝났으면 전역 팝업이 대기 화면으로 보냈다.
+    if (error?.code === 'SESSION_INVALID') return;
     setConfirmItem(null);
     setErrorText(error?.sentences?.[0] || '');
     if (error?.code === 'HELP_DEADLINE_PASSED') setErrorKind('deadline');
@@ -241,29 +293,78 @@ function MinePopup() {
     else setErrorKind('failed');
   };
 
+  // 취소가 저장된 뒤의 처리. 처음 취소와 저장 실패 뒤 확인이 같이 쓴다.
+  const finishCancel = (done) => {
+    setConfirmItem(null);
+    setCancelDone(done);
+    setReloadKey((key) => key + 1);
+  };
+
+  // 같은 취소를 한 번 보낸다. 모집 취소는 그때 정한 버전을 그대로 쓴다.
+  const sendCancel = (pending) => (pending.kind === 'recruit'
+    ? cancelHelpRequest(pending.help_request_id, { expectedVersion: pending.version || 1, reason: null })
+    : cancelHelpApplication(pending.application_id, { reason: null }));
+
   const confirmCancel = async () => {
-    if (!confirmItem || cancelling) return;
+    if (!confirmItem || isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     setCancelling(true);
+    // 취소 요청을 보낸 뒤의 실패만 저장 실패 팝업으로 본다. 앞의 조회 실패는 저장과 상관없다.
+    let posted = false;
+    let pending = null;
     try {
-      if (confirmItem.kind === 'recruit') {
-        let version = confirmItem.request_version;
-        if (!version) {
-          const detail = await getMyHelpRequest(confirmItem.help_request_id);
-          version = detail?.request_version;
-        }
-        await cancelHelpRequest(confirmItem.help_request_id, { expectedVersion: version || 1, reason: null });
-      } else {
-        await cancelHelpApplication(confirmItem.application_id, { reason: null });
+      let version = confirmItem.request_version;
+      if (confirmItem.kind === 'recruit' && !version) {
+        const detail = await getMyHelpRequest(confirmItem.help_request_id);
+        version = detail?.request_version;
       }
-      const done = confirmItem;
-      setConfirmItem(null);
-      setCancelDone(done);
-      setReloadKey((key) => key + 1);
+      pending = { ...confirmItem, version };
+      posted = true;
+      await sendCancel(pending);
+      finishCancel(confirmItem);
     } catch (error) {
+      if (posted && isSaveUnknown(error)) {
+        // 확인 팝업은 숨기고 그대로 둔다. [나중에 하기]면 다시 보인다.
+        pendingRef.current = pending;
+        setSaveFail({ checking: false });
+        return;
+      }
       openCancelError(error);
     } finally {
+      isSubmittingRef.current = false;
       setCancelling(false);
     }
+  };
+
+  // [다시 확인하기]. 이미 취소돼 있으면 다시 보내지 않는다.
+  const recheckCancel = async () => {
+    const pending = pendingRef.current;
+    if (isSubmittingRef.current || !pending) return;
+    isSubmittingRef.current = true;
+    setSaveFail({ checking: true });
+    const out = await recheckSave({
+      check: async () => {
+        if (pending.kind === 'recruit') {
+          const detail = await getMyHelpRequest(pending.help_request_id);
+          return detail?.status?.code === 'CANCELLED' ? detail : null;
+        }
+        // 기본 limit 이 5라 꼭 넘긴다.
+        const mine = await getMyHelpApplications({ limit: 20 });
+        return (mine?.items || []).find((item) => (
+          item.application_id === pending.application_id && item.status?.code === 'CANCELLED'
+        )) || null;
+      },
+      resend: () => sendCancel(pending),
+    });
+    isSubmittingRef.current = false;
+    if (out.kind === 'unknown') {
+      setSaveFail({ checking: false });
+      return;
+    }
+    setSaveFail(null);
+    pendingRef.current = null;
+    if (out.kind === 'error') openCancelError(out.error);
+    else finishCancel(pending);
   };
 
   const rows = tab === 'recruit' ? recruit : together;
@@ -349,7 +450,8 @@ function MinePopup() {
           <HelpPress className="notice-ghost" label="닫기" onActivate={() => goToScreen('E-01')} />
         </div>
       </div>
-      {confirmItem ? (
+      {/* 저장 실패 팝업이 떠 있는 동안은 확인 팝업을 숨긴다. 대화창이 겹치면 무응답 시간을 세지 않는다. */}
+      {confirmItem && !saveFail ? (
         <div className="help-dialog-layer" role="presentation">
           <div className="home-modal" role="dialog" aria-modal="true">
             <AccessibleText className="home-modal-title">
@@ -368,6 +470,16 @@ function MinePopup() {
           </div>
         </div>
       ) : null}
+      {/* [나중에 하기]는 팝업만 닫는다. 취소 확인 팝업으로 돌아간다. */}
+      <SaveFailedPopup
+        open={Boolean(saveFail)}
+        checking={Boolean(saveFail?.checking)}
+        onCheck={recheckCancel}
+        onLater={() => {
+          setSaveFail(null);
+          pendingRef.current = null;
+        }}
+      />
       {reportItem ? (
         <HelpResultReport
           request={reportItem.item}
