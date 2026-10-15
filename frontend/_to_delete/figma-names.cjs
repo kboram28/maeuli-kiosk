@@ -1,0 +1,11 @@
+const fs = require('fs');
+const t = fs.readFileSync('C:/Users/sdyoo/.cursor/projects/c-projects-maeuli/agent-tools/a3506447-1226-49cb-930d-c22223171eda.txt', 'utf8');
+const words = ['요청 접수', '마트 전달', '수령', '품절', '미수령', '준비 완료', 'SENT', '신청내역'];
+for (const w of words) console.log(w, t.includes(w));
+const names = [];
+const re = /name="([^"]+)"/g;
+let m;
+while ((m = re.exec(t))) names.push(m[1]);
+const hit = [...new Set(names.filter((n) => /신청|상태|접수|수령|전달|품절|S-2/.test(n)))];
+console.log('---');
+console.log(hit.slice(0, 80).join('\n'));

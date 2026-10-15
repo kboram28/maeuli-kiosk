@@ -1,0 +1,176 @@
+diff --git a/app/ai/mocks/mock_data.py b/app/ai/mocks/mock_data.py
+index 1d58366..80638b8 100644
+--- a/app/ai/mocks/mock_data.py
++++ b/app/ai/mocks/mock_data.py
+@@ -202,10 +202,10 @@ MOCK_MARKET_PRODUCT_LIST = [
+         "mart_id": "mart_001",
+         "product_name": "계란",
+         "spec_capacity": "",
+-        "spec_package": "판",
+-        "spec_count": "30구",
++        "spec_package": "15구",
++        "spec_count": "",
+         "spec_note": "",
+-        "price_hint": 8500,
++        "price_hint": 7250,
+         "is_active": True,
+         "updated_by_account_id": "admin_001",
+     },
+diff --git a/app/ai/nodes/market.py b/app/ai/nodes/market.py
+index 27d1f1c..db6f711 100644
+--- a/app/ai/nodes/market.py
++++ b/app/ai/nodes/market.py
+@@ -20,7 +20,7 @@ from app.ai.services.list_filter import compact  # 목록 검색 공통 도구 [
+ # [AI 추가] 260926
+ def _unit_of(product: dict | None) -> str:
+     # 수량 단위는 포장 단위(spec_package: 판·팩·포대·병 등)를 쓴다.
+-    # spec_count 는 포장 안의 개수(예: 계란 "30구")라서 단위로 쓰지 않는다.
++    # spec_count 는 포장 안의 개수라서 단위로 쓰지 않는다. 계란 단위는 15구.
+     package = (product or {}).get("spec_package")
+     if isinstance(package, str) and package.strip():
+         return package.strip()
+diff --git a/app/ai/nodes/pumasi.py b/app/ai/nodes/pumasi.py
+index 4a14a07..e4c0476 100644
+--- a/app/ai/nodes/pumasi.py
++++ b/app/ai/nodes/pumasi.py
+@@ -380,6 +380,23 @@ class PumasiApplyDecision(BaseModel):
+     help_request_id: str | None = None  # help_request_id: 지목한 품앗이가 목록에 존재하면 그 ID
+     wants_filter: bool = False  # True: 장소·날짜 등 조건으로 목록을 추려 달라는 요청 [AI 추가] 260928
+ 
++def _unique_named_pumasi(text: str, available_list: list) -> dict | None:
++    # "10월 11일", "2026-10-11", 할 일 이름이 가리키는 품앗이가 하나일 때만 고른다.
++    hits = []
++    for item in available_list:
++        date = str(item.get("work_date") or "")
++        task = str(item.get("task") or "")
++        spoken_date = ""
++        parts = date.split("-")
++        if len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
++            spoken_date = f"{int(parts[1])}월 {int(parts[2])}일"
++        if (date and date in text) or (spoken_date and spoken_date in text) or (task and task in text):
++            hits.append(item)
++    if len(hits) == 1:
++        return hits[0]
++    return None
++
++
+ def pumasi_apply_node(state: AppState):
+     text = state.get("user_message", "")
+ 
+@@ -469,6 +486,13 @@ def pumasi_apply_node(state: AppState):
+         PumasiApplyDecision
+     ).invoke(prompt)
+ 
++    # 날짜나 할 일이 목록의 하나와만 맞으면, 고르지 못했다고 해도 그 품앗이로 연다.
++    if not decision.has_target and not decision.wants_filter:
++        named = _unique_named_pumasi(text, available_list)
++        if named:
++            decision.has_target = True
++            decision.help_request_id = named["help_request_id"]
++
+     # 1. 특정 항목을 말하지 않은 경우 → 지원 가능 목록 (조건을 말했으면 그 조건으로 추린다)
+     if not decision.has_target or decision.wants_filter:  # [AI 수정] 260928
+         list_filter = extract_pumasi_list_filter(text) if decision.wants_filter else None  # [AI 추가] 260928
+diff --git a/app/api/ai.py b/app/api/ai.py
+index 9c14315..80baa0a 100644
+--- a/app/api/ai.py
++++ b/app/api/ai.py
+@@ -76,10 +76,12 @@ ACTION_SCREEN_MAP = {
+     "PUMASI_REQUEST_COMPLETED": "E-05",
+     # 품앗이 — 지원(참여). E-06 지원 가능 목록, E-09 지원 완료.
+     # [백엔드 수정] E-09는 "지원 완료" 화면이라(프론트 확인), 아직 완료 전인 목록/선택 단계를
+-    # 잘못 E-09로 보내던 것을 E-06(목록)으로 바로잡음. 선택만 하고 아직 확정 전(APPLY_SELECTED)은
+-    # 이 대화가 화면이 필요로 하는 값(E-07/E-08)을 갖고 있지 않아 화면 이동을 안 한다.
++    # 잘못 E-09로 보내던 것을 E-06(목록)으로 바로잡음. 하나를 고르면 상세(E-07)로 보낸다.
+     "PUMASI_HELP_REQUEST_LIST": "E-06",
+     "PUMASI_APPLY_LIST": "E-06",
++    # 하나를 고르면 함께하기 상세(E-07). 화면은 모집 번호만 있으면 내용을 다시 읽는다.
++    "PUMASI_APPLY_SELECTED": "E-07",
++    "pumasi_apply_confirm": "E-07",
+     # [백엔드 추가] 260930 — 비회원이 "지원하고 싶어"라고 하면 "지원은 본인 확인 뒤에, 목록은
+     # 볼 수 있어요"라고 말은 하면서 화면은 안 움직이고 있었음. E-06은 본인 확인 없이도 목록을
+     # 스스로 불러오는 화면이라(GET /help-requests가 비회원도 허용), 말한 대로 화면도 보여준다.
+@@ -108,6 +110,8 @@ ACTION_SCREEN_MAP = {
+     # 내용은 읽어주는데 화면은 그대로였던 문제를 SHOW_NOTICE_ANSWER 건과 같은 방식으로 바로잡음.
+     "MARKET_CANCEL_LIST": "D-06",
+     "MARKET_CANCEL_COMPLETED": "D-06",
++    # "이 주문을 정말 취소할까요?" 도 신청내역 위에서 확인 팝업을 연다.
++    "market_cancel_confirm": "D-06",
+     # 종료
+     "END_SESSION": "F-03",
+ }
+@@ -130,6 +134,21 @@ class AIChatIn(BaseModel):
+ # [백엔드 추가] 260930 — 프론트가 품앗이 모집 입력 화면(E-02/E-03)에 음성으로 이미 답한 내용을
+ # 실시간으로 채워 보여주려고 만든 필드(frontend/src/demo/helpDraftFromAi.js). 모델 내부 상태의
+ # time_slot은 {code,label} 객체인데 프론트는 문자열 코드(예: "MORNING")를 기대하므로 code만 뽑아 보낸다.
++def _market_cancel_payload(selected: dict | None) -> dict | None:
++    # 확인 팝업이 문장 대신 이 값으로 방문일·품목·금액을 채운다.
++    if not isinstance(selected, dict):
++        return None
++    name = selected.get("name") or ""
++    quantity = selected.get("quantity")
++    unit = selected.get("unit") or ""
++    item = f"{name} {quantity}{unit}".strip() if quantity is not None else name
++    return {
++        "visit_date": selected.get("visit_date"),
++        "item": item,
++        "expected_amount": selected.get("expected_amount"),
++    }
++
++
+ def _pumasi_draft(raw: dict | None) -> dict | None:
+     if not raw:
+         return None
+@@ -171,6 +190,8 @@ class AIChatOut(BaseModel):
+     # [백엔드 추가] 260930 — 품앗이 모집 입력 중(PUMASI_REQUEST_COLLECTING)일 때만 채워진다.
+     # task/work_date/time_slot/place/headcount/equipment 중 음성으로 이미 답한 값만 담긴다.
+     pumasi_request_state: dict | None = None
++    # 주문 취소 확인(market_cancel_confirm)일 때만. 방문일·품목·예상금액.
++    market_cancel: dict | None = None
+ 
+ 
+ @router.post("/chat", response_model=AIChatOut)
+@@ -216,8 +237,12 @@ async def chat(
+         action = result.get("action")  # [AI 추가] 260929
+         # [백엔드 수정] 대화 기록(thread)은 세션 내내 이어지는 하나의 상태라, 완료 시점에만 한 번
+         # 채워진 값이 다음 턴들에도 그대로 남아있다. 지금 턴의 action이 실제로 그 완료일 때만 내보낸다.
+-        help_request_id = result.get("help_request_id") if action in (
+-            "PUMASI_REQUEST_COMPLETED", "PUMASI_APPLY_COMPLETED") else None
++        if action in ("PUMASI_REQUEST_COMPLETED", "PUMASI_APPLY_COMPLETED"):
++            help_request_id = result.get("help_request_id")
++        elif action in ("PUMASI_APPLY_SELECTED", "pumasi_apply_confirm"):
++            help_request_id = (result.get("selected_pumasi") or {}).get("help_request_id")
++        else:
++            help_request_id = None
+         market_request_id = result.get("market_request_id") if action == "MARKET_REQUEST_SUBMITTED" else None
+         # [백엔드 추가] 260929 — 모델이 답한 공지의 ID·버전(current_notice_id/current_notice_version_no)을
+         # 실어 보내면, 지금 턴이 실제로 그 답변(SHOW_NOTICE_ANSWER)일 때만 내보낸다.
+@@ -225,18 +250,22 @@ async def chat(
+         notice_version_no = result.get("current_notice_version_no") if action == "SHOW_NOTICE_ANSWER" else None
+         pumasi_request_state = _pumasi_draft(result.get("pumasi_request_state")) \
+             if action == "PUMASI_REQUEST_COLLECTING" else None
++        market_cancel = _market_cancel_payload(result.get("selected_market_cancel")) \
++            if action == "market_cancel_confirm" else None
+     except BackendUserError as e:
+         # 백엔드가 사용자에게 알려 주라고 한 오류(회원 전용, 마감, 중복 지원 등)는 대화 응답으로 돌려준다
+         response_text, selected_agent, should_end, action = e.message, None, False, None  # [AI 수정] 260929
+         help_request_id = market_request_id = None
+         notice_id = notice_version_no = None
+         pumasi_request_state = None
++        market_cancel = None
+     except requests.RequestException:
+         response_text = "잠시 문제가 생겼어요. 조금 뒤 다시 말씀해 주세요."
+         selected_agent, should_end, action = None, False, None  # [AI 수정] 260929
+         help_request_id = market_request_id = None
+         notice_id = notice_version_no = None
+         pumasi_request_state = None
++        market_cancel = None
+ 
+     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
+     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
+@@ -263,4 +292,5 @@ async def chat(
+         notice_version_no=notice_version_no,
+         response_sentences=_split_sentences(response_text),
+         pumasi_request_state=pumasi_request_state,
++        market_cancel=market_cancel,
+     )
