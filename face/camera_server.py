@@ -8,9 +8,8 @@
 프레임은 메모리에서만 쓰고 저장하지 않는다.
 
 실행:
-    python face/camera_server.py                 # 서버
-    python face/camera_server.py --liveness      # 사진 속임 방지(라이브니스) 켜기 (처음 한 번 모델 1.4MB 내려받음)
-    python face/camera_server.py --liveness --show-scores   # 촬영 중 밝기·검출·라이브니스 점수 출력 (기준값 맞출 때)
+    python face/camera_server.py                 # 서버. 사진 속임 방지(라이브니스)는 항상 켜져 있고 끌 수 없다 (처음 한 번 모델 1.4MB 내려받음)
+    python face/camera_server.py --show-scores   # 촬영 중 밝기·검출·라이브니스 점수 출력 (기준값 맞출 때)
     python face/camera_server.py --pose-check    # 고개 각도 확인 창 (각도 기준값 맞출 때. f/l/r로 각도 기록, q로 끝내면 통계 출력)
 화면 주소(Origin)는 환경변수 FACE_ALLOWED_ORIGINS(쉼표 구분)로 준다. 기본값은 개발 서버(5173)뿐이다.
 
@@ -68,7 +67,8 @@ FAIL_SHOW_SECONDS = 1.5  # 유지가 끊기면 이 시간 동안 끊긴 이유 �
 MAX_NOT_LIVE_RATIO = 0.10  # 유지 구간의 라이브니스 판정 프레임 중 NOT_LIVE가 이 비율을 넘으면 처음부터 (임시값, --show-scores 요약으로 맞출 것)
 
 # 고개 각도(도). 팀원 4명으로 --pose-check 해 보고 맞출 값이다.
-MAX_PITCH = 20           # 위아래로 이보다 많이 숙이거나 들면 다시
+MAX_PITCH = 20           # 위아래로 이보다 많이 들면 LOOKING_UP, 숙이면 LOOKING_DOWN
+PITCH_SIGN = 1           # 고개를 들었을 때 pitch가 +로 나온다고 가정 (아직 --pose-check로 확인 전). -로 나오면 -1
 MAX_FRONT_YAW = 12       # 정면: 좌우 이 안쪽
 MIN_SIDE_YAW = 15        # 왼쪽/오른쪽: 이 이상 돌림
 MAX_SIDE_YAW = 40        # 이보다 많이 돌리면 TOO_MUCH_ANGLE
@@ -178,12 +178,13 @@ def embed(model, frame, face):
 
 
 def check_angle(step, pose):  # 각도 확인
-    """요청한 각도가 맞으면 None, 아니면 WRONG_ANGLE / TOO_MUCH_ANGLE."""
+    """요청한 각도가 맞으면 None, 아니면 TOO_MUCH_ANGLE / LOOKING_UP / LOOKING_DOWN / WRONG_ANGLE."""
     pitch, yaw, _roll = pose
     if abs(yaw) > MAX_SIDE_YAW:
         return "TOO_MUCH_ANGLE"  # "고개를 너무 돌리셨어요"
     if abs(pitch) > MAX_PITCH:
-        return "WRONG_ANGLE"  # "고개를 조금만 들어/숙여주세요"
+        # 상태 코드(지금 고개가 들렸는지/숙여졌는지). 안내 문장("조금 숙여/들어 주세요")은 화면이 정한다
+        return "LOOKING_UP" if pitch * PITCH_SIGN > 0 else "LOOKING_DOWN"
     if step == "front":
         return None if abs(yaw) <= MAX_FRONT_YAW else "WRONG_ANGLE"  # "정면을 바라봐 주세요"
     turned_left = yaw * YAW_SIGN
@@ -224,11 +225,12 @@ def judge(frame, faces, step, anchor=None):
         return angle, None
     if face.det_score < MIN_DET_SCORE:
         return "OCCLUDED", None  # 각도는 맞는데 검출이 약하면 마스크·손 등으로 가린 경우가 많다
-    if face.liveness is not None:  # --liveness 일 때만 있다
-        if face.liveness["status"] == "input_rejected":
-            return "TOO_CLOSE", None  # 얼굴 주변이 화면 밖으로 잘림
-        if not face.liveness["is_live"]:
-            return "NOT_LIVE", None
+    if face.liveness is None:
+        return "NOT_LIVE", None  # 라이브니스 결과가 없으면 사진인지 알 수 없으니 통과시키지 않는다
+    if face.liveness["status"] == "input_rejected":
+        return "TOO_CLOSE", None  # 얼굴 주변이 화면 밖으로 잘림
+    if not face.liveness["is_live"]:
+        return "NOT_LIVE", None
     if anchor is not None and np.linalg.norm(_center(face) - anchor) > MAX_DRIFT * (x2 - x1):
         return "MOVED", None
     
@@ -267,7 +269,7 @@ class Capture:
     def feed(self, code, face, now, live_score=None):
         """code·face는 judge(frame, faces, self.step, self.anchor)의 결과. 통과한 face에는 임베딩이 있어야 한다.
 
-        live_score는 그 프레임의 라이브니스 점수(--liveness가 아니면 None).
+        live_score는 그 프레임의 라이브니스 점수(얼굴이 잘려 판정 못 하면 None).
         프레임 하나는 GRACE_SECONDS 봐주기로 넘어가도, 유지 구간 전체의 NOT_LIVE 비율로 다시 판정한다.
         사진은 통과·NOT_LIVE가 섞여 나와서 프레임 단위로만 보면 3초를 채울 수 있었다.
         """
@@ -342,14 +344,21 @@ def _score_line(face, code):
             f" · {code or 'OK'}")
 
 
-def create_app(camera_index, allowed_origins, liveness, show_scores=False):
+def create_app(camera_index, allowed_origins, show_scores=False):
     camera = Camera(camera_index)
     model_ready = threading.Event()
     holder = {}
 
     def load_model():
-        kwargs = {"addons": ["liveness"]} if liveness else {}
-        holder["model"] = build_app(MODULES, **kwargs)
+        # 라이브니스 없이는 사진으로도 로그인되므로, 못 불러오면 서버를 끈다
+        try:
+            holder["model"] = build_app(MODULES, addons=["liveness"])
+            if "liveness" not in holder["model"].addons:
+                raise RuntimeError("라이브니스 애드온이 없어요 (insightface>=2.0 필요)")
+        except Exception:
+            traceback.print_exc()
+            print("얼굴 모델(라이브니스 포함)을 불러오지 못해 카메라 프로그램을 끕니다.")
+            os._exit(1)
         model_ready.set()
         print("얼굴 모델 준비 완료")
 
@@ -535,7 +544,8 @@ def pose_check(camera_index):
                 recent.append((pitch, yaw))
 
                 side = "L" if yaw * YAW_SIGN > 0 else "R"
-                lines.append(f"yaw {abs(yaw):.0f} {side}   pitch {pitch:+.0f}")  # [화면 텍스트] 1줄: 지금 각도 숫자
+                updown = "UP" if pitch * PITCH_SIGN > 0 else "DOWN"
+                lines.append(f"yaw {abs(yaw):.0f} {side}   pitch {abs(pitch):.0f} {updown}")  # [화면 텍스트] 1줄: 지금 각도 숫자
                 _draw_gauges(view, pitch, yaw)  # [각도 측정기] 카메라에서 막대로 표시
             else:
                 recent.clear()
@@ -565,7 +575,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--camera", type=int, default=0, help="웹캠 번호")
     parser.add_argument("--port", type=int, default=PORT)
-    parser.add_argument("--liveness", action="store_true", help="사진 속임 방지 켜기 (아직 실제 사용자로 검증 전)")
+    # 예전 실행 명령이 깨지지 않게 받아만 둔다. 라이브니스는 이 값과 상관없이 항상 켜져 있다
+    parser.add_argument("--liveness", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--pose-check", action="store_true")
     parser.add_argument("--show-scores", action="store_true", help="촬영 중 밝기·검출·라이브니스 점수를 0.5초마다 출력")
     args = parser.parse_args()
@@ -578,4 +589,4 @@ if __name__ == "__main__":
             raise SystemExit("WebSocket 라이브러리가 없어요. pip install -r face/requirements.txt 후 다시 켜 주세요.")
         origins = {o.strip() for o in os.environ.get("FACE_ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",") if o.strip()}
         print(f"ws://{HOST}:{args.port}/face  ·  http://{HOST}:{args.port}/preview.mjpg  ·  허용 화면: {sorted(origins)}")
-        uvicorn.run(create_app(args.camera, origins, args.liveness, args.show_scores), host=HOST, port=args.port, log_level="warning")
+        uvicorn.run(create_app(args.camera, origins, args.show_scores), host=HOST, port=args.port, log_level="warning")
