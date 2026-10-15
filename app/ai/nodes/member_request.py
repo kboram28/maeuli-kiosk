@@ -12,7 +12,12 @@ from app.core.config import settings
 from app.core.time import KST, now_kst
 from app.ai.llm import model
 from app.ai.services.backend_client import BackendUserError, auth_headers, check_response
-from app.ai.services.member_request_service import create_info_change_request, fetch_welfare_programs  # [AI 추가] 261015
+from app.ai.services.member_request_service import (  # [AI 추가] 261015
+    create_info_change_request, 
+    fetch_welfare_programs, 
+    info_change_end, summary_question,
+    INFO_CHANGE_TOPIC_LABELS,
+)
 from app.ai.services.list_filter import (  # 목록 검색 공통 도구 [AI 추가] 260929
     compact, describe_date_range, in_date_range, korean_day, normalize_date_range, today_line, valid_day,
 )
@@ -36,7 +41,6 @@ MEMBER_REQUEST_ROUTE_CHOICE = Choice(
         ),
     },
 )
-
 
 def classify_member_request_choice(tag: str, choice: Choice, state: dict) -> str:  # [AI 추가] 261015
     decision = member_request_classifier.invoke({"state": state, "questions": {tag: choice}})
@@ -91,11 +95,6 @@ INFO_CHANGE_STEPS = {  # 답을 기다리는 action -> 다음 턴에 갈 단계
     "info_change_confirm": "confirm",
 }
 
-INFO_CHANGE_TOPIC_LABELS = {
-    "household": "가구", "income": "소득", "support": "지원", "housing": "주거",
-    "farming": "농업", "protected": "보호", "other": "기타",
-}
-
 INFO_CHANGE_TOPIC_QUESTION = "어떤 정보가 바뀌었나요? 가구, 소득, 지원, 주거, 농업, 보호, 기타 중에서 말씀해 주세요."
 INFO_CHANGE_DONE = "담당자가 확인하고 연락드려요."
 INFO_CHANGE_STOPPED = "네, 정보 수정 요청은 하지 않을게요. 필요하시면 다시 말씀해 주세요."
@@ -131,7 +130,10 @@ INFO_CHANGE_CONFIRM_CHOICE = Choice(
 
 
 class InfoChangeSummary(BaseModel):
-    status: Literal["OK", "UNCLEAR", "STOP"]  # 요약 가능 / 무엇이 바뀌었는지 알 수 없음 / 요청을 그만두겠다는 말
+    # 요약 가능 / 무엇이 바뀌었는지 알 수 없음 / 요청을 그만두겠다는 말 / 주제를 다시 고르겠다는 말 [AI 수정] 261015
+    status: Literal["OK", "UNCLEAR", "STOP", "RETOPIC"]
+    # 최종 주제: 처음 고른 주제를 유지하되, 주민이 말을 바꿔 다른 주제가 분명해졌으면 그 주제 [AI 추가] 261015
+    topic: Optional[Literal["household", "income", "support", "housing", "farming", "protected", "other"]] = None
     summary_text: str = ""  # 담당자에게 전할 한 문장
     related_program_id: Optional[str] = None  # 이것 때문에 신청하고 싶다고 한 복지 사업 (목록에 있을 때만)
 
@@ -145,11 +147,22 @@ status:
 - OK: 무엇이 어떻게 바뀌었는지(또는 무엇을 고쳐 달라는지) 알 수 있다.
 - UNCLEAR: 바뀐 내용을 알 수 없다. 예: 몰라, 그냥 바뀐 것 같아, 음, 뭐더라
 - STOP: 요청을 그만두겠다는 말이다. 예: 됐어, 그만할래, 안 할래
+- RETOPIC: 바뀐 내용은 말하지 않고 주제만 다시 고르겠다는 말이다. 예: 주제 바꿀래, 주제를 잘못 골랐어, 다른 거 고를래
+  (다시 고를 주제나 바뀐 내용을 함께 말했으면 RETOPIC 이 아니라 OK 다. 예: 소득 말고 주거야, 주제가 틀렸어 이사한 거야)
+- 판단은 마지막 말을 기준으로 한다.
+
+topic (status 가 OK 일 때):
+- 주민이 처음 고른 주제를 그대로 쓴다.
+- 주민이 주제를 바꾸겠다고 했거나("소득 말고 주거야"), 고친 말 때문에 바뀐 내용이 다른 주제임이 분명하면 그 주제로 바꾼다.
+- household(가구: 가구원 수·함께 사는 가족), income(소득: 수입·재산·연금 액수), support(지원: 복지 지원·수급 자격),
+  housing(주거: 이사·주소·집 형편), farming(농업: 농사·농지), protected(보호: 장애·돌봄·보호자), other(기타: 그 밖의 것)
+- 여러 주제가 섞였으면 주민이 고른 주제를 유지한다.
 
 summary_text 규칙 (status 가 OK 일 때):
 - 주민이 말한 사실만 담은 한 문장. 말하지 않은 내용(금액, 날짜, 사업 이름 등)을 지어내지 않는다.
 - 주민에게 그대로 읽어 줄 문장이므로 쉬운 말과 해요체로 쓰고, "~고쳐 주세요." / "~확인해 주세요." 처럼 요청으로 끝낸다.
 - 주민 말이 여러 번이면 뒤의 말이 앞의 말을 고친 것이다. 고친 내용을 반영한다.
+- 뒤의 말이 "그거 말고", "처음 말한 건 빼고", "전혀 다른 거야"처럼 앞의 말을 버리라는 뜻이면 앞의 내용은 요약에 넣지 않는다.
 - 예: "작년에 일을 그만둬 소득이 많이 줄었고 아들이 분가해 가구원이 한 명 줄었으니 정보를 고쳐 주세요."
 - 예: "소득이 바뀌어 기초연금 신청 대상이 될 수 있는지 확인하고 정보를 고쳐 주세요."
 
@@ -157,20 +170,6 @@ related_program_id:
 - 주민이 이 정보를 고쳐서 신청하고 싶다고 한 복지 사업이 '복지 사업 목록'에 있으면 그 program_id.
 - 목록에 없거나 신청하고 싶은 사업을 말하지 않았으면 null. 목록에 없는 ID 를 만들지 않는다.
 """
-
-
-def info_change_end(response: str, action: str) -> dict:  # 정보 수정 요청을 마치고 기능에서 빠져나온다
-    return {
-        "response": response,
-        "action": action,
-        "info_change_state": None,
-        "info_change_next": None,
-        "active_flow": None,
-    }
-
-def summary_question(summary_text: str) -> str:  # TTS 로 그대로 읽힌다
-    return f"이렇게 전해 드릴게요. {summary_text} 이 내용이 맞나요?"
-
 
 # 정보 수정 노드 (진입점): 새로 시작하는지, 어느 단계의 답인지 정한다
 def info_change_request_node(state: AppState):
@@ -261,6 +260,15 @@ def change_summary_node(state: AppState):  # AI가 사용자의 요청 사항을
     if result.status == "STOP":
         return info_change_end(INFO_CHANGE_STOPPED, "INFO_CHANGE_CANCELLED")
 
+    if result.status == "RETOPIC":  # 주제 질문으로 돌아간다 (한 말은 남겨 두고, 새 주제를 고른 뒤 이어서 요약에 쓴다) [AI 추가] 261015
+        request["topic"] = None
+        request["topic_retry"] = False
+        return {
+            "response": "네, 주제를 다시 골라 주세요. " + INFO_CHANGE_TOPIC_QUESTION,
+            "action": "INFO_CHANGE_TOPIC",
+            "info_change_state": request,
+        }
+
     if result.status == "UNCLEAR" or not summary_text:
         return {
             "response": "무엇이 어떻게 바뀌었는지 조금 더 자세히 말씀해 주시겠어요?",
@@ -268,11 +276,14 @@ def change_summary_node(state: AppState):  # AI가 사용자의 요청 사항을
             "info_change_state": request,
         }
 
+    if result.topic and result.topic != request.get("topic"):  # 주민이 말을 바꿔 주제가 달라졌다 [AI 추가] 261015
+        print("[member_request] info_change topic ->", request.get("topic"), "→", result.topic)
+        request["topic"] = result.topic
     request["summary_text"] = summary_text
     request["related_program_id"] = result.related_program_id if result.related_program_id in program_ids else None
 
     return {
-        "response": summary_question(summary_text),
+        "response": summary_question(request),
         "action": "info_change_confirm",
         "info_change_state": request,
     }
@@ -305,7 +316,7 @@ def change_confirm_node(state: AppState):  # 사용자가 AI의 요약본을 듣
 
     # hold: 요약을 다시 들려준다
     return {
-        "response": summary_question(request.get("summary_text", "")),
+        "response": summary_question(request),
         "action": "info_change_confirm",
         "info_change_next": "wait",
     }

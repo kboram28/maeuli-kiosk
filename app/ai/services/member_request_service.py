@@ -6,6 +6,12 @@ from app.core.config import settings
 from app.ai.services.backend_client import auth_headers, check_response, BackendUserError
 
 
+INFO_CHANGE_TOPIC_LABELS = {
+    "household": "가구", "income": "소득", "support": "지원", "housing": "주거",
+    "farming": "농업", "protected": "보호", "other": "기타",
+}
+
+
 # 정보 수정 요청에 붙일 관련 복지 사업 후보 (MVP-17 GET /api/welfare-programs) [AI 추가] 261015
 # 관련 사업은 선택 항목이라 목록을 못 불러와도 요청 접수는 계속한다.
 def fetch_welfare_programs() -> list[dict]:
@@ -28,6 +34,21 @@ def fetch_welfare_programs() -> list[dict]:
         for p in response.json().get("items", [])
         if p.get("program_id") and p.get("title")
     ]
+
+
+def info_change_end(response: str, action: str) -> dict:  # 정보 수정 요청을 마치고 기능에서 빠져나온다
+    return {
+        "response": response,
+        "action": action,
+        "info_change_state": None,
+        "info_change_next": None,
+        "active_flow": None,
+    }
+
+def summary_question(request: dict) -> str:  # TTS 로 그대로 읽힌다. 주제도 함께 들려줘 주제가 틀렸으면 바로잡게 한다 [AI 수정] 261015
+    label = INFO_CHANGE_TOPIC_LABELS.get(request.get("topic"), "기타")
+    return f"{label} 정보 수정으로 이렇게 전해 드릴게요. {request.get('summary_text', '')} 이 내용이 맞나요?"
+
 
 
 # 정보 수정 요청 접수 (API-MBR-07 POST /api/me/info-change-requests) [AI 추가] 261015
