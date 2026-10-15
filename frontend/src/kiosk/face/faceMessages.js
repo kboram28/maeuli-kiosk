@@ -7,7 +7,7 @@ const NO_FACE = {
   sub: '',
 };
 
-// 카메라는 고개를 너무 숙이거나 들 때도 WRONG_ANGLE 을 보낸다 — 위아래 코드를 따로 달라고 AI 담당에게 요청함(10/13)
+// 위아래는 LOOKING_UP / LOOKING_DOWN 으로 따로 온다(10/15). WRONG_ANGLE 은 좌우 각도만
 const WRONG_ANGLE = {
   front: { title: '정면을 바라봐 주세요', sub: '' },
   left: { title: '왼쪽으로 고개를 조금 더 돌려 주세요', sub: '' },
@@ -22,8 +22,15 @@ const STATUS = {
   // AI 10/13 — 가림은 정확히 못 잡아서 흐릿할 때도 이 코드를 쓴다
   OCCLUDED: { title: '얼굴이 흐릿해요. 잠깐 그대로 계세요', sub: '모자나 마스크가 있으면 잠깐 벗어 주세요' },
   TOO_DARK: { title: '얼굴이 어두워요. 밝은 쪽을 봐 주세요', sub: '' },
+  // 빛이 너무 세서 얼굴이 하얗게 날아갈 때 (BE·AI 10/15 추가)
+  TOO_BRIGHT: { title: '빛이 너무 강해요', sub: '조금 옆으로 서 주세요' },
   MOVED: { title: '움직이셨어요. 다시 그대로 계세요', sub: '' },
   TOO_MUCH_ANGLE: { title: '고개를 너무 돌리셨어요', sub: '조금만 돌아오세요' },
+  // ★ 코드는 「지금 고개 상태」, 문구는 「해야 할 행동」이라 방향이 반대다. 헷갈려서 바꾸지 말 것.
+  // 고개를 위로 들고 있음 → 숙이라고 안내 (BE·AI 10/15)
+  LOOKING_UP: { title: '고개를 조금 숙여 주세요', sub: '' },
+  // 고개를 아래로 숙이고 있음 → 들라고 안내 (BE·AI 10/15)
+  LOOKING_DOWN: { title: '고개를 조금 들어 주세요', sub: '' },
   // AI 10/14 — --liveness 켰을 때만 옴. 조명 때문에 진짜 사람에게도 가끔 뜸
   NOT_LIVE: { title: '카메라를 직접 봐 주세요', sub: '사진이나 화면은 안 돼요' },
   HOLDING: { title: '그대로 계세요', sub: '' },
@@ -74,8 +81,12 @@ export const WARN_CODES = new Set([
   'MULTI_FACE',
   'OCCLUDED',
   'TOO_DARK',
+  'TOO_BRIGHT',
   'MOVED',
   'WRONG_ANGLE',
+  // WRONG_ANGLE 이 주황이라 위아래 고개도 같이 주황으로 둔다
+  'LOOKING_UP',
+  'LOOKING_DOWN',
   'TOO_MUCH_ANGLE',
   'NOT_LIVE',
   'CAMERA_ERROR',
