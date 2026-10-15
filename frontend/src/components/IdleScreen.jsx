@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import calendarIcon from '../assets/photo/calendar.svg';
+import calendarIcon from '../assets/photo/calendar-idle.svg';
 import idleHelpIcon from '../assets/photo/idle-help.svg';
 import idleMarketIcon from '../assets/photo/idle-market.svg';
 import { ApiError, getSessionToken } from '../api/client';
@@ -34,7 +34,7 @@ function dateWithWeekday(isoDate) {
   return [date, weekday].filter(Boolean).join(' ');
 }
 
-/* 280 박스 가운데. 공지는 달력(785:1932), 나머지는 대기 심볼(1012:3610·3623). */
+/* 280 박스. 공지는 흰 달력(1168:9843), 나머지는 285 심볼(1012:3610·3623). */
 function IdleSymbol({ src, calendar = false }) {
   return (
     <span className="photo-idle-symbol">
@@ -344,8 +344,10 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
   }, []);
 
   return (
+    // 카드 뒤 흐림 판은 홈과 같은 공통 메뉴 블러. 1168:9841
     <PhotoShell
       screen="A-01"
+      menuBlur
       title={slideHello}
       guide="궁금한 소식을 눌러보세요."
       note={'자세히 보기와 신청은\n로그인 후 이용할 수 있어요.'}
