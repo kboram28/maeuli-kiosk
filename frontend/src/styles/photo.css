@@ -126,26 +126,35 @@
   width: 952px;
 }
 
-.photo-title {
+/* 10/15 — photo.css 가 styles.css 앞에서 import 되어 .accessible-text 규칙에 덮였다. .photo-shell 로 범위를 올린다 */
+.photo-shell .accessible-text {
+  margin: 0;
+}
+
+.photo-shell .photo-title,
+.photo-shell .photo-guide,
+.photo-shell .photo-note {
+  white-space: pre-line;
+}
+
+.photo-shell .photo-title {
   margin: 0;
   color: var(--maeuli-photo-header-fg);
   font-size: 56px;
   font-weight: var(--fw-bold);
   line-height: 78px;
-  white-space: pre-line;
 }
 
-.photo-guide {
+.photo-shell .photo-guide {
   margin: 0;
   color: var(--maeuli-photo-header-fg);
   font-size: 40px;
   font-weight: var(--fw-regular);
   line-height: 64px;
-  white-space: pre-line;
 }
 
 /* 792:1947 아래 안내 */
-.photo-note {
+.photo-shell .photo-note {
   position: absolute;
   left: 64px;
   top: 1600px;
