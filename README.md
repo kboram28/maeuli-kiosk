@@ -105,6 +105,21 @@ docker compose exec api python -m scripts.smoke_test
 - 오류 응답: `error_code` / `message` / `next_action` / `user_sentences` (어르신께 읽어 줄 문장)
 - 성공 응답은 감싸지 않는다. 시각은 UTC 로 저장하고 응답은 ISO 8601.
 
+## 복지 정보 자동 갱신 (영암군)
+`scripts/collect_yeongam_benefits.py`(데이터 담당)가 복지로·정부24 공식 API에서 받아오고,
+`scripts/import_welfare_yeongam.py`가 그 결과를 `welfare_program`에 들여온다(`source`+`external_id`로
+같은 사업 식별, 다시 돌려도 같은 결과). 수동 1회 실행:
+```
+docker compose exec api python scripts/collect_yeongam_benefits.py --source both
+docker compose exec api python -m scripts.import_welfare_yeongam
+```
+배포 서버에서 매일 자동으로 돌리려면 `scripts/refresh_welfare_yeongam.sh`를 호스트 crontab에 등록한다
+(`.env`에 `DATA_GO_KR_SERVICE_KEY` 필요 — 자세한 건 `scripts/README_welfare_api.md`):
+```
+0 4 * * * /절대경로/M-AI/scripts/refresh_welfare_yeongam.sh >> /var/log/welfare_refresh.log 2>&1
+```
+수집이 실패하면(인증 오류 등) 기존 DB 자료를 그대로 두고 멈춘다 — 빈 자료로 덮어쓰지 않는다.
+
 ## 테스트 계정 (개발용 가상 자료)
 - 주민 (생년월일 / 번호): 박순자 1951-07-04 / 5182 · 이만석 1945-11-28 / 6039 · 김영수 1948-03-12 / 3947 · 김영수 1953-02-09 / 8261
 - 단말 키: `dev-kiosk-key`
