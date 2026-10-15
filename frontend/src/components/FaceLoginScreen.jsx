@@ -11,6 +11,7 @@ import { applyVerified } from '../kiosk/identitySuccess';
 import { announce } from '../kiosk/speech/announce';
 import { FACE_FAIL_COUNT_KEY, FACE_PAUSED_KEY, SESSION_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
+import { markAlreadyVerifiedToast } from './AlreadyVerifiedToast';
 import FacePreview from './FacePreview';
 import HelpPress from './HelpPress';
 import KioskBar from './KioskBar';
@@ -95,6 +96,8 @@ export default function FaceLoginScreen({ fontSizeMode, onToggleFontSize }) {
       busyRef.current = false;
       if (err instanceof ApiError && err.code === 'SESSION_INVALID') return;
       if (err instanceof ApiError && err.code === 'ALREADY_VERIFIED') {
+        // 성공과 같이 완료 화면으로 가고, 그 위에 토스트를 잠깐 띄운다. 1143:4429
+        markAlreadyVerifiedToast();
         goToScreen('A-04');
         return;
       }
