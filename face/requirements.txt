@@ -2,7 +2,7 @@
 # 설치: pip install -r face/requirements.txt
 opencv-python
 numpy
-insightface>=2.0  # 2.0부터 라이브니스(--liveness) 애드온이 있음
+insightface>=2.0  # 2.0부터 라이브니스 애드온이 있음. camera_server.py는 이게 없으면 켜지지 않는다
 onnxruntime
 fastapi==0.115.*
 uvicorn[standard]==0.32.*
