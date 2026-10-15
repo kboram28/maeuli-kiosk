@@ -19,7 +19,7 @@ const DEFAULT_LINES = [{ role: 'ai', text: '화면의 버튼을 눌러 주세요
  * 메인(A-05)과 이용 종료 확인(F-03)만 [메뉴]·사이드바로 바꾼다.
  * 글씨 크게는 하단 버튼이 아니라 대화창 안에만 둔다.
  */
-export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines }) {
+export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines, onLogin }) {
   const [open, setOpen] = useState(false);
   const [spoken, setSpoken] = useState([]);
 
@@ -31,7 +31,8 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
   // 본인 확인 키패드의 뒤로는 세션을 끝내지 않고, 들어온 곳의 비회원 화면으로 간다.
   // 얼굴 로그인 뒤로도 비밀번호 화면과 같이, 들어온 곳의 비회원 화면으로 간다.
   const leaveIdentity = current === 'A-02' || current === 'A-03' || current === 'A-06';
-  const backEnabled = leaveIdentity || canGoBack();
+  // 내 마을이는 바로 앞이 없어도 홈으로 돌아간다.
+  const backEnabled = leaveIdentity || current === 'A-10' || canGoBack();
 
   const goHome = () => {
     if (hasUnsavedWork(current)) {
@@ -79,10 +80,13 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           member={isMember()}
           backEnabled={backEnabled}
           onHome={goHome}
-          onBack={leaveIdentity ? cancelIdentity : goBack}
+          onBack={leaveIdentity ? cancelIdentity : () => {
+            if (current === 'A-10' && !canGoBack()) goToScreen('A-05');
+            else goBack();
+          }}
           onText={() => setOpen(true)}
           onInfo={() => goToScreen('A-09')}
-          onLogin={() => openIdentityHere()}
+          onLogin={onLogin || (() => openIdentityHere())}
           onLogout={() => goToScreen('F-03')}
         />
       ) : (
