@@ -26,6 +26,10 @@ class AppState(TypedDict, total=False):
     # # 회원 요청 # # [AI 추가] 261014
     member_request_intent: str  # CHANGE_REQUEST | FEEDBACK
 
+    # 정보 수정 요청 [AI 추가] 261015
+    info_change_state: Optional[dict]  # topic, details(주민이 한 말 목록), summary_text, related_program_id, confirmed
+    info_change_next: Optional[str]  # 이번 턴에 갈 단계 (topic, detail, confirm, summary, submit, wait, end)
+
     # # 마을 정보 # #
     village_intent: str
     notice_list: list[dict]

@@ -21,6 +21,13 @@ from app.ai.nodes.member_request import (  # [AI 추가] 261014
     member_request_node,
     route_member_request,
     info_change_request_node,
+    route_info_change,  # [AI 추가] 261015
+    topic_selection_node,
+    change_detail_node,
+    change_summary_node,
+    change_confirm_node,
+    route_after_change_confirm,
+    connect_backend_info_change_node,
     member_feedback_node,
 )
 from app.ai.nodes.notice import ( 
@@ -89,8 +96,15 @@ builder.add_node("login", login_node)
 
 # # 회원 요청 # #
 builder.add_node("member_request", member_request_node)
-builder.add_node("info_change_request", info_change_request_node)
 builder.add_node("member_feedback", member_feedback_node)
+
+# 정보 수정 요청 [AI 추가] 261015
+builder.add_node("info_change_request", info_change_request_node)  # 진입점: 새로 시작 / 어느 단계의 답인지
+builder.add_node("topic_selection", topic_selection_node)  # 주제 고르기
+builder.add_node("change_detail", change_detail_node)  # 바뀐 내용 받기
+builder.add_node("change_summary", change_summary_node)  # 한 문장 요약 + "맞나요?"
+builder.add_node("change_confirm", change_confirm_node)  # 요약 확인 답
+builder.add_node("connect_backend_info_change", connect_backend_info_change_node)  # 백엔드에 접수
 
 
 # # 마을 정보 # #
@@ -195,8 +209,32 @@ builder.add_conditional_edges(
         "FEEDBACK": "member_feedback",
     },
 )
-builder.add_edge("info_change_request", END)  # [AI 추가] 261014
 builder.add_edge("member_feedback", END)  # [AI 추가] 261014
+
+# 정보 수정 요청 [AI 수정] 261015
+builder.add_conditional_edges(
+    "info_change_request",
+    route_info_change,
+    {
+        "topic": "topic_selection",
+        "detail": "change_detail",
+        "confirm": "change_confirm",
+        "end": END,  # 비회원 안내
+    },
+)
+builder.add_edge("topic_selection", END)  # 주제 또는 바뀐 내용을 묻고 답을 기다린다
+builder.add_edge("change_detail", "change_summary")
+builder.add_edge("change_summary", END)  # 요약을 들려주고 "맞나요?"의 답을 기다린다
+builder.add_conditional_edges(
+    "change_confirm",
+    route_after_change_confirm,
+    {
+        "submit": "connect_backend_info_change",  # "맞다" -> 접수
+        "summary": "change_summary",  # 바로잡은 내용으로 다시 요약
+        "wait": END,
+    },
+)
+builder.add_edge("connect_backend_info_change", END)
 
 
 # # 일상 대화 # #
