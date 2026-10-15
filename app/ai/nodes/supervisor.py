@@ -117,6 +117,15 @@ WAITING_ACTIONS = {
     # 장터 주문 취소 [AI 추가] 260929
     "MARKET_CANCEL_LIST": "장터 주문 취소: 취소할 물건을 고르는 중 (\"됐어\", \"그냥 둘래\"는 취소를 그만둔다는 답)",
     "market_cancel_confirm": "장터 주문 취소: '이 주문을 정말 취소할까요?'에 대한 답을 기다리는 중",
+    # 정보 수정 요청 [AI 추가] 261015
+    "info_change_confirm": "정보 수정 요청: 요약 문장을 들려주고 '이 내용이 맞나요?'에 대한 답을 기다리는 중 (\"아니\"는 요약이 틀렸다는 답, \"됐어\"는 요청을 그만둔다는 답)",
+}
+
+# 자유롭게 답하는 질문을 기다리는 단계: 답에 '기초연금', '지원', '소득' 같은 말이 섞여 다른 기능(마을정보 등)으로
+# 빠지기 쉬우므로 분류하지 않고 진행 중인 기능으로 보낸다. 그만두는 말은 그 노드가 처리한다. [AI 추가] 261015
+FREE_ANSWER_ACTIONS = {
+    "INFO_CHANGE_TOPIC": "member_request",
+    "INFO_CHANGE_DETAIL": "member_request",
 }
 
 def supervisor_node(state: AppState):
@@ -135,6 +144,13 @@ def supervisor_node(state: AppState):
             **clear_login,  # [AI 추가] 260929
             **clear_turn,  # [AI 추가] 261014
             "selected_agent": "exit_check",
+            "should_end": False,
+        }
+
+    if free_answer_flow := FREE_ANSWER_ACTIONS.get(state.get("action")):  # [AI 추가] 261015
+        return {
+            **clear_turn,
+            "selected_agent": free_answer_flow,
             "should_end": False,
         }
 
@@ -374,6 +390,8 @@ def flow_state_reset() -> dict:
         
         # 회원 요청 [AI 추가] 261014
         "member_request_intent": None,
+        "info_change_state": None,  # [AI 추가] 261015
+        "info_change_next": None,
     }
 
 # 대화 종료 노드
