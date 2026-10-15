@@ -173,6 +173,10 @@ git push -u origin feature/frontend_2
  
 ---
  
+## 음성
+
+speak()는 새 소리가 오면 앞 소리를 끊는다(순위 ai > normal > screen, 낮은 순위는 자막만). 화면 cleanup은 자기 토큰 소리만 끈다. 홈 인사는 announce 한 번으로 묶는다. (10/15)
+
 ## 스크립트 (컨테이너 안 / 로컬 Node)
  
 - `npm run dev` — Vite 개발 서버 (5173)
