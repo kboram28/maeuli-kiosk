@@ -30,6 +30,10 @@ class AppState(TypedDict, total=False):
     info_change_state: Optional[dict]  # topic, details(주민이 한 말 목록), summary_text, related_program_id, confirmed
     info_change_next: Optional[str]  # 이번 턴에 갈 단계 (topic, detail, confirm, summary, submit, wait, end)
 
+    # 이용 후기·건의 [AI 추가] 261015
+    feedback_state: Optional[dict]  # service_type, category, details(주민이 한 말 목록), summary_text, help_request_id, market_visit_id, preview_sentence, confirmed
+    feedback_next: Optional[str]  # 이번 턴에 갈 단계 (service, category, detail, confirm, summary, submit, wait, end)
+
     # # 마을 정보 # #
     village_intent: str
     notice_list: list[dict]
