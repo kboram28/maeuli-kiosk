@@ -2,6 +2,7 @@
 # 마이페이지 — 내 신청 현황 한눈에 보기 [백엔드 추가] 261013
 #   GET /api/me/applications   품앗이 지원·마트 주문·농기계 신청 + 복지 관심 등록을
 #                               카테고리별로 모아 보여준다
+#   GET /api/me/profile        본인확인·서비스 이용 최소 프로필 (API-MBR-10) [백엔드 추가] 261015
 #
 # 복지 혜택은 "신청 현황"이 없다 — 지금 시스템은 복지 정보를 보여주기만 하고
 # (WelfareProgram), 신청 자체를 받거나 상태를 추적하지 않는다(주민이 기관에 직접
@@ -11,6 +12,7 @@
 # 각 항목의 상세·변경(취소 등)은 그 도메인 API(품앗이/마트/농기계/복지)를 그대로
 # 쓴다 — 이 API는 "모아서 보여주기"만 하는 조회 전용 API다.
 # ============================================================
+import uuid
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends
@@ -29,9 +31,11 @@ from app.models.mvp import (
     EquipmentRequest,
     HelpApplication,
     HelpRequest,
+    Member,
     MarketRequest,
     MarketRequestItem,
     MarketVisit,
+    Village,
 )
 
 router = APIRouter(tags=["my_page"])
@@ -128,3 +132,40 @@ async def my_applications(member: dict = Depends(require_member),
     pumasi, market, equipment, welfare = _sorted(pumasi), _sorted(market), _sorted(equipment), _sorted(welfare)
     return MyApplicationsOut(pumasi=pumasi, market=market, equipment=equipment, welfare=welfare,
                              total_count=len(pumasi) + len(market) + len(equipment) + len(welfare))
+
+
+# ── 본인확인·서비스 이용 최소 프로필 (API-MBR-10) [백엔드 추가] 261015 ──
+# 명세 3.x: 11종 분류(member_category_value)는 G5라 이번 범위 밖 — "자격 정보 값은
+# 보여주지 않습니다"와도 맞는다. interests[]는 그 11종의 "관심·이용 설정" 분류 대신
+# 이미 만들어 둔 복지 관심 등록(WelfareInterest)을 보여준다. last_confirmed_at도
+# member_category_value가 없어 그 분류별 확인일을 못 구하므로, 등록일(created_at)로 갈음한다.
+REGISTRATION_STATUS_LABELS = {"REGISTERED": "등록됨"}
+
+
+class ProfileOut(BaseModel):
+    display_name: str
+    village_name: str
+    registration_status: StatusOut
+    interests: list[str]
+    last_confirmed_at: datetime
+    sentences: list[str]
+
+
+@router.get("/me/profile", response_model=ProfileOut,
+            summary="API-MBR-10 내 정보 확인 (본인확인·서비스 이용 최소 프로필)")
+async def my_profile(member: dict = Depends(require_member),
+                     db: AsyncSession = Depends(get_session)):
+    member_id = member["member_id"]
+    row = await db.get(Member, uuid.UUID(member_id))
+    village = await db.get(Village, row.village_id)
+
+    welfare_rows = await member_interests(db, member_id)
+    interests = [program.title for _interest, program in welfare_rows]
+
+    return ProfileOut(
+        display_name=row.name, village_name=village.village_name,
+        registration_status=StatusOut(
+            code=row.registration_status,
+            label=REGISTRATION_STATUS_LABELS.get(row.registration_status, row.registration_status)),
+        interests=interests, last_confirmed_at=row.created_at,
+        sentences=["바뀐 게 있으면 말씀해 주세요."])
