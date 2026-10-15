@@ -106,7 +106,7 @@ async def _assert_party_to_help(db: AsyncSession, help_request_id: str, member_i
         ).limit(1))).first()
     if applied is None:
         raise AppError("NOT_A_PARTY", 403, "그 품앗이의 당사자가 아님", "none",
-                       ["그 품앗이와 관련 없는 내용은 남길 수 없어요."])
+                       ["그 품앗이와 관련 없는 내용은 못 남겨요."])
 
 
 @router.post("/member-feedback", response_model=None, status_code=201,

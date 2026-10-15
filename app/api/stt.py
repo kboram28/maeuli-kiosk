@@ -34,7 +34,7 @@ async def create_transcript(audio: UploadFile = File(...)):
                        ["녹음이 비어 있어요. 다시 말씀해 주세요."])
     if len(content) > _MAX_AUDIO_BYTES:
         raise AppError("VALIDATION_FAILED", 400, "소리 파일이 너무 큼", "reprompt",
-                       ["녹음이 너무 길어요. 짧게 다시 말씀해 주세요."])
+                       ["녹음이 너무 길어요. 짧게 말씀해 주세요."])
 
     try:
         response = requests.post(

@@ -193,7 +193,7 @@ async def register_member(data: MemberRegisterIn,
                              Member.birth_date == data.birth_date))).scalars().first()
     if existing and not data.confirmed:
         raise AppError("DUPLICATE_REQUEST", 409, "같은 마을·이름·생년월일 회원이 이미 있음", "reprompt",
-                       ["이미 등록된 회원과 이름·생년월일이 같아요.", "다른 사람이 맞으면 확인하고 다시 등록해 주세요."],
+                       ["이미 등록된 회원과 이름·생년월일이 같아요.", "다른 분이면 확인하고 다시 등록해 주세요."],
                        details={"existing_id": str(existing.member_id)})
 
     await _check_pin(db, data.village_id, data.birth_date, data.pin)
