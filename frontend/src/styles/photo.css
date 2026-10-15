@@ -724,8 +724,9 @@
   height: 160px;
 }
 
-.photo-lock-title,
-.photo-done-title {
+/* 완료·잠금 제목도 AccessibleText 이면 줄바꿈이 남게 범위를 올린다. 1126:4158 */
+.photo-shell .photo-lock-title,
+.photo-shell .photo-done-title {
   margin: 0;
   color: var(--maeuli-photo-forest);
   font-size: 56px;
@@ -734,8 +735,8 @@
   white-space: pre-line;
 }
 
-.photo-lock-guide,
-.photo-done-guide {
+.photo-shell .photo-lock-guide,
+.photo-shell .photo-done-guide {
   margin: 0;
   color: var(--maeuli-photo-forest);
   font-size: 40px;
