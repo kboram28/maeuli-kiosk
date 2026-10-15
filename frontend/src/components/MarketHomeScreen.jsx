@@ -383,6 +383,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   // setState 는 비동기라 연타가 busy 보다 먼저 들어온다. 본인 확인과 같이 동기 잠금으로 막는다.
   const isSubmittingRef = useRef(false);
   const qtyChainRef = useRef({});
+  // 수량 반영이 거절되면 장바구니·확인으로 넘어가지 않는다.
+  const qtyErrorRef = useRef('');
   const [error, setError] = useState('');
   useSpokenError(error);
   // 저장 실패 팝업. checking 동안은 버튼을 잠근다.
@@ -583,21 +585,37 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   };
 
   const setQty = (productId, quantity) => {
+    const prevQty = Number(readMarketCart().qtys?.[productId] || 0);
     const nextQty = Math.max(0, quantity);
     updateCart({ qtys: { ...readMarketCart().qtys, [productId]: nextQty } });
     if (!isMember()) return;
     const prev = qtyChainRef.current[productId] || Promise.resolve();
     qtyChainRef.current[productId] = prev
       .then(() => syncQty(productId))
+      .then(() => { qtyErrorRef.current = ''; })
       .catch((err) => {
+        // 왜: 서버가 거절한 수량이 화면에 남으면, 장바구니를 열 때 그 상품만 사라진 것처럼 보인다. 10/15
+        const current = Number(readMarketCart().qtys?.[productId] || 0);
+        const stillThisAttempt = current === nextQty;
+        if (stillThisAttempt) {
+          updateCart({ qtys: { ...readMarketCart().qtys, [productId]: prevQty } });
+        }
         // 세션이 끝났으면 전역 팝업이 대기 화면으로 보냈다.
         if (isSessionEnded(err)) return;
         if (needsIdentity(err)) {
           reopenIdentity('D-01');
           return;
         }
-        setError(err?.sentences?.[0] || '장바구니에 담지 못했어요.');
+        if (!stillThisAttempt) return;
+        const message = err?.sentences?.[0] || '장바구니에 담지 못했어요.';
+        qtyErrorRef.current = message;
+        setError(message);
       });
+  };
+
+  const settleQty = async () => {
+    await Promise.all(Object.values(qtyChainRef.current));
+    return qtyErrorRef.current;
   };
 
   const lines = cartLines(products, cart);
@@ -618,14 +636,28 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const priceNote = `가격은 조금 달라질 수 있어요${asOf ? ` · ${asOf} 기준` : ''}`;
   const today = kstDate(new Date().toISOString());
 
-  const goConfirm = () => {
-    const next = lines.length ? 'D-04' : 'D-02';
+  const goConfirm = async () => {
+    if (await settleQty()) return;
+    const saved = readMarketCart();
+    const hasExtra = Boolean(String(saved.memoName || saved.memo || '').trim());
+    const hasLines = cartLines(products, saved).length > 0;
+    // 왜: 별도 물품만 담은 주문도 확인 화면으로 간다. 카탈로그 상품이 없을 때만 장바구니로 돌리면 그 주문을 못 한다. 10/15
+    const next = (hasLines || hasExtra) ? 'D-04' : 'D-02';
     // 비회원 주문·장바구니는 본인 확인 뒤 그 화면으로, 취소하면 공동구매로 돌아간다.
     if (!isMember()) {
       goIfMember(next, { entry: 'market' });
       return;
     }
     goToScreen(next);
+  };
+
+  const openCart = async () => {
+    if (await settleQty()) return;
+    if (!isMember()) {
+      goIfMember('D-02', { entry: 'market' });
+      return;
+    }
+    goToScreen('D-02');
   };
 
   // 주문이 저장된 뒤의 처리. 처음 주문과 저장 실패 뒤 확인이 같이 쓴다.
@@ -642,7 +674,9 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   };
 
   const submit = async () => {
-    if (isSubmittingRef.current || !visit || !lines.length) return;
+    const hasExtra = Boolean(String(readMarketCart().memoName || readMarketCart().memo || '').trim());
+    // 왜: 별도 물품만 담긴 장바구니도 주문할 수 있다. 카탈로그 상품이 없다는 이유만으로 막지 않는다. 10/15
+    if (isSubmittingRef.current || !visit || (!lines.length && !hasExtra)) return;
     isSubmittingRef.current = true;
     setBusy(true);
     setError('');
@@ -693,13 +727,14 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
         // 이미 신청된 줄이면 새 메모만 담는다.
       }
     }
-    const match = note.match(/(\d+)\s*개/);
+    const label = name || note;
+    const match = label.match(/(\d+)\s*개/);
     const quantity = match ? Math.min(20, Math.max(1, Number(match[1]))) : 1;
+    // 왜: 적은 글 전체를 이름으로 둔다. 개수 메모를 따로 보내면 서버가 그 짧은 글만 이름으로 저장한다. 10/15
     const added = await addMarketCartItem({
       visitId,
       quantity,
-      requestedName: name || note,
-      freeText: note && note !== name ? note : undefined,
+      requestedName: label,
     });
     updateCart({
       memoItemId: added?.cart_item_id || added?.item?.cart_item_id || '',
@@ -834,41 +869,21 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     isSubmittingRef.current = true;
     setBusy(true);
     setError('');
+    const previous = readMarketCart();
+    // 왜: 별도 물품만 주문하는 경우도 있다. 신청하기는 주문을 보내지 않고 장바구니에만 담는다. 10/15
     updateCart({ memoName: '', memo: note, memoTouched: true });
-    let parked = [];
-    let submitted = false;
-    // 주문 요청을 보내기 직전에만 채운다. 비어 있으면 앞의 준비 단계에서 난 실패다.
-    let pending = null;
     try {
       await ensureSession();
       await Promise.all(Object.values(qtyChainRef.current));
       await syncExtraItem();
-      const saved = readMarketCart();
-      const visitId = saved.visitId || visit?.visit_id;
-      const cartId = saved.cartId;
-      if (!visitId || !cartId) throw new Error('장바구니가 없어요.');
-      const remote = await getMarketCart(visitId);
-      const memoId = readMarketCart().memoItemId;
-      parked = (remote?.items || []).filter((item) => item.cart_item_id && item.cart_item_id !== memoId);
-      for (const item of parked) {
-        await deleteMarketCartItem(item.cart_item_id);
-      }
-      // 메모는 상품 번호 없이 적은 글 그대로 담긴다(syncExtraItem).
-      pending = { kind: 'memo', cartId, visitId, keys: orderKeys([], note), parked };
-      await submitMarketRequest({ cartId });
-      submitted = true;
-      await finishMemo(visitId, parked);
+      goToScreen('D-02');
     } catch (err) {
-      if (pending && !submitted && isSaveUnknown(err)) {
-        // 주문이 됐는지 모르니 빼 둔 물건은 아직 되돌리지 않는다. 되돌리면 다시 보낼 때 같이 주문된다.
-        isSubmittingRef.current = false;
-        setBusy(false);
-        pendingRef.current = pending;
-        setSaveFail({ checking: false });
-        return;
-      }
-      // 세션이 끝났으면 되돌릴 장바구니도 없다.
-      if (!submitted && parked.length && !isSessionEnded(err)) await restoreParked(parked);
+      updateCart({
+        memoName: previous.memoName,
+        memo: previous.memo,
+        memoItemId: previous.memoItemId,
+        memoTouched: previous.memoTouched,
+      });
       isSubmittingRef.current = false;
       setBusy(false);
       showMemoError(err);
@@ -1037,7 +1052,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             <HelpPress
               className="market-summary-link"
               label={`장바구니 ${totals.count}개`}
-              onActivate={() => (isMember() ? goToScreen('D-02') : goIfMember('D-02', { entry: 'market' }))}
+              onActivate={openCart}
             />
             <span className="market-summary-rule" aria-hidden="true" />
             <HelpPress className="notice-primary" label="신청 확인" onActivate={goConfirm} />
@@ -1053,9 +1068,9 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               <div className="market-modal" data-geometry-lock>
                 <AccessibleText className="help-modal-title">장바구니</AccessibleText>
                 {cartSub ? <AccessibleText className="help-modal-note">{cartSub}</AccessibleText> : null}
-                {lines.length === 0 ? (
+                {lines.length === 0 && !extraLabel ? (
                   <AccessibleText className="help-modal-note">담은 상품이 없어요</AccessibleText>
-                ) : (
+                ) : lines.length === 0 ? null : (
                   <ul className="market-lines">
                     {lines.map((line) => (
                       <li className="market-line" key={line.product.product_id}>
@@ -1158,7 +1173,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
                 <div className="help-modal-actions">
                   <HelpPress className="notice-ghost" label="아니요" onActivate={() => goToScreen('D-02')} />
-                  <HelpPress className="notice-primary" label="네, 주문할래요" disabled={busy || !lines.length} onActivate={submit} />
+                  <HelpPress className="notice-primary" label="네, 주문할래요" disabled={busy || (!lines.length && !extraLabel)} onActivate={submit} />
                 </div>
               </div>
             </div>

@@ -9,11 +9,17 @@ const AUDIO_FAILED = '소리가 나오지 않아요. 글씨로 보실 수 있어
 // 아주 짧은 무음. 첫 터치 때 재생해 크롬 자동재생 차단을 푼다.
 const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
 
+// 숫자가 클수록 먼저 읽는다. 작은 순위는 큰 순위가 읽는 중이면 소리 없이 자막만 둔다.
+export const SPEAK_PRIORITY = { screen: 0, normal: 1, ai: 2 };
+
 let currentAudio = null;
 let playToken = 0;
 let pendingReject = null;
 let unlocked = false;
 let lastStopped = false;
+// -1 이면 지금 읽는 소리가 없다.
+let currentPriority = -1;
+let currentAbort = null;
 
 /** 첫 터치에서 한 번만 무음을 틀어 다음 재생이 막히지 않게 한다. */
 export function unlockAudio() {
@@ -27,9 +33,21 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', unlockAudio, { capture: true, once: true });
 }
 
-/** 읽고 있는 소리를 바로 끊는다. 글자는 지우지 않는다. */
-export function stopSpeaking() {
-  playToken += 1;
+function logSpeak(message, extra) {
+  if (!import.meta.env.DEV) return;
+  if (extra === undefined) console.debug(message);
+  else console.debug(message, extra);
+}
+
+// 재생과 진행 중인 합성을 같이 끊는다. 토큰은 여기서 한 번만 올린다.
+function cutCurrent() {
+  const cutToken = playToken;
+  const wasActive = currentPriority >= 0 || Boolean(currentAudio) || Boolean(pendingReject) || Boolean(currentAbort);
+  // 왜: 소리만 멈추면 앞서 보낸 합성 결과가 늦게 와서 다시 겹친다. 10/15
+  if (currentAbort) {
+    currentAbort.abort();
+    currentAbort = null;
+  }
   if (currentAudio) {
     currentAudio.onended = null;
     currentAudio.onerror = null;
@@ -42,6 +60,32 @@ export function stopSpeaking() {
     pendingReject = null;
     reject(Object.assign(new Error('stopped'), { code: 'STOPPED' }));
   }
+  playToken += 1;
+  if (!wasActive) return;
+  // 왜: 끊긴 소리가 그때의 마지막 토큰일 때만 멈춤으로 남긴다. 다음 멘트는 시작하며 이 표시를 지운다. 10/15
+  lastStopped = true;
+  logSpeak(`[speak] cut #${cutToken}`);
+}
+
+/**
+ * 읽고 있는 소리를 바로 끊는다. 글자는 지우지 않는다.
+ * 인자가 없으면 무조건 끊는다. 토큰을 넘기면 그 소리가 아직 마지막일 때만 끊는다.
+ */
+export function stopSpeaking(ownerToken = undefined) {
+  // 왜: 화면이 닫힐 때 자기 소리만 끄려고. null 은 인자로 받지 않는다. 10/15
+  if (ownerToken !== undefined && ownerToken !== playToken) return;
+  cutCurrent();
+  currentPriority = -1;
+}
+
+/** 확인·로그용. 지금 마지막 소리의 토큰. */
+export function getPlayToken() {
+  return playToken;
+}
+
+/** 지금 읽는 소리가 있는지. 끊긴 뒤 상태 표시를 끌지 말지 가릴 때 쓴다. */
+export function isSpeaking() {
+  return currentPriority >= 0;
 }
 
 function playUrl(url, token) {
@@ -76,27 +120,44 @@ function showAudioToast() {
 /**
  * 문장 배열을 차례로 읽는다.
  * notify 가 켜져 있으면 실패 토스트만 띄우고, 이미 보인 글자는 남긴다.
- * 멈춤이면 false, 끝까지 읽으면 true.
+ * 멈춤·양보·취소면 false, 끝까지 읽으면 true.
+ * onToken 은 첫 await 전에 동기적으로 호출된다.
  */
-export async function speak(sentences, { notify = true } = {}) {
+export async function speak(sentences, { notify = true, priority = 'normal', onToken } = {}) {
   // 스위치는 여기만 본다. 꺼져 있으면 소리를 내지 않고, 자막은 announce 가 이미 띄웠다.
   if (!AUDIO_ON) {
     lastStopped = false;
+    onToken?.(null);
     return true;
   }
   const list = (sentences || []).map((line) => String(line || '').trim()).filter(Boolean);
   if (!list.length) {
     lastStopped = false;
+    onToken?.(null);
     return true;
   }
+  const rank = SPEAK_PRIORITY[priority] ?? SPEAK_PRIORITY.normal;
+  // 왜: AI가 화면을 먼저 옮기고 답을 읽는다(runAiTurn.js). 새 화면 멘트가 AI 답을 끊으면 안 된다. 10/15
+  if (currentPriority >= 0 && rank < currentPriority) {
+    logSpeak(`[speak] skip(${priority})`);
+    onToken?.(null);
+    return false;
+  }
+  cutCurrent();
   const token = playToken;
+  currentPriority = rank;
+  currentAbort = new AbortController();
+  // 왜: 루프 도중 currentAbort 가 바뀌어도 이 멘트의 합성만 취소되게 신호를 고정한다. 10/15
+  const abortSignal = currentAbort.signal;
+  onToken?.(token);
   lastStopped = false;
+  logSpeak(`[speak] start #${token} ${priority}`, list[0].slice(0, 10));
   let started = false;
   // 재생 중인 문장 다음 1개만 미리 합성해 둔다. 동시에 서버 요청은 이 하나뿐이다.
   let nextTask = null;
   // 만드는 즉시 실패를 받아 둔다. 차례가 오기 전에 거절돼도 콘솔에 unhandled rejection 이 나지 않는다.
   const beginTts = (text) => {
-    const task = postTts(text, { speed: 1.0 });
+    const task = postTts(text, { speed: 1.0, signal: abortSignal });
     task.catch(() => {});
     return task;
   };
@@ -128,13 +189,19 @@ export async function speak(sentences, { notify = true } = {}) {
     }
     return playToken === token;
   } catch (error) {
-    if (error?.code === 'STOPPED' || playToken !== token) {
-      lastStopped = true;
+    // 왜: 끊기거나 합성 취소는 고장 토스트가 아니다. 이미 다음 토큰이면 멈춤 기록을 덮지 않는다. 10/15
+    if (error?.code === 'STOPPED' || error?.code === 'ABORTED' || playToken !== token) {
+      if (playToken === token) lastStopped = true;
       return false;
     }
     if (notify) showAudioToast();
     return false;
   } finally {
+    // 왜: 다음 멘트가 이미 순위를 가져갔으면 그 순위를 지우지 않는다. 10/15
+    if (playToken === token) {
+      currentPriority = -1;
+      currentAbort = null;
+    }
     if (started) emit(SPEAKING, { on: false });
   }
 }

@@ -92,6 +92,8 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
     // 종료 답 뒤에는 다시 듣지 않는다. 작별이 끝난 뒤 마이크를 열지 않기 위해서다.
     const sayAnswer = () => announce(answerSentences(res, answer), {
       listenAfter: source === 'voice' && !shouldEnd,
+      // 왜: 화면을 먼저 연 뒤 답을 읽으므로, 새 화면 멘트가 이 답을 끊으면 안 된다. 10/15
+      priority: 'ai',
     });
     let moved = null;
     const allowMove = canMove() !== false;
@@ -128,7 +130,11 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
     if (error?.code === 'SESSION_INVALID') return emptyResult();
     const sentence = error?.sentences?.[0] || '답을 가져오지 못했어요.';
     // 실패 문장도 자막과 소리로 남긴다. 듣기는 켜지 않는다.
-    await announce([sentence], { listenAfter: false });
+    await announce([sentence], {
+      listenAfter: false,
+      // 왜: 실패 문장도 이번 AI 차례의 결과라 화면 멘트보다 먼저 읽는다. 10/15
+      priority: 'ai',
+    });
     return emptyResult(sentence);
   } finally {
     clearBusyWatch();

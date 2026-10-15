@@ -2,6 +2,7 @@
 // 숫자 배열은 콜백으로만 넘기고, 화면을 떠나면 지운다.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { announce } from '../speech/announce';
+import { stopSpeaking } from '../speech/speak';
 import { createCameraClient } from './cameraClient';
 import { SPEAK_GAP_MS } from './faceConfig';
 import { lineCopy, statusCopy } from './faceMessages';
@@ -20,6 +21,7 @@ export function useFaceCapture({ mode, onEmbedding, onFail }) {
   const stepRef = useRef('front');
   const phaseRef = useRef('connecting');
   const spokenRef = useRef({ text: '', at: 0, holding: false });
+  const tokenRef = useRef(null);
   const onEmbeddingRef = useRef(onEmbedding);
   const onFailRef = useRef(onFail);
   onEmbeddingRef.current = onEmbedding;
@@ -33,7 +35,13 @@ export function useFaceCapture({ mode, onEmbedding, onFail }) {
     if (holding && prev.holding) return;
     if (text === prev.text && now - prev.at < SPEAK_GAP_MS) return;
     spokenRef.current = { text, at: now, holding };
-    announce([text], { caption: false, listenAfter: false });
+    // 왜: 촬영 안내는 화면 순위라 AI 답을 끊지 않는다. 새 안내가 오면 앞 안내는 speak가 끊는다. 10/15
+    announce([text], {
+      caption: false,
+      listenAfter: false,
+      priority: 'screen',
+      onToken: (token) => { tokenRef.current = token; },
+    });
   }, []);
 
   const giveEmbedding = useCallback((value) => {
@@ -120,6 +128,8 @@ export function useFaceCapture({ mode, onEmbedding, onFail }) {
       client.cancel();
       client.close();
       clientRef.current = null;
+      // 왜: 얼굴 화면을 떠나면 그 화면이 시작한 안내만 끈다. 10/15
+      if (tokenRef.current != null) stopSpeaking(tokenRef.current);
     };
   }, [armCapture, giveEmbedding, mode, speak]);
 

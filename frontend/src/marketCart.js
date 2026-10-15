@@ -45,14 +45,21 @@ export function withVisit(cart, visitId) {
   return next;
 }
 
-/** 서버 장바구니의 상품 줄만 화면 수량으로 옮긴다. 메모 물건은 건드리지 않는다. */
+/** 서버 장바구니를 화면 수량으로 옮긴다. 별도 물품 이름도 서버 줄을 따른다. */
 export function applyServerCart(cart, data) {
   const qtys = {};
   const itemIds = {};
   let memoItemId = '';
+  let memoName = '';
+  let memo = '';
   (data?.items || []).forEach((item) => {
     if (!item?.product_id) {
+      // 왜: 이 탭에 적어 둔 메모만 남기면, 서버에 없는 별도 물품이 장바구니에 있는 것처럼 보인다. 10/15
       if (item?.cart_item_id) memoItemId = item.cart_item_id;
+      const label = String(item?.requested_name || '').trim();
+      const qty = Number(item?.quantity) || 0;
+      if (label) memoName = label;
+      memo = qty > 0 && !label.includes(`${qty}개`) ? `${qty}개` : '';
       return;
     }
     qtys[item.product_id] = Number(item.quantity) || 0;
@@ -62,7 +69,10 @@ export function applyServerCart(cart, data) {
     ...cart,
     visitId: data?.cart?.visit_id || cart.visitId || '',
     cartId: data?.cart?.cart_id || data?.cart_id || cart.cartId || '',
-    memoItemId: memoItemId || cart.memoItemId || '',
+    memoItemId,
+    memoName,
+    memo,
+    memoTouched: Boolean(memoName),
     qtys,
     itemIds,
   };
