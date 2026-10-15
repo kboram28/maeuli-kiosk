@@ -107,10 +107,14 @@ docker compose exec api python -m scripts.smoke_test
 
 ## 복지 정보 자동 갱신 (영암군)
 `scripts/collect_yeongam_benefits.py`(데이터 담당)가 복지로·정부24 공식 API에서 받아오고,
-`scripts/import_welfare_yeongam.py`가 그 결과를 `welfare_program`에 들여온다(`source`+`external_id`로
-같은 사업 식별, 다시 돌려도 같은 결과). 수동 1회 실행:
+`scripts/structure_welfare_eligibility.py`(데이터 담당)가 지원대상·선정기준 원문에서 연령·거주·
+가구·소득·주거·농업·별도보호대상·타지원제외 8개 조건을 구조화해 덧붙인다(`scripts/README_eligibility.md`
+참고 — null은 "조건 없음"이 아니라 "원문에 없거나 확정 못함"). `scripts/import_welfare_yeongam.py`가
+그 결과를 `welfare_program`에 들여온다(`source`+`external_id`로 같은 사업 식별, 다시 돌려도 같은
+결과이며 구조화 파일이 있으면 우선 씀). 수동 1회 실행:
 ```
 docker compose exec api python scripts/collect_yeongam_benefits.py --source both
+docker compose exec api python scripts/structure_welfare_eligibility.py
 docker compose exec api python -m scripts.import_welfare_yeongam
 ```
 배포 서버에서 매일 자동으로 돌리려면 `scripts/refresh_welfare_yeongam.sh`를 호스트 crontab에 등록한다

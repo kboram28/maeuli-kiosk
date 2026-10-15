@@ -1,12 +1,17 @@
 """복지 정보 가져오기 — 데이터 담당이 수집한 영암군 복지 혜택 스냅샷을 welfare_program 에 넣는다.
 
-scripts/collect_yeongam_benefits.py 가 만든 scripts/data/yeongam_benefits.json 을 읽어
-복지로·정부24에서 받은 실제 복지 정보를 WelfareProgram 으로 들여온다. (source, external_id)
-로 같은 사업인지 식별해 다시 돌려도 같은 결과(덮어쓰기)이며, 실제 자료가 들어오면
-scripts/seed_welfare.py 가 넣어둔 가상(is_virtual=true) 자료는 더 이상 필요 없으므로 지운다.
+scripts/collect_yeongam_benefits.py 가 만든 원본 스냅샷, 또는 그 위에
+scripts/structure_welfare_eligibility.py 가 지원대상·선정기준을 구조화해 덧붙인
+scripts/data/yeongam_benefits.structured.json 을 읽어 WelfareProgram 으로 들여온다.
+구조화 파일이 있으면 그쪽을 우선 쓴다(원본 필드는 그대로 두고 조건 8개만 추가된 상위
+호환 형식). (source, external_id)로 같은 사업인지 식별해 다시 돌려도 같은 결과
+(덮어쓰기)이며, 실제 자료가 들어오면 scripts/seed_welfare.py 가 넣어둔 가상
+(is_virtual=true) 자료는 더 이상 필요 없으므로 지운다.
 
-eligibility_conditions(지원대상·선정기준을 구조화한 필드)는 데이터 담당이 JSON에 채워주면
-그대로 옮긴다. 아직 없으면 비워 둔다 — G5 맞춤 추천에서 쓸 자리다.
+eligibility_conditions(연령·거주·가구·소득·주거·농업·별도보호대상·타지원제외 8개 조건)는
+구조화 파일의 해당 필드 + 추출 근거(eligibility_extraction)를 그대로 JSONB 로 저장한다.
+null 은 "조건 없음"이 아니라 "원문에 없거나 확정 못함"이라는 데이터 담당의 표기를 그대로
+따른다 — 이 컬럼을 읽는 쪽(AI 등)도 null 을 임의로 조건 없음으로 해석하면 안 된다.
 
 실행: docker compose exec api python -m scripts.import_welfare_yeongam
       docker compose exec api python -m scripts.import_welfare_yeongam --file scripts/data/yeongam_benefits.json
@@ -14,6 +19,7 @@ eligibility_conditions(지원대상·선정기준을 구조화한 필드)는 데
 import argparse
 import asyncio
 import json
+import os
 from datetime import date, datetime
 
 from sqlalchemy import select
@@ -21,6 +27,21 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core.db import SessionLocal
 from app.models.mvp import WelfareProgram
+
+STRUCTURED_FILE = "scripts/data/yeongam_benefits.structured.json"
+PLAIN_FILE = "scripts/data/yeongam_benefits.json"
+ELIGIBILITY_FIELDS = (
+    "age", "residency", "household", "income",
+    "housing", "farming", "special_protection", "existing_support_exclusion",
+)
+
+
+def _eligibility_conditions(record: dict) -> dict | None:
+    if not any(f in record for f in ELIGIBILITY_FIELDS):
+        return None
+    conditions = {f: record[f] for f in ELIGIBILITY_FIELDS if f in record}
+    conditions["extraction"] = record.get("eligibility_extraction")
+    return conditions
 
 
 def _parse_date(text: str | None) -> date | None:
@@ -70,7 +91,7 @@ def _row(record: dict) -> dict:
         contact_phone=record.get("contact"),
         contact_place=record.get("application_place"),
         source_url=record.get("source_url"),
-        eligibility_conditions=record.get("eligibility_conditions"),
+        eligibility_conditions=_eligibility_conditions(record),
         as_of=_parse_as_of(record.get("source_updated_at"), record["collected_at"]),
         is_virtual=False,
     )
@@ -105,6 +126,7 @@ async def main(path: str) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--file", default="scripts/data/yeongam_benefits.json")
+    default_file = STRUCTURED_FILE if os.path.exists(STRUCTURED_FILE) else PLAIN_FILE
+    parser.add_argument("--file", default=default_file)
     args = parser.parse_args()
     asyncio.run(main(args.file))
