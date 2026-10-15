@@ -16,6 +16,7 @@ import FaceConsentScreen from './components/FaceConsentScreen';
 import FaceRegisterScreen from './components/FaceRegisterScreen';
 import MyInfoScreen from './components/MyInfoScreen';
 import HomeMenuScreen from './components/HomeMenuScreen';
+import MyVillageScreen from './components/MyVillageScreen';
 import NoticeListScreen from './components/NoticeListScreen';
 import NoticeDetailScreen from './components/NoticeDetailScreen';
 import HelpHomeScreen from './components/HelpHomeScreen';
@@ -62,6 +63,10 @@ function A09Screen({ fontSizeMode, onToggleFontSize }) {
 
 function A05Screen({ fontSizeMode, onToggleFontSize }) {
   return <HomeMenuScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
+function A10Screen({ fontSizeMode, onToggleFontSize }) {
+  return <MyVillageScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
 function C01Screen({ fontSizeMode, onToggleFontSize }) {
@@ -183,6 +188,7 @@ const SCREENS = {
   'A-08': A08Screen,
   'A-09': A09Screen,
   'A-05': A05Screen,
+  'A-10': A10Screen,
   'C-01': C01Screen,
   'C-02': C02Screen,
   'C-03': C03Screen,
