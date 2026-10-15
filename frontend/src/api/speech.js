@@ -5,11 +5,12 @@ import { api } from './client';
  * 문장 하나를 음성 파일로 바꾼다.
  * url 은 '/api/audio/…' 그대로 재생한다.
  * @param {string} text
- * @param {{ speed?: number }} [options]
+ * @param {{ speed?: number, signal?: AbortSignal }} [options]
  * @returns {Promise<{ sentence?: string, url?: string, duration_ms?: number, audio_format?: string }>}
  */
-export function postTts(text, { speed = 1.0 } = {}) {
-  return api('/api/tts', { method: 'POST', body: { text, speed } });
+export function postTts(text, { speed = 1.0, signal } = {}) {
+  // 왜: 새 멘트가 앞 합성을 끊을 수 있게. 취소되면 api()가 code 'ABORTED' 를 던진다. 10/15
+  return api('/api/tts', { method: 'POST', body: { text, speed }, signal });
 }
 
 const STT_WAIT_MS = 35000;
