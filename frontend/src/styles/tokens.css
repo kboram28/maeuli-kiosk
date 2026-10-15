@@ -117,6 +117,22 @@
      Jua 자체가 두툼한 글꼴이라 제목 무게는 그대로 살아난다. */
   --font-base: 'Noto Sans KR', sans-serif;
   --font-display: 'Jua', 'Noto Sans KR', sans-serif;
+  /* 「마을이」 머리글만. 손글씨체. Figma 변수 이름 그대로. 785:1876 */
+  --font-brand: 'Hi Melody', var(--font-display);
+
+  /* ── 사진 시안 (90_UIUX 제안 · RUN) ───────────────────── */
+  --maeuli-photo-white: #ffffff;
+  --maeuli-photo-forest: #1b3529; /* 글씨·테두리 */
+  --maeuli-photo-teal: #064b57; /* 청록 버튼·현재 단계 */
+  --maeuli-photo-card-bg: #064b57; /* 세로 카드 바탕 */
+  --maeuli-photo-card-label: #d0f52a; /* 카드 제목 연두 */
+  --maeuli-photo-header-fg: #1b3529; /* 머리글·인사 */
+  --maeuli-photo-text-light: #ffffff; /* 어두운 바탕 위 글씨 */
+  --maeuli-photo-sidebar-bg: #064b57;
+  --maeuli-photo-sidebar-backdrop: rgba(6, 75, 87, 0.3);
+  --maeuli-photo-sidebar-action-tint: rgba(255, 255, 255, 0.08);
+  --auth-button-disabled-bg: #e8ebea; /* 다음·확인 비활성 */
+  --auth-error: var(--c-red-600); /* #b42318 오류 글씨·테두리 */
 
   /* ── 글씨 크기 ────────────────────────────────────────── */
   /* 32px·28px 가 가장 많이 쓰인다 (각 15곳). 32인치 세로 키오스크라 전체가 크다. */
