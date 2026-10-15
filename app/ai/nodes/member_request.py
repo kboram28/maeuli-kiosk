@@ -17,6 +17,10 @@ from app.ai.services.member_request_service import (  # [AI 추가] 261015
     fetch_welfare_programs, 
     info_change_end, summary_question,
     INFO_CHANGE_TOPIC_LABELS,
+    # 이용 후기·건의 [AI 추가] 261015
+    FEEDBACK_SERVICE_LABELS, FEEDBACK_CATEGORY_LABELS, FEEDBACK_DONE,
+    feedback_end, feedback_summary_question,
+    fetch_feedback_help_candidates, fetch_feedback_market_candidates, send_member_feedback,
 )
 from app.ai.services.list_filter import (  # 목록 검색 공통 도구 [AI 추가] 260929
     compact, describe_date_range, in_date_range, korean_day, normalize_date_range, today_line, valid_day,
@@ -36,8 +40,9 @@ MEMBER_REQUEST_ROUTE_CHOICE = Choice(
             "(예: 전화번호가 바뀌었어, 이사했어, 내 정보 고쳐줘, 주소가 틀렸어)."
         ),
         "FEEDBACK": (
-            "품앗이나 장터를 이용하고 나서 남기는 불만·건의·후기 "
-            "(예: 품앗이 온 사람이 일을 대충 했어, 장터 물건이 상했더라, 이런 게 있으면 좋겠어)."
+            "품앗이나 장터를 이용하고 나서 남기는 불만·건의·후기, 또는 무엇을 고칠지 말하지 않고 보고·건의할 게 있다는 말 "
+            "(예: 품앗이 온 사람이 일을 대충 했어, 장터 물건이 상했더라, 이런 게 있으면 좋겠어, "
+            "보고할 게 있어, 불편한 게 있었어, 건의할 게 있어)."  # [AI 수정] 261015
         ),
     },
 )
@@ -60,6 +65,11 @@ def member_request_node(state: AppState):
             "member_request_intent": "CHANGE_REQUEST",
             "active_flow": "member_request",
         }
+    if state.get("action") in FEEDBACK_STEPS:  # 이용 후기 진행 중 [AI 추가] 261015
+        return {
+            "member_request_intent": "FEEDBACK",
+            "active_flow": "member_request",
+        }
 
     decision = member_request_classifier.invoke(
         {
@@ -79,7 +89,7 @@ def route_member_request(state: AppState):  # (라우팅 함수) CHANGE_REQUEST,
     return state.get("member_request_intent")
 
 
-# # 정보 수정 # # [AI 수정] 261015
+# # 정보 수정 # #
 # AI 는 회원 정보를 직접 고치지 않고, 지자체 담당자에게 넘길 요청만 접수한다 (API-MBR-07 POST /api/me/info-change-requests).
 # 흐름 (턴마다 START 에서 다시 시작하므로 action 으로 단계를 이어간다)
 # 1턴: "내 정보가 바뀐 것 같아" -> info_change_request -> topic_selection (주제 질문, action=INFO_CHANGE_TOPIC)
@@ -230,13 +240,11 @@ def topic_selection_node(state: AppState):  # 어떤 주제에 대한 정보를 
     )
     return {"response": question, "action": "INFO_CHANGE_DETAIL", "info_change_state": request}
 
-
 def change_detail_node(state: AppState):  # 사용자가 수정 요청 사항을 설명한다.
     text = state.get("user_message", "").strip()
     request = dict(state.get("info_change_state") or {})
     request["details"] = [*request.get("details", []), text]
     return {"info_change_state": request}
-
 
 def change_summary_node(state: AppState):  # AI가 사용자의 요청 사항을 1문장으로 요약한다.
     request = dict(state.get("info_change_state") or {})
@@ -288,7 +296,6 @@ def change_summary_node(state: AppState):  # AI가 사용자의 요청 사항을
         "info_change_state": request,
     }
 
-
 def change_confirm_node(state: AppState):  # 사용자가 AI의 요약본을 듣고 맞는지 아닌지 확인한다.
     text = state.get("user_message", "").strip()
     request = dict(state.get("info_change_state") or {})
@@ -336,12 +343,313 @@ def connect_backend_info_change_node(state: AppState):  # 확인받은 요청을
     return info_change_end(INFO_CHANGE_DONE, "INFO_CHANGE_COMPLETED")
 
 
-# # 사용자 피드백 # # [AI 수정] 261014
-# TODO: 불만·건의 내용 수집 → 요약 확인 → 백엔드 전달 (API-HLP-09 POST /api/member-feedback)
-# 사용자 피드백 노드
+# # 사용자 피드백 # #
+# 품앗이·공동구매를 이용하고 불편했던 점이나 건의를 남기면 이장님께 전달한다 (API-HLP-09 POST /api/member-feedback).
+# 품앗이 지원과 같은 두 번 호출: 요약 뒤 mode=preview 로 확인 문구를 받고, 주민이 맞다고 하면 mode=submit + confirmed=true.
+# 흐름 (턴마다 START 에서 다시 시작하므로 action 으로 단계를 이어간다)
+# 1턴: "보고할 게 있어" -> member_feedback -> feedback_service_type_check ("품앗이인가요, 공동구매인가요?", action=FEEDBACK_SERVICE)
+# 2턴: "품앗이" -> feedback_service_type_check -> (같은 턴) feedback_category ("어떤 문제가 있었나요?", action=FEEDBACK_CATEGORY)
+# 3턴: "사람이 안 왔어" -> feedback_category ("자세히 말씀해 주세요", action=FEEDBACK_DETAIL)
+# 4턴: "어제 고추 따기에..." -> feedback_detail -> feedback_summary (요약 + preview 확인 문구, action=feedback_confirm)
+# 5턴: "맞아" -> feedback_confirm -> connect_backend_member_feedback (submit) -> "이장님께 전해 드릴게요..."
+#       "늦게 온 거야" -> feedback_confirm -> feedback_summary (고친 내용으로 다시 요약 + preview)
+# 첫 발화에 서비스·문제가 드러나면("품앗이 온다던 사람이 안 왔어") 그 질문은 건너뛴다.
+FEEDBACK_STEPS = {  # 답을 기다리는 action -> 다음 턴에 갈 단계
+    "FEEDBACK_SERVICE": "service",
+    "FEEDBACK_CATEGORY": "category",
+    "FEEDBACK_DETAIL": "detail",
+    "feedback_confirm": "confirm",
+}
+
+FEEDBACK_SERVICE_QUESTION = "품앗이에서 있었던 일인가요, 공동구매에서 있었던 일인가요?"
+FEEDBACK_CATEGORY_QUESTIONS = {  # 공동구매에는 도구 파손이 없으므로 묻지 않는다
+    "help": "어떤 일이 있었나요? 사람이 안 왔는지, 늦게 왔는지, 도구가 망가졌는지, 아니면 다른 일인지 말씀해 주세요.",
+    "market": "어떤 일이 있었나요? 장터가 안 왔는지, 늦게 왔는지, 아니면 다른 일인지 말씀해 주세요.",
+}
+FEEDBACK_STOPPED = "네, 전하지 않을게요. 필요하시면 다시 말씀해 주세요."
+
+FEEDBACK_SERVICE_CHOICE = Choice(
+    instructions=(
+        "농촌 고령자용 키오스크에서 주민이 남기려는 불편·건의가 품앗이에서 있었던 일인지, 공동구매(이동장터)에서 있었던 일인지 하나만 고른다. "
+        "'품앗이인가요, 공동구매인가요?'라는 질문에 대한 짧은 답일 수도 있다."
+    ),
+    criteria={
+        "help": "품앗이(일손 돕기)에서 있었던 일. 예: 품앗이, 품앗이 온 사람이 안 왔어, 밭일 도와준다던 사람이 늦었어, 빌려준 낫이 부러졌어",
+        "market": "공동구매·이동장터에서 있었던 일. 예: 공동구매, 장터, 장터 차가 안 왔어, 주문한 물건이 상했어, 계란이 깨져서 왔어",
+        "UNKNOWN": "어느 쪽인지 아직 알 수 없음. 예: 보고할 게 있어, 불편한 게 있었어, 건의할 게 있어, 할 말이 있어, 잘 모르겠어",
+        "STOP": "후기 남기기를 그만두거나 다른 기능을 원함. 예: 됐어, 그만할래, 안 할래, 마을 소식 보여줘",
+    },
+)
+
+FEEDBACK_CATEGORY_CHOICE = Choice(
+    instructions=(
+        "농촌 고령자용 키오스크에서 주민이 품앗이·공동구매를 이용하며 겪은 문제가 어떤 종류인지 하나만 고른다. "
+        "'어떤 일이 있었나요?'라는 질문에 대한 짧은 답일 수도 있다."
+    ),
+    criteria={
+        "no_show": "오기로 한 사람이나 장터가 오지 않음. 예: 안 왔어, 온다던 사람이 안 왔어, 장터 차가 안 왔어, 연락도 없이 안 나타났어",
+        "late": "오기는 했지만 늦게 옴. 예: 늦게 왔어, 한 시간이나 늦었어, 장터가 늦게 왔어",
+        "tool_damage": "빌려준 도구·장비가 망가지거나 없어짐. 예: 낫이 부러졌어, 경운기가 고장 났어, 빌려준 호미를 안 돌려줬어, 도구가 망가졌어",
+        "other": "그 밖의 불편이나 건의. 예: 일을 대충 했어, 물건이 상했어, 이런 게 있으면 좋겠어, 기타, 다른 거야",
+        "UNKNOWN": "어떤 문제인지 아직 알 수 없음. 예: 품앗이, 공동구매, 보고할 게 있어, 문제가 있었어, 잘 모르겠어",
+        "STOP": "후기 남기기를 그만두거나 다른 기능을 원함. 예: 됐어, 그만할래, 안 할래",
+    },
+)
+
+FEEDBACK_CONFIRM_CHOICE = Choice(
+    instructions="이용 후기·건의를 한 문장으로 요약해 들려주고 '이 내용으로 전달할까요?'라고 물은 뒤의 주민 응답을 분류한다.",
+    criteria={
+        "confirm": "요약이 맞으니 그대로 전해 달라. 예: 맞아, 그래, 응, 네, 그렇게 전해 줘, 전달해",
+        "correct": "요약이 틀렸거나 빠진 게 있다며 바로잡을 내용을 함께 말함. 예: 안 온 게 아니라 늦게 온 거야, 품앗이 말고 장터 얘기야, 하나 더 있는데 도구도 망가졌어",
+        "wrong": "요약이 틀렸다고만 하고 무엇이 다른지는 말하지 않음. 예: 아니, 틀렸어, 그게 아니야, 다시 말할래",
+        "reject": "후기를 전하지 않겠다. 예: 됐어, 안 할래, 그만할게, 전하지 마, 그냥 넘어갈래",
+        "hold": "아직 정하지 않았거나 다시 듣고 싶음. 예: 잠깐, 음, 뭐라고?, 다시 말해 줘, 생각 좀 해볼게",
+    },
+)
+
+
+class FeedbackSummary(BaseModel):
+    status: Literal["OK", "UNCLEAR", "STOP"]  # 요약 가능 / 무슨 일인지 알 수 없음 / 그만두겠다는 말
+    # 최종 서비스·문제 종류: 고른 값을 유지하되, 주민이 말을 바꿔 다른 값이 분명해졌으면 그 값
+    service_type: Optional[Literal["help", "market"]] = None
+    category: Optional[Literal["no_show", "late", "tool_damage", "other"]] = None
+    summary_text: str = ""  # 이장님께 전할 한 문장
+    related_id: Optional[str] = None  # 관련 품앗이(help_request_id) 또는 장터 방문(market_visit_id). 후보 목록에 있을 때만
+
+feedback_summary_model = model.with_structured_output(FeedbackSummary)
+
+FEEDBACK_SUMMARY_SYSTEM = """
+너는 농촌 고령자용 키오스크에서 주민이 남긴 품앗이·공동구매 이용 후기와 건의를 이장님께 전할 한 문장으로 요약하는 에이전트다.
+
+status:
+- OK: 무슨 일이 있었는지(또는 무엇을 건의하는지) 알 수 있다.
+- UNCLEAR: 무슨 일인지 알 수 없다. 예: 몰라, 그냥 그랬어, 음, 뭐더라
+- STOP: 후기를 그만두겠다는 말이다. 예: 됐어, 그만할래, 안 할래
+- 판단은 마지막 말을 기준으로 한다.
+
+service_type / category (status 가 OK 일 때):
+- 주민이 고른 값을 그대로 쓴다.
+- 주민이 바꾸겠다고 했거나("품앗이 말고 장터야", "안 온 게 아니라 늦게 온 거야") 고친 말 때문에 다른 값이 분명하면 그 값으로 바꾼다.
+- service_type: help(품앗이), market(공동구매·이동장터)
+- category: no_show(안 옴), late(늦음), tool_damage(도구 파손·분실), other(그 밖의 불편·건의)
+- 여러 문제가 섞였으면 주민이 고른 값을 유지한다.
+
+summary_text 규칙 (status 가 OK 일 때):
+- 주민이 말한 사실만 담은 한 문장. 말하지 않은 내용(이름, 날짜, 장소 등)을 지어내지 않는다.
+- 주민에게 그대로 읽어 줄 문장이므로 쉬운 말과 해요체로 쓴다. 예: "어제 고추 따기 품앗이에 오기로 한 분이 연락 없이 오지 않았어요."
+- 특정 사람을 깎아내리는 표현은 빼고 있었던 일만 담담하게 쓴다.
+- 주민 말이 여러 번이면 뒤의 말이 앞의 말을 고친 것이다. 고친 내용을 반영한다.
+- 뒤의 말이 "그거 말고", "전혀 다른 거야"처럼 앞의 말을 버리라는 뜻이면 앞의 내용은 요약에 넣지 않는다.
+
+related_id:
+- 주민이 말한 일이 '관련 후보 목록'의 품앗이나 장터 방문 중 하나로 분명히 특정되면 그 id.
+- 특정되지 않거나 목록이 비었으면 null. 목록에 없는 id 를 만들지 않는다.
+"""
+
+
+def feedback_candidates(state: AppState, service_type: Optional[str]) -> list[dict]:  # 관련 품앗이·방문 후보
+    if service_type == "help":
+        return fetch_feedback_help_candidates(state.get("member_id"))
+    if service_type == "market":
+        return fetch_feedback_market_candidates()
+    return []
+
+
+# 사용자 피드백 노드 (진입점): 새로 시작하는지, 어느 단계의 답인지 정한다
 def member_feedback_node(state: AppState):
+    step = FEEDBACK_STEPS.get(state.get("action"))
+    if step:
+        return {"feedback_next": step}
+
+    # 새로 시작: 접수 API 가 회원 전용이라 비회원은 여러 번 묻기 전에 먼저 안내한다
+    if not state.get("member_id"):
+        return {
+            **feedback_end("이용 후기는 본인 확인을 하신 뒤에 남길 수 있어요.", "FEEDBACK_MEMBER_ONLY"),
+            "feedback_next": "end",
+        }
+
     return {
-        "action": None,
-        "response": "이용 후기·건의 남기기는 아직 준비 중이에요.",
-        "active_flow": None,  # 구현 전에는 다음 발화가 이 기능에 붙잡히지 않도록 빠져나온다
+        "feedback_state": {
+            "service_type": None, "category": None, "details": [], "summary_text": "",
+            "help_request_id": None, "market_visit_id": None, "confirmed": False,
+        },
+        "feedback_next": "service_type",
     }
+
+def route_member_feedback(state: AppState):  # (라우팅 함수) service_type, category, detail, confirm, end
+    return state.get("feedback_next") or "end"
+
+
+def feedback_service_type_check_node(state: AppState):  # 공동구매(market)인지 품앗이(help)인지 확인
+    text = state.get("user_message", "").strip()
+    feedback = dict(state.get("feedback_state") or {})
+
+    service_type = classify_member_request_choice("service_type", FEEDBACK_SERVICE_CHOICE, {"user_message": text})
+
+    if service_type == "STOP":
+        return {**feedback_end(FEEDBACK_STOPPED, "FEEDBACK_CANCELLED"), "feedback_next": "wait"}
+
+    if service_type == "UNKNOWN":
+        return {
+            "response": FEEDBACK_SERVICE_QUESTION,
+            "action": "FEEDBACK_SERVICE",
+            "feedback_state": feedback,
+            "feedback_next": "wait",
+        }
+
+    # 정해졌으면 같은 턴에 문제 종류로 넘어간다 (첫 발화에 문제까지 드러났으면 그것도 바로 받는다)
+    feedback["service_type"] = service_type
+    return {"feedback_state": feedback, "feedback_next": "category"}
+
+def route_after_feedback_service(state: AppState):  # (라우팅 함수) category, wait
+    return state.get("feedback_next") or "wait"
+
+
+def feedback_category_node(state: AppState):  # no_show(안 옴), late(늦음), tool_damage(도구 파손), other(기타)
+    text = state.get("user_message", "").strip()
+    feedback = dict(state.get("feedback_state") or {})
+    service_type = feedback.get("service_type") or "help"
+    asked = state.get("action") == "FEEDBACK_CATEGORY"  # 문제 종류를 물어본 뒤의 답인지
+
+    category = classify_member_request_choice(
+        "category", FEEDBACK_CATEGORY_CHOICE, {"service_type": FEEDBACK_SERVICE_LABELS[service_type], "user_message": text}
+    )
+
+    if category == "STOP":
+        return feedback_end(FEEDBACK_STOPPED, "FEEDBACK_CANCELLED")
+
+    if category == "UNKNOWN":
+        # 물어봤는데도 고르지 못하면 기타로 받고 내용을 듣는다 (이장님이 내용을 보고 판단한다)
+        if not asked:
+            return {"response": FEEDBACK_CATEGORY_QUESTIONS[service_type], "action": "FEEDBACK_CATEGORY", "feedback_state": feedback}
+        category = "other"
+    else:
+        # 문제가 드러난 말("한 시간이나 늦게 왔어")은 그 자체로 내용이므로 요약에 함께 쓴다
+        feedback["details"] = [*feedback.get("details", []), text]
+
+    feedback["category"] = category
+    return {
+        "response": "어떤 일이 있었는지 자세히 말씀해 주세요. 언제, 어떤 일이었는지 말씀해 주시면 좋아요.",
+        "action": "FEEDBACK_DETAIL",
+        "feedback_state": feedback,
+    }
+
+
+def feedback_detail_node(state: AppState):  # 사용자가 있었던 일을 자세히 설명한다.
+    text = state.get("user_message", "").strip()
+    feedback = dict(state.get("feedback_state") or {})
+    feedback["details"] = [*feedback.get("details", []), text]
+    return {"feedback_state": feedback}
+
+
+def feedback_summary_node(state: AppState):  # AI 가 한 문장으로 요약하고, preview(1번째 호출)로 확인 문구를 받아 함께 읽어 준다
+    feedback = dict(state.get("feedback_state") or {})
+    candidates = feedback_candidates(state, feedback.get("service_type"))
+
+    candidate_lines = "\n".join(f"- {c['id']}: {c['text']}" for c in candidates) or "(없음)"
+    detail_lines = "\n".join(f"{i}. {d}" for i, d in enumerate(feedback.get("details", []), start=1))
+
+    result = feedback_summary_model.invoke([
+        SystemMessage(content=FEEDBACK_SUMMARY_SYSTEM),
+        HumanMessage(content=(
+            f"서비스: {FEEDBACK_SERVICE_LABELS.get(feedback.get('service_type'), '모름')}\n"
+            f"문제 종류: {FEEDBACK_CATEGORY_LABELS.get(feedback.get('category'), '기타')}\n"
+            f"주민이 한 말 (순서대로):\n{detail_lines}\n\n"
+            f"관련 후보 목록:\n{candidate_lines}"
+        )),
+    ])
+    summary_text = result.summary_text.strip()
+    print("[member_request] feedback summary ->", result)
+
+    if result.status == "STOP":
+        return feedback_end(FEEDBACK_STOPPED, "FEEDBACK_CANCELLED")
+
+    if result.status == "UNCLEAR" or not summary_text:
+        return {
+            "response": "어떤 일이 있었는지 조금 더 자세히 말씀해 주시겠어요?",
+            "action": "FEEDBACK_DETAIL",
+            "feedback_state": feedback,
+        }
+
+    # 주민이 말을 바꿔 서비스가 달라졌으면 후보 목록도 달라지므로 관련 id 는 새 서비스의 후보에서만 받는다
+    if result.service_type and result.service_type != feedback.get("service_type"):
+        print("[member_request] feedback service_type ->", feedback.get("service_type"), "→", result.service_type)
+        feedback["service_type"] = result.service_type
+        candidates = []
+    if result.category and result.category != feedback.get("category"):
+        print("[member_request] feedback category ->", feedback.get("category"), "→", result.category)
+        feedback["category"] = result.category
+
+    related_id = result.related_id if result.related_id in {c["id"] for c in candidates} else None
+    feedback["summary_text"] = summary_text
+    feedback["help_request_id"] = related_id if feedback["service_type"] == "help" else None
+    feedback["market_visit_id"] = related_id if feedback["service_type"] == "market" else None
+
+    # 1번째 호출 (mode=preview): 저장하지 않고 확인 문구만 받는다. 관련 품앗이의 당사자인지도 여기서 걸러진다.
+    try:
+        preview = send_member_feedback(feedback, "preview")
+    except BackendUserError as e:
+        if not (feedback.get("help_request_id") or feedback.get("market_visit_id")):
+            return feedback_end(e.message, "FEEDBACK_FAILED")
+        # 관련 품앗이를 잘못 짚었다(당사자 아님 등): 관련 id 없이 다시 확인한다 (선택 항목이므로 후기는 계속 받는다)
+        feedback["help_request_id"] = feedback["market_visit_id"] = None
+        try:
+            preview = send_member_feedback(feedback, "preview")
+        except BackendUserError as e:
+            return feedback_end(e.message, "FEEDBACK_FAILED")
+
+    sentences = (preview.get("confirm") or {}).get("sentences") or []
+    feedback["preview_sentence"] = " ".join(sentences)
+
+    return {
+        "response": feedback_summary_question(feedback),
+        "action": "feedback_confirm",
+        "feedback_state": feedback,
+    }
+
+
+def feedback_confirm_node(state: AppState):  # 사용자가 AI 의 요약본을 듣고 맞는지 아닌지 확인한다.
+    text = state.get("user_message", "").strip()
+    feedback = dict(state.get("feedback_state") or {})
+
+    decision = classify_member_request_choice("feedback_confirm", FEEDBACK_CONFIRM_CHOICE, {"user_message": text})
+
+    if decision == "confirm":  # "맞다"고 했을 때만 confirmed = True
+        feedback["confirmed"] = True
+        return {"feedback_state": feedback, "feedback_next": "submit"}
+
+    if decision == "correct":  # 바로잡은 내용을 더해 다시 요약한다 (preview 도 다시 부른다)
+        feedback["details"] = [*feedback.get("details", []), text]
+        return {"feedback_state": feedback, "feedback_next": "summary"}
+
+    if decision == "wrong":
+        return {
+            "response": "어떤 부분이 다른지 다시 말씀해 주세요.",
+            "action": "FEEDBACK_DETAIL",
+            "feedback_state": feedback,
+            "feedback_next": "wait",
+        }
+
+    if decision == "reject":
+        return {**feedback_end(FEEDBACK_STOPPED, "FEEDBACK_CANCELLED"), "feedback_next": "wait"}
+
+    # hold: 요약을 다시 들려준다
+    return {
+        "response": feedback_summary_question(feedback),
+        "action": "feedback_confirm",
+        "feedback_next": "wait",
+    }
+
+def route_after_feedback_confirm(state: AppState):  # (라우팅 함수) submit, summary, wait
+    return state.get("feedback_next") or "wait"
+
+
+def connect_backend_member_feedback_node(state: AppState):  # 2번째 호출 (mode=submit + confirmed=true): 확인받은 후기를 저장
+    feedback = state.get("feedback_state") or {}
+
+    try:
+        result = send_member_feedback(feedback, "submit")
+    except BackendUserError as e:
+        return feedback_end(e.message, "FEEDBACK_FAILED")
+
+    return feedback_end(" ".join(result.get("sentences") or []) or FEEDBACK_DONE, "FEEDBACK_COMPLETED")
