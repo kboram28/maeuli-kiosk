@@ -14,6 +14,17 @@
   background: var(--maeuli-photo-forest);
 }
 
+/* 10/15 — 뒤의 .id-shell 이 위치·flex 를 덮어 화면이 줄어든다. 1080×1920 을 고정한다. */
+.id-shell.photo-shell,
+.idle-shell.photo-shell {
+  position: absolute;
+  inset: 0;
+  flex: none;
+  width: 1080px;
+  height: 1920px;
+  min-height: 1920px;
+}
+
 /* 924:3352 사진 75% · 블러 3px (시안 메모는 6px, 구현 값은 3px) */
 .photo-bg {
   position: absolute;
@@ -96,7 +107,7 @@
   z-index: 3;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 16px;
   width: 258px;
   height: 176px;
@@ -114,6 +125,15 @@
   height: 112px;
 }
 
+/* 792:1928 글자는 142 칸 가운데 */
+.idle-ai-status.photo-ai span {
+  width: 142px;
+  font-size: 40px;
+  font-weight: var(--fw-medium);
+  line-height: 56px;
+  text-align: center;
+}
+
 /* 792:1944 인사 */
 .photo-welcome {
   position: absolute;
@@ -126,26 +146,47 @@
   width: 952px;
 }
 
-.photo-title {
+/* 10/15 — photo.css 가 styles.css 앞에서 import 되어 .accessible-text 규칙에 덮였다. .photo-shell 로 범위를 올린다 */
+.photo-shell .accessible-text {
+  margin: 0;
+}
+
+.photo-shell .photo-title,
+.photo-shell .photo-guide,
+.photo-shell .photo-note {
+  white-space: pre-line;
+}
+
+.photo-shell .photo-title {
   margin: 0;
   color: var(--maeuli-photo-header-fg);
   font-size: 56px;
   font-weight: var(--fw-bold);
   line-height: 78px;
-  white-space: pre-line;
 }
 
-.photo-guide {
+.photo-shell .photo-guide {
   margin: 0;
   color: var(--maeuli-photo-header-fg);
   font-size: 40px;
   font-weight: var(--fw-regular);
   line-height: 64px;
+}
+
+/* 10/15 — p 기본 여백과 .accessible-text 의 줄바꿈이 카드 비율을 늘린다. */
+.photo-shell .accessible-text {
+  margin: 0;
+}
+
+.photo-shell .photo-title,
+.photo-shell .photo-guide,
+.photo-shell .photo-note,
+.photo-shell .photo-idle-title {
   white-space: pre-line;
 }
 
 /* 792:1947 아래 안내 */
-.photo-note {
+.photo-shell .photo-note {
   position: absolute;
   left: 64px;
   top: 1600px;
@@ -178,7 +219,7 @@
     inset 0 6px 6px rgba(255, 255, 255, 0.34);
 }
 
-/* ── A-01 대기 소식 카드 1004:3443 ── */
+/* ── A-01 대기 소식 카드 1168:9843 ── */
 .photo-idle-card {
   position: absolute;
   left: 100px;
@@ -187,6 +228,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 28px;
   width: 880px;
   height: 860px;
@@ -203,29 +245,50 @@
   justify-content: center;
   width: 280px;
   height: 280px;
+  overflow: visible;
 }
 
+/* 품앗이·공동구매는 박스보다 살짝 큼. 1012:3610 · 1012:3623 */
 .photo-idle-symbol img {
-  width: 224px;
-  height: 224px;
+  width: 285px;
+  height: 285px;
 }
 
+/* 공지 달력은 280 박스를 채운다. 1168:9843 */
 .photo-idle-symbol img.is-calendar {
-  width: 176px;
-  height: 176px;
+  width: 280px;
+  height: 280px;
 }
 
-.photo-idle-title {
+/* 784 면 '안내'까지 한 줄이다. 시안은 '예방접종' 다음에서 줄바꿈. 1168:9835 */
+.photo-shell .photo-idle-title {
+  width: 560px;
   margin: 0;
   font-size: 56px;
   font-weight: var(--fw-bold);
   line-height: 76px;
+  text-align: center;
+  word-break: keep-all;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* 제목과 본문만 16. 카드 28 간격은 아이콘·묶음·버튼 사이. 1168:9843 */
+.photo-idle-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 784px;
 }
 
 .photo-idle-body {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 0;
+  width: 784px;
   margin: 0;
   font-size: 40px;
   font-weight: var(--fw-medium);
@@ -238,7 +301,6 @@
   justify-content: center;
   width: 720px;
   height: 112px;
-  margin-top: auto;
   border: 2.5px solid var(--maeuli-photo-forest);
   border-radius: 40px;
   background: var(--maeuli-photo-white);
@@ -276,14 +338,19 @@
   background: transparent;
 }
 
+/* 캡슐 점. 현재 장만 채운다. 1168:9844 */
 .photo-dot i {
-  width: 20px;
-  height: 20px;
+  width: 72px;
+  height: 28px;
   border: 3px solid var(--maeuli-photo-white);
-  border-radius: 50%;
+  border-radius: 14px;
 }
 
+/* 현재 장만 가로 캡슐. 1168:9844 */
 .photo-dot.is-active i {
+  width: 72px;
+  height: 28px;
+  border-radius: 14px;
   background: var(--maeuli-photo-white);
 }
 
@@ -378,7 +445,8 @@
 
 /* ── 본인 확인 흰 카드 ── */
 .photo-id-card,
-.photo-lock-card {
+.photo-lock-card,
+.photo-done-card {
   position: absolute;
   left: 64px;
   z-index: 3;
@@ -479,8 +547,10 @@
   height: 160px;
 }
 
+/* 칸 합 708. 888 줄 안에서 가운데. 시안은 키패드보다 좁고 가운데다. */
 .photo-fields {
   display: flex;
+  justify-content: center;
   gap: 24px;
   width: 888px;
 }
@@ -564,12 +634,15 @@
   font-weight: var(--fw-bold);
 }
 
-.photo-pad {
+/* 10/15 — 뒤의 .id-pad(1fr·간격 14·위 여백 24)가 키 비율을 바꾼다. 1075:4033 */
+.id-pad.photo-pad {
   display: grid;
+  flex: none;
   grid-template-columns: repeat(3, 280px);
   gap: 24px;
   width: 888px;
   height: 552px;
+  margin-top: 0;
 }
 
 .photo-pad.is-dim {
@@ -685,8 +758,9 @@
   height: 160px;
 }
 
-.photo-lock-title,
-.photo-done-title {
+/* 완료·잠금 제목도 AccessibleText 이면 줄바꿈이 남게 범위를 올린다. 1126:4158 */
+.photo-shell .photo-lock-title,
+.photo-shell .photo-done-title {
   margin: 0;
   color: var(--maeuli-photo-forest);
   font-size: 56px;
@@ -695,8 +769,8 @@
   white-space: pre-line;
 }
 
-.photo-lock-guide,
-.photo-done-guide {
+.photo-shell .photo-lock-guide,
+.photo-shell .photo-done-guide {
   margin: 0;
   color: var(--maeuli-photo-forest);
   font-size: 40px;
@@ -712,6 +786,106 @@
   top: 1740px;
   z-index: 4;
   width: 656px;
+}
+
+/* 얼굴 본인확인 흰 카드. RUN022~027. 동작은 그대로, 모양만 시안. */
+.photo-face-card {
+  position: absolute;
+  left: 64px;
+  top: 520px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  width: 952px;
+  padding: 48px 56px 40px;
+  border-radius: 48px;
+  background: var(--maeuli-photo-white);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.photo-face-card .face-preview {
+  width: 720px;
+  height: 560px;
+}
+
+.photo-face-card .face-preview-frame {
+  width: 520px;
+  height: 520px;
+  border-radius: 48px;
+  background: #d7e0e3;
+  color: #8ea3a8;
+}
+
+.photo-face-card .face-preview--camera .face-preview-frame {
+  background: transparent;
+  color: #8ea3a8;
+}
+
+.photo-face-person {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  width: 280px;
+  height: 320px;
+  transform: translate(-50%, -50%);
+}
+
+.photo-face-camera {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 180px;
+  height: 180px;
+  transform: translate(-50%, -50%);
+}
+
+.photo-face-card .face-preview-photo {
+  border-radius: 0;
+  /* 시안 타원(260,248 r168,196)과 같은 자리. 실서버 영상이 이 안에 붙는다. */
+  clip-path: ellipse(32.3% 37.7% at 50% 47.7%);
+  background: #d7e0e3;
+}
+
+.photo-face-badge {
+  position: absolute;
+  left: 50%;
+  bottom: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 88px;
+  margin: 0;
+  border: 6px solid #2f6b4f;
+  border-radius: 50%;
+  background: var(--maeuli-photo-white);
+  color: #2f6b4f;
+  font-size: 48px;
+  font-weight: var(--fw-bold);
+  line-height: 1;
+  transform: translateX(-50%);
+}
+
+.photo-face-badge.is-check {
+  border: 0;
+  background: #2f6b4f;
+  color: var(--maeuli-photo-white);
+  font-size: 52px;
+}
+
+.photo-face-hint {
+  margin: 0;
+  color: var(--maeuli-photo-forest);
+  font-size: 40px;
+  font-weight: var(--fw-medium);
+  line-height: 56px;
+  text-align: center;
+}
+
+.photo-face-card .photo-teal {
+  width: 840px;
 }
 
 /* RUN018 토스트. 가림판 없음. 1143:4429 */
