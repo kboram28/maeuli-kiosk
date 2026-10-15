@@ -257,11 +257,14 @@ function IdleCarousel({ panel, failed, onIndex }) {
         }}
       >
         {slide.icon}
-        <AccessibleText className="photo-idle-title">{slide.title}</AccessibleText>
-        <div className="photo-idle-body">
-          {slide.lines.map((line) => (
-            <AccessibleText key={line}>{line}</AccessibleText>
-          ))}
+        {/* 제목·본문은 한 묶음. 사이 간격 16. 1168:9843 */}
+        <div className="photo-idle-copy">
+          <AccessibleText className="photo-idle-title">{slide.title}</AccessibleText>
+          <div className="photo-idle-body">
+            {slide.lines.map((line) => (
+              <AccessibleText key={line}>{line}</AccessibleText>
+            ))}
+          </div>
         </div>
         {slide.chip ? (
           <IdlePill label={slide.chip} onActivate={() => goToScreen(slide.screen)} />

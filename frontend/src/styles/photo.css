@@ -187,7 +187,7 @@
     inset 0 6px 6px rgba(255, 255, 255, 0.34);
 }
 
-/* ── A-01 대기 소식 카드 1004:3443 ── */
+/* ── A-01 대기 소식 카드 1168:9843 ── */
 .photo-idle-card {
   position: absolute;
   left: 100px;
@@ -196,6 +196,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 28px;
   width: 880px;
   height: 860px;
@@ -224,17 +225,34 @@
   height: 176px;
 }
 
-.photo-idle-title {
+.photo-shell .photo-idle-title {
+  width: 784px;
   margin: 0;
   font-size: 56px;
   font-weight: var(--fw-bold);
   line-height: 76px;
+  text-align: center;
+  word-break: keep-all;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* 제목과 본문만 16. 카드 28 간격은 아이콘·묶음·버튼 사이. 1168:9843 */
+.photo-idle-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 784px;
 }
 
 .photo-idle-body {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 0;
+  width: 784px;
   margin: 0;
   font-size: 40px;
   font-weight: var(--fw-medium);
@@ -247,7 +265,6 @@
   justify-content: center;
   width: 720px;
   height: 112px;
-  margin-top: auto;
   border: 2.5px solid var(--maeuli-photo-forest);
   border-radius: 40px;
   background: var(--maeuli-photo-white);
