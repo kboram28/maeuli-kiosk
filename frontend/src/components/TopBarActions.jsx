@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import sproutIcon from '../assets/photo/sprout.svg';
 import { emit, VOICE_TOGGLE } from '../kiosk/events';
 import { goToScreen } from '../screenFlow';
 import AIStatusIcon from './AIStatusIcon';
@@ -32,6 +33,43 @@ function voiceButtonLabel(id) {
   if (id === 'done') return '완료, 누르면 듣기';
   if (id === 'recheck') return '다시 확인, 누르면 듣기';
   return '대기, 누르면 말하기';
+}
+
+/* 사진 시안 머리줄. 상태 문구는 기존 목록을 쓰고, 대기만 시안 문장이다. 792:1928 */
+const PHOTO_LABEL = {
+  idle: '대기 중',
+  listen: '듣는 중',
+  process: '처리 중',
+  speak: '말하는 중',
+  done: '완료',
+  recheck: '다시 확인',
+};
+
+export function PhotoAiStatus() {
+  const [statusIndex, setStatusIndex] = useState(0);
+  const status = AI_STATES[statusIndex];
+
+  useEffect(() => {
+    const onStatus = (event) => {
+      const index = AI_STATES.findIndex((item) => item.id === event.detail?.id);
+      if (index >= 0) setStatusIndex(index);
+    };
+    window.addEventListener('kiosk-ai-status', onStatus);
+    return () => window.removeEventListener('kiosk-ai-status', onStatus);
+  }, []);
+
+  return (
+    <button
+      type="button"
+      className="idle-ai-status photo-ai"
+      data-voice-control=""
+      aria-label={voiceButtonLabel(status.id)}
+      onClick={() => emit(VOICE_TOGGLE)}
+    >
+      <img src={sproutIcon} alt="" width="100" height="112" />
+      <span>{PHOTO_LABEL[status.id] || '대기 중'}</span>
+    </button>
+  );
 }
 
 function AiStatusButton() {

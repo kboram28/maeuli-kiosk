@@ -1,8 +1,15 @@
 import { useEffect, useState } from 'react';
-import LoginIcon from './icons/LoginIcon';
+import closeIcon from '../assets/photo/close.svg';
+import houseIcon from '../assets/photo/house.svg';
+import loginIcon from '../assets/photo/login.svg';
+import logoutIcon from '../assets/photo/logout.svg';
+import textIcon from '../assets/photo/text.svg';
+import userIcon from '../assets/photo/user.svg';
+import uturnIcon from '../assets/photo/uturn.svg';
 import { sideMenuItems } from '../kiosk/menu/sideMenu';
+import usePressFeedback from '../usePressFeedback';
 
-// 메뉴(≡). 캡처의 왼쪽 아래 버튼.
+// 10/15 결정 — [메뉴]·[뒤로]는 흰 입체 버튼(공통/하단조작 v0.3). 10/14 청록 결정을 대체. 1085:4076
 function IconMenu() {
   return (
     <svg className="side-menu-open-icon" viewBox="0 0 48 48" aria-hidden="true">
@@ -11,79 +18,32 @@ function IconMenu() {
   );
 }
 
-// 집. 도크 home.svg 와 같은 윤곽. 색은 글자색을 따른다.
-function IconHome() {
-  return (
-    <svg className="side-menu-icon" viewBox="0 0 127 127" aria-hidden="true">
-      <path d="M15 63L63 18l48 45" fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M30 51v58h66V51" fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M53 109V79h20v30" fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-// 뒤로. 도크 back.svg 와 같은 꺾인 화살표.
-function IconBack() {
-  return (
-    <svg className="side-menu-icon" viewBox="0 0 104 104" aria-hidden="true">
-      <path d="M40 24L18 44l22 20" fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M18 44h46c13 0 24 11 24 24s-11 24-24 24H42" fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-// 문자. 도크 text.svg 와 같은 말풍선.
-function IconText() {
-  return (
-    <svg className="side-menu-icon" viewBox="0 0 104 104" aria-hidden="true">
-      <path d="M79 13H25C17 13 10 19 10 27v31c0 8 7 15 15 15h54c8 0 15-7 15-15V27c0-8-7-14-15-14Z" fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M29 73L21 96l27-23" fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="33" cy="43" r="4" fill="currentColor" />
-      <circle cx="52" cy="43" r="4" fill="currentColor" />
-      <circle cx="71" cy="43" r="4" fill="currentColor" />
-    </svg>
-  );
-}
-
-// 사람. 내 정보.
-function IconInfo() {
-  return (
-    <svg className="side-menu-icon" viewBox="0 0 48 48" aria-hidden="true">
-      <circle cx="24" cy="16" r="8" fill="none" stroke="currentColor" strokeWidth="3.5" />
-      <path d="M10 40c2-8 8-12 14-12s12 4 14 12" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-// 나가기. 도크 logout.svg 와 같은 문.
-function IconLogout() {
-  return (
-    <svg className="side-menu-icon" viewBox="0 0 88 88" aria-hidden="true">
-      <path d="M42 14H17v60h25M45 44h31M64 31l13 13-13 13" fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-// 닫기. 왼쪽 화살표.
-function IconClose() {
-  return (
-    <svg className="side-menu-icon" viewBox="0 0 48 48" aria-hidden="true">
-      <path d="M30 12L16 24l14 12" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 const ICONS = {
-  home: IconHome,
-  back: IconBack,
-  text: IconText,
-  info: IconInfo,
-  logout: IconLogout,
-  login: LoginIcon,
-  close: IconClose,
+  home: houseIcon, // 785:1921
+  text: textIcon, // 785:1940
+  info: userIcon, // 948:3573
+  logout: logoutIcon, // 948:3568
+  login: loginIcon, // 785:1944 문+화살표. LoginIcon(괄호)과 모양이 달라 이 파일을 쓴다.
+  close: closeIcon, // 1090:4218 닫기 X. 사이드바만 닫고 화면은 그대로.
 };
 
-// 메인 화면의 [메뉴]와 왼쪽 사이드바. 대화창은 하단 바에 그대로 둔다.
+function DockButton({ className, label, disabled, onActivate, children }) {
+  const { pressed, handlers } = usePressFeedback(onActivate, { enabled: !disabled });
+  return (
+    <button
+      type="button"
+      className={`${className}${pressed ? ' is-pressed' : ''}`}
+      disabled={disabled || undefined}
+      aria-label={label}
+      {...handlers}
+    >
+      {children}
+      <span>{label}</span>
+    </button>
+  );
+}
+
+// 메인·대기·본인 확인의 [메뉴]와 왼쪽 사이드바. 대화창은 [문자로 보기]로 연다.
 export default function SideMenu({
   screen,
   member,
@@ -123,7 +83,6 @@ export default function SideMenu({
 
   const activate = {
     home: () => run(onHome),
-    back: () => run(onBack),
     text: () => run(onText),
     info: () => run(onInfo),
     logout: () => run(onLogout),
@@ -133,17 +92,15 @@ export default function SideMenu({
 
   return (
     <>
-      <button
-        type="button"
-        className="side-menu-open"
-        data-voice-control=""
-        aria-label="메뉴 열기"
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
-      >
-        <IconMenu />
-        <span>메뉴</span>
-      </button>
+      <div className="photo-dock">
+        <DockButton className="side-menu-open" label="메뉴" onActivate={() => setOpen(true)}>
+          <IconMenu />
+        </DockButton>
+        <DockButton className="photo-back" label="뒤로" disabled={!backEnabled} onActivate={onBack}>
+          {/* 1085:4063 유턴. 갈 곳이 없으면 흐리게. */}
+          <img src={uturnIcon} alt="" width="48" height="48" />
+        </DockButton>
+      </div>
       {open ? (
         <button type="button" className="side-menu-scrim" aria-label="메뉴 닫기" onClick={() => setOpen(false)} />
       ) : null}
@@ -152,24 +109,21 @@ export default function SideMenu({
         <div className="side-menu-block">
           <p className="side-menu-label">메뉴</p>
           <div className="side-menu-list">
-            {items.map((item) => {
-              const Icon = ICONS[item.id];
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="side-menu-item"
-                  disabled={item.disabled || undefined}
-                  aria-label={item.label}
-                  onClick={activate[item.id]}
-                >
-                  <span className={`side-menu-icon-wrap${item.id === 'login' ? ' is-login' : ''}`}>
-                    <Icon />
-                  </span>
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+            {items.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`side-menu-item${item.id === 'close' ? ' is-close' : ''}`}
+                disabled={item.disabled || undefined}
+                aria-label={item.label}
+                onClick={activate[item.id]}
+              >
+                <span className="side-menu-icon-wrap">
+                  <img className="side-menu-icon" src={ICONS[item.id]} alt="" width="64" height="64" />
+                </span>
+                <span className="side-menu-text">{item.label}</span>
+              </button>
+            ))}
           </div>
         </div>
       </nav>
