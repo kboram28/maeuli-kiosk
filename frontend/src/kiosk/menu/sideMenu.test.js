@@ -6,8 +6,14 @@ describe('usesSideMenu', () => {
     expect(usesSideMenu('A-05')).toBe(true);
   });
 
-  it('공지 화면은 하단 바를 유지한다', () => {
+  it('공지 상세와 복지 목록도 메뉴를 쓴다', () => {
+    expect(usesSideMenu('C-02')).toBe(true);
+    expect(usesSideMenu('W-01')).toBe(true);
+  });
+
+  it('품앗이와 공동구매는 하단 바를 유지한다', () => {
     expect(usesSideMenu('E-01')).toBe(false);
+    expect(usesSideMenu('D-01')).toBe(false);
   });
 });
 

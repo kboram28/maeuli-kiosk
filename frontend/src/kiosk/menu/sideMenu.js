@@ -1,6 +1,10 @@
-// 하단 바 대신 [메뉴]·사이드바를 쓰는 화면. 메인부터 바꾼다(10/14). 넓힐 때는 이 목록만 바꾼다.
-// F-03 은 메인 화면(HomeMenuScreen mode="end") 위에 뜨는 이용 종료 확인이라 같이 넣는다.
-export const SIDE_MENU_SCREENS = new Set(['A-05', 'F-03']);
+// 하단 바 대신 [메뉴]·사이드바를 쓰는 화면.
+// 10/14: 메인(A-05·F-03) → 마을정보 공지(C-01~C-07)·복지(W-01·W-02)까지. 품앗이·공동구매는 아직.
+export const SIDE_MENU_SCREENS = new Set([
+  'A-05', 'F-03',
+  'C-01', 'C-02', 'C-03', 'C-04', 'C-05', 'C-06', 'C-07',
+  'W-01', 'W-02',
+]);
 
 export const usesSideMenu = (screen) => SIDE_MENU_SCREENS.has(String(screen || ''));
 
