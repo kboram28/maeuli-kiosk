@@ -1,0 +1,5617 @@
+{
+  "schema_version": "1.0",
+  "reviewed_snapshot_date": "2026-10-15",
+  "input_fields": [
+    "eligibility_summary",
+    "selection_criteria"
+  ],
+  "rule_count": 90,
+  "notes": [
+    "원문 SHA-256이 일치할 때만 적용. 원문 변경 시 일반 규칙 후보로 전환하고 추가 검토 표시."
+  ],
+  "records": {
+    "bokjiro:WLF00000161": {
+      "source_text_sha256": "b167fb0df30cc43763019f14d8eac4e4b82faaf4ee4a00d1ce302a76acb49664",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "노인·장애인·아동·일반주민으로 이용 대상이 나뉩니다. 65세 이상을 전체 이용자의 필수조건으로 쓰지 않습니다."
+      ],
+      "context": {
+        "subject": "목욕장 이용자",
+        "special_protection_mode": "일반주민도 포함하므로 공통 보호대상 제한 없음",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [
+        {
+          "label": "노인",
+          "conditions": {
+            "age": {
+              "min": 65,
+              "max": null
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "1)지원(이용)대상   - 노인 : 만65세 이상 노인   - 장애인 : 1급-6급 장애인   - 기타 : 만 12세미만 아동 및 일반주민"
+            },
+            {
+              "source_field": "selection_criteria",
+              "quote": "- 노인 : 만65세 이상 노인\r   - 장애인 : 1급-6급 장애인\r   - 기타 : 만 12세미만 아동 및 일반주민"
+            }
+          ]
+        },
+        {
+          "label": "장애인",
+          "conditions": {
+            "special_protection": {
+              "categories": [
+                "장애인"
+              ]
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "1)지원(이용)대상   - 노인 : 만65세 이상 노인   - 장애인 : 1급-6급 장애인   - 기타 : 만 12세미만 아동 및 일반주민"
+            },
+            {
+              "source_field": "selection_criteria",
+              "quote": "- 노인 : 만65세 이상 노인\r   - 장애인 : 1급-6급 장애인\r   - 기타 : 만 12세미만 아동 및 일반주민"
+            }
+          ]
+        },
+        {
+          "label": "아동",
+          "conditions": {
+            "age": {
+              "min": null,
+              "max": 11
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "1)지원(이용)대상   - 노인 : 만65세 이상 노인   - 장애인 : 1급-6급 장애인   - 기타 : 만 12세미만 아동 및 일반주민"
+            },
+            {
+              "source_field": "selection_criteria",
+              "quote": "- 노인 : 만65세 이상 노인\r   - 장애인 : 1급-6급 장애인\r   - 기타 : 만 12세미만 아동 및 일반주민"
+            }
+          ]
+        },
+        {
+          "label": "일반주민",
+          "conditions": {
+            "age": {
+              "min": null,
+              "max": null
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "1)지원(이용)대상   - 노인 : 만65세 이상 노인   - 장애인 : 1급-6급 장애인   - 기타 : 만 12세미만 아동 및 일반주민"
+            },
+            {
+              "source_field": "selection_criteria",
+              "quote": "- 노인 : 만65세 이상 노인\r   - 장애인 : 1급-6급 장애인\r   - 기타 : 만 12세미만 아동 및 일반주민"
+            }
+          ]
+        }
+      ],
+      "field_evidence": {}
+    },
+    "bokjiro:WLF00003433": {
+      "source_text_sha256": "122123271fa77764f970221ce3b3cd70523b40edddbe6bd2b8617b07ee98caef",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": 17
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": "foster",
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "가정위탁아동"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "보호자 부재·이탈·학대·양육능력 등 보호 필요 사유의 별도 확인이 필요합니다."
+      ],
+      "context": {
+        "subject": "지원받는 아동",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "age": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "1)지원대상 : 가정위탁아동  2) 선정기준- 18세 미만의 아동으로서- 보호자가 없거나 보호자로부터 이탈된 아동- 아동을 학대하는 경우 등 그 보호자가 아동을 양육하기에 적당하지 아니하거나 능력이 없는 경우의 아동"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "18세 미만의 아동으로서-보호자가 없거나 보호자로부터 이탈된 아동-아동을 학대하는 경우 등 그 보호자가 아동을 양육하기에 적당하지 아니하거나 능력이 없는 경우의 아동"
+          }
+        ],
+        "household": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "1)지원대상 : 가정위탁아동  2) 선정기준- 18세 미만의 아동으로서- 보호자가 없거나 보호자로부터 이탈된 아동- 아동을 학대하는 경우 등 그 보호자가 아동을 양육하기에 적당하지 아니하거나 능력이 없는 경우의 아동"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "18세 미만의 아동으로서-보호자가 없거나 보호자로부터 이탈된 아동-아동을 학대하는 경우 등 그 보호자가 아동을 양육하기에 적당하지 아니하거나 능력이 없는 경우의 아동"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "1)지원대상 : 가정위탁아동  2) 선정기준- 18세 미만의 아동으로서- 보호자가 없거나 보호자로부터 이탈된 아동- 아동을 학대하는 경우 등 그 보호자가 아동을 양육하기에 적당하지 아니하거나 능력이 없는 경우의 아동"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "18세 미만의 아동으로서-보호자가 없거나 보호자로부터 이탈된 아동-아동을 학대하는 경우 등 그 보호자가 아동을 양육하기에 적당하지 아니하거나 능력이 없는 경우의 아동"
+          }
+        ]
+      }
+    },
+    "bokjiro:WLF00006687": {
+      "source_text_sha256": "1f3335b9659cb4764406ad3d39e1b7ac8aa80bc2d39922536f21493dcf1e8054",
+      "conditions": {
+        "age": {
+          "min": 19,
+          "max": 49
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": 1
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "미취업·미창업 조건은 요청한 8개 필드에 독립 항목이 없어 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "청년 신청자",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "age": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "영암군에 1년이상 거주하고 있는 19~49세 미취업·미창업 청년"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "영암군에 1년이상 거주하고 있는 19~49세 미취업·미창업 청년"
+          }
+        ],
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "영암군에 1년이상 거주하고 있는 19~49세 미취업·미창업 청년"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "영암군에 1년이상 거주하고 있는 19~49세 미취업·미창업 청년"
+          }
+        ]
+      }
+    },
+    "bokjiro:WLF00005395": {
+      "source_text_sha256": "80d7074d1ff38c67654fd653f15066dfe0e106b9b7266126fb8d67a21cc62bc9",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": 1
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": "국민기초수급자, 국가유공자 등 타사업 장례지원대상"
+        }
+      },
+      "review_reasons": [
+        "거주기간의 주체는 사망자입니다. 사망신고일부터 3개월 이내 신청 기한은 최소 거주기간이 아닙니다.",
+        "수급자·국가유공자는 이 문서에서 제외대상으로 등장하므로 긍정 보호대상에 넣지 않습니다."
+      ],
+      "context": {
+        "subject": "사망자 관련 장례지원 신청",
+        "field_scopes": {
+          "residency": "사망자"
+        },
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "1) 지원대상  - 영암군에 1년 이상 주민등록이 되어 있는 사람이 사망한 경우 2) 지원기준  - 사망신고일로부터 3개월 이내 신청 3)지원제외  - 국민기초수급자, 국가유공자 등 타사업 장례지원대상"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "1) 지원대상  - 영암군에 1년 이상 주민등록이 되어 있는 사람이 사망한 경우 2) 지원기준  - 사망신고일로부터 3개월 이내 신청 3)지원제외  - 국민기초수급자, 국가유공자 등 타사업 장례지원대상"
+          }
+        ],
+        "existing_support_exclusion": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "1) 지원대상  - 영암군에 1년 이상 주민등록이 되어 있는 사람이 사망한 경우 2) 지원기준  - 사망신고일로부터 3개월 이내 신청 3)지원제외  - 국민기초수급자, 국가유공자 등 타사업 장례지원대상"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "1) 지원대상  - 영암군에 1년 이상 주민등록이 되어 있는 사람이 사망한 경우 2) 지원기준  - 사망신고일로부터 3개월 이내 신청 3)지원제외  - 국민기초수급자, 국가유공자 등 타사업 장례지원대상"
+          }
+        ]
+      }
+    },
+    "bokjiro:WLF00004710": {
+      "source_text_sha256": "9ebe538c81dbeb8edb509f7b8700bf34f5d8d5e53af88e37741fbd1e58e7a73a",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": "childcare_service_user",
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": "기준중위소득",
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "중위소득 75/120/150%와 150% 초과는 지원비율의 구간입니다. 150%를 지원대상 전체의 소득 상한으로 쓰지 않습니다.",
+        "나형·다형의 하한은 원문에 명시되지 않아 앞 구간에서 임의 산출하지 않습니다."
+      ],
+      "context": {
+        "subject": "아이돌봄 서비스 이용가정",
+        "alternative_kind": "support_rate_tiers",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [
+        {
+          "label": "가형: 100% 지원",
+          "conditions": {
+            "income": {
+              "basis": "기준중위소득",
+              "level": {
+                "operator": "lte",
+                "value": 75,
+                "unit": "percent"
+              }
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "아이돌봄 서비스를 이용하는 가정"
+            },
+            {
+              "source_field": "selection_criteria",
+              "quote": "가형(중위소득75%이하) : 100%지원 나형(중위소득 120%이하) : 80% 지원다형(중위소득 150%이하) : 70% 지원 라형(중위소득150%초과) : 60% 지원"
+            }
+          ]
+        },
+        {
+          "label": "나형: 80% 지원",
+          "conditions": {
+            "income": {
+              "basis": "기준중위소득",
+              "level": {
+                "operator": "lte",
+                "value": 120,
+                "unit": "percent"
+              }
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "아이돌봄 서비스를 이용하는 가정"
+            },
+            {
+              "source_field": "selection_criteria",
+              "quote": "가형(중위소득75%이하) : 100%지원 나형(중위소득 120%이하) : 80% 지원다형(중위소득 150%이하) : 70% 지원 라형(중위소득150%초과) : 60% 지원"
+            }
+          ]
+        },
+        {
+          "label": "다형: 70% 지원",
+          "conditions": {
+            "income": {
+              "basis": "기준중위소득",
+              "level": {
+                "operator": "lte",
+                "value": 150,
+                "unit": "percent"
+              }
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "아이돌봄 서비스를 이용하는 가정"
+            },
+            {
+              "source_field": "selection_criteria",
+              "quote": "가형(중위소득75%이하) : 100%지원 나형(중위소득 120%이하) : 80% 지원다형(중위소득 150%이하) : 70% 지원 라형(중위소득150%초과) : 60% 지원"
+            }
+          ]
+        },
+        {
+          "label": "라형: 60% 지원",
+          "conditions": {
+            "income": {
+              "basis": "기준중위소득",
+              "level": {
+                "operator": "gt",
+                "value": 150,
+                "unit": "percent"
+              }
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "아이돌봄 서비스를 이용하는 가정"
+            },
+            {
+              "source_field": "selection_criteria",
+              "quote": "가형(중위소득75%이하) : 100%지원 나형(중위소득 120%이하) : 80% 지원다형(중위소득 150%이하) : 70% 지원 라형(중위소득150%초과) : 60% 지원"
+            }
+          ]
+        }
+      ],
+      "field_evidence": {
+        "household": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "아이돌봄 서비스를 이용하는 가정"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "가형(중위소득75%이하) : 100%지원 나형(중위소득 120%이하) : 80% 지원다형(중위소득 150%이하) : 70% 지원 라형(중위소득150%초과) : 60% 지원"
+          }
+        ],
+        "income": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "아이돌봄 서비스를 이용하는 가정"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "가형(중위소득75%이하) : 100%지원 나형(중위소득 120%이하) : 80% 지원다형(중위소득 150%이하) : 70% 지원 라형(중위소득150%초과) : 60% 지원"
+          }
+        ]
+      }
+    },
+    "bokjiro:WLF00001480": {
+      "source_text_sha256": "7cf79c544763669a4589f2ece455271dd1e86e71f2a8925331956e2e42141621",
+      "conditions": {
+        "age": {
+          "min": 19,
+          "max": 49
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": "기준중위소득",
+          "level": {
+            "operator": "lte",
+            "value": 120,
+            "unit": "percent"
+          }
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "최근 180일 중 90일 이상 근로경력은 별도 조건입니다. 180/90일을 나이·거주기간으로 쓰지 않습니다."
+      ],
+      "context": {
+        "subject": "청년 신청자",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "age": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "관내 거주 19세 이상 ~ 49세 이하 청년 중 최근 180일 동안 90일 이상의 근로 경력이 있으며, 가구소득인정액이 기준중위소득 120% 이하인 자"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "관내 거주 19세 이상 ~ 49세 이하 청년 중 최근 180일 동안 90일 이상의 근로 경력이 있으며, 가구소득인정액이 기준중위소득 120% 이하인 자"
+          }
+        ],
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "관내 거주 19세 이상 ~ 49세 이하 청년 중 최근 180일 동안 90일 이상의 근로 경력이 있으며, 가구소득인정액이 기준중위소득 120% 이하인 자"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "관내 거주 19세 이상 ~ 49세 이하 청년 중 최근 180일 동안 90일 이상의 근로 경력이 있으며, 가구소득인정액이 기준중위소득 120% 이하인 자"
+          }
+        ],
+        "income": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "관내 거주 19세 이상 ~ 49세 이하 청년 중 최근 180일 동안 90일 이상의 근로 경력이 있으며, 가구소득인정액이 기준중위소득 120% 이하인 자"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "관내 거주 19세 이상 ~ 49세 이하 청년 중 최근 180일 동안 90일 이상의 근로 경력이 있으며, 가구소득인정액이 기준중위소득 120% 이하인 자"
+          }
+        ]
+      }
+    },
+    "bokjiro:WLF00001196": {
+      "source_text_sha256": "0507b8e2c6e9c05e6c3d7b825e2028c24ccc75c03a0159862c578a4956c0be92",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": "건강보험료",
+          "level": {
+            "operator": "eq_reference",
+            "value": null,
+            "unit": "KRW/month",
+            "reference": "보건복지부가 정한 최저보험료 납부대상"
+          }
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "노인가구",
+            "장애인",
+            "한부모가족"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "노인가구·장애인가구·한부모가족은 대안적 대상군입니다. 65세를 모든 가구에 적용하지 않습니다.",
+        "금액이 없는 최저보험료 기준을 중위소득 비율이나 원화 금액으로 바꾸지 않습니다."
+      ],
+      "context": {
+        "subject": "최저보험료 납부대상 지역가입 세대",
+        "field_scopes": {
+          "age": "노인가구 분기의 세대주",
+          "residency": "영암군 지역가입자"
+        },
+        "special_protection_mode": "any_of",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [
+        {
+          "label": "노인이 세대주인 세대",
+          "conditions": {
+            "age": {
+              "min": 65,
+              "max": null
+            },
+            "household": {
+              "type": "elderly_head",
+              "size_min": null,
+              "size_max": null
+            },
+            "special_protection": {
+              "categories": [
+                "노인가구"
+              ]
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "- 국민건강보험공단 영암군 지역가입자로써 보건복지부가 정한 최저보험료 납부대상자 중 아래 대상     · 만 65세 이상 노인이 세대주인 세대     ·「장애인복지법」에 따라 등록된 장애인이 세대주인 세대     ·「한부모가족지원법」에 따른 한부모가족 세대"
+            },
+            {
+              "source_field": "selection_criteria",
+              "quote": "- 국민건강보험공단 영암군 지역가입자로써 보건복지부가 정한 최저보험료 납부대상자 중 아래 대상\r     · 만 65세 이상 노인이 세대주인 세대\r     ·「장애인복지법」에 따라 등록된 장애인이 세대주인 세대\r     ·「한부모가족지원법」에 따른 한부모가족 세대"
+            }
+          ]
+        },
+        {
+          "label": "장애인이 세대주인 세대",
+          "conditions": {
+            "age": {
+              "min": null,
+              "max": null
+            },
+            "household": {
+              "type": "disabled_head",
+              "size_min": null,
+              "size_max": null
+            },
+            "special_protection": {
+              "categories": [
+                "장애인"
+              ]
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "- 국민건강보험공단 영암군 지역가입자로써 보건복지부가 정한 최저보험료 납부대상자 중 아래 대상     · 만 65세 이상 노인이 세대주인 세대     ·「장애인복지법」에 따라 등록된 장애인이 세대주인 세대     ·「한부모가족지원법」에 따른 한부모가족 세대"
+            },
+            {
+              "source_field": "selection_criteria",
+              "quote": "- 국민건강보험공단 영암군 지역가입자로써 보건복지부가 정한 최저보험료 납부대상자 중 아래 대상\r     · 만 65세 이상 노인이 세대주인 세대\r     ·「장애인복지법」에 따라 등록된 장애인이 세대주인 세대\r     ·「한부모가족지원법」에 따른 한부모가족 세대"
+            }
+          ]
+        },
+        {
+          "label": "한부모가족 세대",
+          "conditions": {
+            "age": {
+              "min": null,
+              "max": null
+            },
+            "household": {
+              "type": "single_parent",
+              "size_min": null,
+              "size_max": null
+            },
+            "special_protection": {
+              "categories": [
+                "한부모가족"
+              ]
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "- 국민건강보험공단 영암군 지역가입자로써 보건복지부가 정한 최저보험료 납부대상자 중 아래 대상     · 만 65세 이상 노인이 세대주인 세대     ·「장애인복지법」에 따라 등록된 장애인이 세대주인 세대     ·「한부모가족지원법」에 따른 한부모가족 세대"
+            },
+            {
+              "source_field": "selection_criteria",
+              "quote": "- 국민건강보험공단 영암군 지역가입자로써 보건복지부가 정한 최저보험료 납부대상자 중 아래 대상\r     · 만 65세 이상 노인이 세대주인 세대\r     ·「장애인복지법」에 따라 등록된 장애인이 세대주인 세대\r     ·「한부모가족지원법」에 따른 한부모가족 세대"
+            }
+          ]
+        }
+      ],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "- 국민건강보험공단 영암군 지역가입자로써 보건복지부가 정한 최저보험료 납부대상자 중 아래 대상     · 만 65세 이상 노인이 세대주인 세대     ·「장애인복지법」에 따라 등록된 장애인이 세대주인 세대     ·「한부모가족지원법」에 따른 한부모가족 세대"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "- 국민건강보험공단 영암군 지역가입자로써 보건복지부가 정한 최저보험료 납부대상자 중 아래 대상\r     · 만 65세 이상 노인이 세대주인 세대\r     ·「장애인복지법」에 따라 등록된 장애인이 세대주인 세대\r     ·「한부모가족지원법」에 따른 한부모가족 세대"
+          }
+        ],
+        "income": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "- 국민건강보험공단 영암군 지역가입자로써 보건복지부가 정한 최저보험료 납부대상자 중 아래 대상     · 만 65세 이상 노인이 세대주인 세대     ·「장애인복지법」에 따라 등록된 장애인이 세대주인 세대     ·「한부모가족지원법」에 따른 한부모가족 세대"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "- 국민건강보험공단 영암군 지역가입자로써 보건복지부가 정한 최저보험료 납부대상자 중 아래 대상\r     · 만 65세 이상 노인이 세대주인 세대\r     ·「장애인복지법」에 따라 등록된 장애인이 세대주인 세대\r     ·「한부모가족지원법」에 따른 한부모가족 세대"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "- 국민건강보험공단 영암군 지역가입자로써 보건복지부가 정한 최저보험료 납부대상자 중 아래 대상     · 만 65세 이상 노인이 세대주인 세대     ·「장애인복지법」에 따라 등록된 장애인이 세대주인 세대     ·「한부모가족지원법」에 따른 한부모가족 세대"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "- 국민건강보험공단 영암군 지역가입자로써 보건복지부가 정한 최저보험료 납부대상자 중 아래 대상\r     · 만 65세 이상 노인이 세대주인 세대\r     ·「장애인복지법」에 따라 등록된 장애인이 세대주인 세대\r     ·「한부모가족지원법」에 따른 한부모가족 세대"
+          }
+        ]
+      }
+    },
+    "bokjiro:WLF00003482": {
+      "source_text_sha256": "ea9ace51ea260d3fb7a5631c314d51dcdcc2367c893d53bca65dff92585b5a89",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "국가보훈대상자"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": "참전명예수당을 지급받는 사람은 제외"
+        }
+      },
+      "review_reasons": [],
+      "context": {
+        "subject": "국가보훈대상자",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "국가보훈대상자(전상군경, 공상군경, 무공수훈자, 전몰군경 유족, 순직군경 유족 등)* 영암군에 주소를 둔 사람(참전명예수당을 지급받는 사람은 제외)"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "국가보훈대상자(관련 증명 확인)"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "국가보훈대상자(전상군경, 공상군경, 무공수훈자, 전몰군경 유족, 순직군경 유족 등)* 영암군에 주소를 둔 사람(참전명예수당을 지급받는 사람은 제외)"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "국가보훈대상자(관련 증명 확인)"
+          }
+        ],
+        "existing_support_exclusion": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "국가보훈대상자(전상군경, 공상군경, 무공수훈자, 전몰군경 유족, 순직군경 유족 등)* 영암군에 주소를 둔 사람(참전명예수당을 지급받는 사람은 제외)"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "국가보훈대상자(관련 증명 확인)"
+          }
+        ]
+      }
+    },
+    "bokjiro:WLF00003505": {
+      "source_text_sha256": "b8b724cf711f3ab07861074b95adb45ee8a19b0296aa0d7cdf0e0cab3d4e4385",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": 0.08333333333333333
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "참전유공자"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "1개월은 1/12년으로 변환했습니다. 참전 인정 및 지원 부적격자 통보 등 별도 조건이 있습니다."
+      ],
+      "context": {
+        "subject": "참전 인정 대상자",
+        "residency_duration": {
+          "value": 1,
+          "unit": "month",
+          "operator": "gte"
+        },
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "1) 지원대상   - 6.25전쟁에 참전하고 전역(퇴역 또는 면역을 포함한다)된 군인   - 병역법 또는 군인사법에 의한 현역복무 중 1964년 7월 18일부터 1973년 3월 23일 사이에 월남전쟁에 참전하고 전역한 군인   - 6.25전쟁에 참전하고 퇴직한 경찰공무원    - 6.25 전쟁에 참전 또는 월남전쟁에 참전한 사실이 있다고 국방부 장관이 인정한 자   - 경찰서장 등 경찰관서장의 지휘 통제를 받아 6.25 전쟁에 참전한 사실이 있다고 경찰청장이 인정한 자로 지급기준일 현재      영암군 관내에 계속해서 1개월이상 주민등록을 두고 거주하고 있는 자로 한다.     다만, 국가보훈청장이 '참전유공자 예우 및 단체설립에 관한 법률' 제2항의 규정에 의하여 지원 부적격자로 통보한 자는 제외"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "6.25 및 월남전 참전자"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "1) 지원대상   - 6.25전쟁에 참전하고 전역(퇴역 또는 면역을 포함한다)된 군인   - 병역법 또는 군인사법에 의한 현역복무 중 1964년 7월 18일부터 1973년 3월 23일 사이에 월남전쟁에 참전하고 전역한 군인   - 6.25전쟁에 참전하고 퇴직한 경찰공무원    - 6.25 전쟁에 참전 또는 월남전쟁에 참전한 사실이 있다고 국방부 장관이 인정한 자   - 경찰서장 등 경찰관서장의 지휘 통제를 받아 6.25 전쟁에 참전한 사실이 있다고 경찰청장이 인정한 자로 지급기준일 현재      영암군 관내에 계속해서 1개월이상 주민등록을 두고 거주하고 있는 자로 한다.     다만, 국가보훈청장이 '참전유공자 예우 및 단체설립에 관한 법률' 제2항의 규정에 의하여 지원 부적격자로 통보한 자는 제외"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "6.25 및 월남전 참전자"
+          }
+        ]
+      }
+    },
+    "bokjiro:WLF00000162": {
+      "source_text_sha256": "83e2588eba32cf9661cf38340de5b6f6ef24567113ca1ca62a3b0a9095541e19",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "장애인"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": "- 의료급여법 제13조 및 동법 시행규칙 제25조에 의한 기수리부품(배터리) 제외- 건강보험법 제51조 및 동법 시행규칙 제26조에 의한 보험급여(배터리) 지원대상 제외"
+        }
+      },
+      "review_reasons": [
+        "수급자·차상위·일반 장애인별 수리비 지원비율은 차등 지급 기준입니다. 수급자를 전체 대상의 필수조건으로 쓰지 않습니다.",
+        "다른 급여 관련 제외는 배터리 등 지원 품목 범위이며 신청자 전체를 일괄 제외하는 조건으로 쓰지 않습니다."
+      ],
+      "context": {
+        "subject": "전동휠체어·전동스쿠터 이용 등록장애인",
+        "existing_support_exclusion_scope": "수리부품/배터리",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "1) 지원대상:  전동휠체어 및 전동스쿠터를 이용하는 관내 등록장애인  2) 지원내용: 전동휠체어 및 전동스쿠터의 모터, 타이어 등 부품의 교체 및 수리비 지원  - 기초생활수급자: 수리비 60% 지원(상한가 30만원)  - 차상위 계층 및 차상위본인부담경감대상자: 수리비 50% 지원(상한가 20만원)  - 일반 등록장애인: 수리비 40% 지원(상한가 15만원)* 제외대상- 의료급여법 제13조 및 동법 시행규칙 제25조에 의한 기수리부품(배터리) 제외- 건강보험법 제51조 및 동법 시행규칙 제26조에 의한 보험급여(배터리) 지원대상 제외"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "전동휠체어 및 전동스쿠터를 이용하는 관내 등록 장애인(예산소진 시까지 선착순 지원)"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "1) 지원대상:  전동휠체어 및 전동스쿠터를 이용하는 관내 등록장애인  2) 지원내용: 전동휠체어 및 전동스쿠터의 모터, 타이어 등 부품의 교체 및 수리비 지원  - 기초생활수급자: 수리비 60% 지원(상한가 30만원)  - 차상위 계층 및 차상위본인부담경감대상자: 수리비 50% 지원(상한가 20만원)  - 일반 등록장애인: 수리비 40% 지원(상한가 15만원)* 제외대상- 의료급여법 제13조 및 동법 시행규칙 제25조에 의한 기수리부품(배터리) 제외- 건강보험법 제51조 및 동법 시행규칙 제26조에 의한 보험급여(배터리) 지원대상 제외"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "전동휠체어 및 전동스쿠터를 이용하는 관내 등록 장애인(예산소진 시까지 선착순 지원)"
+          }
+        ],
+        "existing_support_exclusion": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "1) 지원대상:  전동휠체어 및 전동스쿠터를 이용하는 관내 등록장애인  2) 지원내용: 전동휠체어 및 전동스쿠터의 모터, 타이어 등 부품의 교체 및 수리비 지원  - 기초생활수급자: 수리비 60% 지원(상한가 30만원)  - 차상위 계층 및 차상위본인부담경감대상자: 수리비 50% 지원(상한가 20만원)  - 일반 등록장애인: 수리비 40% 지원(상한가 15만원)* 제외대상- 의료급여법 제13조 및 동법 시행규칙 제25조에 의한 기수리부품(배터리) 제외- 건강보험법 제51조 및 동법 시행규칙 제26조에 의한 보험급여(배터리) 지원대상 제외"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "전동휠체어 및 전동스쿠터를 이용하는 관내 등록 장애인(예산소진 시까지 선착순 지원)"
+          }
+        ]
+      }
+    },
+    "bokjiro:WLF00003539": {
+      "source_text_sha256": "796e6747d81476796a1991d8e70489ffb7cf4a78c43a59eb945caab205baafae",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "결혼이주민·다문화가정·가족센터 이용자 등 복수 대상이 있습니다. 가족센터 이용자 모두를 다문화가족으로 제한하지 않습니다."
+      ],
+      "context": {
+        "subject": "사업/프로그램별 이용자",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [
+        {
+          "label": "결혼이주민",
+          "conditions": {
+            "special_protection": {
+              "categories": [
+                "결혼이주민"
+              ]
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "1) 다문화 초기정착 비용 지원2) 다문화 가족센터 다양한 프로그램 운영(이해교실, 아버지학교, 컴퓨터 교실 등)3) 방문교육, 통번역, 자녀언어, 이중언어 특성화 사업 운영4) 찾아가는 다문화 이해교실 운영사업 등"
+            },
+            {
+              "source_field": "selection_criteria",
+              "quote": "결혼이주민, 다문화 가정, 가족센터 이용자 등"
+            }
+          ]
+        },
+        {
+          "label": "다문화가정",
+          "conditions": {
+            "household": {
+              "type": "multicultural",
+              "size_min": null,
+              "size_max": null
+            },
+            "special_protection": {
+              "categories": [
+                "다문화가족"
+              ]
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "1) 다문화 초기정착 비용 지원2) 다문화 가족센터 다양한 프로그램 운영(이해교실, 아버지학교, 컴퓨터 교실 등)3) 방문교육, 통번역, 자녀언어, 이중언어 특성화 사업 운영4) 찾아가는 다문화 이해교실 운영사업 등"
+            },
+            {
+              "source_field": "selection_criteria",
+              "quote": "결혼이주민, 다문화 가정, 가족센터 이용자 등"
+            }
+          ]
+        },
+        {
+          "label": "가족센터 이용자",
+          "conditions": {
+            "special_protection": {
+              "categories": []
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "1) 다문화 초기정착 비용 지원2) 다문화 가족센터 다양한 프로그램 운영(이해교실, 아버지학교, 컴퓨터 교실 등)3) 방문교육, 통번역, 자녀언어, 이중언어 특성화 사업 운영4) 찾아가는 다문화 이해교실 운영사업 등"
+            },
+            {
+              "source_field": "selection_criteria",
+              "quote": "결혼이주민, 다문화 가정, 가족센터 이용자 등"
+            }
+          ]
+        }
+      ],
+      "field_evidence": {}
+    },
+    "bokjiro:WLF00005931": {
+      "source_text_sha256": "fee251259ff9bb22851368393d0e51ba4e0687a14c2e6b97af3e41f6bb6318ac",
+      "conditions": {
+        "age": {
+          "min": 65,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": 1
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "기초생활수급자",
+            "기초연금수급자"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "수급자 유형은 둘 중 하나에 해당하는 조건입니다. 선정 우선순위와 소득인정액 순서를 별도 소득 상한으로 만들지 않습니다.",
+        "난청 진단·양쪽 청력손실 범위·청각장애 미등록 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "난청진단 어르신",
+        "special_protection_mode": "any_of",
+        "excluded_status_text": "장애가 미등록된 사람",
+        "priority_text": "○ 아래 순위로 우선 지원  1. 「국민기초생활 보장법」에 따른 수급자  2. 「기초연금법」에 따른 수급자 중 소득인정액이 적은 사람  3. 순음 청력검사 결과 양쪽 평균 난청의 정도가 심한 사람",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "age": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": " 지원대상 : 65세 이상 난청진단 어르신 중 아래 조건에 적합한 자    - 「국민기초생활 보장법」또는「기초연금법」에 따른 수급자    - 신청일 현재 영암군에 주민등록상 주소를 1년 이상 두고 거주하는 65세 이상 어르신    - 한 귀의 청력손실이 40데시벨 이상 80데시벨 미만이고, 다른 귀의 청력 손실이 40데시벨 이상 60데시벨 미만으로 이비인후과 전문의의 난청 진단을 받고 장애가 미등록된 사람"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "○ 아래 순위로 우선 지원  1. 「국민기초생활 보장법」에 따른 수급자  2. 「기초연금법」에 따른 수급자 중 소득인정액이 적은 사람  3. 순음 청력검사 결과 양쪽 평균 난청의 정도가 심한 사람"
+          }
+        ],
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": " 지원대상 : 65세 이상 난청진단 어르신 중 아래 조건에 적합한 자    - 「국민기초생활 보장법」또는「기초연금법」에 따른 수급자    - 신청일 현재 영암군에 주민등록상 주소를 1년 이상 두고 거주하는 65세 이상 어르신    - 한 귀의 청력손실이 40데시벨 이상 80데시벨 미만이고, 다른 귀의 청력 손실이 40데시벨 이상 60데시벨 미만으로 이비인후과 전문의의 난청 진단을 받고 장애가 미등록된 사람"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "○ 아래 순위로 우선 지원  1. 「국민기초생활 보장법」에 따른 수급자  2. 「기초연금법」에 따른 수급자 중 소득인정액이 적은 사람  3. 순음 청력검사 결과 양쪽 평균 난청의 정도가 심한 사람"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": " 지원대상 : 65세 이상 난청진단 어르신 중 아래 조건에 적합한 자    - 「국민기초생활 보장법」또는「기초연금법」에 따른 수급자    - 신청일 현재 영암군에 주민등록상 주소를 1년 이상 두고 거주하는 65세 이상 어르신    - 한 귀의 청력손실이 40데시벨 이상 80데시벨 미만이고, 다른 귀의 청력 손실이 40데시벨 이상 60데시벨 미만으로 이비인후과 전문의의 난청 진단을 받고 장애가 미등록된 사람"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "○ 아래 순위로 우선 지원  1. 「국민기초생활 보장법」에 따른 수급자  2. 「기초연금법」에 따른 수급자 중 소득인정액이 적은 사람  3. 순음 청력검사 결과 양쪽 평균 난청의 정도가 심한 사람"
+          }
+        ]
+      }
+    },
+    "bokjiro:WLF00004434": {
+      "source_text_sha256": "9ae38bf5d28960c9a73ade61299cc5bfc1d4fc88f943939b389ab01e4bd41ef5",
+      "conditions": {
+        "age": {
+          "min": 65,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "노인"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": "시설입소자 및 유사서비스 대상자  제외 후 지급"
+        }
+      },
+      "review_reasons": [
+        "시설입소자·거동불능자 제외와 유사서비스 대상자 제외를 원문으로 함께 확인합니다."
+      ],
+      "context": {
+        "subject": "어르신",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "age": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "65세 이상 노인(시설입소자 ,거동불능자 등 제외)"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "시설입소자 및 유사서비스 대상자  제외 후 지급"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "65세 이상 노인(시설입소자 ,거동불능자 등 제외)"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "시설입소자 및 유사서비스 대상자  제외 후 지급"
+          }
+        ],
+        "existing_support_exclusion": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "65세 이상 노인(시설입소자 ,거동불능자 등 제외)"
+          },
+          {
+            "source_field": "selection_criteria",
+            "quote": "시설입소자 및 유사서비스 대상자  제외 후 지급"
+          }
+        ]
+      }
+    },
+    "gov24:494000000103": {
+      "source_text_sha256": "5d2594225cc4a0539bcb0ad5e49087ef271c9c671c1a4e8ed54828a0697a1c65",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": 1
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "영암군에 1년이상 주소를 둔 무화과 재배농가"
+          }
+        ],
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "영암군에 1년이상 주소를 둔 무화과 재배농가"
+          }
+        ]
+      }
+    },
+    "gov24:494000000104": {
+      "source_text_sha256": "237c40c10eaca16df79cf42a7bf24d6a8dff1a12e53ea2842250d5e10aaff504",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": "건강보험료",
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "노인가구",
+            "장애인",
+            "한부모가족"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "65세는 노인세대 분기 조건입니다. 장애인·한부모가족 전체에 적용하지 않습니다.",
+        "최저보험료 이내 미만이라는 원문 표현이 모호해 lte/lt 및 실제 금액을 확정하지 않았습니다."
+      ],
+      "context": {
+        "subject": "영암군 지역가입 세대",
+        "special_protection_mode": "any_of",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [
+        {
+          "label": "노인이 세대주인 세대",
+          "conditions": {
+            "age": {
+              "min": 65,
+              "max": null
+            },
+            "household": {
+              "type": "elderly_head",
+              "size_min": null,
+              "size_max": null
+            },
+            "special_protection": {
+              "categories": [
+                "노인가구"
+              ]
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "○ 영암군 지역가입자로써 보건복지부 기준 최저보험료 이내 미만인 세대중  만65세이상 노인세대, 등록장애인이 세대주인 세대, 한부모가정"
+            }
+          ]
+        },
+        {
+          "label": "장애인이 세대주인 세대",
+          "conditions": {
+            "age": {
+              "min": null,
+              "max": null
+            },
+            "household": {
+              "type": "disabled_head",
+              "size_min": null,
+              "size_max": null
+            },
+            "special_protection": {
+              "categories": [
+                "장애인"
+              ]
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "○ 영암군 지역가입자로써 보건복지부 기준 최저보험료 이내 미만인 세대중  만65세이상 노인세대, 등록장애인이 세대주인 세대, 한부모가정"
+            }
+          ]
+        },
+        {
+          "label": "한부모가족 세대",
+          "conditions": {
+            "age": {
+              "min": null,
+              "max": null
+            },
+            "household": {
+              "type": "single_parent",
+              "size_min": null,
+              "size_max": null
+            },
+            "special_protection": {
+              "categories": [
+                "한부모가족"
+              ]
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "○ 영암군 지역가입자로써 보건복지부 기준 최저보험료 이내 미만인 세대중  만65세이상 노인세대, 등록장애인이 세대주인 세대, 한부모가정"
+            }
+          ]
+        }
+      ],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 영암군 지역가입자로써 보건복지부 기준 최저보험료 이내 미만인 세대중  만65세이상 노인세대, 등록장애인이 세대주인 세대, 한부모가정"
+          }
+        ],
+        "income": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 영암군 지역가입자로써 보건복지부 기준 최저보험료 이내 미만인 세대중  만65세이상 노인세대, 등록장애인이 세대주인 세대, 한부모가정"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 영암군 지역가입자로써 보건복지부 기준 최저보험료 이내 미만인 세대중  만65세이상 노인세대, 등록장애인이 세대주인 세대, 한부모가정"
+          }
+        ]
+      }
+    },
+    "gov24:494000000105": {
+      "source_text_sha256": "b2f833847ede6814d80e5f413c0b743e4d0ea5a8af1ea23ecad40f685238651f",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "개인 가구 지원이 아닌 관내 마을 대상 사업입니다."
+      ],
+      "context": {
+        "subject": "마을",
+        "individual_recommendation": "기관/마을 사업으로 분리 필요",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 영암군 관내 마을"
+          }
+        ]
+      }
+    },
+    "gov24:494000000106": {
+      "source_text_sha256": "f32c4ba2f4a3ffadfc1f8e5b9f59adc2d38a39a9975e9ec9670652d706e8ec0f",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "residency_note": "관내 농협에 출하한 조건이며 신청자 거주지 조건으로 바꾸지 않음",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 관내 농협에 매입 권장품종을 출하한 농업인"
+          }
+        ]
+      }
+    },
+    "gov24:494000000107": {
+      "source_text_sha256": "5b7a8aa8c4f7625923853214e8202a80069bffc9b85c9842ce066198093d26ee",
+      "conditions": {
+        "age": {
+          "min": 65,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "노인"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [],
+      "context": {
+        "subject": "어르신",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "age": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 65세이상 어르신으로 영암군에 주소를 두고 거주하는자."
+          }
+        ],
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 65세이상 어르신으로 영암군에 주소를 두고 거주하는자."
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 65세이상 어르신으로 영암군에 주소를 두고 거주하는자."
+          }
+        ]
+      }
+    },
+    "gov24:494000000108": {
+      "source_text_sha256": "619e3ea4da8c47a7c8ef90a770c883e0737ff4394e8d80f735931cebe7eb0b81",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": 1
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "영암군에 1년이상 주소를 둔 원예작물 재배 농업경영체"
+          }
+        ],
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "영암군에 1년이상 주소를 둔 원예작물 재배 농업경영체"
+          }
+        ]
+      }
+    },
+    "gov24:494000000110": {
+      "source_text_sha256": "d8452acf3bf118ee45e610aaa86adaf5562849d42fc07ede2d35c1075697645a",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "13세 이하 어린이는 국가예방접종 대상의 한 예시입니다. 전체 대상을 어린이로 제한하지 않습니다."
+      ],
+      "context": {
+        "subject": "국가예방접종 대상 주민",
+        "alternative_kind": "non_exhaustive_example",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [
+        {
+          "label": "어린이 예방접종 예시",
+          "conditions": {
+            "age": {
+              "min": null,
+              "max": 13
+            }
+          },
+          "additional_condition_text": "전체 국가예방접종 대상 범위를 뜻하지 않음",
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "○ 국가예방접종 대상에 해당하는 주민 \r\n - 13세이하 어린이 19종 등"
+            }
+          ]
+        }
+      ],
+      "field_evidence": {}
+    },
+    "gov24:494000000111": {
+      "source_text_sha256": "7ceade124c1722dbd4b2764204259aa912c7a72d55bd35202ccc9dd723569d01",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 젖소 사육농가"
+          }
+        ]
+      }
+    },
+    "gov24:494000000112": {
+      "source_text_sha256": "aa32a466084bfc693323316d06a5f738388f7d7325af6fb6c7369d8e2767e735",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 로컬푸드 직매장에 농산물을 출하한 농업인"
+          }
+        ]
+      }
+    },
+    "gov24:494000000113": {
+      "source_text_sha256": "b588d7334f7cc64cc5ce7b1fd7ad8cb06ea177a9ed5ac32809f36ef048c94048",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 영암군 관내에 주민등록(법인주소지)을 두고 실제 거주하고 있는 농업 경영체 중 벼 재배 톤백 출하농가"
+          }
+        ],
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 영암군 관내에 주민등록(법인주소지)을 두고 실제 거주하고 있는 농업 경영체 중 벼 재배 톤백 출하농가"
+          }
+        ]
+      }
+    },
+    "gov24:494000000114": {
+      "source_text_sha256": "d06fe5810363f176825ddfd8063bebd9673417d9a948f5922a20b91a010429b2",
+      "conditions": {
+        "age": {
+          "min": 19,
+          "max": 49
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": "기준중위소득",
+          "level": {
+            "operator": "lte",
+            "value": 120,
+            "unit": "percent"
+          }
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "최근 6개월 중 3개월 이상 근로경력은 거주기간이 아닌 별도 근로조건입니다."
+      ],
+      "context": {
+        "subject": "청년 신청자",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "age": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 신청자격 : 공고일 기준 아래 요건을 모두 충족한 자\r\n - (주소지) 주민등록상 주소지가 영암군인 자\r\n - (연령) 19세 이상 49세 이하\r\n - (근로) 최근 6개월 동안 3개월 이상의 근로경력이 있는 자\r\n - (소득) 가구소득인정액이 기준중위소득 120% 이하인 자"
+          }
+        ],
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 신청자격 : 공고일 기준 아래 요건을 모두 충족한 자\r\n - (주소지) 주민등록상 주소지가 영암군인 자\r\n - (연령) 19세 이상 49세 이하\r\n - (근로) 최근 6개월 동안 3개월 이상의 근로경력이 있는 자\r\n - (소득) 가구소득인정액이 기준중위소득 120% 이하인 자"
+          }
+        ],
+        "income": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 신청자격 : 공고일 기준 아래 요건을 모두 충족한 자\r\n - (주소지) 주민등록상 주소지가 영암군인 자\r\n - (연령) 19세 이상 49세 이하\r\n - (근로) 최근 6개월 동안 3개월 이상의 근로경력이 있는 자\r\n - (소득) 가구소득인정액이 기준중위소득 120% 이하인 자"
+          }
+        ]
+      }
+    },
+    "gov24:494000000115": {
+      "source_text_sha256": "f9aa8a0b90af957cdd3d91bfe2f2718ba67025c2ffcd3a3f3d4e90459e214f02",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": "multicultural",
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "다문화가족"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "결혼이주 여성 조건과 운전면허 교육 지원 범위를 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "다문화가족 결혼여성",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 관내 다문화가족결혼여성"
+          }
+        ],
+        "household": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 관내 다문화가족결혼여성"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 관내 다문화가족결혼여성"
+          }
+        ]
+      }
+    },
+    "gov24:494000000116": {
+      "source_text_sha256": "80e02d4bdffd850ef35f86c6298a929e94d8214a716660ed89523885ccc12d9e",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "난임부부",
+            "임산부",
+            "출산가구"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [],
+      "context": {
+        "subject": "모자보건 지원 대상",
+        "special_protection_mode": "any_of",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 관내 등록거주중인 난임부부, 임산부, 신생아 출산가정"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 관내 등록거주중인 난임부부, 임산부, 신생아 출산가정"
+          }
+        ]
+      }
+    },
+    "gov24:494000000117": {
+      "source_text_sha256": "7e30ccd56f52378a03fa948ecda05a6d0effc45dd56867bd0ead967b2edad9b0",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": 65
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": "return_to_farming",
+          "size_min": 2,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농어촌 이외 지역의 1년 이상 거주는 전입 전 조건입니다. 영암군 최소 거주 1년으로 쓰지 않습니다.",
+        "영암 전입 후 2년 이내, 가족 동반·전업 농업·세대주와 동반세대원의 연령 등 추가 조건이 있습니다."
+      ],
+      "context": {
+        "subject": "귀농 세대주 및 동반세대원",
+        "residency_max_years_after_move": 2,
+        "previous_residency_min_years": 1,
+        "field_scopes": {
+          "age": "세대주와 동반세대원",
+          "household.size_min": "신청 세대주와 인정 동반세대원"
+        },
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "age": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 농어촌 이외 지역에서 1년 이상 거주하다가 농업경영을 목적으로 가족과 함께 「주민등록법」에 따른 전입신고를 하고 실제 거주하면서 전업으로 농업에 종사하는 세대주\r\n\r\n○ 사업신청연도 기준 만65세 이하인 자로서 세대주인 자(동반세대원도 동일)\r\n\r\n○ 가족과 함께 영암군으로 이주하여 농업에 종사하는 세대주로써 신청일 기준으로 2년 이내 전입한 세대주(동반세대원도 동일)\r\n\r\n○ 대상은 신청 세대주와 그 배우자, 세대주와 그 배우자의 직계존비속 중 동반세대원만 포함되며 2인 이상"
+          }
+        ],
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 농어촌 이외 지역에서 1년 이상 거주하다가 농업경영을 목적으로 가족과 함께 「주민등록법」에 따른 전입신고를 하고 실제 거주하면서 전업으로 농업에 종사하는 세대주\r\n\r\n○ 사업신청연도 기준 만65세 이하인 자로서 세대주인 자(동반세대원도 동일)\r\n\r\n○ 가족과 함께 영암군으로 이주하여 농업에 종사하는 세대주로써 신청일 기준으로 2년 이내 전입한 세대주(동반세대원도 동일)\r\n\r\n○ 대상은 신청 세대주와 그 배우자, 세대주와 그 배우자의 직계존비속 중 동반세대원만 포함되며 2인 이상"
+          }
+        ],
+        "household": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 농어촌 이외 지역에서 1년 이상 거주하다가 농업경영을 목적으로 가족과 함께 「주민등록법」에 따른 전입신고를 하고 실제 거주하면서 전업으로 농업에 종사하는 세대주\r\n\r\n○ 사업신청연도 기준 만65세 이하인 자로서 세대주인 자(동반세대원도 동일)\r\n\r\n○ 가족과 함께 영암군으로 이주하여 농업에 종사하는 세대주로써 신청일 기준으로 2년 이내 전입한 세대주(동반세대원도 동일)\r\n\r\n○ 대상은 신청 세대주와 그 배우자, 세대주와 그 배우자의 직계존비속 중 동반세대원만 포함되며 2인 이상"
+          }
+        ],
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 농어촌 이외 지역에서 1년 이상 거주하다가 농업경영을 목적으로 가족과 함께 「주민등록법」에 따른 전입신고를 하고 실제 거주하면서 전업으로 농업에 종사하는 세대주\r\n\r\n○ 사업신청연도 기준 만65세 이하인 자로서 세대주인 자(동반세대원도 동일)\r\n\r\n○ 가족과 함께 영암군으로 이주하여 농업에 종사하는 세대주로써 신청일 기준으로 2년 이내 전입한 세대주(동반세대원도 동일)\r\n\r\n○ 대상은 신청 세대주와 그 배우자, 세대주와 그 배우자의 직계존비속 중 동반세대원만 포함되며 2인 이상"
+          }
+        ]
+      }
+    },
+    "gov24:494000000120": {
+      "source_text_sha256": "d53f1fc08412fea2c943e3c9e660706586687d0a499e22db0cc333b4d09ea9bb",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 경영체를 등록한 벼 재배농가"
+          }
+        ]
+      }
+    },
+    "gov24:494000000126": {
+      "source_text_sha256": "b3afb8bf67c526f3b3b7c96cc7e76778079435579681bc0a76c400b2bde7a4fa",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": "부부합산 연소득",
+          "level": null
+        },
+        "housing": {
+          "condition": "무주택"
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "신혼부부와 다자녀가구의 소득 기준을 분리했습니다. 두 상한을 하나로 합치지 않습니다.",
+        "25세 미만은 미혼자녀 나이이며 신청자 나이가 아닙니다. 자녀 2명은 전체 가구원 수 2명으로 쓰지 않습니다.",
+        "혼인 7년 이하·미혼자녀 조건과 주택가격 6억원 이하를 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "주택 지원 가구",
+        "child_age": {
+          "min": null,
+          "max": 24
+        },
+        "children_min": 2,
+        "housing_price_max_krw": 600000000,
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [
+        {
+          "label": "신혼부부",
+          "conditions": {
+            "household": {
+              "type": "newlywed",
+              "size_min": null,
+              "size_max": null
+            },
+            "income": {
+              "basis": "부부합산 연소득",
+              "level": {
+                "operator": "lte",
+                "value": 85000000,
+                "unit": "KRW/year"
+              }
+            }
+          },
+          "additional_condition_text": "결혼 7년 이하",
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "○ 영암군에 거주하는 결혼 7년 이하의 무주택 신혼부부 또는 만 25세 미만 미혼자녀 2명 이상 무주택 가구\r\n - 소득기준 충족 필요 : (신혼부부) 부부 합산 연소득 8500만원 이하 (다자녀가정) 부부합산 연소득 1억원 이하\r\n - 주택기준 충족 필요 : 주택가격 6억원 이하"
+            }
+          ]
+        },
+        {
+          "label": "다자녀가구",
+          "conditions": {
+            "household": {
+              "type": "multi_child",
+              "size_min": null,
+              "size_max": null
+            },
+            "income": {
+              "basis": "부부합산 연소득",
+              "level": {
+                "operator": "lte",
+                "value": 100000000,
+                "unit": "KRW/year"
+              }
+            }
+          },
+          "additional_condition_text": "만25세 미만 미혼자녀 2명 이상",
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "○ 영암군에 거주하는 결혼 7년 이하의 무주택 신혼부부 또는 만 25세 미만 미혼자녀 2명 이상 무주택 가구\r\n - 소득기준 충족 필요 : (신혼부부) 부부 합산 연소득 8500만원 이하 (다자녀가정) 부부합산 연소득 1억원 이하\r\n - 주택기준 충족 필요 : 주택가격 6억원 이하"
+            }
+          ]
+        }
+      ],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 영암군에 거주하는 결혼 7년 이하의 무주택 신혼부부 또는 만 25세 미만 미혼자녀 2명 이상 무주택 가구\r\n - 소득기준 충족 필요 : (신혼부부) 부부 합산 연소득 8500만원 이하 (다자녀가정) 부부합산 연소득 1억원 이하\r\n - 주택기준 충족 필요 : 주택가격 6억원 이하"
+          }
+        ],
+        "income": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 영암군에 거주하는 결혼 7년 이하의 무주택 신혼부부 또는 만 25세 미만 미혼자녀 2명 이상 무주택 가구\r\n - 소득기준 충족 필요 : (신혼부부) 부부 합산 연소득 8500만원 이하 (다자녀가정) 부부합산 연소득 1억원 이하\r\n - 주택기준 충족 필요 : 주택가격 6억원 이하"
+          }
+        ],
+        "housing": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 영암군에 거주하는 결혼 7년 이하의 무주택 신혼부부 또는 만 25세 미만 미혼자녀 2명 이상 무주택 가구\r\n - 소득기준 충족 필요 : (신혼부부) 부부 합산 연소득 8500만원 이하 (다자녀가정) 부부합산 연소득 1억원 이하\r\n - 주택기준 충족 필요 : 주택가격 6억원 이하"
+          }
+        ]
+      }
+    },
+    "gov24:494000000127": {
+      "source_text_sha256": "a0f6a958bf97ab07a4ddebee25ee9153d5c1a549b27c9bd8b7262bfb6857485d",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 영암군에 주소를 두고 농업경영체를 등록한 농가 중 농기계 구입 희망농가로 읍면에서 대상자 선정심의회를 통해 선정된 농가"
+          }
+        ],
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 영암군에 주소를 두고 농업경영체를 등록한 농가 중 농기계 구입 희망농가로 읍면에서 대상자 선정심의회를 통해 선정된 농가"
+          }
+        ]
+      }
+    },
+    "gov24:494000000128": {
+      "source_text_sha256": "c9667b2863c0a6c4c80e2def4d6c95d5066f540f82318db2b48789eca1507190",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "의료급여수급권자",
+            "국가암검진 확인 암환자",
+            "소아암환자"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "의료급여·국가암검진 확인·소아암 대상군을 모두 동시에 만족하는 조건으로 쓰지 않습니다. 암종·진단 경로 확인이 필요합니다."
+      ],
+      "context": {
+        "subject": "암환자",
+        "special_protection_mode": "any_of",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 관내 등록거주중인 암진단을 받은 의료급여수급권자, 국가암검진을 통해 확인된 암환자(위, 간, 대장, 자궁경부, 유방, 폐암), 소아암환자"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 관내 등록거주중인 암진단을 받은 의료급여수급권자, 국가암검진을 통해 확인된 암환자(위, 간, 대장, 자궁경부, 유방, 폐암), 소아암환자"
+          }
+        ]
+      }
+    },
+    "gov24:494000000129": {
+      "source_text_sha256": "088a8c985b3cbb1b0a88fab8dc6bc62e0394d05a6d4e1e8b11687400a4b0cfcd",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "영암군에 주소를 두고 농업경영정보를 등록한 관내 농지에 원예특화작목을 재배하는 농가"
+          }
+        ],
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "영암군에 주소를 두고 농업경영정보를 등록한 관내 농지에 원예특화작목을 재배하는 농가"
+          }
+        ]
+      }
+    },
+    "gov24:494000000130": {
+      "source_text_sha256": "8bf486e1d67f954bded9c4986ebd60b04237bb7502221aa07977fd7253748e75",
+      "conditions": {
+        "age": {
+          "min": 19,
+          "max": 49
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": "single_person",
+          "size_min": 1,
+          "size_max": 1
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": "민간 월세주택 거주"
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [],
+      "context": {
+        "subject": "청년 1인가구",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "age": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 공고일 기준 영암군 소재의 민간 월세주택에 거주하는 19세 이상 49세 이하 1인 가구"
+          }
+        ],
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 공고일 기준 영암군 소재의 민간 월세주택에 거주하는 19세 이상 49세 이하 1인 가구"
+          }
+        ],
+        "household": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 공고일 기준 영암군 소재의 민간 월세주택에 거주하는 19세 이상 49세 이하 1인 가구"
+          }
+        ],
+        "housing": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 공고일 기준 영암군 소재의 민간 월세주택에 거주하는 19세 이상 49세 이하 1인 가구"
+          }
+        ]
+      }
+    },
+    "gov24:494000000131": {
+      "source_text_sha256": "44fed502654479d3dffb34d91e80b8119b9b25153749a9ebc31f1a7db46ce84f",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 관내에 주민등록을 두고 실제 거주하고 있는 농업 경영체"
+          }
+        ],
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 관내에 주민등록을 두고 실제 거주하고 있는 농업 경영체"
+          }
+        ]
+      }
+    },
+    "gov24:494000000133": {
+      "source_text_sha256": "a85dee1215fdbf0f353d98ca5f1f67eb47f2f77f2fbffec3bebfd85eca0a8a5e",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "참전유공자"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [],
+      "context": {
+        "subject": "6.25 및 월남전 참전유공자",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 6.25 및 월남전 참전유공자"
+          }
+        ]
+      }
+    },
+    "gov24:494000000134": {
+      "source_text_sha256": "235b88f4eb27e6700fbeab7a64bf5f36acee88cf7b0224403b777e431e373324",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "전남엽연초생산조합과 잎담배 계약재배한 농가"
+          }
+        ]
+      }
+    },
+    "gov24:494000000136": {
+      "source_text_sha256": "135013a2d1dc2da67c0f260f2c2297bf646559511db2a3273e0a20bf4cc91cb8",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "공동방제계약을 체결한 단체 등 대상입니다. 제목의 농업용을 근거로 개인 농업인 조건을 만들지 않습니다."
+      ],
+      "context": {
+        "subject": "공동방제계약 체결 단체",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000138": {
+      "source_text_sha256": "df2ac6b086d08496087e7885db429b8a4d31da862e90d9bef3720809154ca633",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "기존 타시군구 거주 대학생의 영암 전입신고가 조건입니다. 신청 전부터 영암 거주자로 제한하지 않습니다."
+      ],
+      "context": {
+        "subject": "대학 입학 확정 후 전입 학생",
+        "target_move_region": "영암군",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000140": {
+      "source_text_sha256": "6d4dcfbd8b384e94342adda11a6d8829b1a768ab7317fcc2f7ffabb23a18e5b4",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "군복무/신규입영과 직업군인·대체복무자 제외 조건이 있습니다. 청년이라는 제목에서 나이 범위를 추정하지 않습니다."
+      ],
+      "context": {
+        "subject": "군복무 또는 신규입영 주민",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 보험 가입기간 중 영암군에 주민등록을 두고 군 복무 중이거나 신규 입영하는 자(육군, 상근예비역, 해군, 공군, 의무경찰 등) \r\n ※ 직업군인 및 대체복무자(사회복무요원 등)는 가입 제외"
+          }
+        ]
+      }
+    },
+    "gov24:494000000142": {
+      "source_text_sha256": "698537c830e338ed284f5b2d8108c3a115581e7e819827d6e6bdb7acf9f54488",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 축산업 허가·등록 전 축종 사육농가(낙농 제외)"
+          }
+        ]
+      }
+    },
+    "gov24:494000000143": {
+      "source_text_sha256": "7fed8e04f97f95dd674f3987d3136445478006ff4dce85221f2551c81d3a77f6",
+      "conditions": {
+        "age": {
+          "min": 65,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "국가보훈대상자",
+            "국가유공자유족"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [],
+      "context": {
+        "subject": "국가유공자 또는 유족",
+        "special_protection_mode": "any_of",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "age": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 65세이상 국가유공자(상이군경, 무공수훈자) 및 유족(전몰군경유족 등)"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 65세이상 국가유공자(상이군경, 무공수훈자) 및 유족(전몰군경유족 등)"
+          }
+        ]
+      }
+    },
+    "gov24:494000000148": {
+      "source_text_sha256": "1ab287d32a816aff5137f25893389442761d088d1672106b887f2639420c6176",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 관내 주소지 및 축사를 두고 친환경 인증 축산물을 출하하는 농가"
+          }
+        ],
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 관내 주소지 및 축사를 두고 친환경 인증 축산물을 출하하는 농가"
+          }
+        ]
+      }
+    },
+    "gov24:494000000149": {
+      "source_text_sha256": "7ddea6fb11485137c5a920eec049d0e5ad07f30533117854e095c426b3f6851a",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": "newborn_or_adopted_child",
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "출산가구",
+            "입양가구"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "출생일 또는 입양일 기준 부 또는 모의 주민등록 조건입니다. 부모 모두 또는 신청자 본인의 거주로 바꾸지 않습니다."
+      ],
+      "context": {
+        "subject": "출생/입양 가구",
+        "field_scopes": {
+          "residency": "부 또는 모"
+        },
+        "special_protection_mode": "any_of",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 지원대상 : 신생아의 출생일 또는 입양일을 기준으로 부 또는 모의 주민등록이 영암군에 등록되어 있는 가구"
+          }
+        ],
+        "household": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 지원대상 : 신생아의 출생일 또는 입양일을 기준으로 부 또는 모의 주민등록이 영암군에 등록되어 있는 가구"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 지원대상 : 신생아의 출생일 또는 입양일을 기준으로 부 또는 모의 주민등록이 영암군에 등록되어 있는 가구"
+          }
+        ]
+      }
+    },
+    "gov24:494000000150": {
+      "source_text_sha256": "e63feb470c514ba97af01d9977968cde23adf72dc300708628a7b4de7a9e5e6c",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 영암군민으로 관내 농지를 경작하고 벼 친환경유기인증을 받은 농가"
+          }
+        ],
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 영암군민으로 관내 농지를 경작하고 벼 친환경유기인증을 받은 농가"
+          }
+        ]
+      }
+    },
+    "gov24:494000000151": {
+      "source_text_sha256": "f113c0c9545e287271e03a8c76910998b87fbc637d800df507b6df0a96ccb13a",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 혈통분석, 인공수정 : 축산업 허가등록 한우농가\r\n\r\n○ 엘리트카우(우량암소) : 우량암소(한우) 보유 농가"
+          }
+        ]
+      }
+    },
+    "gov24:494000000155": {
+      "source_text_sha256": "acbd5d4cddebbda2af7192bd93b9f3728735f18f577ecf93b6a2038b3554f5fe",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "임산물 생산자·단체 및 경영체 등록 조건입니다. 임업 조건을 농업 종사 true/false로 임의 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "임산물 생산자/생산자 단체",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000156": {
+      "source_text_sha256": "d86c3c266cb3fb83beb4468c67bb3300bfe01cc87640f8cd45f5cf62c2e3bf15",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "임산물 생산자·단체 및 경영체 등록 조건입니다. 임업 조건을 농업 종사 true/false로 임의 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "임산물 생산자/생산자 단체",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000157": {
+      "source_text_sha256": "6b6b887dd5dfeacd723dd73fe78c04e2f6185d992d86d929295bee759e0fc22f",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "임산물 생산자·단체 및 경영체 등록 조건입니다. 임업 조건을 농업 종사 true/false로 임의 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "임산물 생산자/생산자 단체",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000159": {
+      "source_text_sha256": "d86c3c266cb3fb83beb4468c67bb3300bfe01cc87640f8cd45f5cf62c2e3bf15",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "임산물 생산자·단체 및 경영체 등록 조건입니다. 임업 조건을 농업 종사 true/false로 임의 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "임산물 생산자/생산자 단체",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000160": {
+      "source_text_sha256": "d86c3c266cb3fb83beb4468c67bb3300bfe01cc87640f8cd45f5cf62c2e3bf15",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "임산물 생산자·단체 및 경영체 등록 조건입니다. 임업 조건을 농업 종사 true/false로 임의 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "임산물 생산자/생산자 단체",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000161": {
+      "source_text_sha256": "d86c3c266cb3fb83beb4468c67bb3300bfe01cc87640f8cd45f5cf62c2e3bf15",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "임산물 생산자·단체 및 경영체 등록 조건입니다. 임업 조건을 농업 종사 true/false로 임의 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "임산물 생산자/생산자 단체",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000162": {
+      "source_text_sha256": "d86c3c266cb3fb83beb4468c67bb3300bfe01cc87640f8cd45f5cf62c2e3bf15",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "임산물 생산자·단체 및 경영체 등록 조건입니다. 임업 조건을 농업 종사 true/false로 임의 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "임산물 생산자/생산자 단체",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000163": {
+      "source_text_sha256": "d86c3c266cb3fb83beb4468c67bb3300bfe01cc87640f8cd45f5cf62c2e3bf15",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "임산물 생산자·단체 및 경영체 등록 조건입니다. 임업 조건을 농업 종사 true/false로 임의 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "임산물 생산자/생산자 단체",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000168": {
+      "source_text_sha256": "03001d1c9ba12154635d5dc76b1162fa95ab045b1320522bb892571bc6db7855",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "어업 허가·신고 및 어업인/법인/단체 조건입니다. 어업 종사를 비농업인 조건으로 해석하지 않습니다."
+      ],
+      "context": {
+        "subject": "허가/신고 어업인·법인·단체",
+        "field_scopes": {
+          "residency": "관내 어업인/법인/단체"
+        },
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 「내수면어업법」 제9조에 따른 허가어업을 받은 관내 어업인"
+          }
+        ]
+      }
+    },
+    "gov24:494000000169": {
+      "source_text_sha256": "676268c72b73b8ea148ebf8046cb718baef3e40936103b1827c42d39cf58ac08",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "어업 허가·신고 및 어업인/법인/단체 조건입니다. 어업 종사를 비농업인 조건으로 해석하지 않습니다."
+      ],
+      "context": {
+        "subject": "허가/신고 어업인·법인·단체",
+        "field_scopes": {
+          "residency": "관내 어업인/법인/단체"
+        },
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○「내수면어업법」 제11조 및 「양식산업발전법」 제43조 따른 신고·허가를 받은 관내 어업인·법인·단체"
+          }
+        ]
+      }
+    },
+    "gov24:494000000170": {
+      "source_text_sha256": "61870a431f020c96656bd43a33e650481c7d106a145489ce677817443d0b0524",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "어업 허가·신고 및 어업인/법인/단체 조건입니다. 어업 종사를 비농업인 조건으로 해석하지 않습니다."
+      ],
+      "context": {
+        "subject": "허가/신고 어업인·법인·단체",
+        "field_scopes": {
+          "residency": "관내 어업인/법인/단체"
+        },
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 「수산업법」 제41조에 따른 연근해어업 허가를 받은 관내 어업인"
+          }
+        ]
+      }
+    },
+    "gov24:494000000175": {
+      "source_text_sha256": "991169cf5922616e35a49c7c58cf700fa4b62e1a4ae85b923b2442ac06d796c1",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "전남",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "장애인"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "12세 미만은 양육 자녀 나이입니다. 여성장애인 신청자의 나이 상한으로 쓰지 않습니다.",
+        "임신출산 예정 또는 자녀 양육의 대안 조건입니다. 전남이라는 원문 행정구역 표기를 보존합니다."
+      ],
+      "context": {
+        "subject": "등록 여성장애인",
+        "child_age": {
+          "min": null,
+          "max": 11
+        },
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [
+        {
+          "label": "임신출산 예정",
+          "conditions": {
+            "special_protection": {
+              "categories": [
+                "장애인"
+              ]
+            }
+          },
+          "additional_condition_text": "임신출산 예정",
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "대상: 전남 거주하는 등록장애인으로 임신출산 예정이거나 12세 미만 자녀를 양육하고 있는 여성장애인"
+            }
+          ]
+        },
+        {
+          "label": "12세 미만 자녀 양육",
+          "conditions": {
+            "special_protection": {
+              "categories": [
+                "장애인"
+              ]
+            }
+          },
+          "additional_condition_text": "자녀의 만 나이 최대11세",
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "대상: 전남 거주하는 등록장애인으로 임신출산 예정이거나 12세 미만 자녀를 양육하고 있는 여성장애인"
+            }
+          ]
+        }
+      ],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "대상: 전남 거주하는 등록장애인으로 임신출산 예정이거나 12세 미만 자녀를 양육하고 있는 여성장애인"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "대상: 전남 거주하는 등록장애인으로 임신출산 예정이거나 12세 미만 자녀를 양육하고 있는 여성장애인"
+          }
+        ]
+      }
+    },
+    "gov24:494000000176": {
+      "source_text_sha256": "5be55065ea114e84587e673779239e41bd8f1af9abcdbee46c59cce08c1262ff",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": 0.5
+        },
+        "household": {
+          "type": "newly_moved",
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "영암 전입 후 계속 거주 6개월만 min_years=0.5로 넣었습니다. 타시군구 1년은 전입 전 조건으로 별도 보존합니다."
+      ],
+      "context": {
+        "subject": "전입세대",
+        "previous_residency": {
+          "region": "타시군구",
+          "min_years": 1
+        },
+        "residency_duration": {
+          "value": 6,
+          "unit": "month",
+          "operator": "gte"
+        },
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "❍ 지원대상 : 타시군구에 1년 이상 주민등록을 두고 있다가, 영암군에 전입하여 6개월 이상 계속 주민등록을 두고 거주한 전입세대"
+          }
+        ],
+        "household": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "❍ 지원대상 : 타시군구에 1년 이상 주민등록을 두고 있다가, 영암군에 전입하여 6개월 이상 계속 주민등록을 두고 거주한 전입세대"
+          }
+        ]
+      }
+    },
+    "gov24:494000000178": {
+      "source_text_sha256": "ff4e440b710dd39f6437def2418e822897409a8d662e8945f4b1b02200a918c2",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "영암군 등록 자동차 조건입니다. 차량 등록지를 소유자의 주민등록 거주지 조건으로 바꾸지 않습니다."
+      ],
+      "context": {
+        "subject": "관내 등록 자동차 소유자",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000179": {
+      "source_text_sha256": "3e57a376fe682c69724016e11b575fa5c6677cb8b2ddafc51db1ef780630fe82",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": 49
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": "newlywed",
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "49세 이하는 남녀 모두에게 적용됩니다. 도내 6개월과 영암 주소 요건은 적용 주체·지급차수가 달라 공통 min_years로 합치지 않습니다.",
+        "혼인신고 후 신청 가능 기간 및 2·3차 계속 거주 조건을 원문으로 확인합니다."
+      ],
+      "context": {
+        "subject": "신혼 부부",
+        "field_scopes": {
+          "age": "남녀 모두",
+          "residency": "1차 부부중1명 이상 영암/2·3차 부부모두 영암"
+        },
+        "province_duration": {
+          "value": 6,
+          "unit": "month",
+          "operator": "gte",
+          "scope": "부부 모두"
+        },
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "age": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "- 연령 : 혼인신고일 기준, 남녀 모두 49세 이하인 부부\r\n - 혼인 : 혼인신고일 기준, 6개월 경과 후부터 1년 6개월까지\r\n - 거주 : 결혼축하금 신청일 기준, 신청일 직전까지 부부 모두 계속해서 도내 6개월 이상 주소를 두고 거주\r\n  ㆍ 1차) 혼인신고 이후 부부 모두 도내 6개월 이상 주소를 두고 거주해야 하며 부부 중 1명 이상은 신청일부터 지급일까지 영암군에 주소를 두고 거주\r\n  ㆍ 2,3차) 최초 결혼장려금 신청일로부터 계속해서 부부 모두 영암군에 주소를 두고 거주한 자"
+          }
+        ],
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "- 연령 : 혼인신고일 기준, 남녀 모두 49세 이하인 부부\r\n - 혼인 : 혼인신고일 기준, 6개월 경과 후부터 1년 6개월까지\r\n - 거주 : 결혼축하금 신청일 기준, 신청일 직전까지 부부 모두 계속해서 도내 6개월 이상 주소를 두고 거주\r\n  ㆍ 1차) 혼인신고 이후 부부 모두 도내 6개월 이상 주소를 두고 거주해야 하며 부부 중 1명 이상은 신청일부터 지급일까지 영암군에 주소를 두고 거주\r\n  ㆍ 2,3차) 최초 결혼장려금 신청일로부터 계속해서 부부 모두 영암군에 주소를 두고 거주한 자"
+          }
+        ],
+        "household": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "- 연령 : 혼인신고일 기준, 남녀 모두 49세 이하인 부부\r\n - 혼인 : 혼인신고일 기준, 6개월 경과 후부터 1년 6개월까지\r\n - 거주 : 결혼축하금 신청일 기준, 신청일 직전까지 부부 모두 계속해서 도내 6개월 이상 주소를 두고 거주\r\n  ㆍ 1차) 혼인신고 이후 부부 모두 도내 6개월 이상 주소를 두고 거주해야 하며 부부 중 1명 이상은 신청일부터 지급일까지 영암군에 주소를 두고 거주\r\n  ㆍ 2,3차) 최초 결혼장려금 신청일로부터 계속해서 부부 모두 영암군에 주소를 두고 거주한 자"
+          }
+        ]
+      }
+    },
+    "gov24:494000000180": {
+      "source_text_sha256": "0544193344644ece040c2b4327331b51deee30a3f43bb705741d2006e5de732d",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "노인·장애인·아동을 이용자로 둔 복지시설/경로당 대상 사업입니다. 개인 신청자의 보호대상 필수조건으로 쓰지 않습니다."
+      ],
+      "context": {
+        "subject": "복지시설/경로당",
+        "individual_recommendation": "기관 사업으로 분리 필요",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 지원대상 : 관내 노인, 장애인, 아동 등 취약계층이 이용하는 복지시설(경로당 지원가능)"
+          }
+        ]
+      }
+    },
+    "gov24:494000000181": {
+      "source_text_sha256": "30f8077cf59480f57b226600e542fa99be7f28695fedfe6b4c46e8f9634cedbd",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 우수관리인증을 받은 농업인, 생산자단체\r\n  - 개별농가보다 집단인증을 우선으로 신청하여 인증비용 절감 및 지원 사업 수혜자 확대"
+          }
+        ]
+      }
+    },
+    "gov24:494000000182": {
+      "source_text_sha256": "b97411f082ee2a3c4b99f7c0bce7f29811965ec39498c76fdde96c4594ef68cd",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 수출용 소모품자재 구입비 지원\r\n  -영암군 생산 농산물 수출농가(법인)에 수출용 소모품자재 구입비 지원\r\n    · 수출용 파렛트, 박스, 포장비닐 등 소모품"
+          }
+        ]
+      }
+    },
+    "gov24:494000000184": {
+      "source_text_sha256": "1f23e68a0d8c18224c8db4dc389bf2a1126b1519e8ec5ba17d620198d55ecfcb",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": "대봉감, 수산물, 절임배추 등 타 보조사업과 중복금지"
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다.",
+        "중복 보조사업 제외 외에도 법인 유형·유통상인 제외 및 예외·택배비 부담 조건이 있습니다. 중복금지 대상 범위는 담당 확인이 필요합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 사업대상 : 영암 농특산물의 판매를 위해 택배를 발송한 농업인, 법인 등\r\n   - 법인은 영농조합법인만 신청 가능함.\r\n\r\n○ 지원제외\r\n   - 유통업자, 도소매 상인은 지원 제외(※농산물 꾸러미 판매업체에 한하여 지원가능)\r\n   - 대봉감, 수산물, 절임배추 등 타 보조사업과 중복금지\r\n   - 택배 발송시 품목명 반드시 기재(물품 미기재, 농산물로 기재 시 지원 불가)\r\n   - 친·인척에게 농산물을 무상으로 발송하는 경우\r\n   - 구매자(소비자)로부터 택배비를 받은 경우(선불, 착불)"
+          }
+        ],
+        "existing_support_exclusion": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 사업대상 : 영암 농특산물의 판매를 위해 택배를 발송한 농업인, 법인 등\r\n   - 법인은 영농조합법인만 신청 가능함.\r\n\r\n○ 지원제외\r\n   - 유통업자, 도소매 상인은 지원 제외(※농산물 꾸러미 판매업체에 한하여 지원가능)\r\n   - 대봉감, 수산물, 절임배추 등 타 보조사업과 중복금지\r\n   - 택배 발송시 품목명 반드시 기재(물품 미기재, 농산물로 기재 시 지원 불가)\r\n   - 친·인척에게 농산물을 무상으로 발송하는 경우\r\n   - 구매자(소비자)로부터 택배비를 받은 경우(선불, 착불)"
+          }
+        ]
+      }
+    },
+    "gov24:494000000187": {
+      "source_text_sha256": "8ecd9a5d2777efcf4d7656b1728252d2efba877fbd222a7e3458a5942c7e3da2",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농어업법이라는 법령명은 신청자의 농업 종사 조건이 아닙니다. 유기가공식품 제조·가공 사업자/인증 조건을 확인합니다."
+      ],
+      "context": {
+        "subject": "가공식품 제조·가공 사업자",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000189": {
+      "source_text_sha256": "1163474b99c36afa489814719437e5b136ba29136a3ba209b483194eb312cfd8",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "국산김치 지정 음식점 대상 사업입니다. 농업인 조건으로 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "지정 휴게/일반음식점",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000192": {
+      "source_text_sha256": "2d224d987dd231b73c1f7e30030518fb64c2976ead0eb8ce64b0747ff881c7e1",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 농산물 소형 저온저장고\r\n - 농산물 재배농가\r\n - 농업경영체 등록\r\n\r\n○ 농산물 중형 저온저장고\r\n - 농산물 재배농가 및 단체(농업법인)\r\n - 농업경영체 등록"
+          }
+        ]
+      }
+    },
+    "gov24:494000000194": {
+      "source_text_sha256": "d1fe680eed63818fde1006d6c9b4549987aa6416fac728258a9543a272f4bec7",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "정신질환자"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [],
+      "context": {
+        "subject": "치료 중인 정신질환 군민",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "영암군민 중 정신질환으로 인하여 치료받고 있는자"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "영암군민 중 정신질환으로 인하여 치료받고 있는자"
+          }
+        ]
+      }
+    },
+    "gov24:494000000197": {
+      "source_text_sha256": "d767d55dfad73dae970706ec957a0b801982d9ce281f51d641fbb41d443350c3",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "원문 영안군은 오기 후보이나 영암군으로 자동 정정하지 않았습니다.",
+        "농가(업체)·브랜드 사용승인·부당사용/품목 제외 및 우선/후순위 조건을 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "공동브랜드 사용승인 농가/업체",
+        "source_region_typo_candidate": "영안군",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000198": {
+      "source_text_sha256": "0c0697575b9e0a344675daad027e4ade475948e6e1af48e176f3142bd3fbef76",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농산물 꾸러미사업 참여단체 조건입니다. 모든 개인 농업인에게 해당한다고 해석하지 않습니다."
+      ],
+      "context": {
+        "subject": "꾸러미사업 참여단체",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000200": {
+      "source_text_sha256": "5bf0dfb2ea89ac0b2cf06d7e049e0c606fa91525a52011794d998f8c0dd7de1b",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "신청 대상은 신규 채용 중소조선기업이고 거주 조건의 주체는 근로자입니다. 근로자 개인 신청 사업과 구분합니다."
+      ],
+      "context": {
+        "subject": "중소조선기업",
+        "field_scopes": {
+          "residency": "신규 채용 근로자"
+        },
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 지원대상 : 관내 거주 근로자를 신규 채용한 중소조선기업\r\n\r\n○ 지원조건\r\n - 매년 1월1일 이후 관내 중소조선기업에 신규 채용되어 근무 중인 근로자\r\n - 신청일 기준 영암군에 거주하고 있는 근로자(주민등록기준)"
+          }
+        ]
+      }
+    },
+    "gov24:494000000203": {
+      "source_text_sha256": "f3da2929ea9119051fe82b4f1c28fb36b412fc692034e9ae34e95583a524019c",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "도지사 품질인증 업체/품목 조건입니다. 발급기관명을 신청자의 거주지나 농업 종사 조건으로 쓰지 않습니다."
+      ],
+      "context": {
+        "subject": "품질인증 업체/품목",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000211": {
+      "source_text_sha256": "40f4d1105596b5aefd52274ae274e052fe01f83e2073495cbac56439f05f1364",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "원문은 임신 가능성이 없는 가임기 여성입니다. 임산부 대상에 넣지 않습니다. 항체검사·생백신 접종 이력 조건 확인이 필요합니다."
+      ],
+      "context": {
+        "subject": "비임신 가임기 여성",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 임신가능성이 없는 가임기 여성으로 풍진항체검사 음성인 군민\r\n○ 최근 4주이내 생백신 접종 이력이 없어야 함\r\n○ 임신 가능성이 없는 여성(임신중 예방접종 불가)"
+          }
+        ]
+      }
+    },
+    "gov24:494000000224": {
+      "source_text_sha256": "1176f380008acdb4fe2df3aa8d7c8dc0a533526ef572051a804b0ef6dba5e60b",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "등록 임산부 또는 임신 준비 여성입니다. 임신 준비자를 임산부 필수조건으로 제외하지 않습니다."
+      ],
+      "context": {
+        "subject": "임산부 또는 임신 준비 여성",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [
+        {
+          "label": "임산부",
+          "conditions": {
+            "special_protection": {
+              "categories": [
+                "임산부"
+              ]
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "관내 등록 임산부 또는 임신 준비 여성"
+            }
+          ]
+        },
+        {
+          "label": "임신 준비 여성",
+          "conditions": {
+            "special_protection": {
+              "categories": []
+            }
+          },
+          "additional_condition_text": null,
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "관내 등록 임산부 또는 임신 준비 여성"
+            }
+          ]
+        }
+      ],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "관내 등록 임산부 또는 임신 준비 여성"
+          }
+        ]
+      }
+    },
+    "gov24:494000000225": {
+      "source_text_sha256": "f88a46ebb555dc365c0d23292f56c0724aa677ce4fee3facc80a7294784ed20b",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "영유아와 보호자가 대상입니다. 영유아의 숫자 연령을 추정하거나 보호자에게 적용하지 않습니다."
+      ],
+      "context": {
+        "subject": "영유아 및 보호자",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000227": {
+      "source_text_sha256": "9d98ef972deb2a754c7494f4fc7991b8c9bf91a8614fc6531f0824a3cd0174dc",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": [
+            "임산부"
+          ]
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [],
+      "context": {
+        "subject": "등록 임산부",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "관내 등록 임산부"
+          }
+        ],
+        "special_protection": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "관내 등록 임산부"
+          }
+        ]
+      }
+    },
+    "gov24:494000000234": {
+      "source_text_sha256": "074e3403cc232e02ea980d07c58043d3f981b10b6ea9c8b9f36fbb1baf911feb",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": "기준중위소득",
+          "level": {
+            "operator": "lte",
+            "value": 170,
+            "unit": "percent"
+          }
+        },
+        "housing": {
+          "condition": "무주택"
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "현재 영암 주민뿐 아니라 입주일 즉시 전입 가능한 예정자도 포함합니다. 현재 거주를 공통 필수조건으로 제한하지 않습니다.",
+        "19~49세의 신혼부부 적용 범위가 문장상 모호해 공통 age를 비웠습니다. 청년/신혼부부 분기를 확인합니다.",
+        "근로소득증빙·혼인7년 이내·전입 가능일 등 추가 조건이 있습니다."
+      ],
+      "context": {
+        "subject": "청년/신혼부부 입주 신청자",
+        "residency_alternatives": [
+          "신청일 현재 영암군 주민등록",
+          "입주일 즉시 영암군 전입 가능"
+        ],
+        "target_move_region": "영암군",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [
+        {
+          "label": "청년",
+          "conditions": {
+            "age": {
+              "min": 19,
+              "max": 49
+            },
+            "household": {
+              "type": "young_adult",
+              "size_min": null,
+              "size_max": null
+            }
+          },
+          "additional_condition_text": "연령은 청년 분기에서 명시적으로 확인",
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "○ 청년 및 신혼부부 등 주거 취약계층\r\n - 19세 이상 49세 이하인 청년과 신혼부부(혼인 신고일 기준 7년 이내)\r\n - 신청일 현재 영암군에 주민등록을 둔(또는 입주일 즉시 전입할 수 있는 전입 예정자) 무주택자\r\n - 근로소득증빙이가능하고 해당 소득이 기준중위소득 170% 이하"
+            }
+          ]
+        },
+        {
+          "label": "신혼부부",
+          "conditions": {
+            "age": {
+              "min": null,
+              "max": null
+            },
+            "household": {
+              "type": "newlywed",
+              "size_min": null,
+              "size_max": null
+            }
+          },
+          "additional_condition_text": "혼인신고일 기준7년 이내; 연령의 신혼부부 적용 범위 확인 필요",
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "○ 청년 및 신혼부부 등 주거 취약계층\r\n - 19세 이상 49세 이하인 청년과 신혼부부(혼인 신고일 기준 7년 이내)\r\n - 신청일 현재 영암군에 주민등록을 둔(또는 입주일 즉시 전입할 수 있는 전입 예정자) 무주택자\r\n - 근로소득증빙이가능하고 해당 소득이 기준중위소득 170% 이하"
+            }
+          ]
+        }
+      ],
+      "field_evidence": {
+        "income": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 청년 및 신혼부부 등 주거 취약계층\r\n - 19세 이상 49세 이하인 청년과 신혼부부(혼인 신고일 기준 7년 이내)\r\n - 신청일 현재 영암군에 주민등록을 둔(또는 입주일 즉시 전입할 수 있는 전입 예정자) 무주택자\r\n - 근로소득증빙이가능하고 해당 소득이 기준중위소득 170% 이하"
+          }
+        ],
+        "housing": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 청년 및 신혼부부 등 주거 취약계층\r\n - 19세 이상 49세 이하인 청년과 신혼부부(혼인 신고일 기준 7년 이내)\r\n - 신청일 현재 영암군에 주민등록을 둔(또는 입주일 즉시 전입할 수 있는 전입 예정자) 무주택자\r\n - 근로소득증빙이가능하고 해당 소득이 기준중위소득 170% 이하"
+          }
+        ]
+      }
+    },
+    "gov24:494000000237": {
+      "source_text_sha256": "49dc2a86a97d16301917a4d97f8a3b9db9f72d26c4cb906936555cf0ec688811",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "청년과 기업의 요건을 분리합니다. 기업 피보험자5~300인은 가구원 수가 아닙니다. 청년 연령·주소를 기업에 적용하지 않습니다."
+      ],
+      "context": {
+        "subject": "청년 근로자 또는 참여 기업",
+        "company_location": "영암군",
+        "company_employee_count": {
+          "min": 5,
+          "max": 299
+        },
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [
+        {
+          "label": "청년",
+          "conditions": {
+            "age": {
+              "min": 18,
+              "max": 45
+            },
+            "residency": {
+              "region": "(구)전남",
+              "min_years": null
+            }
+          },
+          "additional_condition_text": "관내 중소기업 등 정규직 취업",
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "-(청년) 공고일 현재 (구)전남에 주소를 둔 만 18세 이상 45세 이하로 관내 중소기업 등에 정규직으로 취업한 자 \r\n-(기업) 영암군에 소재한 고용보험 피보험자 수 5인 이상 300인 미만 기업"
+            }
+          ]
+        },
+        {
+          "label": "기업",
+          "conditions": {
+            "age": {
+              "min": null,
+              "max": null
+            },
+            "residency": {
+              "region": null,
+              "min_years": null
+            }
+          },
+          "additional_condition_text": "영암 소재, 피보험자5인 이상300인 미만",
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "-(청년) 공고일 현재 (구)전남에 주소를 둔 만 18세 이상 45세 이하로 관내 중소기업 등에 정규직으로 취업한 자 \r\n-(기업) 영암군에 소재한 고용보험 피보험자 수 5인 이상 300인 미만 기업"
+            }
+          ]
+        }
+      ],
+      "field_evidence": {}
+    },
+    "gov24:494000000266": {
+      "source_text_sha256": "df0bc299eee3ec45ff1a0d1894f74143fceb9099e011966f45d68aa102d0e21d",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농어촌 학교 재학생의 통학거리·승강장거리·시간 조건입니다. 2km/1km/1시간/7시30분을 가구원 수나 거주연수로 추출하지 않습니다."
+      ],
+      "context": {
+        "subject": "통학 기준 충족 초·중학생",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000267": {
+      "source_text_sha256": "759bc4a85072283ece79e071f32cae38f966315104f7d74383c1679ad19f8bb4",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": 1
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": true
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "농업 종사는 원문상 필요조건입니다. 작목·인증·경영체·출하·사업체 자격 등 세부 조건은 원문으로 추가 확인합니다."
+      ],
+      "context": {
+        "subject": "원문에 명시된 농업인/농가/농업 생산조직",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "영암 관내 배, 단감 재배농가(주민등록 1년이상거주)"
+          }
+        ],
+        "farming": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "영암 관내 배, 단감 재배농가(주민등록 1년이상거주)"
+          }
+        ]
+      }
+    },
+    "gov24:494000000272": {
+      "source_text_sha256": "7b52f30c460175c5cc5146fd3ca1c0a3ebab0d95c5d29ef20cc213bef97408d8",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "학교/학년/학생/차량 지원 사업입니다. 학교 수·학년·교실 수·100명·버스 대수를 연령이나 가구원 수로 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "원문 지정 학교/학생/통학 노선",
+        "individual_recommendation": "학교·사업 대상 범위 확인 필요",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000273": {
+      "source_text_sha256": "10f5674946a466528871d83a96a1d8fe2e2db21f410656e01ed64982923884ea",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "학교/학년/학생/차량 지원 사업입니다. 학교 수·학년·교실 수·100명·버스 대수를 연령이나 가구원 수로 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "원문 지정 학교/학생/통학 노선",
+        "individual_recommendation": "학교·사업 대상 범위 확인 필요",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000275": {
+      "source_text_sha256": "d47cefed5e0b589695305036274329728a0508ad84f53c86ba656ca21a390348",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "학교/학년/학생/차량 지원 사업입니다. 학교 수·학년·교실 수·100명·버스 대수를 연령이나 가구원 수로 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "원문 지정 학교/학생/통학 노선",
+        "individual_recommendation": "학교·사업 대상 범위 확인 필요",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000277": {
+      "source_text_sha256": "0ca5a801649f8f2b8c5d8bd618b9acc22e6356bfb0cf12f7921b5d64daebaaa4",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "학교/학년/학생/차량 지원 사업입니다. 학교 수·학년·교실 수·100명·버스 대수를 연령이나 가구원 수로 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "원문 지정 학교/학생/통학 노선",
+        "individual_recommendation": "학교·사업 대상 범위 확인 필요",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000278": {
+      "source_text_sha256": "fd515ccf95600f581df16f5b24198b5798cdf9dfb421acb73c312dedd3fdeae6",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "학교/학년/학생/차량 지원 사업입니다. 학교 수·학년·교실 수·100명·버스 대수를 연령이나 가구원 수로 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "원문 지정 학교/학생/통학 노선",
+        "individual_recommendation": "학교·사업 대상 범위 확인 필요",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000279": {
+      "source_text_sha256": "8ada5e78b79acb8bc8635ed3071fcc12c0527424ed6fbf07468d7fac1bcf6e8b",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "학교/학년/학생/차량 지원 사업입니다. 학교 수·학년·교실 수·100명·버스 대수를 연령이나 가구원 수로 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "원문 지정 학교/학생/통학 노선",
+        "individual_recommendation": "학교·사업 대상 범위 확인 필요",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000282": {
+      "source_text_sha256": "e2787e904b120f805248930e6ff98136d0cfbda60f58786ab8936ca81c67a08c",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "학교/학년/학생/차량 지원 사업입니다. 학교 수·학년·교실 수·100명·버스 대수를 연령이나 가구원 수로 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "원문 지정 학교/학생/통학 노선",
+        "individual_recommendation": "학교·사업 대상 범위 확인 필요",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000283": {
+      "source_text_sha256": "6b807432a505058cd7624464eb0bd245b34d30f7b365a0af693d42f5ea1be176",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": null,
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "학교/학년/학생/차량 지원 사업입니다. 학교 수·학년·교실 수·100명·버스 대수를 연령이나 가구원 수로 변환하지 않습니다."
+      ],
+      "context": {
+        "subject": "원문 지정 학교/학생/통학 노선",
+        "individual_recommendation": "학교·사업 대상 범위 확인 필요",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {}
+    },
+    "gov24:494000000289": {
+      "source_text_sha256": "1537eb1338a57893c0f9f52daf5d407b6ed532123ba14b44a5236162c55ae356",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": null,
+          "level": null
+        },
+        "housing": {
+          "condition": null
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [],
+      "context": {
+        "subject": "모든 군민(등록외국인 포함)",
+        "special_protection_mode": "일반주민도 포함하므로 보호대상 제한 없음",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "영암군에 주민등록을 둔 모든 군민(등록외국인 포함)"
+          }
+        ]
+      }
+    },
+    "gov24:587500000001": {
+      "source_text_sha256": "f46dbbd0cdfb53a9d01fec9efcc04ecd5b5fdc9b40a380d6b445dc6d097f6053",
+      "conditions": {
+        "age": {
+          "min": null,
+          "max": null
+        },
+        "residency": {
+          "region": "영암군",
+          "min_years": null
+        },
+        "household": {
+          "type": null,
+          "size_min": null,
+          "size_max": null
+        },
+        "income": {
+          "basis": "기준중위소득",
+          "level": {
+            "operator": "lte",
+            "value": 170,
+            "unit": "percent"
+          }
+        },
+        "housing": {
+          "condition": "무주택"
+        },
+        "farming": {
+          "required": null
+        },
+        "special_protection": {
+          "categories": []
+        },
+        "existing_support_exclusion": {
+          "text": null
+        }
+      },
+      "review_reasons": [
+        "청년/신혼부부 분기를 확인합니다. 공통 age는 적용 범위를 단정하지 않아 비웠습니다.",
+        "농업경영체등록확인서는 근로/사업 증빙 선택지 중 하나입니다. 농업 종사를 모든 입주자에게 요구하지 않습니다.",
+        "현재 해당 공공주택 주민등록·혼인7년 이내·소득증빙 등 추가 조건이 있습니다."
+      ],
+      "context": {
+        "subject": "영암형공공주택 계약연장 신청자",
+        "field_scopes": {
+          "residency": "해당 영암형공공주택 주민등록"
+        },
+        "farming_note": "소득증빙 선택지, 공통 농업 필수조건 아님",
+        "source_text_check": "첨부 JSON의 지원대상·선정기준 원문과 대조한 결과. 제도의 현행성이나 개인의 신청 자격을 외부 기관에 확인한 결과는 아님."
+      },
+      "alternatives": [
+        {
+          "label": "청년",
+          "conditions": {
+            "age": {
+              "min": 19,
+              "max": 49
+            },
+            "household": {
+              "type": "young_adult",
+              "size_min": null,
+              "size_max": null
+            }
+          },
+          "additional_condition_text": "연령은 청년 분기에서 명시적으로 확인",
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "○ 청년 및 신혼부부 등 주거 취약계층\r\n - 19세 이상 49세 이하(출생일 1977.01.01.~2007.12.31.)인 청년과 신혼부부(혼인 신고일 기준 7년 이내)\r\n - 신청일 현재 해당 영암형공공주택에 주민등록을 둔 무주택자\r\n - 근로소득증빙이 가능하고 해당 소득이 기준중위소득 170% 이하\r\n  (서류제출일 기준 직장 재직 또는 사업자등록증 및 농업경영체등록확인서 발급 가능할 것)"
+            }
+          ]
+        },
+        {
+          "label": "신혼부부",
+          "conditions": {
+            "age": {
+              "min": null,
+              "max": null
+            },
+            "household": {
+              "type": "newlywed",
+              "size_min": null,
+              "size_max": null
+            }
+          },
+          "additional_condition_text": "혼인신고일 기준7년 이내; 연령의 신혼부부 적용 범위 확인 필요",
+          "evidence": [
+            {
+              "source_field": "eligibility_summary",
+              "quote": "○ 청년 및 신혼부부 등 주거 취약계층\r\n - 19세 이상 49세 이하(출생일 1977.01.01.~2007.12.31.)인 청년과 신혼부부(혼인 신고일 기준 7년 이내)\r\n - 신청일 현재 해당 영암형공공주택에 주민등록을 둔 무주택자\r\n - 근로소득증빙이 가능하고 해당 소득이 기준중위소득 170% 이하\r\n  (서류제출일 기준 직장 재직 또는 사업자등록증 및 농업경영체등록확인서 발급 가능할 것)"
+            }
+          ]
+        }
+      ],
+      "field_evidence": {
+        "residency": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 청년 및 신혼부부 등 주거 취약계층\r\n - 19세 이상 49세 이하(출생일 1977.01.01.~2007.12.31.)인 청년과 신혼부부(혼인 신고일 기준 7년 이내)\r\n - 신청일 현재 해당 영암형공공주택에 주민등록을 둔 무주택자\r\n - 근로소득증빙이 가능하고 해당 소득이 기준중위소득 170% 이하\r\n  (서류제출일 기준 직장 재직 또는 사업자등록증 및 농업경영체등록확인서 발급 가능할 것)"
+          }
+        ],
+        "income": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 청년 및 신혼부부 등 주거 취약계층\r\n - 19세 이상 49세 이하(출생일 1977.01.01.~2007.12.31.)인 청년과 신혼부부(혼인 신고일 기준 7년 이내)\r\n - 신청일 현재 해당 영암형공공주택에 주민등록을 둔 무주택자\r\n - 근로소득증빙이 가능하고 해당 소득이 기준중위소득 170% 이하\r\n  (서류제출일 기준 직장 재직 또는 사업자등록증 및 농업경영체등록확인서 발급 가능할 것)"
+          }
+        ],
+        "housing": [
+          {
+            "source_field": "eligibility_summary",
+            "quote": "○ 청년 및 신혼부부 등 주거 취약계층\r\n - 19세 이상 49세 이하(출생일 1977.01.01.~2007.12.31.)인 청년과 신혼부부(혼인 신고일 기준 7년 이내)\r\n - 신청일 현재 해당 영암형공공주택에 주민등록을 둔 무주택자\r\n - 근로소득증빙이 가능하고 해당 소득이 기준중위소득 170% 이하\r\n  (서류제출일 기준 직장 재직 또는 사업자등록증 및 농업경영체등록확인서 발급 가능할 것)"
+          }
+        ]
+      }
+    }
+  }
+}

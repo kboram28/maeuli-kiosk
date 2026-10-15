@@ -24,10 +24,15 @@
    docker compose exec api python -m scripts.seed_market   # 상품 20개, 방문 일정 3개 (날짜는 오늘 기준으로 이동)
    docker compose exec api python -m scripts.seed_pumasi   # 품앗이 모집 5건 (날짜는 오늘 기준으로 이동)
    docker compose exec api python -m scripts.seed_welfare  # 복지 정보 (복지 종류 공지에서 만든 가상 자료. seed_notices 다음에)
+   docker compose exec api python -m scripts.import_welfare_yeongam  # 영암군 실제 복지 혜택으로 교체(위 가상 자료를 지우고 덮어씀). seed_welfare 다음에
    docker compose exec api python -m scripts.seed_admin    # 관리자 3역할 계정
    ```
    - `seed` 를 다시 실행하면 앞선 데이터가 지워지므로, 다시 실행했다면 나머지 시드도 이어서 다시 실행한다.
    - 시연 날짜가 지나면 `seed_pumasi`, `seed_market` 을 다시 실행해 날짜를 오늘 기준으로 맞춘다.
+   - 이미 떠 있던 환경에서 pull 만 받은 경우에도, 새 컬럼 반영(`alembic upgrade head`) 뒤
+     `scripts.import_welfare_yeongam` 을 한 번 실행해야 실제 복지 혜택 데이터가 들어간다 — 커밋된
+     스냅샷(`scripts/data/yeongam_benefits.structured.json`)을 읽어 바로 넣으므로 API 키나 재수집은
+     필요 없다.
 7. 확인: http://localhost:8000/api/health , API 문서: http://localhost:8000/api/docs
 
 ## 명세서 ↔ API 대조 점검
@@ -104,6 +109,25 @@ docker compose exec api python -m scripts.smoke_test
 - 비회원(본인 확인 전)은 공지, 품앗이 목록, 장터 상품·방문 일정을 볼 수 있다. 지원, 모집 등록, 장바구니, 주문은 회원만 (`IDENTITY_NOT_VERIFIED`).
 - 오류 응답: `error_code` / `message` / `next_action` / `user_sentences` (어르신께 읽어 줄 문장)
 - 성공 응답은 감싸지 않는다. 시각은 UTC 로 저장하고 응답은 ISO 8601.
+
+## 복지 정보 자동 갱신 (영암군)
+`scripts/collect_yeongam_benefits.py`(데이터 담당)가 복지로·정부24 공식 API에서 받아오고,
+`scripts/structure_welfare_eligibility.py`(데이터 담당)가 지원대상·선정기준 원문에서 연령·거주·
+가구·소득·주거·농업·별도보호대상·타지원제외 8개 조건을 구조화해 덧붙인다(`scripts/README_eligibility.md`
+참고 — null은 "조건 없음"이 아니라 "원문에 없거나 확정 못함"). `scripts/import_welfare_yeongam.py`가
+그 결과를 `welfare_program`에 들여온다(`source`+`external_id`로 같은 사업 식별, 다시 돌려도 같은
+결과이며 구조화 파일이 있으면 우선 씀). 수동 1회 실행:
+```
+docker compose exec api python scripts/collect_yeongam_benefits.py --source both
+docker compose exec api python scripts/structure_welfare_eligibility.py
+docker compose exec api python -m scripts.import_welfare_yeongam
+```
+배포 서버에서 매일 자동으로 돌리려면 `scripts/refresh_welfare_yeongam.sh`를 호스트 crontab에 등록한다
+(`.env`에 `DATA_GO_KR_SERVICE_KEY` 필요 — 자세한 건 `scripts/README_welfare_api.md`):
+```
+0 4 * * * /절대경로/M-AI/scripts/refresh_welfare_yeongam.sh >> /var/log/welfare_refresh.log 2>&1
+```
+수집이 실패하면(인증 오류 등) 기존 DB 자료를 그대로 두고 멈춘다 — 빈 자료로 덮어쓰지 않는다.
 
 ## 테스트 계정 (개발용 가상 자료)
 - 주민 (생년월일 / 번호): 박순자 1951-07-04 / 5182 · 이만석 1945-11-28 / 6039 · 김영수 1948-03-12 / 3947 · 김영수 1953-02-09 / 8261

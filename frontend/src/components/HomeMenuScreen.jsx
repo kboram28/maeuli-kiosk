@@ -12,6 +12,7 @@ import { goToScreen } from '../screenFlow';
 import { ensureSession } from '../ensureSession';
 import { feText } from '../api/fallbackText';
 import { announce, useSpokenLines } from '../kiosk/speech/announce';
+import { getPlayToken, stopSpeaking } from '../kiosk/speech/speak';
 import { endSession } from '../kiosk/session/endSession';
 import usePressFeedback from '../usePressFeedback';
 import HelpPress from './HelpPress';
@@ -223,25 +224,39 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
   const cardMode = isMember() ? 'member' : 'guest';
 
   // 홈 안내는 세션당 한 번. 탭을 옮기거나 홈으로 돌아와도 다시 읽지 않는다.
-  // 첫 인사(G-00)만 다 읽은 뒤에 듣기를 켠다.
+  // 첫 인사(G-00)가 들어 있을 때만 다 읽은 뒤에 듣기를 켠다.
   useEffect(() => {
     if (mode === 'end') return undefined;
-    let gone = false;
-    const once = async (key, id, listenAfter = false) => {
-      if (window.sessionStorage.getItem(key) === '1') return;
-      window.sessionStorage.setItem(key, '1');
-      const { screen, speech } = feText(id);
-      await announce(screen, { speech, listenAfter });
+    const said = (key) => window.sessionStorage.getItem(key) === '1';
+    const keyOf = (id) => (id === 'G-06' ? 'kiosk-said-g06' : id === 'G-05' ? 'kiosk-said-g05' : 'kiosk-said-g00');
+    const parts = [];
+    if (cardMode === 'guest' && !said('kiosk-said-g06')) parts.push('G-06');
+    if (!said('kiosk-said-g05')) parts.push('G-05');
+    if (!said('kiosk-said-g00')) parts.push('G-00');
+    if (!parts.length) return undefined;
+    // 왜: 세 번 따로 읽으면 앞 인사와 뒷 인사가 겹친다. 아직 안 읽은 것만 한 번에 잇는다. 10/15
+    parts.forEach((id) => window.sessionStorage.setItem(keyOf(id), '1'));
+    const screen = [];
+    const speech = [];
+    parts.forEach((id) => {
+      const copy = feText(id);
+      screen.push(...copy.screen);
+      if (copy.speech) speech.push(...copy.speech);
+    });
+    let myToken = null;
+    announce(screen, {
+      speech,
+      listenAfter: parts.includes('G-00'),
+      onToken: (token) => { myToken = token; },
+    });
+    return () => {
+      if (myToken != null && getPlayToken() === myToken) {
+        // 왜: 내 cleanup이 인사를 끊는 경우(StrictMode 두 번 실행 등)에만 표시를 지워서 다시 읽게 한다.
+        // 버튼으로 화면을 옮겨 이미 끊긴 경우(토큰이 바뀜)는 표시를 남긴다. 홈에 돌아와도 다시 안 읽는다. 10/15
+        parts.forEach((id) => window.sessionStorage.removeItem(keyOf(id)));
+        stopSpeaking(myToken);
+      }
     };
-    const run = async () => {
-      if (cardMode === 'guest') await once('kiosk-said-g06', 'G-06');
-      if (gone) return;
-      await once('kiosk-said-g05', 'G-05');
-      if (gone) return;
-      await once('kiosk-said-g00', 'G-00', true);
-    };
-    run();
-    return () => { gone = true; };
   }, [mode, cardMode]);
 
   useSpokenLines(endOpen, [

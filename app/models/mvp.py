@@ -2,8 +2,8 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from pgvector.sqlalchemy import Vector  # [백엔드 추가] 261012 — 얼굴 임베딩(512차원)
 
@@ -475,6 +475,7 @@ class EquipmentRequest(Base):
 class WelfareProgram(Base):
     """일반적인 대상 조건과 신청 방법 안내. 개인 조건과 자동 비교하는 맞춤 안내(G5)는 MVP 밖이다."""
     __tablename__ = "welfare_program"
+    __table_args__ = (UniqueConstraint("source", "external_id", name="uq_welfare_program_source_external_id"),)
 
     program_id: Mapped[str] = mapped_column(String(40), primary_key=True)
     title: Mapped[str] = mapped_column(String(300))
@@ -487,6 +488,17 @@ class WelfareProgram(Base):
     contact_place: Mapped[str | None] = mapped_column(String(200), nullable=True)
     as_of: Mapped[datetime] = ts_column()
     is_virtual: Mapped[bool] = mapped_column(Boolean, default=True)
+    # [백엔드 추가] 261015 — 데이터 담당 수집(scripts/import_welfare_yeongam.py)으로 들어오는
+    # 실제 복지 정보. source+external_id로 재수집 때 같은 사업인지 식별(덮어쓰기), 원문 그대로
+    # 둘 안내용 필드 보존. eligibility_conditions는 데이터 담당이 지원대상·선정기준 원문에서
+    # 구조화해 주면 채워지는 자리(아직 비어 있을 수 있음 — G5 맞춤 추천 연결용).
+    source: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    external_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    selection_criteria: Mapped[str | None] = mapped_column(Text, nullable=True)   # 원문에 적힌 선정기준
+    required_documents: Mapped[str | None] = mapped_column(Text, nullable=True)
+    application_period_text: Mapped[str | None] = mapped_column(Text, nullable=True)   # 시작·종료일로 못 나눈 신청기한 원문
+    source_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    eligibility_conditions: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
 
 class WelfareInterest(Base):
