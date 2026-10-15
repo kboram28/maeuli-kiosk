@@ -55,7 +55,9 @@ SUPERVISOR_ROUTE_CHOICE = Choice(
             "본인 정보가 바뀌었거나 틀려서 고쳐 달라는 요청, "
             "또는 품앗이·장터를 이용하고 나서 남기는 불만·건의·후기. "
             "예: 전화번호가 바뀌었어, 이사했어, 내 정보 고쳐줘, "
-            "품앗이 온 사람이 일을 대충 했어, 장터 물건이 상했더라, 이런 게 있으면 좋겠어."
+            "품앗이 온 사람이 일을 대충 했어, 장터 물건이 상했더라, 이런 게 있으면 좋겠어, "
+            "보고할 게 있어, 불편한 게 있었어, 건의할 게 있어. "  # [AI 수정] 261015
+            "단, 모집한 품앗이가 끝나고 누가 와서 일했는지 알리는 '품앗이 결과 보고'는 pumasi 다."
         ),
         "exit_check": (
             "사용자가 대화나 키오스크 이용 자체를 끝내려는 의사를 "
@@ -119,6 +121,8 @@ WAITING_ACTIONS = {
     "market_cancel_confirm": "장터 주문 취소: '이 주문을 정말 취소할까요?'에 대한 답을 기다리는 중",
     # 정보 수정 요청 [AI 추가] 261015
     "info_change_confirm": "정보 수정 요청: 요약 문장을 들려주고 '이 내용이 맞나요?'에 대한 답을 기다리는 중 (\"아니\"는 요약이 틀렸다는 답, \"됐어\"는 요청을 그만둔다는 답)",
+    # 이용 후기·건의 [AI 추가] 261015
+    "feedback_confirm": "이용 후기: 요약 문장을 들려주고 '이 내용으로 전달할까요?'에 대한 답을 기다리는 중 (\"아니\"는 요약이 틀렸다는 답, \"됐어\"는 전하지 않겠다는 답)",
 }
 
 # 자유롭게 답하는 질문을 기다리는 단계: 답에 '기초연금', '지원', '소득' 같은 말이 섞여 다른 기능(마을정보 등)으로
@@ -126,6 +130,10 @@ WAITING_ACTIONS = {
 FREE_ANSWER_ACTIONS = {
     "INFO_CHANGE_TOPIC": "member_request",
     "INFO_CHANGE_DETAIL": "member_request",
+    # 이용 후기: "품앗이", "공동구매", "장터 차가 안 왔어" 같은 답이 품앗이·장터 기능으로 빠지지 않도록 [AI 추가] 261015
+    "FEEDBACK_SERVICE": "member_request",
+    "FEEDBACK_CATEGORY": "member_request",
+    "FEEDBACK_DETAIL": "member_request",
 }
 
 def supervisor_node(state: AppState):
@@ -392,6 +400,8 @@ def flow_state_reset() -> dict:
         "member_request_intent": None,
         "info_change_state": None,  # [AI 추가] 261015
         "info_change_next": None,
+        "feedback_state": None,  # [AI 추가] 261015
+        "feedback_next": None,
     }
 
 # 대화 종료 노드

@@ -18,17 +18,29 @@ from app.ai.nodes.community import (
 )
 from app.ai.nodes.login import login_node
 from app.ai.nodes.member_request import (  # [AI 추가] 261014
+    # info_change_request(정보 수정 요청)
     member_request_node,
     route_member_request,
     info_change_request_node,
-    route_info_change,  # [AI 추가] 261015
+    route_info_change,
     topic_selection_node,
     change_detail_node,
     change_summary_node,
     change_confirm_node,
     route_after_change_confirm,
     connect_backend_info_change_node,
+
+    # member_feedback(이용 후기, 건의)
     member_feedback_node,
+    route_member_feedback,
+    feedback_service_type_check_node,
+    route_after_feedback_service,
+    feedback_category_node,
+    feedback_detail_node,
+    feedback_summary_node,
+    feedback_confirm_node,
+    route_after_feedback_confirm,
+    connect_backend_member_feedback_node,
 )
 from app.ai.nodes.notice import ( 
     village_info_agent_node,
@@ -42,8 +54,7 @@ from app.ai.nodes.market import (
     market_visit_node,
     market_cart_node,
     market_history_node,
-    market_order_node, check_order_node, check_order_required_fields, route_after_market_order,
-    confirm_market_node, confirm_market, connect_backend_market_node,
+    market_order_node, check_order_node, check_order_required_fields, route_after_market_order, confirm_market_node, confirm_market, connect_backend_market_node,
     # 장터 취소
     market_cancel_node, check_market_cancel_node, connect_backend_market_cancel_node, route_after_market_cancel, confirm_market_cancel
 )
@@ -96,7 +107,15 @@ builder.add_node("login", login_node)
 
 # # 회원 요청 # #
 builder.add_node("member_request", member_request_node)
-builder.add_node("member_feedback", member_feedback_node)
+
+# 이용 후기·건의 [AI 추가] 261015
+builder.add_node("member_feedback", member_feedback_node)  # 진입점: 새로 시작 / 어느 단계의 답인지
+builder.add_node("feedback_service_type_check", feedback_service_type_check_node)  # 품앗이 / 공동구매
+builder.add_node("feedback_category", feedback_category_node)  # 안 옴 / 늦음 / 도구 파손 / 기타
+builder.add_node("feedback_detail", feedback_detail_node)  # 있었던 일 받기
+builder.add_node("feedback_summary", feedback_summary_node)  # 한 문장 요약 + preview(1번째 호출)
+builder.add_node("feedback_confirm", feedback_confirm_node)  # 요약 확인 답
+builder.add_node("connect_backend_member_feedback", connect_backend_member_feedback_node)  # submit(2번째 호출)
 
 # 정보 수정 요청 [AI 추가] 261015
 builder.add_node("info_change_request", info_change_request_node)  # 진입점: 새로 시작 / 어느 단계의 답인지
@@ -209,9 +228,42 @@ builder.add_conditional_edges(
         "FEEDBACK": "member_feedback",
     },
 )
-builder.add_edge("member_feedback", END)  # [AI 추가] 261014
 
-# 정보 수정 요청 [AI 수정] 261015
+# 이용 후기·건의 [AI 추가] 261015
+builder.add_conditional_edges(
+    "member_feedback",
+    route_member_feedback,
+    {
+        "service": "feedback_service_type_check",
+        "category": "feedback_category",
+        "detail": "feedback_detail",
+        "confirm": "feedback_confirm",
+        "end": END,  # 비회원 안내
+    },
+)
+builder.add_conditional_edges(
+    "feedback_service_type_check",
+    route_after_feedback_service,
+    {
+        "category": "feedback_category",  # 서비스가 정해지면 같은 턴에 문제 종류로
+        "wait": END,  # "품앗이인가요, 공동구매인가요?"의 답을 기다린다
+    },
+)
+builder.add_edge("feedback_category", END)  # 문제 종류 또는 자세한 내용을 묻고 답을 기다린다
+builder.add_edge("feedback_detail", "feedback_summary")
+builder.add_edge("feedback_summary", END)  # 요약 + "이 내용으로 전달할까요?"의 답을 기다린다
+builder.add_conditional_edges(
+    "feedback_confirm",
+    route_after_feedback_confirm,
+    {
+        "submit": "connect_backend_member_feedback",  # "맞다" -> submit
+        "summary": "feedback_summary",  # 바로잡은 내용으로 다시 요약 + preview
+        "wait": END,
+    },
+)
+builder.add_edge("connect_backend_member_feedback", END)
+
+# 정보 수정 요청 [AI 추가] 261015
 builder.add_conditional_edges(
     "info_change_request",
     route_info_change,

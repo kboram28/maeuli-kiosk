@@ -4,6 +4,8 @@ import requests
 
 from app.core.config import settings
 from app.ai.services.backend_client import auth_headers, check_response, BackendUserError
+from app.ai.services.pumasi_service import fetch_my_pumasi_application_items
+from app.ai.services.market_service import fetch_my_market_requests
 
 
 INFO_CHANGE_TOPIC_LABELS = {
@@ -83,3 +85,85 @@ def create_info_change_request(request: dict) -> dict:
         "success": True,
         "request": response.json()
     }
+
+
+# # 이용 후기·건의 # # [AI 추가] 261015
+FEEDBACK_SERVICE_LABELS = {"help": "품앗이", "market": "공동구매"}
+FEEDBACK_CATEGORY_LABELS = {"no_show": "안 옴", "late": "늦음", "tool_damage": "도구 파손", "other": "기타"}
+FEEDBACK_DONE = "이장님께 전해 드릴게요. 마을에서 함께 살펴볼게요."
+FEEDBACK_PREVIEW_QUESTION = "이 내용으로 전달할까요?"
+
+def feedback_end(response: str, action: str) -> dict:  # 이용 후기·건의를 마치고 기능에서 빠져나온다
+    return {
+        "response": response,
+        "action": action,
+        "feedback_state": None,
+        "feedback_next": None,
+        "active_flow": None,
+    }
+
+def feedback_summary_question(feedback: dict) -> str:  # TTS 로 그대로 읽힌다. 끝 문장은 preview 가 돌려준 확인 문구
+    label = FEEDBACK_SERVICE_LABELS.get(feedback.get("service_type"), "")
+    question = feedback.get("preview_sentence") or FEEDBACK_PREVIEW_QUESTION
+    return f"{label} 이용 후기로 이렇게 전해 드릴게요. {feedback.get('summary_text', '')} {question}"
+
+
+# 후기에 붙일 관련 품앗이 후보: 내가 지원한 품앗이 (API MVP-10 /me/help-applications)
+# 관련 품앗이·방문은 선택 항목이라 못 불러와도 후기 접수는 계속한다.
+def fetch_feedback_help_candidates(member_id: str) -> list[dict]:
+    result = fetch_my_pumasi_application_items(member_id)
+    if not result.get("success"):
+        return []
+
+    return [
+        {
+            "id": item["help_request_id"],
+            "text": f"{item.get('work_date', '')} {item.get('place', '')} {item.get('task', '')}".strip(),
+        }
+        for item in result.get("data", [])
+        if item.get("help_request_id")
+    ]
+
+# 후기에 붙일 관련 장터 방문 후보: 내가 주문한 방문일 (API-MKT-05 /me/market-requests)
+def fetch_feedback_market_candidates() -> list[dict]:
+    result = fetch_my_market_requests()
+    return [
+        {
+            "id": visit["visit_id"],
+            "text": f"{visit.get('visit_date', '')} {visit.get('mart_name') or ''} 방문".strip(),
+        }
+        for visit in result.get("visits", [])
+        if visit.get("visit_id")
+    ]
+
+
+# 이용 후기·건의 남기기 (API-HLP-09 POST /api/member-feedback)
+# 품앗이 지원과 같은 두 번 호출: mode=preview 로 확인 문구를 받고, 주민이 맞다고 하면 mode=submit + confirmed=true
+def send_member_feedback(feedback: dict, mode: str) -> dict:
+    if settings.use_mock:
+        if mode == "preview":
+            return {"mode": "preview", "confirm": {"sentences": [FEEDBACK_PREVIEW_QUESTION]}}
+        return {
+            "feedback_id": str(uuid.uuid4()),
+            "status": {"code": "RECEIVED", "label": "접수됨"},
+            "sentences": [FEEDBACK_DONE],
+        }
+
+    response = requests.post(
+        f"{settings.backend_base_url}/member-feedback",
+        json={
+            "mode": mode,
+            "service_type": feedback["service_type"],
+            "category": feedback["category"],
+            "summary_text": feedback["summary_text"],
+            "help_request_id": feedback.get("help_request_id"),
+            "market_visit_id": feedback.get("market_visit_id"),
+            "confirmed": mode == "submit" and feedback.get("confirmed", False),
+        },
+        headers=auth_headers(),
+        timeout=settings.backend_timeout
+    )
+
+    check_response(response)  # 당사자 아님·확인 누락·회원 전용 오류는 사용자 문장(BackendUserError)으로
+
+    return response.json()
