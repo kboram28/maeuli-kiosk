@@ -4,8 +4,9 @@ from typing import Literal, Optional
 from pydantic import BaseModel
 from datetime import datetime, timedelta
 import requests
+
 from langchain_core.messages import SystemMessage, HumanMessage
-from langchain_typesafe import Choice, TypeSafeClassifier  # [AI 추가] 261008
+from langchain_typesafe import Choice, TypeSafeClassifier
 
 from app.ai.state import AppState
 from app.core.config import settings
@@ -13,21 +14,22 @@ from app.core.time import KST, now_kst
 from app.ai.llm import model
 from app.ai.services.backend_client import BackendUserError, auth_headers, check_response
 from app.ai.services.member_request_service import (  # [AI 추가] 261015
+    # 정보 수정 요청
     create_info_change_request, 
     fetch_welfare_programs, 
     info_change_end, summary_question,
     INFO_CHANGE_TOPIC_LABELS,
-    # 이용 후기·건의 [AI 추가] 261015
+    # 이용 후기·건의
     FEEDBACK_SERVICE_LABELS, FEEDBACK_CATEGORY_LABELS, FEEDBACK_DONE,
     feedback_end, feedback_summary_question,
     fetch_feedback_help_candidates, fetch_feedback_market_candidates, send_member_feedback,
 )
-from app.ai.services.list_filter import (  # 목록 검색 공통 도구 [AI 추가] 260929
+from app.ai.services.list_filter import (
     compact, describe_date_range, in_date_range, korean_day, normalize_date_range, today_line, valid_day,
 )
 
 
-# # 회원 요청 닫힌 선택지 분류 (Jev) # # [AI 추가] 261014
+# 회원 요청 닫힌 선택지 분류 (Jev)
 member_request_classifier = TypeSafeClassifier()
 
 MEMBER_REQUEST_ROUTE_CHOICE = Choice(
@@ -54,7 +56,6 @@ def classify_member_request_choice(tag: str, choice: Choice, state: dict) -> str
     return answer.choice
 
 
-# # 사용자 요청 # #
 # 사용자 요청 노드
 def member_request_node(state: AppState):
     text = state.get("user_message", "").strip()
@@ -137,7 +138,6 @@ INFO_CHANGE_CONFIRM_CHOICE = Choice(
         "hold": "아직 정하지 않았거나 다시 듣고 싶음. 예: 잠깐, 음, 뭐라고?, 다시 말해 줘, 생각 좀 해볼게",
     },
 )
-
 
 class InfoChangeSummary(BaseModel):
     # 요약 가능 / 무엇이 바뀌었는지 알 수 없음 / 요청을 그만두겠다는 말 / 주제를 다시 고르겠다는 말 [AI 수정] 261015
@@ -473,10 +473,10 @@ def member_feedback_node(state: AppState):
             "service_type": None, "category": None, "details": [], "summary_text": "",
             "help_request_id": None, "market_visit_id": None, "confirmed": False,
         },
-        "feedback_next": "service_type",
+        "feedback_next": "service",  # graph.py 의 route_member_feedback 분기 키, FEEDBACK_STEPS 값과 같아야 한다
     }
 
-def route_member_feedback(state: AppState):  # (라우팅 함수) service_type, category, detail, confirm, end
+def route_member_feedback(state: AppState):  # (라우팅 함수) service, category, detail, confirm, end
     return state.get("feedback_next") or "end"
 
 
@@ -534,13 +534,11 @@ def feedback_category_node(state: AppState):  # no_show(안 옴), late(늦음), 
         "feedback_state": feedback,
     }
 
-
 def feedback_detail_node(state: AppState):  # 사용자가 있었던 일을 자세히 설명한다.
     text = state.get("user_message", "").strip()
     feedback = dict(state.get("feedback_state") or {})
     feedback["details"] = [*feedback.get("details", []), text]
     return {"feedback_state": feedback}
-
 
 def feedback_summary_node(state: AppState):  # AI 가 한 문장으로 요약하고, preview(1번째 호출)로 확인 문구를 받아 함께 읽어 준다
     feedback = dict(state.get("feedback_state") or {})
@@ -607,7 +605,6 @@ def feedback_summary_node(state: AppState):  # AI 가 한 문장으로 요약하
         "feedback_state": feedback,
     }
 
-
 def feedback_confirm_node(state: AppState):  # 사용자가 AI 의 요약본을 듣고 맞는지 아닌지 확인한다.
     text = state.get("user_message", "").strip()
     feedback = dict(state.get("feedback_state") or {})
@@ -642,7 +639,6 @@ def feedback_confirm_node(state: AppState):  # 사용자가 AI 의 요약본을 
 
 def route_after_feedback_confirm(state: AppState):  # (라우팅 함수) submit, summary, wait
     return state.get("feedback_next") or "wait"
-
 
 def connect_backend_member_feedback_node(state: AppState):  # 2번째 호출 (mode=submit + confirmed=true): 확인받은 후기를 저장
     feedback = state.get("feedback_state") or {}
