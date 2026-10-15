@@ -24,10 +24,15 @@
    docker compose exec api python -m scripts.seed_market   # 상품 20개, 방문 일정 3개 (날짜는 오늘 기준으로 이동)
    docker compose exec api python -m scripts.seed_pumasi   # 품앗이 모집 5건 (날짜는 오늘 기준으로 이동)
    docker compose exec api python -m scripts.seed_welfare  # 복지 정보 (복지 종류 공지에서 만든 가상 자료. seed_notices 다음에)
+   docker compose exec api python -m scripts.import_welfare_yeongam  # 영암군 실제 복지 혜택으로 교체(위 가상 자료를 지우고 덮어씀). seed_welfare 다음에
    docker compose exec api python -m scripts.seed_admin    # 관리자 3역할 계정
    ```
    - `seed` 를 다시 실행하면 앞선 데이터가 지워지므로, 다시 실행했다면 나머지 시드도 이어서 다시 실행한다.
    - 시연 날짜가 지나면 `seed_pumasi`, `seed_market` 을 다시 실행해 날짜를 오늘 기준으로 맞춘다.
+   - 이미 떠 있던 환경에서 pull 만 받은 경우에도, 새 컬럼 반영(`alembic upgrade head`) 뒤
+     `scripts.import_welfare_yeongam` 을 한 번 실행해야 실제 복지 혜택 데이터가 들어간다 — 커밋된
+     스냅샷(`scripts/data/yeongam_benefits.structured.json`)을 읽어 바로 넣으므로 API 키나 재수집은
+     필요 없다.
 7. 확인: http://localhost:8000/api/health , API 문서: http://localhost:8000/api/docs
 
 ## 명세서 ↔ API 대조 점검
