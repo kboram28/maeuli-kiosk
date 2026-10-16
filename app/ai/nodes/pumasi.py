@@ -594,8 +594,9 @@ def pumasi_list_node(state: AppState):
     else:
         lines.extend(pumasi_item_line(i, p) for i, p in enumerate(pumasi, 1))
 
+    closing = "궁금한 품앗이 요청사항이 있으면 말씀해 주세요."  # [AI 수정] 261016 소리로도 읽어야 해서 따로 둔다
     lines.append("")
-    lines.append("궁금한 품앗이 요청사항이 있으면 말씀해 주세요.")
+    lines.append(closing)
 
     # 지원 가능 목록 화면(E-06)으로 보낸다 [AI 수정] 260929
     # pumasi_help_request_list 는 지원 흐름의 지원 가능 목록 전용이라 여기서는 채우지 않는다 [AI 수정] 260929
@@ -604,7 +605,9 @@ def pumasi_list_node(state: AppState):
         "pumasi_last_list": pumasi,
         "pumasi_list_followup": None,
         "action": "PUMASI_HELP_REQUEST_LIST",
-        "response": "\n".join(lines)
+        "response": "\n".join(lines),  # 화면·자막·테스트에는 품앗이 목록까지 전부 보여준다
+        # [AI 추가] 261016 소리로는 첫 문장과 마지막 안내만 읽는다 (품앗이 목록은 화면에 보인다). 목록이 없으면 짧아서 전체를 읽는다
+        "speech": [lines[0], closing] if pumasi else None,
     }
 
 def my_application_list_response(state: AppState, text: str) -> dict:  # 내 지원 내역 (E-10)
@@ -646,11 +649,14 @@ def my_application_list_response(state: AppState, text: str) -> dict:  # 내 지
             )
 
     # 내 지원 내역만 요청하면 백엔드가 내 품앗이 화면(E-10)으로 보낸다 [AI 수정] 260929
+    listed = my_result.get("success") and my_applications  # [AI 추가] 261016 지원 내역 목록을 보여주는지
     return {
         "my_pumasi_application_list": my_applications,  # [AI 추가] 260929
         "pumasi_list_followup": None,
         "action": "PUMASI_MY_APPLICATION_LIST",
-        "response": "\n".join(lines)
+        "response": "\n".join(lines),  # 화면·자막·테스트에는 지원 내역까지 전부 보여준다
+        # [AI 추가] 261016 소리로는 첫 문장만 읽는다 (지원 내역은 화면에 보인다). 불러오지 못했거나 없으면 짧아서 전체를 읽는다
+        "speech": [lines[0]] if listed else None,
     }
 
 
@@ -878,11 +884,13 @@ def apply_list_response(available_list: list[dict], list_filter: Optional[Pumasi
             f"남은 인원 {remaining}명"
         )
 
-    lines.append("어떤 품앗이에 지원하시겠어요?")
+    closing = "어떤 품앗이에 지원하시겠어요?"  # [AI 수정] 261016 소리로도 읽어야 해서 따로 둔다
+    lines.append(closing)
 
     return {
         "pumasi_help_request_list": available_list,
-        "response": "\n".join(lines),
+        "response": "\n".join(lines),  # 화면·자막·테스트에는 품앗이 목록까지 전부 보여준다
+        "speech": [lines[0], closing],  # [AI 추가] 261016 소리로는 첫 문장과 마지막 질문만 읽는다 (품앗이 목록은 화면에 보인다)
         "action": "PUMASI_APPLY_LIST"
     }
 
@@ -895,14 +903,21 @@ def apply_from_shown_list(shown_list: list[dict], all_list: list[dict], availabl
     # 0건: 없는 대상을 고르지 않고 지원할 수 있는 품앗이를 보여준다
     if not shown_list:
         result = apply_list_response(available_list, None)
-        return {**result, "response": "방금 찾은 조건에 맞는 품앗이는 없어요.\n" + result["response"]}
+        none_found = "방금 찾은 조건에 맞는 품앗이는 없어요."  # [AI 수정] 261016 화면 문장과 읽기 문장에 같이 쓰려고 따로 둔다
+        return {
+            **result,
+            "response": f"{none_found}\n" + result["response"],
+            # [AI 추가] 261016 없다는 안내도 소리로 읽는다. 지원할 품앗이도 없으면(speech 없음) 짧은 문장이라 전체를 읽는다
+            "speech": [none_found, *result["speech"]] if result.get("speech") else None,
+        }
 
     # 여러 건: 임의로 고르지 않고, 보여준 번호 그대로 어느 것인지 묻는다
     lines = ["방금 보여드린 품앗이 중 어느 것에 지원하시겠어요? 번호나 이름으로 말씀해 주세요."]
     lines.extend(pumasi_item_line(i, item) for i, item in enumerate(shown_list, 1))
     return {
         "pumasi_help_request_list": shown_list,
-        "response": "\n".join(lines),
+        "response": "\n".join(lines),  # 화면·자막·테스트에는 품앗이 목록까지 전부 보여준다
+        "speech": [lines[0]],  # [AI 추가] 261016 소리로는 묻는 문장만 읽는다 (품앗이 목록은 화면에 보인다)
         "action": "PUMASI_APPLY_LIST"
     }
 
