@@ -6,26 +6,59 @@ import { useSpokenLines } from '../kiosk/speech/announce';
 import { AFTER_LOGIN_KEY, FACE_DECLINED_KEY, IDENTITY_METHOD_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import HelpPress from './HelpPress';
-import KioskBar from './KioskBar';
-import TopBarActions from './TopBarActions';
+import PhotoShell from './PhotoShell';
 
 // A-07 생체정보 별도 동의.
 // 개인정보보호법 제23조 별도 동의 — 거부 버튼을 약하게 만들면 안 된다.
 const LINES = [
-  '얼굴로 본인 확인을 하시겠어요?',
-  '다음부터 얼굴로 본인 확인을 하려고요.',
-  '얼굴 특징값(얼굴 모양을 바꾼 숫자)만 보관해요. 사진은 저장하지 않아요.',
-  '얼굴 등록을 지우시거나 탈퇴하실 때까지 보관해요.',
-  '동의 안 하셔도 번호로 다 쓰실 수 있어요. 불이익은 없어요.',
-  '등록한 얼굴은 내 정보에서 언제든 바꾸거나 지울 수 있어요.',
+  '얼굴 등록 동의',
+  '내용을 확인해주세요.',
+  '쓰는 곳. 다음부터 얼굴로 본인확인해요.',
+  '보관. 얼굴 특징값만 보관해요. 사진은 저장하지 않아요.',
+  '기간. 등록을 지우거나 탈퇴할 때까지 보관해요.',
+  '불이익 없음. 동의하지 않아도 번호로 모두 이용해요.',
+  '내 정보에서 등록한 얼굴을 언제든 바꾸거나 지울 수 있어요.',
 ];
 
 const ROWS = [
-  ['어디에 쓰나요', '다음부터 얼굴로 본인 확인을 하려고요.'],
-  ['무엇을 보관하나요', '얼굴 특징값(얼굴 모양을 바꾼 숫자)만 보관해요. 사진은 저장하지 않아요.'],
-  ['언제까지', '얼굴 등록을 지우시거나 탈퇴하실 때까지 보관해요.'],
-  ['안 해도 돼요', '동의 안 하셔도 번호로 다 쓰실 수 있어요. 불이익은 없어요.'],
+  ['place', '쓰는 곳', '다음부터 얼굴로 본인확인해요.'],
+  ['keep', '보관', '얼굴 특징값(얼굴 모양을 바꾼 숫자)만 보관해요. 사진은 저장하지 않아요.'],
+  ['period', '기간', '등록을 지우거나 탈퇴할 때까지 보관해요.'],
+  ['safe', '불이익 없음', '동의하지 않아도 번호로 모두 이용해요.'],
 ];
+
+function ConsentIcon({ kind }) {
+  if (kind === 'keep') {
+    return (
+      <svg viewBox="0 0 96 96" aria-hidden="true">
+        <rect x="22" y="42" width="52" height="38" rx="6" fill="none" stroke="#1B3529" strokeWidth="6" />
+        <path d="M34 42V32a14 14 0 0 1 28 0v10" fill="none" stroke="#1B3529" strokeWidth="6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (kind === 'period') {
+    return (
+      <svg viewBox="0 0 96 96" aria-hidden="true">
+        <rect x="16" y="24" width="64" height="56" rx="8" fill="none" stroke="#1B3529" strokeWidth="6" />
+        <path d="M16 40h64M32 16v16M64 16v16" fill="none" stroke="#1B3529" strokeWidth="6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (kind === 'safe') {
+    return (
+      <svg viewBox="0 0 96 96" aria-hidden="true">
+        <path d="M48 14l26 10v22c0 18-12 30-26 36-14-6-26-18-26-36V24l26-10z" fill="none" stroke="#1B3529" strokeWidth="6" strokeLinejoin="round" />
+        <path d="M36 48l8 8 16-18" fill="none" stroke="#1B3529" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 96 96" aria-hidden="true">
+      <circle cx="48" cy="34" r="14" fill="none" stroke="#1B3529" strokeWidth="6" />
+      <path d="M22 78c4-16 14-24 26-24s22 8 26 24" fill="none" stroke="#1B3529" strokeWidth="6" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 export default function FaceConsentScreen({ fontSizeMode, onToggleFontSize }) {
   useSpokenLines(true, LINES);
@@ -50,34 +83,37 @@ export default function FaceConsentScreen({ fontSizeMode, onToggleFontSize }) {
     goToScreen('A-08');
   };
 
+  // 10/16 바깥 틀은 PhotoShell. is-side-menu 는 거기서 붙인다. 1085:4076
   return (
-    <div className="idle-shell">
-      <header className="idle-topbar">
-        <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <TopBarActions authAction="logout" onExit={() => goToScreen('F-03')} />
-      </header>
-      <section className="idle-stage" aria-label="얼굴 등록 동의">
-        <div className="confirm-hero face-hero">
-          <div className="confirm-card" data-geometry-lock>
-            <AccessibleText className="confirm-title">얼굴로 본인 확인을 하시겠어요?</AccessibleText>
-            <div className="face-consent">
-              {ROWS.map(([label, text]) => (
-                <div className="face-consent-line" key={label}>
-                  <AccessibleText className="face-consent-label">{label}</AccessibleText>
-                  <AccessibleText className="face-consent-text">{text}</AccessibleText>
-                </div>
-              ))}
+    <PhotoShell
+      screen="A-07"
+      title="얼굴 등록 동의"
+      guide="내용을 확인해주세요."
+      blurBehind
+      brandBlur
+      hideNote
+      fontSizeMode={fontSizeMode}
+      onToggleFontSize={onToggleFontSize}
+    >
+      <section className="photo-consent-card" data-geometry-lock aria-label="얼굴 등록 동의">
+        <div className="photo-consent-rows">
+          {ROWS.map(([kind, label, text]) => (
+            <div className="photo-consent-row" key={label}>
+              <span className="photo-consent-icon"><ConsentIcon kind={kind} /></span>
+              <p className="photo-consent-text">
+                <AccessibleText as="span" className="photo-consent-label">{label}</AccessibleText>
+                <AccessibleText as="span">{text}</AccessibleText>
+              </p>
             </div>
-            {/* 주민 본인이 내 정보(A-09)에서 고치고 지운다 — 10/13 15:18 결정 */}
-            <AccessibleText className="confirm-guide">등록한 얼굴은 [내 정보]에서 언제든 바꾸거나 지울 수 있어요.</AccessibleText>
-            <div className="face-actions">
-              <HelpPress className="notice-secondary" label="동의하지 않아요" onActivate={decline} />
-              <HelpPress className="notice-primary" label="동의해요" onActivate={agree} />
-            </div>
-          </div>
+          ))}
+        </div>
+        {/* 주민 본인이 내 정보(A-09)에서 고치고 지운다 — 10/13 15:18 결정 */}
+        <AccessibleText className="photo-consent-note">{'내 정보에서 등록한 얼굴을\n언제든 바꾸거나 지울 수 있어요.'}</AccessibleText>
+        <div className="photo-consent-actions">
+          <HelpPress className="photo-teal" label="동의하지 않아요" onActivate={decline} />
+          <HelpPress className="photo-teal" label="동의해요" onActivate={agree} />
         </div>
       </section>
-      <KioskBar screen="A-07" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />
-    </div>
+    </PhotoShell>
   );
 }

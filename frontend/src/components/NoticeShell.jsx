@@ -16,7 +16,7 @@ export default function NoticeShell({
   extraOverlay = null,
   children,
 }) {
-  // 마을정보만 [메뉴]를 쓴다. 품앗이·공동구매는 하단 바를 그대로 둔다.
+  // [메뉴]를 쓰는 화면이면 is-side-menu (10/16 품앗이·공동구매 포함)
   const shellClass = usesSideMenu(screen) ? 'idle-shell is-side-menu' : 'idle-shell';
 
   return (

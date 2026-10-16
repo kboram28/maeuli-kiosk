@@ -11,9 +11,17 @@ describe('usesSideMenu', () => {
     expect(usesSideMenu('W-01')).toBe(true);
   });
 
-  it('품앗이와 공동구매는 하단 바를 유지한다', () => {
-    expect(usesSideMenu('E-01')).toBe(false);
-    expect(usesSideMenu('D-01')).toBe(false);
+  it('품앗이·공동구매·얼굴·내 정보도 메뉴를 쓴다', () => {
+    expect(usesSideMenu('E-01')).toBe(true);
+    expect(usesSideMenu('E-10')).toBe(true);
+    expect(usesSideMenu('D-01')).toBe(true);
+    expect(usesSideMenu('D-06')).toBe(true);
+    expect(usesSideMenu('A-06')).toBe(true);
+    expect(usesSideMenu('A-07')).toBe(true);
+    expect(usesSideMenu('A-08')).toBe(true);
+    expect(usesSideMenu('A-09')).toBe(true);
+    // 목록에 없는 화면은 하단 바를 남긴다.
+    expect(usesSideMenu('Z-99')).toBe(false);
   });
 });
 

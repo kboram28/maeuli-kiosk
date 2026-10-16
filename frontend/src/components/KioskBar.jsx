@@ -16,7 +16,7 @@ const DEFAULT_LINES = [{ role: 'ai', text: '화면의 버튼을 눌러 주세요
 
 /**
  * 하단 바. 뒤로가기 · 홈으로 · 문자로 표시.
- * 메인(A-05)과 이용 종료 확인(F-03)만 [메뉴]·사이드바로 바꾼다.
+ * SIDE_MENU_SCREENS 화면은 [메뉴]·[뒤로]+사이드바. 10/16부터 전 화면.
  * 글씨 크게는 하단 버튼이 아니라 대화창 안에만 둔다.
  */
 export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines, onLogin }) {
@@ -90,6 +90,8 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           onLogout={() => goToScreen('F-03')}
         />
       ) : (
+      <>
+      {/* 10/16 — 모든 화면이 [메뉴]로 바뀌어 지금은 안 씀. 되돌릴 때 SIDE_MENU_SCREENS 에서 빼면 됨 */}
       <footer className="kiosk-ai-bar">
         <button
           type="button"
@@ -116,6 +118,7 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           <span>문자로 표시</span>
         </button>
       </footer>
+      </>
       )}
     </>
   );
