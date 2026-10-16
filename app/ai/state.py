@@ -98,6 +98,9 @@ class AppState(TypedDict, total=False):
     # Frontend/Backend가 읽을 값
     action: Optional[str]
     response: str
+    # [AI 추가] 261016 소리로 읽을 문장. None 이면 response 전체를 읽는다.
+    # 상품 목록처럼 화면에 보이는 긴 목록은 response 에만 두고 여기에는 첫 문장과 마지막 질문만 둔다.
+    speech: Optional[list[str]]
     # [백엔드 수정] 완료 화면(E-05/E-09/D-05)에서 프론트가 바로 조회할 수 있게. 그 외에는 None.
     # TypedDict에 키를 먼저 선언해야 그래프가 이 값을 실어 나른다(선언 안 하면 조용히 사라짐).
     help_request_id: Optional[str]

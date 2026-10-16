@@ -223,6 +223,36 @@ def test_confirm_words_with_missing_field_asks_again(kiosk):
     assert out["response"] == "품앗이는 언제 진행하실 건가요?"
 
 
+# D-2. 물은 항목과 다른 항목을 답함: 물은 항목은 참고용이고, 답에 든 값은 모두 받는다 [AI 추가] 261016
+@pytest.mark.parametrize("disposition", ["VALUE", "OTHER"])  # Jev 가 OTHER 로 보더라도 버리지 않는다
+def test_other_field_answer_is_kept(kiosk, disposition):
+    start_request(kiosk)
+    kiosk.request_info.results = [pm.PumasiRequestInfo(task="콩 수확")]
+    out = kiosk.say("콩 수확할거야", slot_answer=disposition, route="PUMASI_REQUEST")
+    assert kiosk.request_info.calls == 1
+    assert out["pumasi_request_state"]["task"] == "콩 수확"
+    assert out["response"] == "품앗이는 언제 진행하실 건가요?"  # 날짜는 여전히 비어 있어 다시 묻는다
+    assert not out.get("pumasi_request_notice")  # "날짜로 말씀해 주세요" 같은 잘못된 안내 없이
+
+
+@pytest.mark.parametrize("text,no_value", [
+    ("그대로 등록해", True), ("응", True), ("알아서 해줘", True), ("빨리 올려줘", True), ("뭐라고?", True),
+    ("콩 수확할거야", False), ("마을회관 앞에서 할 거야", False), ("네 명", False), ("해변에서", False),
+])
+def test_request_no_value_words(text, no_value):  # OTHER 일 때 GPT 를 건너뛰는 말 [AI 추가] 261016
+    assert pm.is_request_no_value(text) is no_value
+
+
+@pytest.mark.parametrize("text", ["10월 20일 하우스에서", "10월 20일 와룡리 밭에서 해줘", "모레 해변 쪽에서 해"])
+def test_date_with_place_is_not_fast_path(kiosk, text):  # 장소가 맺음말로 읽혀 버려지던 문제
+    assert pm.parse_request_answer(text, "work_date") is None
+
+
+@pytest.mark.parametrize("text", ["모레 해줘", "10월 20일이요", "모레 오전에 해주세요", "10월 20일에 할 거예요", "모레 부탁드려요", "모레 와줘"])
+def test_date_with_plain_ending_is_fast_path(kiosk, text):
+    assert pm.parse_request_answer(text, "work_date") is not None
+
+
 # E·F. 목록 검색: 목록에 있는 이름은 Python 으로, 내 지원 내역은 따로
 def test_plain_list_has_no_my_applications(kiosk):
     out = kiosk.say("품앗이 뭐 있어?", route="PUMASI_LIST")

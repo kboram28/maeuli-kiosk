@@ -1585,11 +1585,24 @@ REQUEST_EQUIPMENT_NONE_RE = re.compile(
     r"(?:(?:준비물|도구|장비|그런거|따로|딱히|별로|아무것도)(?:은|는|도|이|가)?)*(?:필요)?(?:없|안해도|안챙겨도|안가져와도)[가-힣]{0,4}"
 )
 # 값 뒤에 붙는 조사와 맺음말 ("10월 20일이요", "오전에 해줘", "2명 정도", "18일까지 받을게")
+# [AI 수정] 261016 서술어 뒤는 어미에 쓰이는 글자만 허용한다. 아무 글자나 받으면 "하우스에서", "와룡리" 같은
+# 장소가 서술어(하·와)로 읽혀 함께 말한 장소·할 일이 버려졌다. 맺음말이 아니면 None -> Jev/GPT 가 모두 뽑는다.
+REQUEST_ANSWER_ENDING = r"[줘주줄세요야지게께래자어아다고서라봐도면려기을는니까죠습시드릴거예에이겠돼해할합하될데네나볼음함]{0,4}"
 REQUEST_ANSWER_TAIL_RE = re.compile(
     r"(?:은|는|이|가|을|를|에|로|으로|만|정도|까지|부터)?"
-    r"(?:(?:이|이에|에|예)?요|입니다|이야|야|(?:해|하|할|합|받|부탁|와|도와|필요|모집|구해|있|바꿔|바꾸|변경)[가-힣]{0,4})?"
+    r"(?:(?:이|이에|에|예)?요|입니다|이야|야|(?:해|하|할|합|받|부탁|와|도와|필요|모집|구해|있|바꿔|바꾸|변경)" + REQUEST_ANSWER_ENDING + r")?"
 )
 REQUEST_NEGATION_RE = re.compile(r"안|말|아니|못|않|싫|지마")
+# 모집 정보가 없는 말 ("그대로 등록해", "응", "알아서 해줘", "뭐라고?"): Jev 가 OTHER 로 봤을 때 이런 말뿐이면 GPT 없이 다시 묻는다 [AI 추가] 261016
+# 모르는 말이 하나라도 남으면 다른 항목의 값일 수 있으므로 GPT 로 뽑는다
+REQUEST_NO_VALUE_RE = _fast_words(
+    "응", "어", "네", "예", "그래", "그럼", "좋아", "맞아", "그대로", "그냥", "알아서", "빨리", "얼른", "어서",
+    "등록", "올려줘", "올려", "모집", "뭐라고", "뭐", "다시", "말해줘", "몰라", "글쎄", "해줘", "줘",
+)
+
+def is_request_no_value(text: str) -> bool:
+    rest = REQUEST_NO_VALUE_RE.sub("", fast_text(text))
+    return not rest or bool(REQUEST_ANSWER_TAIL_RE.fullmatch(rest))
 
 # 품앗이는 날짜(내일 이후) + 오전/오후/종일 로만 모집한다. "지금 바로 와줘" 같은 즉시 출동은 이 틀로 바꿀 수 없다 [AI 추가] 261012
 REQUEST_IMMEDIATE_RE = re.compile(r"지금|당장|즉시|곧바로|바로와|바로오")
@@ -1882,6 +1895,7 @@ def pumasi_request_node(state: AppState):
         return collecting_result(current_request)
 
     # 항목을 묻는 중: 명백한 값은 Python -> 답의 성격은 Jev -> 값 추출이 필요할 때만 GPT [AI 추가] 261012
+    disposition = None
     if collecting and expected_field:
         # "지금 바로 와줘": 날짜·시간대로 바꿀 수 없는 요청은 오늘/오전 등으로 바꾸지 않고 다시 묻는다
         if expected_field in ("work_date", "time_slot") and is_immediate_request(text):
@@ -1908,7 +1922,10 @@ def pumasi_request_node(state: AppState):
                 return collecting_result({**current_request, expected_field: value}, f"{label}는 '{value}'으로 둘게요.")
             return collecting_result(current_request, f"모집 글을 올리려면 {REQUEST_FIELD_LABELS[expected_field]} 지금 필요해요.")
 
-        if disposition == "OTHER":  # "그대로 등록해" 처럼 값이 없는 말: 빠진 항목을 다시 묻는다
+        # [AI 수정] 261016 OTHER 여도 바로 다시 묻지 않는다. 날짜를 물었는데 "콩 수확할거야"처럼 다른 항목만 답하면
+        # Jev 가 OTHER 로 보는 일이 많아(확률 0.4~0.6) 그 값이 버려졌다. GPT 로 한 번 뽑아 보고, 뽑힌 게 없으면 다시 묻는다.
+        # (다른 품앗이 기능 요청인 OTHER 는 pumasi_node 가 이미 그 기능으로 보냈다)
+        if disposition == "OTHER" and is_request_no_value(text):  # "그대로 등록해" 처럼 값이 없는 말뿐: GPT 없이 다시 묻는다
             return collecting_result(current_request)
 
     # 최종 확인에서 고치겠다고 함: "두 명으로 해줘", "모레로 바꿔줘" 처럼 새 값 하나가 명백하면 Python 으로 [AI 추가] 261012
@@ -1933,16 +1950,19 @@ def pumasi_request_node(state: AppState):
 사용자 응답:
 {text}
 """
-    else:
+    else:  # [AI 수정] 261016 묻는 항목은 모호한 짧은 답을 해석할 때만 쓴다 ("그 항목으로 우선 해석" 지시 때문에 다른 항목 값이 버려졌다)
         extraction_input = f"""
 {today_line()}
-현재 수집해야 하는 항목: {expected_field}
+아직 정해지지 않은 항목: {", ".join(missing_fields) or "없음"}
+지금 물어본 항목: {expected_field or "없음"}
 
 사용자 응답:
 {text}
 
-현재 수집해야 하는 항목이 명시되어 있다면
-사용자 응답을 그 항목의 값으로 우선 해석하라.
+사용자 응답에 들어 있는 모집 정보를 모든 항목에 대해 추출하라.
+물어본 항목의 값이 응답에 없더라도 다른 항목의 값이 있으면 그것을 추출한다.
+'지금 물어본 항목'은 "3", "그날", "우리 집"처럼 짧아서 어느 항목인지 모호한 답을 해석할 때만 참고한다.
+응답에서 말하지 않은 항목은 null 로 둔다.
 """
 
     extracted = pumasi_request_info_model.invoke([
@@ -1998,7 +2018,7 @@ def pumasi_request_node(state: AppState):
         notice = IMMEDIATE_REQUEST_NOTICE
 
     # 날짜를 물었는데 날짜로 정하지 못함 (명절·장날처럼 달력이 있어야 아는 날 등) -> 추측하지 않고 다시 묻는다 [AI 추가] 261012
-    elif expected_field == "work_date" and updated_request == current_request:
+    elif expected_field == "work_date" and updated_request == current_request and disposition != "OTHER":
         notice = "몇 월 며칠인지 날짜로 말씀해 주세요."
 
     if modifying:  # 고친 내용으로 다시 확인받는다 (check_request -> 빠진 값이 없으면 confirm_pumasi_request 가 요약을 다시 보여준다)
