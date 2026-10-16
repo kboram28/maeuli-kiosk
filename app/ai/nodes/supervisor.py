@@ -51,6 +51,14 @@ SUPERVISOR_ROUTE_CHOICE = Choice(
             "목록을 좁혀 달라는 후속 요청도 포함한다. "
             "복지제도나 지원금 문의는 여기에 포함하지 않는다."
         ),
+        "member_request": (  # [AI 추가] 261014
+            "본인 정보가 바뀌었거나 틀려서 고쳐 달라는 요청, "
+            "또는 품앗이·장터를 이용하고 나서 남기는 불만·건의·후기. "
+            "예: 전화번호가 바뀌었어, 이사했어, 내 정보 고쳐줘, "
+            "품앗이 온 사람이 일을 대충 했어, 장터 물건이 상했더라, 이런 게 있으면 좋겠어, "
+            "보고할 게 있어, 불편한 게 있었어, 건의할 게 있어. "  # [AI 수정] 261015
+            "단, 모집한 품앗이가 끝나고 누가 와서 일했는지 알리는 '품앗이 결과 보고'는 pumasi 다."
+        ),
         "exit_check": (
             "사용자가 대화나 키오스크 이용 자체를 끝내려는 의사를 "
             "명확하게 표현한 경우. "
@@ -111,6 +119,21 @@ WAITING_ACTIONS = {
     # 장터 주문 취소 [AI 추가] 260929
     "MARKET_CANCEL_LIST": "장터 주문 취소: 취소할 물건을 고르는 중 (\"됐어\", \"그냥 둘래\"는 취소를 그만둔다는 답)",
     "market_cancel_confirm": "장터 주문 취소: '이 주문을 정말 취소할까요?'에 대한 답을 기다리는 중",
+    # 정보 수정 요청 [AI 추가] 261015
+    "info_change_confirm": "정보 수정 요청: 요약 문장을 들려주고 '이 내용이 맞나요?'에 대한 답을 기다리는 중 (\"아니\"는 요약이 틀렸다는 답, \"됐어\"는 요청을 그만둔다는 답)",
+    # 이용 후기·건의 [AI 추가] 261015
+    "feedback_confirm": "이용 후기: 요약 문장을 들려주고 '이 내용으로 전달할까요?'에 대한 답을 기다리는 중 (\"아니\"는 요약이 틀렸다는 답, \"됐어\"는 전하지 않겠다는 답)",
+}
+
+# 자유롭게 답하는 질문을 기다리는 단계: 답에 '기초연금', '지원', '소득' 같은 말이 섞여 다른 기능(마을정보 등)으로
+# 빠지기 쉬우므로 분류하지 않고 진행 중인 기능으로 보낸다. 그만두는 말은 그 노드가 처리한다. [AI 추가] 261015
+FREE_ANSWER_ACTIONS = {
+    "INFO_CHANGE_TOPIC": "member_request",
+    "INFO_CHANGE_DETAIL": "member_request",
+    # 이용 후기: "품앗이", "공동구매", "장터 차가 안 왔어" 같은 답이 품앗이·장터 기능으로 빠지지 않도록 [AI 추가] 261015
+    "FEEDBACK_SERVICE": "member_request",
+    "FEEDBACK_CATEGORY": "member_request",
+    "FEEDBACK_DETAIL": "member_request",
 }
 
 def supervisor_node(state: AppState):
@@ -120,11 +143,22 @@ def supervisor_node(state: AppState):
     # 본인 확인 창을 띄우라는 명령은 한 번만 보낸다. 다음 턴에 남아 있으면 창이 다시 뜨므로 지운다.
     clear_login = {"action": None} if state.get("action") == "OPEN_IDENTITY" else {}  # [AI 추가] 260929
 
+    # 불확실한 슬롯 목록은 그 턴에만 의미가 있다. 다음 턴에 남아 있으면 이전 값이 응답에 다시 나가므로 매 턴 비운다. [AI 추가] 261014
+    clear_turn = {"uncertain_fields": []}
+
     # 종료 확인 질문에 대한 답변을 기다리는 중이면 일반 의도 분류를 하지 않고 종료 확인 노드로 보낸다.
     if state.get("exit_confirm_pending"):
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": "exit_check",
+            "should_end": False,
+        }
+
+    if free_answer_flow := FREE_ANSWER_ACTIONS.get(state.get("action")):  # [AI 추가] 261015
+        return {
+            **clear_turn,
+            "selected_agent": free_answer_flow,
             "should_end": False,
         }
 
@@ -188,6 +222,7 @@ def supervisor_node(state: AppState):
     if route == "exit_check":  # [AI 수정] 261007
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": "exit_check",
             "should_end": False,
             "active_flow": None,
@@ -198,13 +233,14 @@ def supervisor_node(state: AppState):
     # if decision.route == "login":  
     if route == "login":  # [AI 수정] 261007
         return {
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": "login",
             "should_end": False,
         }
 
     # 3. 명확하게 다른 기능을 요청했다면 그쪽으로 전환
     # if decision.route in ["village_info", "market", "pumasi"]:  
-    if route in ["village_info", "market", "pumasi"]:
+    if route in ["village_info", "market", "pumasi", "member_request"]:  # [AI 수정] 261014
         # 다른 기능으로 넘어가면 이전 기능에서 진행 중이던 단계(action 등)를 비운다.
         # 나중에 그 기능으로 돌아왔을 때 끝나지 않은 단계(예: 품앗이 취소 확인)에서 이어지는 현상 방지 목적
         # reset = flow_state_reset() if decision.route != active_flow else {}  # [AI 수정] 260928
@@ -222,6 +258,7 @@ def supervisor_node(state: AppState):
 
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             **reset,  # [AI 수정] 260928
             # "selected_agent": decision.route,  
             "selected_agent": route,  # [AI 수정] 261007
@@ -235,6 +272,7 @@ def supervisor_node(state: AppState):
     if route == "other" and active_flow: # [AI 수정] 261007
         return {
             **clear_login,  # [AI 추가] 260929
+            **clear_turn,  # [AI 추가] 261014
             "selected_agent": active_flow,
             "should_end": False,
         }
@@ -242,6 +280,7 @@ def supervisor_node(state: AppState):
     # 5. 진행 중인 기능도 없으면 일반 대화
     return {
         **clear_login,  # [AI 추가] 260929
+        **clear_turn,  # [AI 추가] 261014
         "selected_agent": "other",
         "should_end": False,
     }
@@ -252,26 +291,20 @@ def route_after_supervisor(state: AppState):
 
 # # 대화 세선 종료 # #
 # 종료할지 말지 결정
-class ExitConfirmDecision(BaseModel):
-    decision: Literal["confirm", "reject"] = Field(
-        description="사용자가 서비스 종료에 최종 동의하는지 여부"
-    )
-
-exit_confirm_model = model.with_structured_output(ExitConfirmDecision)
-
-EXIT_SYSTEM = """
-너는 사용자가 서비스 종료 확인 질문에 답한 내용을 판단하는 에이전트다.
-
-판단 기준:
-- confirm:
-  사용자가 종료에 명확히 동의한 경우
-  예: 그래, 응, 네, 끝내, 종료해, 이제 갈게, 그만할래, 맞아
-
-- reject:
-  사용자가 종료를 원하지 않거나 계속 이용하겠다고 한 경우
-  또는 종료 의사가 명확하지 않은 경우
-  예: 아니, 계속할래, 잠깐만, 더 볼래, 아직 아니야, 무슨 말이야, 잘 모르겠어
-"""
+EXIT_CONFIRM_CHOICE = Choice(  # [AI 수정] 261016
+    instructions="'종료하시겠어요?'라는 질문에 대한 사용자 응답을 분류한다.",
+    criteria={
+        "confirm": (
+            "사용자가 종료에 명확히 동의한 경우. "
+            "예: 그래, 응, 네, 끝내, 종료해, 이제 갈게, 그만할래, 맞아."
+        ),
+        "reject": (
+            "사용자가 종료를 원하지 않거나 계속 이용하겠다고 한 경우, "
+            "또는 종료 의사가 명확하지 않은 경우. "
+            "예: 아니, 계속할래, 잠깐만, 더 볼래, 아직 아니야, 무슨 말이야, 잘 모르겠어."
+        ),
+    },
+)
 
 # 종료 여부 확인 노드
 def confirm_end_session_node(state: AppState):
@@ -285,13 +318,28 @@ def confirm_end_session_node(state: AppState):
 
     # 2. 이제 사용자가 종료 여부를 밝힐 시간
     text = state.get("user_message", "").strip()
+    
+    # [AI 수정] 261016
+    decision = supervisor_classifier.invoke(
+        {
+            "state": {"user_message": text},
+            "questions": {"exit_confirm": EXIT_CONFIRM_CHOICE},
+        }
+    )
 
-    decision = exit_confirm_model.invoke([
-        SystemMessage(content=EXIT_SYSTEM),
-        HumanMessage(content=text)
-    ])
+    exit_answer = decision.choices["exit_confirm"]
+    print(
+        "[JEV exit_confirm]",
+        {
+            "choice": exit_answer.choice,
+            "confidence": exit_answer.confidence,
+            "probabilities": exit_answer.probabilities,
+        }
+    )
+    # # Jev # #
 
-    if decision.decision == "confirm":  # 사용자가 종료 수락
+    # if decision.decision == "confirm":
+    if exit_answer.choice == "confirm":  # 사용자가 종료 수락
         return {
             "exit_confirm_pending": False,
             "exit_confirm_decision": "exit",  # 종료 결정
@@ -356,6 +404,13 @@ def flow_state_reset() -> dict:
         "current_notice_version_no": None,  # [AI 추가] 260929
         "question": None,
         "notice_context": {},
+        
+        # 회원 요청 [AI 추가] 261014
+        "member_request_intent": None,
+        "info_change_state": None,  # [AI 추가] 261015
+        "info_change_next": None,
+        "feedback_state": None,  # [AI 추가] 261015
+        "feedback_next": None,
     }
 
 # 대화 종료 노드

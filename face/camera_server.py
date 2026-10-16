@@ -8,8 +8,8 @@
 프레임은 메모리에서만 쓰고 저장하지 않는다.
 
 실행:
-    python face/camera_server.py                 # 서버
-    python face/camera_server.py --liveness      # 사진 속임 방지(라이브니스) 켜기 (처음 한 번 모델 1.4MB 내려받음)
+    python face/camera_server.py                 # 서버. 사진 속임 방지(라이브니스)는 항상 켜져 있고 끌 수 없다 (처음 한 번 모델 1.4MB 내려받음)
+    python face/camera_server.py --show-scores   # 촬영 중 밝기·검출·라이브니스 점수 출력 (기준값 맞출 때)
     python face/camera_server.py --pose-check    # 고개 각도 확인 창 (각도 기준값 맞출 때. f/l/r로 각도 기록, q로 끝내면 통계 출력)
 화면 주소(Origin)는 환경변수 FACE_ALLOWED_ORIGINS(쉼표 구분)로 준다. 기본값은 개발 서버(5173)뿐이다.
 
@@ -56,12 +56,19 @@ GRACE_SECONDS = 0.5      # 눈 깜빡임·검출 흔들림처럼 잠깐 놓치�
 MIN_FRAMES = 3           # 3초가 지나도 쓸 수 있는 프레임이 이보다 적으면 더 모은다
 MAX_FACE_RATIO = 0.75    # 얼굴 높이가 화면 높이의 이 비율을 넘으면 너무 가까움
 SECOND_FACE_RATIO = 0.5  # 두 번째 얼굴이 가장 큰 얼굴의 이 비율 이상이면 여러 명. 뒤에 멀리 지나가는 사람은 무시
-MIN_BRIGHTNESS = 50      # 얼굴 영역 평균 밝기(0~255)
+MIN_BRIGHTNESS = 30      # 얼굴 영역 평균 밝기(0~255, 보정 전). 이보다 어두우면 보정해도 안 보여서 TOO_DARK
+BRIGHTEN_BELOW = 90      # 얼굴 영역이 이보다 어두우면 감마 보정한 프레임으로 각도·라이브니스·임베딩을 뽑는다
+BRIGHTEN_TARGET = 120    # 감마 보정 후 얼굴 영역 평균 밝기 목표
+DARK_FRAME = 70          # 얼굴을 못 찾았는데 화면 전체가 이보다 어두우면 밝혀서 한 번 더 찾는다
+SATURATED = 250          # 얼굴 영역에서 이 밝기 이상인 픽셀은 하얗게 날아간 것으로 본다
+MAX_OVEREXPOSED = 0.15   # 날아간 픽셀이 얼굴 영역의 이 비율을 넘으면 TOO_BRIGHT (아직 실측 전 값, --show-scores로 맞출 것)
 MAX_DRIFT = 0.25         # 유지하는 동안 얼굴 중심이 얼굴 너비의 이 비율 넘게 움직이면 처음부터
 FAIL_SHOW_SECONDS = 1.5  # 유지가 끊기면 이 시간 동안 끊긴 이유 코드를 계속 보내고 나서 다시 센다
+MAX_NOT_LIVE_RATIO = 0.10  # 유지 구간의 라이브니스 판정 프레임 중 NOT_LIVE가 이 비율을 넘으면 처음부터 (임시값, --show-scores 요약으로 맞출 것)
 
 # 고개 각도(도). 팀원 4명으로 --pose-check 해 보고 맞출 값이다.
-MAX_PITCH = 20           # 위아래로 이보다 많이 숙이거나 들면 다시
+MAX_PITCH = 20           # 위아래로 이보다 많이 들면 LOOKING_UP, 숙이면 LOOKING_DOWN
+PITCH_SIGN = 1           # 고개를 들었을 때 pitch가 +로 나온다고 가정 (아직 --pose-check로 확인 전). -로 나오면 -1
 MAX_FRONT_YAW = 12       # 정면: 좌우 이 안쪽
 MIN_SIDE_YAW = 15        # 왼쪽/오른쪽: 이 이상 돌림
 MAX_SIDE_YAW = 40        # 이보다 많이 돌리면 TOO_MUCH_ANGLE
@@ -114,20 +121,56 @@ def _center(face):
     return np.array([(x1 + x2) / 2, (y1 + y2) / 2])
 
 
-def detect(model, frame):  # 얼굴 검출
-    """얼굴 검출 + 가장 큰 얼굴의 고개 각도(·라이브니스)까지만 한다.
+def _exposure(frame, face):
+    """얼굴 영역의 (평균 밝기, 하얗게 날아간 픽셀 비율)."""
+    x1, y1, x2, y2 = face.bbox
+    crop = frame[max(int(y1), 0):int(y2), max(int(x1), 0):int(x2)]
+    if not crop.size:
+        return 0.0, 0.0
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+    return float(gray.mean()), float((gray >= SATURATED).mean())
 
+
+def _gamma(frame, mean, target):
+    """평균 밝기 mean을 target 쯤으로 끌어올리는 감마 보정. 밝은 곳은 덜, 어두운 곳은 더 밝힌다."""
+    gamma = np.log(target / 255) / np.log(max(mean, 1.0) / 255)
+    lut = (255 * (np.arange(256) / 255) ** gamma).clip(0, 255).astype(np.uint8)
+    return cv2.LUT(frame, lut)
+
+
+def _detect_faces(model, frame):
+    bboxes, kpss = model.det_model.detect(frame, max_num=0, metric="default")
+    return sorted((Face(bbox=b[:4], kps=k, det_score=b[4]) for b, k in zip(bboxes, kpss)),
+                  key=_size, reverse=True)
+
+
+def detect(model, frame):  # 얼굴 검출
+    """얼굴 검출 + 가장 큰 얼굴의 고개 각도(·라이브니스)까지만 한다. (얼굴들, 이후 단계에 쓸 프레임)을 반환한다.
+
+    적당히 어두우면 감마 보정한 프레임을 돌려주고, 각도·라이브니스·임베딩은 모두 그 프레임으로 뽑는다.
+    face.brightness·face.overexposed에는 보정 전 값을 남겨서 TOO_DARK·TOO_BRIGHT 판단에 쓴다.
     임베딩(recognition)은 CPU에서 제일 무거워서(한 얼굴 ~140ms) 판단을 통과한 프레임에서만 embed()로 뽑는다.
     """
-    bboxes, kpss = model.det_model.detect(frame, max_num=0, metric="default")
-    faces = sorted((Face(bbox=b[:4], kps=k, det_score=b[4]) for b, k in zip(bboxes, kpss)),
-                   key=_size, reverse=True)
-    if faces:
-        model.models["landmark_3d_68"].get(frame, faces[0])
-        if "liveness" in model.addons:
-            model.addons["liveness"].get(frame, faces[0])
-    
-    return faces
+    faces = _detect_faces(model, frame)
+    if not faces:
+        mean = float(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY).mean())
+        if mean >= DARK_FRAME:
+            return faces, frame
+        bright = _gamma(frame, mean, BRIGHTEN_TARGET)
+        faces = _detect_faces(model, bright)  # 어두워서 못 찾은 얼굴. 좌표는 원본과 같다
+        if not faces:
+            return faces, frame
+    for face in faces:
+        face.brightness, face.overexposed = _exposure(frame, face)
+
+    main = faces[0]
+    if MIN_BRIGHTNESS <= main.brightness < BRIGHTEN_BELOW:
+        frame = _gamma(frame, main.brightness, BRIGHTEN_TARGET)
+    model.models["landmark_3d_68"].get(frame, main)
+    if "liveness" in model.addons:
+        model.addons["liveness"].get(frame, main)
+
+    return faces, frame
 
 
 def embed(model, frame, face):
@@ -135,12 +178,13 @@ def embed(model, frame, face):
 
 
 def check_angle(step, pose):  # 각도 확인
-    """요청한 각도가 맞으면 None, 아니면 WRONG_ANGLE / TOO_MUCH_ANGLE."""
+    """요청한 각도가 맞으면 None, 아니면 TOO_MUCH_ANGLE / LOOKING_UP / LOOKING_DOWN / WRONG_ANGLE."""
     pitch, yaw, _roll = pose
     if abs(yaw) > MAX_SIDE_YAW:
         return "TOO_MUCH_ANGLE"  # "고개를 너무 돌리셨어요"
     if abs(pitch) > MAX_PITCH:
-        return "WRONG_ANGLE"  # "고개를 조금만 들어/숙여주세요"
+        # 상태 코드(지금 고개가 들렸는지/숙여졌는지). 안내 문장("조금 숙여/들어 주세요")은 화면이 정한다
+        return "LOOKING_UP" if pitch * PITCH_SIGN > 0 else "LOOKING_DOWN"
     if step == "front":
         return None if abs(yaw) <= MAX_FRONT_YAW else "WRONG_ANGLE"  # "정면을 바라봐 주세요"
     turned_left = yaw * YAW_SIGN
@@ -169,10 +213,11 @@ def judge(frame, faces, step, anchor=None):
     if y2 - y1 > MAX_FACE_RATIO * frame.shape[0]:
         return "TOO_CLOSE", None
     
-    # 3-3. 어둡지 않은지
-    crop = frame[max(int(y1), 0):int(y2), max(int(x1), 0):int(x2)]
-    if crop.size == 0 or cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY).mean() < MIN_BRIGHTNESS:
+    # 3-3. 보정해도 안 될 만큼 어둡지 않은지 (적당히 어두운 건 detect()에서 밝혀 놓았다)
+    if face.brightness < MIN_BRIGHTNESS:
         return "TOO_DARK", None
+    if face.overexposed > MAX_OVEREXPOSED:
+        return "TOO_BRIGHT", None  # 조명이 너무 강해 얼굴이 하얗게 날아감. 보정으로는 되살릴 수 없다
     
     # 3-4. 요청한 방향을 보고 있는지
     angle = check_angle(step, face.pose)
@@ -180,11 +225,12 @@ def judge(frame, faces, step, anchor=None):
         return angle, None
     if face.det_score < MIN_DET_SCORE:
         return "OCCLUDED", None  # 각도는 맞는데 검출이 약하면 마스크·손 등으로 가린 경우가 많다
-    if face.liveness is not None:  # --liveness 일 때만 있다
-        if face.liveness["status"] == "input_rejected":
-            return "TOO_CLOSE", None  # 얼굴 주변이 화면 밖으로 잘림
-        if not face.liveness["is_live"]:
-            return "NOT_LIVE", None
+    if face.liveness is None:
+        return "NOT_LIVE", None  # 라이브니스 결과가 없으면 사진인지 알 수 없으니 통과시키지 않는다
+    if face.liveness["status"] == "input_rejected":
+        return "TOO_CLOSE", None  # 얼굴 주변이 화면 밖으로 잘림
+    if not face.liveness["is_live"]:
+        return "NOT_LIVE", None
     if anchor is not None and np.linalg.norm(_center(face) - anchor) > MAX_DRIFT * (x2 - x1):
         return "MOVED", None
     
@@ -198,6 +244,7 @@ class Capture:
         self.step = None
         self.done_steps = {}  # 등록: 끝난 각도별 평균 임베딩
         self.fail_code, self.fail_until = None, 0.0  # 유지가 끊긴 이유와, 그 코드를 언제까지 보낼지
+        self.summary = None  # 유지 구간이 끝나거나 끊길 때 남기는 라이브니스 요약 한 줄 (--show-scores로 출력)
         self._reset_hold()
 
     def start(self, mode, step):
@@ -216,9 +263,16 @@ class Capture:
         self.last_good = None
         self.anchor = None
         self.embeddings = []
+        self.live_scores = []  # 유지 구간에서 라이브니스를 판정한 프레임(통과·NOT_LIVE)의 점수
+        self.not_live = 0
 
-    def feed(self, code, face, now):
-        """code·face는 judge(frame, faces, self.step, self.anchor)의 결과. 통과한 face에는 임베딩이 있어야 한다."""
+    def feed(self, code, face, now, live_score=None):
+        """code·face는 judge(frame, faces, self.step, self.anchor)의 결과. 통과한 face에는 임베딩이 있어야 한다.
+
+        live_score는 그 프레임의 라이브니스 점수(얼굴이 잘려 판정 못 하면 None).
+        프레임 하나는 GRACE_SECONDS 봐주기로 넘어가도, 유지 구간 전체의 NOT_LIVE 비율로 다시 판정한다.
+        사진은 통과·NOT_LIVE가 섞여 나와서 프레임 단위로만 보면 3초를 채울 수 있었다.
+        """
         if self.mode is None:
             return []
         if now < self.fail_until:
@@ -233,19 +287,36 @@ class Capture:
         elif self.hold_start is None:
             return [self._status(code, 0.0)]  # ④ 안내 신호: NO_FACE, TOO_FAR 등 문제 코드
         elif now - self.last_good > GRACE_SECONDS:
-            self._reset_hold()
-            self.fail_code, self.fail_until = code, now + FAIL_SHOW_SECONDS
-            return [self._status(code, 0.0)]  # ④ 안내 신호: 유지가 끊김 (진행률은 0부터 다시)
+            return self._break_hold(code, now)  # ④ 안내 신호: 유지가 끊김 (진행률은 0부터 다시)
 
+        if live_score is not None and code in (None, "NOT_LIVE"):
+            self.live_scores.append(live_score)
+            self.not_live += code == "NOT_LIVE"
         progress = min(1.0, (now - self.hold_start) / HOLD_SECONDS)
         if progress < 1.0 or len(self.embeddings) < MIN_FRAMES:
             return [self._status("HOLDING", progress)]  # ④ 진행률: 자세 유지 중, 3초 기준 0.0~1.0
+        if self.live_scores and self.not_live / len(self.live_scores) > MAX_NOT_LIVE_RATIO:
+            return self._break_hold("NOT_LIVE", now)  # 3초는 채웠지만 구간 전체로 보면 사진·화면으로 판단
         return self._finish_step()
+
+    def _break_hold(self, code, now):
+        self.summary = self._hold_summary(f"끊김 {code}")
+        self._reset_hold()
+        self.fail_code, self.fail_until = code, now + FAIL_SHOW_SECONDS
+        return [self._status(code, 0.0)]
+
+    def _hold_summary(self, result):
+        if not self.live_scores:
+            return None
+        n = len(self.live_scores)
+        return (f"[유지 구간] {result} · 라이브니스 프레임 {n}개 · NOT_LIVE {self.not_live / n:.0%}"
+                f" · 평균 {np.mean(self.live_scores):.2f} / 최저 {min(self.live_scores):.2f}")
 
     def _status(self, code, progress):
         return {"type": "status", "code": code, "progress": round(progress, 2), "step": self.step}
 
     def _finish_step(self):
+        self.summary = self._hold_summary("촬영 끝")
         # 프레임마다 조금씩 다른 임베딩을 평균 내서 흔들림을 줄인다.
         embedding = normalized_mean(self.embeddings)
         mode, step = self.mode, self.step
@@ -264,14 +335,30 @@ class Capture:
         return messages
 
 
-def create_app(camera_index, allowed_origins, liveness):
+def _score_line(face, code):
+    """--show-scores 한 줄: 기준값을 맞출 때 판정이 아슬아슬했는지 보려고 쓴다."""
+    live = face.get("liveness")
+    live = "-" if live is None else "잘림" if live["live_score"] is None else f"{live['live_score']:.2f}"
+    brightened = " (보정)" if MIN_BRIGHTNESS <= face.brightness < BRIGHTEN_BELOW else ""
+    return (f"밝기 {face.brightness:5.1f}{brightened} · 과노출 {face.overexposed:4.0%} · 검출 {face.det_score:.2f} · 라이브니스 {live}"
+            f" · {code or 'OK'}")
+
+
+def create_app(camera_index, allowed_origins, show_scores=False):
     camera = Camera(camera_index)
     model_ready = threading.Event()
     holder = {}
 
     def load_model():
-        kwargs = {"addons": ["liveness"]} if liveness else {}
-        holder["model"] = build_app(MODULES, **kwargs)
+        # 라이브니스 없이는 사진으로도 로그인되므로, 못 불러오면 서버를 끈다
+        try:
+            holder["model"] = build_app(MODULES, addons=["liveness"])
+            if "liveness" not in holder["model"].addons:
+                raise RuntimeError("라이브니스 애드온이 없어요 (insightface>=2.0 필요)")
+        except Exception:
+            traceback.print_exc()
+            print("얼굴 모델(라이브니스 포함)을 불러오지 못해 카메라 프로그램을 끕니다.")
+            os._exit(1)
         model_ready.set()
         print("얼굴 모델 준비 완료")
 
@@ -301,6 +388,7 @@ def create_app(camera_index, allowed_origins, liveness):
     async def analyze(ws, capture):
         """촬영이 끝나거나 취소될 때까지 새 프레임마다 판단해서 화면에 보낸다."""
         seq = 0
+        last_print = 0.0
         try:
             while capture.mode is not None:
                 # 2. 카메라 영상을 본다: while 루프를 통해 새 프레임이 올 때마다 한 장씩 판단 (실시간)
@@ -310,8 +398,11 @@ def create_app(camera_index, allowed_origins, liveness):
                     await ws.send_json({"type": "error", "code": "CAMERA_ERROR"})
                     return
                 seq, frame = got
-                faces = await asyncio.to_thread(detect, holder["model"], frame)
+                faces, frame = await asyncio.to_thread(detect, holder["model"], frame)
                 code, face = judge(frame, faces, capture.step, capture.anchor)  # 3. 얼굴 상태 판단 (judge 안의 ③-1~4)
+                if show_scores and faces and time.monotonic() - last_print >= 0.5:
+                    last_print = time.monotonic()
+                    print(_score_line(faces[0], code))
                 if code is None:
                     await asyncio.to_thread(embed, holder["model"], frame, face)
                 if capture.mode is None:
@@ -320,8 +411,14 @@ def create_app(camera_index, allowed_origins, liveness):
                 # 4. 판단 결과를 안내 신호·진행률 메시지로 바꿔(Capture.feed) 화면에 보낸다
                 # 안내 신호: Capture.feed(): 문제 코드를 보내고 진행률을 0으로 되돌림
                 # 진행률: Capture.feed(): HOLDING과 3초 기준 0.0~1.0
-                for message in capture.feed(code, face, time.monotonic()):
+                live = faces[0].liveness if faces else None
+                live_score = live["live_score"] if live else None
+                for message in capture.feed(code, face, time.monotonic(), live_score):
                     await ws.send_json(message)
+                if capture.summary:
+                    if show_scores:
+                        print(capture.summary)
+                    capture.summary = None
         except asyncio.CancelledError:
             raise
         except WebSocketDisconnect:
@@ -439,7 +536,7 @@ def pose_check(camera_index):
             ret, frame = cap.read()
             if not ret:
                 raise RuntimeError("Failed to grab frame")
-            faces = detect(model, frame)
+            faces, _ = detect(model, frame)
             view = cv2.flip(frame, 1)  # 화면처럼 거울로 보여 준다 (판단은 원본으로 했음)
             lines = []  # [화면 텍스트] 왼쪽 위에 한 줄씩 찍을 내용
             if faces:
@@ -447,7 +544,8 @@ def pose_check(camera_index):
                 recent.append((pitch, yaw))
 
                 side = "L" if yaw * YAW_SIGN > 0 else "R"
-                lines.append(f"yaw {abs(yaw):.0f} {side}   pitch {pitch:+.0f}")  # [화면 텍스트] 1줄: 지금 각도 숫자
+                updown = "UP" if pitch * PITCH_SIGN > 0 else "DOWN"
+                lines.append(f"yaw {abs(yaw):.0f} {side}   pitch {abs(pitch):.0f} {updown}")  # [화면 텍스트] 1줄: 지금 각도 숫자
                 _draw_gauges(view, pitch, yaw)  # [각도 측정기] 카메라에서 막대로 표시
             else:
                 recent.clear()
@@ -477,8 +575,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--camera", type=int, default=0, help="웹캠 번호")
     parser.add_argument("--port", type=int, default=PORT)
-    parser.add_argument("--liveness", action="store_true", help="사진 속임 방지 켜기 (아직 실제 사용자로 검증 전)")
+    # 예전 실행 명령이 깨지지 않게 받아만 둔다. 라이브니스는 이 값과 상관없이 항상 켜져 있다
+    parser.add_argument("--liveness", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--pose-check", action="store_true")
+    parser.add_argument("--show-scores", action="store_true", help="촬영 중 밝기·검출·라이브니스 점수를 0.5초마다 출력")
     args = parser.parse_args()
 
     if args.pose_check:
@@ -489,4 +589,4 @@ if __name__ == "__main__":
             raise SystemExit("WebSocket 라이브러리가 없어요. pip install -r face/requirements.txt 후 다시 켜 주세요.")
         origins = {o.strip() for o in os.environ.get("FACE_ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",") if o.strip()}
         print(f"ws://{HOST}:{args.port}/face  ·  http://{HOST}:{args.port}/preview.mjpg  ·  허용 화면: {sorted(origins)}")
-        uvicorn.run(create_app(args.camera, origins, args.liveness), host=HOST, port=args.port, log_level="warning")
+        uvicorn.run(create_app(args.camera, origins, args.show_scores), host=HOST, port=args.port, log_level="warning")

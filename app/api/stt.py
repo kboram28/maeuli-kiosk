@@ -1,6 +1,6 @@
 # ============================================================
 # [백엔드 연동 추가]
-# STT(음성 인식, whisper-small) 연동
+# STT(음성 인식, whisper-large-v3-turbo) 연동 [AI 수정] 261016
 #   POST /api/stt   녹음한 소리 파일을 받아 텍스트로 바꿔 돌려줌
 # 프론트는 이 텍스트를 그대로 /api/ai/chat 의 message 로 보내면 된다(별도 엔드포인트,
 # TTS가 /api/tts 로 분리된 것과 같은 구조).
@@ -34,7 +34,7 @@ async def create_transcript(audio: UploadFile = File(...)):
                        ["녹음이 비어 있어요. 다시 말씀해 주세요."])
     if len(content) > _MAX_AUDIO_BYTES:
         raise AppError("VALIDATION_FAILED", 400, "소리 파일이 너무 큼", "reprompt",
-                       ["녹음이 너무 길어요. 짧게 다시 말씀해 주세요."])
+                       ["녹음이 너무 길어요. 짧게 말씀해 주세요."])
 
     try:
         response = requests.post(

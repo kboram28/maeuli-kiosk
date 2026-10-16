@@ -4,12 +4,13 @@ from app.models.base import Base
 # 품앗이 모집 DB 모델 추가
 from app.models.mvp import (
     AdminAccount, AppConfig, AuditLog, DeviceMemberLock, IdentityAttempt,
-    InfoChangeRequest, KioskDevice, KioskSession, Member, Village,
+    InfoChangeRequest, KioskDevice, KioskSession, Member, MemberFeedback, Village,
     HelpRequest,
 )
 
 __all__ = [
     "Base", "Village", "KioskDevice", "AdminAccount", "AppConfig", "Member",
-    "IdentityAttempt", "DeviceMemberLock", "InfoChangeRequest", "KioskSession", "AuditLog",
+    "IdentityAttempt", "DeviceMemberLock", "InfoChangeRequest", "MemberFeedback",
+    "KioskSession", "AuditLog",
     "HelpRequest",
 ]
