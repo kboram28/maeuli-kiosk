@@ -8,6 +8,7 @@ import { lineCopy } from '../kiosk/face/faceMessages';
 import { myInfoView } from '../kiosk/face/myInfoView';
 import { planPinRequired } from '../kiosk/face/pinRequired';
 import { announce, useSpokenLines } from '../kiosk/speech/announce';
+import { usesSideMenu } from '../kiosk/menu/sideMenu';
 import { AFTER_LOGIN_KEY, FACE_REGISTERED_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_KEY, SESSION_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import FaceDeletePopup from './FaceDeletePopup';
@@ -84,8 +85,11 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     }
   };
 
+  // 10/16 내 정보도 하단 바 대신 [메뉴]·[뒤로]. 1085:4076
+  const shellClass = usesSideMenu('A-09') ? 'idle-shell is-side-menu' : 'idle-shell';
+
   return (
-    <div className="idle-shell">
+    <div className={shellClass}>
       <header className="idle-topbar">
         <AccessibleText className="idle-brand">마을이</AccessibleText>
         <TopBarActions authAction="logout" onExit={() => goToScreen('F-03')} />

@@ -91,6 +91,7 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
     const shouldEnd = res?.shouldEnd === true || res?.should_end === true || res?.screen === 'F-03';
     // 종료 답 뒤에는 다시 듣지 않는다. 작별이 끝난 뒤 마이크를 열지 않기 위해서다.
     const sayAnswer = () => announce(answerSentences(res, answer), {
+      speech: res?.speech_sentences ?? undefined,   // 추가: 있으면 이것만 읽고, 자막은 그대로 전체
       listenAfter: source === 'voice' && !shouldEnd,
       // 왜: 화면을 먼저 연 뒤 답을 읽으므로, 새 화면 멘트가 이 답을 끊으면 안 된다. 10/15
       priority: 'ai',

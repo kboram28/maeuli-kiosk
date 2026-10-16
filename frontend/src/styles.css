@@ -898,7 +898,7 @@ button {
   z-index: 3;
   border: 0;
   background: var(--maeuli-photo-sidebar-backdrop);
-  backdrop-filter: blur(14px);
+  /* 프레임이 scale로 줄어 있을 때 backdrop-filter는 뒤 화면을 위아래로 뒤집어 두 장으로 그린다. */
 }
 
 .kiosk-ai-icon {
@@ -1293,14 +1293,25 @@ button {
   padding-bottom: var(--side-menu-safe);
 }
 
+/* 10/16 얼굴 동의·등록·내 정보도 [메뉴]·[뒤로](112+24+112, 아래 32)에 가리지 않게 */
+.idle-shell.is-side-menu .idle-stage {
+  position: relative;
+  padding-bottom: var(--side-menu-safe);
+}
+
 /* 마치실까요 팝업이 떠 있으면 [메뉴] 버튼은 그 막 아래에 깔린다. */
 .idle-shell.is-side-menu .home-stage:has(.home-modal-layer) {
   z-index: 4;
 }
 
 /* 공지 팝업(내용이 바뀌었어요 등)도 [메뉴] 버튼보다 위에 둔다. */
+/* 10/16 품앗이·공동구매·얼굴 팝업도 [메뉴]·[뒤로] 위로 — Figma 07 팝업 화면은 버튼이 가림판 아래 */
 .idle-shell.is-side-menu .notice-stage:has(.help-dialog-layer),
-.idle-shell.is-side-menu .notice-stage:has(.home-modal-layer) {
+.idle-shell.is-side-menu .notice-stage:has(.home-modal-layer),
+.idle-shell.is-side-menu .notice-stage:has(.market-overlay),
+.idle-shell.is-side-menu .notice-stage:has(.help-scrim),
+.idle-shell.is-side-menu .idle-stage:has(.help-dialog-layer),
+.idle-shell.is-side-menu .idle-stage:has(.home-modal-layer) {
   z-index: 4;
 }
 
