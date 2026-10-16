@@ -291,26 +291,20 @@ def route_after_supervisor(state: AppState):
 
 # # 대화 세선 종료 # #
 # 종료할지 말지 결정
-class ExitConfirmDecision(BaseModel):
-    decision: Literal["confirm", "reject"] = Field(
-        description="사용자가 서비스 종료에 최종 동의하는지 여부"
-    )
-
-exit_confirm_model = model.with_structured_output(ExitConfirmDecision)
-
-EXIT_SYSTEM = """
-너는 사용자가 서비스 종료 확인 질문에 답한 내용을 판단하는 에이전트다.
-
-판단 기준:
-- confirm:
-  사용자가 종료에 명확히 동의한 경우
-  예: 그래, 응, 네, 끝내, 종료해, 이제 갈게, 그만할래, 맞아
-
-- reject:
-  사용자가 종료를 원하지 않거나 계속 이용하겠다고 한 경우
-  또는 종료 의사가 명확하지 않은 경우
-  예: 아니, 계속할래, 잠깐만, 더 볼래, 아직 아니야, 무슨 말이야, 잘 모르겠어
-"""
+EXIT_CONFIRM_CHOICE = Choice(  # [AI 수정] 261016
+    instructions="'종료하시겠어요?'라는 질문에 대한 사용자 응답을 분류한다.",
+    criteria={
+        "confirm": (
+            "사용자가 종료에 명확히 동의한 경우. "
+            "예: 그래, 응, 네, 끝내, 종료해, 이제 갈게, 그만할래, 맞아."
+        ),
+        "reject": (
+            "사용자가 종료를 원하지 않거나 계속 이용하겠다고 한 경우, "
+            "또는 종료 의사가 명확하지 않은 경우. "
+            "예: 아니, 계속할래, 잠깐만, 더 볼래, 아직 아니야, 무슨 말이야, 잘 모르겠어."
+        ),
+    },
+)
 
 # 종료 여부 확인 노드
 def confirm_end_session_node(state: AppState):
@@ -324,13 +318,28 @@ def confirm_end_session_node(state: AppState):
 
     # 2. 이제 사용자가 종료 여부를 밝힐 시간
     text = state.get("user_message", "").strip()
+    
+    # [AI 수정] 261016
+    decision = supervisor_classifier.invoke(
+        {
+            "state": {"user_message": text},
+            "questions": {"exit_confirm": EXIT_CONFIRM_CHOICE},
+        }
+    )
 
-    decision = exit_confirm_model.invoke([
-        SystemMessage(content=EXIT_SYSTEM),
-        HumanMessage(content=text)
-    ])
+    exit_answer = decision.choices["exit_confirm"]
+    print(
+        "[JEV exit_confirm]",
+        {
+            "choice": exit_answer.choice,
+            "confidence": exit_answer.confidence,
+            "probabilities": exit_answer.probabilities,
+        }
+    )
+    # # Jev # #
 
-    if decision.decision == "confirm":  # 사용자가 종료 수락
+    # if decision.decision == "confirm":
+    if exit_answer.choice == "confirm":  # 사용자가 종료 수락
         return {
             "exit_confirm_pending": False,
             "exit_confirm_decision": "exit",  # 종료 결정
