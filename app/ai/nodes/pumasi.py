@@ -23,10 +23,18 @@ from app.ai.services.pumasi_service import (
     create_pumasi_request,
     change_pumasi_application,  # 260924 추가
     cancel_existing_pumasi_application,  # 품앗이 지원 취소 (260928)
+    is_my_application_request, 
+    MY_APPLICATION_KEYWORDS, CANCEL_KEYWORDS, PUMASI_FAST_COMMON_WORDS, PUMASI_FAST_LIST_RE, 
+    PUMASI_FAST_APPLY_WORDS, PUMASI_FAST_APPLY_RE, PUMASI_FAST_APPLY_SELECT_RE, 
+    PUMASI_FAST_CANCEL_WORDS, PUMASI_FAST_CANCEL_RE, PUMASI_FAST_CANCEL_SELECT_RE, 
 )
 from app.ai.mocks.mock_data import (
     MOCK_PUMASI_HELP_REQUEST_LIST,
     MOCK_PUMASI_HELP_APPLICATION,
+)
+from app.ai.nodes.fast_words import (  # 품앗이·장터 공통 fast path 도구 [AI 수정] 261016
+    fast_text, _fast_words, parse_fast_order, pick_by_order, is_plain_request,
+    ORDINAL_RE, SELECT_COMMON_WORDS, CANCEL_STOP_RE,
 )
 
 
@@ -162,133 +170,6 @@ PUMASI_SYSTEM = """
 - "누가 왔는지 알려줄게" -> PUMASI_RESULT_REPORT
 """
 
-# 내 지원 내역 조회 요청 키워드 (이 경우 전체 품앗이 목록 없이 내 지원 내역만 보여준다)
-# [백엔드 수정] 260930 — "신청"도 "지원"과 같은 뜻으로 자주 쓰는데(예: "내가 신청한 목록") 이 목록에
-# 없어서 전체 품앗이 목록까지 같이 보여주는 문제가 있었음 -> "신청" 계열 표현 추가
-MY_APPLICATION_KEYWORDS = [
-    "지원 내역", "지원내역", "지원한 내역",
-    "내가 지원한", "내 지원",
-    "참여 내역", "참여내역",
-    "신청 내역", "신청내역", "신청한 내역",
-    "내가 신청한", "내 신청", "신청한 목록",
-]
-
-# 지원 취소 의사 키워드 ("내가 지원한 거 취소할래" 가 지원 내역 조회로 가지 않도록)
-CANCEL_KEYWORDS = ["취소", "안 할래", "안할래", "빠질래"]
-
-def is_my_application_request(text: str) -> bool:
-    return any(keyword in text for keyword in MY_APPLICATION_KEYWORDS)
-
-
-# ── 품앗이 fast path [AI 추가] 261008 ──────────────────────────
-# 뜻이 분명한 짧은 말은 GPT 없이 규칙으로 처리한다 (공지 fast path 와 같은 방식).
-# 아는 말(품앗이·보여줘·지원할래·첫 번째·거…)을 모두 지웠을 때 남는 말이 없을 때만 규칙으로 처리하고,
-# 모르는 말이 남으면 조건·대상일 수 있으므로 기존 GPT 판단으로 넘긴다.
-def fast_text(text: str) -> str:  # 공백·문장부호를 뺀 발화 ("첫 번째 거 할게!" -> "첫번째거할게")
-    return re.sub(r"[^0-9A-Za-z가-힣]", "", text or "")
-
-def _fast_words(*words: str) -> re.Pattern:  # 긴 말부터 지우고, 말 뒤에 붙은 조사도 함께 지운다
-    alternation = "|".join(sorted(map(re.escape, set(words)), key=len, reverse=True))
-    return re.compile(f"(?:{alternation})(?:은|는|이|가|을|를|도|만|좀|들|에|로|으로)?")
-
-def normalize_ordinal_text(text: str) -> str:
-    """
-    번호/서수 선택 발화의 STT 오인식·오타를 보정한다.
-    예:
-    - 첫 번쨰거 -> 첫번째거
-    - 첫번재거 -> 첫번째거
-    - 두번재 -> 두번째
-    """
-    t = fast_text(text)
-
-    replacements = {
-        "쨰": "째",
-        "번재": "번째",
-        "번쨰": "번째",
-    }
-    
-    for wrong, correct in replacements.items():
-        t = t.replace(wrong, correct)
-
-    return t
-
-# 목록·지원·취소 요청에 공통으로 붙는, 조건이 아닌 말
-PUMASI_FAST_COMMON_WORDS = (
-    "품앗이", "일손", "일거리", "할일", "필요한일", "도울일", "도와줄일", "도움", "목록", "리스트", "내역",
-    "좀", "거", "것", "꺼", "걸", "그", "요", "지금", "현재", "전체", "전부", "모든", "무슨", "어떤", "뭐", "뭔", "뭐가",
-    "있어요", "있어", "있나요", "있나", "있니", "있는지", "있는", "있으면",
-    "보여주세요", "보여줘요", "보여줘", "보여줄래", "볼래", "보자", "봐", "알려주세요", "알려줘요", "알려줘", "줘", "주세요",
-    "할수있는", "하는", "나도", "저도", "내가", "제가", "내", "제", "하나",
-    "다시",  # [AI 추가] 261012 "다시 목록 보여줘" (끝난 일 뒤의 '다시'는 PUMASI_DONE_ACTIONS 에서 먼저 본다)
-)
-# 목록·내 지원 내역 보기 ("품앗이 뭐 있어?", "내가 지원한 내역 보여줘")
-PUMASI_FAST_LIST_RE = _fast_words(
-    *PUMASI_FAST_COMMON_WORDS,
-    "지원한", "신청한", "참여한", "지원", "신청", "참여", "필요한", "도와줄", "도울",
-)
-# 일반 지원 의사 ("품앗이 지원하고 싶어", "일손 좀 돕고 싶어", "나도 품앗이 참여할래")
-PUMASI_FAST_APPLY_WORDS = (
-    "지원하고싶어요", "지원하고싶어", "지원하고싶다", "지원하고싶은데", "지원할래요", "지원할래", "지원할게요", "지원할게",
-    "지원해볼래", "지원하려고", "지원하기", "지원",
-    "참여하고싶어요", "참여하고싶어", "참여하고싶다", "참여할래요", "참여할래", "참여할게요", "참여할게", "참여",
-    "신청하고싶어", "신청할래", "신청할게", "신청",
-    "돕고싶어요", "돕고싶어", "돕고싶다", "돕고싶은데", "도와줄래", "도와줄게", "도와주고싶어", "도와드릴게", "돕기",
-    "하고싶어요", "하고싶어", "하고싶다", "하고싶은데", "할래요", "할래", "할게요", "할게", "해볼래",
-)
-PUMASI_FAST_APPLY_RE = _fast_words(*PUMASI_FAST_COMMON_WORDS, *PUMASI_FAST_APPLY_WORDS)
-# 일반 지원 취소 의사 ("품앗이 지원한 거 취소할래", "취소할 수 있는 품앗이 지원 있으면 보여줘")
-PUMASI_FAST_CANCEL_WORDS = (
-    "지원한", "신청한", "참여한", "지원", "신청", "참여", "하겠다고한", "한다고한",
-    "취소하고싶어", "취소할래요", "취소할래", "취소할게요", "취소할게", "취소해줘", "취소해주세요", "취소해", "취소할수있는",
-    "취소하려고", "취소", "빼줘", "뺄래", "빠질래", "안할래", "안할게",
-)
-PUMASI_FAST_CANCEL_RE = _fast_words(*PUMASI_FAST_COMMON_WORDS, *PUMASI_FAST_CANCEL_WORDS)
-
-# 목록에서 번호로 고르기 ("1번", "첫 번째 거 할게", "두 번째 걸로", "마지막 거")
-PUMASI_ORDINAL_WORDS = {
-    "첫번째": 1, "첫째": 1, "첫번": 1, "두번째": 2, "둘째": 2, "세번째": 3, "셋째": 3, "네번째": 4, "넷째": 4,
-    # 음성 인식이 숫자를 한글로 적는 경우 ("일 번"). "이번"은 '이번 주'와 헷갈려서 넣지 않는다 [AI 추가] 261008
-    "일번": 1, "삼번": 3, "사번": 4, "오번": 5,
-    "다섯번째": 5, "다섯째": 5, "여섯번째": 6, "일곱번째": 7, "여덟번째": 8, "아홉번째": 9, "열번째": 10,
-    "마지막": -1, "맨끝": -1, "맨마지막": -1,
-}
-PUMASI_ORDINAL_RE = re.compile(
-    r"(\d{1,2})번째|(\d{1,2})번|" + "|".join(sorted(PUMASI_ORDINAL_WORDS, key=len, reverse=True))
-)
-PUMASI_SELECT_COMMON_WORDS = (
-    "거", "것", "꺼", "걸", "그", "이거", "그거", "요", "품앗이", "선택", "선택할게", "골라", "고를게",
-    "해줘", "해주세요", "해", "줘", "주세요", "응", "네", "그래", "좋아",
-    # 번호 바로 뒤에 붙는 말과 말버릇 ("1번이요", "첫 번째로", "저는 첫 번째 거요", "그럼 2번") [AI 추가] 261008
-    "이요", "이에요", "예요", "에요", "이야", "야", "로", "으로", "저는", "저", "나는", "난", "그럼", "그러면",
-    "그냥", "음", "어", "예", "할게요", "할게", "할래요", "할래", "해볼게", "해볼래", "하고싶어요", "하고싶어",
-)
-PUMASI_FAST_APPLY_SELECT_RE = _fast_words(
-    *PUMASI_SELECT_COMMON_WORDS,
-    "할게요", "할게", "할께", "할래요", "할래", "하겠습니다", "하겠어", "할거야", "하자",
-    "지원", "지원할게", "지원할래", "지원해줘", "참여", "참여할게", "참여할래", "신청", "신청할게",
-    "지원하고싶어요", "지원하고싶어", "참여하고싶어", "신청하고싶어",
-)
-PUMASI_FAST_CANCEL_SELECT_RE = _fast_words(*PUMASI_SELECT_COMMON_WORDS, *PUMASI_FAST_CANCEL_WORDS)
-
-def parse_fast_order(text: str, filler_re: re.Pattern) -> Optional[int]:
-    """발화가 번호 하나 + 아는 말로만 되어 있으면 그 번호(1부터, 마지막은 -1). 아니면 None."""
-    t = normalize_ordinal_text(text)
-    matches = list(PUMASI_ORDINAL_RE.finditer(t))
-    if len(matches) != 1:
-        return None
-
-    m = matches[0]
-    if filler_re.sub("", t[:m.start()] + t[m.end():]):  # 번호 말고 모르는 말이 남았다 -> GPT 로
-        return None
-
-    number = m.group(1) or m.group(2)
-    return int(number) if number else PUMASI_ORDINAL_WORDS[m.group(0)]
-
-def pick_by_order(order: int, items: list[dict]) -> Optional[dict]:
-    if order == -1:
-        return items[-1] if items else None
-    return items[order - 1] if 1 <= order <= len(items) else None
-
 HELP_REQUEST_ID_RE = re.compile(r"HR\d{3,}", re.IGNORECASE)
 def find_by_help_request_id(text: str, items: list[dict]) -> tuple[bool, Optional[dict]]:
     """발화에 'HR004' 같은 ID 가 있으면 (True, 그 항목 또는 None). ID 가 없으면 (False, None)."""
@@ -310,18 +191,15 @@ def find_unique_task_match(text: str, items: list[dict], filler_re: re.Pattern) 
     ]
     return matches[0] if len(matches) == 1 else None
 
-def is_plain_request(text: str, filler_re: re.Pattern) -> bool:  # 아는 말만으로 된 발화 (조건·대상이 없다)
-    return not filler_re.sub("", fast_text(text))
-
 # 장소·날짜·기간·시간대 조건이 들어 있을 수 있는 말 (있으면 목록 검색 조건을 GPT 로 뽑는다)
-PUMASI_FILTER_CUE_RE = re.compile(
+FILTER_CUE_RE = re.compile(
     r"\d|오전|오후|아침|점심|저녁|종일|하루|오늘|내일|모레|글피|어제|이번주|다음주|담주|지난주|이번달|다음달|"
     r"주말|평일|[월화수목금토일]요일|에서|근처|장소"
 )
 
 def has_filter_cue(text: str) -> bool:
     # "1번", "2번째" 의 숫자는 날짜 조건이 아니다 (번호를 지운 뒤에 본다) [AI 수정] 261008
-    return bool(PUMASI_FILTER_CUE_RE.search(PUMASI_ORDINAL_RE.sub("", fast_text(text))))
+    return bool(FILTER_CUE_RE.search(ORDINAL_RE.sub("", fast_text(text))))
 
 
 # # 끝난 일 뒤의 "다시 …" # # [AI 추가] 261012
@@ -1361,7 +1239,7 @@ PUMASI_APPLY_CONFLICT_CHOICE = Choice(
 )
 
 PUMASI_CONFLICT_SELECT_RE = _fast_words(
-    *PUMASI_SELECT_COMMON_WORDS, "할게요", "할게", "할래요", "할래", "하겠습니다", "로할게", "참여할게", "갈게",
+    *SELECT_COMMON_WORDS, "할게요", "할게", "할래요", "할래", "하겠습니다", "로할게", "참여할게", "갈게",
 )
 PUMASI_CONFLICT_KEEP_RE = re.compile(r"기존|원래|먼저지원|먼저한|하던|그대로|유지")
 PUMASI_CONFLICT_CHANGE_RE = re.compile(r"새|지금고른|방금고른|바꿀|바꿔|변경|교체")
@@ -1665,7 +1543,7 @@ PUMASI_REQUEST_PREDICATE_RE = re.compile(
 def has_request_slot_cue(text: str) -> bool:
     """모집 시작 발화에 날짜·장소·할 일·장비·인원·마감 후보가 될 말이 있으면 True."""
     rest = PUMASI_REQUEST_GENERIC_RE.sub("", fast_text(text))
-    if PUMASI_FILTER_CUE_RE.search(rest):  # 날짜·시간대·장소 표현이 서술어에 붙어 있는 경우 ("모집해줘내일")
+    if FILTER_CUE_RE.search(rest):  # 날짜·시간대·장소 표현이 서술어에 붙어 있는 경우 ("모집해줘내일")
         return True
     return not PUMASI_REQUEST_PREDICATE_RE.fullmatch(rest)
 
@@ -2339,19 +2217,13 @@ def my_cancelable_applications(member_id: str) -> dict:
         ],
     }
 
-# 취소를 그만두는 말 ("됐어", "그냥 둘래", "취소 안 할래") [AI 추가] 261008
-PUMASI_CANCEL_STOP_RE = re.compile(
-    r"됐어|됐다|됐습니다|됐고|그냥둘래|그냥둬|그냥놔|그대로둘래|그대로둬|냅둘래|냅둬|놔둘래|놔둬|"
-    r"안취소|취소안|취소하지말|취소하지않|취소말|그만둘래|관둘래"
-)
-
 def parse_fast_cancel_target(text: str, cancel_list: list[dict], selecting: bool) -> Optional[PumasiCancelSelectDecision]:
     """규칙으로 정해지면 결과를, 정해지지 않으면 None (그때만 GPT). [AI 추가] 261008
     selecting: 목록을 보여준 뒤 고르는 단계 (이때만 '됐어' 를 취소 중단으로 본다)"""
     order = parse_fast_order(text, PUMASI_FAST_CANCEL_SELECT_RE)
 
     # 1) 취소 자체를 그만두는 말
-    if selecting and order is None and PUMASI_CANCEL_STOP_RE.search(fast_text(text)):
+    if selecting and order is None and CANCEL_STOP_RE.search(fast_text(text)):
         return PumasiCancelSelectDecision(stop=True)
 
     # 2) 번호·서수 (목록 밖 번호면 대상 없음)
