@@ -11,14 +11,24 @@ import { useFaceCapture } from '../kiosk/face/useFaceCapture';
 import { announce, useSpokenLines } from '../kiosk/speech/announce';
 import { AFTER_LOGIN_KEY, FACE_DECLINED_KEY, FACE_REGISTERED_KEY, IDENTITY_METHOD_KEY, SESSION_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
+import stepArrow from '../assets/photo/step-arrow.svg';
+import stepCheck from '../assets/photo/step-check.svg';
 import FacePreview from './FacePreview';
 import HelpPress from './HelpPress';
-import KioskBar from './KioskBar';
-import TopBarActions from './TopBarActions';
+import PhotoShell from './PhotoShell';
 
 // A-08 얼굴 등록 촬영. 동의 화면을 거치지 않으면 여기 두지 않는다.
-const STEP_LABEL = { front: '1/3', left: '2/3', right: '3/3' };
-const STEP_ORDER = ['front', 'left', 'right'];
+const STEP_ORDER = [
+  { id: 'front', label: '정면' },
+  { id: 'left', label: '왼쪽' },
+  { id: 'right', label: '오른쪽' },
+];
+
+function poseGuide(step) {
+  if (step === 'left') return '고개를 왼쪽으로 살짝 돌려주세요.';
+  if (step === 'right') return '고개를 오른쪽으로 살짝 돌려주세요.';
+  return '정면을 봐주세요.';
+}
 
 export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
   const [copy, setCopy] = useState(() => lineCopy('STEP_front'));
@@ -171,11 +181,25 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
   useSpokenLines(popup === 'save', [lineCopy('SAVE_FAILED').title, lineCopy('SAVE_FAILED').sub]);
   useSpokenLines(popup === 'slow', [lineCopy('STEP_SLOW').title, lineCopy('STEP_SLOW').sub]);
   useSpokenLines(popup === 'camera', [lineCopy('CAMERA_ERROR').title]);
-  useSpokenLines(registered, [lineCopy(doneKey).title, lineCopy(doneKey).sub]);
+  useSpokenLines(registered, [
+    lineCopy(doneKey).title,
+    lineCopy(doneKey).sub,
+    '3초 뒤 원래 보던 화면으로 넘어가요',
+  ]);
 
   const tone = phase === 'stepDone' ? 'ok' : (WARN_CODES.has(statusCode) ? 'warn' : 'normal');
   const arrow = step === 'left' || step === 'right' ? step : null;
-  const popupCopy = popup === 'slow' ? lineCopy('STEP_SLOW') : popup === 'camera' ? lineCopy('CAMERA_ERROR') : lineCopy('SAVE_FAILED');
+  const popupCopy = popup === 'slow'
+    ? { title: '잘 안 되네요', sub: '다시 해 볼까요?' }
+    : popup === 'camera'
+      ? { title: '카메라가 준비되지 않았어요', sub: '얼굴 등록은 다음에 해 주세요' }
+      : { title: '등록이 안 됐어요', sub: '다시 해 볼까요?' };
+  const welcomeGuide = registered || phase === 'preparing' || phase === 'stepDone' ? copy.title : poseGuide(step);
+  const hint = WARN_CODES.has(statusCode) && copy.title
+    ? copy.title
+    : (step === 'left' || step === 'right')
+      ? '화살표 쪽으로 살짝만 돌려주세요.'
+      : (copy.sub || '3초만 그대로 계세요.');
 
   // 저장이 안 됐거나 단계가 너무 길면, 아까 숫자를 다시 보내지 않고 정면(1/3)부터 다시 찍는다.
   const restart = () => {
@@ -188,28 +212,30 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
   };
 
   return (
-    <div className="idle-shell">
-      <header className="idle-topbar">
-        <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <TopBarActions authAction="logout" onExit={() => goToScreen('F-03')} />
-      </header>
-      <section
-        className="idle-stage"
-        aria-label="얼굴 등록"
-        onClick={registered ? leaveNext : undefined}
-      >
-        <div className="confirm-hero face-hero">
-          <div className="face-steps" aria-label="등록 단계">
-            {STEP_ORDER.map((name) => (
-              <AccessibleText
-                as="span"
-                key={name}
-                className={`face-step${step === name ? ' is-current' : ''}`}
-              >
-                {STEP_LABEL[name]}
-              </AccessibleText>
-            ))}
-          </div>
+    <PhotoShell
+      screen="A-08"
+      title="얼굴 등록"
+      guide={registered ? copy.title : welcomeGuide}
+      blurBehind
+      brandBlur
+      hideNote
+      alert={Boolean(popup)}
+      fontSizeMode={fontSizeMode}
+      onToggleFontSize={onToggleFontSize}
+    >
+      {registered ? (
+        <section className="photo-reg-done" aria-label="얼굴 등록 완료">
+          <svg className="photo-offer-check" viewBox="0 0 176 176" aria-hidden="true">
+            <circle cx="88" cy="88" r="76" fill="none" stroke="#1B3529" strokeWidth="8" />
+            <path d="M52 92l24 24 48-54" fill="none" stroke="#1B3529" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <AccessibleText className="photo-reg-done-line">{copy.sub}</AccessibleText>
+          <AccessibleText className="photo-reg-done-line">3초 뒤 원래 보던 화면으로 넘어가요</AccessibleText>
+          <HelpPress className="photo-teal" label="확인" onActivate={leaveNext} />
+        </section>
+      ) : (
+        <section className="photo-register-card" aria-label="얼굴 등록">
+          <RegisterSteps step={step || 'front'} />
           <FacePreview
             progress={progress}
             tone={tone}
@@ -217,37 +243,53 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
             preparing={phase === 'preparing'}
             showCount={statusCode === 'HOLDING' && phase === 'capturing'}
           />
-          <AccessibleText className="confirm-title">{copy.title}</AccessibleText>
-          {copy.sub ? <AccessibleText className="confirm-guide">{copy.sub}</AccessibleText> : null}
-          <HelpPress className="notice-ghost face-alt" label="다음에 할게요" onActivate={decline} />
-        </div>
-      </section>
+          <AccessibleText className="photo-reg-hint">{hint}</AccessibleText>
+          <HelpPress className="photo-teal" label="다음에 할게요" onActivate={decline} />
+        </section>
+      )}
       {popup ? (
-        <div className="home-modal-layer" role="presentation">
-          <div className="home-modal" data-allow-idle role="dialog" aria-modal="true" aria-labelledby="face-popup-title">
-            <AccessibleText id="face-popup-title" className="home-modal-title">{popupCopy.title}</AccessibleText>
-            {popupCopy.sub ? <AccessibleText className="home-modal-guide">{popupCopy.sub}</AccessibleText> : null}
-            <div className="face-actions">
+        <>
+          <div className="photo-face-dim" />
+          <div className="photo-face-popup" data-allow-idle role="dialog" aria-modal="true" aria-labelledby="face-popup-title">
+            <AccessibleText id="face-popup-title" className="photo-face-popup-title">{popupCopy.title}</AccessibleText>
+            <AccessibleText className="photo-face-popup-guide">{popupCopy.sub}</AccessibleText>
+            <div className={`photo-face-popup-actions${popup === 'camera' ? ' is-single' : ''}`}>
               {popup === 'camera' ? (
-                <HelpPress className="notice-primary" label="확인" onActivate={leaveNext} />
+                <HelpPress className="photo-teal" label="확인" onActivate={leaveNext} />
               ) : null}
               {popup === 'slow' ? (
                 <>
-                  <HelpPress className="notice-secondary" label="다음에 할게요" onActivate={decline} />
-                  <HelpPress className="notice-primary" label="처음부터 다시" onActivate={restart} />
+                  <HelpPress className="photo-popup-plain" label="다음에 할게요" onActivate={decline} />
+                  <HelpPress className="photo-teal" label="처음부터 다시" onActivate={restart} />
                 </>
               ) : null}
               {popup === 'save' ? (
                 <>
-                  <HelpPress className="notice-secondary" label="다음에 할게요" onActivate={decline} />
-                  <HelpPress className="notice-primary" label="다시 보내기" onActivate={restart} />
+                  <HelpPress className="photo-popup-plain" label="다음에 할게요" onActivate={decline} />
+                  <HelpPress className="photo-teal" label="다시 보내기" onActivate={restart} />
                 </>
               ) : null}
             </div>
           </div>
-        </div>
+        </>
       ) : null}
-      <KioskBar screen="A-08" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />
-    </div>
+    </PhotoShell>
+  );
+}
+
+function RegisterSteps({ step }) {
+  const index = Math.max(0, STEP_ORDER.findIndex((item) => item.id === step));
+  return (
+    <ol className="photo-reg-steps" aria-label="등록 단계">
+      {STEP_ORDER.map((item, itemIndex) => (
+        <li key={item.id} className={itemIndex === index ? 'is-current' : itemIndex < index ? 'is-done' : ''}>
+          {itemIndex > 0 ? <img className="photo-reg-arrow" src={stepArrow} alt="" /> : null}
+          <span className="photo-reg-mark" aria-hidden="true">
+            {itemIndex < index ? <img src={stepCheck} alt="" /> : itemIndex + 1}
+          </span>
+          <AccessibleText as="span">{item.label}</AccessibleText>
+        </li>
+      ))}
+    </ol>
   );
 }

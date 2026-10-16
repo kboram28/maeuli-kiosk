@@ -10,6 +10,14 @@ function holdCount(progress) {
   return left;
 }
 
+// 유지 안내가 다시 뜨는 순간부터 3초. 진행률은 끊긴 뒤에도 1 근처에 남아 숫자 1만 보여줄 수 있다.
+function holdSecondsLeft(startedAt) {
+  const left = Math.ceil((3000 - (Date.now() - startedAt)) / 1000);
+  if (left < 1) return 1;
+  if (left > 3) return 3;
+  return left;
+}
+
 function Silhouette() {
   return (
     <svg className="face-preview-art" viewBox="0 0 620 620" aria-hidden="true">
@@ -55,7 +63,19 @@ export default function FacePreview({
   feed = true,
 }) {
   const [photoFailed, setPhotoFailed] = useState(false);
+  const [holdTick, setHoldTick] = useState(0);
   const photoRef = useRef(null);
+  const holdStartRef = useRef(0);
+  const wasHoldRef = useRef(false);
+  if (look === 'hold') {
+    if (!wasHoldRef.current) {
+      holdStartRef.current = Date.now();
+      wasHoldRef.current = true;
+    }
+  } else if (wasHoldRef.current) {
+    wasHoldRef.current = false;
+    holdStartRef.current = 0;
+  }
   const showPhoto = feed && look !== 'camera' && !preparing && !CAMERA_MOCK && Boolean(CAMERA_PREVIEW_URL) && !photoFailed;
   const radius = 290;
   const length = 2 * Math.PI * radius;
@@ -65,6 +85,12 @@ export default function FacePreview({
     // 영상이 계속 흐르지 않게
     if (photoRef.current) photoRef.current.src = '';
   }, []);
+
+  useEffect(() => {
+    if (look !== 'hold') return undefined;
+    const id = window.setInterval(() => setHoldTick((value) => value + 1), 200);
+    return () => window.clearInterval(id);
+  }, [look]);
 
   return (
     <div className={`face-preview face-preview--${tone}${look ? ` face-preview--look is-${look}` : ''}`}>
@@ -88,6 +114,9 @@ export default function FacePreview({
         )}
         {look ? (
           <svg className="face-preview-guide" viewBox="0 0 520 520" aria-hidden="true">
+            {look === 'start' ? (
+              <ellipse cx="260" cy="248" rx="168" ry="196" fill="none" stroke="#ffffff" strokeWidth="8" strokeDasharray="14 16" />
+            ) : null}
             {look === 'hold' || look === 'check' ? (
               <ellipse cx="260" cy="248" rx="168" ry="196" fill="none" stroke="#2f6b4f" strokeWidth="10" />
             ) : null}
@@ -128,7 +157,7 @@ export default function FacePreview({
         </svg>
         )}
         {look === 'hold' ? (
-          <span className="photo-face-badge">{holdCount(progress)}</span>
+          <span key={holdTick} className="photo-face-badge">{holdSecondsLeft(holdStartRef.current || Date.now())}</span>
         ) : null}
         {look === 'check' ? (
           <span className="photo-face-badge is-check" aria-hidden="true">✓</span>

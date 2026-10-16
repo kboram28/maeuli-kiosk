@@ -898,7 +898,7 @@ button {
   z-index: 3;
   border: 0;
   background: var(--maeuli-photo-sidebar-backdrop);
-  backdrop-filter: blur(14px);
+  /* 프레임이 scale로 줄어 있을 때 backdrop-filter는 뒤 화면을 위아래로 뒤집어 두 장으로 그린다. */
 }
 
 .kiosk-ai-icon {

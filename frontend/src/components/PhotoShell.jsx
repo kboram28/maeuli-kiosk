@@ -14,6 +14,7 @@ export default function PhotoShell({
   noteInset = false,
   hideWelcome = false,
   hideNote = false,
+  alert = false,
   screen,
   member,
   fontSizeMode,
@@ -22,7 +23,7 @@ export default function PhotoShell({
   children,
 }) {
   return (
-    <div className={`idle-shell id-shell photo-shell${blurBehind ? ' photo-shell--popup' : ''}`}>
+    <div className={`idle-shell id-shell photo-shell${blurBehind ? ' photo-shell--popup' : ''}${alert ? ' photo-shell--alert' : ''}`}>
       {/* ① 배경 사진 */}
       <img className="photo-bg" src={photoBg} alt="" />
       {/* ② 머리 그라데이션 */}

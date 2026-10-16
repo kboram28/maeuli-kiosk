@@ -66,7 +66,6 @@
   height: 892px;
   border-radius: 161.6px;
   background: rgba(217, 217, 217, 0.1);
-  backdrop-filter: blur(24px);
   filter: blur(8px);
   pointer-events: none;
 }
@@ -96,7 +95,6 @@
   inset: 0;
   z-index: 1;
   background: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(16px);
 }
 
 /* 792:1928 AI 상태. 모양만 새싹+글자. 옛 .idle-ai-status(106×72)보다 구체하게 덮는다. */
@@ -797,25 +795,26 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 28px;
+  gap: 24px;
   width: 952px;
-  padding: 48px 56px 40px;
+  padding: 40px 56px 36px;
   border-radius: 48px;
   background: var(--maeuli-photo-white);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
 
 .photo-face-card .face-preview {
-  width: 720px;
-  height: 560px;
+  width: 840px;
+  height: 720px;
 }
 
 .photo-face-card .face-preview-frame {
-  width: 520px;
-  height: 520px;
+  width: 640px;
+  height: 720px;
+  overflow: hidden;
   border-radius: 48px;
-  background: #d7e0e3;
-  color: #8ea3a8;
+  background: #e7ecee;
+  color: #c5ced2;
 }
 
 .photo-face-card .face-preview--camera .face-preview-frame {
@@ -826,9 +825,9 @@
 .photo-face-person {
   position: absolute;
   left: 50%;
-  top: 54%;
-  width: 280px;
-  height: 320px;
+  top: 50%;
+  width: 48%;
+  height: 62%;
   transform: translate(-50%, -50%);
 }
 
@@ -843,8 +842,7 @@
 
 .photo-face-card .face-preview-photo {
   border-radius: 0;
-  /* 시안 타원(260,248 r168,196)과 같은 자리. 실서버 영상이 이 안에 붙는다. */
-  clip-path: ellipse(32.3% 37.7% at 50% 47.7%);
+  clip-path: none;
   background: #d7e0e3;
 }
 
@@ -898,6 +896,375 @@
 }
 
 /* RUN018 토스트. 가림판 없음. 1143:4429 */
+/* RUN028 얼굴 등록 제안. 카드 64,560 · 952×920 · 안쪽 40 · 글 간격 48 · 버튼 872×127 간격 24 */
+.photo-offer-card {
+  position: absolute;
+  left: 64px;
+  top: 560px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  width: 952px;
+  height: 920px;
+  padding: 40px;
+  border-radius: 48px;
+  background: var(--maeuli-photo-white);
+  overflow: hidden;
+}
+
+.photo-offer-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 48px;
+  width: 872px;
+}
+
+.photo-offer-check {
+  width: 176px;
+  height: 176px;
+}
+
+.photo-shell .photo-offer-title,
+.photo-shell .photo-offer-guide {
+  width: 872px;
+  margin: 0;
+  color: var(--maeuli-photo-forest);
+  text-align: center;
+  white-space: pre-line;
+}
+
+.photo-shell .photo-offer-title {
+  font-size: 56px;
+  font-weight: var(--fw-regular);
+  line-height: 78.4px;
+}
+
+.photo-shell .photo-offer-guide {
+  font-size: 40px;
+  font-weight: var(--fw-regular);
+  line-height: 56px;
+}
+
+.photo-offer-actions,
+.photo-consent-actions,
+.photo-face-popup-actions {
+  display: flex;
+  gap: 24px;
+}
+
+.photo-offer-actions {
+  flex-direction: column;
+  width: 872px;
+}
+
+.photo-offer-actions .photo-teal,
+.photo-register-card .photo-teal {
+  width: 872px;
+  height: 127px;
+  border: 2.5px solid var(--maeuli-photo-forest);
+}
+
+/* RUN029 동의. 카드 64,500 · 952×1063. 항목 간격 32, 안내·버튼 앞 72 */
+.photo-consent-card,
+.photo-register-card {
+  position: absolute;
+  left: 64px;
+  top: 500px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 952px;
+  height: 1063px;
+  padding: 40px 40px 40px;
+  border-radius: 48px;
+  background: var(--maeuli-photo-white);
+}
+
+.photo-consent-card {
+  justify-content: flex-start;
+  gap: 72px;
+}
+
+.photo-consent-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  width: 872px;
+}
+
+.photo-consent-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  width: 872px;
+}
+
+.photo-consent-icon {
+  display: flex;
+  flex: 0 0 96px;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+}
+
+.photo-consent-icon svg {
+  width: 96px;
+  height: 96px;
+}
+
+.photo-shell .photo-consent-text {
+  display: flex;
+  flex-direction: column;
+  width: 752px;
+  margin: 0;
+  color: var(--maeuli-photo-forest);
+  font-size: 40px;
+  font-weight: var(--fw-regular);
+  line-height: 56px;
+}
+
+.photo-shell .photo-consent-label {
+  font-weight: var(--fw-bold);
+}
+
+.photo-shell .photo-consent-note {
+  width: 872px;
+  margin: 0;
+  color: var(--maeuli-photo-forest);
+  font-size: 40px;
+  font-weight: var(--fw-regular);
+  line-height: 56px;
+  text-align: center;
+  white-space: pre-line;
+}
+
+.photo-consent-actions .photo-teal {
+  width: 424px;
+  height: 127px;
+  border: 2.5px solid var(--maeuli-photo-forest);
+}
+
+/* RUN030–032 촬영. 단계 624×160, 미리보기 484×546, 안내 56, 버튼 127, 사이 24 */
+.photo-register-card {
+  gap: 24px;
+  padding-bottom: 62px;
+}
+
+.photo-reg-steps {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 72px;
+  width: 624px;
+  height: 160px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.photo-reg-steps li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 160px;
+  color: var(--maeuli-photo-forest);
+  font-size: 40px;
+  line-height: 56px;
+}
+
+.photo-reg-arrow {
+  position: absolute;
+  left: -60px;
+  top: 28px;
+  width: 48px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.photo-reg-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  border: 4px solid var(--maeuli-photo-forest);
+  border-radius: 50%;
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+}
+
+.photo-reg-mark img {
+  width: 48px;
+  height: 36px;
+}
+
+.photo-reg-steps li.is-current .photo-reg-mark {
+  background: var(--maeuli-photo-forest);
+  color: var(--maeuli-photo-white);
+}
+
+.photo-reg-steps li:not(.is-current):not(.is-done) {
+  opacity: 0.4;
+}
+
+.photo-shell .photo-register-card .face-preview {
+  width: 484px;
+  height: 546px;
+}
+
+.photo-shell .photo-register-card .face-preview-frame {
+  width: 484px;
+  height: 546px;
+  overflow: hidden;
+  border-radius: 48px;
+  background: #e7ecee;
+}
+
+.photo-shell .photo-register-card .face-arrow {
+  display: none;
+}
+
+.photo-shell .photo-register-card .face-count {
+  top: auto;
+  bottom: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 117px;
+  height: 117px;
+  border-radius: 50%;
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-forest);
+  font-size: 56px;
+  transform: translateX(-50%);
+}
+
+/* RUN038 등록 완료. 카드 64,600 · 952×760 · 안쪽 48 40 · 간격 40 · 글 40/56 · 확인 872×127 */
+.photo-reg-done {
+  position: absolute;
+  left: 64px;
+  top: 600px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 40px;
+  width: 952px;
+  height: 760px;
+  padding: 48px 40px;
+  border-radius: 48px;
+  background: var(--maeuli-photo-white);
+}
+
+.photo-shell .photo-reg-done-line {
+  width: 872px;
+  margin: 0;
+  color: var(--maeuli-photo-forest);
+  font-size: 40px;
+  font-weight: var(--fw-regular);
+  line-height: 56px;
+  text-align: center;
+}
+
+.photo-reg-done .photo-teal {
+  width: 872px;
+  height: 127px;
+  margin-top: 0;
+  border: 2.5px solid var(--maeuli-photo-forest);
+}
+
+.photo-shell .photo-reg-hint {
+  width: 872px;
+  min-height: 56px;
+  margin: 0;
+  color: var(--maeuli-photo-forest);
+  font-size: 40px;
+  font-weight: var(--fw-regular);
+  line-height: 56px;
+  text-align: center;
+}
+
+/* RUN033–035 오류 창. 150,698 · 780×556. 제목 y90, 본문 y200, 버튼 y376 */
+.photo-face-dim {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: rgba(27, 53, 41, 0.45);
+}
+
+.photo-shell--alert .photo-brand,
+.photo-shell--alert .photo-ai,
+.photo-shell--alert .photo-dock {
+  z-index: 6;
+}
+
+.photo-face-popup {
+  position: absolute;
+  left: 150px;
+  top: 698px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 780px;
+  height: 556px;
+  padding: 90px 48px 70px;
+  border-radius: 48px;
+  background: var(--maeuli-photo-white);
+}
+
+.photo-shell .photo-face-popup-title {
+  width: 684px;
+  margin: 0;
+  color: var(--maeuli-photo-forest);
+  font-size: 56px;
+  font-weight: var(--fw-bold);
+  line-height: 78px;
+  text-align: center;
+}
+
+.photo-shell .photo-face-popup-guide {
+  width: 684px;
+  margin: 32px 0 0;
+  color: var(--maeuli-photo-forest);
+  font-size: 40px;
+  font-weight: var(--fw-regular);
+  line-height: 56px;
+  text-align: center;
+}
+
+.photo-face-popup-actions {
+  margin-top: 120px;
+}
+
+.photo-popup-plain,
+.photo-face-popup-actions .photo-teal {
+  width: 330px;
+  height: 110px;
+  border: 2.5px solid var(--maeuli-photo-forest);
+  border-radius: 28px;
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+}
+
+.photo-popup-plain {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-forest);
+}
+
+.photo-face-popup-actions.is-single .photo-teal {
+  width: 684px;
+}
+
 .photo-toast {
   position: absolute;
   left: 160px;
