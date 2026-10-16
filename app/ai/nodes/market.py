@@ -216,13 +216,16 @@ def matches_market_product_filter(product: dict, f: MarketProductFilter) -> bool
     return any(compact(_normalize_product_name(keyword)) in text for keyword in f.keywords)
 
 
-def market_product_list_response(state: AppState, shown: list[dict], heading: str) -> dict:  # [AI 추가] 261007
+def market_product_list_response(state: AppState, shown: list[dict], heading: str) -> dict:  # [AI 추가] 261007 [AI 수정] 261016
     lines = [heading]
     lines.extend(_product_line(i, product) for i, product in enumerate(shown, 1))
-    lines.append("어떤 상품을 주문하시겠어요?" if state.get("member_id") else "주문은 본인 확인을 하신 뒤에 할 수 있어요.")
+    # [AI 수정] 261016 마지막 안내 문장은 소리로도 읽어야 해서 따로 둔다
+    closing = "어떤 상품을 주문하시겠어요?" if state.get("member_id") else "주문은 본인 확인을 하신 뒤에 할 수 있어요."
+    lines.append(closing)
 
     return {
-        "response": "\n".join(lines),
+        "response": "\n".join(lines),  # 화면·자막·테스트에는 상품 목록까지 전부 보여준다
+        "speech": [heading, closing],  # [AI 추가] 261016 소리로는 첫 문장과 마지막 질문만 읽는다 (상품 목록은 화면에 보인다)
         "action": "OPEN_MARKET_PRODUCT_LIST",
         "market_product_list": shown,
     }
@@ -265,7 +268,9 @@ def search_market_products(state: AppState, products: list[dict], text: str) -> 
     condition = "·".join(k for k in keywords if k not in missing)
     response = market_product_list_response(state, found, f"'{condition}'에 맞는 상품이에요.")
     if missing:  # 일부만 있으면 없는 물건을 먼저 알려 준다 ("떡이랑 라면 있어?")
-        response["response"] = f"{_with_topic(', '.join(missing))} {MARKET_NOT_SOLD}\n" + response["response"]
+        not_sold = f"{_with_topic(', '.join(missing))} {MARKET_NOT_SOLD}"  # [AI 수정] 261016 화면 문장과 읽기 문장에 같이 쓰려고 따로 둔다
+        response["response"] = f"{not_sold}\n" + response["response"]
+        response["speech"] = [not_sold, *response["speech"]]  # [AI 추가] 261016 없는 물건 안내도 소리로 읽는다
     return response
 
 # [백엔드 추가] 260930 — 실제 상품명과 겹치는 글자가 전혀 없는 구어체 표현만 여기 추가한다.
