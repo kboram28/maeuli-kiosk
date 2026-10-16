@@ -254,6 +254,10 @@ class AIChatOut(BaseModel):
     # 소리가 아예 안 나올 수 있다. speak() 처럼 문장 배열을 순서대로 재생하는 함수에 response
     # 대신 이 배열을 넘기면, 문장마다 짧게 합성되어 훨씬 빨리·안정적으로 재생된다.
     response_sentences: list[str] = []
+    # [AI 추가] 261016 소리로 읽을 문장. 값이 있으면 response_sentences 대신 이것만 읽고,
+    # 자막은 그대로 response_sentences 를 쓴다. null 이면 지금처럼 response_sentences 를 읽는다.
+    # 예) 상품 목록: 자막은 상품 20개까지 전부, 소리는 "현재 주문 가능한 상품이에요." + "어떤 상품을 주문하시겠어요?"
+    speech_sentences: list[str] | None = None
     # [백엔드 추가] 260930 — 품앗이 모집 입력 중(PUMASI_REQUEST_COLLECTING)일 때만 채워진다.
     # task/work_date/time_slot/place/headcount/equipment 중 음성으로 이미 답한 값만 담긴다.
     pumasi_request_state: dict | None = None
@@ -323,6 +327,7 @@ async def chat(
         selected_agent = result.get("selected_agent")
         should_end = result.get("should_end", False)
         action = result.get("action")  # [AI 추가] 260929
+        speech = result.get("speech") or None  # [AI 추가] 261016
         # [백엔드 수정] 대화 기록(thread)은 세션 내내 이어지는 하나의 상태라, 완료 시점에만 한 번
         # 채워진 값이 다음 턴들에도 그대로 남아있다. 지금 턴의 action이 실제로 그 완료일 때만 내보낸다.
         help_request_id = result.get("help_request_id") if action in (
@@ -359,6 +364,7 @@ async def chat(
     except BackendUserError as e:
         # 백엔드가 사용자에게 알려 주라고 한 오류(회원 전용, 마감, 중복 지원 등)는 대화 응답으로 돌려준다
         response_text, selected_agent, should_end, action = e.message, None, False, None  # [AI 수정] 260929
+        speech = None  # [AI 추가] 261016
         help_request_id = market_request_id = None
         notice_id = notice_version_no = None
         pumasi_request_state = None
@@ -368,6 +374,7 @@ async def chat(
     except requests.RequestException:
         response_text = "잠시 문제가 생겼어요. 조금 뒤 다시 말씀해 주세요."
         selected_agent, should_end, action = None, False, None  # [AI 수정] 260929
+        speech = None  # [AI 추가] 261016
         help_request_id = market_request_id = None
         notice_id = notice_version_no = None
         pumasi_request_state = None
@@ -387,7 +394,7 @@ async def chat(
     audio = None
     if data.tts and response_text:
         try:
-            audio = await get_speech(response_text)
+            audio = await get_speech(" ".join(speech) if speech else response_text)  # [AI 수정] 261016 읽기 문장이 있으면 그것만 합성한다
         except AppError:
             audio = None
 
@@ -414,6 +421,7 @@ async def chat(
         notice_version_no=notice_version_no,
         focus_record_id=focus_record_id,  # [백엔드 추가] 261013
         response_sentences=_split_sentences(response_text),
+        speech_sentences=speech,  # [AI 추가] 261016
         pumasi_request_state=pumasi_request_state,
         market_cancel=market_cancel,
         # [AI 추가] 261012 서버 쪽 단계별 시간(세션 확인·그래프·TTS)도 함께 담는다 (merge 중 빠진 것을 되살림)

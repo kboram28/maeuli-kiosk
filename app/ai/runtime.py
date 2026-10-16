@@ -20,6 +20,7 @@ def chat_once(  # 텍스트/음성
             "session_id": session_id,  # [백엔드 수정]
             "user_profile": user_profile,
             "response": "",
+            "speech": None,  # [AI 추가] 261016 대화 기록에 남은 앞 턴의 읽기 문장이 이번 답에 섞이지 않게 매 턴 비운다
         },
         config={
             "configurable": {
