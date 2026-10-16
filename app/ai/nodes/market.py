@@ -97,7 +97,8 @@ def market_node(state: AppState):
         }
 
     # "장터 물건 보여줘" 처럼 상품 목록만 보는 말은 분류할 것 없이 구매(목록)로 보낸다 [AI 추가] 261007
-    if parse_market_fast_search(text) == MARKET_FAST_BROWSE:
+    # [AI 수정] 261016 "장터 가서 물건 사고 싶어" 처럼 상품을 말하지 않은 장보기 말도 구매(목록)로 보낸다
+    if parse_market_fast_search(text) == MARKET_FAST_BROWSE or is_market_shopping_start(text):
         print("[market-fastpath] generic product browse (route skipped)")
         return {
             "market_intent": "MARKET_PURCHASE",
@@ -108,6 +109,11 @@ def market_node(state: AppState):
         "user_message": text,
         "market_order_phase": phase or "없음",
     })
+
+    # [AI 추가] 261016 장바구니·담은 물건을 말하지 않았으면 장바구니로 보내지 않고 구매로 본다
+    if intent == "MARKET_CART" and not MARKET_CART_WORD_RE.search(re.sub(r"\s", "", text)):
+        print("[market-route] MARKET_CART without cart words -> MARKET_PURCHASE")
+        intent = "MARKET_PURCHASE"
 
     # [AI 추가] 260929
     # 구매가 아닌 기능(취소·내역·장바구니·방문 일정)을 잠시 쓰러 가도 담아 둔 물건은 남긴다.
@@ -348,6 +354,34 @@ def parse_market_fast_search(text: str) -> str | list[str] | None:
 
     return keywords or MARKET_FAST_BROWSE
 
+# ── 상품을 말하지 않은 장보기 말 [AI 추가] 261016 ──────────────────────────
+# "장터 가서 물건 좀 사고 싶다", "장 보러 왔어" 처럼 사겠다는 말만 있고 상품·수량이 없으면 주문 단계와 상관없이 전체 상품 목록을 보여준다.
+# 주문 중(awaiting_product·collecting)에 이 말을 주문 추출로 보내면 아무것도 못 읽어 장바구니 확인으로 넘어가
+# "장바구니가 비어 있어요" 가 나오고 상품 목록 화면으로 가지 않았다.
+# 확인 질문에 대한 "살래"·"살게" 를 장보기로 잘못 읽지 않도록 장터·물건 같은 말이 함께 있을 때만 본다.
+MARKET_SHOPPING_VERB_RE = re.compile(r"사고싶|사고파|살래|살게|살까|사려|사러|사야|사볼|장보|장봐|쇼핑")
+MARKET_SHOPPING_ANCHOR_RE = re.compile(r"장터|시장|물건|물품|상품|장보|장봐|장을|장좀|쇼핑")
+MARKET_SHOPPING_MOVE_RE = re.compile(r"(?:가서|가고|와서)$")  # "장터가서" -> "장터"
+MARKET_SHOPPING_FILLER = {"가서", "가", "가고", "와서", "보러", "보고", "보려고", "볼래", "왔어", "왔다", "왔는데", "싶다", "싶어", "싶은데", "싶네", "하려고", "하고", "사고"}
+
+def is_market_shopping_start(text: str) -> bool:
+    compact_text = re.sub(r"[^0-9A-Za-z가-힣]", "", text or "")
+    if not (MARKET_SHOPPING_VERB_RE.search(compact_text) and MARKET_SHOPPING_ANCHOR_RE.search(compact_text)):
+        return False
+
+    # 아는 말(장터·물건·사고 싶다…)을 지우고 남는 말이 있으면 상품이나 수량을 말한 것이다 ("장터에서 계란 사고 싶어")
+    for token in re.sub(r"[^0-9A-Za-z가-힣\s]", " ", text).split():
+        word = _strip_fast_ending(MARKET_SHOPPING_MOVE_RE.sub("", token))
+        word = MARKET_SHOPPING_MOVE_RE.sub("", word)
+        if (not word or MARKET_SHOPPING_VERB_RE.match(word)
+                or {word, _strip_fast_particle(word)} & (MARKET_FAST_FILLER | MARKET_SHOPPING_FILLER)):
+            continue
+        return False
+    return True
+
+# 장바구니는 장바구니·담은 물건을 말했을 때만 보여준다 [AI 추가] 261016
+MARKET_CART_WORD_RE = re.compile(r"바구니|카트|담은|담긴|담았|담아둔|담아놓|담아놨|고른|골라둔|골라놓")
+
 def _fast_keyword_products(keyword: str, products: list[dict]) -> tuple[str, list[dict]]:
     # 말 그대로 먼저 찾고, 없으면 조사를 떼고 찾는다 ("라면이랑" -> "라면"). 별칭("물" -> "생수")은 matches_market_product_filter 가 적용한다
     for candidate in dict.fromkeys((keyword, _strip_fast_particle(keyword))):
@@ -489,8 +523,9 @@ def market_order_node(state: AppState):
     phase = state.get("market_order_phase")
 
     session_token = state.get("session_token")
+    shopping = is_market_shopping_start(text)  # [AI 추가] 261016 상품을 말하지 않은 장보기 말이면 늘 전체 상품 목록
 
-    if phase == "confirming":
+    if phase == "confirming" and not shopping:  # [AI 수정] 261016 확인 중이어도 장보기 말이면 아래에서 목록을 다시 보여준다
         return {}
 
     # 최초 진입
@@ -514,8 +549,12 @@ def market_order_node(state: AppState):
                 "active_flow": "market"
             }
 
+        # [AI 추가] 261016 상품을 말하지 않은 장보기 말은 주문 추출 LLM 없이 바로 전체 목록
+        if shopping:
+            listing = None
+
         # [AI 수정] 261007 목록·상품 검색 ("장터 물건 보여줘", "라면 있어?") 은 주문 추출 LLM 을 부르지 않는다
-        if parse_market_fast_search(text) is not None:
+        elif parse_market_fast_search(text) is not None:
             listing = search_market_products(state, products, text)
 
         # [AI 추가] 260930 첫마디에 상품과 수량을 같이 말했으면 ("계란 하나, 우유 하나 시킬래")
@@ -554,6 +593,15 @@ def market_order_node(state: AppState):
             "action": "MARKET_SERVICE_ERROR",
             "response": products.get("user_message", "장터 상품 정보를 불러오지 못했어요."),
             "market_order_phase": "awaiting_product",
+        }
+
+    # [AI 추가] 261016 주문 중에 다시 "장터 가서 물건 사고 싶어" 라고 하면 담아 둔 주문은 그대로 두고 전체 상품 목록을 보여준다
+    # (주문 추출로 보내면 아무것도 못 읽어 장바구니 확인으로 넘어가 "장바구니가 비어 있어요" 가 나왔다)
+    if shopping:
+        return {
+            **market_product_list_response(state, products, "현재 주문 가능한 상품이에요."),
+            "market_order_phase": "awaiting_product",
+            "market_confirm": None,  # 확인 중이었으면 확인 단계를 풀어 다음 "응" 이 주문을 확정하지 않게 한다
         }
 
     # 주문하다가 목록·상품을 찾으면 ("세제 있어?") 담아 둔 주문은 그대로 두고 추린 목록을 보여준다 [AI 추가] 261007
