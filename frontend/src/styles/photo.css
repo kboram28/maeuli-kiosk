@@ -98,16 +98,18 @@
 }
 
 /* 792:1928 AI 상태. 모양만 새싹+글자. 옛 .idle-ai-status(106×72)보다 구체하게 덮는다. */
+/* 10/16 「말하는 중」처럼 긴 문구는 142칸에 안 들어가 새싹 위로 내려앉았다. 오른쪽 64에 붙이고 한 줄로 둔다. */
 .idle-ai-status.photo-ai {
   position: absolute;
-  left: 758px; /* 64+952-258 */
+  right: 64px;
+  left: auto;
   top: 48px;
   z-index: 3;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 16px;
-  width: 258px;
+  width: auto;
   height: 176px;
   padding: 0;
   border: 0;
@@ -116,6 +118,7 @@
   font-size: 40px;
   font-weight: var(--fw-medium);
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 .photo-ai img {
@@ -123,13 +126,14 @@
   height: 112px;
 }
 
-/* 792:1928 글자는 142 칸 가운데 */
+/* 792:1928 대기 중은 142칸. 더 긴 상태는 칸을 늘려 한 줄로 둔다. */
 .idle-ai-status.photo-ai span {
-  width: 142px;
+  width: auto;
   font-size: 40px;
   font-weight: var(--fw-medium);
   line-height: 56px;
-  text-align: center;
+  text-align: left;
+  white-space: nowrap;
 }
 
 /* 792:1944 인사 */
@@ -1284,4 +1288,349 @@
   font-weight: var(--fw-bold);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
   pointer-events: none;
+}
+
+/* 10/16 내 정보. RUN043 고르는 화면 1349:17424 */
+.my-hub,
+.my-hist,
+.my-face {
+  position: absolute;
+  left: 64px;
+  top: 260px;
+  z-index: 3;
+  width: 952px;
+}
+
+.photo-shell .my-hub-hello,
+.photo-shell .my-hist-title,
+.photo-shell .my-face-title {
+  display: block;
+  margin: 0;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 56px;
+  font-weight: var(--fw-bold);
+  line-height: 78px;
+}
+
+.photo-shell .my-hub-guide,
+.photo-shell .my-face-guide {
+  display: block;
+  margin: 24px 0 0;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 40px;
+  font-weight: var(--fw-regular);
+  line-height: 56px;
+  white-space: pre-line;
+}
+
+.my-hub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  margin-top: 116px;
+}
+
+.my-hub-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  width: 952px;
+  height: 248px;
+  padding: 0 40px;
+  border: 0;
+  border-radius: 40px;
+  background: var(--maeuli-photo-teal);
+  color: var(--maeuli-photo-white);
+  text-align: left;
+}
+
+.my-hub-row[aria-disabled='true'] {
+  cursor: default;
+}
+
+.my-hub-icon {
+  display: flex;
+  flex: 0 0 96px;
+  width: 96px;
+  height: 96px;
+}
+
+.my-hub-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.my-hub-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 620px;
+}
+
+.my-hub-copy strong {
+  font-size: 56px;
+  font-weight: var(--fw-regular);
+  line-height: 78px;
+}
+
+.my-hub-copy span {
+  font-size: 40px;
+  font-weight: var(--fw-regular);
+  line-height: 56px;
+}
+
+.my-hub-arrow {
+  margin-left: auto;
+  width: 56px;
+  color: var(--maeuli-photo-card-label);
+  font-size: 96px;
+  line-height: 96px;
+}
+
+/* RUN044 신청 내역 1349:17451 · RUN046 1349:17536 · RUN047 1349:17575 */
+.photo-shell .my-hist-guide {
+  display: block;
+  margin: 12px 0 0;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 40px;
+  font-weight: var(--fw-regular);
+  line-height: 64px;
+}
+
+.my-file {
+  display: flex;
+  height: 1136px;
+  margin-top: 46px;
+}
+
+.my-tabs {
+  display: flex;
+  flex: 0 0 112px;
+  flex-direction: column;
+  width: 112px;
+}
+
+.my-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 88px;
+  height: 284px;
+  margin-left: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 28px 0 0 28px;
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-teal);
+}
+
+.my-tab.is-on {
+  width: 112px;
+  margin-left: 0;
+  background: var(--maeuli-photo-teal);
+  color: var(--maeuli-photo-white);
+}
+
+.my-tab strong,
+.my-tab em {
+  font-size: 40px;
+  font-style: normal;
+  font-weight: var(--fw-bold);
+  line-height: 48px;
+  text-align: center;
+  white-space: pre-line;
+}
+
+.my-tab.is-on em {
+  color: var(--maeuli-photo-card-label);
+}
+
+.my-file-body {
+  position: relative;
+  flex: 1 1 auto;
+  height: 1136px;
+  background: var(--maeuli-photo-white);
+}
+
+.my-file-scroll {
+  position: absolute;
+  top: 32px;
+  right: 36px;
+  bottom: 32px;
+  left: 24px;
+  overflow: auto;
+}
+
+.my-card {
+  width: 744px;
+  margin: 0 0 32px;
+}
+
+button.my-card-open {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.my-visit-body {
+  position: relative;
+  width: 952px;
+  height: 1136px;
+  margin-top: 46px;
+  background: var(--maeuli-photo-white);
+}
+
+.photo-shell .my-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 224px;
+  height: 64px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 28px 28px 0 0;
+  background: var(--maeuli-photo-teal);
+  color: var(--maeuli-photo-white);
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+  line-height: 56px;
+}
+
+.my-card-body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: -2px;
+  padding: 24px;
+  border-radius: 0 28px 28px 28px;
+  background: var(--maeuli-photo-row);
+}
+
+.my-card-body.is-plain {
+  margin-top: 0;
+  border-radius: 28px;
+}
+
+.my-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 432px;
+}
+
+.my-card-main strong {
+  color: var(--maeuli-photo-teal);
+  font-size: 44px;
+  font-weight: var(--fw-bold);
+  line-height: 62px;
+}
+
+.my-card-main span {
+  color: var(--maeuli-photo-teal);
+  font-size: 40px;
+  font-weight: var(--fw-regular);
+  line-height: 56px;
+}
+
+.photo-shell .my-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 184px;
+  height: 84px;
+  margin: 0 0 0 auto;
+  padding: 12px;
+  border-radius: 24px;
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-teal);
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+  line-height: 56px;
+  text-align: center;
+}
+
+.my-chev {
+  flex: 0 0 48px;
+  color: var(--maeuli-photo-teal);
+  font-size: 48px;
+  line-height: 64px;
+  text-align: center;
+}
+
+.photo-shell .my-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  margin: 0;
+  color: var(--maeuli-photo-teal);
+  font-size: 40px;
+  line-height: 56px;
+  text-align: center;
+}
+
+/* RUN045 등록됨 1349:17520 · RUN048 미등록 1349:17595 · RUN049 얼굴 로그인 1349:17610 */
+.my-face-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+  width: 952px;
+  margin-top: 142px;
+  padding: 48px 32px;
+  border-radius: 40px;
+  background: var(--maeuli-photo-white);
+}
+
+.my-face-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 176px;
+  height: 176px;
+  color: var(--maeuli-photo-teal);
+}
+
+.my-face-mark svg {
+  width: 154px;
+  height: 154px;
+}
+
+.photo-shell .my-face-lead,
+.photo-shell .my-face-sub {
+  width: 888px;
+  margin: 0;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 40px;
+  font-weight: var(--fw-regular);
+  line-height: 56px;
+  text-align: center;
+  white-space: pre-line;
+}
+
+.photo-shell .my-face-lead {
+  font-size: 44px;
+  line-height: 62px;
+}
+
+.my-face-actions {
+  display: flex;
+  gap: 24px;
+  width: 888px;
+}
+
+.my-face-actions .photo-teal {
+  flex: 1 1 432px;
+  width: auto;
+  height: 110px;
+  box-shadow: none;
+}
+
+.my-face-actions.is-single .photo-teal {
+  flex-basis: 888px;
 }

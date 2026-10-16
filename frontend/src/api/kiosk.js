@@ -363,6 +363,13 @@ export const getMyMarketRequests = (q = {}) =>
   api('/api/me/market-requests', { query: q });
   // → { total_request_count, visits[{visit_id, visit_date, items[], expected_total}] }
 
+/**
+ * 내 신청 현황 한눈에 보기. GET /api/me/applications
+ * 품앗이 지원·마트 주문·농기계 신청을 카테고리로 나눠 준다. 복지 관심은 이 화면에 그리지 않는다.
+ */
+export const getMyApplications = () => api('/api/me/applications');
+  // → { pumasi[], market[], equipment[], welfare[], total_count }
+
 /** API-MKT-06 신청한 품목의 수량을 바꾸거나 그 줄만 취소한다. */
 export const patchMarketRequestItem = (itemId, { expectedVersion, action, quantity }) =>
   api(`/api/market/request-items/${itemId}`, {
