@@ -1305,8 +1305,13 @@ button {
 }
 
 /* 공지 팝업(내용이 바뀌었어요 등)도 [메뉴] 버튼보다 위에 둔다. */
+/* 10/16 품앗이·공동구매·얼굴 팝업도 [메뉴]·[뒤로] 위로 — Figma 07 팝업 화면은 버튼이 가림판 아래 */
 .idle-shell.is-side-menu .notice-stage:has(.help-dialog-layer),
-.idle-shell.is-side-menu .notice-stage:has(.home-modal-layer) {
+.idle-shell.is-side-menu .notice-stage:has(.home-modal-layer),
+.idle-shell.is-side-menu .notice-stage:has(.market-overlay),
+.idle-shell.is-side-menu .notice-stage:has(.help-scrim),
+.idle-shell.is-side-menu .idle-stage:has(.help-dialog-layer),
+.idle-shell.is-side-menu .idle-stage:has(.home-modal-layer) {
   z-index: 4;
 }
 

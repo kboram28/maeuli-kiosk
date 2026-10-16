@@ -1198,9 +1198,9 @@
   background: rgba(27, 53, 41, 0.45);
 }
 
+/* 10/16 등록 오류 가림판(z-index 4)이 [메뉴]·[뒤로](z-index 2)를 덮는다. 머리글·새싹만 선명하게. Figma 07 */
 .photo-shell--alert .photo-brand,
-.photo-shell--alert .photo-ai,
-.photo-shell--alert .photo-dock {
+.photo-shell--alert .photo-ai {
   z-index: 6;
 }
 
