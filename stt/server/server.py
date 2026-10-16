@@ -8,7 +8,7 @@ from faster_whisper import WhisperModel
 
 app = FastAPI(title="M-AI STT Server")
 
-MODEL_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "small")
+MODEL_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "large-v3-turbo")  # [AI 수정] 261016 small → large-v3-turbo
 UPLOAD_DIR = Path("/app/uploads")
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
