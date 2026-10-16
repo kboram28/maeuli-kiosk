@@ -43,7 +43,7 @@ function DockButton({ className, label, disabled, onActivate, children }) {
   );
 }
 
-// 메인·대기·본인 확인의 [메뉴]와 왼쪽 사이드바. 대화창은 [문자로 보기]로 연다.
+// [메뉴] 쓰는 전 화면의 [메뉴]와 왼쪽 사이드바. 대화창은 [문자로 보기]로 연다.
 export default function SideMenu({
   screen,
   member,
