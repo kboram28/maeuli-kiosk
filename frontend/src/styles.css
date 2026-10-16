@@ -1293,6 +1293,12 @@ button {
   padding-bottom: var(--side-menu-safe);
 }
 
+/* 10/16 얼굴 동의·등록·내 정보도 [메뉴]·[뒤로](112+24+112, 아래 32)에 가리지 않게 */
+.idle-shell.is-side-menu .idle-stage {
+  position: relative;
+  padding-bottom: var(--side-menu-safe);
+}
+
 /* 마치실까요 팝업이 떠 있으면 [메뉴] 버튼은 그 막 아래에 깔린다. */
 .idle-shell.is-side-menu .home-stage:has(.home-modal-layer) {
   z-index: 4;

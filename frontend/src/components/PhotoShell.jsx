@@ -1,5 +1,6 @@
 import AccessibleText from '../AccessibleText';
 import photoBg from '../assets/photo/photo-bg.png';
+import { usesSideMenu } from '../kiosk/menu/sideMenu';
 import KioskBar from './KioskBar';
 import { PhotoAiStatus } from './TopBarActions';
 
@@ -22,8 +23,10 @@ export default function PhotoShell({
   onLogin,
   children,
 }) {
+  // 10/16 얼굴 로그인·동의·등록도 [메뉴] 화면이면 is-side-menu. 1085:4076
+  const menuClass = usesSideMenu(screen) ? ' is-side-menu' : '';
   return (
-    <div className={`idle-shell id-shell photo-shell${blurBehind ? ' photo-shell--popup' : ''}${alert ? ' photo-shell--alert' : ''}`}>
+    <div className={`idle-shell id-shell photo-shell${menuClass}${blurBehind ? ' photo-shell--popup' : ''}${alert ? ' photo-shell--alert' : ''}`}>
       {/* ① 배경 사진 */}
       <img className="photo-bg" src={photoBg} alt="" />
       {/* ② 머리 그라데이션 */}

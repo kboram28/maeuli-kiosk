@@ -211,6 +211,7 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
     start();
   };
 
+  // 10/16 바깥 틀은 PhotoShell. is-side-menu 는 거기서 붙인다. 1085:4076
   return (
     <PhotoShell
       screen="A-08"
