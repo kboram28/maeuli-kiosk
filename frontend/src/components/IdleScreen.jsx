@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import helpIcon from '../assets/idle-help.png';
+/* 대기 공지 달력. 흰 선, 280 박스. 1168:9843 */
+import calendarIcon from '../assets/photo/calendar-idle.svg';
+import idleHelpIcon from '../assets/photo/idle-help.svg';
+import idleMarketIcon from '../assets/photo/idle-market.svg';
 import { ApiError, getSessionToken } from '../api/client';
 import { getIdlePanel, startSession } from '../api/kiosk';
 import { goToIdentityStart, setIdentityEntry } from '../guestAccess';
@@ -9,8 +12,8 @@ import { useSpokenError } from '../kiosk/speech/announce';
 import { unlockAudio } from '../kiosk/speech/speak';
 import { formatMarketSummary } from '../marketSummary';
 import { goToScreen } from '../screenFlow';
-import KioskBar from './KioskBar';
-import TopBarActions from './TopBarActions';
+import PhotoShell from './PhotoShell';
+import usePressFeedback from '../usePressFeedback';
 
 const SLIDE_MS = 7000;
 
@@ -32,38 +35,12 @@ function dateWithWeekday(isoDate) {
   return [date, weekday].filter(Boolean).join(' ');
 }
 
-function IconNotice() {
+/* 280 박스. 공지는 흰 달력(1168:9843), 나머지는 285 심볼(1012:3610·3623). */
+function IdleSymbol({ src, calendar = false }) {
   return (
-    <svg className="idle-hero-icon" viewBox="0 0 220 180" aria-hidden="true">
-      <rect x="46" y="38" width="112" height="118" rx="10" fill="none" stroke="currentColor" strokeWidth="6" />
-      <path d="M46 70h112" fill="none" stroke="currentColor" strokeWidth="6" />
-      <path d="M78 24v28M126 24v28" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
-      <circle cx="78" cy="98" r="6" fill="currentColor" />
-      <circle cx="110" cy="98" r="6" fill="currentColor" />
-      <circle cx="142" cy="98" r="6" fill="currentColor" />
-      <circle cx="78" cy="126" r="6" fill="currentColor" />
-      <circle cx="110" cy="126" r="6" fill="currentColor" />
-      <path d="M148 108c18-6 34 8 34 24 0 22-34 38-34 38s-34-16-34-38c0-16 16-30 34-24Z" fill="#fff" stroke="currentColor" strokeWidth="6" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-/* 대기 품앗이. 갈퀴를 든 사람이 앞, 두 사람은 뒤에 있다. */
-function IconHelp() {
-  return <img className="idle-hero-icon idle-hero-icon--help" src={helpIcon} alt="" draggable={false} />;
-}
-
-/* 피그마 대기 셋째 장. 손잡이·바구니·바퀴만 있는 카트. */
-function IconMarket() {
-  return (
-    <svg className="idle-hero-icon" viewBox="0 0 200 150" aria-hidden="true">
-      <g fill="none" stroke="currentColor" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M36 38h22l16 72h70" />
-        <path d="M66 56h96l-12 48H78L66 56Z" />
-        <circle cx="92" cy="124" r="11" />
-        <circle cx="142" cy="124" r="11" />
-      </g>
-    </svg>
+    <span className="photo-idle-symbol">
+      <img className={calendar ? 'is-calendar' : ''} src={src} alt="" draggable={false} />
+    </span>
   );
 }
 
@@ -75,7 +52,6 @@ function buildSlides(panel) {
   //   · next_visit{visit_date,days_left,order_deadline_at} · help_open_count · greeting_sentences
   //   행사 장소·전체 품앗이 수·마트 이름·신청 건수는 SES-06에 없다 — 보여주려면 백엔드에 필드 추가를 요청할 것.
   const notice = panel.notice;                       // 없으면 null
-  const noticeTitle = notice?.title || '새 소식이 없어요';
   const noticeLines = notice
     ? [notice.category?.label, `${dateWithWeekday(notice.publish_start?.slice(0, 10))} 게시`]
     : [];
@@ -84,32 +60,47 @@ function buildSlides(panel) {
 
   // 홈 공동구매 칸과 같은 문구. 방문일이 없으면 줄을 만들지 않는다.
   const marketLines = formatMarketSummary(panel.next_visit);
+  const filledGuide = '궁금한 소식을 눌러보세요.';
+  const emptyGuide = '화면을 눌러 시작해보세요.';
+  // S-01e 공지 없음, S-02e 품앗이 없음, S-03e 공동구매 일정 없음.
+  const noticeEmpty = !notice;
+  const helpEmpty = helpOpen === 0;
+  const marketEmpty = marketLines.length === 0;
 
   return [
     {
       id: 'notice',
-      icon: <IconNotice />,
-      title: noticeTitle,
-      lines: noticeLines.filter(Boolean),
+      hello: '마을 소식',
+      guide: noticeEmpty ? emptyGuide : filledGuide,
+      icon: <IdleSymbol src={calendarIcon} calendar />,
+      title: noticeEmpty ? '지금은\n새 공지가 없어요' : notice.title,
+      lines: noticeEmpty
+        ? ['새 소식이 오면', '여기에 보여드려요.']
+        : noticeLines.filter(Boolean),
       chip: '화면을 누르면 공지로 이동',
       screen: 'C-01',
     },
     {
       id: 'help',
-      icon: <IconHelp />,
-      title: '오늘 품앗이 현황',
-      lines: [`모집 중 ${helpOpen}건`, '오전과 오후 일정을 확인해보세요'],
+      hello: '품앗이 소식',
+      guide: helpEmpty ? emptyGuide : filledGuide,
+      icon: <IdleSymbol src={idleHelpIcon} />,
+      title: helpEmpty ? '지금은 모집 중인\n품앗이가 없어요' : '오늘 품앗이 현황',
+      lines: helpEmpty
+        ? ['일손이 필요하면', "'모집하기'를 눌러보세요."]
+        : [`모집 중 ${helpOpen}건`, '오전과 오후 일정을 확인해보세요'],
       chip: '화면을 누르면 품앗이로 이동',
       screen: 'E-01',
     },
     {
       id: 'market',
-      icon: <IconMarket />,
-      title: '공동구매',
-      // 방문일이 없으면(빈 값) 날짜 줄 대신 안내 문장을 보여 준다 — Figma S-03e와 같은 문구
-      lines: marketLines.length > 0
-        ? marketLines
-        : ['다음 방문은 정해지면 알려 드려요', '주문 마감도 그때 함께 안내해요'],
+      hello: '공동구매 소식',
+      guide: marketEmpty ? emptyGuide : filledGuide,
+      icon: <IdleSymbol src={idleMarketIcon} />,
+      title: marketEmpty ? '다음 공동구매는\n아직 정해지지 않았어요' : '공동구매',
+      lines: marketEmpty
+        ? ['날짜가 정해지면', '여기에 알려드려요.']
+        : marketLines,
       chip: '화면을 누르면 공동구매로 이동',
       screen: 'D-01',
     },
@@ -122,9 +113,31 @@ const DRAG_START_PX = 10;    // 이만큼 움직여야 "끌기"로 본다 (그�
 const SWIPE_MIN_PX = 80;     // 손을 뗄 때 이만큼 끌었으면 다음/이전 장으로 넘긴다
 const SLIDE_ANIM_MS = 300;   // 새 장이 옆에서 들어오는 시간
 
-function IdleCarousel({ panel, failed }) {
+function IdlePill({ label, onActivate }) {
+  const { pressed, handlers } = usePressFeedback(onActivate);
+  return (
+    <button
+      type="button"
+      className={`photo-pill${pressed ? ' is-pressed' : ''}`}
+      onClick={(event) => event.stopPropagation()}
+      {...handlers}
+      onPointerDown={(event) => {
+        event.stopPropagation();
+        handlers.onPointerDown?.(event);
+      }}
+    >
+      <AccessibleText as="span">{label}</AccessibleText>
+    </button>
+  );
+}
+
+function IdleCarousel({ panel, failed, onIndex }) {
   const slides = buildSlides(panel);
   const [index, setIndex] = useState(0);
+
+  useEffect(() => {
+    onIndex?.(index);
+  }, [index, onIndex]);
 
   // 카드가 옆으로 밀려 있는 거리(px). 0이면 제자리
   const [offset, setOffset] = useState(0);
@@ -228,23 +241,16 @@ function IdleCarousel({ panel, failed }) {
   };
 
   if (!panel) {
-    return (
-      <section className="idle-stage" data-geometry-lock aria-label="대기 화면">
-        <div className="idle-hero">
-          {failed ? null : <AccessibleText className="idle-loading">잠시만요…</AccessibleText>}
-        </div>
-      </section>
-    );
+    return failed ? null : <AccessibleText className="photo-idle-title">잠시만요…</AccessibleText>;
   }
 
   const slide = slides[index] ?? slides[0];
 
   return (
-    <section className="idle-stage" data-geometry-lock aria-label="대기 화면">
+    <>
       <div
-        className={`idle-hero idle-hero--swipe${slide.id === 'notice' ? ' idle-hero--notice' : ' idle-hero--status'}${dragging ? ' is-dragging' : ''}`}
-        role="button"
-        tabIndex={0}
+        className={`photo-idle-card photo-card-shadow${dragging ? ' is-dragging' : ''}`}
+        aria-label="대기 화면"
         style={{
           transform: offset ? `translateX(${offset}px)` : undefined,
           transition: animate ? `transform ${SLIDE_ANIM_MS}ms ease-out` : 'none',
@@ -263,29 +269,34 @@ function IdleCarousel({ panel, failed }) {
         }}
       >
         {slide.icon}
-        <AccessibleText className="idle-hero-title">{slide.title}</AccessibleText>
-        {slide.lines.map((line) => (
-          <AccessibleText key={line} className="idle-hero-line">{line}</AccessibleText>
-        ))}
+        {/* 제목·본문은 한 묶음. 사이 간격 16. 1168:9843 */}
+        <div className="photo-idle-copy">
+          <AccessibleText className="photo-idle-title">{slide.title}</AccessibleText>
+          <div className="photo-idle-body">
+            {slide.lines.map((line) => (
+              <AccessibleText key={line}>{line}</AccessibleText>
+            ))}
+          </div>
+        </div>
         {slide.chip ? (
-          <p className="idle-chip">
-            <AccessibleText as="span">{slide.chip}</AccessibleText>
-          </p>
+          <IdlePill label={slide.chip} onActivate={() => goToScreen(slide.screen)} />
         ) : null}
       </div>
-      <div className="idle-dots" role="tablist" aria-label="대기 안내">
+      <div className="photo-dots" role="tablist" aria-label="대기 안내">
         {slides.map((item, slideIndex) => (
           <button
             key={item.id}
             type="button"
-            className={`idle-dot${slideIndex === index ? ' is-active' : ''}`}
+            className={`photo-dot${slideIndex === index ? ' is-active' : ''}`}
             aria-label={`${slideIndex + 1}번째 안내`}
             aria-current={slideIndex === index ? 'true' : undefined}
             onClick={() => setIndex(slideIndex)}
-          />
+          >
+            <i />
+          </button>
         ))}
       </div>
-    </section>
+    </>
   );
 }
 
@@ -298,6 +309,8 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
   // 연타해도 세션 시작은 한 번만. busy 상태보다 먼저 잠근다.
   const loginLock = useRef(false);
   const hasSession = Boolean(getSessionToken());
+  const [slideHello, setSlideHello] = useState('마을 소식');
+  const [slideGuide, setSlideGuide] = useState('궁금한 소식을 눌러보세요.');
 
   const handleLogin = async (event) => {
     event?.stopPropagation();
@@ -344,20 +357,24 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
   }, []);
 
   return (
-    <div className="idle-shell">
-      <header className="idle-topbar">
-        <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <TopBarActions
-          authAction={hasSession ? 'logout' : 'login'}
-          onLogin={handleLogin}
-          onExit={() => goToScreen('F-03')}
-        />
-      </header>
-      {loginError ? <AccessibleText className="notice-empty">{loginError}</AccessibleText> : null}
-
-      <IdleCarousel panel={panel} failed={failed} />
-
-      <KioskBar screen="A-01" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />
-    </div>
+    // 카드 뒤 흐림 판은 홈과 같은 공통 메뉴 블러. 1168:9841
+    <PhotoShell
+      screen="A-01"
+      menuBlur
+      title={slideHello}
+      guide={slideGuide}
+      note={'자세히 보기와 신청은\n로그인 후 이용할 수 있어요.'}
+      menuBlur
+      fontSizeMode={fontSizeMode}
+      onToggleFontSize={onToggleFontSize}
+      onLogin={hasSession ? undefined : handleLogin}
+    >
+      {loginError ? <AccessibleText className="photo-id-error">{loginError}</AccessibleText> : null}
+      <IdleCarousel panel={panel} failed={failed} onIndex={(next) => {
+        const slides = buildSlides(panel);
+        setSlideHello(slides[next]?.hello || '마을 소식');
+        setSlideGuide(slides[next]?.guide || '궁금한 소식을 눌러보세요.');
+      }} />
+    </PhotoShell>
   );
 }

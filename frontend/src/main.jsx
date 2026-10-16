@@ -1,9 +1,12 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource/hi-melody/400.css';
 import { getSessionToken } from './api/client';
 import App from './App';
 import { clearMemberMark } from './guestAccess';
 import './styles.css';
+
+// 「마을이」 머리글 손글씨. 꾸러미 안의 woff2 라 키오스크가 바깥망 없이도 보인다. 792:1935
 
 // 이 탭에 세션 토큰이 없을 때만 회원 이름을 지운다. 새로고침으로 토큰이 남아 있으면 유지한다.
 if (!getSessionToken()) clearMemberMark();

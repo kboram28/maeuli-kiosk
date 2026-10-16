@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import AccessibleText from '../AccessibleText';
 import { ApiError } from '../api/client';
 import { verifyIdentityFace } from '../api/kiosk';
 import { cancelIdentity } from '../guestAccess';
@@ -11,10 +10,39 @@ import { applyVerified } from '../kiosk/identitySuccess';
 import { announce } from '../kiosk/speech/announce';
 import { FACE_FAIL_COUNT_KEY, FACE_PAUSED_KEY, SESSION_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
+import { markAlreadyVerifiedToast } from './AlreadyVerifiedToast';
 import FacePreview from './FacePreview';
 import HelpPress from './HelpPress';
-import KioskBar from './KioskBar';
-import TopBarActions from './TopBarActions';
+import PhotoShell from './PhotoShell';
+
+/* 카메라 상태 코드 → 시안 여섯 장. 읽는 문장은 기존 그대로다. */
+function loginLook({ copy, statusCode, showCount }) {
+  if (copy.title === '확인하고 있어요') {
+    return { guide: '확인하고 있어요.', hint: '잠시만 기다려주세요.', look: 'check', feed: true };
+  }
+  if (copy.title === '얼굴로 확인이 안 됐어요') {
+    const hint = copy.sub === '번호로 확인할게요' ? '번호로 확인할게요.' : copy.sub;
+    return { guide: '얼굴로 확인이 안 됐어요.', hint, look: 'warn', feed: false };
+  }
+  if (
+    statusCode === 'CAMERA_ERROR'
+    || statusCode === 'CAMERA_OFF'
+    || copy.title === '카메라가 준비되지 않았어요'
+    || copy.title === '카메라가 꺼져 있어요'
+  ) {
+    return { guide: '카메라가 준비되지 않았어요.', hint: '번호로 확인할게요.', look: 'camera', feed: false };
+  }
+  if (showCount || statusCode === 'HOLDING') {
+    return { guide: '그대로 계세요.', hint: '3초 동안 움직이지 말아주세요.', look: 'hold', feed: true };
+  }
+  if (statusCode === 'NO_FACE' || copy.title.startsWith('얼굴이 안 보여요')) {
+    return { guide: '얼굴이 안 보여요.', hint: '얼굴을 동그라미 안에 맞춰주세요.', look: 'warn', feed: false };
+  }
+  if (WARN_CODES.has(statusCode)) {
+    return { guide: copy.title, hint: copy.sub, look: 'warn', feed: true };
+  }
+  return { guide: '카메라를 봐주세요.', hint: '얼굴을 동그라미 안에 맞춰주세요.', look: 'start', feed: false };
+}
 
 // A-06 얼굴로 본인 확인. 번호 확인은 항상 남겨 둔다.
 const WAIT_MS = 2000;
@@ -95,6 +123,8 @@ export default function FaceLoginScreen({ fontSizeMode, onToggleFontSize }) {
       busyRef.current = false;
       if (err instanceof ApiError && err.code === 'SESSION_INVALID') return;
       if (err instanceof ApiError && err.code === 'ALREADY_VERIFIED') {
+        // 성공과 같이 완료 화면으로 가고, 그 위에 토스트를 잠깐 띄운다. 1143:4429
+        markAlreadyVerifiedToast();
         goToScreen('A-04');
         return;
       }
@@ -122,13 +152,9 @@ export default function FaceLoginScreen({ fontSizeMode, onToggleFontSize }) {
   const { phase, statusCode, progress, step, runId, start, cancel } = useFaceCapture({
     mode: 'verify',
     onEmbedding,
-    onFail: (code) => {
+    onFail: () => {
       if (busyRef.current) return;
-      // 연결이 안 되면 문구 없이 바로 번호로 간다.
-      if (code === 'CAMERA_OFF') {
-        goPinNow();
-        return;
-      }
+      // 꺼짐·오류 모두 시안(카메라 없음)을 잠깐 보여 준 뒤 번호로 간다.
       leaveToPin('CAMERA_ERROR');
     },
   });
@@ -170,22 +196,30 @@ export default function FaceLoginScreen({ fontSizeMode, onToggleFontSize }) {
     setShowCount(statusCode === 'HOLDING');
   }, [statusCode, phase, step]);
 
+  const view = loginLook({ copy, statusCode, showCount });
+
   return (
-    <div className="idle-shell">
-      <header className="idle-topbar">
-        <AccessibleText className="idle-brand">마을이</AccessibleText>
-        <TopBarActions authAction="logout" onExit={() => goToScreen('F-03')} />
-      </header>
-      <section className="idle-stage" aria-label="얼굴로 본인 확인">
-        <div className="confirm-hero face-hero">
-          <FacePreview progress={progress} tone={tone} preparing={phase === 'preparing'} showCount={showCount} />
-          <AccessibleText className="confirm-title">{copy.title}</AccessibleText>
-          {copy.sub ? <AccessibleText className="confirm-guide">{copy.sub}</AccessibleText> : null}
-          {/* 준비·재시도 중에도 막지 않는다. 카메라가 늦게 떠도 번호로 바로 갈 수 있게. 10/14 */}
-          <HelpPress className="notice-ghost face-alt" label="번호로 확인하기" onActivate={goPinNow} />
-        </div>
+    <PhotoShell
+      screen="A-06"
+      title="얼굴로 본인확인"
+      guide={view.guide}
+      note="사진은 저장하지 않아요."
+      fontSizeMode={fontSizeMode}
+      onToggleFontSize={onToggleFontSize}
+    >
+      <section className="photo-face-card" data-geometry-lock aria-label="얼굴로 본인 확인">
+        <FacePreview
+          progress={progress}
+          tone={tone}
+          preparing={phase === 'preparing' || phase === 'connecting'}
+          showCount={showCount}
+          look={view.look}
+          feed={view.feed}
+        />
+        {view.hint ? <p className="photo-face-hint">{view.hint}</p> : null}
+        {/* 준비·재시도 중에도 막지 않는다. 카메라가 늦게 떠도 번호로 바로 갈 수 있게. 10/14 */}
+        <HelpPress className="photo-teal" label="번호로 확인하기" onActivate={goPinNow} />
       </section>
-      <KioskBar screen="A-06" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />
-    </div>
+    </PhotoShell>
   );
 }

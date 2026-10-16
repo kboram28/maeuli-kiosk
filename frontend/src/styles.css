@@ -1,4 +1,5 @@
 @import './styles/tokens.css';
+@import './styles/photo.css';
 
 /* 글꼴: Figma 지정 'Noto Sans KR' — public/fonts/noto-sans-kr (index.html에서 로드)
    행간은 --lh-text 한 곳에서 관리 (1.45 → 1.55) */
@@ -14,7 +15,8 @@
   --side-menu-item-bg: rgba(255, 255, 255, 0.12);
   --side-menu-scrim: rgba(6, 75, 87, 0.35);
   --side-menu-width: 464px;
-  --side-menu-safe: 176px;
+  /* 10/15 [메뉴]+[뒤로] 두 칸(112+24+112)과 아래 32. 공지·복지 내용이 가리지 않게. */
+  --side-menu-safe: 280px;
 }
 
 /* Jua 를 쓰는 곳 — 인사말 · 메뉴명 · 큰 제목.
@@ -735,35 +737,53 @@ button {
   color: var(--color-accent);
 }
 
-/* 10/14 결정 — [메뉴] 버튼은 청록(Figma 초안8/SidebarTrigger). 앞으로 [메뉴]를 넣는 화면도 같은 버튼 */
-.side-menu-open {
+/* 10/15 청록 → 흰 버튼. 공통/하단조작/메뉴+뒤로 v0.3 (1085:4076) */
+.photo-dock {
   position: absolute;
   left: 32px;
-  bottom: 32px;
+  top: 1640px; /* 아래 32 */
   z-index: 2; /* 이용 종료·공지 팝업(z-index 4)보다 아래 */
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.side-menu-open,
+.photo-back {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 16px;
   width: 220px;
   height: 112px;
-  border: 0;
-  border-radius: 40px;
-  background: var(--side-menu-teal);
-  color: #fff;
+  border: 2.5px solid var(--maeuli-photo-forest);
+  border-radius: 36px;
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-forest);
   font-size: 40px;
-  box-shadow: 0 6px 0 #02303a, 0 12px 20px rgba(0, 0, 0, 0.14), inset 0 3px 0 rgba(255, 255, 255, 0.18);
+  font-weight: var(--fw-medium);
+  box-shadow: inset -1px -3px 3px rgba(27, 53, 41, 0.12), inset 2px 2px 2px rgba(255, 255, 255, 0.95);
+  filter: drop-shadow(2px 10px 7px rgba(27, 53, 41, 0.18)) drop-shadow(0 6px 1px rgba(27, 53, 41, 0.24)) drop-shadow(0 1px 2px rgba(27, 53, 41, 0.12));
 }
 
-.side-menu-open:active {
+.side-menu-open.is-pressed,
+.photo-back.is-pressed {
   transform: translateY(4px);
-  box-shadow: 0 2px 0 #02303a;
+  filter: drop-shadow(1px 4px 3px rgba(27, 53, 41, 0.16)) drop-shadow(0 2px 1px rgba(27, 53, 41, 0.2));
+}
+
+.photo-back:disabled {
+  opacity: 0.35;
+}
+
+.side-menu-open-icon,
+.photo-back img {
+  width: 48px;
+  height: 48px;
 }
 
 .side-menu-open-icon {
-  width: 40px;
-  height: 40px;
-  color: var(--side-menu-lime);
+  color: var(--maeuli-photo-forest);
 }
 
 /* 왼쪽에서 나오는 사이드바. dialog 가 아니라서 무응답 시간은 계속 센다. */
@@ -774,10 +794,11 @@ button {
   z-index: 3;
   display: flex;
   flex-direction: column;
+  gap: 24px;
   width: var(--side-menu-width);
   height: 100%;
-  padding: 48px 24px;
-  background: var(--side-menu-teal);
+  padding: 64px 32px 32px; /* 초안8/SidebarOverlay 792:1959 */
+  background: var(--maeuli-photo-sidebar-bg);
   transform: translateX(-100%);
   transition: transform 220ms;
   pointer-events: none;
@@ -790,40 +811,64 @@ button {
 
 .side-menu-brand {
   margin: 0;
-  color: var(--color-surface);
-  font-size: var(--fs-topbar);
+  color: var(--maeuli-photo-text-light);
+  font-family: var(--font-brand);
+  font-size: 128px;
   font-weight: var(--fw-regular);
-  line-height: 1.1;
+  line-height: 166px;
 }
 
 .side-menu-block {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
   margin-top: auto;
 }
 
 .side-menu-label {
-  margin: 0 0 16px 8px;
-  color: var(--color-surface);
-  font-size: 28px;
+  margin: 0;
+  color: var(--maeuli-photo-text-light);
+  font-size: 40px;
+  font-weight: var(--fw-medium);
+  line-height: 1.2;
 }
 
 .side-menu-list {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 24px;
 }
 
+/* 초안8/SidebarAction 792:1949. 닫기만 112. */
 .side-menu-item {
   display: flex;
   align-items: center;
-  gap: 16px;
-  width: 416px;
-  height: 96px;
-  padding: 0 20px;
-  border: 0;
-  border-radius: 24px;
-  background: var(--side-menu-item-bg);
-  color: var(--color-surface);
-  font-size: 34px;
+  gap: 24px;
+  width: 400px;
+  height: 144px;
+  padding: 0 24px;
+  border: 2.5px solid var(--maeuli-photo-forest);
+  border-radius: 40px;
+  background: var(--maeuli-photo-sidebar-action-tint);
+  color: var(--maeuli-photo-text-light);
+  font-size: 40px;
+  font-weight: var(--fw-medium);
+  text-align: left;
+  box-shadow: inset -1px -3px 3px rgba(27, 53, 41, 0.12), inset 2px 2px 2px rgba(255, 255, 255, 0.95);
+  filter: drop-shadow(2px 10px 7px rgba(27, 53, 41, 0.18)) drop-shadow(0 6px 1px rgba(27, 53, 41, 0.24)) drop-shadow(0 1px 2px rgba(27, 53, 41, 0.12));
+}
+
+.side-menu-item.is-close {
+  height: 112px;
+}
+
+.side-menu-item.is-pressed {
+  transform: translateY(4px);
+  filter: drop-shadow(1px 4px 3px rgba(27, 53, 41, 0.16));
+}
+
+.side-menu-text {
+  width: 264px;
   text-align: left;
 }
 
@@ -833,33 +878,27 @@ button {
 
 .side-menu-icon-wrap {
   display: flex;
-  flex: 0 0 48px;
+  flex: 0 0 64px;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
-  color: var(--side-menu-lime);
+  width: 64px;
+  height: 64px;
+  color: var(--maeuli-photo-card-label);
 }
 
-.side-menu-icon {
-  width: 48px;
-  height: 48px;
-}
-
-.side-menu-icon-wrap.is-login svg {
-  width: 48px;
-  height: 48px;
+.side-menu-icon,
+.side-menu-icon-wrap img {
+  width: 64px;
+  height: 64px;
 }
 
 .side-menu-scrim {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: var(--side-menu-width);
+  inset: 0;
   z-index: 3;
   border: 0;
-  background: var(--side-menu-scrim);
+  background: var(--maeuli-photo-sidebar-backdrop);
+  backdrop-filter: blur(14px);
 }
 
 .kiosk-ai-icon {
@@ -919,6 +958,7 @@ button {
   box-shadow: 0 8px 28px var(--c-ink-a16);
 }
 
+/* 10/15 RUN 교체로 미사용. 「이용 전 본인 확인」 제목 줄. */
 .id-card-head {
   display: flex;
   flex: 0 0 auto;
@@ -1218,6 +1258,7 @@ button {
   padding: 10px 52px 0; /* 테두리 8px를 빼면 카드 x=60, y=270 */
 }
 
+/* 10/15 RUN 교체로 미사용. 인사 카드는 화면에서 뺐다. */
 .home-summary {
   position: relative;
   display: flex;
@@ -1348,6 +1389,7 @@ button {
   font-weight: var(--fw-medium);
 }
 
+/* 10/15 RUN 교체로 미사용. 4칸 타일. */
 .home-grid {
   display: grid;
   flex: 0 0 910px;
