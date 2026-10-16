@@ -20,6 +20,10 @@ from app.ai.services.market_service import (
     _visit_date_text, _merge_history_items
 )
 from app.ai.services.list_filter import compact  # 목록 검색 공통 도구 [AI 추가] 260929
+from app.ai.nodes.fast_words import (  # 품앗이·장터 공통 fast path 도구 [AI 수정] 261016
+    fast_text, _fast_words, parse_fast_order, pick_by_order, is_plain_request, 
+    SELECT_COMMON_WORDS, CANCEL_STOP_RE
+)
 
 
 # # 장터 닫힌 선택지 분류 (Jev) # # [AI 추가] 261007
@@ -1249,7 +1253,61 @@ def my_cancelable_market_items(session_token: str | None) -> dict:
     return {"success": True, "data": list(merged.values()), "sent_count": sent_count}
 
 
-def select_market_cancel_target(text: str, cancel_list: list[dict]) -> MarketCancelSelectDecision:
+# 취소 요청에 붙는, 대상이 아닌 말 ("주문한 거 취소할래", "시킨 거 하나 빼줘") [AI 추가] 261016
+MARKET_FAST_CANCEL_WORDS = (
+    "장터", "공동구매", "주문한", "시킨", "산", "구매한", "신청한", "주문", "구매", "신청", "물건", "상품", "품목", "내역", "목록",
+    "좀", "거", "것", "꺼", "걸", "그", "요", "한", "하나", "한개", "내가", "제가", "내", "제",
+    "취소하고싶어", "취소할래요", "취소할래", "취소할게요", "취소할게", "취소해줘", "취소해주세요", "취소해", "취소할수있는",
+    "취소하려고", "취소", "빼줘", "뺄래", "안살래", "안살게",
+    "보여주세요", "보여줘", "알려줘", "줘", "주세요",
+)
+MARKET_FAST_CANCEL_RE = _fast_words(*MARKET_FAST_CANCEL_WORDS)
+MARKET_FAST_CANCEL_SELECT_RE = _fast_words(*SELECT_COMMON_WORDS, *MARKET_FAST_CANCEL_WORDS)
+
+def find_unique_cancel_item(text: str, cancel_list: list[dict]) -> Optional[dict]:
+    """아는 말을 지우고 남은 말이 물건 이름과 정확히/부분 일치하는 항목이 딱 하나면 그 항목.
+    같은 물건이 여러 방문일에 있으면 하나로 정할 수 없으므로 None (GPT 가 날짜까지 본다)."""
+    core = MARKET_FAST_CANCEL_SELECT_RE.sub("", fast_text(text))
+    if len(core) < 2:
+        return None
+
+    matches = [
+        item for item in cancel_list
+        if (name := compact(item.get("name"))) and (core in name or name in core)
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+def parse_fast_market_cancel_target(text: str, cancel_list: list[dict], selecting: bool) -> Optional[MarketCancelSelectDecision]:
+    """규칙으로 정해지면 결과를, 정해지지 않으면 None (그때만 GPT). 품앗이 parse_fast_cancel_target 과 같은 순서. [AI 추가] 261016
+    selecting: 목록을 보여준 뒤 고르는 단계 (이때만 '됐어' 를 취소 중단으로 본다)"""
+    order = parse_fast_order(text, MARKET_FAST_CANCEL_SELECT_RE)
+
+    # 1) 취소 자체를 그만두는 말
+    if selecting and order is None and CANCEL_STOP_RE.search(fast_text(text)):
+        return MarketCancelSelectDecision(stop=True)
+
+    # 2) 번호·서수 (목록 밖 번호면 대상 없음)
+    if order is not None:
+        picked = pick_by_order(order, cancel_list)
+        return MarketCancelSelectDecision(item_id=picked["item_id"] if picked else None)
+
+    # 3) 물건 이름 정확/부분 일치 (하나만 맞을 때)
+    if picked := find_unique_cancel_item(text, cancel_list):
+        return MarketCancelSelectDecision(item_id=picked["item_id"])
+
+    # 대상 없이 취소하고 싶다고만 말함 ("주문한 거 취소할래") -> 목록을 보여준다
+    if not selecting and is_plain_request(text, MARKET_FAST_CANCEL_RE):
+        return MarketCancelSelectDecision()
+
+    return None
+
+def select_market_cancel_target(text: str, cancel_list: list[dict], selecting: bool = True) -> MarketCancelSelectDecision:
+    fast = parse_fast_market_cancel_target(text, cancel_list, selecting)  # [AI 추가] 261016
+    if fast is not None:
+        print("[market-fastpath] cancel target", fast.model_dump())
+        return fast
+
+    # 4) 그래도 어느 항목인지 애매할 때만 GPT 의미 매칭
     item_list = "\n".join(
         f"{i}. {item['item_id']}: {_cancel_item_text(item)}"
         for i, item in enumerate(cancel_list, start=1)
@@ -1342,7 +1400,8 @@ def market_cancel_node(state: AppState):
         }
 
     # 발화에서 이미 물건을 지목했다면 목록 없이 바로 확인 질문으로 간다 ("계란 주문한 거 취소해줘")
-    decision = select_market_cancel_target(text, cancel_list)
+    # [AI 수정] 261016 대상 없이 취소하고 싶다고만 말하면 GPT 없이 바로 목록을 보여준다
+    decision = select_market_cancel_target(text, cancel_list, selecting=False)
     selected = next(
         (item for item in cancel_list if item["item_id"] == decision.item_id),
         None
