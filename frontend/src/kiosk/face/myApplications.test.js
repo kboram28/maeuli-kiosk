@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { applicationCounts, filterRows, marketGroupsFromApplications, mergeCartLines, rowsFromApplications, rowsFromLegacy } from './myApplicationRows';
+
+describe('내 신청 내역 줄', () => {
+  const data = {
+    pumasi: [{ title: '제초', status: { label: '지원 완료' }, reference_date: '2026-10-17', created_at: '2026-10-01T00:00:00' }],
+    market: [{ title: '계란 x1', status: { label: '마트 전달' }, reference_date: '2026-10-16', created_at: '2026-10-02T00:00:00' }],
+    equipment: [{ title: '관리기', status: { label: '확인 중' }, reference_date: '2026-10-20', created_at: '2026-10-03T00:00:00' }],
+    welfare: [{ title: '돌봄', status: { label: '관심 등록' }, created_at: '2026-10-04T00:00:00' }],
+    total_count: 4,
+  };
+
+  it('복지 관심은 빼고 최근 순으로 고른다', () => {
+    const rows = rowsFromApplications(data);
+    expect(rows.map((row) => row.category)).toEqual(['EQUIPMENT', 'MARKET', 'PUMASI']);
+    expect(rows[1].title).toBe('10월 16일 (금) 방문');
+    expect(rows[1].items.map((line) => line.name)).toEqual(['계란 x1']);
+  });
+
+  it('같은 방문일의 공동구매는 한 줄로 묶는다', () => {
+    const groups = marketGroupsFromApplications([
+      { item_id: 'a', title: '계란 x1', status: { label: '마트 전달' }, reference_date: '2026-10-15', created_at: '2026-10-02' },
+      { item_id: 'b', title: '두부 x2', status: { label: '마트 전달' }, reference_date: '2026-10-15', created_at: '2026-10-02' },
+      { item_id: 'c', title: '쌀 x1', status: { label: '요청 접수' }, reference_date: '2026-10-16', created_at: '2026-10-03' },
+    ]);
+    expect(groups).toHaveLength(2);
+    expect(groups.find((row) => row.referenceDate === '2026-10-15').items).toHaveLength(2);
+  });
+
+  it('내 주문은 방문일 한 줄에 장바구니를 담는다', () => {
+    const rows = rowsFromLegacy({}, {
+      visits: [{
+        visit_id: 'VS-1',
+        visit_date: '2026-10-15',
+        status: { label: '요청 접수' },
+        items: [
+          { item_id: 'a', product_name: '신라면', quantity: 1, package_unit: '5입', status: { label: '마트 전달' } },
+          { item_id: 'c', product_name: '신라면', quantity: 1, package_unit: '5입', status: { label: '마트 전달' } },
+          { item_id: 'b', product_name: '두부', quantity: 2, status: { label: '마트 전달' } },
+        ],
+      }],
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].title).toBe('10월 15일 (목) 방문');
+    expect(rows[0].items.map((line) => [line.name, line.quantity])).toEqual([['신라면', 2], ['두부', 2]]);
+  });
+
+  it('같은 품목은 수량만 더한다', () => {
+    const lines = mergeCartLines([
+      { name: '계란', quantity: 1, unit: '', statusLabel: '마트 전달' },
+      { name: '계란', quantity: 3, unit: '', statusLabel: '마트 전달' },
+      { name: '우유', quantity: 1, unit: '1L', statusLabel: '마트 전달' },
+      { name: '우유', quantity: 2, unit: '', statusLabel: '마트 전달' },
+    ]);
+    expect(lines.map((line) => [line.name, line.quantity])).toEqual([['계란', 4], ['우유', 3]]);
+  });
+
+  it('탭 건수는 세 갈래만 센다', () => {
+    const rows = rowsFromApplications(data);
+    expect(applicationCounts(rows)).toEqual({ ALL: 3, PUMASI: 1, MARKET: 1, EQUIPMENT: 1 });
+    expect(filterRows(rows, 'PUMASI')).toHaveLength(1);
+  });
+});
