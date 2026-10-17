@@ -54,7 +54,7 @@ from app.ai.nodes.market import (
     market_visit_node,
     market_cart_node,
     market_history_node,
-    market_order_node, check_order_node, check_order_required_fields, route_after_market_order, confirm_market_node, confirm_market, connect_backend_market_node,
+    market_purchase_node, check_market_purchase_node, check_order_required_fields, route_after_market_purchase, confirm_market_node, confirm_market, connect_backend_market_node,
     # 장터 취소
     market_cancel_node, check_market_cancel_node, connect_backend_market_cancel_node, route_after_market_cancel, confirm_market_cancel
 )
@@ -149,8 +149,8 @@ builder.add_node("market_cart", market_cart_node)
 builder.add_node("market_history", market_history_node)
 
 # 장터 구매
-builder.add_node("market_order", market_order_node)
-builder.add_node("check_order", check_order_node)
+builder.add_node("market_purchase", market_purchase_node)  # [AI 수정] 261017
+builder.add_node("check_market_purchase", check_market_purchase_node)  # [AI 수정] 261017
 builder.add_node("confirm_market", confirm_market_node)
 builder.add_node("connect_backend_market", connect_backend_market_node)
 
@@ -311,7 +311,7 @@ builder.add_conditional_edges(
     "market",
     route_after_market,
     {
-        "MARKET_PURCHASE": "market_order",
+        "MARKET_PURCHASE": "market_purchase",  # [AI 수정] 261017
         "MARKET_VISIT": "market_visit",
         "MARKET_CART": "market_cart",
         "MARKET_HISTORY": "market_history",  # (260927)
@@ -320,17 +320,17 @@ builder.add_conditional_edges(
 )
 
 # 장터 구매
-builder.add_conditional_edges(
-    "market_order",
-    route_after_market_order,
+builder.add_conditional_edges(  # [AI 수정] 261017
+    "market_purchase",
+    route_after_market_purchase,
     {
         "wait": END,
-        "check": "check_order",
+        "check": "check_market_purchase",
         "confirm": "confirm_market",
     }
 )
 builder.add_conditional_edges(
-    "check_order",
+    "check_market_purchase",  # [AI 수정] 261017
     check_order_required_fields,
     {
         "enough": "confirm_market",
@@ -342,7 +342,7 @@ builder.add_conditional_edges(
     confirm_market,
     {
         "confirm": "connect_backend_market",
-        "modify": "market_order",  # 바꿀 내용을 장바구니에 반영하고 다시 확인한다 [AI 수정] 260929
+        "modify": "market_purchase",  # 바꿀 내용을 장바구니에 반영하고 다시 확인한다 [AI 수정] 260929 [AI 수정] 261017
         "reject": END,  # 주문하지 않음 (장바구니는 그대로)
         "wait": END
     }

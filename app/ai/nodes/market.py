@@ -382,7 +382,7 @@ def parse_market_fast_search(text: str) -> str | list[str] | None:
 MARKET_CART_WORD_RE = re.compile(r"바구니|카트|담은|담긴|담았|담아둔|담아놓|담아놨|고른|골라둔|골라놓")
 
 # 상품 주문 노드
-def market_purchase_node(state: AppState):
+def market_purchase_node(state: AppState):  # [AI 수정] 261017
     text = state.get("user_message", "").strip()
     phase = state.get("market_order_phase")
 
@@ -567,7 +567,7 @@ def collect_market_order(state: AppState, products: list[dict], text: str, shown
     }
 
 # 주문 정보 확인 노드
-def check_market_purchase_node(state: AppState):  # 주문정보가(물건 이름, 개수) 다 모였는지 검증하는 노드
+def check_market_purchase_node(state: AppState):  # 주문정보가(물건 이름, 개수) 다 모였는지 검증하는 노드  [AI 수정] 261017
     order = state.get("market_items_on_hold", {}) or {}  # [AI 수정] 260929
     items = order.get("items", [])
 
@@ -621,7 +621,7 @@ def check_order_required_fields(state: AppState):  # 라우팅 함수: 정보가
 
     return "enough"
 
-def route_after_market_purchase(state: AppState):  # 라우팅 함수: 주문 확정할지 계속 구매할지 결정
+def route_after_market_purchase(state: AppState):  # 라우팅 함수: 주문 확정할지 계속 구매할지 결정  [AI 수정] 261017
     phase = state.get("market_order_phase")
 
     if phase == "confirming":
@@ -854,7 +854,7 @@ def connect_backend_market_node(state: AppState):
         # [백엔드 수정] 화면 이동(D-05) 뒤 프론트가 바로 조회할 수 있게
         "market_request_id": request.get("market_request_id"),
         "market_order_phase": None,
-        "market_items_on_hold": {},
+        "market_items_on_hold": {},  # [AI 수정] 261017
         "market_confirm": None,
     }
 
