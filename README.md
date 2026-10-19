@@ -129,6 +129,21 @@ docker compose exec api python -m scripts.import_welfare_yeongam
 ```
 수집이 실패하면(인증 오류 등) 기존 DB 자료를 그대로 두고 멈춘다 — 빈 자료로 덮어쓰지 않는다.
 
+## 이동장터 방문 일정 자동 갱신 (개발용 가상 자료)
+`scripts/seed_market.py`는 돌릴 때마다 가장 이른 방문을 "내일"로 옮기는 방식이라, 시연·개발 날짜가
+지나면 방문 일정이 다 지난 일로 남아 주문이 막힌다(`VISIT_NOT_OPEN`). 이동장터가 2주에 한 번
+온다고 가정하고, 그 주기로 자동 갱신한다. 수동 1회 실행:
+```
+docker compose exec api python -m scripts.seed_market
+```
+배포 서버에서 2주마다 자동으로 돌리려면 `scripts/refresh_market_visits.sh`를 호스트 crontab에
+등록한다(매달 1일·15일, 2주 간격과 비슷하게):
+```
+0 4 1,15 * * /절대경로/M-AI/scripts/refresh_market_visits.sh >> /var/log/market_refresh.log 2>&1
+```
+상품·방문 일정을 지우고 다시 넣는 방식이지만 `product_id`·`visit_id`가 그대로라 그 사이 들어온
+실제 장바구니·주문에는 영향 없다.
+
 ## 테스트 계정 (개발용 가상 자료)
 - 주민 (생년월일 / 번호): 박순자 1951-07-04 / 5182 · 이만석 1945-11-28 / 6039 · 김영수 1948-03-12 / 3947 · 김영수 1953-02-09 / 8261
 - 단말 키: `dev-kiosk-key`
