@@ -61,6 +61,7 @@ export default function IdentityConfirmedScreen({ fontSizeMode, onToggleFontSize
 
   return (
     <PhotoShell
+      scene="intro"
       screen="A-04"
       title={offer ? '본인확인이 끝났어요' : undefined}
       guide={offer ? hello : undefined}

@@ -1,8 +1,20 @@
 import AccessibleText from '../AccessibleText';
+import helpBg from '../assets/photo/bg-help.png';
+import introBg from '../assets/photo/bg-intro.png';
+import marketBg from '../assets/photo/bg-market.png';
+import noticeBg from '../assets/photo/bg-notice.png';
 import photoBg from '../assets/photo/photo-bg.png';
 import { usesSideMenu } from '../kiosk/menu/sideMenu';
 import KioskBar from './KioskBar';
 import { PhotoAiStatus } from './TopBarActions';
+
+// 화면 종류별 배경 사진. 흐림은 CSS에서 씌운다.
+const SCENE_BG = {
+  intro: introBg, // 홈·대기·본인확인. 배경A 이슬 풀잎
+  notice: noticeBg,
+  help: helpBg,
+  market: marketBg,
+};
 
 // RUN 화면 공통 바탕. 화면은 가운데 내용만 넘긴다. 924:3352 · 792:1935
 export default function PhotoShell({
@@ -15,7 +27,9 @@ export default function PhotoShell({
   noteInset = false,
   hideWelcome = false,
   hideNote = false,
+  shiftWelcome = false, // 왼쪽 분류 아이콘이 있으면 인사 글을 아이콘 옆으로 민다. RUN050
   alert = false,
+  scene,
   screen,
   member,
   fontSizeMode,
@@ -28,7 +42,7 @@ export default function PhotoShell({
   return (
     <div className={`idle-shell id-shell photo-shell${menuClass}${blurBehind ? ' photo-shell--popup' : ''}${alert ? ' photo-shell--alert' : ''}`}>
       {/* ① 배경 사진 */}
-      <img className="photo-bg" src={photoBg} alt="" />
+      <img className={`photo-bg${scene === 'intro' ? ' is-intro' : ''}`} src={SCENE_BG[scene] || photoBg} alt="" />
       {/* ② 머리 그라데이션 */}
       <div className="photo-head-fade" aria-hidden="true" />
       {/* ③ 아래 음영 */}
@@ -39,7 +53,7 @@ export default function PhotoShell({
       {blurBehind ? <div className="photo-popup-blur" aria-hidden="true" /> : null}
       <PhotoAiStatus />
       {hideWelcome ? null : (
-        <div className="photo-welcome">
+        <div className={`photo-welcome${shiftWelcome ? ' is-shifted' : ''}`}>
           {title ? <AccessibleText className="photo-title">{title}</AccessibleText> : null}
           {guide ? <AccessibleText className="photo-guide">{guide}</AccessibleText> : null}
         </div>

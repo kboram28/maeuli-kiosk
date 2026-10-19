@@ -243,7 +243,7 @@ def pumasi_node(state: AppState):
     
     ## 품앗이 취소 ##
     # 지원 취소 진행 중: 취소할 품앗이를 고르는 단계 ("내가 지원한 고추 따기" 같은 답이 지원 내역 조회로 가지 않도록 가장 먼저 본다)
-    if state.get("action") == "PUMASI_CANCEL_LIST":  # [AI 추가] 260928
+    if state.get("action") == "pumasi_cancel_selection":  # [AI 추가] 260928 [AI 수정] 261019
         return {
             "pumasi_intent": "PUMASI_CANCEL",
             "active_flow": "pumasi"
@@ -273,7 +273,7 @@ def pumasi_node(state: AppState):
         }
 
     # 1. 이미 지원 목록을 보여준 상태 -> 다음 발화는 지원할 품앗이를 고르는 단계
-    if state.get("action") == "PUMASI_APPLY_LIST":
+    if state.get("action") == "PUMASI_APPLY_LIST":  # [AI 수정] 261019
         return {
             "pumasi_intent": "PUMASI_APPLY",
             "active_flow": "pumasi"
@@ -706,7 +706,7 @@ def pumasi_apply_node(state: AppState):
         if decision == "reject":
             return {
                 "response": "알겠습니다. 다른 품앗이를 골라 주세요.",
-                "action": "PUMASI_APPLY_LIST"
+                "action": "PUMASI_APPLY_LIST"  # [AI 수정] 261019
             }
 
     # 충돌 선택 질문에 대한 후속 답변
@@ -730,7 +730,7 @@ def pumasi_apply_node(state: AppState):
     ]
 
     # 화면에 번호를 붙여 보여준 목록 ("2번 할게" 를 알아듣기 위해) [AI 추가] 260928
-    shown_list = (state.get("pumasi_help_request_list") or []) if state.get("action") == "PUMASI_APPLY_LIST" else []
+    shown_list = (state.get("pumasi_help_request_list") or []) if state.get("action") == "PUMASI_APPLY_LIST" else []  # [AI 수정] 261019
     # 직전에 일반 목록/검색 결과를 보여줬다면 그 목록이 번호·"나도 참여할게" 가 가리키는 대상이다 [AI 추가] 261012
     after_list = state.get("action") == "PUMASI_HELP_REQUEST_LIST" and state.get("pumasi_last_list") is not None
     if after_list:
@@ -744,7 +744,7 @@ def pumasi_apply_node(state: AppState):
             return {
                 "response": f"목록에 {order}번은 없어요. 1번부터 {len(shown_list)}번 중에서 골라 주세요.",
                 "pumasi_help_request_list": shown_list,
-                "action": "PUMASI_APPLY_LIST"
+                "action": "PUMASI_APPLY_LIST"  # [AI 수정] 261019
             }
         print(f"[pumasi-fastpath] apply select by order {order} -> {picked['help_request_id']}")
         return select_apply_target(picked["help_request_id"], all_list, available_list)
@@ -861,7 +861,7 @@ def apply_list_response(available_list: list[dict], list_filter: Optional[Pumasi
                     "다른 조건으로 찾아보시겠어요?"
                 ),
                 "pumasi_help_request_list": [],
-                "action": "PUMASI_APPLY_LIST"
+                "action": "PUMASI_APPLY_LIST"  # [AI 수정] 261019
             }
 
     if not available_list:
@@ -894,7 +894,7 @@ def apply_list_response(available_list: list[dict], list_filter: Optional[Pumasi
         "pumasi_help_request_list": available_list,
         "response": "\n".join(lines),  # 화면·자막·테스트에는 품앗이 목록까지 전부 보여준다
         "speech": [lines[0], closing],  # [AI 추가] 261016 소리로는 첫 문장과 마지막 질문만 읽는다 (품앗이 목록은 화면에 보인다)
-        "action": "PUMASI_APPLY_LIST"
+        "action": "PUMASI_APPLY_LIST"  # [AI 수정] 261019
     }
 
 def apply_from_shown_list(shown_list: list[dict], all_list: list[dict], available_list: list[dict]) -> dict:  # [AI 추가] 261012
@@ -921,7 +921,7 @@ def apply_from_shown_list(shown_list: list[dict], all_list: list[dict], availabl
         "pumasi_help_request_list": shown_list,
         "response": "\n".join(lines),  # 화면·자막·테스트에는 품앗이 목록까지 전부 보여준다
         "speech": [lines[0]],  # [AI 추가] 261016 소리로는 묻는 문장만 읽는다 (품앗이 목록은 화면에 보인다)
-        "action": "PUMASI_APPLY_LIST"
+        "action": "PUMASI_APPLY_LIST"  # [AI 수정] 261019
     }
 
 def select_apply_target(help_request_id: Optional[str], all_list: list[dict], available_list: list[dict]) -> dict:  # 지목한 품앗이 확인
@@ -2215,7 +2215,7 @@ def connect_backend_pumasi_request_node(state: AppState):
 
 # # 품앗이 지원 취소 # # (260928)
 # 흐름 (턴마다 START 에서 다시 시작하므로 action 으로 단계를 이어간다)
-# 1턴: "지원한거 취소할래" -> pumasi_cancel (지원 중인 품앗이 목록 표시, action=PUMASI_CANCEL_LIST)
+# 1턴: "지원한거 취소할래" -> pumasi_cancel (지원 중인 품앗이 목록 표시, action=pumasi_cancel_selection)
 # 2턴: "고추 따기" / "첫 번째" -> pumasi_cancel (선택) -> check_cancel (정말 취소할지 질문, action=pumasi_cancel_confirm)
 # 3턴: "응" / "아니" -> pumasi_node 에서 confirm/reject 분류 -> pumasi_cancel -> check_cancel
 #       -> confirm: connect_backend_pumasi_cancel / reject: 취소하지 않고 끝
@@ -2325,7 +2325,7 @@ def pumasi_cancel_node(state: AppState):  # 취소할 품앗이 목록을 보여
         return {}
 
     # 2턴: 목록을 보여준 뒤 사용자가 취소할 품앗이를 고르는 경우
-    if action == "PUMASI_CANCEL_LIST":
+    if action == "pumasi_cancel_selection":
         cancel_list = state.get("pumasi_cancel_list") or []
         decision = select_cancel_target(text, cancel_list)
 
@@ -2344,7 +2344,7 @@ def pumasi_cancel_node(state: AppState):  # 취소할 품앗이 목록을 보여
         if selected is None:
             return {
                 "response": "어떤 품앗이를 취소할지 잘 모르겠어요. 목록에서 번호나 이름으로 말씀해 주세요.",
-                "action": "PUMASI_CANCEL_LIST"
+                "action": "pumasi_cancel_selection"  # [AI 수정] 261019
             }
 
         return {
@@ -2396,7 +2396,7 @@ def pumasi_cancel_node(state: AppState):  # 취소할 품앗이 목록을 보여
         "pumasi_cancel_list": cancel_list,
         "selected_pumasi_cancel": None,
         "response": "\n".join(lines),
-        "action": "PUMASI_CANCEL_LIST"
+        "action": "pumasi_cancel_selection"  # [AI 수정] 261019
     }
 
 def route_after_pumasi_cancel(state: AppState):  # (라우팅 함수) 취소할 품앗이가 정해졌거나 확인 답이 왔으면 check_cancel

@@ -359,6 +359,7 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
   return (
     // 카드 뒤 흐림 판은 홈과 같은 공통 메뉴 블러. 1168:9841
     <PhotoShell
+      scene="intro"
       screen="A-01"
       menuBlur
       title={slideHello}

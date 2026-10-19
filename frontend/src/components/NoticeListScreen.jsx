@@ -72,15 +72,27 @@ function NoticeRow({ title, locked, onActivate }) {
   return (
     <button
       type="button"
-      className={`notice-row${pressed ? ' is-pressed' : ''}`}
+      className={`photo-notice-row${pressed ? ' is-pressed' : ''}`}
       data-geometry-lock
       aria-busy={pressed || undefined}
       {...handlers}
     >
       <IconDoc />
       <AccessibleText as="span">{title}</AccessibleText>
-      {locked ? <span className="notice-lock">본인 확인</span> : null}
+      {locked ? <span className="notice-lock">본인 확인</span> : <span className="photo-notice-view">보기</span>}
     </button>
+  );
+}
+
+const PAGE_SIZE = 3; // 시안 한 쪽에 카드 3장. RUN050
+
+function NoticePager({ page, pages, onPrev, onNext }) {
+  return (
+    <div className="photo-notice-pager">
+      <HelpPress className="photo-notice-page" label="이전" disabled={page <= 0} onActivate={onPrev} />
+      <AccessibleText className="photo-notice-page-label">{`${page + 1} / ${pages}쪽`}</AccessibleText>
+      <HelpPress className="photo-notice-page" label="다음" disabled={page >= pages - 1} onActivate={onNext} />
+    </div>
   );
 }
 
@@ -142,6 +154,7 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   const [welfareLead, setWelfareLead] = useState(null);
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -165,6 +178,10 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
       });
     return () => { alive = false; };
   }, [reloadKey, mode]);
+
+  useEffect(() => {
+    setPage(0); // 목록이 바뀌면 1쪽으로 돌아간다.
+  }, [mode, items]);
 
   const member = isMember();
   const locked = (item) => Boolean(item.member_only) && !member;
@@ -193,25 +210,31 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   const screen = SCREEN[mode] || SCREEN.menu;
   const retry = () => setReloadKey((key) => key + 1);
 
-  const section = (title, icon, rows) => (
-    <section className="notice-group">
-      <div className="notice-group-head">
-        {icon}
-        <AccessibleText className="notice-group-title">{title}</AccessibleText>
-      </div>
-      {rows.map((item) => (
-        <NoticeRow
-          key={item.notice_id}
-          title={item.title}
-          locked={locked(item)}
-          onActivate={() => openNotice(item)}
+  const paged = (rows) => {
+    const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    const safePage = Math.min(page, pages - 1);
+    const slice = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+    return (
+      <div className="photo-notice-board">
+        <div className="photo-notice-rows">
+          {slice.map((item) => (
+            <NoticeRow
+              key={item.notice_id}
+              title={item.title}
+              locked={locked(item)}
+              onActivate={() => openNotice(item)}
+            />
+          ))}
+        </div>
+        <NoticePager
+          page={safePage}
+          pages={pages}
+          onPrev={() => setPage((current) => Math.max(0, current - 1))}
+          onNext={() => setPage((current) => Math.min(pages - 1, current + 1))}
         />
-      ))}
-      {rows.length === 0 ? (
-        <AccessibleText className="notice-empty">지금 볼 공지가 없어요</AccessibleText>
-      ) : null}
-    </section>
-  );
+      </div>
+    );
+  };
 
   let body = null;
   if (failed) body = <NoticeState failed onRetry={retry} />;
@@ -253,23 +276,35 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
         </section>
       </div>
     );
-  } else if (items && mode === 'office') {
+  }   else if (items && mode === 'office') {
     // 그 분류에 공지가 없으면 빈 목록 화면(S-04e)을 연다.
     body = officeItems.length === 0
       ? <NoticeState onRetry={retry} />
-      : <div className="notice-list">{section('지자체 공지', <IconOffice />, officeItems)}</div>;
+      : paged(officeItems);
   } else if (items && mode === 'village') {
     body = villageItems.length === 0
       ? <NoticeState onRetry={retry} />
-      : <div className="notice-list">{section('마을 이장 공지', <IconSpeaker />, villageItems)}</div>;
+      : paged(villageItems);
   }
+
+  const guest = !member;
+  const heading = mode === 'office'
+    ? '지자체 소식'
+    : mode === 'village'
+      ? '마을 이장 공지'
+      : '공지 목록';
+  const guide = guest ? '보고 싶은 소식을 눌러주세요.' : '소식을 누르면 자세히 볼 수 있어요.';
 
   return (
     <NoticeShell
       screen={screen.code}
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
-      label={screen.label}
+      title={heading}
+      guide={guide}
+      shiftWelcome={mode !== 'menu'}
+      tone={failed || empty ? 'paper' : (mode === 'menu' ? 'stack' : 'board')}
+      note={guest && mode === 'menu' ? '자세히 보기와 신청은\n로그인 후 이용할 수 있어요.' : null}
     >
       {body}
     </NoticeShell>

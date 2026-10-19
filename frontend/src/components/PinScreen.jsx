@@ -166,6 +166,7 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
 
   return (
     <PhotoShell
+      scene="intro"
       screen="A-03"
       blurBehind
       brandBlur
