@@ -54,6 +54,19 @@ async def create_info_change_request(data: InfoChangeRequestIn,
     if not data.confirmed:
         raise _confirmation_required()
 
+    # [백엔드 추가] 261019 — 명세서(API-MBR-07) DUPLICATE_REQUEST: 같은 주제로 아직 처리 안 끝난
+    # (담당자가 확인·반영을 마치지 않은) 요청이 있으면 새로 만들지 않고 그 요청을 가리킨다.
+    existing = (await db.execute(
+        select(InfoChangeRequest.info_change_request_id).where(
+            InfoChangeRequest.member_id == uuid.UUID(member["member_id"]),
+            InfoChangeRequest.topic == data.topic,
+            InfoChangeRequest.request_status.in_(("RECEIVED", "IN_REVIEW")),
+        ).limit(1))).first()
+    if existing:
+        raise AppError("DUPLICATE_REQUEST", 409, "같은 주제의 요청이 처리 대기 중", "none",
+                       ["이미 같은 내용으로 요청하셨어요.", "담당자 확인을 기다려 주세요."],
+                       details={"existing_id": str(existing[0])})
+
     related_program_id = None
     if data.related_program_id:
         try:

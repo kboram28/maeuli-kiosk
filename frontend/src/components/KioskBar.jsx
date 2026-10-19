@@ -7,6 +7,7 @@ import homeIcon from '../assets/dock/home.svg';
 import textIcon from '../assets/dock/text.svg';
 import { cancelIdentity, isMember, openIdentityHere } from '../guestAccess';
 import { hasUnsavedWork, rememberLeaveFrom } from '../draftGuard';
+import { consumeMyInfoBack, myInfoHasInner } from '../kiosk/face/myInfoNav';
 import { usesSideMenu } from '../kiosk/menu/sideMenu';
 import { canGoBack, getScreenFromUrl, goBack, goToScreen } from '../screenFlow';
 import HelpPress from './HelpPress';
@@ -22,8 +23,14 @@ const DEFAULT_LINES = [{ role: 'ai', text: '화면의 버튼을 눌러 주세요
 export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines, onLogin }) {
   const [open, setOpen] = useState(false);
   const [spoken, setSpoken] = useState([]);
+  const [infoInner, setInfoInner] = useState(() => myInfoHasInner());
 
   useEffect(() => subscribeCaptions(setSpoken), []);
+  useEffect(() => {
+    const sync = () => setInfoInner(myInfoHasInner());
+    window.addEventListener('kiosk-myinfo-nav', sync);
+    return () => window.removeEventListener('kiosk-myinfo-nav', sync);
+  }, []);
 
   // 시연 대화가 있으면 그 문장을 문자로 표시에 보여 준다.
   const chat = (spoken.length ? spoken : (lines && lines.length ? lines : DEFAULT_LINES)).filter((line) => line?.text);
@@ -32,7 +39,8 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
   // 얼굴 로그인 뒤로도 비밀번호 화면과 같이, 들어온 곳의 비회원 화면으로 간다.
   const leaveIdentity = current === 'A-02' || current === 'A-03' || current === 'A-06';
   // 내 마을이는 바로 앞이 없어도 홈으로 돌아간다.
-  const backEnabled = leaveIdentity || current === 'A-10' || canGoBack();
+  // 내 정보의 신청 내역·얼굴 관리는 앞 화면이 없어도 [뒤로]로 고르는 화면으로 돌아간다.
+  const backEnabled = leaveIdentity || current === 'A-10' || canGoBack() || (current === 'A-09' && infoInner);
 
   const goHome = () => {
     if (hasUnsavedWork(current)) {
@@ -81,6 +89,7 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           backEnabled={backEnabled}
           onHome={goHome}
           onBack={leaveIdentity ? cancelIdentity : () => {
+            if (current === 'A-09' && consumeMyInfoBack()) return;
             if (current === 'A-10' && !canGoBack()) goToScreen('A-05');
             else goBack();
           }}

@@ -1,0 +1,144 @@
+import { toKoreanDate, weekdayShort } from '../../helpFormat';
+
+const KIND = {
+  PUMASI: 'pumasi',
+  EQUIPMENT: 'equipment',
+};
+
+/** 날짜 줄 끝에 붙는 말. 시안의 「작업·방문·희망」. */
+export const WHEN_SUFFIX = {
+  PUMASI: '작업',
+  MARKET: '방문',
+  EQUIPMENT: '희망',
+};
+
+function rowFromApi(item, category) {
+  return {
+    id: item?.item_id || '',
+    category: item?.category || category,
+    title: item?.title || '',
+    statusLabel: item?.status?.label || '',
+    referenceDate: item?.reference_date || '',
+    createdAt: item?.created_at || '',
+  };
+}
+
+/** 방문일 한 줄을 목록에 쓰는 문구. 「10월 15일 (목) 방문」 */
+export function visitTitle(isoDate) {
+  const day = String(isoDate || '').slice(0, 10);
+  if (!day || !day.includes('-')) return '공동구매';
+  return `${toKoreanDate(day)} (${weekdayShort(day)}) 방문`;
+}
+
+function marketLine(item) {
+  return {
+    id: item?.item_id || item?.request_item_id || '',
+    name: item?.product_name || item?.requested_name || item?.title || '주문 품목',
+    quantity: item?.quantity ?? null,
+    unit: item?.package_unit || '',
+    statusLabel: item?.status?.label || '',
+  };
+}
+
+/** 같은 이름·같은 단위는 한 줄로 합치고 수량을 더한다. */
+export function mergeCartLines(lines) {
+  const groups = new Map();
+  for (const line of lines || []) {
+    const key = line.name;
+    const qty = line.quantity == null ? null : Number(line.quantity) || 0;
+    if (!groups.has(key)) {
+      groups.set(key, { ...line, quantity: qty, statusLabel: line.statusLabel || '' });
+      continue;
+    }
+    const group = groups.get(key);
+    if (qty != null) group.quantity = (group.quantity || 0) + qty;
+    if ((group.unit || '') !== (line.unit || '')) group.unit = '';
+    if (group.statusLabel !== (line.statusLabel || '')) group.statusLabel = '';
+  }
+  return [...groups.values()];
+}
+
+/** 같은 방문일의 공동구매 품목을 한 줄로 묶는다. 한눈에 보기 API는 품목마다 따로 온다. */
+export function marketGroupsFromApplications(items) {
+  const groups = new Map();
+  for (const item of items || []) {
+    const day = String(item?.reference_date || '').slice(0, 10);
+    const key = day || item?.item_id || item?.title || 'market';
+    if (!groups.has(key)) {
+      groups.set(key, {
+        id: `market-${key}`,
+        category: 'MARKET',
+        title: visitTitle(day),
+        referenceDate: day,
+        createdAt: item?.created_at || day,
+        statusLabel: item?.status?.label || '',
+        items: [],
+      });
+    }
+    const group = groups.get(key);
+    if (String(item?.created_at || '') > String(group.createdAt)) group.createdAt = item.created_at;
+    group.items.push(marketLine(item));
+  }
+  for (const group of groups.values()) {
+    group.items = mergeCartLines(group.items);
+  }
+  for (const group of groups.values()) {
+    const labels = [...new Set(group.items.map((line) => line.statusLabel).filter(Boolean))];
+    group.statusLabel = labels.length === 1 ? labels[0] : '';
+  }
+  return [...groups.values()];
+}
+
+/** GET /api/me/applications 응답에서 이 화면 탭(품앗이·공동구매·농기계)만 고른다. 복지는 빠진다. */
+export function rowsFromApplications(data) {
+  const rows = [];
+  for (const [category, key] of Object.entries(KIND)) {
+    for (const item of data?.[key] || []) rows.push(rowFromApi(item, category));
+  }
+  rows.push(...marketGroupsFromApplications(data?.market));
+  rows.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  return rows;
+}
+
+export function rowsFromLegacy(help, market) {
+  const rows = [];
+  for (const item of help?.items || []) {
+    rows.push({
+      id: item.application_id || '',
+      category: 'PUMASI',
+      title: item.task || '',
+      statusLabel: item.status?.label || '',
+      referenceDate: item.work_date || '',
+      createdAt: item.applied_at || '',
+    });
+  }
+  for (const visit of market?.visits || []) {
+    const day = String(visit.visit_date || '').slice(0, 10);
+    const lines = mergeCartLines((visit.items || []).map((item) => marketLine(item)));
+    rows.push({
+      id: visit.visit_id || day,
+      category: 'MARKET',
+      title: visitTitle(day),
+      statusLabel: visit.status?.label || '',
+      referenceDate: day,
+      createdAt: day,
+      items: lines,
+    });
+  }
+  rows.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  return rows;
+}
+
+export function filterRows(rows, category) {
+  if (!category || category === 'ALL') return rows;
+  return rows.filter((row) => row.category === category);
+}
+
+export function applicationCounts(rows) {
+  return {
+    ALL: rows.length,
+    PUMASI: rows.filter((row) => row.category === 'PUMASI').length,
+    MARKET: rows.filter((row) => row.category === 'MARKET').length,
+    EQUIPMENT: rows.filter((row) => row.category === 'EQUIPMENT').length,
+  };
+}
