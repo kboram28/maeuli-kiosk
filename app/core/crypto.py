@@ -27,6 +27,15 @@ def decrypt_embedding(token: bytes) -> list[float]:
     return list(struct.unpack(f"{count}f", raw))
 
 
+def encrypt_text(value: str) -> bytes:
+    """[백엔드 추가] 261019 — member.name(이름) 암호화 저장에 사용."""
+    return _fernet.encrypt(value.encode("utf-8"))
+
+
+def decrypt_text(token: bytes) -> str:
+    return _fernet.decrypt(bytes(token)).decode("utf-8")
+
+
 def cosine_distance(a: list[float], b: list[float]) -> float:
     """pgvector의 <=> (cosine distance, 1 - cosine similarity)와 같은 정의."""
     dot = sum(x * y for x, y in zip(a, b))

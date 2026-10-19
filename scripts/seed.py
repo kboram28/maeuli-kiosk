@@ -9,6 +9,7 @@ from datetime import date
 
 from sqlalchemy import select, text  # [AI 수정] 261007
 
+from app.core.crypto import decrypt_text, encrypt_text  # [백엔드 추가] 261019
 from app.core.db import SessionLocal
 from app.core.security import hash_device_key, hash_secret
 from app.models.mvp import AccountVillage
@@ -75,13 +76,14 @@ async def main() -> None:
 
         # 4) 주민
         for name, birth, pin in PEOPLE:
-            s.add(Member(member_id=uuid.uuid4(), village_id=DEV_VILLAGE_ID, name=name,
+            s.add(Member(member_id=uuid.uuid4(), village_id=DEV_VILLAGE_ID, name=encrypt_text(name),
                          birth_date=birth, registration_status="REGISTERED",
                          pin_hash=hash_secret(pin)))
         await s.commit()
 
-        members = (await s.execute(
-            select(Member).order_by(Member.name, Member.birth_date))).scalars().all()
+        # [백엔드 수정] 261019 — name이 암호화 저장이라 DB가 직접 정렬 못 한다. 가져와서 복호화 후 정렬.
+        members = (await s.execute(select(Member))).scalars().all()
+        members.sort(key=lambda m: (decrypt_text(m.name), m.birth_date))
         pins = {(n, b): p for n, b, p in PEOPLE}
 
         print(f"시드 완료 ({SEED_VERSION})")
@@ -90,7 +92,8 @@ async def main() -> None:
         print(f"  X-Kiosk-Key : {DEV_DEVICE_KEY}")
         print(f"  주민 {len(members)}명")
         for m in members:
-            print(f"    - {m.name} / {m.birth_date} / PIN {pins[(m.name, m.birth_date)]}")
+            name = decrypt_text(m.name)
+            print(f"    - {name} / {m.birth_date} / PIN {pins[(name, m.birth_date)]}")
         print("  관리자      : admin / admin1234")
 
 

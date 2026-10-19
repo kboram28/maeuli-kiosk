@@ -24,7 +24,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_config import get_config_float, get_config_int
 from app.core.audit import write_audit
-from app.core.crypto import cosine_distance, decrypt_embedding, encrypt_embedding  # [백엔드 추가] 261019
+from app.core.crypto import (cosine_distance, decrypt_embedding, decrypt_text,  # [백엔드 추가] 261019
+                             encrypt_embedding)
 from app.core.db import get_session
 from app.core.errors import AppError, validation_failed
 from app.core.kiosk import get_device, parse_bearer, require_session, session_key, token_key
@@ -301,10 +302,10 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
         return VerifyOut(
             identity_status="verified",
             identity_method="PIN",
-            member=MemberBrief(member_id=member.member_id, display_name=member.name,
+            member=MemberBrief(member_id=member.member_id, display_name=decrypt_text(member.name),
                                village_name=village.village_name),
             personal_access=True,
-            sentences=[f"{member.name} 님, 반가워요."],
+            sentences=[f"{decrypt_text(member.name)} 님, 반가워요."],
             face_registered=member.face_embedding is not None,
         )
 
@@ -569,10 +570,10 @@ async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
     return VerifyOut(
         identity_status="verified",
         identity_method="FACE",
-        member=MemberBrief(member_id=member.member_id, display_name=member.name,
+        member=MemberBrief(member_id=member.member_id, display_name=decrypt_text(member.name),
                            village_name=village.village_name),
         personal_access=True,
-        sentences=[f"{member.name} 님, 반가워요."],
+        sentences=[f"{decrypt_text(member.name)} 님, 반가워요."],
         face_registered=True,   # 얼굴로 들어왔다는 것 자체가 이미 등록돼 있다는 뜻
     )
 

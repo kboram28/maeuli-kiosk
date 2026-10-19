@@ -78,7 +78,10 @@ class Member(Base):
     __tablename__ = "member"
     member_id: Mapped[uuid.UUID] = pk()
     village_id: Mapped[uuid.UUID] = fk("village.village_id")
-    name: Mapped[str] = mapped_column(String(60))
+    # [백엔드 수정] 261019 — 평문 저장에서 암호화 저장(app.core.crypto)으로 변경.
+    # 이름으로 조회·정렬·검색하던 자리(app/api/member_admin.py)는 더 이상 DB가 직접
+    # 못 하므로, 마을(또는 담당 지역) 범위의 후보를 가져와 앱에서 복호화 후 처리한다.
+    name: Mapped[bytes] = mapped_column(LargeBinary)
     birth_date: Mapped[date] = mapped_column(Date, index=True)
     gender: Mapped[str | None] = mapped_column(String(30), nullable=True)
     registration_status: Mapped[str] = mapped_column(String(30), default="REGISTERED")
