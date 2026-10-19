@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_config import get_config_float, get_config_int
 from app.core.audit import write_audit
+from app.core.crypto import cosine_distance, decrypt_embedding, encrypt_embedding  # [백엔드 추가] 261019
 from app.core.db import get_session
 from app.core.errors import AppError, validation_failed
 from app.core.kiosk import get_device, parse_bearer, require_session, session_key, token_key
@@ -424,7 +425,7 @@ async def register_face(session_id: uuid.UUID, body: FaceRegisterIn,
                        ["얼굴 정보를 등록하려면 동의가 필요해요."])
 
     member = await db.get(Member, uuid.UUID(state["member_id"]))
-    member.face_embedding = body.embedding
+    member.face_embedding = encrypt_embedding(body.embedding)  # [백엔드 수정] 261019 암호화 저장
     member.face_consent_at = utcnow()  # [백엔드 추가] 261014 — 동의했다는 사실·시점을 실제로 남긴다
     write_audit(db, stage="SAVE", actor_type="MEMBER", result="SUCCESS",
                 session_id=session_id, member_id=member.member_id,
@@ -510,19 +511,26 @@ async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
         raise _face_failed()
 
     max_distance = await get_config_float(db, "identity.face_match_max_distance")
-    row = (await db.execute(
-        select(Member, Member.face_embedding.cosine_distance(body.embedding).label("dist"))
+    # [백엔드 수정] 261019 — face_embedding이 암호화 저장으로 바뀌면서 DB(cosine_distance)가
+    # 더 이상 직접 비교할 수 없다. 같은 마을의 후보를 가져와 앱에서 복호화 후 가장 가까운
+    # 얼굴을 찾는다(마을 단위라 후보가 적어 원래도 인덱스 없이 전체 비교하던 것과 성능 차이 없음).
+    candidates = (await db.execute(
+        select(Member)
         .where(
             Member.village_id == village_id,
             Member.registration_status == "REGISTERED",
             Member.account_locked_at.is_(None),
             Member.face_embedding.is_not(None),
         )
-        .order_by("dist")
-        .limit(1)
-    )).first()
+    )).scalars().all()
 
-    if row is None or row[1] > max_distance:
+    best_member, best_dist = None, None
+    for candidate in candidates:
+        dist = cosine_distance(decrypt_embedding(candidate.face_embedding), body.embedding)
+        if best_dist is None or dist < best_dist:
+            best_member, best_dist = candidate, dist
+
+    if best_member is None or best_dist > max_distance:
         db.add(IdentityAttempt(attempt_id=uuid.uuid4(), device_id=device_id, member_id=None,
                                session_id=session_id, result="FAILURE", attempted_at=now))
         write_audit(db, stage="ERROR", actor_type="SYSTEM", result="FAILURE",
@@ -532,7 +540,7 @@ async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
         await _record_face_failure(db, device_id)  # [백엔드 추가] 261014
         raise _face_failed()
 
-    member, _dist = row
+    member = best_member
 
     session = await db.get(KioskSession, session_id)
     session.member_id = member.member_id

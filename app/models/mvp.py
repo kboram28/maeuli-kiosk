@@ -2,14 +2,14 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text,
+                        UniqueConstraint)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
-from pgvector.sqlalchemy import Vector  # [백엔드 추가] 261012 — 얼굴 임베딩(512차원)
 
 from app.models.base import Base, ts_column, utcnow
 
-FACE_EMBEDDING_DIM = 512  # [백엔드 추가] 261012 — 명세(ERD) 기준 pgvector 512차원
+FACE_EMBEDDING_DIM = 512  # [백엔드 추가] 261012 — 명세(ERD) 기준 벡터 차원(암호화 전 길이)
 
 
 def pk():
@@ -87,8 +87,9 @@ class Member(Base):
     account_locked_at: Mapped[datetime | None] = ts_column(nullable=True)
     # [백엔드 추가] 261012 — 얼굴 특징값(사진 원본 저장 금지). 값이 있으면 생체정보 동의가
     # 있어야 함(애플리케이션에서 강제). G3는 비어 있음 — 얼굴인식 도입 때부터 값이 생김.
-    face_embedding: Mapped[list[float] | None] = mapped_column(
-        Vector(FACE_EMBEDDING_DIM), nullable=True)
+    # [백엔드 수정] 261019 — 평문 pgvector 저장에서 암호화 저장(app.core.crypto)으로 변경.
+    # DB가 아니라 앱에서 암호화·복호화하므로 컬럼은 암호화된 바이트 그대로 담는다.
+    face_embedding: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     # [백엔드 추가] 261014 — 생체정보(얼굴) 동의를 실제로 언제 했는지 남긴다(모델 담당자 지적:
     # 전엔 등록 요청의 consent=true를 그 순간 검사만 하고 기록은 안 남겼음). 삭제(동의 철회)하면 null로.
     face_consent_at: Mapped[datetime | None] = ts_column(nullable=True)

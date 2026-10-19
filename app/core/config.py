@@ -29,5 +29,10 @@ class Settings(BaseSettings):
     # [백엔드 수정] 병합 시 use_mock / backend_base_url / backend_timeout 가 중복 선언되어
     # 위쪽(주석이 있는) 선언만 남기고 중복 블록을 제거함
 
+    # [백엔드 추가] 261019 — member.face_embedding 암호화 키 (Fernet, base64).
+    # 생성: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    # 이 키를 잃어버리면 이미 저장된 얼굴 데이터는 복호화할 수 없다(다시 등록해야 함).
+    face_embedding_enc_key: str
+
 
 settings = Settings()
