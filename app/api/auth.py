@@ -401,11 +401,25 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
 # 그냥 "본인 확인 됐나"만 보면, 얼굴로(심지어 사진 등으로 속여서) 한 번 들어온 세션에서도
 # 자기 얼굴로 등록 API를 또 불러서 그 계정의 얼굴을 자기 것으로 바꿔버릴 수 있다(모델 담당자
 # 지적). 등록·삭제처럼 생체정보를 바꾸는 작업은 그보다 강한 확인(PIN)을 다시 거치게 한다.
-def _require_pin_verified(state: dict) -> None:
-    if state.get("identity_status") != "verified" or not state.get("member_id"):
+async def _require_pin_verified(db: AsyncSession, session_id: uuid.UUID, state: dict) -> None:
+    # [백엔드 추가] 261019 — 생체정보를 바꾸려는 시도는 실패해도(본인 확인 전·PIN 세션 아님)
+    # 누가 언제 시도했는지 기록에 남긴다(성공만 남기면 공격·오작동 시도를 놓침).
+    # write_audit만으론 안 남는다 — 예외가 올라가면 세션이 그대로 닫히며 커밋 안 된 변경은
+    # 롤백되므로(app/core/db.py get_session), raise 전에 반드시 commit한다(다른 실패 기록과 같은 패턴).
+    member_id = state.get("member_id")
+    member_uuid = uuid.UUID(member_id) if member_id else None
+    if state.get("identity_status") != "verified" or not member_id:
+        write_audit(db, stage="DENIED", actor_type="MEMBER", result="FAILURE",
+                    session_id=session_id, member_id=member_uuid,
+                    target_type="member", target_id=member_id, error_code="IDENTITY_REQUIRED")
+        await db.commit()
         raise AppError("IDENTITY_REQUIRED", 401, "본인 확인 전", "none",
                        ["먼저 본인 확인을 해 주세요."])
     if state.get("identity_method") != "PIN":
+        write_audit(db, stage="DENIED", actor_type="MEMBER", result="FAILURE",
+                    session_id=session_id, member_id=member_uuid,
+                    target_type="member", target_id=member_id, error_code="PIN_REQUIRED")
+        await db.commit()
         raise AppError("PIN_REQUIRED", 403, "PIN으로 확인한 세션이 아님", "none",
                        ["번호로 다시 확인해 주세요."])
 
@@ -419,9 +433,13 @@ def _require_pin_verified(state: dict) -> None:
 async def register_face(session_id: uuid.UUID, body: FaceRegisterIn,
                         state: dict = Depends(require_session),
                         db: AsyncSession = Depends(get_session)):
-    _require_pin_verified(state)  # [백엔드 수정] 261014
+    await _require_pin_verified(db, session_id, state)  # [백엔드 수정] 261014, 261019 — await·실패 기록 추가
     # 명세 v15: biometric(얼굴 특징값) 동의는 face_embedding을 보낼 때만 필수
     if not body.consent:
+        write_audit(db, stage="DENIED", actor_type="MEMBER", result="FAILURE",  # [백엔드 추가] 261019
+                    session_id=session_id, member_id=uuid.UUID(state["member_id"]),
+                    target_type="member", target_id=state["member_id"], error_code="CONSENT_REQUIRED")
+        await db.commit()
         raise AppError("CONSENT_REQUIRED", 400, "생체정보 동의 없음", "none",
                        ["얼굴 정보를 등록하려면 동의가 필요해요."])
 
@@ -443,7 +461,7 @@ async def register_face(session_id: uuid.UUID, body: FaceRegisterIn,
 async def delete_face(session_id: uuid.UUID,
                       state: dict = Depends(require_session),
                       db: AsyncSession = Depends(get_session)):
-    _require_pin_verified(state)  # [백엔드 수정] 261014 — 등록과 같은 이유(생체정보를 바꾸는 작업)
+    await _require_pin_verified(db, session_id, state)  # [백엔드 수정] 261014, 261019 — await·실패 기록 추가
 
     member = await db.get(Member, uuid.UUID(state["member_id"]))
     member.face_embedding = None
