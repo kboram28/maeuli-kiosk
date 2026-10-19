@@ -349,5 +349,5 @@ def test_order_phrases_are_not_fast_search(text):
 
 @pytest.mark.parametrize("text", ["마실 거 뭐 있어?", "생활용품 뭐 있어?", "사과 있어?"])
 def test_unknown_words_fall_back_to_llm_search(text):
-    found = mk.find_market_products_fast(text, MOCK_MARKET_PRODUCT_LIST)
-    assert isinstance(found, mk.MarketFastSearch) and found.products == []
+    found = mk.find_market_products(text, MOCK_MARKET_PRODUCT_LIST)  # [AI 수정] 261017
+    assert isinstance(found, mk.MarketSearch) and found.products == []

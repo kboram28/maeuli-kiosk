@@ -5,25 +5,19 @@ from pydantic import BaseModel, Field
 from langchain_typesafe import Choice, TypeSafeClassifier  # [AI 추가] 261007
 
 from app.ai.llm import model
-from app.ai.services.market_service import (
-    _unit_of, _product_line, 
-    is_market_shopping_start, 
-    fetch_market_product_list, 
-    save_market_cart_item, 
-    fetch_market_visit_list, 
-    fetch_market_cart,
-    update_market_cart_item,  # 장바구니 수량 변경 [AI 추가] 260929
-    delete_market_cart_item,  # 장바구니 한 줄 빼기 [AI 추가] 260929
-    submit_market_request,
-    fetch_my_market_requests, 
-    _with_topic,
-    _cancel_item_text, cancel_market_request_item,  # 장터 주문 취소 [AI 추가] 260929
-    _visit_date_text, _merge_history_items
-)
 from app.ai.services.list_filter import compact  # 목록 검색 공통 도구 [AI 추가] 260929
 from app.ai.nodes.fast_words import (  # 품앗이·장터 공통 fast path 도구 [AI 수정] 261016
-    fast_text, _fast_words, parse_fast_order, pick_by_order, is_plain_request, 
+    fast_text, _fast_words, parse_fast_order, pick_by_order, is_plain_request, _fast_alternation, 
     SELECT_COMMON_WORDS, CANCEL_STOP_RE
+)
+from app.ai.services.market_service import (
+    _unit_of, _product_line, _normalize_product_name, _find_product, _with_topic,
+    fetch_market_product_list, 
+    fetch_market_visit_list, 
+    save_market_cart_item, fetch_market_cart, update_market_cart_item, delete_market_cart_item,  # [AI 추가] 260929
+    submit_market_request, fetch_my_market_requests, 
+    _cancel_item_text, cancel_market_request_item,  # 장터 주문 취소 [AI 추가] 260929
+    _visit_date_text, _merge_history_items, 
 )
 
 
@@ -39,20 +33,61 @@ def classify_market_choice(tag: str, choice: Choice, state: dict) -> str:
 
     return answer.choice
 
+def load_market_cart(state: AppState, products: list[dict]) -> dict:
+    """지금 장바구니(주문 확정 전)를 읽어 줄마다 이름·수량·단위·금액을 붙여 돌려준다."""
+    data = fetch_market_cart(
+        member_id=state.get("member_id"),
+        session_token=state.get("session_token"),
+    )
+
+    if isinstance(data, dict) and data.get("success") is False:
+        return data
+
+    lines = []
+    for item in (data or {}).get("items") or []:
+        product = next((p for p in products if p.get("product_id") == item.get("product_id")), None)
+        quantity = item.get("quantity", 0)
+        amount = item.get("expected_amount")
+        if amount is None and product and product.get("price_hint") is not None:
+            amount = product["price_hint"] * quantity
+
+        lines.append({
+            "cart_item_id": item.get("cart_item_id"),
+            "product_id": item.get("product_id"),
+            "name": (
+                item.get("product_name")
+                or (product or {}).get("product_name")
+                or item.get("requested_name")
+                or "상품"
+            ),
+            "quantity": quantity,
+            "unit": _unit_of(product),
+            "amount": amount,
+        })
+
+    return {
+        "success": True,
+        "cart_id": ((data or {}).get("cart") or {}).get("cart_id"),
+        "lines": lines,
+    }
+
 def pause_market_order(state: AppState) -> dict:  # [AI 추가] 260929 주문하다가 잠시 다른 기능을 쓰러 갈 때
     """
     담은 물건은 백엔드 장바구니에 이미 있고, 수량을 묻던 상품(market_items_on_hold)도 그대로 둔다.
     "주문하시겠어요?" 확인 단계만 담는 단계로 되돌린다.
     확인 단계를 남겨 두면 다른 질문에 한 "응"이 주문을 확정해 버리기 때문이다.
-    돌아와서 "응"이라고 하면 장바구니를 보여주며 확인 질문을 다시 한다."""
+    돌아와서 "응"이라고 하면 장바구니를 보여주며 확인 질문을 다시 한다.
+    """
     if state.get("market_order_phase") is None:
         return {}
 
-    return {"market_order_phase": "collecting", "market_confirm": None}
+    return {
+        "market_order_phase": "collecting", 
+        "market_confirm": None
+    }
 
 # # 장터 라우팅 # #
-# [AI 수정] 261007 GPT MarketDecision -> Jev
-MARKET_ROUTE_CHOICE = Choice(
+MARKET_ROUTE_CHOICE = Choice(  # [AI 수정] 261007 GPT MarketDecision -> Jev
     instructions=(
         "농촌 고령자용 키오스크의 이동장터 기능에서 사용자 발화를 어느 세부 기능으로 보낼지 하나만 고른다. "
         "현재 주문 진행 상태(market_order_phase)를 함께 고려한다. "
@@ -80,15 +115,14 @@ def market_node(state: AppState):
     text = state.get("user_message", "").strip()
     phase = state.get("market_order_phase")
 
-    # 주문 취소 진행 중: 취소할 물건을 고르는 단계 ("계란" 같은 답이 구매로 가지 않도록 가장 먼저 본다) [AI 추가] 260929
-    if state.get("action") == "MARKET_CANCEL_LIST":
+    # # 주문 취소로 분류 (분류가 필요없는것 먼저 처리해야 속도가 빨라짐)
+    if state.get("action") == "MARKET_CANCEL_LIST":  # 취소할 물건을 고르는 단계 ("계란" 같은 답이 구매로 가지 않도록 가장 먼저 본다) [AI 추가] 260929
         return {
             "market_intent": "MARKET_CANCEL",
             "active_flow": "market"
         }
 
-    # 주문 취소 진행 중: "정말 취소할까요?" 에 대한 답 [AI 추가] 260929
-    if state.get("action") == "market_cancel_confirm":
+    if state.get("action") == "market_cancel_confirm":  # 정말 취소할 것인지 확인받기 [AI 추가] 260929
         decision = classify_market_choice("cancel_confirm", MARKET_CANCEL_CONFIRM_CHOICE, {"user_message": text})  # [AI 수정] 261007
 
         return {
@@ -97,6 +131,7 @@ def market_node(state: AppState):
             "active_flow": "market"
         }
 
+    # # 구매로 분류
     # "장터 물건 보여줘" 처럼 상품 목록만 보는 말은 분류할 것 없이 구매(목록)로 보낸다 [AI 추가] 261007
     # [AI 수정] 261016 "장터 가서 물건 사고 싶어" 처럼 상품을 말하지 않은 장보기 말도 구매(목록)로 보낸다
     if parse_market_fast_search(text) == MARKET_FAST_BROWSE or is_market_shopping_start(text):
@@ -106,7 +141,7 @@ def market_node(state: AppState):
             "active_flow": "market"
         }
 
-    intent = classify_market_choice("route", MARKET_ROUTE_CHOICE, {  # [AI 수정] 261007
+    intent = classify_market_choice("route", MARKET_ROUTE_CHOICE, {  # [AI 수정] 261007 의도 분류
         "user_message": text,
         "market_order_phase": phase or "없음",
     })
@@ -116,9 +151,9 @@ def market_node(state: AppState):
         print("[market-route] MARKET_CART without cart words -> MARKET_PURCHASE")
         intent = "MARKET_PURCHASE"
 
-    # [AI 추가] 260929
-    # 구매가 아닌 기능(취소·내역·장바구니·방문 일정)을 잠시 쓰러 가도 담아 둔 물건은 남긴다.
-    if intent != "MARKET_PURCHASE":
+
+    # 구매가 아닌 기능(취소·주문 내역·장바구니·장터 방문 일정)을 잠시 쓰러 가도 담아 둔 물건은 남긴다.
+    if intent != "MARKET_PURCHASE":  # [AI 추가] 260929
         return {
             **pause_market_order(state),
             "market_intent": intent,
@@ -126,7 +161,7 @@ def market_node(state: AppState):
         }
 
     return {
-        "market_intent": intent,
+        "market_intent": intent,  # 장터 의도 분류
         "active_flow": "market"
     }
 
@@ -182,6 +217,57 @@ items = [
 ("세제만 보여줘", "라면 종류 뭐 있어?", "마실 거 있나?")
 items 는 비우고 wants_search=true 로 한다.
 """
+
+def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem], products: list[dict], cart_lines: list[dict]) -> tuple[list[dict], list[str]]:
+    """말한 상품을 장바구니에 바로 반영한다. (수량을 모르는 상품, 안내할 문제) 를 돌려준다."""
+    pending = list((state.get("market_items_on_hold") or {}).get("items") or [])
+    problems = []
+
+    for item in extracted:
+        product = _find_product(products, item.product)
+        if product is None:
+            # [AI 수정] 261008 이름이 여러 상품에 맞으면 ("세제") 어느 것인지 묻고, 하나도 맞지 않으면 장터에 없다고 말한다
+            _, candidates = products_keyword(item.product, products)
+            if candidates:
+                names = ", ".join(p["product_name"] for p in candidates)
+                problems.append(f"{_with_topic(item.product)} {names} 중 어떤 걸로 하시겠어요?")
+            else:
+                problems.append(f"{_with_topic(item.product)} {MARKET_NOT_SOLD}")
+            continue
+
+        name = product["product_name"]
+        line = next((l for l in cart_lines if l["product_id"] == product["product_id"]), None)
+        pending = [p for p in pending if p["product"] != name]
+
+        # 빼 달라는 말이거나 0개로 줄이면 장바구니에서 뺀다
+        if item.remove or item.quantity == 0:
+            if line:
+                result = delete_market_cart_item(line["cart_item_id"], state.get("session_token"))
+                if result.get("success") is False:
+                    problems.append(result.get("user_message", f"{name}을 빼지 못했어요."))
+            continue
+
+        # 수량을 말하지 않았으면 담지 않고 물어본다 (이미 담긴 상품은 그대로 둔다)
+        if item.quantity is None:
+            if line is None:
+                pending.append({"product": name, "quantity": None})
+            continue
+
+        if line:
+            result = update_market_cart_item(line["cart_item_id"], item.quantity, state.get("session_token"))
+        else:
+            result = save_market_cart_item(
+                member_id=state.get("member_id"),
+                visit_id=state.get("visit_id"),
+                product=product,
+                quantity=item.quantity,
+                session_token=state.get("session_token"),
+            )
+
+        if result.get("success") is False:
+            problems.append(result.get("user_message", f"{name}을 장바구니에 담지 못했어요."))
+
+    return pending, problems
 
 # 상품 검색 [AI 추가] 260929
 class MarketProductFilter(BaseModel):
@@ -279,16 +365,6 @@ def search_market_products(state: AppState, products: list[dict], text: str) -> 
         response["speech"] = [not_sold, *response["speech"]]  # [AI 추가] 261016 없는 물건 안내도 소리로 읽는다
     return response
 
-# [백엔드 추가] 260930 — 실제 상품명과 겹치는 글자가 전혀 없는 구어체 표현만 여기 추가한다.
-# 대부분은 실제 이름이 부분적으로 들어 있어(예: "고등어"→"생고등어") 아래 부분일치로 잡힌다.
-# "생수"는 정식 명칭이라 그대로 두고, 사람들이 편하게 부르는 "물"만 별칭으로 연결한다.
-PRODUCT_NAME_ALIASES = {
-    "물": "생수",
-}
-
-def _normalize_product_name(name: str) -> str:
-    return PRODUCT_NAME_ALIASES.get(name, name)
-
 # ── 장터 상품 fast path [AI 추가] 261007 ──────────────────────────
 # 목록·상품 검색은 상품 API 결과를 Python 으로 추리기만 하면 되므로 LLM 을 부르지 않는다.
 # 아는 말(장터·물건·보여줘·있어…)을 지우고 남은 말이 없으면 전체 목록, 남은 말이 모두 상품 이름에 맞으면 그 상품.
@@ -322,9 +398,6 @@ def find_market_products(text: str, products: list[dict]) -> str | MarketSearch 
         found_ids.update(id(p) for p in matched)
 
     return MarketSearch(keywords=keywords, products=[p for p in products if id(p) in found_ids])  # 상품 목록 순서대로
-
-def _fast_alternation(words) -> str:  # 긴 말부터 맞춘다
-    return "|".join(sorted(map(re.escape, words), key=len, reverse=True))
 
 MARKET_COUNT_WORDS = ("하나", "둘", "셋", "넷", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열")
 MARKET_UNITS = ("개", "판", "팩", "병", "봉지", "봉", "묶음", "박스", "포대", "포", "마리", "통", "캔", "롤", "용기", "근", "키로", "kg")
@@ -361,6 +434,33 @@ def _strip_fast_particle(word: str) -> str:
     stripped = MARKET_FAST_PARTICLE_RE.sub("", word)
     return stripped or word
 
+# ── 상품을 말하지 않은 장보기 말 [AI 추가] 261016 ──────────────────────────
+# "장터 가서 물건 좀 사고 싶다", "장 보러 왔어" 처럼 사겠다는 말만 있고 상품·수량이 없으면 주문 단계와 상관없이 전체 상품 목록을 보여준다.
+# 주문 중(awaiting_product·collecting)에 이 말을 주문 추출로 보내면 아무것도 못 읽어 장바구니 확인으로 넘어가
+# "장바구니가 비어 있어요" 가 나오고 상품 목록 화면으로 가지 않았다.
+# 확인 질문에 대한 "살래"·"살게" 를 장보기로 잘못 읽지 않도록 장터·물건 같은 말이 함께 있을 때만 본다.
+MARKET_SHOPPING_VERB_RE = re.compile(r"사고싶|사고파|살래|살게|살까|사려|사러|사야|사볼|장보|장봐|쇼핑")
+MARKET_SHOPPING_ANCHOR_RE = re.compile(r"장터|시장|물건|물품|상품|장보|장봐|장을|장좀|쇼핑")
+MARKET_SHOPPING_MOVE_RE = re.compile(r"(?:가서|가고|와서)$")  # "장터가서" -> "장터"
+MARKET_SHOPPING_FILLER = {"가서", "가", "가고", "와서", "보러", "보고", "보려고", "볼래", "왔어", "왔다", "왔는데", "싶다", "싶어", "싶은데", "싶네", "하려고", "하고", "사고"}
+
+MARKET_CART_WORD_RE = re.compile(r"바구니|카트|담은|담긴|담았|담아둔|담아놓|담아놨|고른|골라둔|골라놓")  # 장바구니는 장바구니·담은 물건을 말했을 때만 보여준다 [AI 추가] 261016
+
+def is_market_shopping_start(text: str) -> bool:
+    compact_text = re.sub(r"[^0-9A-Za-z가-힣]", "", text or "")
+    if not (MARKET_SHOPPING_VERB_RE.search(compact_text) and MARKET_SHOPPING_ANCHOR_RE.search(compact_text)):
+        return False
+
+    # 아는 말(장터·물건·사고 싶다…)을 지우고 남는 말이 있으면 상품이나 수량을 말한 것이다 ("장터에서 계란 사고 싶어")
+    for token in re.sub(r"[^0-9A-Za-z가-힣\s]", " ", text).split():
+        word = _strip_fast_ending(MARKET_SHOPPING_MOVE_RE.sub("", token))
+        word = MARKET_SHOPPING_MOVE_RE.sub("", word)
+        if (not word or MARKET_SHOPPING_VERB_RE.match(word)
+                or {word, _strip_fast_particle(word)} & (MARKET_FAST_FILLER | MARKET_SHOPPING_FILLER)):
+            continue
+        return False
+    return True
+
 def parse_market_fast_search(text: str) -> str | list[str] | None:
     """MARKET_FAST_BROWSE (전체 목록) / 찾는 상품 말 목록 (상품 검색) / None (주문이거나 알 수 없음)"""
     compact_text = re.sub(r"[^0-9A-Za-z가-힣]", "", text or "")
@@ -377,105 +477,6 @@ def parse_market_fast_search(text: str) -> str | list[str] | None:
         keywords.append(word)
 
     return keywords or MARKET_FAST_BROWSE
-
-# 장바구니는 장바구니·담은 물건을 말했을 때만 보여준다 [AI 추가] 261016
-MARKET_CART_WORD_RE = re.compile(r"바구니|카트|담은|담긴|담았|담아둔|담아놓|담아놨|고른|골라둔|골라놓")
-
-# 상품 주문 노드
-def market_purchase_node(state: AppState):  # [AI 수정] 261017
-    text = state.get("user_message", "").strip()
-    phase = state.get("market_order_phase")
-
-    session_token = state.get("session_token")
-    shopping = is_market_shopping_start(text)  # [AI 추가] 261016 상품을 말하지 않은 장보기 말이면 늘 전체 상품 목록
-
-    if phase == "confirming" and not shopping:  # [AI 수정] 261016 확인 중이어도 장보기 말이면 아래에서 목록을 다시 보여준다
-        return {}
-
-    # 최초 진입
-    if phase is None:
-        products = fetch_market_product_list(session_token)
-
-        if isinstance(products, dict) and products.get("success") is False:
-            return {
-                "action": "MARKET_SERVICE_ERROR",
-                "response": products.get(
-                    "user_message",
-                    "장터 상품 정보를 불러오지 못했어요."
-                )
-            }
-            # [백엔드 수정] 위 return 딕셔너리의 닫는 괄호(})가 빠져 문법 오류(서버 기동 불가)였음 -> 추가
-
-        if not products:
-            return {
-                "response": "현재 주문 가능한 상품이 없어요.",
-                "action": "OPEN_MARKET_PRODUCT_LIST",
-                "active_flow": "market"
-            }
-
-        # [AI 추가] 261016 상품을 말하지 않은 장보기 말은 주문 추출 LLM 없이 바로 전체 목록
-        if shopping:
-            listing = None
-
-        # [AI 수정] 261007 목록·상품 검색 ("장터 물건 보여줘", "라면 있어?") 은 주문 추출 LLM 을 부르지 않는다
-        elif parse_market_fast_search(text) is not None:
-            listing = search_market_products(state, products, text)
-
-        # [AI 추가] 260930 첫마디에 상품과 수량을 같이 말했으면 ("계란 하나, 우유 하나 시킬래")
-        # 목록만 보여주고 다시 묻지 않고 바로 장바구니에 담는다. 주문은 회원만 할 수 있다.
-        elif state.get("member_id"):
-            ordered = collect_market_order(state, products, text, shown=products, first_turn=True)
-            if ordered is not None:
-                return ordered
-            listing = None  # 주문할 상품을 말하지 않았다 ("장 보러 왔어") -> 전체 목록
-
-        # 비회원이 상품을 말했으면 ("계란 두 판 살래") 추린 목록으로 시작한다 [AI 추가] 260929
-        else:
-            listing = search_market_products(state, products, text)
-
-        listing = listing or market_product_list_response(state, products, "현재 주문 가능한 상품이에요.")  # [AI 수정] 261007
-
-        # [백엔드 수정] 비회원(본인 확인 전)은 상품만 볼 수 있고 주문(장바구니)은 회원 전용이다.
-        # 주문 대화를 끝까지 진행한 뒤 실패하지 않도록 시작 단계에서 안내하고 주문 흐름을 열지 않는다.
-        if not state.get("member_id"):
-            return {
-                **listing,
-                "active_flow": None,
-            }
-
-        return {
-            **listing,
-            "active_flow": "market",
-            "market_order_phase": "awaiting_product",
-            "market_items_on_hold": {"items": []},
-        }
-
-    # collecting 단계
-    products = fetch_market_product_list(session_token)
-    if isinstance(products, dict) and products.get("success") is False:
-        return {
-            "action": "MARKET_SERVICE_ERROR",
-            "response": products.get("user_message", "장터 상품 정보를 불러오지 못했어요."),
-            "market_order_phase": "awaiting_product",
-        }
-
-    # [AI 추가] 261016 주문 중에 다시 "장터 가서 물건 사고 싶어" 라고 하면 담아 둔 주문은 그대로 두고 전체 상품 목록을 보여준다
-    # (주문 추출로 보내면 아무것도 못 읽어 장바구니 확인으로 넘어가 "장바구니가 비어 있어요" 가 나왔다)
-    if shopping:
-        return {
-            **market_product_list_response(state, products, "현재 주문 가능한 상품이에요."),
-            "market_order_phase": "awaiting_product",
-            "market_confirm": None,  # 확인 중이었으면 확인 단계를 풀어 다음 "응" 이 주문을 확정하지 않게 한다
-        }
-
-    # 주문하다가 목록·상품을 찾으면 ("세제 있어?") 담아 둔 주문은 그대로 두고 추린 목록을 보여준다 [AI 추가] 261007
-    if parse_market_fast_search(text) is not None:
-        return {  # [AI 수정] 261008
-            **search_market_products(state, products, text),
-            "market_order_phase": "awaiting_product",
-        }
-
-    return collect_market_order(state, products, text, shown=state.get("market_product_list") or [])
 
 def collect_market_order(state: AppState, products: list[dict], text: str, shown: list[dict], first_turn: bool = False) -> dict | None:
     """발화에서 상품과 수량을 읽어 장바구니에 반영한다.
@@ -565,6 +566,102 @@ def collect_market_order(state: AppState, products: list[dict], text: str, shown
         "action": None,
         "response": "",
     }
+
+# 상품 주문 노드
+def market_purchase_node(state: AppState):  # [AI 수정] 261017
+    text = state.get("user_message", "").strip()
+    phase = state.get("market_order_phase")
+
+    session_token = state.get("session_token")
+    shopping = is_market_shopping_start(text)  # [AI 추가] 261016 상품을 말하지 않은 장보기 말이면 늘 전체 상품 목록
+
+    if phase == "confirming" and not shopping:  # [AI 수정] 261016 확인 중이어도 장보기 말이면 아래에서 목록을 다시 보여준다
+        return {}
+
+    # 최초 진입
+    if phase is None:
+        products = fetch_market_product_list(session_token)
+
+        if isinstance(products, dict) and products.get("success") is False:
+            return {
+                "action": "MARKET_SERVICE_ERROR",
+                "response": products.get(
+                    "user_message",
+                    "장터 상품 정보를 불러오지 못했어요."
+                )
+            }
+            # [백엔드 수정] 위 return 딕셔너리의 닫는 괄호(})가 빠져 문법 오류(서버 기동 불가)였음 -> 추가
+
+        if not products:
+            return {
+                "response": "현재 주문 가능한 상품이 없어요.",
+                "action": "OPEN_MARKET_PRODUCT_LIST",
+                "active_flow": "market"
+            }
+
+        # [AI 추가] 261016 상품을 말하지 않은 장보기 말은 주문 추출 LLM 없이 바로 전체 목록
+        if shopping:
+            listing = None
+
+        # [AI 수정] 261007 목록·상품 검색 ("장터 물건 보여줘", "라면 있어?") 은 주문 추출 LLM 을 부르지 않는다
+        elif parse_market_fast_search(text) is not None:
+            listing = search_market_products(state, products, text)
+
+        # [AI 추가] 260930 첫마디에 상품과 수량을 같이 말했으면 ("계란 하나, 우유 하나 시킬래")
+        # 목록만 보여주고 다시 묻지 않고 바로 장바구니에 담는다. 주문은 회원만 할 수 있다.
+        elif state.get("member_id"):
+            ordered = collect_market_order(state, products, text, shown=products, first_turn=True)
+            if ordered is not None:
+                return ordered
+            listing = None  # 주문할 상품을 말하지 않았다 ("장 보러 왔어") -> 전체 목록
+
+        # 비회원이 상품을 말했으면 ("계란 두 판 살래") 추린 목록으로 시작한다 [AI 추가] 260929
+        else:
+            listing = search_market_products(state, products, text)
+
+        listing = listing or market_product_list_response(state, products, "현재 주문 가능한 상품이에요.")  # [AI 수정] 261007
+
+        # [백엔드 수정] 비회원(본인 확인 전)은 상품만 볼 수 있고 주문(장바구니)은 회원 전용이다.
+        # 주문 대화를 끝까지 진행한 뒤 실패하지 않도록 시작 단계에서 안내하고 주문 흐름을 열지 않는다.
+        if not state.get("member_id"):
+            return {
+                **listing,
+                "active_flow": None,
+            }
+
+        return {
+            **listing,
+            "active_flow": "market",
+            "market_order_phase": "awaiting_product",
+            "market_items_on_hold": {"items": []},
+        }
+
+    # collecting 단계
+    products = fetch_market_product_list(session_token)
+    if isinstance(products, dict) and products.get("success") is False:
+        return {
+            "action": "MARKET_SERVICE_ERROR",
+            "response": products.get("user_message", "장터 상품 정보를 불러오지 못했어요."),
+            "market_order_phase": "awaiting_product",
+        }
+    
+    # [AI 추가] 261016 주문 중에 다시 "장터 가서 물건 사고 싶어" 라고 하면 담아 둔 주문은 그대로 두고 전체 상품 목록을 보여준다
+    # (주문 추출로 보내면 아무것도 못 읽어 장바구니 확인으로 넘어가 "장바구니가 비어 있어요" 가 나왔다)
+    if shopping:
+        return {
+            **market_product_list_response(state, products, "현재 주문 가능한 상품이에요."),
+            "market_order_phase": "awaiting_product",
+            "market_confirm": None,  # 확인 중이었으면 확인 단계를 풀어 다음 "응" 이 주문을 확정하지 않게 한다
+        }
+
+    # 주문하다가 목록·상품을 찾으면 ("세제 있어?") 담아 둔 주문은 그대로 두고 추린 목록을 보여준다 [AI 추가] 261007
+    if parse_market_fast_search(text) is not None:
+        return {  # [AI 수정] 261008
+            **search_market_products(state, products, text),
+            "market_order_phase": "awaiting_product",
+        }
+
+    return collect_market_order(state, products, text, shown=state.get("market_product_list") or [])
 
 # 주문 정보 확인 노드
 def check_market_purchase_node(state: AppState):  # 주문정보가(물건 이름, 개수) 다 모였는지 검증하는 노드  [AI 수정] 261017
@@ -656,7 +753,7 @@ MARKET_CONFIRM_CHOICE = Choice(
 )
 
 # 구매 확정 노드
-def confirm_market_node(state: AppState):  # [AI 수정] 260929
+def confirm_market_purchase_node(state: AppState):  # [AI 수정] 260929
     phase = state.get("market_order_phase")
     session_token = state.get("session_token")
 
@@ -737,7 +834,7 @@ def confirm_market_node(state: AppState):  # [AI 수정] 260929
         }
 
     # 바꿔 달라는 답: 같은 말을 market_order 에서 다시 읽어 장바구니에 반영한다 [AI 수정] 260929
-    # (확인 단계를 벗어나야 market_order 가 말을 처리한다. 그대로 두면 confirm_market <-> market_order 가 끝없이 돈다)
+    # (확인 단계를 벗어나야 market_order 가 말을 처리한다. 그대로 두면 confirm_market_purchase <-> market_purchase 가 끝없이 돈다)
     if decision == "modify":
         return {
             "market_order_phase": "collecting",
@@ -748,7 +845,7 @@ def confirm_market_node(state: AppState):  # [AI 수정] 260929
         "market_confirm": decision
     }
 
-def confirm_market(state: AppState):  # 라우팅 함수: 사용자가 주문 내용을 최종 확정할지 말지 결정
+def route_confirm_market_purchase(state: AppState):  # 라우팅 함수: 사용자가 주문 내용을 최종 확정할지 말지 결정
     decision = state.get("market_confirm")
     print("사용자 최종 검토 (이동장터 공동 주문)")
 
@@ -988,8 +1085,7 @@ def market_cart_node(state: AppState):
     }
 
 
-# [AI 추가] 260927
-# # 장터 주문 내역 조회 # #
+# # 장터 주문 내역 조회 # # [AI 추가] 260927
 def market_history_node(state: AppState):  # 주문 내역 확인 노드
     session_token = state.get("session_token")
 
@@ -1084,7 +1180,7 @@ def market_history_node(state: AppState):  # 주문 내역 확인 노드
     }
 
 
-# # 구매 취소 # # [AI 추가] 260929
+# # 구매 취소 # # [AI 추가] 260929 공동구매 화면에서 주문 취소 의사를 밝히면 공동구매 신청내역을 열고 무엇을 취소할지 묻는다 (한번에 1개만 선택 가능)
 class MarketCancelSelectDecision(BaseModel):
     item_id: Optional[str] = None  # 목록에서 지목한 주문 품목의 ID. 못 찾으면 None
     no_cancel: bool = False  # 취소를 그만두겠다는 뜻이면 True
@@ -1094,12 +1190,10 @@ market_cancel_select_model = model.with_structured_output(MarketCancelSelectDeci
 # 흐름 (턴마다 START 에서 다시 시작하므로 action 으로 단계를 이어간다)
 # 1턴: "주문한 거 취소할래" -> market_cancel (취소할 수 있는 주문 품목 목록 표시, action=MARKET_CANCEL_LIST)
 # 2턴: "계란" / "첫 번째" -> market_cancel (선택) -> check_market_cancel (정말 취소할지 질문, action=market_cancel_confirm)
-# 3턴: "응" / "아니" -> market_node 에서 confirm/reject 분류 -> market_cancel -> check_market_cancel
-#       -> confirm: connect_backend_market_cancel / reject: 취소하지 않고 끝
+# 3턴: "응" / "아니" -> market_node 에서 confirm/reject 분류 -> market_cancel -> check_market_cancel -> confirm: connect_backend_market_cancel / reject: 취소하지 않고 끝
 # 1턴에서 이미 물건을 말했으면 ("계란 주문한 거 취소해줘") 목록 없이 바로 확인 질문으로 간다.
 
-# [AI 수정] 261007 GPT MarketCancelConfirmDecision -> Jev
-MARKET_CANCEL_CONFIRM_CHOICE = Choice(
+MARKET_CANCEL_CONFIRM_CHOICE = Choice(  # [AI 수정] 261007 GPT MarketCancelConfirmDecision -> Jev
     instructions="'이 물건 주문을 정말 취소할까요?'라는 질문에 대한 사용자 응답을 분류한다.",
     criteria={
         "confirm": "주문 취소에 동의한다. 예: 응, 그래, 취소해, 빼줘, 안 살래",
@@ -1107,7 +1201,18 @@ MARKET_CANCEL_CONFIRM_CHOICE = Choice(
     },
 )
 
-def my_cancelable_market_items(session_token: str | None) -> dict:
+# 취소 요청에 붙는, 대상이 아닌 말 ("주문한 거 취소할래", "시킨 거 하나 빼줘") [AI 추가] 261016
+MARKET_FAST_CANCEL_WORDS = (
+    "장터", "공동구매", "주문한", "시킨", "산", "구매한", "신청한", "주문", "구매", "신청", "물건", "상품", "품목", "내역", "목록",
+    "좀", "거", "것", "꺼", "걸", "그", "요", "한", "하나", "한개", "내가", "제가", "내", "제",
+    "취소하고싶어", "취소할래요", "취소할래", "취소할게요", "취소할게", "취소해줘", "취소해주세요", "취소해", "취소할수있는",
+    "취소하려고", "취소", "빼줘", "뺄래", "안살래", "안살게",
+    "보여주세요", "보여줘", "알려줘", "줘", "주세요",
+)
+MARKET_FAST_CANCEL_RE = _fast_words(*MARKET_FAST_CANCEL_WORDS)
+MARKET_FAST_CANCEL_SELECT_RE = _fast_words(*SELECT_COMMON_WORDS, *MARKET_FAST_CANCEL_WORDS)
+
+def my_cancelable_market_items(session_token: str | None) -> dict:  # 취소할 수 있는 내 주문 품목
     """취소할 수 있는 내 주문 품목 = 요청 접수(REQUESTED) 상태인 것.
     요청 마감이 지나면 마트 전달(SENT)로 바뀌고, 그 뒤에는 키오스크에서 취소할 수 없다 (방문일에 마트 직원에게)."""
     data = fetch_my_market_requests(session_token)
@@ -1166,18 +1271,6 @@ def my_cancelable_market_items(session_token: str | None) -> dict:
                 row["expected_amount"] = (row["expected_amount"] or 0) + item["expected_amount"]
 
     return {"success": True, "data": list(merged.values()), "sent_count": sent_count}
-
-
-# 취소 요청에 붙는, 대상이 아닌 말 ("주문한 거 취소할래", "시킨 거 하나 빼줘") [AI 추가] 261016
-MARKET_FAST_CANCEL_WORDS = (
-    "장터", "공동구매", "주문한", "시킨", "산", "구매한", "신청한", "주문", "구매", "신청", "물건", "상품", "품목", "내역", "목록",
-    "좀", "거", "것", "꺼", "걸", "그", "요", "한", "하나", "한개", "내가", "제가", "내", "제",
-    "취소하고싶어", "취소할래요", "취소할래", "취소할게요", "취소할게", "취소해줘", "취소해주세요", "취소해", "취소할수있는",
-    "취소하려고", "취소", "빼줘", "뺄래", "안살래", "안살게",
-    "보여주세요", "보여줘", "알려줘", "줘", "주세요",
-)
-MARKET_FAST_CANCEL_RE = _fast_words(*MARKET_FAST_CANCEL_WORDS)
-MARKET_FAST_CANCEL_SELECT_RE = _fast_words(*SELECT_COMMON_WORDS, *MARKET_FAST_CANCEL_WORDS)
 
 def find_unique_cancel_item(text: str, cancel_list: list[dict]) -> Optional[dict]:
     """아는 말을 지우고 남은 말이 물건 이름과 정확히/부분 일치하는 항목이 딱 하나면 그 항목.
@@ -1248,8 +1341,7 @@ def select_market_cancel_target(text: str, cancel_list: list[dict], selecting: b
 
     return market_cancel_select_model.invoke(prompt)
 
-# 공동구매 화면에서 주문 취소 의사를 밝히면 공동구매 신청내역을 열고 무엇을 취소할지 묻는다 (한번에 1개만 선택 가능)
-def market_cancel_node(state: AppState):
+def market_cancel_node(state: AppState):  # 구매 취소 노드
     text = state.get("user_message", "").strip()
     action = state.get("action")
     session_token = state.get("session_token")
@@ -1342,14 +1434,13 @@ def market_cancel_node(state: AppState):
         "action": "MARKET_CANCEL_LIST"
     }
 
-def route_after_market_cancel(state: AppState):  # (라우팅 함수) 취소할 물건이 정해졌거나 확인 답이 왔으면 check_market_cancel
-    if state.get("action") in ("MARKET_CANCEL_SELECTED", "market_cancel_confirm"):
-        return "check"
+def route_after_market_cancel(state: AppState):  # (라우팅 함수) 구매 취소를 위해 우선 구매 내역 보여줌
+    if state.get("action") in ("MARKET_CANCEL_SELECTED", "market_cancel_confirm"):  # 취소할 물건이 정해졌거나 확인 답이 왔으면
+        return "check"  # check_market_cancel
 
     return "end"
 
-# 다시한번 해당 제품을 취소할지 묻는 노드
-def check_market_cancel_node(state: AppState):
+def check_market_cancel_node(state: AppState):  # 다시한번 해당 제품을 취소할지 묻는 노드
     selected = state.get("selected_market_cancel")
 
     if not selected:
@@ -1383,7 +1474,7 @@ def check_market_cancel_node(state: AppState):
         "market_cancel_confirm": None
     }
 
-def confirm_market_cancel(state: AppState):  # (라우팅 함수) 취소 확정 / 거절 / 답 대기
+def route_confirm_market_cancel(state: AppState):  # (라우팅 함수) 취소 확정 / 거절 / 답 대기
     if state.get("action") == "market_cancel_confirm" and state.get("market_cancel_confirm") == "confirm":
         return "confirm"
 
@@ -1392,8 +1483,7 @@ def confirm_market_cancel(state: AppState):  # (라우팅 함수) 취소 확정 
 
     return "wait"  # 확인 질문을 막 한 경우 -> 사용자 답을 기다린다
 
-# 취소를 확정할 떄에 대한 노드 
-def connect_backend_market_cancel_node(state: AppState):
+def connect_backend_market_cancel_node(state: AppState):  # 취소를 확정할 떄에 대한 노드 
     selected = state.get("selected_market_cancel")
     clear = {
         "market_cancel_list": [],
@@ -1435,9 +1525,7 @@ def connect_backend_market_cancel_node(state: AppState):
     }
 
 
-# [AI 추가] 260929
-# # 구매 변경 # #
-# 공동구매 화면에서 주문 취소 의사를 밝히면 공동구매 신청내역을 열고 무엇을 취소할지 묻는다 (한번에 1개만 선택 가능)
+# # 구매 변경 # # [AI 추가] 260929 공동구매 화면에서 주문 취소 의사를 밝히면 공동구매 신청내역을 열고 무엇을 취소할지 묻는다 (한번에 1개만 선택 가능)
 def market_edit_node(state: AppState):
     return {}
 

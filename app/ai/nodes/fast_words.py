@@ -61,6 +61,9 @@ def parse_fast_order(text: str, filler_re: re.Pattern) -> Optional[int]:
     number = m.group(1) or m.group(2)
     return int(number) if number else ORDINAL_WORDS[m.group(0)]
 
+def _fast_alternation(words) -> str:  # 긴 말부터 맞춘다
+    return "|".join(sorted(map(re.escape, words), key=len, reverse=True))
+
 def pick_by_order(order: int, items: list[dict]) -> Optional[dict]:
     if order == -1:
         return items[-1] if items else None
