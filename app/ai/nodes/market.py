@@ -1525,7 +1525,7 @@ def connect_backend_market_cancel_node(state: AppState):  # 취소를 확정할 
     }
 
 
-# # 구매 변경 # # [AI 추가] 260929 공동구매 화면에서 주문 취소 의사를 밝히면 공동구매 신청내역을 열고 무엇을 취소할지 묻는다 (한번에 1개만 선택 가능)
+# # 구매 수정 # # [AI 추가] 260929 261019 구매 취소와는 다르게, 구매한 물건의 개수 변경하고 싶을 때 (한번에 1개만 선택 가능)
 def market_edit_node(state: AppState):
     return {}
 
