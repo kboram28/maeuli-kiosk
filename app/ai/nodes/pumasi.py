@@ -240,7 +240,8 @@ def repeat_clarify_response(state: AppState) -> dict:
 # 품앗이 노드
 def pumasi_node(state: AppState):
     text = state.get("user_message", "").strip()
-
+    
+    ## 품앗이 취소 ##
     # 지원 취소 진행 중: 취소할 품앗이를 고르는 단계 ("내가 지원한 고추 따기" 같은 답이 지원 내역 조회로 가지 않도록 가장 먼저 본다)
     if state.get("action") == "PUMASI_CANCEL_LIST":  # [AI 추가] 260928
         return {
@@ -259,7 +260,9 @@ def pumasi_node(state: AppState):
             "pumasi_cancel_confirm": decision,
             "active_flow": "pumasi"
         }
+    ## 품앗이 취소 ##
 
+    ## 품앗이 목록 ##
     # 0. 사용자가 명시적으로 목록/지원내역 조회를 요청한 경우 (취소 의사가 담긴 말은 제외)
     if (is_my_application_request(text) or "품앗이 목록" in text) and not any(
         keyword in text for keyword in CANCEL_KEYWORDS
@@ -1458,19 +1461,15 @@ def keep_pumasi_apply_conflict_node(state: AppState):  # 기존에 지원했던 
 
 # # 품앗이 요청 # #
 class PumasiRequestInfo(BaseModel):
-    time_slot_code: Optional[Literal[
-        "MORNING",
-        "AFTERNOON",
-        "ALL_DAY"
-    ]] = None
+    time_slot_code: Optional[Literal["MORNING", "AFTERNOON", "ALL_DAY"]] = None
 
-    time_slot_label: Optional[str] = None
-    place: Optional[str] = None
-    task: Optional[str] = None
-    equipment: Optional[str] = None
-    headcount: Optional[int] = None
-    apply_deadline_at: Optional[str] = None
-    work_date: Optional[str] = None
+    time_slot_label: Optional[str] = None  # 오전, 오후, 하루종일 중 언제
+    place: Optional[str] = None  # 진행할 장소
+    task: Optional[str] = None  # 진행할 일
+    equipment: Optional[str] = None  # 필요 장비
+    headcount: Optional[int] = None  # 필요 인원수
+    apply_deadline_at: Optional[str] = None  # 모집 마감일
+    work_date: Optional[str] = None  # 품앗이 진행일
     stop: bool = False  # 모집 등록을 그만두겠다는 뜻이면 True
 
 
@@ -2133,7 +2132,7 @@ def confirm_pumasi_request_node(state: AppState):  # 사용자에게 품앗이 �
         "pumasi_request_notice": None
     }
 
-def confirm_pumasi_request(state: AppState):  # 라우팅 함수: 사용자가 품앗이 지원을 최종 확정할지 말지 결정
+def route_confirm_pumasi_request(state: AppState):  # 라우팅 함수: 사용자가 품앗이 지원을 최종 확정할지 말지 결정
     # 최종 승인: connect_backend 노드로
     # 수정/거절: pumasi 노드로 복귀
 
