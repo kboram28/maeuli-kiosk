@@ -15,7 +15,7 @@
 #
 # 실행 예 (프로젝트 루트에서):
 #   python app/ai/test_ai_scenarios.py
-#   python app/ai/test_ai_scenarios.py --base-url http://211.233.192.254 --repeat 5
+#   python app/ai/test_ai_scenarios.py --base-url https://maeuli.kr --repeat 5  # [백엔드 수정] 261019 도메인 연결
 #   python app/ai/test_ai_scenarios.py --only notice_browse
 #   python app/ai/test_ai_scenarios.py --scenarios app/ai/scenarios_exceptions_market.json   (시나리오마다 장바구니·주문 초기화)
 
@@ -296,7 +296,7 @@ def print_summary(rows: list[dict]) -> None:
 
 def main():
     parser = argparse.ArgumentParser(description="AI 대화 시나리오 응답 시간 측정")
-    parser.add_argument("--base-url", default="http://localhost:8000", help="서버 주소 (시연 서버: http://211.233.192.254)")
+    parser.add_argument("--base-url", default="http://localhost:8000", help="서버 주소 (시연 서버: https://maeuli.kr)")  # [백엔드 수정] 261019 도메인 연결
     parser.add_argument("--scenarios", default=str(HERE / "scenarios_notice.json"), help="시나리오 JSON 경로")
     parser.add_argument("--repeat", type=int, help="반복 횟수 (JSON 의 repeat 대신 사용)")
     parser.add_argument("--only", help="이 이름의 시나리오만 실행")
