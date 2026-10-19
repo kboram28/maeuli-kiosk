@@ -43,58 +43,42 @@ from app.ai.nodes.member_request import (  # [AI 추가] 261014
     connect_backend_member_feedback_node,
 )
 from app.ai.nodes.notice import ( 
-    village_info_agent_node,
-    route_village_info,
-    browse_notices_node,
-    question_notice_node,
+    village_info_agent_node, route_village_info, browse_notices_node, question_notice_node,
 )
 from app.ai.nodes.market import (
-    market_node,
-    route_after_market,
+    market_node, route_after_market,
     market_visit_node,
     market_cart_node,
     market_history_node,
-    market_purchase_node, check_market_purchase_node, check_order_required_fields, route_after_market_purchase, confirm_market_node, confirm_market, connect_backend_market_node,
-    # 장터 취소
-    market_cancel_node, check_market_cancel_node, connect_backend_market_cancel_node, route_after_market_cancel, confirm_market_cancel
+    # 구매
+    market_purchase_node, check_market_purchase_node, check_order_required_fields, route_after_market_purchase, confirm_market_purchase_node, route_confirm_market_purchase, connect_backend_market_node,
+    # 구매 취소
+    market_cancel_node, check_market_cancel_node, route_after_market_cancel, route_confirm_market_cancel, connect_backend_market_cancel_node
 )
 from app.ai.nodes.pumasi import (
-    pumasi_node,
-    route_after_pumasi,
+    pumasi_node, route_after_pumasi,
     pumasi_list_node,
-    pumasi_apply_node,
-    route_after_pumasi_apply,
-    select_pumasi_apply_node,
-    check_pumasi_apply_conflict_node,
-    is_conflict_pumasi,
-    confirm_pumasi_apply_node,
-    route_after_confirm_pumasi_apply,
-    handle_pumasi_apply_conflict_node,
-    route_after_confirm_pumasi_apply_conflict,
-    keep_pumasi_apply_conflict_node,
-    pumasi_request_node,
-    route_after_pumasi_request,
-    check_request_node,
-    check_request_required_fields,
-    confirm_pumasi_request_node,
-    confirm_pumasi_request,
+
+    pumasi_apply_node, route_after_pumasi_apply, select_pumasi_apply_node,
+    check_pumasi_apply_conflict_node, is_conflict_pumasi,
+    confirm_pumasi_apply_node, route_after_confirm_pumasi_apply,
+    connect_backend_pumasi_apply,  # [백엔드 수정]
+    handle_pumasi_apply_conflict_node, route_after_confirm_pumasi_apply_conflict, 
+    keep_pumasi_apply_conflict_node, 
+    connect_backend_pumasi_apply_conflict,  # [백엔드 수정]
+    
+    pumasi_request_node, route_after_pumasi_request,
+    check_request_node, check_request_required_fields,
+    confirm_pumasi_request_node, route_confirm_pumasi_request,
     pumasi_request_missing_node,
     connect_backend_pumasi_request_node,
-    pumasi_cancel_node,
-    route_after_pumasi_cancel,
-    check_cancel_node,
-    route_after_check_cancel,
+
+    pumasi_cancel_node, route_after_pumasi_cancel,
+    check_cancel_node, route_after_check_cancel,
     connect_backend_pumasi_cancel_node,
+
     pumasi_result_report_node,  # [AI 추가] 261012
 )
-# [백엔드 수정] connect_backend_pumasi_apply / connect_backend_pumasi_apply_conflict 는
-# pumasi_service.py 가 아니라 app/ai/nodes/pumasi.py 에 정의되어 있어 ImportError 가 발생함
-# (feature/model 33b6900 기준으로 서버가 기동되지 않음). import 위치를 nodes.pumasi 로 변경.
-from app.ai.nodes.pumasi import (
-    connect_backend_pumasi_apply,
-    connect_backend_pumasi_apply_conflict,
-)
-
 
 builder = StateGraph(AppState)
 
@@ -105,19 +89,19 @@ builder.add_node("supervisor", supervisor_node)
 builder.add_node("login", login_node)
 
 
-# # 회원 요청 # #
+# # 회원 요청 # # [AI 추가] 261015
 builder.add_node("member_request", member_request_node)
 
-# 이용 후기·건의 [AI 추가] 261015
+# 이용 후기·건의 
 builder.add_node("member_feedback", member_feedback_node)  # 진입점: 새로 시작 / 어느 단계의 답인지
 builder.add_node("feedback_service_type_check", feedback_service_type_check_node)  # 품앗이 / 공동구매
 builder.add_node("feedback_category", feedback_category_node)  # 안 옴 / 늦음 / 도구 파손 / 기타
 builder.add_node("feedback_detail", feedback_detail_node)  # 있었던 일 받기
 builder.add_node("feedback_summary", feedback_summary_node)  # 한 문장 요약 + preview(1번째 호출)
 builder.add_node("feedback_confirm", feedback_confirm_node)  # 요약 확인 답
-builder.add_node("connect_backend_member_feedback", connect_backend_member_feedback_node)  # submit(2번째 호출)
+builder.add_node("connect_backend_member_feedback", connect_backend_member_feedback_node)  # submit(2번째 호출), 백엔드에 접수
 
-# 정보 수정 요청 [AI 추가] 261015
+# 정보 수정 요청
 builder.add_node("info_change_request", info_change_request_node)  # 진입점: 새로 시작 / 어느 단계의 답인지
 builder.add_node("topic_selection", topic_selection_node)  # 주제 고르기
 builder.add_node("change_detail", change_detail_node)  # 바뀐 내용 받기
@@ -126,9 +110,13 @@ builder.add_node("change_confirm", change_confirm_node)  # 요약 확인 답
 builder.add_node("connect_backend_info_change", connect_backend_info_change_node)  # 백엔드에 접수
 
 
-# # 마을 정보 # #
+# # 마을 공지 # #
 builder.add_node("village_info", village_info_agent_node)
+
+# 공지 확인
 builder.add_node("browse_notices", browse_notices_node)
+
+# 공지 관련 질문
 builder.add_node("question_notice", question_notice_node)
 
 
@@ -136,25 +124,25 @@ builder.add_node("question_notice", question_notice_node)
 builder.add_node("community_chat", community_chat_node)
 
 
-# # 장터 구매 # #
+# # 장터 # #
 builder.add_node("market", market_node)
 
 # 방문 장터 조회
 builder.add_node("market_visit", market_visit_node)
 
-# 장터 장바구니
+# 장바구니
 builder.add_node("market_cart", market_cart_node)
 
-# 장터 주문 내역 (260927)
+# 주문 내역 (260927)
 builder.add_node("market_history", market_history_node)
 
-# 장터 구매
+# 구매
 builder.add_node("market_purchase", market_purchase_node)  # [AI 수정] 261017
 builder.add_node("check_market_purchase", check_market_purchase_node)  # [AI 수정] 261017
-builder.add_node("confirm_market", confirm_market_node)
+builder.add_node("confirm_market_purchase", confirm_market_purchase_node)
 builder.add_node("connect_backend_market", connect_backend_market_node)
 
-# 장터 주문 취소 [AI 추가] 260929
+# 주문 취소 [AI 추가] 260929
 builder.add_node("market_cancel", market_cancel_node)
 builder.add_node("check_market_cancel", check_market_cancel_node)
 builder.add_node("connect_backend_market_cancel", connect_backend_market_cancel_node)
@@ -307,64 +295,64 @@ builder.add_edge("question_notice", END)
 
 
 # # 장터 # #
-builder.add_conditional_edges(
+builder.add_conditional_edges(  # 장터에서 뭐 할 것인지: 구매, 방문 장터 조회, 장바구니 확인, 구매 내역 확인, 구매 취소
     "market",
     route_after_market,
     {
         "MARKET_PURCHASE": "market_purchase",  # [AI 수정] 261017
         "MARKET_VISIT": "market_visit",
         "MARKET_CART": "market_cart",
-        "MARKET_HISTORY": "market_history",  # (260927)
-        "MARKET_CANCEL": "market_cancel",  # (260929)
+        "MARKET_HISTORY": "market_history",  # [AI 수정] 260927
+        "MARKET_CANCEL": "market_cancel",  # [AI 수정] 260929
     },
 )
 
 # 장터 구매
-builder.add_conditional_edges(  # [AI 수정] 261017
-    "market_purchase",
+builder.add_conditional_edges(
+    "market_purchase",  # [AI 수정] 261017
     route_after_market_purchase,
     {
         "wait": END,
         "check": "check_market_purchase",
-        "confirm": "confirm_market",
+        "confirm": "confirm_market_purchase",
     }
 )
-builder.add_conditional_edges(
+builder.add_conditional_edges(  # 주문할 물건 정보 확인 (이름, 수량)
     "check_market_purchase",  # [AI 수정] 261017
     check_order_required_fields,
     {
-        "enough": "confirm_market",
-        "missing": END
+        "enough": "confirm_market_purchase",  # 이름, 수량 정보가 모두 제공
+        "missing": END  # 아직 수량을 말하지 않음
     }
 )
-builder.add_conditional_edges(
-    "confirm_market",
-    confirm_market,
+builder.add_conditional_edges(  # 주문 내용 확정할지 말지
+    "confirm_market_purchase",
+    route_confirm_market_purchase,
     {
-        "confirm": "connect_backend_market",
+        "confirm": "connect_backend_market",  # 이대로 주문 확정
         "modify": "market_purchase",  # 바꿀 내용을 장바구니에 반영하고 다시 확인한다 [AI 수정] 260929 [AI 수정] 261017
         "reject": END,  # 주문하지 않음 (장바구니는 그대로)
-        "wait": END
+        "wait": END  # 사용자의 주문 확정에 대한 대답 대기
     }
 )
 builder.add_edge("connect_backend_market", END)
 
 # 장터 주문 취소 [AI 추가] 260929
-builder.add_conditional_edges(
+builder.add_conditional_edges(  # 사용자가 주문 취소한대서 구매 내역을 보여줌
     "market_cancel",
     route_after_market_cancel,
     {
-        "end": END,
-        "check": "check_market_cancel",
+        "end": END,  # 그냥 취소 안하겠다고 함
+        "check": "check_market_cancel",  # 사용자가 무슨 물건을 취소할 것인지 대답
     }
 )
-builder.add_conditional_edges(
+builder.add_conditional_edges(  # 주문 그대로 취소할지 말지
     "check_market_cancel",
-    confirm_market_cancel,
+    route_confirm_market_cancel,
     {
-        "confirm": "connect_backend_market_cancel",
-        "reject": END,
-        "wait": END,  # "정말 취소할까요?" 질문 후 답을 기다린다
+        "confirm": "connect_backend_market_cancel",  # 주문 취소 확정
+        "reject": END,  # 주문 취소 안함
+        "wait": END,  # 사용자의 주문 취소 확정에 대한 대답 대기
     }
 )
 builder.add_edge("connect_backend_market_cancel", END)
@@ -476,7 +464,7 @@ builder.add_conditional_edges(
 builder.add_edge("pumasi_request_missing",  END)
 builder.add_conditional_edges(
     "confirm_pumasi_request",
-    confirm_pumasi_request,
+    route_confirm_pumasi_request,
     {
         "confirm": "connect_backend_pumasi_request",
         "reject": END,

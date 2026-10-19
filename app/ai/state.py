@@ -52,11 +52,11 @@ class AppState(TypedDict, total=False):
     market_visit_list: list[dict]
 
     # 장터 구매
+    market_order_phase: Optional[str]  # 구매 과정에서 지금 어느 단계인지
+    market_product_list: list[dict]  # 번호를 붙여 보여준 상품 목록 (혹은 검색으로 추린 목록) [AI 추가] 260929
     market_items_on_hold: dict  # 수량을 아직 못 정해서 장바구니에 담지 못한 물건  [AI 수정] 261017
     market_missing_fields: list[str]  # 사려는 물건에 대해 수집되지 않은 정보
-    market_order_phase: Optional[str]  # 구매 과정에서 지금 어느 단계인지 collecting: 상품과 수향을 받아 담는 중 , awaiting_product: , confirming: 
     market_confirm: Optional[str]  # confirm: 해당 물건 주문할 것, modify: 다른 물건으로 바꿀 것, reject: 그 물건 그냥 안설것
-    market_product_list: list[dict]  # 번호를 붙여 보여준 상품 목록 (검색으로 추린 목록일 수 있다) [AI 추가] 260929
 
     # 장터 주문 취소 [AI 추가] 260929
     market_cancel_list: list[dict]  # 취소할 수 있는 내 주문 품목 (요청 접수 상태 = 요청 마감 전)
@@ -99,9 +99,7 @@ class AppState(TypedDict, total=False):
     # Frontend/Backend가 읽을 값
     action: Optional[str]
     response: str
-    # [AI 추가] 261016 소리로 읽을 문장. None 이면 response 전체를 읽는다.
-    # 상품 목록처럼 화면에 보이는 긴 목록은 response 에만 두고 여기에는 첫 문장과 마지막 질문만 둔다.
-    speech: Optional[list[str]]
+    speech: Optional[list[str]]  # [AI 추가] 261016 소리로 읽을 문장. None 이면 response 전체를 읽는다. 상품 목록처럼 화면에 보이는 긴 목록은 response 에만 두고 여기에는 첫 문장과 마지막 질문만 둔다.
     # [백엔드 수정] 완료 화면(E-05/E-09/D-05)에서 프론트가 바로 조회할 수 있게. 그 외에는 None.
     # TypedDict에 키를 먼저 선언해야 그래프가 이 값을 실어 나른다(선언 안 하면 조용히 사라짐).
     help_request_id: Optional[str]

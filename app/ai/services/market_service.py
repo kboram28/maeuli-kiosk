@@ -1,13 +1,12 @@
-from datetime import datetime
 import re
+from datetime import datetime
 import uuid
 import requests
 
 from app.core.config import settings
-from app.ai.state import AppState  # [백엔드 수정] 261019 — market.py 에서 옮겨 온 함수들이 쓰는데 import가 빠져 있었음
 # [백엔드 수정] 세션 토큰과 함께 단말 키(X-Kiosk-Key)도 보내기 위한 공통 헤더 도구
 from app.ai.services.backend_client import auth_headers
-from app.ai.services.list_filter import compact  # [백엔드 수정] 261019 — _find_product가 쓰는데 import가 빠져 있었음
+from app.ai.services.list_filter import compact
 from app.ai.mocks.mock_data import (
     MOCK_MARKET_VISIT_LIST,
     MOCK_MARKET_PRODUCT_LIST,
@@ -53,7 +52,7 @@ def _unit_of(product: dict | None) -> str:  # 물건 단위
         return package.strip()
     return "개"  # 값이 없으면 "개".
 
-def _product_line(i: int, product: dict) -> str:  # [AI 추가] 260929
+def _product_line(i: int, product: dict) -> str:  # [AI 추가] 260929 물건, 개수, 단위
     specs = [
         product.get("spec_capacity"),
         product.get("spec_package"),
@@ -73,37 +72,21 @@ def _product_line(i: int, product: dict) -> str:  # [AI 추가] 260929
         f' / 약 {product["price_hint"]:,}원'
     )
 
+# [백엔드 추가] 260930 — 실제 상품명과 겹치는 글자가 전혀 없는 구어체 표현만 여기 추가한다.
+# 대부분은 실제 이름이 부분적으로 들어 있어(예: "고등어"→"생고등어") 아래 부분일치로 잡힌다.
+# "생수"는 정식 명칭이라 그대로 두고, 사람들이 편하게 부르는 "물"만 별칭으로 연결한다.
+PRODUCT_NAME_ALIASES = {
+    "물": "생수",
+}
 
-# ── 상품을 말하지 않은 장보기 말 [AI 추가] 261016 ──────────────────────────
-# "장터 가서 물건 좀 사고 싶다", "장 보러 왔어" 처럼 사겠다는 말만 있고 상품·수량이 없으면 주문 단계와 상관없이 전체 상품 목록을 보여준다.
-# 주문 중(awaiting_product·collecting)에 이 말을 주문 추출로 보내면 아무것도 못 읽어 장바구니 확인으로 넘어가
-# "장바구니가 비어 있어요" 가 나오고 상품 목록 화면으로 가지 않았다.
-# 확인 질문에 대한 "살래"·"살게" 를 장보기로 잘못 읽지 않도록 장터·물건 같은 말이 함께 있을 때만 본다.
-MARKET_SHOPPING_VERB_RE = re.compile(r"사고싶|사고파|살래|살게|살까|사려|사러|사야|사볼|장보|장봐|쇼핑")
-MARKET_SHOPPING_ANCHOR_RE = re.compile(r"장터|시장|물건|물품|상품|장보|장봐|장을|장좀|쇼핑")
-MARKET_SHOPPING_MOVE_RE = re.compile(r"(?:가서|가고|와서)$")  # "장터가서" -> "장터"
-MARKET_SHOPPING_FILLER = {"가서", "가", "가고", "와서", "보러", "보고", "보려고", "볼래", "왔어", "왔다", "왔는데", "싶다", "싶어", "싶은데", "싶네", "하려고", "하고", "사고"}
+def _normalize_product_name(name: str) -> str:
+    return PRODUCT_NAME_ALIASES.get(name, name)
 
-def is_market_shopping_start(text: str) -> bool:
-    # [백엔드 수정] 261019 — market.py 에서 옮겨 올 때 re import 와 이 두 도구(_strip_fast_ending·
-    # _strip_fast_particle)·MARKET_FAST_FILLER 를 안 가져와서 서버가 아예 안 뜨던 버그.
-    # market.py 가 이 함수를 쓰려고 이 파일을 먼저 import 하므로, 모듈 맨 위에서 거꾸로 가져오면
-    # 순환 참조가 난다. 함수 안에서 늦게 가져오면 그때는 market.py 로딩이 끝나 있어 안전하다.
-    from app.ai.nodes.market import _strip_fast_ending, _strip_fast_particle, MARKET_FAST_FILLER
-
-    compact_text = re.sub(r"[^0-9A-Za-z가-힣]", "", text or "")
-    if not (MARKET_SHOPPING_VERB_RE.search(compact_text) and MARKET_SHOPPING_ANCHOR_RE.search(compact_text)):
-        return False
-
-    # 아는 말(장터·물건·사고 싶다…)을 지우고 남는 말이 있으면 상품이나 수량을 말한 것이다 ("장터에서 계란 사고 싶어")
-    for token in re.sub(r"[^0-9A-Za-z가-힣\s]", " ", text).split():
-        word = _strip_fast_ending(MARKET_SHOPPING_MOVE_RE.sub("", token))
-        word = MARKET_SHOPPING_MOVE_RE.sub("", word)
-        if (not word or MARKET_SHOPPING_VERB_RE.match(word)
-                or {word, _strip_fast_particle(word)} & (MARKET_FAST_FILLER | MARKET_SHOPPING_FILLER)):
-            continue
-        return False
-    return True
+def _with_topic(word: str) -> str:  # [AI 추가] 261008
+    last = word[-1:]
+    if "가" <= last <= "힣":
+        return word + ("은" if (ord(last) - ord("가")) % 28 else "는")
+    return word + "은(는)"  # "떡" -> "떡은", "우유" -> "우유는"
 
 # # 장터 구매 # #
 # 상품 불러오기
@@ -149,7 +132,6 @@ def fetch_market_product_list(session_token: str | None = None) -> list[dict]:
 # 상품과 수량이 정해지는 즉시 담고, 주문 확정은 담긴 장바구니를 그대로 요청으로 보낸다.
 # market_items_on_hold 에는 수량을 아직 말하지 않아 담지 못한 상품만 둔다.
 def _find_product(products: list[dict], name: str) -> dict | None:
-    from app.ai.nodes.market import _normalize_product_name  # [백엔드 수정] 261019 — 여기서도 쓰는데 import가 빠져 있었음
     name = _normalize_product_name(name)  # [백엔드 수정] 260930
 
     # 이름이 같은 상품 -> 띄어쓰기 무시하고 같은 상품 -> 이름이 들어가는 상품이 하나뿐일 때 그 상품
@@ -166,102 +148,8 @@ def _find_product(products: list[dict], name: str) -> dict | None:
 
     return partial[0] if len(partial) == 1 else None
 
-def load_market_cart(state: AppState, products: list[dict]) -> dict:
-    """지금 장바구니(주문 확정 전)를 읽어 줄마다 이름·수량·단위·금액을 붙여 돌려준다."""
-    data = fetch_market_cart(
-        member_id=state.get("member_id"),
-        session_token=state.get("session_token"),
-    )
-
-    if isinstance(data, dict) and data.get("success") is False:
-        return data
-
-    lines = []
-    for item in (data or {}).get("items") or []:
-        product = next((p for p in products if p.get("product_id") == item.get("product_id")), None)
-        quantity = item.get("quantity", 0)
-        amount = item.get("expected_amount")
-        if amount is None and product and product.get("price_hint") is not None:
-            amount = product["price_hint"] * quantity
-
-        lines.append({
-            "cart_item_id": item.get("cart_item_id"),
-            "product_id": item.get("product_id"),
-            "name": (
-                item.get("product_name")
-                or (product or {}).get("product_name")
-                or item.get("requested_name")
-                or "상품"
-            ),
-            "quantity": quantity,
-            "unit": _unit_of(product),
-            "amount": amount,
-        })
-
-    return {
-        "success": True,
-        "cart_id": ((data or {}).get("cart") or {}).get("cart_id"),
-        "lines": lines,
-    }
-
-def apply_to_market_cart(state: AppState, extracted: list["MarketOrderItem"],
-                         products: list[dict], cart_lines: list[dict]) -> tuple[list[dict], list[str]]:
-    """말한 상품을 장바구니에 바로 반영한다. (수량을 모르는 상품, 안내할 문제) 를 돌려준다."""
-    # [백엔드 수정] 261019 — 아래 두 이름(products_keyword·MARKET_NOT_SOLD)도 market.py 에 있고
-    # 여기서 더 늦게 옮겨 오지 않아서 빠져 있었음. is_market_shopping_start 와 같은 이유로 늦게 가져온다.
-    from app.ai.nodes.market import products_keyword, MARKET_NOT_SOLD
-
-    pending = list((state.get("market_items_on_hold") or {}).get("items") or [])
-    problems = []
-
-    for item in extracted:
-        product = _find_product(products, item.product)
-        if product is None:
-            # [AI 수정] 261008 이름이 여러 상품에 맞으면 ("세제") 어느 것인지 묻고, 하나도 맞지 않으면 장터에 없다고 말한다
-            _, candidates = products_keyword(item.product, products)
-            if candidates:
-                names = ", ".join(p["product_name"] for p in candidates)
-                problems.append(f"{_with_topic(item.product)} {names} 중 어떤 걸로 하시겠어요?")
-            else:
-                problems.append(f"{_with_topic(item.product)} {MARKET_NOT_SOLD}")
-            continue
-
-        name = product["product_name"]
-        line = next((l for l in cart_lines if l["product_id"] == product["product_id"]), None)
-        pending = [p for p in pending if p["product"] != name]
-
-        # 빼 달라는 말이거나 0개로 줄이면 장바구니에서 뺀다
-        if item.remove or item.quantity == 0:
-            if line:
-                result = delete_market_cart_item(line["cart_item_id"], state.get("session_token"))
-                if result.get("success") is False:
-                    problems.append(result.get("user_message", f"{name}을 빼지 못했어요."))
-            continue
-
-        # 수량을 말하지 않았으면 담지 않고 물어본다 (이미 담긴 상품은 그대로 둔다)
-        if item.quantity is None:
-            if line is None:
-                pending.append({"product": name, "quantity": None})
-            continue
-
-        if line:
-            result = update_market_cart_item(line["cart_item_id"], item.quantity, state.get("session_token"))
-        else:
-            result = save_market_cart_item(
-                member_id=state.get("member_id"),
-                visit_id=state.get("visit_id"),
-                product=product,
-                quantity=item.quantity,
-                session_token=state.get("session_token"),
-            )
-
-        if result.get("success") is False:
-            problems.append(result.get("user_message", f"{name}을 장바구니에 담지 못했어요."))
-
-    return pending, problems
-
-# 장바구니에 저장
-def save_market_cart_item(
+# # 장바구니 # #
+def save_market_cart_item(  # 장바구니에 저장
     member_id: str,
     visit_id: str,
     product: dict,
@@ -381,9 +269,7 @@ def save_market_cart_item(
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
         }
 
-# [AI 추가] 260929
-# 장바구니 업데이트: 장바구니에 담긴 줄의 수량을 바꾼다 (API-MKT-18). 화면에서 수량을 바꿀 때와 같다.
-def update_market_cart_item(
+def update_market_cart_item(  # [AI 추가] 260929 장바구니 업데이트: 장바구니에 담긴 줄의 수량을 바꾼다 (API-MKT-18). 화면에서 수량을 바꿀 때와 같다.
     cart_item_id: str,
     quantity: int,
     session_token: str | None = None
@@ -418,9 +304,7 @@ def update_market_cart_item(
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
         }
 
-# [AI 추가] 260929
-# 장바구니에서 물건 빼기: 장바구니에서 한 줄을 뺀다 (API-MKT-18). 화면에서 수량을 0으로 내릴 때와 같다.
-def delete_market_cart_item(
+def delete_market_cart_item(  # [AI 추가] 260929 장바구니에서 물건 빼기: 장바구니에서 한 줄을 뺀다 (API-MKT-18). 화면에서 수량을 0으로 내릴 때와 같다.
     cart_item_id: str,
     session_token: str | None = None
 ) -> dict:
@@ -453,8 +337,7 @@ def delete_market_cart_item(
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
         }
 
-# 장바구니에 담기
-def fetch_market_cart(
+def fetch_market_cart(  # 장바구니에 담기
     member_id: str,
     session_token: str | None = None
 ) -> dict | None:
@@ -526,8 +409,7 @@ def fetch_market_cart(
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
         }
 
-# [AI 추가] 260927
-def submit_market_request(  # 장바구니 내용을 최종 주문으로 확정
+def submit_market_request(  # [AI 추가] 260927 장바구니 내용을 최종 주문으로 확정
     cart_id: str,
     session_token: str | None = None
 ):
@@ -612,14 +494,8 @@ def submit_market_request(  # 장바구니 내용을 최종 주문으로 확정
             ),
         }
 
-def _with_topic(word: str) -> str:  # [AI 추가] 261008
-    last = word[-1:]
-    if "가" <= last <= "힣":
-        return word + ("은" if (ord(last) - ord("가")) % 28 else "는")
-    return word + "은(는)"  # "떡" -> "떡은", "우유" -> "우유는"
 
-# [AI 추가] 260927
-# # 장터 주문 내역 # #
+# # 장터 주문 내역 # # [AI 추가] 260927
 def fetch_my_market_requests(session_token: str | None = None) -> dict:
     """내 장터 주문 내역을 방문일별로 불러온다 (최근 방문일부터)."""
 
