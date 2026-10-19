@@ -209,7 +209,7 @@ def _pumasi_draft(raw: dict | None) -> dict | None:
     return draft or None
 
 
-# [백엔드 추가] 261014 — market_order_state(items[{product,quantity}])를 pumasi_request_state와
+# [백엔드 추가] 261014 — market_items_on_hold(items[{product,quantity}])를 pumasi_request_state와
 # 같은 방식으로 꺼낸다. 모델 담당자 확인: 아직 수량을 안 말해 담지 못한 상품도 포함된다.
 def _market_draft(raw: dict | None) -> list[dict] | None:
     if not raw:
@@ -266,7 +266,7 @@ class AIChatOut(BaseModel):
     debug_trace: dict | None = None
     # [백엔드 추가] 261014 — 장터 주문 담는 중(awaiting_product·collecting)일 때만 채워진다.
     # items[{product, quantity}] — 수량을 아직 안 말한 상품은 quantity가 null.
-    market_order_state: list[dict] | None = None
+    market_items_on_hold: list[dict] | None = None  # [AI 수정] 261017
     # [백엔드 추가] 261014 — 명세서 1.4 intent(7종)와 맞춰 보기 위해 추가. 모델 담당자가 확인해 준
     # 그래프의 *_intent를 GRAPH_TO_SPEC_INTENT로 옮긴 값. 대응이 없으면(PUMASI_LIST 등) null —
     # 억지로 7종에 끼워 맞추지 않는다. pumasi_intent·market_intent·village_intent는 그래프가 실제로
@@ -357,8 +357,8 @@ async def chat(
         market_intent = result.get("market_intent") if selected_agent == "market" else None
         village_intent = result.get("village_intent") if selected_agent == "village_info" else None
         intent = _spec_intent(selected_agent, pumasi_intent, market_intent, village_intent)
-        market_order_state = _market_draft(result.get("market_order_state")) \
-            if result.get("market_order_phase") in ("awaiting_product", "collecting") else None
+        market_items_on_hold = _market_draft(result.get("market_items_on_hold")) \
+            if result.get("market_order_phase") in ("awaiting_product", "collecting") else None  # [AI 수정] 261017
     except BackendUserError as e:
         # 백엔드가 사용자에게 알려 주라고 한 오류(회원 전용, 마감, 중복 지원 등)는 대화 응답으로 돌려준다
         response_text, selected_agent, should_end, action = e.message, None, False, None  # [AI 수정] 260929
@@ -368,7 +368,7 @@ async def chat(
         pumasi_request_state = None
         market_cancel = None
         pumasi_intent = market_intent = village_intent = intent = None  # [백엔드 추가] 261014
-        market_order_state = None
+        market_items_on_hold = None  # [AI 수정] 261017
     except requests.RequestException:
         response_text = "잠시 문제가 생겼어요. 조금 뒤 다시 말씀해 주세요."
         selected_agent, should_end, action = None, False, None  # [AI 수정] 260929
@@ -378,7 +378,7 @@ async def chat(
         pumasi_request_state = None
         market_cancel = None
         pumasi_intent = market_intent = village_intent = intent = None  # [백엔드 추가] 261014
-        market_order_state = None
+        market_items_on_hold = None  # [AI 수정] 261017
 
     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
@@ -432,7 +432,7 @@ async def chat(
                 "total": round((t_end - t_start) * 1000),
             },
         } if trace else None,
-        market_order_state=market_order_state,  # [백엔드 추가] 261014
+        market_items_on_hold=market_items_on_hold,  # [백엔드 추가] 261014  [AI 수정] 261017
         intent=intent,  # [백엔드 추가] 261014
         pumasi_intent=pumasi_intent,
         market_intent=market_intent,
