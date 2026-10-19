@@ -334,6 +334,7 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
 
   return (
     <PhotoShell
+      scene="intro"
       screen="A-05"
       member={cardMode === 'member'}
       menuBlur

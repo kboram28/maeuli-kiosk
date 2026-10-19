@@ -41,6 +41,7 @@ export default function MyVillageScreen({ fontSizeMode, onToggleFontSize }) {
 
   return (
     <PhotoShell
+      scene="intro"
       screen="A-10"
       member={member}
       menuBlur

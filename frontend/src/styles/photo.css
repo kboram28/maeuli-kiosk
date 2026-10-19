@@ -37,6 +37,11 @@
   pointer-events: none;
 }
 
+/* 홈·대기·본인확인 시안. 사진 75% · 레이어 블러 6px. */
+.photo-bg.is-intro {
+  filter: blur(6px);
+}
+
 .photo-head-fade {
   position: absolute;
   top: 0;
@@ -146,6 +151,12 @@
   flex-direction: column;
   gap: 12px;
   width: 952px;
+}
+
+/* 분류 아이콘(64,330) 옆에 제목을 둔다. RUN050 */
+.photo-welcome.is-shifted {
+  left: 224px;
+  width: 792px;
 }
 
 /* 10/15 — photo.css 가 styles.css 앞에서 import 되어 .accessible-text 규칙에 덮였다. .photo-shell 로 범위를 올린다 */
@@ -1633,4 +1644,136 @@ button.my-card-open {
 
 .my-face-actions.is-single .photo-teal {
   flex-basis: 888px;
+}
+
+/* 마을소식 목록·상세. RUN050 카드 64,520 · 952×1036. 한 줄 888×240 */
+.photo-notice {
+  position: absolute;
+  left: 64px;
+  top: 520px;
+  z-index: 3;
+  box-sizing: border-box;
+  width: 952px;
+}
+
+.photo-notice--board {
+  height: 1036px;
+  padding: 40px 32px 16px;
+  border-radius: 40px;
+  background: var(--maeuli-photo-forest);
+}
+
+.photo-notice--paper {
+  top: 580px;
+  max-height: 1020px;
+  padding: 32px 40px 40px;
+  overflow: auto;
+  border-radius: 40px;
+  background: var(--color-fill);
+}
+
+.photo-notice--stack {
+  top: 520px;
+  max-height: 1080px;
+  overflow: auto;
+}
+
+.photo-notice-board {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.photo-notice-rows {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.photo-notice-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+  height: 240px;
+  padding: 32px;
+  border: 0;
+  border-radius: 32px;
+  background: var(--color-fill);
+  color: var(--maeuli-photo-card-bg);
+  font: inherit;
+  text-align: left;
+}
+
+.photo-notice-row .notice-row-icon {
+  flex: 0 0 auto;
+  width: 88px;
+  height: 96px;
+}
+
+.photo-notice-row > span {
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+  line-height: 62px;
+}
+
+.photo-notice-view {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 224px;
+  height: 110px;
+  margin-left: auto;
+  border-radius: 28px;
+  background: var(--maeuli-photo-teal);
+  color: var(--color-fill);
+}
+
+.photo-notice-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 160px;
+  margin-top: auto;
+}
+
+.photo-notice-page {
+  width: 300px;
+  height: 128px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--color-fill);
+  color: var(--maeuli-photo-card-bg);
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+}
+
+.photo-notice-page:disabled {
+  opacity: 0.45;
+}
+
+.photo-notice-page-label {
+  margin: 0;
+  color: var(--color-fill);
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+  line-height: 60px;
+}
+
+.photo-notice--paper .notice-detail,
+.photo-notice--paper .notice-state {
+  background: transparent;
+  border-radius: 0;
+}
+
+.photo-notice-actions {
+  display: flex;
+  margin-top: 24px;
+}
+
+.photo-notice-actions .notice-ghost {
+  flex: 1 1 auto;
+  min-height: 110px;
 }

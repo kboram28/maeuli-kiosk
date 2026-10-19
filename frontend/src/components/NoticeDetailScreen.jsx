@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
+import { ApiError } from '../api/client';
 import { getNotice } from '../api/kiosk';
 import {
   NOTICE_ID_KEY,
@@ -9,6 +10,7 @@ import {
 import { goBack, goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import { useSpokenLines } from '../kiosk/speech/announce';
+import HelpPress from './HelpPress';
 import NoticeChangedPopup from './NoticeChangedPopup';
 import NoticeShell from './NoticeShell';
 import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳에서
@@ -72,6 +74,8 @@ function readStoredQuestion() {
 
 export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSize }) {
   const [notice, setNotice] = useState(null);
+  const [unavailable, setUnavailable] = useState(false); // 410 은 목록 위 안내(P-06)
+  const [showOriginal, setShowOriginal] = useState(false);
   const [failed, setFailed] = useState(false);
   const [changedOpen, setChangedOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -98,17 +102,24 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
         if (!alive) return null;
         setNotice(data);
         setFailed(false);
+        setUnavailable(false);
         // 질문 답 화면은 이미 그 버전으로 답했다 — 상세 화면에서만 알린다.
         // changed 가 없으면 구버전 서버라 띄우지 않는다.
         if (mode === 'detail' && data?.changed === true) setChangedOpen(true);
         return data;
       })
-      .catch(() => {
+      .catch((error) => {
         if (!alive) return null;
-        // 410 NOTICE_UNAVAILABLE 도 같은 실패다. P-06 은 이번 범위가 아니다.
         setNotice(null);
-        setFailed(true);
         setChangedOpen(false);
+        // 게시가 끝난 공지는 다시 불러오기 없이 목록으로 돌려보낸다.
+        if (error instanceof ApiError && error.code === 'NOTICE_UNAVAILABLE') {
+          setUnavailable(true);
+          setFailed(false);
+        } else {
+          setUnavailable(false);
+          setFailed(true);
+        }
         return null;
       });
     loadRef.current = load;
@@ -150,22 +161,36 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
   // 배지는 작성 주체(origin). 주제 분류 LOCAL(지역별 소식)은 이장님 공지가 아니다.
   const groupLabel = isVillageNotice(notice) ? '마을 이장 공지' : '지자체 공지';
   const screen = mode === 'detail' ? 'C-02' : mode === 'answer' ? 'C-03' : mode === 'no_answer' ? 'C-04' : 'C-05';
-  const label = mode === 'detail' ? '공지 상세' : mode === 'answer' ? '공지 답변' : mode === 'no_answer' ? '공지 안내 없음' : '이장님께 전달';
+
+  const heading = mode === 'relay'
+    ? '이장님께 전달'
+    : mode === 'detail'
+      ? '공지 자세히 보기'
+      : '공지 질문';
+  const guide = mode === 'relay'
+    ? '마을의 소식을 확인해요.'
+    : mode === 'detail'
+      ? '우리 지역의 소식을 확인해요.'
+      : (notice?.title || '공지에서 답을 찾아 드려요.');
 
   return (
     <NoticeShell
       screen={screen}
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
-      label={label}
-      captions={[
-        notice?.easy_description || notice?.title
-          ? { role: 'ai', text: notice.easy_description || notice.title }
-          : { role: 'ai', text: '공지 내용을 확인해 주세요.' },
-        stored?.label ? { role: 'user', text: stored.label } : null,
-        stored?.sentences?.length ? { role: 'ai', text: stored.sentences.join(' ') } : null,
-      ].filter(Boolean)}
+      title={heading}
+      guide={guide}
+      tone="paper"
+      overlay={<NoticeChangedPopup open={changedOpen && mode === 'detail'} busy={busy} onList={onList} onReload={onReload} />}
     >
+      {unavailable ? (
+        <div className="notice-state">
+          <AccessibleText className="notice-state-title">지금은 볼 수 없는 공지예요</AccessibleText>
+          <AccessibleText className="notice-state-body">게시가 끝났거나 중단된 공지예요. 다른 공지를 보여드릴게요.</AccessibleText>
+          <HelpPress className="notice-primary" label="공지 목록 보기" onActivate={() => goToScreen('C-01')} />
+        </div>
+      ) : null}
+
       {failed && mode !== 'relay' ? (
         <AccessibleText className="notice-empty">공지를 불러오지 못했어요. 목록에서 다시 골라 주세요.</AccessibleText>
       ) : null}
@@ -275,13 +300,18 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
           {asOf ? (
             <AccessibleText className="notice-asof">공지 기준 {asOf}</AccessibleText>
           ) : null}
+          {showOriginal && notice.original_text ? (
+            <AccessibleText className="notice-note">{notice.original_text}</AccessibleText>
+          ) : null}
+          <div className="photo-notice-actions">
+            <HelpPress className="notice-ghost" label="원문 보기" onActivate={() => setShowOriginal((open) => !open)} />
+          </div>
         </div>
       ) : null}
 
       {!notice && !failed && mode !== 'relay' ? (
         <AccessibleText className="notice-empty">잠시만요…</AccessibleText>
       ) : null}
-      <NoticeChangedPopup open={changedOpen && mode === 'detail'} busy={busy} onList={onList} onReload={onReload} />
     </NoticeShell>
   );
 }

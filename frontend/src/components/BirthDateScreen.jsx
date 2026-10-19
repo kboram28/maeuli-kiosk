@@ -97,6 +97,7 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
 
   return (
     <PhotoShell
+      scene="intro"
       screen="A-02"
       blurBehind
       brandBlur
