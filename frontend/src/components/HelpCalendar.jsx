@@ -56,6 +56,74 @@ function IconChevron({ direction }) {
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
+function shiftMonth(yearMonth, delta) {
+  const [year, month] = yearMonth.split('-').map(Number);
+  const date = new Date(year, month - 1 + delta, 1);
+  const nextMonth = String(date.getMonth() + 1).padStart(2, '0');
+  return `${date.getFullYear()}-${nextMonth}`;
+}
+
+function monthCells(yearMonth) {
+  const [year, month] = yearMonth.split('-').map(Number);
+  const pad = new Date(year, month - 1, 1).getDay();
+  const count = new Date(year, month, 0).getDate();
+  const cells = Array.from({ length: pad }, () => null);
+  for (let day = 1; day <= count; day += 1) {
+    cells.push(`${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
+  }
+  while (cells.length % 7) cells.push(null);
+  return cells;
+}
+
+/** RUN079. 모집 날짜는 한 달 달력에서 고른다. 홈의 2주 일정표와는 다른 화면이다. */
+export function MonthDatePicker({ selectedDate, onSelectDate }) {
+  const today = isoPlus(0);
+  const [month, setMonth] = useState(() => String(selectedDate || today).slice(0, 7));
+
+  useEffect(() => {
+    if (selectedDate) setMonth(String(selectedDate).slice(0, 7));
+  }, [selectedDate]);
+
+  const cells = useMemo(() => monthCells(month), [month]);
+  const [year, monthNum] = month.split('-').map(Number);
+
+  return (
+    <div className="help-month">
+      <div className="help-month-bar">
+        <button type="button" className="help-month-nav" aria-label="이전 달" onClick={() => setMonth((current) => shiftMonth(current, -1))}>
+          <IconChevron direction="left" />
+        </button>
+        <span className="help-month-title">{year}년 {monthNum}월</span>
+        <button type="button" className="help-month-nav" aria-label="다음 달" onClick={() => setMonth((current) => shiftMonth(current, 1))}>
+          <IconChevron direction="right" />
+        </button>
+      </div>
+      <div className="help-month-week">
+        {WEEKDAYS.map((label) => <span key={label}>{label}</span>)}
+      </div>
+      <div className="help-month-grid">
+        {cells.map((iso, index) => {
+          if (!iso) return <span key={`empty-${index}`} />;
+          const weekday = index % 7;
+          const past = iso <= today;
+          const selected = selectedDate === iso;
+          return (
+            <button
+              key={iso}
+              type="button"
+              className={`help-month-day${selected ? ' is-selected' : ''}${weekday === 0 ? ' is-sun' : ''}${weekday === 6 ? ' is-sat' : ''}${past ? ' is-past' : ''}`}
+              disabled={past || undefined}
+              onClick={() => onSelectDate?.(iso)}
+            >
+              {Number(iso.slice(-2))}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function HelpCalendar({
   marks = {},
   selectedDate,

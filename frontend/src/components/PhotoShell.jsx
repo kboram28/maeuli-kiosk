@@ -42,7 +42,7 @@ export default function PhotoShell({
   return (
     <div className={`idle-shell id-shell photo-shell${menuClass}${blurBehind ? ' photo-shell--popup' : ''}${alert ? ' photo-shell--alert' : ''}`}>
       {/* ① 배경 사진 */}
-      <img className={`photo-bg${scene === 'intro' ? ' is-intro' : ''}`} src={SCENE_BG[scene] || photoBg} alt="" />
+      <img className={`photo-bg${scene === 'intro' || scene === 'help' || screen === 'D-00' ? ' is-soft' : ''}`} src={SCENE_BG[scene] || photoBg} alt="" />
       {/* ② 머리 그라데이션 */}
       <div className="photo-head-fade" aria-hidden="true" />
       {/* ③ 아래 음영 */}

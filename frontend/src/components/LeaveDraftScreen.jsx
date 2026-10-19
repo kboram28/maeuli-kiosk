@@ -47,7 +47,7 @@ export default function LeaveDraftScreen({ fontSizeMode, onToggleFontSize }) {
     );
   }
 
-  const step = from === 'E-03' ? 2 : from === 'E-04' ? 'confirm' : 1;
+  const step = from === 'E-03' ? 2 : from === 'E-03a' ? 3 : from === 'E-04' ? 'confirm' : 1;
   return (
     <HelpRecruitScreen
       step={step}

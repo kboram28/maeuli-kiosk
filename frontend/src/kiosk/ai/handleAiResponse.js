@@ -56,10 +56,11 @@ function blank(value) {
   return value == null || value === '';
 }
 
-// 할 일·날짜·시간 → E-02, 장소·인원·준비물 → E-03, 모두 있으면 확인(E-04).
+// 할 일·날짜 → E-02, 시간·장소 → E-03, 인원·준비물 → E-03a, 모두 있으면 확인(E-04).
 function recruitScreen(draft) {
-  if (blank(draft.task) || blank(draft.workDate) || blank(draft.timeSlot)) return 'E-02';
-  if (blank(draft.place) || blank(draft.headcount) || blank(draft.equipment)) return 'E-03';
+  if (blank(draft.task) || blank(draft.workDate)) return 'E-02';
+  if (blank(draft.timeSlot) || blank(draft.place)) return 'E-03';
+  if (blank(draft.headcount) || blank(draft.equipment)) return 'E-03a';
   return 'E-04';
 }
 

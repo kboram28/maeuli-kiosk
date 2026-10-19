@@ -11,7 +11,7 @@ import PhotoShell from './PhotoShell';
 const CARDS = [
   { label: '마을공지', caption: '마을 소식\n확인하기', icon: megaphoneIcon, screen: 'C-01' },
   { label: '품앗이', caption: '이웃과\n일손 나누기', icon: handshakeIcon, screen: 'E-01' },
-  { label: '공동구매', caption: '함께\n물건 사기', icon: basketIcon, screen: 'D-01' },
+  { label: '공동구매', caption: '함께\n물건 사기', icon: basketIcon, screen: 'D-00' },
 ];
 
 function MenuCard({ icon, label, caption, onActivate }) {

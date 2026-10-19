@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import helpIcon from '../assets/idle-help.png';
+import { createPortal } from 'react-dom';
+// RUN008 타일 아이콘 — Figma 'Centered symbol / 224' 그대로 내보낸 224×224 SVG
+import calendarIcon from '../assets/photo/tile-calendar.svg';
+import handshakeIcon from '../assets/photo/tile-together.svg';
+import recruitIcon from '../assets/photo/tile-recruit.svg'; // 시안: 사람+플러스 (확성기 아님)
 import AccessibleText from '../AccessibleText';
 import { cancelHelpApplication, cancelHelpRequest, getHelpRequests, getMyHelpApplications, getMyHelpRequest, getMyHelpRequests } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
@@ -8,29 +12,20 @@ import { addCaption } from '../kiosk/ai/captions';
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { goIfMember, isMember } from '../guestAccess';
 import { canCancelHelp, canCancelRecruit, canCorrectHelpResult, helpCancelDeadline, isPastWorkDate, slotLabel, toKoreanDate, toKstMonthDay } from '../helpFormat';
-import { HELP_CREATED_KEY, HELP_ID_KEY } from '../kioskSession';
+import { HELP_CREATED_KEY, HELP_DATE_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import { useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import usePressFeedback from '../usePressFeedback';
 import HelpCalendar, { marksFromRequests } from './HelpCalendar';
+import { TogetherDatePopup } from './HelpTogetherScreen';
 import HelpPress from './HelpPress';
 import HelpResultReport from './HelpResultReport';
 import NoticeShell from './NoticeShell';
 import SaveFailedPopup from './SaveFailedPopup';
 
-function IconRecruit() {
-  return (
-    <svg className="help-tile-icon" viewBox="0 0 160 120" aria-hidden="true">
-      <path d="M46 38v44l28-12h18a22 22 0 0 0 0-44H74L46 38Z" fill="none" stroke="currentColor" strokeWidth="5.5" strokeLinejoin="round" />
-      <path d="M112 48c10 8 10 28 0 36" fill="none" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
-      <path d="M124 38c16 12 16 44 0 56" fill="none" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function IconTogether() {
-  return <img className="help-tile-icon help-tile-icon--help" src={helpIcon} alt="" />;
+function TileIcon({ src }) {
+  return <img className="help-tile-icon" src={src} alt="" />;
 }
 
 function HelpTile({ label, caption, guestHint, icon, onActivate }) {
@@ -56,6 +51,7 @@ export function HelpBoard({ onMine }) {
   const [items, setItems] = useState([]);
   const [mine, setMine] = useState([]);
   const [failed, setFailed] = useState(false);
+  const [calendar, setCalendar] = useState(false);
   useSpokenLines(failed, ['품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.']);
 
   useEffect(() => {
@@ -81,35 +77,45 @@ export function HelpBoard({ onMine }) {
   const member = isMember();
   // 진행 중인 품앗이 — 다 찬 것(FULL)은 넣고, 마감·취소·완료는 뺀다.
   const active = items.filter((item) => !['CLOSED', 'CANCELLED', 'COMPLETED'].includes(item.status?.code));
-  // 남은 품앗이 — 진행 중 가운데 아직 자리가 있는 것(다 찬 것 제외).
-  const recruiting = active.filter((item) => item.status?.code !== 'FULL');
-  // 참여인원·모집인원은 진행 중인 품앗이 전체를 더한다.
-  const headcount = active.reduce((sum, item) => sum + (Number(item.headcount) || 0), 0);
   const applied = active.reduce((sum, item) => sum + (Number(item.applied_count) || 0), 0);
   const mineIds = new Set(mine.map((item) => item.help_request_id));
   const marks = marksFromRequests(items, mineIds);
 
   return (
     <>
-      <div className="help-tiles">
+      <div className="help-tiles-plate" aria-hidden="true" />
+      <div className="help-tiles help-tiles--three">
         <HelpTile
           label="모집하기"
-          caption={member ? `품앗이 ${active.length}건 / 남은 품앗이 ${recruiting.length}건` : '일손이 필요할 때'} // 10/12 문구 통일 (Figma S-09b)
-          guestHint={!member}
-          icon={<IconRecruit />}
+          caption={member ? `품앗이 ${active.length}건` : '일손을 구해요'}
+          icon={<TileIcon src={recruitIcon} />}
           onActivate={() => goIfMember('E-02', { entry: 'help' })} // 취소하면 품앗이 홈
         />
         <HelpTile
           label="함께하기"
-          caption={member ? `참여인원 ${applied}명 / 모집인원 ${headcount}명` : `모집 중 ${recruiting.length}건`} // 10/12 문구 통일 (Figma S-09b)
-          guestHint={!member}
-          icon={<IconTogether />}
+          caption={member ? `참여 ${applied}명` : '이웃을 도와요'}
+          icon={<TileIcon src={handshakeIcon} />}
           onActivate={() => goIfMember('E-06', { entry: 'help' })} // 취소하면 품앗이 홈
         />
+        <HelpTile
+          label="달력보기"
+          caption="날짜를 골라요"
+          icon={<TileIcon src={calendarIcon} />}
+          onActivate={() => setCalendar(true)}
+        />
       </div>
-      <HelpCalendar marks={marks} onMine={onMine || (() => goIfMember('E-10'))} />
-      {failed ? (
-        <AccessibleText className="notice-empty">품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
+      {/* 달력보기 → RUN090 날짜 고르기 팝업. 고르면 그날 함께하기 목록(RUN085)으로 간다 */}
+      {/* 카드(타일 칸) 안이 아니라 화면 전체(1080×1920) 기준으로 띄우려고 셸에 포털로 붙인다 */}
+      {calendar && document.querySelector('.photo-shell') ? createPortal(
+        <TogetherDatePopup
+          onPick={(iso) => {
+            setCalendar(false);
+            window.sessionStorage.setItem(HELP_DATE_KEY, iso);
+            goIfMember('E-06', { entry: 'help' });
+          }}
+          onClose={() => setCalendar(false)}
+        />,
+        document.querySelector('.photo-shell'),
       ) : null}
     </>
   );
@@ -553,10 +559,12 @@ export default function HelpHomeScreen({ mode = 'home', fontSizeMode, onToggleFo
   return (
     <NoticeShell
       screen={isMine ? 'E-10' : 'E-01'}
-      brand="품앗이"
+      tone={isMine ? 'board' : 'tiles'}
+      title={isMine ? '내 품앗이' : '품앗이'}
+      guide={isMine ? '내가 올린 일과 함께할 일을 봐요.' : '이웃과 일손을 나눠보세요.'}
+      note={isMine || isMember() ? '' : '자세히 보기와 신청은\n로그인 후 이용할 수 있어요.'}
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
-      label={isMine ? '내 품앗이' : '품앗이 홈'}
     >
       <div className="help-home">
         <HelpBoard />

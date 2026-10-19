@@ -17,6 +17,7 @@ import FaceRegisterScreen from './components/FaceRegisterScreen';
 import MyInfoScreen from './components/MyInfoScreen';
 import HomeMenuScreen from './components/HomeMenuScreen';
 import MyVillageScreen from './components/MyVillageScreen';
+import MarketHubScreen from './components/MarketHubScreen'; // D-00 공동구매 첫 화면 (RUN009)
 import NoticeListScreen from './components/NoticeListScreen';
 import NoticeDetailScreen from './components/NoticeDetailScreen';
 import HelpHomeScreen from './components/HelpHomeScreen';
@@ -110,6 +111,10 @@ function E03Screen({ fontSizeMode, onToggleFontSize }) {
   return <HelpRecruitScreen step={2} fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
+function E03aScreen({ fontSizeMode, onToggleFontSize }) {
+  return <HelpRecruitScreen step={3} fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+}
+
 function E04Screen({ fontSizeMode, onToggleFontSize }) {
   return <HelpRecruitScreen step="confirm" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
@@ -200,6 +205,7 @@ const SCREENS = {
   'E-01': E01Screen,
   'E-02': E02Screen,
   'E-03': E03Screen,
+  'E-03a': E03aScreen,
   'E-04': E04Screen,
   'E-05': E05Screen,
   'E-06': E06Screen,
@@ -207,6 +213,7 @@ const SCREENS = {
   'E-08': E08Screen,
   'E-09': E09Screen,
   'E-10': E10Screen,
+  'D-00': MarketHubScreen,
   'D-01': D01Screen,
   'D-02': D02Screen,
   'D-03': D03Screen,
