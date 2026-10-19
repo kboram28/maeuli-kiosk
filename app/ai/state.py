@@ -20,8 +20,8 @@ class AppState(TypedDict, total=False):
     session_token: str
 
     # # Supervisor # #
-    selected_agent: str
-    active_flow: Optional[str]  # 현재 활성 기능. 특정 기능이 완전히 끝나거나 빠져나오면 None
+    selected_agent: str  # 멀티에이전트: exit_check, login, other, 
+    active_flow: Optional[str]  # 현재 활성화된 기능. 특정 기능이 완전히 끝나거나 빠져나오면 None
 
     # # 회원 요청 # # [AI 추가] 261014
     member_request_intent: str  # CHANGE_REQUEST | FEEDBACK
@@ -46,16 +46,16 @@ class AppState(TypedDict, total=False):
     notice_context: dict
 
     # # 장터 # #
-    market_intent: str
+    market_intent: str  # MARKET_CANCEL: , MARKET_PURCHASE: , MARKET_CART, MARKET_VISIT: , MARKET_HISTORY: 
 
     # 방문 장터
     market_visit_list: list[dict]
 
     # 장터 구매
-    market_order_state: dict  # - collecting : 주문정보 수집 중, - confirming : 최종확정 대기 중
-    market_missing_fields: list[str]
-    market_order_phase: Optional[str]
-    market_confirm: Optional[str]  # confirm, modify, reject
+    market_items_on_hold: dict  # 수량을 아직 못 정해서 장바구니에 담지 못한 물건  [AI 수정] 261017
+    market_missing_fields: list[str]  # 사려는 물건에 대해 수집되지 않은 정보
+    market_order_phase: Optional[str]  # 구매 과정에서 지금 어느 단계인지 collecting: 상품과 수향을 받아 담는 중 , awaiting_product: , confirming: 
+    market_confirm: Optional[str]  # confirm: 해당 물건 주문할 것, modify: 다른 물건으로 바꿀 것, reject: 그 물건 그냥 안설것
     market_product_list: list[dict]  # 번호를 붙여 보여준 상품 목록 (검색으로 추린 목록일 수 있다) [AI 추가] 260929
 
     # 장터 주문 취소 [AI 추가] 260929
@@ -64,8 +64,9 @@ class AppState(TypedDict, total=False):
     market_cancel_confirm: Optional[str]  # "confirm" | "reject"
 
     # # 품앗이 # #
+    pumasi_intent: str  # PUMASI_CANCEL, PUMASI_LIST, PUMASI_APPLY, PUMASI_REQUEST
+
     # 품앗이 지원
-    pumasi_intent: str
     pumasi_help_request_list: list[dict]  # 지원 가능한 품앗이 (지원할 품앗이를 번호로 고를 때 씀)
     pumasi_last_list: list[dict]  # 직전에 보여준 일반 품앗이 목록/검색 결과 ("나도 참여할게", "2번 할게" 가 가리키는 대상) [AI 추가] 261012
     pumasi_list_followup: Optional[str]  # 빈 검색 결과 뒤 혼잣말이면 "COMMENT" (목록 노드가 다음에 할 일을 묻는다) [AI 추가] 261012
