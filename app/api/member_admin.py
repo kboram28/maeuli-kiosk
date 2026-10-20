@@ -7,14 +7,14 @@
 #
 # [범위] 명세서 1.5 #42(G3 범위 조정): "회원 정보는 이름·생년월일·마을 등 최소
 # 항목만 쓰고 11종 분류(member_category_value)는 G5"라서, 그 11종 분류·동의·
-# 연락처·출처 추적(member_contact·consent·member_history)은 이번에 안 만든다.
-# 지금 Member 테이블이 가진 최소 항목(이름·마을·생년월일·성별·PIN)만으로 등록한다.
+# 출처 추적(member_contact·consent·member_history)은 이번에 안 만든다.
 # API-MBR-04(분류값 갱신)도 그 11종 분류 얘기라 같이 뺐다.
 #
-# [동명이인+PIN 중복 방지] 이 기능을 만든 진짜 이유 — PIN은 bcrypt로 저장돼서
-# 해시만으론 "같은 PIN인지" DB에서 바로 비교가 안 된다(매번 다른 salt). 그래서
-# 같은 마을·같은 생년월일인 기존 회원들에게 새 PIN을 하나씩 verify_secret으로
-# 대조해 보고서야 중복인지 알 수 있다 — pin_collides()가 그 일을 한다.
+# [백엔드 수정] 261020 — 지자체 담당자가 회원을 직접 등록해주던 방식을 없애고
+# 키오스크 셀프 등록(app/api/member_registration.py)으로 바꾸기로 해서, 동명이인+PIN
+# 중복 방지·이름 중복 확인 로직을 app/core/member_rules.py로 빼서 두 곳이 같이 쓴다.
+# 이 라우터(관리자 등록)는 당분간 남겨두지만(기존 회원 조회·PIN 초기화는 계속 필요),
+# 신규 등록은 실제로는 셀프 등록 쪽이 주 경로가 된다.
 # ============================================================
 import hashlib
 import json as _json
@@ -31,6 +31,9 @@ from app.core.audit import write_audit
 from app.core.crypto import decrypt_text, encrypt_text  # [백엔드 추가] 261019
 from app.core.db import get_session
 from app.core.errors import AppError, validation_failed
+from app.core.member_rules import (  # [백엔드 추가] 261020
+    check_pin, duplicate_member_error, find_name_birth_duplicate,
+)
 from app.core.redis_client import redis_client
 from app.core.security import hash_secret, verify_secret
 from app.models.mvp import (
@@ -43,38 +46,8 @@ from app.models.mvp import (
 
 router = APIRouter(prefix="/admin/members", tags=["members"])
 
-# 쉽게 추측되는 번호. 팀에서 더 정할 수 있게 한곳에 모아 둔다.
-_BLOCKED_PINS = {"0000", "1111", "2222", "3333", "4444", "5555", "6666", "7777",
-                 "8888", "9999", "1234", "4321", "1212", "0123"}
 
-
-# ── 동명이인+PIN 중복 검사 ─────────────────────────────────
-async def pin_collides(db: AsyncSession, village_id: uuid.UUID, birth_date: date, pin: str,
-                       exclude_member_id: uuid.UUID | None = None) -> uuid.UUID | None:
-    """같은 마을·같은 생년월일 회원 중 이 PIN과 이미 일치하는 사람이 있으면 그 member_id."""
-    stmt = select(Member).where(Member.village_id == village_id, Member.birth_date == birth_date)
-    if exclude_member_id:
-        stmt = stmt.where(Member.member_id != exclude_member_id)
-    candidates = (await db.execute(stmt)).scalars().all()
-    for m in candidates:
-        if verify_secret(pin, m.pin_hash):
-            return m.member_id
-    return None
-
-
-def _pin_not_allowed(reason: str, existing_id: uuid.UUID | None = None) -> AppError:
-    return AppError("PIN_NOT_ALLOWED", 422, reason, "reprompt",
-                    ["그 번호는 쓸 수 없어요.", "다른 번호로 다시 입력해 주세요."],
-                    details={"existing_id": str(existing_id)} if existing_id else None)
-
-
-async def _check_pin(db: AsyncSession, village_id: uuid.UUID, birth_date: date, pin: str,
-                     exclude_member_id: uuid.UUID | None = None) -> None:
-    if pin in _BLOCKED_PINS:
-        raise _pin_not_allowed("쉽게 추측되는 번호")
-    dup = await pin_collides(db, village_id, birth_date, pin, exclude_member_id)
-    if dup:
-        raise _pin_not_allowed("같은 마을·같은 생년월일 회원과 PIN 중복", dup)
+# 동명이인+PIN 중복 검사·이름 중복 확인은 app/core/member_rules.py로 옮김(셀프 등록과 공유).
 
 
 # ── Idempotency-Key (같은 키·같은 내용이면 재처리 없이 저장된 응답을 그대로) ──
@@ -188,19 +161,12 @@ async def register_member(data: MemberRegisterIn,
     # 같은 마을·이름·생년월일 회원이 이미 있으면 — 보통은 중복 등록(같은 사람을 다시 등록)이지만,
     # 진짜 동명이인+생일까지 같은 두 사람일 수도 있어서 확정 거절은 아니다. 담당자가 한 번 더
     # 확인(confirmed=true)하면 등록을 진행한다. 실제로 구분 안 되는 상황(PIN까지 겹침)은
-    # 아래 _check_pin에서 그대로 막는다.
-    # [백엔드 수정] 261019 — name이 암호화 저장으로 바뀌어 DB가 직접 비교 못 한다.
-    # 같은 마을·생년월일 후보를 가져와 앱에서 복호화해 이름이 같은지 본다(pin_collides와 같은 패턴).
-    same_birth = (await db.execute(
-        select(Member).where(Member.village_id == data.village_id,
-                             Member.birth_date == data.birth_date))).scalars().all()
-    existing = next((m for m in same_birth if decrypt_text(m.name) == data.name), None)
+    # 아래 check_pin에서 그대로 막는다.
+    existing = await find_name_birth_duplicate(db, data.village_id, data.birth_date, data.name)
     if existing and not data.confirmed:
-        raise AppError("DUPLICATE_REQUEST", 409, "같은 마을·이름·생년월일 회원이 이미 있음", "reprompt",
-                       ["이미 등록된 회원과 이름·생년월일이 같아요.", "다른 분이면 확인하고 다시 등록해 주세요."],
-                       details={"existing_id": str(existing.member_id)})
+        raise duplicate_member_error(existing.member_id)
 
-    await _check_pin(db, data.village_id, data.birth_date, data.pin)
+    await check_pin(db, data.village_id, data.birth_date, data.pin)
 
     member = Member(member_id=uuid.uuid4(), village_id=data.village_id, name=encrypt_text(data.name),
                     birth_date=data.birth_date, gender=data.gender,
@@ -288,8 +254,8 @@ async def reset_pin(member_id: uuid.UUID, data: PinResetIn,
         raise AppError("RESOURCE_NOT_FOUND", 404, "없는 회원", "retry", ["찾는 회원이 없어요."])
     await _check_village_scope(db, account, member.village_id)
 
-    await _check_pin(db, member.village_id, member.birth_date, data.new_pin,
-                     exclude_member_id=member.member_id)
+    await check_pin(db, member.village_id, member.birth_date, data.new_pin,
+                    exclude_member_id=member.member_id)
 
     member.pin_hash = hash_secret(data.new_pin)
     member.pin_failed_total = 0
