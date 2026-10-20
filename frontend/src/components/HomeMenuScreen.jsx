@@ -156,6 +156,27 @@ function nearestApplied(items) {
     ))[0] || null;
 }
 
+/** 로그인 홈 흰 카드. 공동구매 방문일과 내가 지원한 품앗이만 올린다. 예시 문장은 쓰지 않는다. */
+function memberNewsRows(data) {
+  const rows = [];
+  const visitDate = data.panel?.next_visit?.visit_date?.slice(0, 10);
+  if (visitDate) {
+    rows.push({
+      title: '공동구매',
+      detail: `${toKoreanDate(visitDate)} (${weekdayShort(visitDate)}) 방문`,
+    });
+  }
+  const help = nearestApplied(data.helpApps?.items);
+  if (help?.work_date) {
+    const slot = help.time_slot?.label || (help.time_slot?.code ? slotLabel(help.time_slot.code) : '');
+    rows.push({
+      title: help.task ? `품앗이 · ${help.task}` : '품앗이',
+      detail: [toKoreanDate(help.work_date), `(${weekdayShort(help.work_date)})`, slot].filter(Boolean).join(' '),
+    });
+  }
+  return rows.slice(0, 2);
+}
+
 function memberHelpLines(res) {
   const lines = [countLine(appliedCount(res), '지원 완료')].filter(Boolean);
   const nearest = nearestApplied(res?.items);
@@ -307,6 +328,7 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
     return () => { alive = false; };
   }, [cardMode]);
 
+  const news = cardMode === 'member' ? memberNewsRows(cardData) : [];
   const greeting = cardMode === 'guest'
     ? '안녕하세요!'
     : (name ? `${name}님, 안녕하세요!` : '안녕하세요!');
@@ -345,6 +367,21 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
     >
+      {cardMode === 'member' ? (
+        <section className="home-news" aria-label="내 소식">
+          <div className="home-news-head">
+            <AccessibleText className="home-news-title">{news.length ? `내 소식 ${news.length}건` : '내 소식'}</AccessibleText>
+            <AccessibleText className="home-news-sms">문자로도 보내요</AccessibleText>
+          </div>
+          {news.length === 0 ? <AccessibleText className="home-news-empty">새 소식이 없어요</AccessibleText> : null}
+          {news.map((row) => (
+            <div className="home-news-item" key={`${row.title}-${row.detail}`}>
+              <AccessibleText className="home-news-name">{row.title}</AccessibleText>
+              <AccessibleText className="home-news-when">{row.detail}</AccessibleText>
+            </div>
+          ))}
+        </section>
+      ) : null}
       <div className="photo-vrow photo-vrow--two">
         <VillageCard icon={houseIcon} label="내 마을이" caption="마을공지 · 품앗이 · 공동구매" onActivate={() => goToScreen('A-10')} />
         <VillageCard icon={gridIcon} label="편의기능" caption="준비 중" disabled />

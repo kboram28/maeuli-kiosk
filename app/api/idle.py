@@ -48,6 +48,8 @@ async def _latest_notice(db: AsyncSession, village_id) -> dict | None:
                      "label": CATEGORY_LABELS.get(version.category_code, version.category_code)},
         "title": version.title,
         "publish_start": to_kst_iso(version.publish_start),
+        # 대기 카드 노란 줄. 없으면 프론트가 줄을 그리지 않는다.
+        "application_deadline": version.application_deadline,
     }
 
 

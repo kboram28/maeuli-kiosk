@@ -35,6 +35,21 @@ function dateWithWeekday(isoDate) {
   return [date, weekday].filter(Boolean).join(' ');
 }
 
+function kstToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+}
+
+// 신청 마감이 날짜(YYYY-MM-DD)일 때만 노란 줄. 지난 마감·글자 안내는 줄을 만들지 않는다.
+function idleDueLine(deadline) {
+  const day = String(deadline || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return '';
+  const today = kstToday();
+  if (today > day) return '';
+  const left = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
+  const tail = left === 0 ? '오늘 마감' : `${left}일 남음`;
+  return `신청 마감 ${toKoreanDate(day)} · ${tail}`;
+}
+
 /* 280 박스. 공지는 흰 달력(1168:9843), 나머지는 285 심볼(1012:3610·3623). */
 function IdleSymbol({ src, calendar = false }) {
   return (
@@ -70,19 +85,20 @@ function buildSlides(panel) {
   return [
     {
       id: 'notice',
-      hello: '마을 소식',
+      hello: '마을공지',
       guide: noticeEmpty ? emptyGuide : filledGuide,
       icon: <IdleSymbol src={calendarIcon} calendar />,
       title: noticeEmpty ? '지금은\n새 공지가 없어요' : notice.title,
       lines: noticeEmpty
         ? ['새 소식이 오면', '여기에 보여드려요.']
         : noticeLines.filter(Boolean),
+      due: noticeEmpty ? '' : idleDueLine(notice.application_deadline),
       chip: '화면을 누르면 공지로 이동',
       screen: 'C-01',
     },
     {
       id: 'help',
-      hello: '품앗이 소식',
+      hello: '품앗이',
       guide: helpEmpty ? emptyGuide : filledGuide,
       icon: <IdleSymbol src={idleHelpIcon} />,
       title: helpEmpty ? '지금은 모집 중인\n품앗이가 없어요' : '오늘 품앗이 현황',
@@ -94,7 +110,7 @@ function buildSlides(panel) {
     },
     {
       id: 'market',
-      hello: '공동구매 소식',
+      hello: '공동구매',
       guide: marketEmpty ? emptyGuide : filledGuide,
       icon: <IdleSymbol src={idleMarketIcon} />,
       title: marketEmpty ? '다음 공동구매는\n아직 정해지지 않았어요' : '공동구매',
@@ -277,6 +293,7 @@ function IdleCarousel({ panel, failed, onIndex }) {
               <AccessibleText key={line}>{line}</AccessibleText>
             ))}
           </div>
+          {slide.due ? <AccessibleText className="photo-idle-due">{slide.due}</AccessibleText> : null}
         </div>
         {slide.chip ? (
           <IdlePill label={slide.chip} onActivate={() => goToScreen(slide.screen)} />
@@ -309,7 +326,7 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
   // 연타해도 세션 시작은 한 번만. busy 상태보다 먼저 잠근다.
   const loginLock = useRef(false);
   const hasSession = Boolean(getSessionToken());
-  const [slideHello, setSlideHello] = useState('마을 소식');
+  const [slideHello, setSlideHello] = useState('마을공지');
   const [slideGuide, setSlideGuide] = useState('궁금한 소식을 눌러보세요.');
 
   const handleLogin = async (event) => {
@@ -364,7 +381,7 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
       menuBlur
       title={slideHello}
       guide={slideGuide}
-      note={'자세히 보기와 신청은\n로그인 후 이용할 수 있어요.'}
+      note={'공지는 누구나 볼 수 있어요\n품앗이·공동구매는 로그인 후에 해요'}
       menuBlur
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
@@ -373,7 +390,7 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
       {loginError ? <AccessibleText className="photo-id-error">{loginError}</AccessibleText> : null}
       <IdleCarousel panel={panel} failed={failed} onIndex={(next) => {
         const slides = buildSlides(panel);
-        setSlideHello(slides[next]?.hello || '마을 소식');
+        setSlideHello(slides[next]?.hello || '마을공지');
         setSlideGuide(slides[next]?.guide || '궁금한 소식을 눌러보세요.');
       }} />
     </PhotoShell>

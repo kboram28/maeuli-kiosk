@@ -70,6 +70,8 @@ class NoticeItem(BaseModel):
     publish_start: datetime
     as_of: datetime
     event_date: str | None = None    # 공지 원문에 명시된 일정 (MVP-03)
+    # 목록 줄의 「마감 … · N일 남음」. 상세와 같은 칸을 목록에도 실어 화면이 마감을 지어내지 않게 한다.
+    application_deadline: str | None = None
 
 
 class NoticeListOut(BaseModel):
@@ -187,7 +189,8 @@ async def get_notices(
         notice_id=n.notice_id, version_no=v.version_no, category=_category(v.category_code),
         origin=_origin(n.source_type),  # [백엔드 추가] 260929
         notice_source=n.source_type,  # [백엔드 수정] 260929
-        title=v.title, publish_start=v.publish_start, as_of=v.as_of, event_date=v.event_date)
+        title=v.title, publish_start=v.publish_start, as_of=v.as_of, event_date=v.event_date,
+        application_deadline=v.application_deadline)
         for n, v in page]
     return NoticeListOut(items=items,
                          next_cursor=str(start + limit) if start + limit < len(rows) else None,
