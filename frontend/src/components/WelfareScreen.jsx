@@ -8,6 +8,9 @@ import { goToScreen } from '../screenFlow';
 import { useSpokenLines } from '../kiosk/speech/announce';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
+// RUN064 복지소식 — 분류 심볼(하트) · 목록 줄 문서 심볼
+import catWelfare from '../assets/photo/cat-welfare.svg';
+import rowDoc from '../assets/photo/row-doc.svg';
 
 function periodText(start, end) {
   const from = start ? toKoreanDate(start) : '';
@@ -70,6 +73,7 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
       guide="도움받을 수 있는 소식을 확인해요."
       shiftWelcome
       tone={failed || empty ? 'paper' : 'board'}
+      overlay={<img className="photo-cat-icon" src={catWelfare} alt="" />}
     >
       {failed ? (
         <div className="welfare-state">
@@ -98,7 +102,14 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
                 key={item.program_id}
                 onClick={() => openProgram(item)}
               >
-                <AccessibleText as="span">{item.title}</AccessibleText>
+                <img className="notice-row-icon" src={rowDoc} alt="" />
+                {/* 시안: 제목 44 + 「신청 기간」 2줄 (40 Bold) */}
+                <span className="welfare-row-text">
+                  <AccessibleText as="span" className="welfare-row-title">{item.title}</AccessibleText>
+                  {item.application_start || item.application_end ? (
+                    <AccessibleText as="span" className="welfare-row-period">{`신청 기간\n${periodText(item.application_start, item.application_end)}`}</AccessibleText>
+                  ) : null}
+                </span>
                 <span className="photo-notice-view">보기</span>
               </button>
             ))}

@@ -123,7 +123,12 @@ export function useAutoFit(mode, screen) {
           // 이 상자 글꼴이 아직 다운로드 전이면 검사하지 않음 (다운로드 후 loadingdone에서 다시 검사)
           const fontReady = texts.every((t) => {
             const cs = getComputedStyle(t);
-            return !document.fonts || document.fonts.check(`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, t.textContent);
+            // 글꼴 이름을 못 읽는 경우(빈 칸 등) 검사가 예외를 던지므로 '준비됨'으로 보고 넘어간다
+            try {
+              return !document.fonts || document.fonts.check(`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, t.textContent);
+            } catch {
+              return true;
+            }
           });
           if (fontReady && isOverflowing(b, texts)) console.warn('[autoFit] NORMAL 넘침:', b.className, b.textContent.trim());
         });

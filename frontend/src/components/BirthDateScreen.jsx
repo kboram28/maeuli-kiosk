@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getSessionToken, setSessionToken } from '../api/client';
 import { startSession } from '../api/kiosk';
 import { useSpokenError } from '../kiosk/speech/announce';
@@ -38,6 +38,7 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
   const [digits, setDigits] = useState('');
   // VALIDATION_FAILED 등으로 이 단계로 돌아올 때 서버 user_sentences 표시
   const [error, setError] = useState('');
+  const goingRef = useRef(false);
   // 화면에 뜬 날짜 오류만 읽는다.
   useSpokenError(error);
 
@@ -60,7 +61,10 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
         setSessionToken(res.session_token);
         window.sessionStorage.setItem(SESSION_ID_KEY, res.session_id);
       })
-      .catch(() => {});
+      .catch(() => {
+        // 세션이 없으면 비밀번호 단계에서 날짜 화면으로 되돌아간다. 여기서 이유를 보여 준다.
+        if (alive) setError('서버에 연결되지 않아 다음으로 넘어가지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+      });
     return () => { alive = false; };
   }, []);
 
@@ -78,10 +82,26 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
     setDigits((current) => current.slice(0, -1));
   };
 
-  const goNext = () => {
+  const goNext = async () => {
     // API 호출 전 프론트 검증 — 잠금 횟수에 영향 주지 않음
     const parsed = toApiBirthDate(digits);
-    if (!parsed.ok) return;
+    if (!parsed.ok || goingRef.current) return;
+    goingRef.current = true;
+    // 세션이 없으면 비밀번호 화면이 날짜를 지우고 여기로 돌려보낸다. 넘어가기 전에 한 번 더 연다.
+    let sessionId = window.sessionStorage.getItem(SESSION_ID_KEY);
+    if (!sessionId) {
+      try {
+        const res = await startSession();
+        sessionId = res?.session_id || '';
+      } catch {
+        sessionId = '';
+      }
+    }
+    goingRef.current = false;
+    if (!sessionId) {
+      setError('서버에 연결되지 않아 다음으로 넘어가지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+      return;
+    }
     // 개인정보이므로 sessionStorage 금지 → 메모리에만 보관
     setBirthDigits(digits);
     window.dispatchEvent(new CustomEvent('kiosk-action', {

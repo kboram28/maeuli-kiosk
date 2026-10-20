@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import fieldDate from '../assets/photo/field-date.svg';
+import fieldGear from '../assets/photo/field-gear.svg';
+import fieldPeople from '../assets/photo/field-people.svg';
+import fieldPlace from '../assets/photo/field-place.svg';
+import fieldTask from '../assets/photo/field-task.svg';
+import fieldTime from '../assets/photo/field-time.svg';
+import stepDoneCheck from '../assets/photo/step-done-check.svg';
+import doneRoundCheck from '../assets/photo/done-round-check.svg';
 import AccessibleText from '../AccessibleText';
 import { createHelpRequest, getMyHelpRequest, getMyHelpRequests } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
@@ -10,25 +18,66 @@ import { HELP_CREATED_KEY, HELP_DRAFT_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import { announce, useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
-import HelpCalendar from './HelpCalendar';
+import { MonthDatePicker } from './HelpCalendar';
+import RecruitPickPopup, { RecruitTimePopup } from './RecruitPickPopup';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
 import SaveFailedPopup from './SaveFailedPopup';
-import { HelpBoard } from './HelpHomeScreen';
+// RUN074·075·077 단계 표시. 칸 240 · 화살표 72 · 칸 240 · 화살표 72 · 칸 240 (사이 6)
+// 완료 단계는 흐린 번호 원(35%·블러4) 위에 큰 체크를 겹친다. 시안은 ✓ 글자가 아니라 번호를 남긴다.
+function RecruitSteps({ current }) {
+  const items = ['일·날짜', '시간·장소', '인원·준비물'];
+  return (
+    <ol className="recruit-steps" aria-label="모집 단계">
+      {items.map((label, index) => {
+        const number = index + 1;
+        const state = number < current ? 'done' : number === current ? 'now' : 'wait';
+        return (
+          <Fragment key={label}>
+            {index > 0 ? <li className="recruit-step-arrow" aria-hidden="true">→</li> : null}
+            <li className={`recruit-step is-${state}`} aria-current={state === 'now' ? 'step' : undefined}>
+              <span className="recruit-step-mark" aria-hidden="true">
+                <span className="recruit-step-num">{number}</span>
+                {state === 'done' ? <img className="recruit-step-check" src={stepDoneCheck} alt="" /> : null}
+              </span>
+              <span className="recruit-step-label">{label}</span>
+            </li>
+          </Fragment>
+        );
+      })}
+    </ol>
+  );
+}
 
-const TASKS = ['마을회관 주변 제초', '고추 따기', '짐 나르기', '벼 말리기'];
-const PLACES = ['마을회관 앞', '마을회관 앞 밭', '느티나무 옆 창고', '경로당'];
+// 항목 심볼 64×64 — Figma '항목 심볼과 이름'의 심볼을 그대로 내보낸 SVG
+const FIELD_ICONS = { task: fieldTask, date: fieldDate, time: fieldTime, place: fieldPlace, people: fieldPeople, gear: fieldGear };
+
+function FieldMark({ kind }) {
+  return <img className="recruit-field-icon" src={FIELD_ICONS[kind]} alt="" />;
+}
+
+
+// RUN078 할 일 12개 · RUN080 장소 8개 (Figma 확정 목록)
+const TASKS = ['마을회관 주변 제초', '밭갈기', '고추 따기', '모종 심기', '잡초 뽑기', '감자 캐기', '고구마 캐기', '벼 베기', '과일 따기', '농산물 나르기', '비닐 걷기', '마을회관 청소'];
+const PLACES = ['마을회관 앞', '우리 집 앞', '우리 밭', '우리 논', '경로당 앞', '마을 주차장', '마을 입구', '공동 작업장'];
 // 목록 맨 아래 항목. 고르면 그 줄이 입력칸으로 바뀌어 직접 적는다 (10/12).
 const OTHER = '기타 (직접 쓰기)';
 // 기타로 골라 놓고 비워 둔 채 넘어가려 할 때 보여 주고 읽는 문장 (10/12 · Figma S-10e · S-11e)
 const MISSING_TEXT = { task: '할 일을 입력해 주세요', place: '장소를 입력해 주세요' };
+// RUN075 시간 칸. 코드 값은 서버 시간대 그대로 두고, 보이는 범위만 시안에 맞춘다.
 const TIMES = [
-  { code: 'MORNING', label: '오전' },
-  { code: 'AFTERNOON', label: '오후' },
-  { code: 'ALL_DAY', label: '하루' },
+  { code: 'MORNING', label: '오전', hint: '7시~12시' },
+  { code: 'AFTERNOON', label: '오후', hint: '1시~5시' },
+  { code: 'ALL_DAY', label: '하루', hint: '7시~5시' },
 ];
+
+function timeText(code) {
+  const item = TIMES.find((row) => row.code === code);
+  return item ? `${item.label} ${item.hint}` : slotLabel(code);
+}
 const COUNTS = [2, 3, 5, 10];
-const GEAR = ['장갑, 모자', '장갑', '모자', '없음'];
+// RUN082 준비물 12개 — 여러 개 고르면 ", "로 이어 붙인다 (예: 장갑, 모자)
+const GEAR = ['장갑', '모자', '장화', '수건', '물병', '호미', '모종삽', '바구니', '작업복', '마스크', '우비', '삽'];
 
 const DEFAULT_DRAFT = {
   task: TASKS[0],
@@ -188,6 +237,46 @@ function OptionRow({ label, value, hint, invalid, filled, onActivate }) {
   );
 }
 
+function ChoiceList({ options, selected, onPick }) {
+  return (
+    <ul className="recruit-choices" role="listbox">
+      {[...options, options === GEAR ? null : OTHER].filter(Boolean).map((option) => (
+        <li key={option}>
+          <button type="button" role="option" aria-selected={option === selected} onClick={() => onPick(option)}>
+            {option}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// 항목 한 줄 (RUN074) — 제목 줄(심볼 64 + 56 Bold) 아래 값 칸 584 + 고르기 버튼 280
+// direct=true 이면 값 칸이 글자 입력칸이 된다 (팝업의 「직접 입력하기」).
+function PickField({ kind, label, value, placeholder, action, invalid, direct, tall, onOpen, onType }) {
+  return (
+    <div className={`recruit-field${invalid ? ' is-missing' : ''}${tall ? ' is-tall' : ''}`}>
+      <span className="recruit-field-label"><FieldMark kind={kind} />{label}</span>
+      <div className="recruit-field-row">
+        {direct ? (
+          <input
+            className="recruit-field-value recruit-field-input"
+            value={value}
+            placeholder={placeholder}
+            aria-label={`${label} 직접 입력`}
+            autoFocus
+            maxLength={40}
+            onChange={(event) => onType(event.target.value)}
+          />
+        ) : (
+          <div className={`recruit-field-value${value ? '' : ' is-empty'}`}>{value || placeholder}</div>
+        )}
+        <button type="button" className="recruit-pick" onClick={onOpen}>{action}</button>
+      </div>
+    </div>
+  );
+}
+
 function IconCheck() {
   return (
     <svg className="help-check" viewBox="0 0 180 180" aria-hidden="true">
@@ -217,6 +306,16 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
   };
   useSpokenError(error);
   const [duplicate, setDuplicate] = useState(null);
+  const [dateOpen, setDateOpen] = useState(false);
+  // 열린 고르기 팝업 — 'task' · 'place' · 'gear' · 'time' · ''
+  const [picker, setPicker] = useState('');
+  // 「직접 입력하기」로 입력칸이 된 항목들
+  const [direct, setDirect] = useState(() => ({
+    task: Boolean(readDraft().task) && !TASKS.includes(readDraft().task),
+    place: Boolean(readDraft().place) && !PLACES.includes(readDraft().place),
+    gear: false,
+  }));
+  const openDirect = (key, field) => { setDirect((d) => ({ ...d, [key]: true })); update({ [field]: '' }); setPicker(''); };
   // 저장 실패 팝업. checking 동안은 버튼을 잠근다.
   const [saveFail, setSaveFail] = useState(null);
   // 다시 보낼 때 처음 보낸 내용을 그대로 쓴다.
@@ -248,9 +347,22 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
     return () => window.removeEventListener('kiosk-help-draft', onDraft);
   }, []);
 
-  const screen = step === 1 ? 'E-02' : step === 2 ? 'E-03' : step === 'confirm' ? 'E-04' : 'E-05';
-  const label = step === 1 ? '모집 신청 1' : step === 2 ? '모집 신청 2' : step === 'confirm' ? '모집 최종 확인' : '모집 완료';
-  const popup = step === 'confirm' || step === 'done';
+  const screen = step === 1 ? 'E-02' : step === 2 ? 'E-03' : step === 3 ? 'E-03a' : step === 'confirm' ? 'E-04' : 'E-05';
+  // RUN083 완료 화면도 머리글은 확인 화면(RUN076)과 같다
+  const shellTitle = step === 'confirm' || step === 'done'
+    ? '모집 내용을 확인해주세요'
+    : '품앗이 모집 신청';
+  const shellGuide = step === 1
+    ? '할 일과 날짜를 알려주세요.'
+    : step === 2
+      ? '시간과 장소를 알려주세요.'
+      : step === 3
+        ? '필요한 인원과 준비물을 알려주세요.'
+        : step === 'confirm'
+          ? '잘못된 내용은 다시 고칠 수 있어요.'
+          : step === 'done'
+            ? '잘못된 내용은 다시 고칠 수 있어요.'
+            : '';
 
   const guardDuplicate = async () => {
     await ensureSession();
@@ -395,13 +507,17 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
   ]);
   const doneWhen = serverRecruit
     ? `${dateWithWeekday(serverRecruit.work_date)} ${slotLabel(serverRecruit.time_slot?.code || serverRecruit.time_slot)} · ${serverRecruit.place || ''}`
-    : `${dateWithWeekday(draft.workDate)} ${slotLabel(draft.timeSlot)} · ${draft.place}`;
+    : `${dateWithWeekday(draft.workDate)} ${timeText(draft.timeSlot)} · ${draft.place}`;
+  // 완료 카드 2줄: 「10월 7일 수요일 · 오전 7시~12시」 ⏎ 「마을회관 앞」
+  const doneLines = serverRecruit
+    ? `${dateWithWeekday(serverRecruit.work_date)} · ${timeText(serverRecruit.time_slot?.code || serverRecruit.time_slot)}\n${serverRecruit.place || ''}`
+    : `${dateWithWeekday(draft.workDate)} · ${timeText(draft.timeSlot)}\n${draft.place}`;
   useSpokenLines(step === 'done', ['품앗이 모집을 시작했습니다', doneWhen]);
 
   const summary = useMemo(() => ([
     ['할 일', draft.task],
     ['날짜', dateWithWeekday(draft.workDate)],
-    ['시간', slotLabel(draft.timeSlot)],
+    ['시간', timeText(draft.timeSlot)],
     ['장소', draft.place],
     ['모집', `${draft.headcount}명`],
     ['준비물', draft.equipment],
@@ -410,124 +526,204 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
   return (
     <NoticeShell
       screen={screen}
-      brand="품앗이"
+      // RUN074~077 흰 카드(recruit). RUN076 확인은 같은 흰 카드에 높이만 800 (recruit-confirm)
+      tone={step === 1 || step === 2 || step === 3 ? 'recruit' : step === 'confirm' || step === 'done' ? 'recruit photo-notice--recruit-confirm' : 'board'}
+      title={shellTitle}
+      guide={shellGuide}
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
-      label={label}
-      extraOverlay={extraOverlay}
+      overlay={(
+        <>
+          {dateOpen ? (
+            // RUN079 날짜 고르기 — 다른 고르기 팝업과 같은 틀(64,500 · 952×1096)에 한 달 달력
+            <div className="recruit-popup-scrim" onPointerDown={(event) => { if (event.target === event.currentTarget && dateOk) setDateOpen(false); }}>
+              <div className="recruit-popup recruit-popup--date" data-geometry-lock role="dialog" aria-modal="true" aria-label="날짜를 골라주세요">
+                <p className="recruit-popup-title">날짜를 골라주세요</p>
+                <MonthDatePicker selectedDate={draft.workDate} onSelectDate={(workDate) => update({ workDate })} />
+                <p className="recruit-popup-note is-center">{dateOk ? '원하는 날짜를 누른 뒤 확인해 주세요.' : '날짜는 내일부터 고를 수 있어요.'}</p>
+                <div className="recruit-popup-actions">
+                  <button type="button" className="recruit-popup-btn" disabled={!dateOk} onClick={() => setDateOpen(false)}>이 날짜로 선택</button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+          {picker === 'task' ? (
+            <RecruitPickPopup
+              title="할 일을 골라주세요"
+              note="목록에 없으면 직접 입력해 주세요."
+              options={TASKS}
+              selected={draft.task}
+              onPick={(task) => { update({ task }); setDirect((d) => ({ ...d, task: false })); setPicker(''); }}
+              onDirect={() => openDirect('task', 'task')}
+              onClose={() => setPicker('')}
+            />
+          ) : null}
+          {picker === 'place' ? (
+            <RecruitPickPopup
+              title="장소를 골라주세요"
+              note="목록에 없으면 직접 입력해 주세요."
+              options={PLACES}
+              selected={draft.place}
+              onPick={(place) => { update({ place }); setDirect((d) => ({ ...d, place: false })); setPicker(''); }}
+              onDirect={() => openDirect('place', 'place')}
+              onClose={() => setPicker('')}
+            />
+          ) : null}
+          {picker === 'gear' ? (
+            <RecruitPickPopup
+              multi
+              title="준비물을 골라주세요"
+              note="필요한 물건을 여러 개 골라주세요."
+              options={GEAR}
+              selected={draft.equipment}
+              onPick={(equipment) => { update({ equipment: equipment || '없음' }); setDirect((d) => ({ ...d, gear: false })); setPicker(''); }}
+              onDirect={() => openDirect('gear', 'equipment')}
+              onClose={() => setPicker('')}
+            />
+          ) : null}
+          {picker === 'time' ? (
+            <RecruitTimePopup
+              slot={draft.timeSlot}
+              onPick={(timeSlot) => { update({ timeSlot }); setPicker(''); }}
+              onClose={() => setPicker('')}
+            />
+          ) : null}
+          {extraOverlay}
+        </>
+      )}
     >
-      <div className={`help-screen${popup ? ' is-covered' : ''}`}>
-        {popup ? <HelpBoard /> : null}
+      <div className="help-screen">
+        {/* 단계 표시는 각 단계 카드 안 첫 줄에 둔다 — 시안처럼 카드 안 요소들을 같은 간격으로 벌리기 위해 */}
 
         {step === 1 ? (
-          <>
-            <section className="help-form" data-geometry-lock>
-              <div className="help-form-head">
-                <AccessibleText className="help-form-title">품앗이 모집 신청</AccessibleText>
-                <span className="notice-badge">1 / 2</span>
+          <section className="help-form recruit-form" data-geometry-lock>
+            <RecruitSteps current={1} />
+            <PickField
+              kind="task"
+              label="할 일"
+              value={draft.task}
+              placeholder="할 일을 적어 주세요"
+              action="할 일 고르기"
+              direct={direct.task}
+              invalid={missing === 'task'}
+              onOpen={() => setPicker('task')}
+              onType={(task) => update({ task })}
+            />
+            <PickField
+              kind="date"
+              label="날짜"
+              value={dateWithWeekday(draft.workDate)}
+              action="날짜 고르기"
+              invalid={!dateOk}
+              onOpen={() => setDateOpen(true)}
+            />
+            <AccessibleText className={`recruit-note${dateOk && missing !== 'task' ? '' : ' is-error'}`}>
+              {missing === 'task' ? MISSING_TEXT.task : '날짜는 내일부터 고를 수 있어요.'}
+            </AccessibleText>
+            <HelpPress className="recruit-next" label="다음" disabled={!dateOk} onActivate={() => { if (requireFilled('task')) goToScreen('E-03'); }} />
+          </section>
+        ) : null}
+
+        {step === 2 ? (
+          <section className="help-form recruit-form" data-geometry-lock>
+            <RecruitSteps current={2} />
+            {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
+            <div className="recruit-field">
+              <div className="recruit-field-head">
+                <span className="recruit-field-label"><FieldMark kind="time" />시간</span>
+                <button type="button" className="recruit-chip" onClick={() => setPicker('time')}>시간 정하기</button>
               </div>
-              <AccessibleText className={`help-form-guide${dateOk && missing !== 'task' ? '' : ' is-error'}`}>
-                {missing === 'task'
-                  ? MISSING_TEXT.task
-                  : dateOk
-                    ? '어떤 도움을, 언제 받을지 먼저 알려주세요'
-                    : '오늘이나 지난 날짜는 고를 수 없어요. 내일 이후로 골라 주세요.'}
-              </AccessibleText>
-              <SelectRow label="할 일" value={draft.task} options={TASKS} placeholder="할 일을 적어 주세요" filled={filledKeys.includes('task')} invalid={missing === 'task'} onChange={(task) => update({ task })} />
-              <OptionRow
-                label="날짜"
-                value={dateWithWeekday(draft.workDate)}
-                invalid={!dateOk}
-                filled={filledKeys.includes('workDate')}
-                hint={dateOk ? '' : '내일부터 고를 수 있어요'}
-              />
-              <div className={`help-option help-option--time${filledKeys.includes('timeSlot') ? ' help-field--ai-filled' : ''}`}>
-                <span className="help-option-chip">시간</span>
-                <div className="help-time-row">
-                  {TIMES.map((item) => (
+              <div className="recruit-times">
+                {TIMES.map((item) => (
+                  <div className="recruit-time-col" key={item.code}>
                     <button
-                      key={item.code}
                       type="button"
-                      className={`help-time${draft.timeSlot === item.code ? ' is-selected' : ''}`}
+                      className={`recruit-time${draft.timeSlot === item.code ? ' is-selected' : ''}`}
+                      aria-pressed={draft.timeSlot === item.code}
                       onClick={() => update({ timeSlot: item.code })}
                     >
                       {item.label}
                     </button>
-                  ))}
-                </div>
+                    {/* 시안: 시간 범위는 버튼 밑에 따로 쓴다 */}
+                    <span className="recruit-time-hint">{item.hint}</span>
+                  </div>
+                ))}
               </div>
-              <div className="help-form-actions">
-                <HelpPress className="notice-ghost" label="닫기" onActivate={() => goToScreen('E-01')} />
-                <HelpPress className="notice-primary" label="다음" disabled={!dateOk} onActivate={() => { if (requireFilled('task')) goToScreen('E-03'); }} /> {/* 할 일이 비어 있으면 넘어가지 않고 알려 준다 */}
-              </div>
-            </section>
-            <HelpCalendar selectedDate={draft.workDate} onSelectDate={(workDate) => update({ workDate })} />
-          </>
+            </div>
+            <PickField
+              kind="place"
+              label="장소"
+              value={draft.place}
+              placeholder="장소를 적어 주세요"
+              action="장소 고르기"
+              direct={direct.place}
+              invalid={missing === 'place'}
+              onOpen={() => setPicker('place')}
+              onType={(place) => update({ place })}
+            />
+            {missing === 'place' ? <AccessibleText className="recruit-note is-error">{MISSING_TEXT.place}</AccessibleText> : null}
+            <HelpPress className="recruit-next" label="다음" onActivate={() => { if (requireFilled('place')) goToScreen('E-03a'); }} />
+          </section>
         ) : null}
 
-        {step === 2 ? (
-          <>
-            <section className="help-form" data-geometry-lock>
-              <div className="help-form-head">
-                <AccessibleText className="help-form-title">품앗이 모집 신청</AccessibleText>
-                <span className="notice-badge">2 / 2</span>
+        {step === 3 ? (
+          <section className="help-form recruit-form" data-geometry-lock>
+            <RecruitSteps current={3} />
+            {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
+            <div className="recruit-field">
+              <span className="recruit-field-label"><FieldMark kind="people" />인원</span>
+              <div className="recruit-count">
+                <button type="button" aria-label="인원 1명 줄이기" disabled={Number(draft.headcount) <= 1} onClick={() => update({ headcount: Math.max(1, Number(draft.headcount) - 1) })}>−</button>
+                <span>{draft.headcount}명</span>
+                <button type="button" aria-label="인원 1명 늘리기" disabled={Number(draft.headcount) >= 30} onClick={() => update({ headcount: Math.min(30, Number(draft.headcount) + 1) })}>+</button>
               </div>
-              <AccessibleText className={`help-form-guide${missing === 'place' ? ' is-error' : ''}`}>
-                {missing === 'place' ? MISSING_TEXT.place : '장소와 필요한 인원을 확인해주세요'}
-              </AccessibleText>
-              {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
-              <SelectRow label="장소" value={draft.place} options={PLACES} placeholder="장소를 적어 주세요" filled={filledKeys.includes('place')} invalid={missing === 'place'} onChange={(place) => update({ place })} />
-              <OptionRow
-                label="인원"
-                value={`${draft.headcount}명`}
-                filled={filledKeys.includes('headcount')}
-                onActivate={() => update({ headcount: nextOption(COUNTS, draft.headcount) })}
-              />
-              <OptionRow label="준비물" value={draft.equipment} filled={filledKeys.includes('equipment')} onActivate={() => update({ equipment: nextOption(GEAR, draft.equipment) })} />
-              <div className="help-form-actions">
-                <HelpPress className="notice-ghost" label="이전" onActivate={() => goToScreen('E-02')} />
-                <HelpPress
-                  className="notice-primary"
-                  label="신청 확인"
-                  onActivate={async () => {
-                    if (!requireFilled('place')) return; // 장소가 비어 있으면 넘어가지 않고 알려 준다
-                    try {
-                      if (await guardDuplicate()) return;
-                      goToScreen('E-04');
-                    } catch (err) {
-                      if (isSessionEnded(err)) return;
-                      if (needsIdentity(err)) reopenIdentity('E-03');
-                      else setError(err?.sentences?.[0] || '모집 내역을 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
-                    }
-                  }}
-                />
-              </div>
-            </section>
-            <HelpCalendar selectedDate={draft.workDate} />
-          </>
+            </div>
+            <PickField
+              kind="gear"
+              label="준비물"
+              value={draft.equipment === '없음' ? '' : draft.equipment}
+              placeholder="없음"
+              action="준비물 고르기"
+              direct={direct.gear}
+              tall
+              onOpen={() => setPicker('gear')}
+              onType={(equipment) => update({ equipment })}
+            />
+            <HelpPress
+              className="recruit-next"
+              label="신청 확인"
+              onActivate={async () => {
+                try {
+                  if (await guardDuplicate()) return;
+                  goToScreen('E-04');
+                } catch (err) {
+                  if (isSessionEnded(err)) return;
+                  if (needsIdentity(err)) reopenIdentity('E-03a');
+                  else setError(err?.sentences?.[0] || '모집 내역을 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+                }
+              }}
+            />
+          </section>
         ) : null}
 
         {step === 'confirm' ? (
-          <div className="help-scrim">
-            <div className="help-popup" data-geometry-lock>
-              <AccessibleText className="help-modal-title">모집 내용을 확인해주세요</AccessibleText>
-              <AccessibleText className="help-modal-note">잘못된 내용은 다시 고칠 수 있습니다</AccessibleText>
-              <dl className="notice-fields">
-                {summary.map(([name, value]) => (
-                  <div className={`notice-field${filledKeys.includes({ '할 일': 'task', 날짜: 'workDate', 시간: 'timeSlot', 장소: 'place', 모집: 'headcount', 준비물: 'equipment' }[name]) ? ' help-field--ai-filled' : ''}`} key={name}>
-                    <dt><AccessibleText as="span">{name}</AccessibleText></dt>
-                    <dd><AccessibleText as="span">{value}</AccessibleText></dd>
-                  </div>
-                ))}
-              </dl>
-              <AccessibleText className="help-hint">등록하면 바로 ‘모집 중’으로 표시됩니다</AccessibleText>
-              {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
-              <div className="help-modal-actions">
-                <HelpPress className="notice-ghost" label="다시 고치기" onActivate={() => goToScreen('E-02')} />
-                <HelpPress className="notice-primary" label="모집 시작" disabled={saving} onActivate={submit} />
-              </div>
+          // RUN076 모집 확인 — 이름 160 | 값 704, 줄 높이 56 · 사이 24, 안내 2줄, 버튼 432×120 두 개
+          <section className="help-form recruit-form recruit-confirm" data-geometry-lock>
+            <dl className="recruit-summary">
+              {summary.map(([name, value]) => (
+                <div className={`recruit-summary-row${filledKeys.includes({ '할 일': 'task', 날짜: 'workDate', 시간: 'timeSlot', 장소: 'place', 모집: 'headcount', 준비물: 'equipment' }[name]) ? ' help-field--ai-filled' : ''}`} key={name}>
+                  <dt><AccessibleText as="span">{name}</AccessibleText></dt>
+                  <dd><AccessibleText as="span">{value}</AccessibleText></dd>
+                </div>
+              ))}
+            </dl>
+            <AccessibleText className="recruit-confirm-note">{'등록하면 바로\n‘모집 중’으로 표시됩니다.'}</AccessibleText>
+            {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
+            <div className="recruit-confirm-actions">
+              <HelpPress className="recruit-next" label="다시 고치기" onActivate={() => goToScreen('E-02')} />
+              <HelpPress className="recruit-next" label="모집 시작" disabled={saving} onActivate={submit} />
             </div>
-          </div>
+          </section>
         ) : null}
 
         {duplicate ? (
@@ -546,19 +742,19 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
         ) : null}
 
         {step === 'done' ? (
-          <div className="help-scrim">
-            <div className="help-popup help-popup--center" data-geometry-lock>
-              <IconCheck />
-              <AccessibleText className="help-modal-title">품앗이 모집을 시작했습니다</AccessibleText>
-              <AccessibleText className="help-modal-note">{doneWhen}</AccessibleText>
-              <span className="help-status">현재 상태 모집 중</span>
-              <div className="help-modal-actions">
-                <HelpPress className="notice-ghost" label="내역 확인" onActivate={() => goToScreen('E-10')} />
-                {/* 모집을 마치면 세션은 두고 품앗이 홈으로 돌아간다. */}
-                <HelpPress className="notice-primary" label="이용 종료" onActivate={() => goToScreen('E-01')} />
-              </div>
+          // RUN083 모집 완료 — 둥근 체크 176 · 제목 · 할 일 · 언제/어디 2줄 · 상태 알약 · 버튼 2개
+          <section className="help-form recruit-form recruit-done" data-geometry-lock>
+            <img className="recruit-done-icon" src={doneRoundCheck} alt="" />
+            <AccessibleText className="recruit-done-title">품앗이 모집을 시작했어요</AccessibleText>
+            <AccessibleText className="recruit-done-task">{serverRecruit?.task || draft.task}</AccessibleText>
+            <AccessibleText className="recruit-done-when">{doneLines}</AccessibleText>
+            <span className="recruit-done-status">현재 상태  모집 중</span>
+            <div className="recruit-confirm-actions">
+              <HelpPress className="recruit-next" label="내역 확인" onActivate={() => goToScreen('E-10')} />
+              {/* 모집을 마치면 세션은 두고 품앗이 홈으로 돌아간다. */}
+              <HelpPress className="recruit-next" label="이용 종료" onActivate={() => goToScreen('E-01')} />
             </div>
-          </div>
+          </section>
         ) : null}
 
         {/* [나중에 하기]는 팝업만 닫는다. 확인 단계와 초안은 그대로 둔다. */}

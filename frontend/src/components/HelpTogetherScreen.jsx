@@ -6,13 +6,11 @@ import { clearAiHandoff, readAiHandoff, writeAiHandoff } from '../kiosk/ai/aiHan
 import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, on } from '../kiosk/events';
 import { ensureSession } from '../ensureSession';
 import { isSessionEnded, needsIdentity, reopenIdentity } from '../guestAccess';
-import { dateWithWeekday, slotLabel, toKoreanDate } from '../helpFormat';
+import { dateWithWeekday, isoPlus, slotLabel } from '../helpFormat';
 import { HELP_APPLY_KEY, HELP_DATE_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
-import HelpCalendar, { marksFromRequests } from './HelpCalendar';
-import { HelpBoard } from './HelpHomeScreen';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
 import SaveFailedPopup from './SaveFailedPopup';
@@ -53,26 +51,37 @@ function isoDay(value) {
   return String(value || '').slice(0, 10);
 }
 
-function conflictPlace(item) {
+function conflictPlace(item) { // 예전 겹침 카드용 — 지금은 쓰지 않음
   const name = item?.requester_display_name;
   const place = typeof item?.place === 'string' ? item.place : '';
   return [name ? `${name}님` : '', place].filter(Boolean).join(' ');
 }
 
+// RUN092 겹침 카드 888×272 — 구분 38 Bold · 할 일 48 Bold · 날짜·시간 38
 function ConflictCard({ kind, item }) {
-  const when = item?.time_slot?.label || (item?.time_slot?.code ? slotLabel(item.time_slot.code) : '');
-  const place = conflictPlace(item);
   return (
-    <article className={`help-conflict-card help-conflict-card--${kind}`}>
-      <AccessibleText className="help-conflict-label">
-        {kind === 'now' ? '지금 신청한 일' : '새로 신청할 일'}
+    <article className="tg-conflict-card">
+      <AccessibleText className="tg-conflict-label">{kind === 'now' ? '지금 신청한 일' : '새로 신청할 일'}</AccessibleText>
+      <AccessibleText className="tg-conflict-task">{item?.task || '품앗이'}</AccessibleText>
+      <AccessibleText className="tg-conflict-when">
+        {[item?.work_date ? dateWithWeekday(item.work_date) : '', item?.time_slot?.code ? slotRange(item.time_slot.code) : ''].filter(Boolean).join(' · ')}
       </AccessibleText>
-      <AccessibleText className="help-conflict-task">{item?.task || '품앗이'}</AccessibleText>
-      {item?.work_date ? <AccessibleText className="help-conflict-line">{dateWithWeekday(item.work_date)}</AccessibleText> : null}
-      {when ? <AccessibleText className="help-conflict-line">{when}</AccessibleText> : null}
-      {place ? <AccessibleText className="help-conflict-line">{place}</AccessibleText> : null}
     </article>
   );
+}
+
+// 시간대 → 시안 표기 (모집하기 RUN075 와 같은 범위)
+function slotRange(code) {
+  if (code === 'AFTERNOON') return '오후 1시~5시';
+  if (code === 'ALL_DAY') return '하루 7시~5시';
+  return '오전 7시~12시';
+}
+
+// 장소 + 세부 위치
+function placeText(item) {
+  if (!item) return '';
+  const place = typeof item.place === 'string' ? item.place : '';
+  return item.place_detail ? `${place} (${item.place_detail})` : place;
 }
 
 export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSize }) {
@@ -93,6 +102,11 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
   // 모집 번호별 마지막 updated_at. 같으면 인원 숫자를 다시 그리지 않는다.
   const statusStamp = useRef(new Map());
   const [page, setPage] = useState(0);
+  // RUN090 날짜 고르기 팝업
+  const [dateOpen, setDateOpen] = useState(false);
+  // 목록을 한 번이라도 받았는지 (빈 목록 RUN089 판단) · 다시 받기 키
+  const [loaded, setLoaded] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [pickedDate, setPickedDate] = useState(() => {
     const saved = window.sessionStorage.getItem(HELP_DATE_KEY);
     if (saved) window.sessionStorage.removeItem(HELP_DATE_KEY);
@@ -109,6 +123,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
       .then((data) => {
         if (!alive) return;
         setItems(data?.items ?? []);
+        setLoaded(true);
         setFailed(false);
       })
       .catch(() => {
@@ -116,12 +131,12 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
         setFailed(true);
       });
     return () => { alive = false; };
-  }, []);
+  }, [reloadKey]);
 
   const statusKey = mode === 'detail'
     ? (detail?.help_request_id || '')
     : (mode === 'list'
-      ? carouselOrder(items, pickedDate).slice(page * 3, page * 3 + 3).map((item) => item.help_request_id).join(',')
+      ? (pickedDate ? items.filter((item) => isoDay(item.work_date) === pickedDate) : items.slice(page * 3, page * 3 + 3)).map((item) => item.help_request_id).join(',')
       : '');
 
   useEffect(() => {
@@ -456,7 +471,6 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     setError(err?.sentences?.[0] || '신청하지 못했어요. 다시 눌러 주세요.');
   };
 
-  const marks = marksFromRequests(items);
   const conflict = preview?.checks?.slot_duplicate;
   const doneNote = detail?.task
     ? `${detail.task} · ${dateWithWeekday(detail.work_date)} ${slotLabel(detail.time_slot?.code)}`
@@ -485,288 +499,363 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
   ]);
   useSpokenLines(failed, ['품앗이를 불러오지 못했어요. 목록에서 다시 골라 주세요.']);
 
+  // ── 화면별 머리글 (RUN084~089) ──
+  const head = mode === 'list'
+    ? {
+      title: '함께할 품앗이',
+      guide: pickedDate
+        ? '고른 날짜의 모집을 보여드려요.'
+        : (loaded && items.length === 0 ? '지금 모집 중인 일을 확인해보세요.' : '원하는 일을 골라 내용을 확인해보세요.'),
+    }
+    : mode === 'detail'
+      ? { title: '품앗이 자세히 보기', guide: '참여할 날짜와 장소를 확인해주세요.' }
+      : mode === 'confirm'
+        ? { title: '함께하기 전 확인', guide: '신청할 내용을 한 번 더 살펴보세요.' }
+        : { title: '함께하기 신청 완료', guide: '신청한 내역을 확인할 수 있어요.' };
+
+  // 목록: 날짜를 골랐으면 그날 것만, 아니면 3개씩 넘겨 본다
+  const dayItems = pickedDate ? items.filter((item) => isoDay(item.work_date) === pickedDate) : [];
+  const pageCount = Math.max(1, Math.ceil(items.length / 3));
+  const pageItems = pickedDate ? dayItems.slice(0, 3) : items.slice((page % pageCount) * 3, (page % pageCount) * 3 + 3);
+
   return (
     <NoticeShell
       screen={screen}
-      brand="품앗이"
+      tone="together"
+      title={head.title}
+      guide={head.guide}
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
-      label={label}
-    >
-      {mode === 'list' ? (
+      overlay={(
         <>
-          <section className="help-carousel">
-            <div className="help-form-head">
-              <AccessibleText className="help-form-title">
-                {pickedDate ? `${toKoreanDate(pickedDate)} 품앗이를 먼저 보여드려요` : '함께할 품앗이를 골라주세요'}
-              </AccessibleText>
-              <HelpPress
-                className="notice-ghost"
-                label="닫기"
-                onActivate={() => {
-                  // 고르기 카드를 닫으면 모집하기·함께하기 홈으로 돌아간다.
-                  setPickedDate(null);
-                  setPage(0);
-                  goToScreen('E-01');
-                }}
-              />
-            </div>
-            <div className="help-carousel-row">
-              <button
-                type="button"
-                className="help-cal-nav"
-                aria-label="이전 품앗이"
-                disabled={page === 0}
-                onClick={() => setPage((current) => Math.max(0, current - 1))}
-              >
-                <span aria-hidden="true">‹</span>
-              </button>
-              <div className="help-carousel-cards">
-                {carouselOrder(items, pickedDate).slice(page * 3, page * 3 + 3).map((item) => (
-                  <article
-                    className={`help-pick${pickedDate && isoDay(item.work_date) === pickedDate ? ' is-picked' : ''}`}
-                    key={item.help_request_id}
-                  >
-                    <AccessibleText className="help-pick-title">{item.task}</AccessibleText>
-                    <AccessibleText className="help-pick-meta">{toKoreanDate(item.work_date)}</AccessibleText>
-                    <AccessibleText className="help-pick-meta">{slotLabel(item.time_slot?.code)}</AccessibleText>
-                    <span className="help-status">{remainingText(item)}</span>
-                    <HelpPress className="notice-ghost" label="보기" onActivate={() => openDetail(item)} />
-                  </article>
-                ))}
-              </div>
-              <button
-                type="button"
-                className="help-cal-nav"
-                aria-label="다음 품앗이"
-                disabled={(page + 1) * 3 >= items.length}
-                onClick={() => setPage((current) => current + 1)}
-              >
-                <span aria-hidden="true">›</span>
-              </button>
-            </div>
-            {!failed && items.length === 0 ? (
-              <AccessibleText className="notice-empty">지금 함께할 품앗이가 없어요</AccessibleText>
-            ) : null}
-          </section>
-          <HelpCalendar
-            marks={marks}
-            selectedDate={pickedDate}
-            onSelectDate={(iso) => {
-              // 같은 날짜를 다시 누르면 전체 목록으로 돌아간다.
-              if (pickedDate === iso) {
-                setPickedDate(null);
+          {/* RUN090 날짜 고르기 */}
+          {dateOpen ? (
+            <TogetherDatePopup
+              initial={pickedDate}
+              onPick={(iso) => {
+                setPickedDate(iso);
                 setPage(0);
-                return;
-              }
-              setPickedDate(iso);
-              setPage(0);
+                setDateOpen(false);
+              }}
+              onClose={() => setDateOpen(false)}
+            />
+          ) : null}
+
+          {/* RUN092 같은 시간 겹침 — 확인 카드 위에 뜬다 */}
+          {mode === 'confirm' && conflict && !block ? (
+            <div className="recruit-popup-scrim">
+              <div className="tg-popup tg-popup--conflict" data-geometry-lock role="dialog" aria-modal="true" aria-label="같은 시간에 신청한 일이 있어요">
+                <AccessibleText className="tg-popup-title">같은 시간에 신청한 일이 있어요</AccessibleText>
+                <AccessibleText className="tg-popup-desc">두 품앗이 중 하나를 골라주세요.</AccessibleText>
+                <ConflictCard kind="now" item={preview?.conflict?.existing} />
+                <ConflictCard kind="new" item={preview?.conflict?.new || detail} />
+                <div className="tg-actions tg-actions--pair">
+                  <HelpPress className="tg-btn is-light" label="그대로 둘래요" onActivate={() => goToScreen('E-06')} />
+                  <HelpPress className="tg-btn" label="이걸로 바꿀래요" disabled={busy} onActivate={() => finishApply()} />
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {/* RUN091 인원 다 참 · RUN093 교체 실패 · 본인 모집 · 이미 신청 */}
+          {block ? (
+            <StatusPopup
+              title={blockKind === 'already' ? '이미 신청한 내용이에요' : block === 'self' ? '본인이 올린 모집이에요' : block === 'replace' ? '기존 신청은 그대로예요' : '모집 인원이 다 찼어요'}
+              desc={blockKind === 'already'
+                ? '같은 내용이 이미 접수되어 있어요.\n기존 내용을 보여드릴게요.'
+                : block === 'self'
+                  ? '자신이 모집한 품앗이에는\n참여 신청을 할 수 없어요.'
+                  : block === 'replace'
+                    ? `바꾸는 사이 자리가 다 찼어요.\n‘${preview?.conflict?.existing?.task || '처음'}’ 신청은 그대로예요.`
+                    : '참여할 자리가 모두 찼어요.\n다른 품앗이를 골라주세요.'}
+              actions={blockKind === 'already'
+                ? [
+                  { label: '처음으로', light: true, onActivate: () => { setBlock(''); goToScreen('A-05'); } },
+                  // 내 품앗이를 함께하기 탭으로 연다.
+                  { label: '기존 내용 보기', onActivate: () => { setBlock(''); writeAiHandoff({ tab: 'together' }); goToScreen('E-10'); } },
+                ]
+                : block === 'replace'
+                  ? [
+                    { label: '내 품앗이 보기', onActivate: () => { setBlock(''); goToScreen('E-10'); } },
+                    { label: '다른 모집 보기', light: true, onActivate: () => { setBlock(''); goToScreen('E-06'); } },
+                  ]
+                  : [{
+                    label: '다른 모집 보기',
+                    onActivate: () => {
+                      // 본인 모집이면 같은 날짜 목록으로 돌려보낸다
+                      if (block === 'self') {
+                        const date = isoDay(detail?.work_date);
+                        if (date) window.sessionStorage.setItem(HELP_DATE_KEY, date);
+                      }
+                      setBlock('');
+                      goToScreen('E-06');
+                    },
+                  }]}
+            />
+          ) : null}
+
+          {/* RUN095 신청 실패 — 확인 단계에서 저장 전 오류 */}
+          {mode === 'confirm' && error && !block && !saveFail ? (
+            <StatusPopup
+              title="신청하지 못했어요"
+              desc={'신청 내용을 그대로 두었습니다.\n잠시 후 다시 시도해 주세요.'}
+              actions={[{ label: '다시 시도하기', disabled: busy, onActivate: () => { setError(''); finishApply(); } }]}
+            />
+          ) : null}
+
+          {/* RUN094 목록을 불러오지 못함 */}
+          {failed && !block ? (
+            <StatusPopup
+              title="목록을 불러오지 못했어요"
+              desc="잠시 후 다시 확인해 주세요."
+              actions={[{ label: '다시 확인하기', onActivate: () => { setFailed(false); setReloadKey((key) => key + 1); } }]}
+            />
+          ) : null}
+
+          {/* [나중에 하기]는 팝업만 닫는다. 지원 확인 단계는 그대로 둔다. */}
+          <SaveFailedPopup
+            open={Boolean(saveFail)}
+            checking={Boolean(saveFail?.checking)}
+            onCheck={recheckApply}
+            onLater={() => {
+              setSaveFail(null);
+              pendingRef.current = null;
             }}
-            onMine={() => goToScreen('E-10')}
           />
         </>
-      ) : null}
-
-      {mode === 'detail' && detail ? (
-        <>
-          <section className="help-form help-form--together">
-            <div className="help-form-head">
-              <AccessibleText className="help-form-title">{detail.task}</AccessibleText>
-              <span className="help-status">{remainingText(detail)}</span>
-            </div>
-            <div className="help-option help-option--read">
-              <span className="help-option-chip">언제</span>
-              <AccessibleText as="span" className="help-option-value">{dateWithWeekday(detail.work_date)}</AccessibleText>
-            </div>
-            <div className="help-option help-option--read">
-              <span className="help-option-chip">어디</span>
-              <AccessibleText as="span" className="help-option-value">{detail.place_detail ? `${detail.place} (${detail.place_detail})` : detail.place}</AccessibleText>
-            </div>
-            <div className="help-option help-option--read">
-              <span className="help-option-chip">할 일</span>
-              <AccessibleText as="span" className="help-option-value">{detail.task}</AccessibleText>
-            </div>
-            <div className="help-option help-option--read">
-              <span className="help-option-chip">시간</span>
-              <AccessibleText as="span" className="help-option-value">
-                {`${slotLabel(detail.time_slot?.code)} `}
-                <span className="help-option-note">(모집할 때 정해진 시간)</span>
-              </AccessibleText>
-            </div>
-            {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
-            <div className="help-form-actions">
-              <HelpPress className="notice-ghost" label="닫기" onActivate={() => goToScreen('E-06')} />
-              <HelpPress className="notice-primary" label="함께하기" disabled={busy} onActivate={startApply} />
-            </div>
-          </section>
-          <HelpCalendar marks={marks} onMine={() => goToScreen('E-10')} />
-        </>
-      ) : null}
-
-      {mode === 'confirm' ? (
-        <div className="help-screen is-covered">
-          <HelpBoard />
-          <div className="help-scrim">
-          <div className={`help-popup${conflict ? ' help-popup--conflict' : ''}`} data-geometry-lock>
-            <AccessibleText className="help-modal-title">
-              {conflict ? '같은 시간에 신청한 일이 있어요' : '함께하기 전 확인해주세요'}
-            </AccessibleText>
-            <AccessibleText className="help-modal-note">
-              {conflict ? '두 품앗이의 시간이 겹쳐요. 하나를 골라 주세요.' : '맞으면 확인을 눌러 주세요'}
-            </AccessibleText>
-            {conflict ? (
-              <div className="help-conflict">
-                <ConflictCard kind="now" item={preview?.conflict?.existing} />
-                <ConflictCard kind="new" item={preview?.conflict?.new} />
+      )}
+    >
+      {/* ── RUN084 목록 · RUN085 날짜 고른 목록 · RUN089 빈 목록 ── */}
+      {mode === 'list' ? (
+        <section className="tg-card" data-geometry-lock>
+          {loaded && !pickedDate && items.length === 0 ? (
+            <>
+              <div className="tg-empty">
+                <AccessibleText className="tg-empty-count">0건</AccessibleText>
+                <AccessibleText className="tg-empty-title">{'지금은 모집 중인\n품앗이가 없어요'}</AccessibleText>
+                <AccessibleText className="tg-empty-desc">나중에 다시 확인해 주세요.</AccessibleText>
               </div>
-            ) : (
-              <dl className="notice-fields">
-                <div className="notice-field">
-                  <dt><AccessibleText as="span">할 일</AccessibleText></dt>
-                  <dd><AccessibleText as="span">{detail?.task}</AccessibleText></dd>
+              <div className="tg-actions">
+                <HelpPress className="tg-btn" label="다시 확인하기" onActivate={() => setReloadKey((key) => key + 1)} />
+              </div>
+            </>
+          ) : (
+            <>
+              {pickedDate ? (
+                <div className="tg-list-head is-date">
+                  <AccessibleText className="tg-list-date">{dateWithWeekday(pickedDate)}</AccessibleText>
+                  <HelpPress className="tg-btn tg-btn--small" label="날짜 바꾸기" onActivate={() => setDateOpen(true)} />
                 </div>
-                <div className="notice-field">
-                  <dt><AccessibleText as="span">날짜</AccessibleText></dt>
-                  <dd><AccessibleText as="span">{dateWithWeekday(detail?.work_date)}</AccessibleText></dd>
-                </div>
-                <div className="notice-field">
-                  <dt><AccessibleText as="span">시간</AccessibleText></dt>
-                  <dd><AccessibleText as="span">{slotLabel(detail?.time_slot?.code)}</AccessibleText></dd>
-                </div>
-                <div className="notice-field">
-                  <dt><AccessibleText as="span">장소</AccessibleText></dt>
-                  <dd><AccessibleText as="span">{detail?.place}</AccessibleText></dd>
-                </div>
-              </dl>
-            )}
-            {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
-            <div className="help-modal-actions">
-              {conflict ? (
-                <>
-                  <HelpPress className="notice-ghost" label="그대로 둘래요" onActivate={() => goToScreen('E-06')} />
-                  <HelpPress className="notice-primary" label="이걸로 바꿀래요" disabled={busy} onActivate={() => finishApply()} />
-                </>
               ) : (
-                <>
-                  <HelpPress className="notice-ghost" label="다시 보기" onActivate={() => goToScreen('E-07')} />
-                  <HelpPress className="notice-primary" label="신청하기" disabled={busy} onActivate={() => finishApply()} />
-                </>
+                <div className="tg-list-head">
+                  <AccessibleText className="tg-list-title">모집 중인 품앗이</AccessibleText>
+                  <span className="tg-list-count">{`${items.length}건`}</span>
+                </div>
               )}
-            </div>
-          </div>
-          </div>
-        </div>
-      ) : null}
-
-      {mode === 'done' ? (
-        <div className="help-screen is-covered">
-          <HelpBoard />
-          <div className="help-scrim">
-            <div className="help-popup help-popup--center" data-geometry-lock>
-              <svg className="help-check" viewBox="0 0 180 180" aria-hidden="true">
-                <circle cx="90" cy="90" r="78" fill="none" stroke="currentColor" strokeWidth="8" />
-                <path d="M52 92l26 26 50-54" fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <AccessibleText className="help-modal-title">함께하기 신청이 완료됐습니다</AccessibleText>
-              <AccessibleText className="help-modal-note">
-                {detail?.task ? `${detail.task} · ${dateWithWeekday(detail.work_date)} ${slotLabel(detail.time_slot?.code)}` : '내 품앗이에서 다시 볼 수 있어요'}
-              </AccessibleText>
-              {preview?.result?.replaced_application_id ? (
-                <AccessibleText className="help-modal-note">이전 신청은 취소되고 이 품앗이로 바뀌었어요</AccessibleText>
+              <ul className="tg-list">
+                {pageItems.map((item) => (
+                  <li className="tg-item" key={item.help_request_id}>
+                    <AccessibleText className="tg-item-task">{item.task}</AccessibleText>
+                    <span className="tg-badge">{remainingText(item)}</span>
+                    <AccessibleText className="tg-item-when">{`${dateWithWeekday(item.work_date)} · ${slotLabel(item.time_slot?.code)}`}</AccessibleText>
+                    <AccessibleText className="tg-item-place">{placeText(item)}</AccessibleText>
+                    <HelpPress className="tg-btn tg-item-open" label="보기" onActivate={() => openDetail(item)} />
+                  </li>
+                ))}
+              </ul>
+              {pickedDate ? (
+                <AccessibleText className="tg-list-help">
+                  {dayItems.length ? '날짜를 바꾸거나 전체 목록을 볼 수 있어요.' : '이 날짜에는 모집이 없어요. 날짜를 바꿔 보세요.'}
+                </AccessibleText>
               ) : null}
-              <span className="help-status">현재 상태 참여 예정</span>
-              <div className="help-modal-actions">
-                <HelpPress className="notice-ghost" label="내역 확인" onActivate={() => goToScreen('E-10')} />
-                {/* 신청을 마치면 세션은 두고 품앗이 홈으로 돌아간다. */}
-                <HelpPress className="notice-primary" label="이용 종료" onActivate={() => goToScreen('E-01')} />
+              <div className={`tg-actions${pickedDate ? '' : ' tg-actions--list'}`}>
+                {pickedDate ? (
+                  <HelpPress className="tg-btn is-light" label="전체 보기" onActivate={() => { setPickedDate(null); setPage(0); }} />
+                ) : (
+                  <>
+                    <HelpPress className="tg-btn" label="날짜 고르기" onActivate={() => setDateOpen(true)} />
+                    {/* 3건씩 다음 묶음을 보여 주고, 끝이면 처음으로 */}
+                    <HelpPress className="tg-btn is-light" label="다른 일정 보기" disabled={pageCount < 2} onActivate={() => setPage((current) => (current + 1) % pageCount)} />
+                  </>
+                )}
               </div>
-            </div>
-          </div>
-        </div>
+            </>
+          )}
+        </section>
       ) : null}
 
-      {blockKind === 'already' ? (
-        <div className="help-scrim">
-          <div className="help-popup help-popup--center help-popup--self help-popup--pair" data-geometry-lock role="dialog" aria-modal="true">
-            <AccessibleText className="help-modal-title">이미 신청한 내용이에요</AccessibleText>
-            <AccessibleText className="help-modal-note">
-              {'같은 내용이 이미 접수되어 있어요.\n기존 내용을 보여드릴게요.'}
-            </AccessibleText>
-            <div className="help-modal-actions">
-              <HelpPress
-                className="notice-ghost"
-                label="처음으로"
-                onActivate={() => {
-                  setBlock('');
-                  goToScreen('A-05');
-                }}
-              />
-              <HelpPress
-                className="notice-primary"
-                label="기존 내용 보기"
-                onActivate={() => {
-                  // 내 품앗이를 함께하기 탭으로 연다.
-                  setBlock('');
-                  writeAiHandoff({ tab: 'together' });
-                  goToScreen('E-10');
-                }}
-              />
-            </div>
+      {/* ── RUN086 자세히 보기 ── */}
+      {mode === 'detail' && detail ? (
+        <section className="tg-card" data-geometry-lock>
+          <div className="tg-detail-head">
+            <AccessibleText className="tg-detail-task">{detail.task}</AccessibleText>
+            <span className="tg-badge">{remainingText(detail)}</span>
           </div>
-        </div>
+          <InfoRows
+            rows={[
+              ['날짜', dateWithWeekday(detail.work_date)],
+              ['시간', slotRange(detail.time_slot?.code)],
+              ['장소', placeText(detail)],
+              ['할 일', detail.task],
+              ['준비물', detail.equipment || '없음'],
+            ]}
+          />
+          {error ? <AccessibleText className="tg-error">{error}</AccessibleText> : null}
+          <div className="tg-actions">
+            <HelpPress className="tg-btn tg-btn--strong" label="함께하기" disabled={busy} onActivate={startApply} />
+          </div>
+        </section>
       ) : null}
 
-      {block && blockKind !== 'already' ? (
-        <div className="help-scrim">
-          <div className={`help-popup help-popup--center${block === 'self' ? ' help-popup--self' : ''}`} data-geometry-lock role="dialog" aria-modal="true">
-            <AccessibleText className="help-modal-title">
-              {block === 'self' ? '본인이 올린 모집이에요' : block === 'replace' ? '기존 신청은 그대로예요' : '모집 인원이 다 찼어요'}
-            </AccessibleText>
-            {block === 'self' ? (
-              <AccessibleText className="help-modal-note">
-                {'자신이 모집한 품앗이에는\n참여 신청을 할 수 없어요.'}
-              </AccessibleText>
-            ) : (
-              <AccessibleText className="help-modal-note">
-                {block === 'replace'
-                  ? '바꾸는 사이에 자리가 다 찼어요. 처음 신청은 그대로 남아 있어요.'
-                  : '참여할 수 있는 인원이 모두 찼어요. 다른 품앗이를 볼까요?'}
-              </AccessibleText>
-            )}
-            <div className="help-modal-actions">
-              <HelpPress
-                className="notice-primary"
-                label={block === 'replace' ? '확인' : '다른 모집 보기'}
-                onActivate={() => {
-                  const next = block;
-                  if (next === 'self') {
-                    const date = isoDay(detail?.work_date);
-                    if (date) window.sessionStorage.setItem(HELP_DATE_KEY, date);
-                  }
-                  setBlock('');
-                  if (next === 'replace') goToScreen('E-10');
-                  else goToScreen('E-06');
-                }}
-              />
-            </div>
+      {/* ── RUN087 함께하기 전 확인 ── */}
+      {mode === 'confirm' ? (
+        <section className="tg-card" data-geometry-lock>
+          <div className="tg-detail-head is-confirm">
+            <AccessibleText className="tg-detail-task">{detail?.task}</AccessibleText>
+            {detail ? <span className="tg-badge">{remainingText(detail)}</span> : null}
           </div>
-        </div>
+          <InfoRows
+            rows={[
+              ['날짜', dateWithWeekday(detail?.work_date)],
+              ['시간', slotRange(detail?.time_slot?.code)],
+              ['장소', placeText(detail)],
+              ['준비물', detail?.equipment || '없음'],
+            ]}
+          />
+          <AccessibleText className="tg-confirm-note">맞으면 ‘신청하기’를 눌러주세요.</AccessibleText>
+          <div className="tg-actions tg-actions--pair">
+            <HelpPress className="tg-btn is-light" label="다시 보기" onActivate={() => goToScreen('E-07')} />
+            <HelpPress className="tg-btn" label="신청하기" disabled={busy} onActivate={() => finishApply()} />
+          </div>
+        </section>
       ) : null}
 
-      {/* [나중에 하기]는 팝업만 닫는다. 지원 확인 단계는 그대로 둔다. */}
-      <SaveFailedPopup
-        open={Boolean(saveFail)}
-        checking={Boolean(saveFail?.checking)}
-        onCheck={recheckApply}
-        onLater={() => {
-          setSaveFail(null);
-          pendingRef.current = null;
-        }}
-      />
-
-      {failed ? (
-        <AccessibleText className="notice-empty">품앗이를 불러오지 못했어요. 목록에서 다시 골라 주세요.</AccessibleText>
+      {/* ── RUN088 신청 완료 ── */}
+      {mode === 'done' ? (
+        <section className="tg-card tg-card--done" data-geometry-lock>
+          <span className="tg-done-mark" aria-hidden="true">✓</span>
+          <AccessibleText className="tg-done-title">함께하기를 신청했어요</AccessibleText>
+          <AccessibleText className="tg-done-lines">
+            {detail?.task
+              ? [
+                detail.task,
+                `${dateWithWeekday(detail.work_date)} · ${slotRange(detail.time_slot?.code)}`,
+                preview?.result?.replaced_application_id ? '이전 신청은 취소되고 이 품앗이로 바뀌었어요' : placeText(detail),
+              ].join('\n')
+              : '내 품앗이에서 다시 볼 수 있어요'}
+          </AccessibleText>
+          <span className="tg-done-status">현재 상태  ·  참여 예정</span>
+          <div className="tg-actions tg-actions--pair is-done">
+            <HelpPress className="tg-btn" label="내역 확인" onActivate={() => goToScreen('E-10')} />
+            <HelpPress className="tg-btn is-light" label="목록으로" onActivate={() => goToScreen('E-06')} />
+          </div>
+        </section>
       ) : null}
     </NoticeShell>
+  );
+}
+
+// 회색 정보 줄 888×112 — 이름 190 (40 Bold #064b57) · 내용 640 (40 Regular)
+function InfoRows({ rows }) {
+  return (
+    <dl className="tg-info">
+      {rows.map(([name, value]) => (
+        <div className="tg-info-row" key={name}>
+          <dt><AccessibleText as="span">{name}</AccessibleText></dt>
+          <dd><AccessibleText as="span">{value || '-'}</AccessibleText></dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+// 가운데 알림 팝업 (RUN091·093·094·095) — 880 너비, 「!」 원 180, 제목 53, 설명 40, 버튼 1~2개
+function StatusPopup({ title, desc, actions }) {
+  return (
+    <div className="recruit-popup-scrim">
+      <div className={`tg-popup tg-popup--status${actions.length > 1 ? ' is-pair' : ''}`} data-geometry-lock role="dialog" aria-modal="true" aria-label={title}>
+        <span className="tg-status-mark" aria-hidden="true">!</span>
+        <AccessibleText className="tg-status-title">{title}</AccessibleText>
+        <AccessibleText className="tg-status-desc">{desc}</AccessibleText>
+        <div className="tg-status-actions">
+          {actions.map((action) => (
+            <HelpPress
+              key={action.label}
+              className={`tg-btn${action.light ? ' is-light' : ''}`}
+              label={action.label}
+              disabled={action.disabled}
+              onActivate={action.onActivate}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── RUN090 날짜 고르기 팝업 ──
+// 이번 달은 오늘이 있는 주부터 보여 준다. 지난 날은 비우고, 오늘은 흐리게(고를 수 없음).
+function monthDays(yearMonth, today) {
+  const [y, m] = yearMonth.split('-').map(Number);
+  const first = new Date(y, m - 1, 1);
+  const last = new Date(y, m, 0).getDate();
+  const iso = (d) => `${yearMonth}-${String(d).padStart(2, '0')}`;
+  const cells = [];
+  for (let i = 0; i < first.getDay(); i += 1) cells.push(null);
+  for (let d = 1; d <= last; d += 1) cells.push(iso(d));
+  while (cells.length % 7) cells.push(null);
+  // 오늘이 있는 달이면 오늘 이전 주는 잘라 낸다
+  if (today.slice(0, 7) === yearMonth) {
+    const todayIndex = cells.indexOf(today);
+    const weekStart = todayIndex - (todayIndex % 7);
+    return cells.slice(weekStart).map((cell) => (cell && cell < today ? null : cell));
+  }
+  return cells;
+}
+
+function shiftYearMonth(yearMonth, delta) {
+  const [y, m] = yearMonth.split('-').map(Number);
+  const date = new Date(y, m - 1 + delta, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function TogetherDatePopup({ initial, onPick, onClose }) {
+  const today = isoPlus(0);
+  const [month, setMonth] = useState(() => String(initial || today).slice(0, 7));
+  const [picked, setPicked] = useState(initial || '');
+  const cells = monthDays(month, today);
+  const rows = Math.ceil(cells.length / 7);
+  const [y, m] = month.split('-').map(Number);
+  return (
+    <div className="recruit-popup-scrim" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="tg-popup tg-popup--date" data-geometry-lock role="dialog" aria-modal="true" aria-label="날짜를 골라주세요">
+        <AccessibleText className="tg-date-title">날짜를 골라주세요</AccessibleText>
+        <div className="tg-date-month">
+          {/* 지난 달로는 가지 않는다 */}
+          <button type="button" aria-label="이전 달" disabled={month <= today.slice(0, 7)} onClick={() => setMonth((cur) => shiftYearMonth(cur, -1))}>〈</button>
+          <span>{`${y}년 ${m}월`}</span>
+          <button type="button" aria-label="다음 달" onClick={() => setMonth((cur) => shiftYearMonth(cur, 1))}>〉</button>
+        </div>
+        <div className="tg-date-week">
+          {['일', '월', '화', '수', '목', '금', '토'].map((day) => <span key={day}>{day}</span>)}
+        </div>
+        <div className="tg-date-grid" style={{ '--rows': rows }}>
+          {cells.map((iso, index) => (iso ? (
+            <button
+              key={iso}
+              type="button"
+              className={`tg-date-day${iso === picked ? ' is-selected' : ''}${iso <= today ? ' is-today' : ''}`}
+              disabled={iso <= today}
+              aria-pressed={iso === picked}
+              onClick={() => setPicked(iso)}
+            >
+              {Number(iso.slice(-2))}
+            </button>
+          ) : <span key={`blank-${index}`} />))}
+        </div>
+        <AccessibleText className="tg-date-picked">{picked ? `선택한 날짜 · ${dateWithWeekday(picked)}` : '날짜를 눌러 골라주세요'}</AccessibleText>
+        <HelpPress className="tg-btn tg-date-ok" label="이 날짜로 보기" disabled={!picked} onActivate={() => onPick(picked)} />
+      </div>
+    </div>
   );
 }
