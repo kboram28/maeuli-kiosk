@@ -84,6 +84,9 @@ class Member(Base):
     name: Mapped[bytes] = mapped_column(LargeBinary)
     birth_date: Mapped[date] = mapped_column(Date, index=True)
     gender: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # [백엔드 추가] 261020 — 키오스크 셀프 등록 때 받는 연락처(품앗이·공동구매 문자용,
+    # 명세서 "연락처(추가)" 항목). name과 같은 이유로 암호화 저장.
+    phone: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     registration_status: Mapped[str] = mapped_column(String(30), default="REGISTERED")
     pin_hash: Mapped[str] = mapped_column(String(255))
     pin_failed_total: Mapped[int] = mapped_column(Integer, default=0)
