@@ -12,6 +12,7 @@ import nest_pb2_grpc
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
 import subprocess  # 업로드 파일 → raw PCM 변환(ffmpeg)
+import threading  # [AI 추가] 261020 CLOVA 가 오디오를 끝까지 처리했는지 응답 쪽에서 요청 쪽으로 알림
 
 from starlette.concurrency import run_in_threadpool  # gRPC 호출(블로킹)을 이벤트 루프 밖에서 실행
 
@@ -53,6 +54,7 @@ channel = grpc.secure_channel(CLOVA_HOST, grpc.ssl_channel_credentials())
 model = nest_pb2_grpc.NestServiceStub(channel)
 
 METADATA = (("authorization", f"Bearer {CLIENT_SECRET}"),)
+PAD_SEC = 1
 
 # 예열: 컨테이너가 뜰 때 TLS 연결을 미리 맺어 둔다(server.py 의 무음 예열과 같은 이유).
 try:
@@ -66,21 +68,38 @@ def _to_pcm(src_path: Path, dst_path: Path) -> None:
     # 브라우저 녹음(webm/ogg/wav 등)을 ffmpeg 로 맞춰 준다.
     subprocess.run(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src_path),
-         "-ac", "1", "-ar", "16000", "-f", "s16le", "-acodec", "pcm_s16le", str(dst_path)],
+         "-ac", "1", "-ar", "16000", "-f", "s16le", "-acodec", "pcm_s16le",
+         "-af", f"apad=pad_dur={PAD_SEC}",  # [AI 추가] 261020 끝에 무음을 붙임(아래 model_recognize 참고) -> 끝에 붙인 무음(PAD_SEC) 덕분에 끊기는 곳은 항상 무음
+         str(dst_path)],
         check=True,
     )
 
+# [AI 추가] 261020 
+def _requests_with_end(pcm_path: Path, caught_up: threading.Event):
+    yield from generate_requests(str(pcm_path))
+    caught_up.wait(CLOVA_TIMEOUT_SEC)
+    yield nest_pb2.NestRequest(
+        type=nest_pb2.RequestType.DATA,
+        data=nest_pb2.NestData(chunk=b"", extra_contents=json.dumps({"seqId": 0, "epFlag": True})),  
+        # 응답의 endTimestamp가 오디오 끝에 닿을 때까지 기다렸다가 epFlag=True 를 보낸다.
+        # CLOVA 는 오디오를 실시간 속도로 0.4초씩 처리하고, epFlag=True 를 받으면 그때까지 처리한 데서 끊는다.
+    )
+
 def model_recognize(pcm_path: Path) -> str:
-    responses = model.recognize(generate_requests(str(pcm_path)), metadata=METADATA, timeout=CLOVA_TIMEOUT_SEC)
+    audio_ms = pcm_path.stat().st_size / 32  # 16000Hz × 2byte × 1ch = 32byte/ms
+    caught_up = threading.Event()
+    responses = model.recognize(_requests_with_end(pcm_path, caught_up), metadata=METADATA, timeout=CLOVA_TIMEOUT_SEC)
     texts = []
     for response in responses:
         contents = json.loads(response.contents)
         if "transcription" in contents.get("responseType", []):
-            text = (contents.get("transcription") or {}).get("text", "").strip()
-            if text:
-                texts.append(text)
-    
-    return " ".join(texts)  # 응답을 print 하는 대신 인식된 글자를 모아 돌려준다.
+            transcription = contents.get("transcription") or {}
+            texts.append(transcription.get("text", ""))
+            if transcription.get("endTimestamp", 0) >= audio_ms - PAD_SEC * 1000:  # 원래 녹음 끝까지 처리됨
+                caught_up.set()
+
+    # 조각마다 띄어쓰기가 이미 들어 있다("지", " 뭐가", " 있는지 ", "좀 들", "어보자 ") → 그대로 이어 붙인다.
+    return "".join(texts).strip()
 
 
 @app.get("/health")
@@ -100,7 +119,7 @@ async def transcribe(audio: UploadFile = File(...)):
         # docker compose logs -f api stt | findstr /C:"stt timing" 으로 시간 측정
         t0 = time.perf_counter()
         text = await run_in_threadpool(model_recognize, pcm_path)
-        duration = pcm_path.stat().st_size / 32000  # 16000Hz × 2byte × 1ch
+        duration = pcm_path.stat().st_size / 32000 - PAD_SEC  # 16000Hz × 2byte × 1ch, 붙인 무음 제외
         print(f"[stt timing] model = {time.perf_counter() - t0:.2f}s audio={duration:.1f}s", flush=True)
         
         return {
