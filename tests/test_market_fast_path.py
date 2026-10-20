@@ -49,6 +49,7 @@ class FakeMarketApi:
     def __init__(self):
         self.cart: list[dict] = []
         self.submitted = 0
+        self.orders: list[dict] = []  # 확정한 주문 품목 (API-MKT-05 items 모양) [AI 추가] 261011
 
     def products(self, session_token=None):
         return [dict(p) for p in MOCK_MARKET_PRODUCT_LIST]
@@ -73,8 +74,33 @@ class FakeMarketApi:
         self.submitted += 1
         items = [{"product_name": line["product_name"], "quantity": line["quantity"], "status": {"code": "REQUESTED"}}
                  for line in self.cart]
+        for line in self.cart:  # [AI 추가] 261011 내 주문 내역에 남긴다
+            price = next(p["price_hint"] for p in MOCK_MARKET_PRODUCT_LIST if p["product_id"] == line["product_id"])
+            self.orders.append({
+                "item_id": f"ri-{uuid.uuid4().hex[:6]}", "item_version": 1, "product_name": line["product_name"],
+                "quantity": line["quantity"], "expected_unit_price": price, "expected_amount": price * line["quantity"],
+                "status": {"code": "REQUESTED", "label": "요청 접수"},
+            })
         self.cart = []
         return {"market_request_id": "req-1", "items": items, "expected_total": {"amount": 1000}}
+
+    def history(self, session_token=None):  # [AI 추가] 261011
+        live = [dict(o) for o in self.orders]
+        return {"visits": [{"visit_id": "v1", "visit_date": "2026-10-14", "mart_name": "행복마트", "items": live,
+                            "expected_total": {"amount": 0}}] if live else []}
+
+    def cancel(self, item_id, expected_version, session_token=None):  # [AI 추가] 261011
+        order = next(o for o in self.orders if o["item_id"] == item_id)
+        order["status"] = {"code": "CANCELLED", "label": "취소"}
+        order["item_version"] += 1
+        return {"success": True}
+
+    def change(self, item_id, expected_version, quantity, session_token=None):  # [AI 추가] 261011
+        order = next(o for o in self.orders if o["item_id"] == item_id)
+        assert order["item_version"] == expected_version
+        order["quantity"] = quantity
+        order["item_version"] += 1
+        return {"success": True}
 
     def visits(self, session_token=None):
         return [{"mart_id": "mart_001", "visit_date": "2026-10-08", "arrival_time_text": "오전 10시"}]
@@ -88,6 +114,8 @@ def kiosk(monkeypatch):
         "save_market_cart_item": api.save, "update_market_cart_item": api.update,
         "delete_market_cart_item": api.delete, "submit_market_request": api.submit,
         "fetch_market_visit_list": api.visits,
+        "fetch_my_market_requests": api.history, "cancel_market_request_item": api.cancel,  # [AI 추가] 261011
+        "change_market_request_item_quantity": api.change,
     }.items():
         monkeypatch.setattr(mk, name, fake)
 
@@ -97,13 +125,14 @@ def kiosk(monkeypatch):
         jev=StubJev(),
         order=StubLLM("MarketOrderInfo"),
         product_filter=StubLLM("MarketProductFilter"),
+        cancel_select=StubLLM("MarketCancelSelectDecision"),  # [AI 수정] 261011 호출 횟수를 보려고 이름을 붙였다
         thread=f"market-fast-{uuid.uuid4().hex[:8]}",
     )
     monkeypatch.setattr(sv, "supervisor_classifier", s.supervisor)
     monkeypatch.setattr(mk, "market_classifier", s.jev)
     monkeypatch.setattr(mk, "market_order_model", s.order)
     monkeypatch.setattr(mk, "market_product_filter_model", s.product_filter)
-    monkeypatch.setattr(mk, "market_cancel_select_model", StubLLM("MarketCancelSelectDecision"))
+    monkeypatch.setattr(mk, "market_cancel_select_model", s.cancel_select)
 
     def say(text, member=MEMBER, **jev_answers):
         s.jev.answers = jev_answers
@@ -179,15 +208,15 @@ def test_semantic_category_falls_back_to_filter_once(kiosk):
 
 # CASE 5 · 8
 def test_one_shot_order_then_confirm(kiosk):
-    kiosk.order.results = [order(("계란", 2), ("우유", 1))]
     out = kiosk.say("계란 두 판하고 우유 한 팩 주문할래", route="MARKET_PURCHASE")
 
-    assert kiosk.order.calls == 1 and kiosk.product_filter.calls == 0
+    # [AI 수정] 261012 상품마다 수량이 붙은 여러 상품 주문은 규칙으로 읽는다 (GPT 0회)
+    assert kiosk.order.calls == 0 and kiosk.product_filter.calls == 0
     assert [(l["product_name"], l["quantity"]) for l in kiosk.api.cart] == [("계란", 2), ("우유", 1)]
     assert out["action"] == "market_confirm"
 
-    out = kiosk.say("그래", route="MARKET_PURCHASE", confirm="confirm")
-    assert kiosk.jev.calls == ["route", "confirm"]
+    out = kiosk.say("그래", confirm="confirm")
+    assert kiosk.jev.calls == ["confirm"]  # [AI 수정] 261012 확인 단계의 답은 확인 Jev 한 번 (라우팅 Jev 없음)
     assert out["action"] == "MARKET_REQUEST_SUBMITTED" and kiosk.api.submitted == 1
     assert out["market_order_phase"] is None
 
@@ -209,7 +238,8 @@ def test_product_without_quantity_asks_quantity(kiosk):
 # CASE 7
 def test_cart_mid_order_uses_no_gpt_and_keeps_order(kiosk):
     reach_confirming(kiosk)
-    out = kiosk.say("장바구니 보여줘", route="MARKET_CART")
+    out = kiosk.say("장바구니 보여줘", route="MARKET_CART", confirm="other")
+    assert kiosk.jev.calls == ["confirm", "route"]  # 확인 답이 아니면 그때 라우팅한다 [AI 추가] 261012
 
     assert out["action"] == "OPEN_MARKET_CART" and "계란" in out["response"]
     assert kiosk.order.calls == 0 and kiosk.product_filter.calls == 0
@@ -220,9 +250,9 @@ def test_cart_mid_order_uses_no_gpt_and_keeps_order(kiosk):
 # CASE 9
 def test_search_while_confirming_keeps_cart(kiosk):
     reach_confirming(kiosk)
-    out = kiosk.say("세제 종류도 보여줘", route="MARKET_PURCHASE", confirm="search")
+    out = kiosk.say("세제 종류도 보여줘", confirm="search")
 
-    assert kiosk.jev.calls == ["route", "confirm"]
+    assert kiosk.jev.calls == ["confirm"]  # [AI 수정] 261012
     assert [p["product_name"] for p in out["market_product_list"]] == ["액체 세탁세제", "주방세제"]
     assert out["market_order_phase"] == "awaiting_product"
     assert kiosk.order.calls == 0 and kiosk.product_filter.calls == 0
@@ -297,11 +327,11 @@ def test_order_not_sold_item(kiosk):
 
 
 def test_order_ambiguous_item_asks_which(kiosk):
-    kiosk.order.results = [order(("세제", 1))]
     out = kiosk.say("세제 하나 줘", route="MARKET_PURCHASE")
 
-    assert out["response"] == "세제는 액체 세탁세제, 주방세제 중 어떤 걸로 하시겠어요?"
-    assert kiosk.api.cart == []
+    # [AI 수정] 261011 상품 이름이 여러 상품에 맞으면 LLM 없이 바로 되묻는다
+    assert out["response"] == "세제는 액체 세탁세제와 주방세제가 있어요. 어떤 걸로 하시겠어요?"
+    assert kiosk.api.cart == [] and kiosk.order.calls == 0
 
 
 def test_visit_uses_no_gpt(kiosk):
@@ -319,5 +349,5 @@ def test_order_phrases_are_not_fast_search(text):
 
 @pytest.mark.parametrize("text", ["마실 거 뭐 있어?", "생활용품 뭐 있어?", "사과 있어?"])
 def test_unknown_words_fall_back_to_llm_search(text):
-    found = mk.find_market_products_fast(text, MOCK_MARKET_PRODUCT_LIST)
-    assert isinstance(found, mk.MarketFastSearch) and found.products == []
+    found = mk.find_market_products(text, MOCK_MARKET_PRODUCT_LIST)  # [AI 수정] 261017
+    assert isinstance(found, mk.MarketSearch) and found.products == []

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.ai.local_trace import LocalTrace  # [AI 추가] 261012
+from app.ai.local_trace import LocalTrace  # [AI 추가] 261012
 from app.ai.runtime import chat_once
 from app.ai.services.backend_client import (
     BackendUserError,
@@ -14,6 +15,7 @@ from app.ai.services.backend_client import (
     current_session_token,
 )
 from app.api.tts import TtsOut, get_speech
+from app.core.config import settings  # [AI 추가] 261012
 from app.core.config import settings  # [AI 추가] 261012
 from app.core.errors import AppError
 from app.core.kiosk import (
@@ -87,7 +89,7 @@ ACTION_SCREEN_MAP = {
     # 잘못 E-09로 보내던 것을 E-06(목록)으로 바로잡음. 선택만 하고 아직 확정 전(APPLY_SELECTED)은
     # 이 대화가 화면이 필요로 하는 값(E-07/E-08)을 갖고 있지 않아 화면 이동을 안 한다.
     "PUMASI_HELP_REQUEST_LIST": "E-06",
-    "PUMASI_APPLY_LIST": "E-06",
+    "PUMASI_APPLY_LIST": "E-06",  # PUMASI_APPLY_LIST -> pumasi_apply_selection
     # [백엔드 추가] 260930 — 비회원이 "지원하고 싶어"라고 하면 "지원은 본인 확인 뒤에, 목록은
     # 볼 수 있어요"라고 말은 하면서 화면은 안 움직이고 있었음. E-06은 본인 확인 없이도 목록을
     # 스스로 불러오는 화면이라(GET /help-requests가 비회원도 허용), 말한 대로 화면도 보여준다.
@@ -98,7 +100,7 @@ ACTION_SCREEN_MAP = {
     # 프론트 요청(frontend_ver2 fa78538)에 맞춰 help_request_id 도 같이 내려준다.
     "pumasi_apply_confirm": "E-07",
     # 품앗이 — 지원 취소(260928). 목록·취소 완료 모두 "내 품앗이"(E-10)에서 그대로 보인다.
-    "PUMASI_CANCEL_LIST": "E-10",
+    "pumasi_cancel_selection": "E-10",  # PUMASI_CANCEL_LIST -> pumasi_cancel_selection
     "PUMASI_CANCEL_COMPLETED": "E-10",
     # [백엔드 수정] 260929 — "내가 지원한 품앗이 보여줘"처럼 내 지원 내역만 요청한 경우, 모델이
     # PUMASI_HELP_REQUEST_LIST(지원 가능 목록, E-06)와 구분되는 값을 새로 내려주게 됨.
@@ -118,10 +120,10 @@ ACTION_SCREEN_MAP = {
     "MARKET_REQUEST_SUBMITTED": "D-05",
     "OPEN_MARKET_HISTORY": "D-06",
     # 장터 — 주문 취소(260929). "취소할 물건" 목록도, 방금 취소가 끝난 것도 모두 내 신청내역(D-06)에서
-    # 그대로 보인다. 품앗이 지원 취소(PUMASI_CANCEL_LIST/COMPLETED → E-10)와 같은 원칙.
+    # 그대로 보인다. 품앗이 지원 취소(pumasi_cancel_selection, PUMASI_COMPLETED → E-10)와 같은 원칙.
     # [백엔드 수정] 260929 — 모델이 주문 취소 목록을 내려줄 때 화면 이동 매핑이 빠져 있어서
     # 내용은 읽어주는데 화면은 그대로였던 문제를 SHOW_NOTICE_ANSWER 건과 같은 방식으로 바로잡음.
-    "MARKET_CANCEL_LIST": "D-06",
+    "market_cancel_selection": "D-06",  # MARKET_CANCEL_LIST -> market_cancel_selection
     "MARKET_CANCEL_COMPLETED": "D-06",
     # [백엔드 추가] 261008 — 취소할 물건을 하나로 정하고 "정말 취소할까요?" 확인 질문을 하는 시점도
     # 같은 원칙으로 D-06. market_cancel(방문일·품목·예상금액)을 같이 내려준다(프론트 요청).
@@ -209,7 +211,7 @@ def _pumasi_draft(raw: dict | None) -> dict | None:
     return draft or None
 
 
-# [백엔드 추가] 261014 — market_order_state(items[{product,quantity}])를 pumasi_request_state와
+# [백엔드 추가] 261014 — market_items_on_hold(items[{product,quantity}])를 pumasi_request_state와
 # 같은 방식으로 꺼낸다. 모델 담당자 확인: 아직 수량을 안 말해 담지 못한 상품도 포함된다.
 def _market_draft(raw: dict | None) -> list[dict] | None:
     if not raw:
@@ -252,6 +254,10 @@ class AIChatOut(BaseModel):
     # 소리가 아예 안 나올 수 있다. speak() 처럼 문장 배열을 순서대로 재생하는 함수에 response
     # 대신 이 배열을 넘기면, 문장마다 짧게 합성되어 훨씬 빨리·안정적으로 재생된다.
     response_sentences: list[str] = []
+    # [AI 추가] 261016 소리로 읽을 문장. 값이 있으면 response_sentences 대신 이것만 읽고,
+    # 자막은 그대로 response_sentences 를 쓴다. null 이면 지금처럼 response_sentences 를 읽는다.
+    # 예) 상품 목록: 자막은 상품 20개까지 전부, 소리는 "현재 주문 가능한 상품이에요." + "어떤 상품을 주문하시겠어요?"
+    speech_sentences: list[str] | None = None
     # [백엔드 추가] 260930 — 품앗이 모집 입력 중(PUMASI_REQUEST_COLLECTING)일 때만 채워진다.
     # task/work_date/time_slot/place/headcount/equipment 중 음성으로 이미 답한 값만 담긴다.
     pumasi_request_state: dict | None = None
@@ -262,7 +268,7 @@ class AIChatOut(BaseModel):
     debug_trace: dict | None = None
     # [백엔드 추가] 261014 — 장터 주문 담는 중(awaiting_product·collecting)일 때만 채워진다.
     # items[{product, quantity}] — 수량을 아직 안 말한 상품은 quantity가 null.
-    market_order_state: list[dict] | None = None
+    market_items_on_hold: list[dict] | None = None  # [AI 수정] 261017
     # [백엔드 추가] 261014 — 명세서 1.4 intent(7종)와 맞춰 보기 위해 추가. 모델 담당자가 확인해 준
     # 그래프의 *_intent를 GRAPH_TO_SPEC_INTENT로 옮긴 값. 대응이 없으면(PUMASI_LIST 등) null —
     # 억지로 7종에 끼워 맞추지 않는다. pumasi_intent·market_intent·village_intent는 그래프가 실제로
@@ -321,6 +327,7 @@ async def chat(
         selected_agent = result.get("selected_agent")
         should_end = result.get("should_end", False)
         action = result.get("action")  # [AI 추가] 260929
+        speech = result.get("speech") or None  # [AI 추가] 261016
         # [백엔드 수정] 대화 기록(thread)은 세션 내내 이어지는 하나의 상태라, 완료 시점에만 한 번
         # 채워진 값이 다음 턴들에도 그대로 남아있다. 지금 턴의 action이 실제로 그 완료일 때만 내보낸다.
         help_request_id = result.get("help_request_id") if action in (
@@ -352,26 +359,28 @@ async def chat(
         market_intent = result.get("market_intent") if selected_agent == "market" else None
         village_intent = result.get("village_intent") if selected_agent == "village_info" else None
         intent = _spec_intent(selected_agent, pumasi_intent, market_intent, village_intent)
-        market_order_state = _market_draft(result.get("market_order_state")) \
-            if result.get("market_order_phase") in ("awaiting_product", "collecting") else None
+        market_items_on_hold = _market_draft(result.get("market_items_on_hold")) \
+            if result.get("market_order_phase") in ("awaiting_product", "collecting") else None  # [AI 수정] 261017
     except BackendUserError as e:
         # 백엔드가 사용자에게 알려 주라고 한 오류(회원 전용, 마감, 중복 지원 등)는 대화 응답으로 돌려준다
         response_text, selected_agent, should_end, action = e.message, None, False, None  # [AI 수정] 260929
+        speech = None  # [AI 추가] 261016
         help_request_id = market_request_id = None
         notice_id = notice_version_no = None
         pumasi_request_state = None
         market_cancel = None
         pumasi_intent = market_intent = village_intent = intent = None  # [백엔드 추가] 261014
-        market_order_state = None
+        market_items_on_hold = None  # [AI 수정] 261017
     except requests.RequestException:
         response_text = "잠시 문제가 생겼어요. 조금 뒤 다시 말씀해 주세요."
         selected_agent, should_end, action = None, False, None  # [AI 수정] 260929
+        speech = None  # [AI 추가] 261016
         help_request_id = market_request_id = None
         notice_id = notice_version_no = None
         pumasi_request_state = None
         market_cancel = None
         pumasi_intent = market_intent = village_intent = intent = None  # [백엔드 추가] 261014
-        market_order_state = None
+        market_items_on_hold = None  # [AI 수정] 261017
 
     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
@@ -385,7 +394,7 @@ async def chat(
     audio = None
     if data.tts and response_text:
         try:
-            audio = await get_speech(response_text)
+            audio = await get_speech(" ".join(speech) if speech else response_text)  # [AI 수정] 261016 읽기 문장이 있으면 그것만 합성한다
         except AppError:
             audio = None
 
@@ -412,9 +421,10 @@ async def chat(
         notice_version_no=notice_version_no,
         focus_record_id=focus_record_id,  # [백엔드 추가] 261013
         response_sentences=_split_sentences(response_text),
+        speech_sentences=speech,  # [AI 추가] 261016
         pumasi_request_state=pumasi_request_state,
         market_cancel=market_cancel,
-        # [AI 추가] 261012 서버 쪽 단계별 시간(세션 확인·그래프·TTS)도 함께 담는다
+        # [AI 추가] 261012 서버 쪽 단계별 시간(세션 확인·그래프·TTS)도 함께 담는다 (merge 중 빠진 것을 되살림)
         debug_trace={
             **trace.summary(),
             "server_ms": {
@@ -424,7 +434,7 @@ async def chat(
                 "total": round((t_end - t_start) * 1000),
             },
         } if trace else None,
-        market_order_state=market_order_state,  # [백엔드 추가] 261014
+        market_items_on_hold=market_items_on_hold,  # [백엔드 추가] 261014  [AI 수정] 261017
         intent=intent,  # [백엔드 추가] 261014
         pumasi_intent=pumasi_intent,
         market_intent=market_intent,

@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_config import get_config_int
+from app.core.crypto import decrypt_text  # [백엔드 추가] 261019
 from app.core.time import KST, now_kst
 from app.models.mvp import HelpRequestEvent, Member
 
@@ -67,4 +68,4 @@ async def display_names(db: AsyncSession, member_ids: list[str]) -> dict[str, st
     if not ids:
         return {}
     rows = (await db.execute(select(Member.member_id, Member.name).where(Member.member_id.in_(ids)))).all()
-    return {str(i): n for i, n in rows}
+    return {str(i): decrypt_text(n) for i, n in rows}

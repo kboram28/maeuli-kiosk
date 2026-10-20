@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     cors_origins: list[str] = []
     api_prefix: str = "/api/v1"
     tts_url: str = "http://tts:8001"
-    stt_url: str = "http://stt:8002"  # [백엔드 추가] STT(whisper-small) 서버 주소
+    stt_url: str = "http://stt:8002"  # [백엔드 추가] STT(whisper-large-v3-turbo) 서버 주소 [AI 수정] 261016
 
     # [백엔드 연동 추가]
     # 모델 Mock/실제 백엔드 API 사용 여부 설정
@@ -28,6 +28,11 @@ class Settings(BaseSettings):
 
     # [백엔드 수정] 병합 시 use_mock / backend_base_url / backend_timeout 가 중복 선언되어
     # 위쪽(주석이 있는) 선언만 남기고 중복 블록을 제거함
+
+    # [백엔드 추가] 261019 — member.face_embedding 암호화 키 (Fernet, base64).
+    # 생성: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    # 이 키를 잃어버리면 이미 저장된 얼굴 데이터는 복호화할 수 없다(다시 등록해야 함).
+    face_embedding_enc_key: str
 
 
 settings = Settings()

@@ -24,6 +24,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_config import get_config_float, get_config_int
 from app.core.audit import write_audit
+from app.core.crypto import (cosine_distance, decrypt_embedding, decrypt_text,  # [백엔드 추가] 261019
+                             encrypt_embedding)
 from app.core.db import get_session
 from app.core.errors import AppError, validation_failed
 from app.core.kiosk import get_device, parse_bearer, require_session, session_key, token_key
@@ -300,10 +302,10 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
         return VerifyOut(
             identity_status="verified",
             identity_method="PIN",
-            member=MemberBrief(member_id=member.member_id, display_name=member.name,
+            member=MemberBrief(member_id=member.member_id, display_name=decrypt_text(member.name),
                                village_name=village.village_name),
             personal_access=True,
-            sentences=[f"{member.name} 님, 반가워요."],
+            sentences=[f"{decrypt_text(member.name)} 님, 반가워요."],
             face_registered=member.face_embedding is not None,
         )
 
@@ -399,11 +401,25 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
 # 그냥 "본인 확인 됐나"만 보면, 얼굴로(심지어 사진 등으로 속여서) 한 번 들어온 세션에서도
 # 자기 얼굴로 등록 API를 또 불러서 그 계정의 얼굴을 자기 것으로 바꿔버릴 수 있다(모델 담당자
 # 지적). 등록·삭제처럼 생체정보를 바꾸는 작업은 그보다 강한 확인(PIN)을 다시 거치게 한다.
-def _require_pin_verified(state: dict) -> None:
-    if state.get("identity_status") != "verified" or not state.get("member_id"):
+async def _require_pin_verified(db: AsyncSession, session_id: uuid.UUID, state: dict) -> None:
+    # [백엔드 추가] 261019 — 생체정보를 바꾸려는 시도는 실패해도(본인 확인 전·PIN 세션 아님)
+    # 누가 언제 시도했는지 기록에 남긴다(성공만 남기면 공격·오작동 시도를 놓침).
+    # write_audit만으론 안 남는다 — 예외가 올라가면 세션이 그대로 닫히며 커밋 안 된 변경은
+    # 롤백되므로(app/core/db.py get_session), raise 전에 반드시 commit한다(다른 실패 기록과 같은 패턴).
+    member_id = state.get("member_id")
+    member_uuid = uuid.UUID(member_id) if member_id else None
+    if state.get("identity_status") != "verified" or not member_id:
+        write_audit(db, stage="DENIED", actor_type="MEMBER", result="FAILURE",
+                    session_id=session_id, member_id=member_uuid,
+                    target_type="member", target_id=member_id, error_code="IDENTITY_REQUIRED")
+        await db.commit()
         raise AppError("IDENTITY_REQUIRED", 401, "본인 확인 전", "none",
                        ["먼저 본인 확인을 해 주세요."])
     if state.get("identity_method") != "PIN":
+        write_audit(db, stage="DENIED", actor_type="MEMBER", result="FAILURE",
+                    session_id=session_id, member_id=member_uuid,
+                    target_type="member", target_id=member_id, error_code="PIN_REQUIRED")
+        await db.commit()
         raise AppError("PIN_REQUIRED", 403, "PIN으로 확인한 세션이 아님", "none",
                        ["번호로 다시 확인해 주세요."])
 
@@ -417,14 +433,18 @@ def _require_pin_verified(state: dict) -> None:
 async def register_face(session_id: uuid.UUID, body: FaceRegisterIn,
                         state: dict = Depends(require_session),
                         db: AsyncSession = Depends(get_session)):
-    _require_pin_verified(state)  # [백엔드 수정] 261014
+    await _require_pin_verified(db, session_id, state)  # [백엔드 수정] 261014, 261019 — await·실패 기록 추가
     # 명세 v15: biometric(얼굴 특징값) 동의는 face_embedding을 보낼 때만 필수
     if not body.consent:
+        write_audit(db, stage="DENIED", actor_type="MEMBER", result="FAILURE",  # [백엔드 추가] 261019
+                    session_id=session_id, member_id=uuid.UUID(state["member_id"]),
+                    target_type="member", target_id=state["member_id"], error_code="CONSENT_REQUIRED")
+        await db.commit()
         raise AppError("CONSENT_REQUIRED", 400, "생체정보 동의 없음", "none",
                        ["얼굴 정보를 등록하려면 동의가 필요해요."])
 
     member = await db.get(Member, uuid.UUID(state["member_id"]))
-    member.face_embedding = body.embedding
+    member.face_embedding = encrypt_embedding(body.embedding)  # [백엔드 수정] 261019 암호화 저장
     member.face_consent_at = utcnow()  # [백엔드 추가] 261014 — 동의했다는 사실·시점을 실제로 남긴다
     write_audit(db, stage="SAVE", actor_type="MEMBER", result="SUCCESS",
                 session_id=session_id, member_id=member.member_id,
@@ -441,7 +461,7 @@ async def register_face(session_id: uuid.UUID, body: FaceRegisterIn,
 async def delete_face(session_id: uuid.UUID,
                       state: dict = Depends(require_session),
                       db: AsyncSession = Depends(get_session)):
-    _require_pin_verified(state)  # [백엔드 수정] 261014 — 등록과 같은 이유(생체정보를 바꾸는 작업)
+    await _require_pin_verified(db, session_id, state)  # [백엔드 수정] 261014, 261019 — await·실패 기록 추가
 
     member = await db.get(Member, uuid.UUID(state["member_id"]))
     member.face_embedding = None
@@ -510,19 +530,26 @@ async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
         raise _face_failed()
 
     max_distance = await get_config_float(db, "identity.face_match_max_distance")
-    row = (await db.execute(
-        select(Member, Member.face_embedding.cosine_distance(body.embedding).label("dist"))
+    # [백엔드 수정] 261019 — face_embedding이 암호화 저장으로 바뀌면서 DB(cosine_distance)가
+    # 더 이상 직접 비교할 수 없다. 같은 마을의 후보를 가져와 앱에서 복호화 후 가장 가까운
+    # 얼굴을 찾는다(마을 단위라 후보가 적어 원래도 인덱스 없이 전체 비교하던 것과 성능 차이 없음).
+    candidates = (await db.execute(
+        select(Member)
         .where(
             Member.village_id == village_id,
             Member.registration_status == "REGISTERED",
             Member.account_locked_at.is_(None),
             Member.face_embedding.is_not(None),
         )
-        .order_by("dist")
-        .limit(1)
-    )).first()
+    )).scalars().all()
 
-    if row is None or row[1] > max_distance:
+    best_member, best_dist = None, None
+    for candidate in candidates:
+        dist = cosine_distance(decrypt_embedding(candidate.face_embedding), body.embedding)
+        if best_dist is None or dist < best_dist:
+            best_member, best_dist = candidate, dist
+
+    if best_member is None or best_dist > max_distance:
         db.add(IdentityAttempt(attempt_id=uuid.uuid4(), device_id=device_id, member_id=None,
                                session_id=session_id, result="FAILURE", attempted_at=now))
         write_audit(db, stage="ERROR", actor_type="SYSTEM", result="FAILURE",
@@ -532,7 +559,7 @@ async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
         await _record_face_failure(db, device_id)  # [백엔드 추가] 261014
         raise _face_failed()
 
-    member, _dist = row
+    member = best_member
 
     session = await db.get(KioskSession, session_id)
     session.member_id = member.member_id
@@ -561,10 +588,10 @@ async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
     return VerifyOut(
         identity_status="verified",
         identity_method="FACE",
-        member=MemberBrief(member_id=member.member_id, display_name=member.name,
+        member=MemberBrief(member_id=member.member_id, display_name=decrypt_text(member.name),
                            village_name=village.village_name),
         personal_access=True,
-        sentences=[f"{member.name} 님, 반가워요."],
+        sentences=[f"{decrypt_text(member.name)} 님, 반가워요."],
         face_registered=True,   # 얼굴로 들어왔다는 것 자체가 이미 등록돼 있다는 뜻
     )
 

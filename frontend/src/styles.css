@@ -898,7 +898,7 @@ button {
   z-index: 3;
   border: 0;
   background: var(--maeuli-photo-sidebar-backdrop);
-  backdrop-filter: blur(14px);
+  /* 프레임이 scale로 줄어 있을 때 backdrop-filter는 뒤 화면을 위아래로 뒤집어 두 장으로 그린다. */
 }
 
 .kiosk-ai-icon {
@@ -1293,14 +1293,25 @@ button {
   padding-bottom: var(--side-menu-safe);
 }
 
+/* 10/16 얼굴 동의·등록·내 정보도 [메뉴]·[뒤로](112+24+112, 아래 32)에 가리지 않게 */
+.idle-shell.is-side-menu .idle-stage {
+  position: relative;
+  padding-bottom: var(--side-menu-safe);
+}
+
 /* 마치실까요 팝업이 떠 있으면 [메뉴] 버튼은 그 막 아래에 깔린다. */
 .idle-shell.is-side-menu .home-stage:has(.home-modal-layer) {
   z-index: 4;
 }
 
 /* 공지 팝업(내용이 바뀌었어요 등)도 [메뉴] 버튼보다 위에 둔다. */
+/* 10/16 품앗이·공동구매·얼굴 팝업도 [메뉴]·[뒤로] 위로 — Figma 07 팝업 화면은 버튼이 가림판 아래 */
 .idle-shell.is-side-menu .notice-stage:has(.help-dialog-layer),
-.idle-shell.is-side-menu .notice-stage:has(.home-modal-layer) {
+.idle-shell.is-side-menu .notice-stage:has(.home-modal-layer),
+.idle-shell.is-side-menu .notice-stage:has(.market-overlay),
+.idle-shell.is-side-menu .notice-stage:has(.help-scrim),
+.idle-shell.is-side-menu .idle-stage:has(.help-dialog-layer),
+.idle-shell.is-side-menu .idle-stage:has(.home-modal-layer) {
   z-index: 4;
 }
 
@@ -2109,6 +2120,321 @@ button {
   width: 100%;
 }
 
+.help-tiles--three {
+  position: relative;
+  z-index: 1;
+  grid-template-columns: 296px 296px 296px;
+  gap: 32px;
+  width: 952px;
+}
+
+.help-tiles--three .help-tile {
+  /* RUN008 · 1510:16886 — 296×792, 안쪽 24/25, 심볼 224 + 간격 24 + 글 묶음, 세로 가운데 */
+  justify-content: center;
+  gap: 24px;
+  height: 792px;
+  min-height: 792px;
+  padding: 24px 25px;
+  border-radius: 130px;
+  background: #064b57;
+  color: #d0f52a;
+  /* 시안 Surface 그림자 4겹 (바깥 2 + 안쪽 2) */
+  box-shadow:
+    0 20px 28px rgba(0, 0, 0, 0.24),
+    0 8px 0 rgba(0, 0, 0, 0.36),
+    inset 0 6px 6px rgba(255, 255, 255, 0.34),
+    inset 0 -8px 8px rgba(0, 0, 0, 0.32);
+}
+
+/* 이름 — Noto Sans KR Bold 44 / 62 */
+.help-tiles--three .help-tile span {
+  color: #d0f52a;
+  font-family: var(--font-base);
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 62px;
+}
+
+/* 설명 — Medium 40 / 56. 이름과 사이 8 (부모 간격 24 - 16) */
+.help-tiles--three .help-tile-caption {
+  margin-top: -16px;
+  color: #fff !important;
+  font-size: 40px !important;
+  line-height: 56px !important;
+}
+
+/* 아이콘 칸 224×224 (SVG 안에 여백 포함) */
+.help-tiles--three .help-tile-icon {
+  width: 224px;
+  height: 224px;
+  object-fit: contain;
+}
+
+.photo-notice--recruit .help-screen {
+  height: 100%;
+  gap: 40px;
+}
+
+.photo-notice--recruit .help-screen > .recruit-form {
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 40px;
+  overflow: visible;
+}
+
+.recruit-steps {
+  display: flex;
+  flex: 0 0 160px;
+  align-items: flex-start;
+  justify-content: space-between;
+  height: 160px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recruit-steps li {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+}
+
+.recruit-step-arrow {
+  position: absolute;
+  top: 24px;
+  left: -18px;
+  color: #9aa8ad;
+  font-size: 40px;
+  line-height: 48px;
+}
+
+.recruit-steps li.is-now .recruit-step-mark,
+.recruit-steps li.is-done .recruit-step-mark {
+  background: #064b57;
+  color: #fff;
+}
+
+.recruit-step-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  margin: 0 auto 8px;
+  border: 3px solid #d5dee1;
+  border-radius: 50%;
+  background: #fff;
+  color: #8ea0a6;
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+}
+
+.recruit-step-label {
+  display: block;
+  color: #17343a;
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+  line-height: 56px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.recruit-steps li.is-wait .recruit-step-label {
+  color: #8ea0a6;
+}
+
+.recruit-form {
+  gap: 40px;
+}
+
+.recruit-field-label,
+.recruit-field-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 80px;
+  color: #064b57;
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+  line-height: 56px;
+}
+
+.recruit-field-head {
+  justify-content: space-between;
+}
+
+.recruit-field-icon {
+  width: 48px;
+  height: 48px;
+}
+
+.recruit-chip,
+.recruit-pick {
+  border: 0;
+  border-radius: 28px;
+  background: #064b57;
+  color: #fff;
+  font-size: 32px;
+  font-weight: var(--fw-bold);
+}
+
+.recruit-chip {
+  height: 72px;
+  padding: 0 20px;
+}
+
+.recruit-field-row,
+.recruit-count {
+  display: grid;
+  grid-template-columns: 584px 280px;
+  gap: 24px;
+  height: 128px;
+  margin-top: 20px;
+}
+
+.recruit-field-value,
+.recruit-count span {
+  display: flex;
+  align-items: center;
+  height: 128px;
+  min-height: 128px;
+  padding: 0 28px;
+  border: 3px solid #064b57;
+  border-radius: 28px;
+  background: #fff;
+  color: #17343a;
+  font-size: 36px;
+}
+
+.recruit-pick {
+  height: 128px;
+  min-height: 128px;
+}
+
+.recruit-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recruit-choices button {
+  width: 100%;
+  min-height: 64px;
+  border: 2px solid #d5dee1;
+  border-radius: 14px;
+  background: #fff;
+  font-size: 26px;
+  text-align: left;
+  padding: 0 18px;
+}
+
+.recruit-times {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.recruit-time {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 196px;
+  border: 0;
+  border-radius: 28px;
+  background: #e4eeea;
+  color: #17343a;
+}
+
+.recruit-time span {
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+  line-height: 56px;
+}
+
+.recruit-time small {
+  font-size: 28px;
+  line-height: 40px;
+}
+
+.recruit-time.is-selected {
+  background: #064b57;
+  color: #fff;
+}
+
+.recruit-count {
+  grid-template-columns: 128px 1fr 128px;
+}
+
+.recruit-count button {
+  height: 128px;
+  border: 0;
+  border-radius: 28px;
+  background: #064b57;
+  color: #fff;
+  font-size: 48px;
+}
+
+.recruit-note {
+  margin: 0;
+  height: 56px;
+  color: #5d6d72;
+  font-size: 32px;
+  line-height: 56px;
+}
+
+.recruit-note.is-error {
+  color: #c44747;
+}
+
+.recruit-form .recruit-next {
+  width: 888px;
+  height: 128px;
+  min-height: 128px;
+  margin-top: auto;
+  border: 0;
+  border-radius: 28px;
+  background: #064b57;
+  color: #fff;
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+}
+
+.help-steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.help-steps li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.help-steps li.is-current {
+  background: var(--color-fill);
+  color: var(--color-text);
+}
+
+.help-steps span {
+  font-size: 28px;
+  font-weight: var(--fw-medium);
+}
+
 .help-tile {
   display: flex;
   flex-direction: column;
@@ -2258,11 +2584,14 @@ button {
 }
 
 .help-screen > .help-form {
-  flex: 0 0 560px;
-  height: 560px;
-  gap: 10px;
-  padding: 20px 32px 8px;
-  overflow: hidden;
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  gap: 16px;
+  padding: 8px 0 8px;
+  overflow: auto;
+  border: 0;
+  background: transparent;
 }
 
 .help-screen > .help-form .help-option {
@@ -2303,6 +2632,128 @@ button {
   border-radius: var(--radius-24);
   background: var(--color-surface);
   box-shadow: 0 8px 28px var(--c-ink-a16);
+}
+
+/* RUN079 날짜 고르기. 초록 카드 안이 아니라 사진 위에 뜬다. */
+.help-scrim--date {
+  z-index: 5;
+  align-items: center;
+  padding: 200px 48px 260px;
+  background: transparent;
+}
+
+.idle-shell:has(.help-scrim--date) .photo-notice--board {
+  visibility: hidden;
+}
+
+/* RUN079 날짜 고르기. 2주 일정표가 아니라 한 달 숫자 달력이다. */
+.help-popup--date {
+  width: min(880px, 100%);
+  gap: 22px;
+  padding: 44px 40px 36px;
+  border-radius: 28px;
+}
+
+.help-popup--date .help-modal-title {
+  color: #064b57;
+  font-size: 44px;
+  font-weight: var(--fw-bold);
+  text-align: center;
+}
+
+.help-popup--date .help-modal-note {
+  color: #5d6d72;
+  font-size: 26px;
+  text-align: center;
+}
+
+.help-month-bar {
+  display: grid;
+  grid-template-columns: 72px 1fr 72px;
+  align-items: center;
+}
+
+.help-month-title {
+  color: #17343a;
+  font-size: 34px;
+  font-weight: var(--fw-bold);
+  text-align: center;
+}
+
+.help-month-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #17343a;
+}
+
+.help-month-nav svg {
+  width: 22px;
+  height: 36px;
+}
+
+.help-month-week,
+.help-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.help-month-week span {
+  color: #17343a;
+  font-size: 24px;
+  text-align: center;
+}
+
+.help-month-week span:first-child {
+  color: #d23b3b;
+}
+
+.help-month-week span:last-child {
+  color: #2a6fdb;
+}
+
+.help-month-day {
+  place-self: center;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #17343a;
+  font-size: 30px;
+}
+
+.help-month-day.is-sun {
+  color: #d23b3b;
+}
+
+.help-month-day.is-sat {
+  color: #2a6fdb;
+}
+
+.help-month-day.is-past {
+  color: #c5ced1;
+}
+
+.help-month-day.is-selected {
+  background: #064b57;
+  color: #fff;
+}
+
+.help-popup--date .help-month-confirm {
+  width: 100%;
+  min-height: 88px;
+  border: 0;
+  border-radius: 18px;
+  background: #064b57;
+  color: #fff;
+  font-size: 32px;
 }
 
 .help-popup--center {
@@ -2900,6 +3351,7 @@ button {
 
 .help-time {
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   width: 100%;
@@ -2910,6 +3362,11 @@ button {
   border-radius: var(--radius-20);
   background: var(--color-surface);
   font-size: 32px;
+}
+
+.help-time-hint {
+  font-size: 22px;
+  line-height: 1.2;
 }
 
 .help-time.is-selected {

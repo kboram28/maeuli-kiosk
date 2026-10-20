@@ -10,6 +10,13 @@ import NoticeShell from './NoticeShell';
 import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳에서
 import { isVillageNotice } from '../kiosk/notice/noticeOrigin';
 import HelpPress from './HelpPress';
+// RUN007 마을소식 세 갈래 타일 아이콘 (224) · RUN053/054/064 분류 심볼 (154) · 목록 줄 문서 심볼 (88×96)
+import tileOffice from '../assets/photo/tile-office.svg';
+import tileVillage from '../assets/photo/tile-village.svg';
+import tileWelfare from '../assets/photo/tile-welfare.svg';
+import catOffice from '../assets/photo/cat-office.svg';
+import catVillage from '../assets/photo/cat-village.svg';
+import rowDoc from '../assets/photo/row-doc.svg';
 
 
 
@@ -72,15 +79,28 @@ function NoticeRow({ title, locked, onActivate }) {
   return (
     <button
       type="button"
-      className={`notice-row${pressed ? ' is-pressed' : ''}`}
+      className={`photo-notice-row${pressed ? ' is-pressed' : ''}`}
       data-geometry-lock
       aria-busy={pressed || undefined}
       {...handlers}
     >
-      <IconDoc />
+      <img className="notice-row-icon" src={rowDoc} alt="" />
       <AccessibleText as="span">{title}</AccessibleText>
-      {locked ? <span className="notice-lock">본인 확인</span> : null}
+      {/* 시안 RUN050: 비회원이 볼 수 없는 공지는 같은 버튼에 「본인 확인」 */}
+      <span className={`photo-notice-view${locked ? ' is-locked' : ''}`}>{locked ? '본인 확인' : '보기'}</span>
     </button>
+  );
+}
+
+const PAGE_SIZE = 3; // 시안 한 쪽에 카드 3장. RUN050
+
+function NoticePager({ page, pages, onPrev, onNext }) {
+  return (
+    <div className="photo-notice-pager">
+      <HelpPress className="photo-notice-page" label="이전" disabled={page <= 0} onActivate={onPrev} />
+      <AccessibleText className="photo-notice-page-label">{`${page + 1} / ${pages}쪽`}</AccessibleText>
+      <HelpPress className="photo-notice-page" label="다음" disabled={page >= pages - 1} onActivate={onNext} />
+    </div>
   );
 }
 
@@ -105,29 +125,45 @@ function GroupTitle({ icon, title, onOpen }) {
   );
 }
 
+// RUN007 마을소식 타일 296×792 (품앗이 홈 RUN008 과 같은 모양)
+function NewsTile({ icon, label, caption, onActivate }) {
+  const { pressed, handlers } = usePressFeedback(onActivate);
+  return (
+    <button
+      type="button"
+      className={`help-tile${pressed ? ' is-pressed' : ''}`}
+      data-geometry-lock
+      aria-busy={pressed || undefined}
+      {...handlers}
+    >
+      <img className="help-tile-icon" src={icon} alt="" />
+      <span>{label}</span>
+      <span className="help-tile-caption">{caption}</span>
+    </button>
+  );
+}
+
 function NoticeState({ failed, onRetry }) {
   // 불러오기 실패 문장만 읽는다. 공지 목록 내용은 읽지 않는다.
   useSpokenLines(failed, ['잠시 문제가 생겼어요', '지금은 공지를 불러오지 못했어요.', '잠시 뒤 다시 시도해 주세요.']);
+  // RUN058 불러오기 실패 — 흰 카드 64,650 · 제목 48 · 설명 2줄 · 버튼 872×110 두 개
   if (failed) {
     return (
-      <div className="notice-state">
-        <IconMegaphone />
-        <AccessibleText className="notice-state-title">잠시 문제가 생겼어요</AccessibleText>
-        <AccessibleText className="notice-state-body">지금은 공지를 불러오지 못했어요.{'\n'}잠시 뒤 다시 시도해 주세요.</AccessibleText>
-        <div className="notice-state-actions">
-          <HelpPress className="notice-ghost" label="처음으로" onActivate={() => goToScreen('A-05')} />
-          <HelpPress className="notice-primary" label="다시 불러오기" onActivate={onRetry} />
-        </div>
-      </div>
+      <section className="nt-card nt-card--state">
+        <AccessibleText className="nt-title">잠시 문제가 생겼어요</AccessibleText>
+        <AccessibleText className="nt-text">{'지금은 공지를 불러오지 못했어요.\n잠시 뒤 다시 시도해 주세요.'}</AccessibleText>
+        <HelpPress className="nt-btn" label="다시 불러오기" onActivate={onRetry} />
+        <HelpPress className="nt-btn" label="처음으로" onActivate={() => goToScreen('A-05')} />
+      </section>
     );
   }
+  // RUN057 새 공지 없음
   return (
-    <div className="notice-state">
-      <IconMegaphone />
-      <AccessibleText className="notice-state-title">아직 새 공지가 없어요</AccessibleText>
-      <AccessibleText className="notice-state-body">새 소식이 오면 여기에 보여 드려요</AccessibleText>
-      <HelpPress className="notice-primary" label="처음으로" onActivate={() => goToScreen('A-05')} />
-    </div>
+    <section className="nt-card nt-card--state">
+      <AccessibleText className="nt-title">아직 새 공지가 없어요</AccessibleText>
+      <AccessibleText className="nt-text">새 소식이 오면 여기에 보여 드려요</AccessibleText>
+      <HelpPress className="nt-btn" label="처음으로" onActivate={() => goToScreen('A-05')} />
+    </section>
   );
 }
 
@@ -142,6 +178,7 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   const [welfareLead, setWelfareLead] = useState(null);
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -165,6 +202,10 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
       });
     return () => { alive = false; };
   }, [reloadKey, mode]);
+
+  useEffect(() => {
+    setPage(0); // 목록이 바뀌면 1쪽으로 돌아간다.
+  }, [mode, items]);
 
   const member = isMember();
   const locked = (item) => Boolean(item.member_only) && !member;
@@ -193,83 +234,83 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   const screen = SCREEN[mode] || SCREEN.menu;
   const retry = () => setReloadKey((key) => key + 1);
 
-  const section = (title, icon, rows) => (
-    <section className="notice-group">
-      <div className="notice-group-head">
-        {icon}
-        <AccessibleText className="notice-group-title">{title}</AccessibleText>
-      </div>
-      {rows.map((item) => (
-        <NoticeRow
-          key={item.notice_id}
-          title={item.title}
-          locked={locked(item)}
-          onActivate={() => openNotice(item)}
+  const paged = (rows) => {
+    const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    const safePage = Math.min(page, pages - 1);
+    const slice = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+    return (
+      <div className="photo-notice-board">
+        <div className="photo-notice-rows">
+          {slice.map((item) => (
+            <NoticeRow
+              key={item.notice_id}
+              title={item.title}
+              locked={locked(item)}
+              onActivate={() => openNotice(item)}
+            />
+          ))}
+        </div>
+        <NoticePager
+          page={safePage}
+          pages={pages}
+          onPrev={() => setPage((current) => Math.max(0, current - 1))}
+          onNext={() => setPage((current) => Math.min(pages - 1, current + 1))}
         />
-      ))}
-      {rows.length === 0 ? (
-        <AccessibleText className="notice-empty">지금 볼 공지가 없어요</AccessibleText>
-      ) : null}
-    </section>
-  );
+      </div>
+    );
+  };
 
   let body = null;
-  if (failed) body = <NoticeState failed onRetry={retry} />;
-  else if (empty) body = <NoticeState onRetry={retry} />;
-  else if (items && mode === 'menu') {
+  if (failed && mode !== 'menu') body = <NoticeState failed onRetry={retry} />;
+  else if (empty && mode !== 'menu') body = <NoticeState onRetry={retry} />;
+  else if (mode === 'menu') {
+    // RUN007 — 지자체소식 · 마을이장공지 · 복지소식 세 갈래. 목록을 기다리지 않고 바로 보인다.
     body = (
-      <div className="notice-list">
-        <section className="notice-group">
-          <GroupTitle icon={<IconOffice />} title="지자체 공지" onOpen={() => goToScreen('C-06')} />
-          {officeItems[0] ? (
-            <NoticeRow
-              title={officeItems[0].title}
-              locked={locked(officeItems[0])}
-              onActivate={() => openNotice(officeItems[0])}
-            />
-          ) : (
-            <AccessibleText className="notice-empty">지금 볼 공지가 없어요</AccessibleText>
-          )}
-        </section>
-        <section className="notice-group">
-          <GroupTitle icon={<IconSpeaker />} title="마을 이장 공지" onOpen={() => goToScreen('C-07')} />
-          {villageItems[0] ? (
-            <NoticeRow
-              title={villageItems[0].title}
-              locked={locked(villageItems[0])}
-              onActivate={() => openNotice(villageItems[0])}
-            />
-          ) : (
-            <AccessibleText className="notice-empty">지금 볼 공지가 없어요</AccessibleText>
-          )}
-        </section>
-        <section className="notice-group">
-          <GroupTitle icon={<IconSpeaker />} title="복지정보" onOpen={() => goToScreen('W-01')} />
-          {welfareLead ? (
-            <NoticeRow title={welfareLead.title} onActivate={() => openWelfare(welfareLead)} />
-          ) : (
-            <AccessibleText className="notice-empty">지금 볼 공지가 없어요</AccessibleText>
-          )}
-        </section>
-      </div>
+      <>
+        <div className="help-tiles-plate" aria-hidden="true" />
+        <div className="help-tiles help-tiles--three">
+          <NewsTile icon={tileOffice} label="지자체소식" caption="우리 지역 소식" onActivate={() => goToScreen('C-06')} />
+          <NewsTile icon={tileVillage} label="마을이장공지" caption="이장님 소식" onActivate={() => goToScreen('C-07')} />
+          <NewsTile icon={tileWelfare} label="복지소식" caption="도움받는 소식" onActivate={() => goToScreen('W-01')} />
+        </div>
+      </>
     );
   } else if (items && mode === 'office') {
     // 그 분류에 공지가 없으면 빈 목록 화면(S-04e)을 연다.
     body = officeItems.length === 0
       ? <NoticeState onRetry={retry} />
-      : <div className="notice-list">{section('지자체 공지', <IconOffice />, officeItems)}</div>;
+      : paged(officeItems);
   } else if (items && mode === 'village') {
     body = villageItems.length === 0
       ? <NoticeState onRetry={retry} />
-      : <div className="notice-list">{section('마을 이장 공지', <IconSpeaker />, villageItems)}</div>;
+      : paged(villageItems);
   }
+
+  const guest = !member;
+  const stateCard = Boolean(body && body.type === NoticeState);
+  // RUN057·058 빈/실패 카드는 머리글을 「공지 목록」으로
+  const heading = stateCard && mode !== 'menu'
+    ? '공지 목록'
+    : mode === 'office'
+    ? '지자체소식'
+    : mode === 'village'
+      ? '마을이장공지'
+      : '마을소식';
+  const guide = mode === 'menu' ? '어떤 소식을 보고 싶으세요?' : '마을의 소식을 확인해요.';
+  // 분류 화면 왼쪽 위 심볼 (64,330 · 154)
+  const catIcon = mode === 'office' ? catOffice : mode === 'village' ? catVillage : null;
 
   return (
     <NoticeShell
       screen={screen.code}
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
-      label={screen.label}
+      title={heading}
+      guide={guide}
+      shiftWelcome={mode !== 'menu' && !failed && !empty && !(items && (mode === 'office' ? officeItems : villageItems).length === 0)}
+      tone={mode === 'menu' ? 'tiles' : (body && body.type === NoticeState ? 'sheet' : 'board')}
+      note={guest && mode === 'menu' ? '자세히 보기와 신청은\n로그인 후 이용할 수 있어요.' : null}
+      overlay={catIcon && !(body && body.type === NoticeState) ? <img className="photo-cat-icon" src={catIcon} alt="" /> : null}
     >
       {body}
     </NoticeShell>

@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 import uuid
 import requests
@@ -5,6 +6,7 @@ import requests
 from app.core.config import settings
 # [백엔드 수정] 세션 토큰과 함께 단말 키(X-Kiosk-Key)도 보내기 위한 공통 헤더 도구
 from app.ai.services.backend_client import auth_headers
+from app.ai.services.list_filter import compact
 from app.ai.mocks.mock_data import (
     MOCK_MARKET_VISIT_LIST,
     MOCK_MARKET_PRODUCT_LIST,
@@ -50,7 +52,7 @@ def _unit_of(product: dict | None) -> str:  # 물건 단위
         return package.strip()
     return "개"  # 값이 없으면 "개".
 
-def _product_line(i: int, product: dict) -> str:  # [AI 추가] 260929
+def _product_line(i: int, product: dict) -> str:  # [AI 추가] 260929 물건, 개수, 단위
     specs = [
         product.get("spec_capacity"),
         product.get("spec_package"),
@@ -69,6 +71,22 @@ def _product_line(i: int, product: dict) -> str:  # [AI 추가] 260929
         f' - {spec_text}'
         f' / 약 {product["price_hint"]:,}원'
     )
+
+# [백엔드 추가] 260930 — 실제 상품명과 겹치는 글자가 전혀 없는 구어체 표현만 여기 추가한다.
+# 대부분은 실제 이름이 부분적으로 들어 있어(예: "고등어"→"생고등어") 아래 부분일치로 잡힌다.
+# "생수"는 정식 명칭이라 그대로 두고, 사람들이 편하게 부르는 "물"만 별칭으로 연결한다.
+PRODUCT_NAME_ALIASES = {
+    "물": "생수",
+}
+
+def _normalize_product_name(name: str) -> str:
+    return PRODUCT_NAME_ALIASES.get(name, name)
+
+def _with_topic(word: str) -> str:  # [AI 추가] 261008
+    last = word[-1:]
+    if "가" <= last <= "힣":
+        return word + ("은" if (ord(last) - ord("가")) % 28 else "는")
+    return word + "은(는)"  # "떡" -> "떡은", "우유" -> "우유는"
 
 # # 장터 구매 # #
 # 상품 불러오기
@@ -108,8 +126,30 @@ def fetch_market_product_list(session_token: str | None = None) -> list[dict]:
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
         }
 
-# 장바구니에 저장
-def save_market_cart_item(
+
+# [AI 추가] 260929
+# 장바구니는 백엔드에 실시간으로 저장한다 (프론트 공동구매 화면과 같다).
+# 상품과 수량이 정해지는 즉시 담고, 주문 확정은 담긴 장바구니를 그대로 요청으로 보낸다.
+# market_items_on_hold 에는 수량을 아직 말하지 않아 담지 못한 상품만 둔다.
+def _find_product(products: list[dict], name: str) -> dict | None:
+    name = _normalize_product_name(name)  # [백엔드 수정] 260930
+
+    # 이름이 같은 상품 -> 띄어쓰기 무시하고 같은 상품 -> 이름이 들어가는 상품이 하나뿐일 때 그 상품
+    exact = next((p for p in products if p.get("product_name") == name), None)
+    if exact:
+        return exact
+
+    key = compact(name)
+    same = next((p for p in products if compact(p.get("product_name")) == key), None)
+    if same:
+        return same
+
+    partial = [p for p in products if key and key in compact(p.get("product_name"))]
+
+    return partial[0] if len(partial) == 1 else None
+
+# # 장바구니 # #
+def save_market_cart_item(  # 장바구니에 저장
     member_id: str,
     visit_id: str,
     product: dict,
@@ -229,9 +269,7 @@ def save_market_cart_item(
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
         }
 
-# [AI 추가] 260929
-# 장바구니 업데이트: 장바구니에 담긴 줄의 수량을 바꾼다 (API-MKT-18). 화면에서 수량을 바꿀 때와 같다.
-def update_market_cart_item(
+def update_market_cart_item(  # [AI 추가] 260929 장바구니 업데이트: 장바구니에 담긴 줄의 수량을 바꾼다 (API-MKT-18). 화면에서 수량을 바꿀 때와 같다.
     cart_item_id: str,
     quantity: int,
     session_token: str | None = None
@@ -266,9 +304,7 @@ def update_market_cart_item(
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
         }
 
-# [AI 추가] 260929
-# 장바구니에서 물건 빼기: 장바구니에서 한 줄을 뺀다 (API-MKT-18). 화면에서 수량을 0으로 내릴 때와 같다.
-def delete_market_cart_item(
+def delete_market_cart_item(  # [AI 추가] 260929 장바구니에서 물건 빼기: 장바구니에서 한 줄을 뺀다 (API-MKT-18). 화면에서 수량을 0으로 내릴 때와 같다.
     cart_item_id: str,
     session_token: str | None = None
 ) -> dict:
@@ -301,8 +337,7 @@ def delete_market_cart_item(
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
         }
 
-# 장바구니에 담기
-def fetch_market_cart(
+def fetch_market_cart(  # 장바구니에 담기
     member_id: str,
     session_token: str | None = None
 ) -> dict | None:
@@ -374,8 +409,7 @@ def fetch_market_cart(
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
         }
 
-# [AI 추가] 260927
-def submit_market_request(  # 장바구니 내용을 최종 주문으로 확정
+def submit_market_request(  # [AI 추가] 260927 장바구니 내용을 최종 주문으로 확정
     cart_id: str,
     session_token: str | None = None
 ):
@@ -460,14 +494,8 @@ def submit_market_request(  # 장바구니 내용을 최종 주문으로 확정
             ),
         }
 
-def _with_topic(word: str) -> str:  # [AI 추가] 261008
-    last = word[-1:]
-    if "가" <= last <= "힣":
-        return word + ("은" if (ord(last) - ord("가")) % 28 else "는")
-    return word + "은(는)"  # "떡" -> "떡은", "우유" -> "우유는"
 
-# [AI 추가] 260927
-# # 장터 주문 내역 # #
+# # 장터 주문 내역 # # [AI 추가] 260927
 def fetch_my_market_requests(session_token: str | None = None) -> dict:
     """내 장터 주문 내역을 방문일별로 불러온다 (최근 방문일부터)."""
 

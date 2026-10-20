@@ -10,8 +10,9 @@ from app.ai.mocks.mock_data import (
     MOCK_PUMASI_HELP_REQUEST_LIST,
     MOCK_PUMASI_HELP_APPLICATION
 )
+from app.ai.nodes.fast_words import _fast_words, SELECT_COMMON_WORDS  # 품앗이·장터 공통 fast path 도구 [AI 수정] 261016
 
-
+# # 모집 목록
 # 품앗이 모집 목록 조회.
 def fetch_pumasi_list() -> list[dict]:
     # 모의 데이터 사용
@@ -29,6 +30,64 @@ def fetch_pumasi_list() -> list[dict]:
     check_response(response)  # [백엔드 수정]
     # [백엔드 수정] 명세 v15 MVP-07 응답은 {personalized, items: [...], next_cursor, is_empty} 모양이라 목록만 꺼낸다
     return response.json()["items"]
+
+# # 지원 내역
+# 내 지원 내역 조회 요청 키워드 (이 경우 전체 품앗이 목록 없이 내 지원 내역만 보여준다)
+# [백엔드 수정] 260930 — "신청"도 "지원"과 같은 뜻으로 자주 쓰는데(예: "내가 신청한 목록") 이 목록에
+# 없어서 전체 품앗이 목록까지 같이 보여주는 문제가 있었음 -> "신청" 계열 표현 추가
+MY_APPLICATION_KEYWORDS = [
+    "지원 내역", "지원내역", "지원한 내역",
+    "내가 지원한", "내 지원",
+    "참여 내역", "참여내역",
+    "신청 내역", "신청내역", "신청한 내역",
+    "내가 신청한", "내 신청", "신청한 목록",
+]
+
+# 지원 취소 의사 키워드 ("내가 지원한 거 취소할래" 가 지원 내역 조회로 가지 않도록)
+CANCEL_KEYWORDS = ["취소", "안 할래", "안할래", "빠질래"]
+
+def is_my_application_request(text: str) -> bool:
+    return any(keyword in text for keyword in MY_APPLICATION_KEYWORDS)
+
+# 목록·지원·취소 요청에 공통으로 붙는, 조건이 아닌 말
+PUMASI_FAST_COMMON_WORDS = (
+    "품앗이", "일손", "일거리", "할일", "필요한일", "도울일", "도와줄일", "도움", "목록", "리스트", "내역",
+    "좀", "거", "것", "꺼", "걸", "그", "요", "지금", "현재", "전체", "전부", "모든", "무슨", "어떤", "뭐", "뭔", "뭐가",
+    "있어요", "있어", "있나요", "있나", "있니", "있는지", "있는", "있으면",
+    "보여주세요", "보여줘요", "보여줘", "보여줄래", "볼래", "보자", "봐", "알려주세요", "알려줘요", "알려줘", "줘", "주세요",
+    "할수있는", "하는", "나도", "저도", "내가", "제가", "내", "제", "하나",
+    "다시",  # [AI 추가] 261012 "다시 목록 보여줘" (끝난 일 뒤의 '다시'는 PUMASI_DONE_ACTIONS 에서 먼저 본다)
+)
+# 목록·내 지원 내역 보기 ("품앗이 뭐 있어?", "내가 지원한 내역 보여줘")
+PUMASI_FAST_LIST_RE = _fast_words(
+    *PUMASI_FAST_COMMON_WORDS,
+    "지원한", "신청한", "참여한", "지원", "신청", "참여", "필요한", "도와줄", "도울",
+)
+# 일반 지원 의사 ("품앗이 지원하고 싶어", "일손 좀 돕고 싶어", "나도 품앗이 참여할래")
+PUMASI_FAST_APPLY_WORDS = (
+    "지원하고싶어요", "지원하고싶어", "지원하고싶다", "지원하고싶은데", "지원할래요", "지원할래", "지원할게요", "지원할게",
+    "지원해볼래", "지원하려고", "지원하기", "지원",
+    "참여하고싶어요", "참여하고싶어", "참여하고싶다", "참여할래요", "참여할래", "참여할게요", "참여할게", "참여",
+    "신청하고싶어", "신청할래", "신청할게", "신청",
+    "돕고싶어요", "돕고싶어", "돕고싶다", "돕고싶은데", "도와줄래", "도와줄게", "도와주고싶어", "도와드릴게", "돕기",
+    "하고싶어요", "하고싶어", "하고싶다", "하고싶은데", "할래요", "할래", "할게요", "할게", "해볼래",
+)
+PUMASI_FAST_APPLY_RE = _fast_words(*PUMASI_FAST_COMMON_WORDS, *PUMASI_FAST_APPLY_WORDS)
+# 일반 지원 취소 의사 ("품앗이 지원한 거 취소할래", "취소할 수 있는 품앗이 지원 있으면 보여줘")
+PUMASI_FAST_APPLY_SELECT_RE = _fast_words(
+    *SELECT_COMMON_WORDS,
+    "할게요", "할게", "할께", "할래요", "할래", "하겠습니다", "하겠어", "할거야", "하자",
+    "지원", "지원할게", "지원할래", "지원해줘", "참여", "참여할게", "참여할래", "신청", "신청할게",
+    "지원하고싶어요", "지원하고싶어", "참여하고싶어", "신청하고싶어",
+)
+
+PUMASI_FAST_CANCEL_WORDS = (
+    "지원한", "신청한", "참여한", "지원", "신청", "참여", "하겠다고한", "한다고한",
+    "취소하고싶어", "취소할래요", "취소할래", "취소할게요", "취소할게", "취소해줘", "취소해주세요", "취소해", "취소할수있는",
+    "취소하려고", "취소", "빼줘", "뺄래", "빠질래", "안할래", "안할게",
+)
+PUMASI_FAST_CANCEL_RE = _fast_words(*PUMASI_FAST_COMMON_WORDS, *PUMASI_FAST_CANCEL_WORDS)
+PUMASI_FAST_CANCEL_SELECT_RE = _fast_words(*SELECT_COMMON_WORDS, *PUMASI_FAST_CANCEL_WORDS)
 
 # 로그인 회원의 품앗이 지원 내역 조회
 def fetch_my_pumasi_applications(

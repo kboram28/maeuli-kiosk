@@ -7,7 +7,9 @@ import homeIcon from '../assets/dock/home.svg';
 import textIcon from '../assets/dock/text.svg';
 import { cancelIdentity, isMember, openIdentityHere } from '../guestAccess';
 import { hasUnsavedWork, rememberLeaveFrom } from '../draftGuard';
+import { consumeMyInfoBack, myInfoHasInner } from '../kiosk/face/myInfoNav';
 import { usesSideMenu } from '../kiosk/menu/sideMenu';
+import { kioskBackTarget } from '../kioskBack';
 import { canGoBack, getScreenFromUrl, goBack, goToScreen } from '../screenFlow';
 import HelpPress from './HelpPress';
 import SideMenu from './SideMenu';
@@ -16,14 +18,20 @@ const DEFAULT_LINES = [{ role: 'ai', text: '화면의 버튼을 눌러 주세요
 
 /**
  * 하단 바. 뒤로가기 · 홈으로 · 문자로 표시.
- * 메인(A-05)과 이용 종료 확인(F-03)만 [메뉴]·사이드바로 바꾼다.
+ * SIDE_MENU_SCREENS 화면은 [메뉴]·[뒤로]+사이드바. 10/16부터 전 화면.
  * 글씨 크게는 하단 버튼이 아니라 대화창 안에만 둔다.
  */
 export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines, onLogin }) {
   const [open, setOpen] = useState(false);
   const [spoken, setSpoken] = useState([]);
+  const [infoInner, setInfoInner] = useState(() => myInfoHasInner());
 
   useEffect(() => subscribeCaptions(setSpoken), []);
+  useEffect(() => {
+    const sync = () => setInfoInner(myInfoHasInner());
+    window.addEventListener('kiosk-myinfo-nav', sync);
+    return () => window.removeEventListener('kiosk-myinfo-nav', sync);
+  }, []);
 
   // 시연 대화가 있으면 그 문장을 문자로 표시에 보여 준다.
   const chat = (spoken.length ? spoken : (lines && lines.length ? lines : DEFAULT_LINES)).filter((line) => line?.text);
@@ -31,8 +39,18 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
   // 본인 확인 키패드의 뒤로는 세션을 끝내지 않고, 들어온 곳의 비회원 화면으로 간다.
   // 얼굴 로그인 뒤로도 비밀번호 화면과 같이, 들어온 곳의 비회원 화면으로 간다.
   const leaveIdentity = current === 'A-02' || current === 'A-03' || current === 'A-06';
-  // 내 마을이는 바로 앞이 없어도 홈으로 돌아간다.
-  const backEnabled = leaveIdentity || current === 'A-10' || canGoBack();
+  // 내 정보의 신청 내역·얼굴 관리는 앞 화면이 없어도 [뒤로]로 고르는 화면으로 돌아간다.
+  // 대분류가 있는 화면은 방문 기록이 없어도 [뒤로]가 있다.
+  const backEnabled = leaveIdentity || Boolean(kioskBackTarget(current)) || canGoBack() || (current === 'A-09' && infoInner);
+
+  const goCategoryBack = () => {
+    const target = kioskBackTarget(current);
+    if (target) {
+      goToScreen(target);
+      return;
+    }
+    goBack();
+  };
 
   const goHome = () => {
     if (hasUnsavedWork(current)) {
@@ -81,8 +99,8 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           backEnabled={backEnabled}
           onHome={goHome}
           onBack={leaveIdentity ? cancelIdentity : () => {
-            if (current === 'A-10' && !canGoBack()) goToScreen('A-05');
-            else goBack();
+            if (current === 'A-09' && consumeMyInfoBack()) return;
+            goCategoryBack();
           }}
           onText={() => setOpen(true)}
           onInfo={() => goToScreen('A-09')}
@@ -90,13 +108,18 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           onLogout={() => goToScreen('F-03')}
         />
       ) : (
+      <>
+      {/* 10/16 — 모든 화면이 [메뉴]로 바뀌어 지금은 안 씀. 되돌릴 때 SIDE_MENU_SCREENS 에서 빼면 됨 */}
       <footer className="kiosk-ai-bar">
         <button
           type="button"
           className="kiosk-dock-btn"
           aria-label="뒤로가기"
           disabled={!backEnabled || undefined}
-          onClick={leaveIdentity ? cancelIdentity : goBack}
+          onClick={leaveIdentity ? cancelIdentity : () => {
+            if (current === 'A-09' && consumeMyInfoBack()) return;
+            goCategoryBack();
+          }}
         >
           <img src={backIcon} alt="" width="104" height="104" />
           <span>뒤로가기</span>
@@ -116,6 +139,7 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           <span>문자로 표시</span>
         </button>
       </footer>
+      </>
       )}
     </>
   );

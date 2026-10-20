@@ -13,10 +13,16 @@ import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLO
 
 let endStarted = false;
 
-const TOGETHER_ACTIONS = ['PUMASI_MY_APPLICATION_LIST', 'PUMASI_CANCEL_LIST', 'PUMASI_CANCEL_COMPLETED'];
+// 옛 코드명 → 새 코드명 (AI 서버가 새 이름으로 다 바뀌면 이 표는 지운다)
+const LEGACY_ACTION_ALIAS = {
+  PUMASI_CANCEL_LIST: 'pumasi_cancel_selection', // 취소할 품앗이 지원을 고르는 중
+  MARKET_CANCEL_LIST: 'market_cancel_selection', // 구매 취소할 물건을 고르는 중
+};
+
+const TOGETHER_ACTIONS = ['PUMASI_MY_APPLICATION_LIST', 'pumasi_cancel_selection', 'PUMASI_CANCEL_COMPLETED']; // 고르는 중에도 E-10 「내가 함께할 일」 탭
 const COLLECT_ACTIONS = ['PUMASI_REQUEST_COLLECTING', 'PUMASI_REQUEST_COLLECTED'];
 const CART_ACTIONS = ['market_confirm', 'OPEN_MARKET_CART'];
-const HISTORY_ACTIONS = ['MARKET_CANCEL_LIST', 'MARKET_CANCEL_COMPLETED', 'OPEN_MARKET_HISTORY'];
+const HISTORY_ACTIONS = ['market_cancel_selection', 'MARKET_CANCEL_COMPLETED', 'OPEN_MARKET_HISTORY']; // 고르는 중에도 D-06을 다시 읽는다
 
 // 클라이언트는 아직 snake_case 다. camelCase 가 오면 그것도 읽는다.
 function field(res, camel) {
@@ -50,10 +56,11 @@ function blank(value) {
   return value == null || value === '';
 }
 
-// 할 일·날짜·시간 → E-02, 장소·인원·준비물 → E-03, 모두 있으면 확인(E-04).
+// 할 일·날짜 → E-02, 시간·장소 → E-03, 인원·준비물 → E-03a, 모두 있으면 확인(E-04).
 function recruitScreen(draft) {
-  if (blank(draft.task) || blank(draft.workDate) || blank(draft.timeSlot)) return 'E-02';
-  if (blank(draft.place) || blank(draft.headcount) || blank(draft.equipment)) return 'E-03';
+  if (blank(draft.task) || blank(draft.workDate)) return 'E-02';
+  if (blank(draft.timeSlot) || blank(draft.place)) return 'E-03';
+  if (blank(draft.headcount) || blank(draft.equipment)) return 'E-03a';
   return 'E-04';
 }
 
@@ -158,6 +165,12 @@ function applyHelpDraft(res, action, audio) {
  * should_end 또는 F-03 이면 종료만 하고, 표에 없는 화면은 이동하지 않는다.
  */
 export async function handleAiResponse(res, { fromAi = false } = {}) {
+  // 서버가 옛 코드명을 보내도 아래 분기는 새 이름만 본다. 배포 시점이 어긋나도 화면이 멈추지 않게.
+  const legacyAction = field(res, 'action'); // 바꾸기 전 이름. 옛 이름일 때만 경고에 쓴다.
+  if (legacyAction && LEGACY_ACTION_ALIAS[legacyAction]) { // 표에 있는 옛 이름만 바꾼다.
+    console.warn('[AI] 옛 코드명 수신:', legacyAction); // 아직 옛 이름이 오는 것을 콘솔에 남긴다.
+    res.action = LEGACY_ACTION_ALIAS[legacyAction]; // 이후 처리는 이 새 이름만 본다.
+  }
   const screen = field(res, 'screen');
   const action = field(res, 'action');
   const shouldEnd = res?.should_end === true || res?.shouldEnd === true;
@@ -247,7 +260,14 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
 }
 
 export function aiResponseNeedsLook(res) {
-  const action = res?.action ?? null;
+  const rawAction = res?.action ?? null;
+  // 화면을 옮기지 않은 답도 옛 코드명을 새 이름으로 본 뒤 아는지 판단한다.
+  const mappedAction = rawAction && LEGACY_ACTION_ALIAS[rawAction];
+  if (mappedAction && res) { // 이미 새 이름으로 바뀌었으면 여기 오지 않는다.
+    console.warn('[AI] 옛 코드명 수신:', rawAction); // 이동을 건너뛴 답에도 옛 이름 수신을 남긴다.
+    res.action = mappedAction; // 조종 창 로그도 새 이름으로 보이게 응답 값을 덮어 쓴다.
+  }
+  const action = mappedAction || rawAction; // 아는 이름 목록은 새 이름만 담는다.
   const screen = res?.screen ?? null;
   const screenKnown = screen == null || screen === '' || Boolean(AI_SCREEN_MAP[screen]);
   const actionKnown = action == null || action === '' || KNOWN_AI_ACTIONS.includes(action);

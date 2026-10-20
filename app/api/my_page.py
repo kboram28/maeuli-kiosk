@@ -24,6 +24,7 @@ from app.api.equipment import STATUS_LABELS as EQUIPMENT_STATUS_LABELS
 from app.api.market_request import _item_status
 from app.api.pumasi import application_status_out
 from app.api.welfare import member_interests
+from app.core.crypto import decrypt_text  # [백엔드 추가] 261019
 from app.core.db import get_session
 from app.core.kiosk import require_member
 from app.models.mvp import (
@@ -163,7 +164,7 @@ async def my_profile(member: dict = Depends(require_member),
     interests = [program.title for _interest, program in welfare_rows]
 
     return ProfileOut(
-        display_name=row.name, village_name=village.village_name,
+        display_name=decrypt_text(row.name), village_name=village.village_name,
         registration_status=StatusOut(
             code=row.registration_status,
             label=REGISTRATION_STATUS_LABELS.get(row.registration_status, row.registration_status)),

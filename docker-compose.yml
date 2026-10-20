@@ -25,11 +25,15 @@ services:
     # [백엔드 수정] 8.8.8.8/1.1.1.1로 직접 DNS 질의를 막는 네트워크(예: 네이버클라우드)가 있어서 지웠다.
     # Docker 기본 DNS(127.0.0.11 → 호스트의 resolver)가 어디서나 더 안전하게 동작한다.
 
-  # [백엔드 추가] STT(음성 인식, whisper-small) 연동. tts와 같은 구조 — CPU 전용, 별도 컨테이너.
+  # [백엔드 추가] STT(음성 인식, whisper-large-v3-turbo) 연동. tts와 같은 구조 — CPU 전용, 별도 컨테이너. [AI 수정] 261016
+  # [AI 수정] 261020 CLOVA Speech(스트리밍) 버전으로 교체. Whisper 로 되돌리려면 dockerfile 을 Dockerfile 로 바꾸면 된다.
+  # .env 전체를 넘기지 않고 CLOVA 키 하나만 넘긴다(DB 비밀번호·OpenAI 키가 STT 컨테이너에 들어가지 않게).
   stt:
     build:
       context: ./stt
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.clova
+    environment:
+      CLOVA_SPEECH_SECRET: ${CLOVA_SPEECH_SECRET}
     restart: unless-stopped
 
   db:

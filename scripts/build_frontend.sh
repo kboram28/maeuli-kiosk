@@ -15,6 +15,7 @@ MSYS_NO_PATHCONV=1 docker run --rm \
   -e VITE_API_BASE= \
   -e VITE_KIOSK_KEY=dev-kiosk-key \
   -e BACKEND_URL=http://localhost:8000 \
+  -e VITE_FACE_ON=true \
   node:22-slim \
   sh -c "npm ci && npm run build"
 

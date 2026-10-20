@@ -28,7 +28,7 @@ _PAGE = """<!doctype html>
 </head>
 <body>
   <h1>마이크 테스트 (개발용)</h1>
-  <p>노트북/이어폰 마이크로 녹음해서 STT(whisper-small)로 바로 확인합니다.</p>
+  <p>노트북/이어폰 마이크로 녹음해서 STT(whisper-large-v3-turbo)로 바로 확인합니다.</p> <!-- [AI 수정] 261016 -->
 
   <div class="row">
     <button id="record">녹음 시작</button>

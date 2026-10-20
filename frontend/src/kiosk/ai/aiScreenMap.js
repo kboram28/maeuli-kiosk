@@ -3,6 +3,7 @@ export const AI_SCREEN_MAP = {
   'A-02': { to: 'S-06', member: false }, // 본인 확인
   'C-01': { to: 'S-04', member: false }, // 공지 목록
   'E-02': { to: 'S-10', member: true }, // 품앗이 모집 입력 시작
+  'E-03a': { to: 'S-10c', member: true }, // 인원·준비물. RUN077
   'E-06': { to: 'S-14', member: false }, // 품앗이 지원 목록
   'E-07': { to: 'S-15', member: false }, // 품앗이 지원 상세
   'E-10': { to: 'S-18', member: true }, // 내 품앗이
@@ -33,11 +34,11 @@ export const KNOWN_AI_ACTIONS = [
   'PUMASI_REQUEST_COLLECTED',
   'PUMASI_REQUEST_COMPLETED',
   'PUMASI_MY_APPLICATION_LIST',
-  'PUMASI_CANCEL_LIST',
+  'pumasi_cancel_selection', // 취소할 품앗이 지원을 고르는 중. 소문자라 조종 창이 모르는 action으로 칠하지 않게 여기 둔다.
   'PUMASI_CANCEL_COMPLETED',
   'PUMASI_RESULT_REPORT',
   'SHOW_NOTICE_ANSWER',
-  'MARKET_CANCEL_LIST',
+  'market_cancel_selection', // 구매 취소할 물건을 고르는 중. 확인 단계와 같이 소문자로 알아본다.
   'market_cancel_confirm',
   'MARKET_CANCEL_KEPT',
   'MARKET_CANCEL_FAILED',

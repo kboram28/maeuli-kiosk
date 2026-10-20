@@ -41,13 +41,16 @@ def village_info_agent_node(state: AppState):
     shown = shown_notices(state) or notice_list
     notice_context = without_turn_keys(state.get("notice_context"))
 
-    # 번호·개수·묶음·지시어·상세 항목처럼 유한한 말은 규칙으로, 나머지는 LLM 1회 (공지 목록은 보내지 않는다)
-    query = parse_notice_rules(text, current_notice_id)
-    keyword_rule = bool(query and query.include_keywords)  # 규칙으로 검색어를 뽑았다 (0건이면 browse 가 LLM 으로 다시 읽는다) [AI 추가] 261011
-    if query is None and current_notice_id:  # 보던 공지가 있으면 "그 공지 얘기인가" 를 Jev 로 먼저 [AI 추가] 261011
-        current_title = next((n.get("title") for n in shown + notice_list if n["noticeId"] == current_notice_id), None)
-        query = classify_current_followup(text, current_title)
-    query = query or parse_notice_query(text)
+    # Rule-based: 번호·개수·묶음·지시어·상세 항목처럼 유한한 말, Jev: 보던 공지에 대한 말, llM: 나머지 경우 (공지 목록은 보내지 않는다)
+    query = parse_notice_rules(text, current_notice_id)  # 사용자가 말한 것을 규칙으로 읽어 검색 조건을 만들고, 못 읽으면 None을 돌려줌.
+    
+    keyword_rule = bool(query and query.include_keywords)  # Rule-based: 규칙으로 검색어를 뽑았는지 아닌지 판단 (0건이면 browse 가 LLM 으로 다시 읽는다) [AI 추가] 261011
+    
+    if query is None and current_notice_id:  # Jev: 규칙으로 뽑은게 아님 + 사용자가 보던 공지가 있음 -> 그 공지가 맞는지를 Jev로 판단 [AI 추가] 261011
+        current_title = next((n.get("title") for n in shown + notice_list if n["noticeId"] == current_notice_id), None)  # 보던 공지의 제목을 찾아 Jev에 제공
+        query = classify_current_followup(text, current_title)  # 사용자가 보던 공지가 맞음 -> 현 공지 다시 보기, 예전 공지, 질문, 이전/다음 공지 이동. 아니면 None
+    
+    query = query or parse_notice_query(text)  # LLM: rule-based도 Jev로도 판단이 어려울 경우
 
     update = {"notice_list": notice_list, "question": text, "current_notice_id": current_notice_id}
 
@@ -142,15 +145,18 @@ def browse_notices_node(state: AppState):
     else:
         lines = ["현재 등록된 마을 소식이에요."]
 
+    heading = lines[0]  # [AI 추가] 261016 소리로 읽을 첫 문장
+    closing = "궁금한 소식을 말씀해 주세요."  # [AI 수정] 261016 소리로도 읽어야 해서 따로 둔다
     # 묶음(지자체·마을이장·복지)으로 물었으면 줄마다 출처를 붙이지 않는다 — 다른 묶음까지 섞어 읽는 것처럼 들린다 [AI 추가] 260930
     lines += notice_lines(shown, with_source=not (q.source or q.category))
-    lines.append("궁금한 소식을 말씀해 주세요.")
+    lines.append(closing)
 
     return {
         "notice_list": notices,
         "action": "OPEN_NOTICE_LIST",
         "notice_context": {**context, "items": shown},  # [AI 수정] 260929 화면에 보여준 목록 (번호 선택 기준)
-        "response": "\n".join(lines),
+        "response": "\n".join(lines),  # 화면·자막·테스트에는 공지 목록까지 전부 보여준다
+        "speech": [heading, closing],  # [AI 추가] 261016 소리로는 첫 문장과 마지막 안내만 읽는다 (공지 목록은 화면에 보인다)
     }
 
 
@@ -272,7 +278,9 @@ def nav_label(step: int) -> str:  # -1 -> "바로 전에 올라온 소식이에�
         return "바로 전에 올라온 소식이에요." if step < 0 else "바로 다음에 올라온 소식이에요."
     return f"{abs(step)}개 {'전' if step < 0 else '뒤'}에 올라온 소식이에요."
 
-def ask_notice_selection(candidates: list[dict], q: NoticeSearchQuery) -> str:  # 후보가 여럿이면 임의로 고르지 않고 묻는다
+NOTICE_SELECTION_CLOSING = "어느 것을 말씀하시는지 번호로 알려주세요."  # [AI 추가] 261016
+
+def ask_notice_selection(candidates: list[dict], q: NoticeSearchQuery) -> dict:  # 후보가 여럿이면 임의로 고르지 않고 묻는다 [AI 수정] 261016 화면 문장과 읽기 문장을 함께 돌려준다
     label = "·".join(q.include_keywords)
     if label:
         head = f"{label} 관련 소식이 여러 개 있어요."
