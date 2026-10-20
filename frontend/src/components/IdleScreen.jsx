@@ -87,8 +87,8 @@ function buildSlides(panel) {
       icon: <IdleSymbol src={idleHelpIcon} />,
       title: helpEmpty ? '지금은 모집 중인\n품앗이가 없어요' : '오늘 품앗이 현황',
       lines: helpEmpty
-        ? ['일손이 필요하면', "'모집하기'를 눌러보세요."]
-        : [`모집 중 ${helpOpen}건`, '오전과 오후 일정을 확인해보세요'],
+        ? ['일손이 필요하면', '‘모집하기’를 눌러보세요.'] // RUN020 시안 따옴표
+        : [`모집 중 ${helpOpen}건`, '오전과 오후 일정을 확인해보세요.'],
       chip: '화면을 누르면 품앗이로 이동',
       screen: 'E-01',
     },
@@ -102,7 +102,7 @@ function buildSlides(panel) {
         ? ['날짜가 정해지면', '여기에 알려드려요.']
         : marketLines,
       chip: '화면을 누르면 공동구매로 이동',
-      screen: 'D-01',
+      screen: 'D-00', // RUN009 공동구매 첫 화면
     },
   ];
 }
@@ -359,6 +359,7 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
   return (
     // 카드 뒤 흐림 판은 홈과 같은 공통 메뉴 블러. 1168:9841
     <PhotoShell
+      scene="intro"
       screen="A-01"
       menuBlur
       title={slideHello}

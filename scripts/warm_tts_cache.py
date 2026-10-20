@@ -4,7 +4,7 @@
 같은 문장·속도는 캐시에서 즉시 나오므로(실측 0.03초, 새로 합성하면 약 5~8초),
 시연 시작 전에 한 번 돌려두면 이 문구들이 나올 때는 기다림이 거의 없다.
 
-실행: python scripts/warm_tts_cache.py [--base http://211.233.192.254/api]
+실행: python scripts/warm_tts_cache.py [--base https://maeuli.kr/api]
 (기본은 로컬 http://localhost:8000/api. 시연 전 클라우드에도 한 번 더 --base로 돌려야 한다)
 """
 import argparse

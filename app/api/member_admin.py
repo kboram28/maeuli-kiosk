@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.admin_auth import accessible_villages, require_roles
 from app.core.audit import write_audit
+from app.core.crypto import decrypt_text, encrypt_text  # [백엔드 추가] 261019
 from app.core.db import get_session
 from app.core.errors import AppError, validation_failed
 from app.core.redis_client import redis_client
@@ -188,9 +189,12 @@ async def register_member(data: MemberRegisterIn,
     # 진짜 동명이인+생일까지 같은 두 사람일 수도 있어서 확정 거절은 아니다. 담당자가 한 번 더
     # 확인(confirmed=true)하면 등록을 진행한다. 실제로 구분 안 되는 상황(PIN까지 겹침)은
     # 아래 _check_pin에서 그대로 막는다.
-    existing = (await db.execute(
-        select(Member).where(Member.village_id == data.village_id, Member.name == data.name,
-                             Member.birth_date == data.birth_date))).scalars().first()
+    # [백엔드 수정] 261019 — name이 암호화 저장으로 바뀌어 DB가 직접 비교 못 한다.
+    # 같은 마을·생년월일 후보를 가져와 앱에서 복호화해 이름이 같은지 본다(pin_collides와 같은 패턴).
+    same_birth = (await db.execute(
+        select(Member).where(Member.village_id == data.village_id,
+                             Member.birth_date == data.birth_date))).scalars().all()
+    existing = next((m for m in same_birth if decrypt_text(m.name) == data.name), None)
     if existing and not data.confirmed:
         raise AppError("DUPLICATE_REQUEST", 409, "같은 마을·이름·생년월일 회원이 이미 있음", "reprompt",
                        ["이미 등록된 회원과 이름·생년월일이 같아요.", "다른 분이면 확인하고 다시 등록해 주세요."],
@@ -198,7 +202,7 @@ async def register_member(data: MemberRegisterIn,
 
     await _check_pin(db, data.village_id, data.birth_date, data.pin)
 
-    member = Member(member_id=uuid.uuid4(), village_id=data.village_id, name=data.name,
+    member = Member(member_id=uuid.uuid4(), village_id=data.village_id, name=encrypt_text(data.name),
                     birth_date=data.birth_date, gender=data.gender,
                     registration_status="REGISTERED", pin_hash=hash_secret(data.pin))
     db.add(member)
@@ -228,22 +232,27 @@ async def list_members(village_id: uuid.UUID | None = None, q: str | None = None
             raise AppError("SCOPE_DENIED", 403, "담당 지역 밖 마을", "none", ["담당 지역이 아니에요."])
         village_ids = {village_id}
 
-    stmt = select(Member).where(Member.village_id.in_(village_ids or [uuid.uuid4()])) \
-        .order_by(Member.name, Member.member_id)
-    if q:
-        stmt = stmt.where(Member.name.contains(q))
+    # [백엔드 수정] 261019 — name이 암호화 저장으로 바뀌어 DB가 직접 정렬·검색(contains) 못 한다.
+    # 범위 안 전체를 가져와(이미 cursor도 전체를 메모리에 올려 자르는 방식이었음) 앱에서
+    # 복호화 후 검색·정렬한다. 담당 지역 단위라 회원 수가 많지 않아 성능 영향 없음.
+    stmt = select(Member).where(Member.village_id.in_(village_ids or [uuid.uuid4()]))
     if registration_status:
         stmt = stmt.where(Member.registration_status == registration_status)
     rows = (await db.execute(stmt)).scalars().all()
 
+    decrypted = [(m, decrypt_text(m.name)) for m in rows]
+    if q:
+        decrypted = [(m, nm) for m, nm in decrypted if q in nm]
+    decrypted.sort(key=lambda pair: (pair[1], str(pair[0].member_id)))
+
     village_names = {v.village_id: v.village_name for v in villages}
     start = int(cursor) if cursor and cursor.isdigit() else 0
-    page = rows[start:start + limit]
+    page = decrypted[start:start + limit]
     items = [MemberListItemOut(
-        member_id=m.member_id, name=m.name, village_name=village_names.get(m.village_id, ""),
+        member_id=m.member_id, name=nm, village_name=village_names.get(m.village_id, ""),
         birth_year=m.birth_date.year, registration_status=m.registration_status,
-        locked=m.account_locked_at is not None) for m in page]
-    next_cursor = str(start + limit) if start + limit < len(rows) else None
+        locked=m.account_locked_at is not None) for m, nm in page]
+    next_cursor = str(start + limit) if start + limit < len(decrypted) else None
     return MembersOut(items=items, next_cursor=next_cursor)
 
 
@@ -259,7 +268,7 @@ async def get_member(member_id: uuid.UUID,
     village = await db.get(Village, member.village_id)
 
     return MemberDetailOut(
-        member_id=member.member_id, name=member.name, village_id=member.village_id,
+        member_id=member.member_id, name=decrypt_text(member.name), village_id=member.village_id,
         village_name=village.village_name, birth_date=member.birth_date, gender=member.gender,
         registration_status=member.registration_status, profile_version=member.profile_version,
         pin_status=PinStatusOut(

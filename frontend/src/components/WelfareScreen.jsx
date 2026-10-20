@@ -8,6 +8,9 @@ import { goToScreen } from '../screenFlow';
 import { useSpokenLines } from '../kiosk/speech/announce';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
+// RUN064 복지소식 — 분류 심볼(하트) · 목록 줄 문서 심볼
+import catWelfare from '../assets/photo/cat-welfare.svg';
+import rowDoc from '../assets/photo/row-doc.svg';
 
 function periodText(start, end) {
   const from = start ? toKoreanDate(start) : '';
@@ -31,6 +34,7 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
   const [failed, setFailed] = useState(false);
   useSpokenLines(failed, ['잠시 문제가 생겼어요', '지금은 복지 정보를 불러오지 못했어요.']);
   const [reloadKey, setReloadKey] = useState(0);
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -55,16 +59,22 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
   };
 
   const empty = !failed && items && items.length === 0;
+  const rows = items || [];
+  const pages = Math.max(1, Math.ceil(rows.length / 3));
+  const safePage = Math.min(page, pages - 1);
+  const slice = rows.slice(safePage * 3, safePage * 3 + 3);
 
   return (
     <NoticeShell
       screen="W-01"
-      brand="복지 정보"
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
-      label="지원 사업"
+      title="복지소식"
+      guide="도움받을 수 있는 소식을 확인해요."
+      shiftWelcome
+      tone={failed || empty ? 'paper' : 'board'}
+      overlay={<img className="photo-cat-icon" src={catWelfare} alt="" />}
     >
-      <AccessibleText className="welfare-heading">지원 사업</AccessibleText>
       {failed ? (
         <div className="welfare-state">
           <AccessibleText className="welfare-state-title">잠시 문제가 생겼어요</AccessibleText>
@@ -82,24 +92,35 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
           <HelpPress className="notice-ghost" label="처음으로" onActivate={() => goToScreen('A-05')} />
         </div>
       ) : null}
-      <div className="welfare-list">
-        {(items || []).map((item) => (
-          <button
-            type="button"
-            className="welfare-card"
-            key={item.program_id}
-            onClick={() => openProgram(item)}
-          >
-            <AccessibleText className="welfare-card-title">{item.title}</AccessibleText>
-            <span className="welfare-view">보기</span>
-            {periodText(item.application_start, item.application_end) ? (
-              <AccessibleText className="welfare-card-period">
-                {`신청 기간 ${periodText(item.application_start, item.application_end)}`}
-              </AccessibleText>
-            ) : null}
-          </button>
-        ))}
-      </div>
+      {rows.length ? (
+        <div className="photo-notice-board">
+          <div className="photo-notice-rows">
+            {slice.map((item) => (
+              <button
+                type="button"
+                className="photo-notice-row"
+                key={item.program_id}
+                onClick={() => openProgram(item)}
+              >
+                <img className="notice-row-icon" src={rowDoc} alt="" />
+                {/* 시안: 제목 44 + 「신청 기간」 2줄 (40 Bold) */}
+                <span className="welfare-row-text">
+                  <AccessibleText as="span" className="welfare-row-title">{item.title}</AccessibleText>
+                  {item.application_start || item.application_end ? (
+                    <AccessibleText as="span" className="welfare-row-period">{`신청 기간\n${periodText(item.application_start, item.application_end)}`}</AccessibleText>
+                  ) : null}
+                </span>
+                <span className="photo-notice-view">보기</span>
+              </button>
+            ))}
+          </div>
+          <div className="photo-notice-pager">
+            <HelpPress className="photo-notice-page" label="이전" disabled={safePage <= 0} onActivate={() => setPage((current) => Math.max(0, current - 1))} />
+            <AccessibleText className="photo-notice-page-label">{`${safePage + 1} / ${pages}쪽`}</AccessibleText>
+            <HelpPress className="photo-notice-page" label="다음" disabled={safePage >= pages - 1} onActivate={() => setPage((current) => Math.min(pages - 1, current + 1))} />
+          </div>
+        </div>
+      ) : null}
     </NoticeShell>
   );
 }
@@ -132,10 +153,11 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
   return (
     <NoticeShell
       screen="W-02"
-      brand="복지 정보"
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
-      label="지원 사업 내용"
+      title="복지소식"
+      guide="도움받을 수 있는 소식을 확인해요."
+      tone="paper"
     >
       {failed ? (
         <div className="welfare-state">

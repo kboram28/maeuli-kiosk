@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 
-BASE = "http://211.233.192.254/api"
+BASE = "https://maeuli.kr/api"
 K = {"X-Kiosk-Key": "dev-kiosk-key"}
 OUT_DIR = Path(__file__).parent / "reports"
 OUT_DIR.mkdir(exist_ok=True)

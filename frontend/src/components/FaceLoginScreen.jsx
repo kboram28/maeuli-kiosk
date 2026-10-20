@@ -18,11 +18,12 @@ import PhotoShell from './PhotoShell';
 /* 카메라 상태 코드 → 시안 여섯 장. 읽는 문장은 기존 그대로다. */
 function loginLook({ copy, statusCode, showCount }) {
   if (copy.title === '확인하고 있어요') {
-    return { guide: '확인하고 있어요.', hint: '잠시만 기다려주세요.', look: 'check', feed: true };
+    return { guide: '확인하고 있어요.', hint: '잠시만 기다려주세요.', look: 'check', feed: true }; // RUN025
   }
   if (copy.title === '얼굴로 확인이 안 됐어요') {
-    const hint = copy.sub === '번호로 확인할게요' ? '번호로 확인할게요.' : copy.sub;
-    return { guide: '얼굴로 확인이 안 됐어요.', hint, look: 'warn', feed: false };
+    // RUN026 — 번호로 넘어갈 때는 2줄 안내
+    const hint = copy.sub === '번호로 확인할게요' ? '번호로 확인할게요.\n2초 뒤 생년월일 입력 화면으로 넘어가요.' : copy.sub;
+    return { guide: '얼굴로 확인이\n안 됐어요.', hint, look: 'warn', feed: false };
   }
   if (
     statusCode === 'CAMERA_ERROR'
@@ -30,13 +31,14 @@ function loginLook({ copy, statusCode, showCount }) {
     || copy.title === '카메라가 준비되지 않았어요'
     || copy.title === '카메라가 꺼져 있어요'
   ) {
-    return { guide: '카메라가 준비되지 않았어요.', hint: '번호로 확인할게요.', look: 'camera', feed: false };
+    // RUN027
+    return { guide: '카메라가\n준비되지 않았어요.', hint: '번호로 확인할게요.\n2초 뒤 생년월일 입력 화면으로 넘어가요.', look: 'camera', feed: false };
   }
   if (showCount || statusCode === 'HOLDING') {
-    return { guide: '그대로 계세요.', hint: '3초 동안 움직이지 말아주세요.', look: 'hold', feed: true };
+    return { guide: '그대로 계세요.', hint: '3초면 끝나요.', look: 'hold', feed: true }; // RUN023
   }
   if (statusCode === 'NO_FACE' || copy.title.startsWith('얼굴이 안 보여요')) {
-    return { guide: '얼굴이 안 보여요.', hint: '얼굴을 동그라미 안에 맞춰주세요.', look: 'warn', feed: false };
+    return { guide: '얼굴이 안 보여요.', hint: '카메라 쪽으로 와주세요.', look: 'warn', feed: false }; // RUN024
   }
   if (WARN_CODES.has(statusCode)) {
     return { guide: copy.title, hint: copy.sub, look: 'warn', feed: true };
@@ -202,12 +204,13 @@ export default function FaceLoginScreen({ fontSizeMode, onToggleFontSize }) {
     <PhotoShell
       screen="A-06"
       title="얼굴로 본인확인"
-      guide={view.guide}
-      note="사진은 저장하지 않아요."
+      guide="사진은 저장하지 않아요."
+      note={view.guide}
+      noteInset
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
     >
-      <section className="photo-face-card" data-geometry-lock aria-label="얼굴로 본인 확인">
+      <section className={`photo-face-card photo-face-card--login${String(view.hint).includes('\n') ? ' is-two' : ''}`} data-geometry-lock aria-label="얼굴로 본인 확인">
         <FacePreview
           progress={progress}
           tone={tone}

@@ -58,12 +58,20 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
     const sessionId = window.sessionStorage.getItem(SESSION_ID_KEY);
     const parsed = toApiBirthDate(birthRaw);
 
-    // 생년월일이 없거나 형식이 깨졌으면 API 를 부르지 않고 생년월일 단계로
-    if (!parsed.ok || !sessionId) {
+    // 생년월일이 없으면 그 단계로 돌려보낸다. 세션이 없으면 날짜를 지우지 않고 이유를 보여 준다.
+    // 세션이 없을 때 날짜 화면으로 보내면, 비밀번호를 눌러도 다음 화면으로 안 간 것처럼 보인다.
+    if (!parsed.ok) {
       isSubmittingRef.current = false;
       setBusy(false);
       clearBirthDigits();
+      setIdentityScreenError(['생년월일을 다시 눌러 주세요.']);
       goToScreen('A-02');
+      return;
+    }
+    if (!sessionId) {
+      isSubmittingRef.current = false;
+      setBusy(false);
+      setError('서버에 연결되지 않아 확인을 마치지 못했어요. 잠시 뒤 다시 눌러 주세요.');
       return;
     }
 
@@ -166,6 +174,7 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
 
   return (
     <PhotoShell
+      scene="intro"
       screen="A-03"
       blurBehind
       brandBlur
@@ -192,7 +201,7 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
           <IdentitySteps step={2} />
           <div className="photo-pin-row">
             {[0, 1, 2, 3].map((index) => (
-              <span key={index} className={`photo-pin${error ? ' is-error' : ''}`}>
+              <span key={index} className={`photo-pin${error ? ' is-error' : ''}${digits.length > index ? ' is-filled' : ''}`}>
                 {digits.length > index ? '●' : '—'}
               </span>
             ))}

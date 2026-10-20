@@ -19,4 +19,6 @@ pytest
 
 # # [AI 추가] 261006
 langchain-typesafe  # [백엔드 추가] 261008 — Supervisor/장터 Jev 라우팅(TypeSafeClassifier)에 필요
-pgvector  # [백엔드 추가] 261012 — 얼굴 임베딩 컬럼(member.face_embedding) SQLAlchemy 타입에 필요
+cryptography  # [백엔드 추가] 261019 — member.face_embedding(얼굴 특징값) 암호화 저장에 필요
+pgvector  # [백엔드 추가] 261012 — 지금은 쓰는 컬럼 없지만, 옛 마이그레이션(a91fee0fa363)이
+          # import해서 마이그레이션 히스토리 재생에 필요 — 지우지 말 것
