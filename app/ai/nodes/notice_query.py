@@ -365,24 +365,24 @@ NOTICE_FOLLOWUP_CHOICE = Choice(
     },
 )
 
-
+# 현재 사용자가 보던 공지에 대한 처리: 다시 보기, 전/후 공지 조회, 현 공지 질문. 보던 것이 아니면 None.
 def classify_current_followup(text: str, current_title: Optional[str]) -> Optional[NoticeSearchQuery]:
     # 미리 규칙으로 거르지 않는다 ("이건 진짜 군청 공지야" 도 그 공지에 대한 질문이다)
-    answer = notice_followup_classifier.invoke({
+    answer = notice_followup_classifier.invoke({  # 사용자가 보던 공지면 Jev로 처리
         "state": {"user_message": text, "current_notice_title": current_title},
         "questions": {"followup": NOTICE_FOLLOWUP_CHOICE},
     }).choices["followup"]
     print("[notice-jev] followup ->", {"choice": answer.choice, "confidence": answer.confidence})
-    if answer.choice == "current_notice":
+    if answer.choice == "current_notice":  # 현 공지 다시 보기
         return NoticeSearchQuery(intent="REFERENCE")
-    if answer.choice == "previous_notice":
+    if answer.choice == "previous_notice":  # 예전 공지 보기
         return NoticeSearchQuery(intent="REFERENCE", previous=True)
-    if answer.choice == "current_question":
+    if answer.choice == "current_question":  # 현재 공지에 대한 질문
         return NoticeSearchQuery(intent="QUESTION")
-    if answer.choice in ("older_notice", "newer_notice"):  # 방향은 Jev, 개수("두 개 전")는 Python [AI 추가] 261011
+    if answer.choice in ("older_notice", "newer_notice"):  # 이전/다음 공지. 방향은 Jev로, 개수("두 개 전")는 규칙 기반으로 판단 [AI 추가] 261011
         n = nav_count(fast_text(text)) or 1
         return NoticeSearchQuery(intent="REFERENCE", step=(-n if answer.choice == "older_notice" else n))
-    return None
+    return None  # 사용자가 보던 공지가 아닌 경우
 
 
 def parse_notice_rules(text: str, current_notice_id: Optional[str]) -> Optional[NoticeSearchQuery]:  # 현재 발화에 예측 가능한 용어가 들어갔을 때 현재 발화의 의도와 검색조건을 해석

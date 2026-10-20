@@ -1,0 +1,29 @@
+# CLOVA Speech(스트리밍, gRPC) 버전 STT 서버. Whisper 버전은 stt/Dockerfile 그대로 둔다.
+# 모델을 내려받지 않으므로(외부 API) 이미지가 작고 빌드가 빠르다.
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# 브라우저 녹음 → 16kHz·1채널·16bit raw PCM 변환용
+RUN apt-get update && apt-get install -y \
+    ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir --upgrade pip
+
+RUN pip install --no-cache-dir \
+    grpcio \
+    grpcio-tools \
+    protobuf \
+    fastapi \
+    uvicorn \
+    python-multipart
+
+COPY server /app/server
+
+# server_clova.py 의 `import nest_pb2` 가 찾을 수 있도록 /app(uvicorn 실행 위치)에 생성한다.
+RUN python -m grpc_tools.protoc -I server --python_out=. --grpc_python_out=. server/nest.proto
+
+EXPOSE 8002
+
+CMD ["uvicorn", "server.server_clova:app", "--host", "0.0.0.0", "--port", "8002"]
