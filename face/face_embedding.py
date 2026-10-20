@@ -3,6 +3,9 @@
 webcam_insightface.py와 같은 모델(buffalo_m, detection + recognition)을 쓴다.
 반환하는 임베딩은 L2 정규화된 값이라, 백엔드(pgvector)에서는 코사인 거리(<=>)로 비교하면 된다.
 """
+import shutil
+from pathlib import Path
+
 import cv2
 import numpy as np
 import onnxruntime as ort
@@ -13,6 +16,20 @@ MIN_FACE_SIZE = 80   # 얼굴 박스의 짧은 변(px). 이보다 작으면 너�
 
 _app = None
 
+
+# [백엔드 추가] 261020 — insightface가 buffalo_m 모델을 처음 내려받을 때, 압축을 풀면서
+# ~/.insightface/models/buffalo_m/buffalo_m/*.onnx 처럼 한 겹 더 중첩된 폴더에 풀어놓는
+# 경우가 있다(라이브러리 쪽 알려진 동작). 이러면 "detection" 모델을 못 찾아 바로 죽는데,
+# 사람이 매번 수동으로 옮겨야 해서 팀원마다 똑같이 걸린다 — 그래서 자동으로 고친다.
+def _fix_nested_model_dir(name: str = "buffalo_m") -> None:
+    root = Path.home() / ".insightface" / "models" / name
+    nested = root / name
+    if nested.is_dir():
+        for f in nested.iterdir():
+            shutil.move(str(f), str(root / f.name))
+        nested.rmdir()
+
+
 # [AI 추가] 261013
 def build_app(allowed_modules=('detection', 'recognition'), **kwargs):
     """모델을 불러온다. camera_server.py는 고개 각도(landmark_3d_68)·라이브니스까지 더해서 쓴다."""
@@ -22,8 +39,16 @@ def build_app(allowed_modules=('detection', 'recognition'), **kwargs):
         kwargs['sess_options'] = ort.SessionOptions()
         kwargs['sess_options'].intra_op_num_threads = 4
         kwargs['sess_options'].add_session_config_entry('session.intra_op.allow_spinning', '0')
-    app = FaceAnalysis(name='buffalo_m', providers=['CPUExecutionProvider'],
-                       allowed_modules=list(allowed_modules), **kwargs)
+    _fix_nested_model_dir()  # [백엔드 추가] 261020 — 이전에 한 번이라도 걸렸던 적 있으면 여기서 바로 풀림
+    try:
+        app = FaceAnalysis(name='buffalo_m', providers=['CPUExecutionProvider'],
+                           allowed_modules=list(allowed_modules), **kwargs)
+    except AssertionError:
+        # [백엔드 추가] 261020 — 처음 내려받는 PC는 압축이 풀리고 나서야 중첩 여부를 알 수 있어서,
+        # 여기서 한 번 더 고치고 재시도한다(매번 사람이 손으로 옮기지 않아도 되게).
+        _fix_nested_model_dir()
+        app = FaceAnalysis(name='buffalo_m', providers=['CPUExecutionProvider'],
+                           allowed_modules=list(allowed_modules), **kwargs)
     app.prepare(ctx_id=-1, det_size=(320, 320))  # 웹캠 얼굴은 가까워서 320이면 충분
     return app
 

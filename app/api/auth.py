@@ -25,12 +25,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.app_config import get_config_float, get_config_int
 from app.core.audit import write_audit
 from app.core.crypto import (cosine_distance, decrypt_embedding, decrypt_text,  # [백엔드 추가] 261019
-                             encrypt_embedding)
+                             encrypt_embedding, encrypt_text)
 from app.core.db import get_session
 from app.core.errors import AppError, validation_failed
 from app.core.kiosk import get_device, parse_bearer, require_session, session_key, token_key
 from app.core.redis_client import redis_client
-from app.core.security import verify_secret
+from app.core.security import hash_secret, verify_secret
 from app.core.time import to_kst_iso, utcnow
 from app.models import (DeviceMemberLock, IdentityAttempt, InfoChangeRequest, KioskDevice,
                         KioskSession, Member, Village)
@@ -471,6 +471,52 @@ async def delete_face(session_id: uuid.UUID,
                 target_type="member", target_id=str(member.member_id))
     await db.commit()
     return FaceRegisterOut(registered=False)
+
+
+# ── 회원 탈퇴(개인정보 전체 삭제) [백엔드 추가] 261020 ───────
+# 지금까지 생체정보(얼굴)만 지울 수 있었다 — 이름·연락처·PIN 등 나머지 개인정보는
+# 지울 방법이 없었다. "보관·삭제·권한 최소 구현" 중 삭제 부분. 얼굴 삭제와 같은 이유로
+# PIN으로 다시 확인한 세션에서만 허용한다(생체정보보다도 더 되돌릴 수 없는 작업이라서).
+#
+# 회원 행(row) 자체는 지우지 않는다 — 다른 회원의 기록(예: 내가 모집한 품앗이에 다른
+# 사람이 지원한 내역)이 이 member_id를 참조하고 있어서, 행을 통째로 지우면 그 기록들이
+# 깨진다. 대신 식별 가능한 정보(이름·연락처·얼굴·PIN)를 전부 지우거나 알아볼 수 없게
+# 바꾸고 registration_status를 WITHDRAWN으로 바꾼다 — 로그인 조회(verify_identity,
+# verify_identity_face)는 이미 registration_status=="REGISTERED"만 찾으므로, 탈퇴한
+# 회원은 별도 코드 변경 없이 자동으로 로그인 후보에서 빠진다.
+# audit_log는 원래도 회원 ID(UUID)·행동 종류만 남기고 개인정보 자체는 안 남기므로,
+# 탈퇴 기록(누가 언제 탈퇴했는지)은 그대로 남아 추적 가능하다.
+class WithdrawalIn(BaseModel):
+    confirmed: bool = False
+
+
+class WithdrawalOut(BaseModel):
+    withdrawn: bool
+    sentences: list[str]
+
+
+@router.post("/sessions/{session_id}/identity/withdrawal", response_model=WithdrawalOut,
+             tags=["identity"], summary="회원 탈퇴(개인정보 전체 삭제)")
+async def withdraw_member(session_id: uuid.UUID, data: WithdrawalIn,
+                          state: dict = Depends(require_session),
+                          db: AsyncSession = Depends(get_session)):
+    await _require_pin_verified(db, session_id, state)
+    if not data.confirmed:
+        raise AppError("CONFIRMATION_REQUIRED", 400, "사용자 확인이 필요함", "reprompt",
+                       ["정말 탈퇴하시겠어요?", "확인해 주세요."])
+
+    member = await db.get(Member, uuid.UUID(state["member_id"]))
+    member.name = encrypt_text("(탈퇴한 회원)")
+    member.phone = None
+    member.face_embedding = None
+    member.face_consent_at = None
+    member.pin_hash = hash_secret(uuid.uuid4().hex)  # 아무도 알 수 없는 값으로 — 이 PIN으로는 로그인 불가
+    member.registration_status = "WITHDRAWN"
+    write_audit(db, stage="SAVE", actor_type="MEMBER", result="SUCCESS",
+                session_id=session_id, member_id=member.member_id,
+                target_type="member", target_id=str(member.member_id))
+    await db.commit()
+    return WithdrawalOut(withdrawn=True, sentences=["탈퇴 처리됐어요.", "그동안 이용해 주셔서 감사해요."])
 
 
 # ── 얼굴 대조(본인 확인) [백엔드 추가] 261012 ────────────────

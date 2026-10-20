@@ -7,12 +7,17 @@
 # ============================================================
 
 import time  # [AI 추가] 261019
+import uuid
 import requests
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, Depends, File, UploadFile
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.db import get_session
 from app.core.errors import AppError
+from app.core.kiosk import require_valid_session  # [백엔드 추가] 261020
+from app.models import SttTranscript  # [백엔드 추가] 261020
 
 router = APIRouter(tags=["stt"])
 
@@ -28,7 +33,9 @@ class SttOut(BaseModel):
 
 
 @router.post("/stt", response_model=SttOut, summary="녹음한 소리를 글자로 바꿈")
-async def create_transcript(audio: UploadFile = File(...)):
+async def create_transcript(audio: UploadFile = File(...),
+                            state: dict = Depends(require_valid_session),
+                            db: AsyncSession = Depends(get_session)):
     content = await audio.read()
     if not content:
         raise AppError("VALIDATION_FAILED", 400, "소리 파일이 비어 있음", "reprompt",
@@ -60,4 +67,11 @@ async def create_transcript(audio: UploadFile = File(...)):
         raise AppError("SPEECH_RECOGNITION_FAILED", 422, "인식된 말이 없음", "reprompt",
                        ["잘 못 들었어요. 다시 한번 말씀해 주세요."])
 
-    return SttOut(text=text, language=data.get("language"), duration_sec=data.get("duration_sec"))
+    language = data.get("language")
+    duration_sec = data.get("duration_sec")
+    # [백엔드 추가] 261020 — STT 결과 저장("음성과 얼굴 연동하기" 중 저장 부분)
+    db.add(SttTranscript(stt_transcript_id=uuid.uuid4(), session_id=uuid.UUID(state["session_id"]),
+                         text=text, language=language, duration_sec=duration_sec))
+    await db.commit()
+
+    return SttOut(text=text, language=language, duration_sec=duration_sec)
