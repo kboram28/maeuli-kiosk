@@ -140,7 +140,7 @@ async def my_applications(member: dict = Depends(require_member),
 # 보여주지 않습니다"와도 맞는다. interests[]는 그 11종의 "관심·이용 설정" 분류 대신
 # 이미 만들어 둔 복지 관심 등록(WelfareInterest)을 보여준다. last_confirmed_at도
 # member_category_value가 없어 그 분류별 확인일을 못 구하므로, 등록일(created_at)로 갈음한다.
-REGISTRATION_STATUS_LABELS = {"REGISTERED": "등록됨"}
+REGISTRATION_STATUS_LABELS = {"REGISTERED": "등록됨", "WITHDRAWN": "탈퇴함"}  # [백엔드 추가] 261020
 
 
 class ProfileOut(BaseModel):
