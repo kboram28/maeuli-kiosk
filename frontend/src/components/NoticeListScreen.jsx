@@ -275,7 +275,7 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
         </div>
       </>
     );
-  } else if (items && mode === 'office') {
+  }   else if (items && mode === 'office') {
     // 그 분류에 공지가 없으면 빈 목록 화면(S-04e)을 연다.
     body = officeItems.length === 0
       ? <NoticeState onRetry={retry} />

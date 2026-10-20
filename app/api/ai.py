@@ -87,7 +87,7 @@ ACTION_SCREEN_MAP = {
     # 잘못 E-09로 보내던 것을 E-06(목록)으로 바로잡음. 선택만 하고 아직 확정 전(APPLY_SELECTED)은
     # 이 대화가 화면이 필요로 하는 값(E-07/E-08)을 갖고 있지 않아 화면 이동을 안 한다.
     "PUMASI_HELP_REQUEST_LIST": "E-06",
-    "PUMASI_APPLY_LIST": "E-06",
+    "PUMASI_APPLY_LIST": "E-06",  # PUMASI_APPLY_LIST -> pumasi_apply_selection
     # [백엔드 추가] 260930 — 비회원이 "지원하고 싶어"라고 하면 "지원은 본인 확인 뒤에, 목록은
     # 볼 수 있어요"라고 말은 하면서 화면은 안 움직이고 있었음. E-06은 본인 확인 없이도 목록을
     # 스스로 불러오는 화면이라(GET /help-requests가 비회원도 허용), 말한 대로 화면도 보여준다.
@@ -98,7 +98,7 @@ ACTION_SCREEN_MAP = {
     # 프론트 요청(frontend_ver2 fa78538)에 맞춰 help_request_id 도 같이 내려준다.
     "pumasi_apply_confirm": "E-07",
     # 품앗이 — 지원 취소(260928). 목록·취소 완료 모두 "내 품앗이"(E-10)에서 그대로 보인다.
-    "PUMASI_CANCEL_LIST": "E-10",
+    "pumasi_cancel_selection": "E-10",  # PUMASI_CANCEL_LIST -> pumasi_cancel_selection
     "PUMASI_CANCEL_COMPLETED": "E-10",
     # [백엔드 수정] 260929 — "내가 지원한 품앗이 보여줘"처럼 내 지원 내역만 요청한 경우, 모델이
     # PUMASI_HELP_REQUEST_LIST(지원 가능 목록, E-06)와 구분되는 값을 새로 내려주게 됨.
@@ -118,10 +118,10 @@ ACTION_SCREEN_MAP = {
     "MARKET_REQUEST_SUBMITTED": "D-05",
     "OPEN_MARKET_HISTORY": "D-06",
     # 장터 — 주문 취소(260929). "취소할 물건" 목록도, 방금 취소가 끝난 것도 모두 내 신청내역(D-06)에서
-    # 그대로 보인다. 품앗이 지원 취소(PUMASI_CANCEL_LIST/COMPLETED → E-10)와 같은 원칙.
+    # 그대로 보인다. 품앗이 지원 취소(pumasi_cancel_selection, PUMASI_COMPLETED → E-10)와 같은 원칙.
     # [백엔드 수정] 260929 — 모델이 주문 취소 목록을 내려줄 때 화면 이동 매핑이 빠져 있어서
     # 내용은 읽어주는데 화면은 그대로였던 문제를 SHOW_NOTICE_ANSWER 건과 같은 방식으로 바로잡음.
-    "MARKET_CANCEL_LIST": "D-06",
+    "market_cancel_selection": "D-06",  # MARKET_CANCEL_LIST -> market_cancel_selection
     "MARKET_CANCEL_COMPLETED": "D-06",
     # [백엔드 추가] 261008 — 취소할 물건을 하나로 정하고 "정말 취소할까요?" 확인 질문을 하는 시점도
     # 같은 원칙으로 D-06. market_cancel(방문일·품목·예상금액)을 같이 내려준다(프론트 요청).

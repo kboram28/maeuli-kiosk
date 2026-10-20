@@ -35,6 +35,7 @@ from app.api.market import (
 )
 from app.core.admin_auth import accessible_villages, require_roles
 from app.core.audit import write_audit
+from app.core.crypto import decrypt_text  # [백엔드 추가] 261019
 from app.core.db import get_session
 from app.core.errors import AppError, permission_denied, validation_failed
 from app.core.redis_client import redis_client
@@ -210,7 +211,7 @@ async def pickup_list(visit_id: str,
             .order_by(MarketRequestItem.request_item_id))).scalars().all()
         if not items:
             continue
-        name = members[req.member_id].name if req.member_id in members else "이름 없음"
+        name = decrypt_text(members[req.member_id].name) if req.member_id in members else "이름 없음"
         pickup_label = f"{name} ({req.request_id[-3:]})"
         out_items = []
         for i in items:

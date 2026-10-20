@@ -116,7 +116,7 @@ def market_node(state: AppState):
     phase = state.get("market_order_phase")
 
     # # 주문 취소로 분류 (분류가 필요없는것 먼저 처리해야 속도가 빨라짐)
-    if state.get("action") == "MARKET_CANCEL_LIST":  # 취소할 물건을 고르는 단계 ("계란" 같은 답이 구매로 가지 않도록 가장 먼저 본다) [AI 추가] 260929
+    if state.get("action") == "market_cancel_selection":  # 취소할 물건을 고르는 단계 ("계란" 같은 답이 구매로 가지 않도록 가장 먼저 본다) [AI 추가] 260929 [AI 수정] 261019
         return {
             "market_intent": "MARKET_CANCEL",
             "active_flow": "market"
@@ -1188,7 +1188,7 @@ class MarketCancelSelectDecision(BaseModel):
 market_cancel_select_model = model.with_structured_output(MarketCancelSelectDecision)
 
 # 흐름 (턴마다 START 에서 다시 시작하므로 action 으로 단계를 이어간다)
-# 1턴: "주문한 거 취소할래" -> market_cancel (취소할 수 있는 주문 품목 목록 표시, action=MARKET_CANCEL_LIST)
+# 1턴: "주문한 거 취소할래" -> market_cancel (취소할 수 있는 주문 품목 목록 표시, action=market_cancel_selection)
 # 2턴: "계란" / "첫 번째" -> market_cancel (선택) -> check_market_cancel (정말 취소할지 질문, action=market_cancel_confirm)
 # 3턴: "응" / "아니" -> market_node 에서 confirm/reject 분류 -> market_cancel -> check_market_cancel -> confirm: connect_backend_market_cancel / reject: 취소하지 않고 끝
 # 1턴에서 이미 물건을 말했으면 ("계란 주문한 거 취소해줘") 목록 없이 바로 확인 질문으로 간다.
@@ -1357,7 +1357,7 @@ def market_cancel_node(state: AppState):  # 구매 취소 노드
         return {}
 
     # 2턴: 목록을 보여준 뒤 사용자가 취소할 물건을 고르는 경우
-    if action == "MARKET_CANCEL_LIST":
+    if action == "market_cancel_selection":  # [AI 수정] 261019
         cancel_list = state.get("market_cancel_list") or []
         decision = select_market_cancel_target(text, cancel_list)
 
@@ -1376,7 +1376,7 @@ def market_cancel_node(state: AppState):  # 구매 취소 노드
         if selected is None:
             return {
                 "response": "어떤 물건을 취소할지 잘 모르겠어요. 목록에서 번호나 물건 이름으로 말씀해 주세요.",
-                "action": "MARKET_CANCEL_LIST"
+                "action": "market_cancel_selection"  # [AI 수정] 261019
             }
 
         return {
@@ -1431,7 +1431,7 @@ def market_cancel_node(state: AppState):  # 구매 취소 노드
         "market_cancel_list": cancel_list,
         "selected_market_cancel": None,
         "response": "\n".join(lines),
-        "action": "MARKET_CANCEL_LIST"
+        "action": "market_cancel_selection"  # [AI 수정] 261019
     }
 
 def route_after_market_cancel(state: AppState):  # (라우팅 함수) 구매 취소를 위해 우선 구매 내역 보여줌
@@ -1525,7 +1525,7 @@ def connect_backend_market_cancel_node(state: AppState):  # 취소를 확정할 
     }
 
 
-# # 구매 변경 # # [AI 추가] 260929 공동구매 화면에서 주문 취소 의사를 밝히면 공동구매 신청내역을 열고 무엇을 취소할지 묻는다 (한번에 1개만 선택 가능)
+# # 구매 수정 # # [AI 추가] 260929 261019 구매 취소와는 다르게, 구매한 물건의 개수 변경하고 싶을 때 (한번에 1개만 선택 가능)
 def market_edit_node(state: AppState):
     return {}
 

@@ -498,7 +498,7 @@ def cancel_fixture(kiosk, monkeypatch):
 def test_cancel_flow_still_works(kiosk, monkeypatch):
     item, cancelled = cancel_fixture(kiosk, monkeypatch)
     out = kiosk.say("품앗이 지원한 거 취소할래", route="PUMASI_CANCEL")
-    assert out["action"] == "PUMASI_CANCEL_LIST"
+    assert out["action"] == "pumasi_cancel_selection"  # [백엔드 수정] 261019 PUMASI_CANCEL_LIST -> pumasi_cancel_selection
     out = kiosk.say("1번")
     assert out["action"] == "pumasi_cancel_confirm"
     out = kiosk.say("응", cancel_confirm="confirm")
@@ -511,7 +511,7 @@ def test_cancel_after_empty_search_goes_to_cancel(kiosk, monkeypatch):
     kiosk.list_filter.results = [pm.PumasiListFilter(place="서울역")]
     kiosk.say("서울역 근처 품앗이 있어?", route="PUMASI_LIST")
     out = kiosk.say("지원한 거 취소할래", empty_list_followup="CANCEL")
-    assert out["action"] == "PUMASI_CANCEL_LIST"
+    assert out["action"] == "pumasi_cancel_selection"  # [백엔드 수정] 261019 PUMASI_CANCEL_LIST -> pumasi_cancel_selection
 
 
 # O. 성능 목표: 아래 말은 품앗이 안에서 GPT 를 한 번도 부르지 않는다 (Jev 는 닫힌 선택에만)

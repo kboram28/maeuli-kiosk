@@ -6,6 +6,7 @@
 # TTS가 /api/tts 로 분리된 것과 같은 구조).
 # ============================================================
 
+import time  # [AI 추가] 261019
 import requests
 from fastapi import APIRouter, File, UploadFile
 from pydantic import BaseModel
@@ -35,6 +36,9 @@ async def create_transcript(audio: UploadFile = File(...)):
     if len(content) > _MAX_AUDIO_BYTES:
         raise AppError("VALIDATION_FAILED", 400, "소리 파일이 너무 큼", "reprompt",
                        ["녹음이 너무 길어요. 짧게 말씀해 주세요."])
+    
+    # docker compose logs -f api stt | findstr /C:"stt timing" 으로 시간 측정
+    t0 = time.perf_counter()  # [AI 추가] 261019 STT 왕복 시간(모델 시간 + 백엔드↔STT 서버 전송) 측정
 
     try:
         response = requests.post(
@@ -48,6 +52,8 @@ async def create_transcript(audio: UploadFile = File(...)):
         # 명세 패턴: 음성 인식 실패는 화면이 다시 말해 달라고 안내하면 된다 (SPEECH_SYNTHESIS_FAILED 와 대칭)
         raise AppError("SPEECH_RECOGNITION_FAILED", 502, "음성 인식 실패", "reprompt",
                        ["잘 못 들었어요. 다시 한번 말씀해 주세요."])
+
+    print(f"[stt timing] backend -> stt server = {time.perf_counter() - t0:.2f}s", flush=True)  # [AI 추가] 261019 STT 왕복 시간(모델 시간 + 백엔드↔STT 서버 전송) 측정
 
     text = (data.get("text") or "").strip()
     if not text:

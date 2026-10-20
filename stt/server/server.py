@@ -2,6 +2,7 @@ import os
 import tempfile
 import uuid
 from pathlib import Path
+import time  # [AI 추가] 261019
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from faster_whisper import WhisperModel
@@ -44,9 +45,14 @@ async def transcribe(audio: UploadFile = File(...)):
     try:
         content = await audio.read()
         temp_path.write_bytes(content)
-
+        
+        # docker compose logs -f api stt | findstr /C:"stt timing" 으로 시간 측정
+        t0 = time.perf_counter()  # [AI 추가] 261019 순수 STT 모델의 인식 시간 측정
+        
         segments, info = model.transcribe(str(temp_path), language="ko", beam_size=5)
         text = "".join(segment.text for segment in segments).strip()
+
+        print(f"[stt timing] model = {time.perf_counter() - t0:.2f}s audio={info.duration:.1f}s", flush=True)  # [AI 추가] 261019 순수 STT 모델의 인식 시간 측정
 
         return {
             "status": "success",

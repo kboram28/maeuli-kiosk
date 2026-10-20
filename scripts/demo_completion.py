@@ -8,6 +8,7 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from sqlalchemy import delete, select
 
+from app.core.crypto import decrypt_text  # [백엔드 추가] 261019
 from app.core.time import KST
 from app.models.mvp import HelpApplication, HelpRequest, HelpRequestEvent, Member, Village
 
@@ -20,9 +21,10 @@ APPLICANTS = (("박순자", date(1951, 7, 4)), ("이만석", date(1945, 11, 28))
 
 
 async def _member_id(s, name: str, birth: date) -> str | None:
-    row = (await s.execute(select(Member.member_id).where(
-        Member.name == name, Member.birth_date == birth))).scalar_one_or_none()
-    return str(row) if row else None
+    # [백엔드 수정] 261019 — name이 암호화 저장이라 DB가 직접 비교 못 한다.
+    candidates = (await s.execute(select(Member).where(Member.birth_date == birth))).scalars().all()
+    match = next((m for m in candidates if decrypt_text(m.name) == name), None)
+    return str(match.member_id) if match else None
 
 
 async def reset_demo_completion(s) -> str:

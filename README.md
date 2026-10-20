@@ -1,12 +1,14 @@
 # M-AI 마을이 백엔드
 
 ## 서버 링크 (네이버클라우드, 팀 공용 개발 서버)
+도메인(`maeuli.kr`) 연결 뒤로 HTTPS 전용이다 — IP(`211.233.192.254`)로 직접 접속하면 인증서가 없어 연결이 끊긴다.
+반드시 아래 도메인 주소를 쓴다.
 | 용도 | 주소 |
 |---|---|
-| 키오스크 화면 (시연용, 빔/모니터로 F11 전체화면) | http://211.233.192.254/?screen=A-01 |
-| 시연 조종 창 (STT 없는 동안 대사 입력용, 같은 크롬에서 열기) | http://211.233.192.254/operator |
-| API 문서 (Swagger) | http://211.233.192.254/api/docs |
-| 헬스 체크 | http://211.233.192.254/api/health |
+| 키오스크 화면 (시연용, 빔/모니터로 F11 전체화면) | https://maeuli.kr/?screen=A-01 |
+| 시연 조종 창 (STT 없는 동안 대사 입력용, 같은 크롬에서 열기) | https://maeuli.kr/operator |
+| API 문서 (Swagger) | https://maeuli.kr/api/docs |
+| 헬스 체크 | https://maeuli.kr/api/health |
 
 ## 로컬 실행 (처음부터)
 1. Docker Desktop 실행
@@ -88,19 +90,21 @@ docker compose exec api python -m scripts.smoke_test
   ```
   docker compose exec api python -m pytest
   python scripts/smoke_test.py                              # 로컬
-  python scripts/smoke_test.py --base http://211.233.192.254/api   # 클라우드
+  python scripts/smoke_test.py --base https://maeuli.kr/api        # 클라우드
   ```
-- 배포(백엔드 변경 시): 클라우드 서버에서 `git pull origin develop` → `docker compose up -d --build api` → 위 smoke_test 재확인.
+- 배포(백엔드 변경 시): 클라우드 서버에서 `git pull origin develop_v2` → `docker compose up -d --build api` → 위 smoke_test 재확인.
 - 배포(프론트 변경 시): 위 배포에 더해 `bash scripts/build_frontend.sh` → `docker compose up -d --force-recreate caddy`.
 - 같은 파일을 서로 건드려서 병합 충돌이 나면, 한쪽을 버리지 않고 두 변경의 의미를 모두 살려서 합친다.
-- `develop_v2`는 현재 운영 중인 시연 서버(211.233.192.254)에는 배포하지 않는다 — 그 서버는 MVP(`develop`) 상태를 유지한다.
+- **(2026-10-19부터) 운영 중인 시연 서버(`maeuli.kr`, 211.233.192.254)는 `develop_v2` 상태다.** MVP 시연이 끝나고
+  버전2로 전환했다 — `develop`(MVP)은 이제 그 서버에 떠 있지 않다.
 
 ### 버전2(MVP 이후) 브랜치 전략
 - MVP 시연(2026-10-01) 상태는 태그 `v1.0-mvp`로 남겨뒀다. 되돌아갈 필요가 있으면 이 태그를 기준으로 삼는다.
-- `develop`은 MVP 라인으로 그대로 유지한다(운영 중인 시연 서버가 바라보는 브랜치). 버전2 작업은 **별도 통합 브랜치 `develop_v2`**에서 진행한다.
+- `develop`은 MVP 라인 코드로 계속 유지하지만, 2026-10-19부터 운영 서버는 `develop_v2`를 바라본다(위 참고).
+  버전2 작업은 **별도 통합 브랜치 `develop_v2`**에서 진행한다.
 - 새 기능 브랜치는 `_ver2` 접미사로 구분해서 `develop_v2`에 병합한다: `feature/model_ver2`, `feature/frontend_ver2`, `feature/backend_ver2`.
-  (기존 `feature/model`, `feature/frontend_2` 등 MVP용 브랜치는 `develop`에만 계속 병합한다)
-- 병합·배포 절차는 위 "병합·배포 절차"와 동일하게 적용한다. 단, `develop_v2`는 아직 별도 배포 서버가 없으면 로컬에서만 검증한다.
+  (기존 `feature/model`, `feature/frontend_2` 등 MVP용 브랜치는 더 이상 운영 서버에 반영되지 않는다 — 새 작업은 `_ver2` 브랜치로)
+- 병합·배포 절차는 위 "병합·배포 절차"와 동일하게 적용한다.
 
 ## API 규칙 (명세서 v15)
 - 모든 경로는 `/api/...` 로 시작한다.

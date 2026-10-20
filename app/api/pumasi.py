@@ -19,6 +19,7 @@ from app.core.help_rules import deadline_passed
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.crypto import decrypt_text  # [백엔드 추가] 261019
 from app.core.db import get_session
 from app.core.errors import AppError
 from app.core.kiosk import is_member, optional_session
@@ -241,7 +242,7 @@ async def get_help_requests(
             except ValueError:
                 pass
         if ids:
-            names = {str(i): n for i, n in (await db.execute(
+            names = {str(i): decrypt_text(n) for i, n in (await db.execute(
                 select(Member.member_id, Member.name).where(Member.member_id.in_(ids)))).all()}
         # 정렬: ① 나를 도와준 분의 모집 → ② 나머지. 같은 그룹 안에서는 작업일 순 (이미 작업일 순으로 정렬됨)
         rows.sort(key=lambda r: 0 if r.requester_member_id in helped_me_ids else 1)
