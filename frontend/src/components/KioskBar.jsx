@@ -9,6 +9,7 @@ import { cancelIdentity, isMember, openIdentityHere } from '../guestAccess';
 import { hasUnsavedWork, rememberLeaveFrom } from '../draftGuard';
 import { consumeMyInfoBack, myInfoHasInner } from '../kiosk/face/myInfoNav';
 import { usesSideMenu } from '../kiosk/menu/sideMenu';
+import { kioskBackTarget } from '../kioskBack';
 import { canGoBack, getScreenFromUrl, goBack, goToScreen } from '../screenFlow';
 import HelpPress from './HelpPress';
 import SideMenu from './SideMenu';
@@ -38,9 +39,18 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
   // 본인 확인 키패드의 뒤로는 세션을 끝내지 않고, 들어온 곳의 비회원 화면으로 간다.
   // 얼굴 로그인 뒤로도 비밀번호 화면과 같이, 들어온 곳의 비회원 화면으로 간다.
   const leaveIdentity = current === 'A-02' || current === 'A-03' || current === 'A-06';
-  // 내 마을이는 바로 앞이 없어도 홈으로 돌아간다.
   // 내 정보의 신청 내역·얼굴 관리는 앞 화면이 없어도 [뒤로]로 고르는 화면으로 돌아간다.
-  const backEnabled = leaveIdentity || current === 'A-10' || canGoBack() || (current === 'A-09' && infoInner);
+  // 대분류가 있는 화면은 방문 기록이 없어도 [뒤로]가 있다.
+  const backEnabled = leaveIdentity || Boolean(kioskBackTarget(current)) || canGoBack() || (current === 'A-09' && infoInner);
+
+  const goCategoryBack = () => {
+    const target = kioskBackTarget(current);
+    if (target) {
+      goToScreen(target);
+      return;
+    }
+    goBack();
+  };
 
   const goHome = () => {
     if (hasUnsavedWork(current)) {
@@ -90,8 +100,7 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           onHome={goHome}
           onBack={leaveIdentity ? cancelIdentity : () => {
             if (current === 'A-09' && consumeMyInfoBack()) return;
-            if (current === 'A-10' && !canGoBack()) goToScreen('A-05');
-            else goBack();
+            goCategoryBack();
           }}
           onText={() => setOpen(true)}
           onInfo={() => goToScreen('A-09')}
@@ -107,7 +116,10 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           className="kiosk-dock-btn"
           aria-label="뒤로가기"
           disabled={!backEnabled || undefined}
-          onClick={leaveIdentity ? cancelIdentity : goBack}
+          onClick={leaveIdentity ? cancelIdentity : () => {
+            if (current === 'A-09' && consumeMyInfoBack()) return;
+            goCategoryBack();
+          }}
         >
           <img src={backIcon} alt="" width="104" height="104" />
           <span>뒤로가기</span>
