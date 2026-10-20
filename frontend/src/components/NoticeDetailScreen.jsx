@@ -220,14 +220,6 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
         </>
       )}
     >
-      {unavailable ? (
-        <div className="notice-state">
-          <AccessibleText className="notice-state-title">지금은 볼 수 없는 공지예요</AccessibleText>
-          <AccessibleText className="notice-state-body">게시가 끝났거나 중단된 공지예요. 다른 공지를 보여드릴게요.</AccessibleText>
-          <HelpPress className="notice-primary" label="공지 목록 보기" onActivate={() => goToScreen('C-01')} />
-        </div>
-      ) : null}
-
       {failed && mode !== 'relay' ? (
         <AccessibleText className="notice-empty">공지를 불러오지 못했어요. 목록에서 다시 골라 주세요.</AccessibleText>
       ) : null}
