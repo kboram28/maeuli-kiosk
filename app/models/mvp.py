@@ -2,8 +2,8 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import (Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text,
-                        UniqueConstraint)
+from sqlalchemy import (Boolean, Date, DateTime, Float, ForeignKey, Integer, LargeBinary, String,
+                        Text, UniqueConstraint)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -195,6 +195,19 @@ class AuditLog(Base):
     result: Mapped[str] = mapped_column(String(30))           # SUCCESS · FAILURE
     error_code: Mapped[str | None] = mapped_column(String(30), nullable=True)
     occurred_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
+# [백엔드 추가] 261020 — STT 인식 결과 저장(음성·얼굴 연동 작업 중 "STT 결과 저장" 부분).
+# 정확도(신뢰도) 기반 재확인은 CLOVA가 점수를 실제로 주는지부터 모델 담당자 확인이 필요해서
+# 이번 범위에서 뺐다 — 여기는 결과 텍스트를 세션과 묶어 남기는 것까지만 한다.
+class SttTranscript(Base):
+    __tablename__ = "stt_transcript"
+    stt_transcript_id: Mapped[uuid.UUID] = pk()
+    session_id: Mapped[uuid.UUID | None] = fk("kiosk_session.session_id", nullable=True)
+    text: Mapped[str] = mapped_column(Text)
+    language: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    duration_sec: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
 
 
 # 공지사항
