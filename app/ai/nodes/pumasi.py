@@ -244,7 +244,6 @@ def pumasi_node(state: AppState):
     ## 품앗이 취소 ##
     # 지원 취소 진행 중: 취소할 품앗이를 고르는 단계 ("내가 지원한 고추 따기" 같은 답이 지원 내역 조회로 가지 않도록 가장 먼저 본다)
     if state.get("action") == "pumasi_cancel_selection":  # [AI 추가] 260928 [AI 수정] 261019
-    if state.get("action") == "pumasi_cancel_selection":  # [AI 추가] 260928 [AI 수정] 261019
         return {
             "pumasi_intent": "PUMASI_CANCEL",
             "active_flow": "pumasi"

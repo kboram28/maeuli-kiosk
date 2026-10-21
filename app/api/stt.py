@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, File, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.turn_log import write_turn  # [AI 추가] 261021
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.errors import AppError
@@ -55,20 +56,29 @@ async def create_transcript(audio: UploadFile = File(...),
         )
         response.raise_for_status()
         data = response.json()
-    except (requests.RequestException, ValueError):
+    except (requests.RequestException, ValueError) as e:
+        write_turn("stt", session_id=state["session_id"], audio_bytes=len(content),
+                   ms=round((time.perf_counter() - t0) * 1000), error=repr(e))  # [AI 추가] 261021
         # 명세 패턴: 음성 인식 실패는 화면이 다시 말해 달라고 안내하면 된다 (SPEECH_SYNTHESIS_FAILED 와 대칭)
         raise AppError("SPEECH_RECOGNITION_FAILED", 502, "음성 인식 실패", "reprompt",
                        ["잘 못 들었어요. 다시 한번 말씀해 주세요."])
 
     print(f"[stt timing] backend -> stt server = {time.perf_counter() - t0:.2f}s", flush=True)  # [AI 추가] 261019 STT 왕복 시간(모델 시간 + 백엔드↔STT 서버 전송) 측정
 
+    stt_ms = round((time.perf_counter() - t0) * 1000)  # [AI 추가] 261021
     text = (data.get("text") or "").strip()
     if not text:
+        write_turn("stt", session_id=state["session_id"], audio_bytes=len(content), ms=stt_ms,
+                   error="인식된 말이 없음")  # [AI 추가] 261021
         raise AppError("SPEECH_RECOGNITION_FAILED", 422, "인식된 말이 없음", "reprompt",
                        ["잘 못 들었어요. 다시 한번 말씀해 주세요."])
 
     language = data.get("language")
     duration_sec = data.get("duration_sec")
+    # [AI 추가] 261021 대화 기록 파일: 알아들은 말과 걸린 시간 (이 text 가 다음 chat 의 message 로 간다). DB 저장이 실패해도 남도록 먼저 쓴다
+    write_turn("stt", session_id=state["session_id"], text=text, language=language,
+               audio_sec=duration_sec, audio_bytes=len(content), ms=stt_ms)
+
     # [백엔드 추가] 261020 — STT 결과 저장("음성과 얼굴 연동하기" 중 저장 부분)
     db.add(SttTranscript(stt_transcript_id=uuid.uuid4(), session_id=uuid.UUID(state["session_id"]),
                          text=text, language=language, duration_sec=duration_sec))
