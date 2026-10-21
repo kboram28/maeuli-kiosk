@@ -9,14 +9,12 @@ import { useSpokenLines } from '../kiosk/speech/announce';
 import NoticeShell from './NoticeShell';
 import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳에서
 import { isVillageNotice } from '../kiosk/notice/noticeOrigin';
+import { toKoreanDate, weekdayShort } from '../helpFormat';
 import HelpPress from './HelpPress';
 // RUN007 마을소식 세 갈래 타일 아이콘 (224) · RUN053/054/064 분류 심볼 (154) · 목록 줄 문서 심볼 (88×96)
 import tileOffice from '../assets/photo/tile-office.svg';
 import tileVillage from '../assets/photo/tile-village.svg';
 import tileWelfare from '../assets/photo/tile-welfare.svg';
-import catOffice from '../assets/photo/cat-office.svg';
-import catVillage from '../assets/photo/cat-village.svg';
-import rowDoc from '../assets/photo/row-doc.svg';
 
 
 
@@ -73,19 +71,58 @@ function IconArrow() {
   );
 }
 
-function NoticeRow({ title, locked, onActivate }) {
+function kstToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+}
+
+function isoDay(value) {
+  const day = String(value || '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '';
+}
+
+function daysLeft(day) {
+  const today = kstToday();
+  return Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
+}
+
+// 목록 줄 아래. 마감 날짜가 있으면 남은 날, 없으면 행사일. 둘 다 없으면 마감 없음.
+function noticeMeta(item) {
+  const deadline = isoDay(item?.application_deadline);
+  if (deadline) {
+    const when = `${toKoreanDate(deadline)} (${weekdayShort(deadline)})`;
+    const left = daysLeft(deadline);
+    if (left < 0) return `마감 ${when}`;
+    if (left === 0) return `마감 ${when} · 오늘 마감`;
+    return `마감 ${when} · ${left}일 남음`;
+  }
+  const event = isoDay(item?.event_date);
+  if (event) return `마감 없음 · ${toKoreanDate(event)} (${weekdayShort(event)}) 행사`;
+  return '마감 없음';
+}
+
+function byDeadline(a, b) {
+  const rank = (item) => {
+    const day = isoDay(item?.application_deadline);
+    return day || '9999-99-99';
+  };
+  return rank(a).localeCompare(rank(b));
+}
+
+function NoticeRow({ title, meta, locked, onActivate }) {
   const { pressed, handlers } = usePressFeedback(onActivate);
 
   return (
     <button
       type="button"
-      className={`photo-notice-row${pressed ? ' is-pressed' : ''}`}
+      className={`photo-notice-row is-line${pressed ? ' is-pressed' : ''}`}
       data-geometry-lock
       aria-busy={pressed || undefined}
       {...handlers}
     >
-      <img className="notice-row-icon" src={rowDoc} alt="" />
-      <AccessibleText as="span">{title}</AccessibleText>
+      <span className="photo-notice-copy">
+        <AccessibleText as="span">{title}</AccessibleText>
+        <AccessibleText as="span" className="photo-notice-meta">{meta}</AccessibleText>
+      </span>
       {/* 시안 RUN050: 비회원이 볼 수 없는 공지는 같은 버튼에 「본인 확인」 */}
       <span className={`photo-notice-view${locked ? ' is-locked' : ''}`}>{locked ? '본인 확인' : '보기'}</span>
     </button>
@@ -235,16 +272,23 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   const retry = () => setReloadKey((key) => key + 1);
 
   const paged = (rows) => {
-    const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    const ordered = [...rows].sort(byDeadline);
+    const pages = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE));
     const safePage = Math.min(page, pages - 1);
-    const slice = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+    const slice = ordered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
     return (
       <div className="photo-notice-board">
+        <section className="photo-notice-info" aria-label="이번 쪽 공지">
+          <AccessibleText className="photo-notice-info-title">{`이번 쪽 공지 ${slice.length}건`}</AccessibleText>
+          <AccessibleText className="photo-notice-info-guide">마감이 가까운 순서로 보여 드려요.</AccessibleText>
+          <AccessibleText className="photo-notice-info-asof">{`기준 ${toKoreanDate(kstToday())}`}</AccessibleText>
+        </section>
         <div className="photo-notice-rows">
           {slice.map((item) => (
             <NoticeRow
               key={item.notice_id}
               title={item.title}
+              meta={noticeMeta(item)}
               locked={locked(item)}
               onActivate={() => openNotice(item)}
             />
@@ -292,13 +336,14 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   const heading = stateCard && mode !== 'menu'
     ? '공지 목록'
     : mode === 'office'
-    ? '지자체소식'
+    ? '지자체공지'
     : mode === 'village'
       ? '마을이장공지'
       : '마을소식';
-  const guide = mode === 'menu' ? '어떤 소식을 보고 싶으세요?' : '마을의 소식을 확인해요.';
-  // 분류 화면 왼쪽 위 심볼 (64,330 · 154)
-  const catIcon = mode === 'office' ? catOffice : mode === 'village' ? catVillage : null;
+  const guide = mode === 'menu'
+    ? '어떤 소식을 보고 싶으세요?'
+    : (guest && mode === 'village' ? '마을의 소식을 확인해요. 「보기」를 누르세요.' : '마을의 소식을 확인해요.');
+  const feed = mode !== 'menu' && !stateCard;
 
   return (
     <NoticeShell
@@ -307,10 +352,10 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
       onToggleFontSize={onToggleFontSize}
       title={heading}
       guide={guide}
-      shiftWelcome={mode !== 'menu' && !failed && !empty && !(items && (mode === 'office' ? officeItems : villageItems).length === 0)}
       tone={mode === 'menu' ? 'tiles' : (body && body.type === NoticeState ? 'sheet' : 'board')}
-      note={guest && mode === 'menu' ? '자세히 보기와 신청은\n로그인 후 이용할 수 있어요.' : null}
-      overlay={catIcon && !(body && body.type === NoticeState) ? <img className="photo-cat-icon" src={catIcon} alt="" /> : null}
+      feed={feed}
+      note={guest && (mode === 'menu' || feed) ? '자세히 보기와 신청은\n로그인 후 이용할 수 있어요.' : null}
+      noteInset={guest && feed}
     >
       {body}
     </NoticeShell>
