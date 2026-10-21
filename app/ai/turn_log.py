@@ -2,7 +2,7 @@
 # 화면은 음성 인식(/api/stt) → 대화(/api/ai/chat) → 음성 합성(/api/tts) 을 따로 부르므로, 세 곳에서 한 줄씩 남긴다.
 # - logs/ai_turns_YYYYMMDD.jsonl         한 줄 = 한 단계(stt·chat·tts). 무엇을 말했고, 어디로 라우팅됐고, 무엇을 답했고, 얼마나 걸렸는지
 # - logs/ai_turns_YYYYMMDD_detail.jsonl  chat 단계의 상세 실행 기록(LocalTrace runs: 노드별 state 변화·Jev·GPT 입출력)
-# 팀원은 /api/dev/ai-turns 에서 본다 (app/api/dev_ai_turns.py, 키 AI_TURN_LOG_KEY).
+# 팀원은 /api/dev/ai-turns 에서 본다 (app/api/dev_ai_turns.py).
 # 사용자 발화가 서버 디스크에 남으므로 실제 주민이 쓰는 운영 단계에서는 AI_TURN_LOG=false 로 끈다.
 # 기록 실패가 대화를 막으면 안 되므로 쓰기 오류는 무시한다.
 import json

@@ -1,16 +1,15 @@
 # ============================================================
 # [AI 추가] 261021 개발용 대화 기록 보기 (app/ai/turn_log.py 가 남긴 logs/ai_turns_*.jsonl)
 #   GET /api/dev/ai-turns        브라우저에서 여는 보기 페이지 (말한 내용 → 라우팅 → 응답 → 시간, 행을 누르면 상세)
-#   GET /api/dev/ai-turns/data   기록 JSON. 헤더 X-Log-Key 가 서버 .env 의 AI_TURN_LOG_KEY 와 같아야 한다.
+#   GET /api/dev/ai-turns/data   기록 JSON
 # 서버에 접속하지 않아도 팀원 누구나 maeuli.kr 에서 test-face-live.bat 으로 시험한 기록을 볼 수 있게 만든 것.
-# 사용자 발화가 담겨 있어서 AI_TURN_LOG_KEY 가 비어 있으면 이 API 는 없는 것처럼(404) 동작한다.
+# 키 없이 열려 있으므로, 기록을 끄면(AI_TURN_LOG=false) 이 API 도 없는 것처럼(404) 동작한다.
 # ============================================================
 import json
 import re
-import secrets
 from datetime import datetime
 
-from fastapi import APIRouter, Header, Query
+from fastapi import APIRouter, Query
 from fastapi.responses import HTMLResponse
 
 from app.ai.turn_log import KST, LOG_DIR
@@ -22,11 +21,9 @@ router = APIRouter(prefix="/dev", tags=["dev"])
 _DATE_RE = re.compile(r"^\d{8}$")
 
 
-def _check_key(key: str | None) -> None:
-    if not settings.ai_turn_log_key:
+def _check_enabled() -> None:
+    if not settings.ai_turn_log:
         raise AppError("RESOURCE_NOT_FOUND", 404, "찾을 수 없음", "none")
-    if not key or not secrets.compare_digest(key, settings.ai_turn_log_key):
-        raise AppError("PERMISSION_DENIED", 403, "기록 보기 키가 맞지 않음", "none")
 
 
 def _read(path, limit: int) -> list[dict]:
@@ -48,9 +45,8 @@ def ai_turns_data(
     date: str | None = Query(None, description="YYYYMMDD. 비우면 오늘(한국 시간)"),
     limit: int = Query(300, ge=1, le=3000, description="최근 몇 줄"),
     detail: bool = Query(False, description="true 면 chat 의 상세 실행 기록(_detail.jsonl)"),
-    x_log_key: str | None = Header(None),
 ):
-    _check_key(x_log_key)
+    _check_enabled()
     day = date or datetime.now(KST).strftime("%Y%m%d")
     if not _DATE_RE.match(day):
         raise AppError("VALIDATION_FAILED", 400, "date 는 YYYYMMDD", "none")
@@ -60,8 +56,7 @@ def ai_turns_data(
 
 @router.get("/ai-turns", response_class=HTMLResponse, summary="개발용 대화 기록 보기 페이지")
 def ai_turns_page():
-    if not settings.ai_turn_log_key:
-        raise AppError("RESOURCE_NOT_FOUND", 404, "찾을 수 없음", "none")
+    _check_enabled()
     return _PAGE
 
 
@@ -91,7 +86,6 @@ _PAGE = """<!doctype html>
 <body>
   <h2>대화 기록 (개발용)</h2>
   <div class="bar">
-    <input id="key" type="password" placeholder="기록 보기 키">
     <input id="date" placeholder="YYYYMMDD (비우면 오늘)" size="20">
     <button id="load">불러오기</button>
     <label><input type="checkbox" id="auto"> 5초마다 새로고침</label>
@@ -105,7 +99,6 @@ _PAGE = """<!doctype html>
   </table>
 <script>
 const $ = (id) => document.getElementById(id);
-try { $('key').value = localStorage.getItem('aiTurnKey') || ''; } catch (e) {}
 let details = null, timer = null;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -116,8 +109,8 @@ async function fetchRows(detail) {
   const q = new URLSearchParams({ limit: 1000 });
   if ($('date').value.trim()) q.set('date', $('date').value.trim());
   if (detail) q.set('detail', 'true');
-  const res = await fetch('/api/dev/ai-turns/data?' + q, { headers: { 'X-Log-Key': $('key').value } });
-  if (!res.ok) throw new Error(res.status === 403 ? '키가 맞지 않아요' : '불러오기 실패 ' + res.status);
+  const res = await fetch('/api/dev/ai-turns/data?' + q);
+  if (!res.ok) throw new Error('불러오기 실패 ' + res.status);
   return (await res.json()).rows;
 }
 
@@ -140,7 +133,6 @@ function render(rows) {
 }
 
 async function load() {
-  try { localStorage.setItem('aiTurnKey', $('key').value); } catch (e) {}
   $('status').textContent = '불러오는 중…';
   try {
     render(await fetchRows(false));
@@ -161,7 +153,7 @@ $('rows').addEventListener('click', async (ev) => {
 });
 $('load').onclick = load;
 $('auto').onchange = () => { clearInterval(timer); if ($('auto').checked) timer = setInterval(load, 5000); };
-if ($('key').value) load();
+load();
 </script>
 </body>
 </html>
