@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import PhotoShell from './PhotoShell';
 import { IdentityErrorLine, IdentityPad } from './IdentityCard';
+import lockIcon from '../assets/photo/lock.svg';
+import { ApiError } from '../api/client';
+import { applyVerified } from '../kiosk/identitySuccess';
 import stepArrow from '../assets/photo/step-arrow.svg';
 import stepCheck from '../assets/photo/step-check.svg';
 import { ensureSession } from '../ensureSession';
-import { registerMember, newRequestKey } from '../api/kiosk';
+import { newRequestKey, registerMember, verifyIdentity } from '../api/kiosk';
 import { SESSION_ID_KEY } from '../kioskSession';
 import { getScreenFromUrl, goToScreen } from '../screenFlow';
 import {
@@ -21,6 +24,7 @@ import {
   signupErrorScreen,
 } from '../kiosk/signup/signupRules';
 import { clearSignupDraft, patchSignupDraft, readSignupDraft } from '../kiosk/signup/signupDraft';
+import { SIGNUP_TEST_NAME, isSignupTestName } from '../kiosk/signup/signupTestAccount';
 
 // 회원가입 S-36 · S-37 · S-38. 가운데 칸만 단계마다 바꾸고, 바깥 틀은 본인 확인과 같은 PhotoShell.
 // 같은 이름·생년월일(P-19)은 마지막 단계 위의 창이다. 별도 주소로 나누지 않는다.
@@ -70,10 +74,15 @@ function Dashes({ count }) {
 }
 
 export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
-  const saved = readSignupDraft();
   const [phase, setPhase] = useState(() => {
     if (step === 3) return 'enter';
-    if (step === 1 && saved.name) return 'form';
+    if (step === 1) {
+      // 시연 계정 전용 — 음성 시험 뒤 지움. 이름이 비어 있으면 김영수를 넣고 듣기 단계를 건너뛴다.
+      if (SIGNUP_TEST_NAME && !readSignupDraft().name) {
+        patchSignupDraft({ name: SIGNUP_TEST_NAME });
+      }
+      if (readSignupDraft().name) return 'form';
+    }
     return 'listen';
   });
   const [digits, setDigits] = useState('');
@@ -81,7 +90,9 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
   const [hint, setHint] = useState('');
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState(false);
-  const [draft, setDraft] = useState(saved);
+  const [lock, setLock] = useState('');
+  const [lockNote, setLockNote] = useState('');
+  const [draft, setDraft] = useState(() => readSignupDraft());
 
   const remember = (partial) => {
     patchSignupDraft(partial);
@@ -177,6 +188,20 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
     setPhase('review');
   };
 
+  const showLock = (err) => {
+    const level = String(err.details?.lock_level || '');
+    const nextLock = /account/i.test(level) ? 'account' : /30/.test(level) ? '30min' : '1min';
+    const sentences = err.sentences || [];
+    setLock(nextLock);
+    if (nextLock === '1min') setLockNote('1분 뒤에 다시 눌러주세요.');
+    else if (nextLock === '30min') setLockNote('비밀번호가 여러 번 맞지 않았어요.\n30분 뒤에 다시 해주세요.');
+    else setLockNote(sentences.filter(Boolean).join('\n') || '담당자에게 접수했어요.\n면사무소에서 연락드릴 거예요.');
+    setDigits('');
+    setError('');
+    setPhase('enter');
+    setBusy(false);
+  };
+
   const failTo = (where) => {
     remember({ key: newRequestKey(), pin: '' });
     setDialog(false);
@@ -200,9 +225,10 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
       return;
     }
     setBusy(true);
+    let sessionId = '';
     try {
       await ensureSession();
-      const sessionId = window.sessionStorage.getItem(SESSION_ID_KEY);
+      sessionId = window.sessionStorage.getItem(SESSION_ID_KEY) || '';
       if (!sessionId) throw new Error('NO_SESSION');
       const key = current.key || newRequestKey();
       if (!current.key) remember({ key });
@@ -220,6 +246,35 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
       goToScreen(home ? 'A-05' : 'A-02');
     } catch (err) {
       const where = signupErrorScreen(err);
+      // 시연 계정 전용 — 음성 시험 뒤 지움. 같은 이름·생년월일은 가입 대신 로그인한다.
+      if (where === 'P-19' && isSignupTestName(current.name)) {
+        try {
+          const res = await verifyIdentity(sessionId, {
+            birthDate: current.birthDate,
+            pin: current.pin,
+          });
+          applyVerified(res, 'PIN');
+          clearSignupDraft();
+          goToScreen('A-05');
+        } catch (loginErr) {
+          if (loginErr instanceof ApiError && loginErr.code === 'IDENTITY_LOCKED') {
+            showLock(loginErr);
+            return;
+          }
+          if (loginErr instanceof ApiError && loginErr.code === 'IDENTITY_FAILED') {
+            const left = loginErr.details?.remaining_attempts;
+            const remain = left == null || left === '' ? '' : ` (${left}번 남음)`;
+            setDigits('');
+            setError(`시연 계정의 생년월일·번호와 달라요.${remain}`);
+            setPhase('enter');
+            setBusy(false);
+            return;
+          }
+          setBusy(false);
+          setError('저장하지 못했어요. 다시 눌러 주세요.');
+        }
+        return;
+      }
       if (where === 'P-19') {
         setDialog(true);
         setBusy(false);
@@ -266,6 +321,20 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
       ) : null}
     </PhotoShell>
   );
+
+  if (lock) {
+    return shell(
+      lock === '1min' ? '잠시 뒤에 다시 해주세요' : '비밀번호를 눌러주세요',
+      lock === '1min' ? '이 기기에서는 1분 동안 입력할 수 없어요.' : lockNote,
+      (
+        <section className="photo-lock-card" data-geometry-lock aria-label="본인 확인 잠금">
+          <img src={lockIcon} alt="" width="160" height="160" />
+          <p className="photo-lock-title">{lock === '1min' ? '잠시 뒤에 다시 해주세요' : '비밀번호를 눌러주세요'}</p>
+          <p className="photo-lock-guide">{lockNote}</p>
+        </section>
+      ),
+    );
+  }
 
   if (phase === 'pad' || step === 3 && phase !== 'review') {
     const birth = step === 1;
