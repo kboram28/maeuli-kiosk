@@ -16,6 +16,11 @@ MAX_TEXT = 4000  # 긴 문자열(목록 프롬프트 등)은 이 길이까지만
 MAX_ITEMS = 30  # 긴 목록은 앞쪽만 남긴다
 MAX_DEPTH = 6
 
+# [AI 추가] 261020 supervisor 는 기능을 바꿀 때 flow_state_reset() 으로 모든 기능의 진행 상태를 비워서 돌려준다.
+# 원래 비어 있던 값을 다시 비운 것까지 남기면 state_changes 가 읽기 어려워서,
+# supervisor 는 라우팅 결과 키만 항상 남기고 나머지는 실제로 값이 있다가 비워진 키만 남긴다.
+SUPERVISOR_ROUTING_KEYS = ("selected_agent", "should_end", "active_flow")
+
 
 def to_plain(value: Any, depth: int = 0) -> Any:
     """JSON 으로 저장할 수 있게 바꾼다 (pydantic·메시지 객체 포함). 너무 긴 값은 자른다."""
@@ -87,7 +92,9 @@ class LocalTrace(BaseCallbackHandler):
             self._open(run_id, parent_run_id, "jev", name, metadata, tags=list(questions), input=to_plain(state))
         elif parent_run_id is not None and parent_run_id == self.graph_id:  # 그래프 노드
             self.node_ids.add(run_id)
-            self._open(run_id, parent_run_id, "node", name, metadata)
+            run = self._open(run_id, parent_run_id, "node", name, metadata)
+            if name == "supervisor" and isinstance(inputs, dict):  # [AI 추가] 261020 바뀐 값만 남기려고 실행 전 state 를 잠시 둔다
+                run["_before"] = inputs
         elif parent_run_id in self.node_ids and name and name[:1].islower():  # 노드 뒤의 조건부 분기 함수 (route_after_* 등)
             self._open(run_id, parent_run_id, "route", name, metadata)
         # 그 밖의 내부 체인(RunnableSequence, 파서 등 클래스 이름)은 기록하지 않는다
@@ -109,6 +116,12 @@ class LocalTrace(BaseCallbackHandler):
         elif run["kind"] == "route":
             self._close(run_id, output=to_plain(outputs))
         else:  # 노드: 이 노드가 바꾼 state 만 남는다
+            before = run.pop("_before", None)
+            if before is not None and isinstance(outputs, dict):  # [AI 추가] 261020 supervisor
+                outputs = {
+                    k: v for k, v in outputs.items()
+                    if k in SUPERVISOR_ROUTING_KEYS or to_plain(v) != to_plain(before.get(k)) and (v or before.get(k))
+                }
             self._close(run_id, output=to_plain(outputs))
 
     def on_chain_error(self, error, *, run_id, **kwargs):
