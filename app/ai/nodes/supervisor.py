@@ -313,7 +313,7 @@ def confirm_end_session_node(state: AppState):
 
     exit_answer = decision.choices["exit_confirm"]
     print(
-        "[JEV exit_confirm]",
+        "[종료 확인 (jev)]",
         {
             "choice": exit_answer.choice,
             "confidence": exit_answer.confidence,
