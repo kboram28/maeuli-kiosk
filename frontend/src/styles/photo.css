@@ -1025,6 +1025,15 @@
   justify-content: flex-start;
   gap: 72px;
 }
+.screen-A-07 .photo-welcome,
+.screen-A-08 .photo-welcome,
+.screen-E-02 .photo-welcome,
+.screen-E-03 .photo-welcome,
+.screen-E-03a .photo-welcome,
+.screen-E-04 .photo-welcome,
+.screen-W-01 .photo-welcome { top: 283px; }
+.screen-A-07 .photo-consent-card { top: 468px; height: 1130px; }
+.screen-A-08 .photo-reg-done { top: 520px; height: 1035px; }
 
 .photo-consent-rows {
   display: flex;
@@ -1680,8 +1689,8 @@ button.my-card-open {
 
 /* RUN074·075·077. 흰 카드 64,540 · 952×1056. 뒤 블러는 사방 32, 1016×1120, 라운드 72. */
 .photo-notice--recruit {
-  top: 540px;
-  height: 1056px;
+  top: 456px;
+  height: 1120px;
   padding: 48px 32px;
   border-radius: 40px;
   background: #fff;
@@ -1695,7 +1704,7 @@ button.my-card-open {
   top: -32px;
   z-index: -1;
   width: 1016px;
-  height: 1120px;
+  height: 1184px;
   border-radius: 72px;
   background: rgba(217, 217, 217, 0.1);
   backdrop-filter: blur(48px);
@@ -1732,6 +1741,21 @@ button.my-card-open {
   padding: 0;
   overflow: visible;
   background: transparent;
+}
+
+/* RUN007 10/21 — 제목 y283, 로그인 안내 y494, 세로 카드 y679, 뒤 판 y640 */
+.screen-C-01 .photo-welcome { top: 283px; }
+.screen-C-01 .photo-note {
+  top: 494px;
+  height: 128px;
+  color: var(--maeuli-photo-header-fg);
+}
+.screen-C-01 .photo-notice--tiles { top: 679px; }
+.screen-C-01 .help-tiles-plate {
+  left: -32px;
+  top: -39px;
+  width: 988px;
+  height: 865px;
 }
 
 /* 세로 버튼 뒤 판. 45,579 · 988×892 · 배경블러 48 · 레이어 블러 16 */
@@ -2280,7 +2304,18 @@ button.my-card-open {
 .recruit-time-box-note { height: 56px; margin-top: 16px !important; padding-left: 4px; color: #1b3529; font-size: 32px; font-weight: 700; line-height: 56px; }
 
 /* ── RUN076 모집 확인: 흰 카드 64,540 · 952×800 · 안쪽 32, 뒤 블러 1016×864 ── */
-.idle-shell .photo-notice--recruit.photo-notice--recruit-confirm { height: 800px; padding: 32px; }
+.idle-shell .photo-notice--recruit.photo-notice--recruit-confirm { top: 540px; height: 976px; padding: 32px; }
+.recruit-almost {
+  position: absolute;
+  left: 0;
+  top: -80px;
+  margin: 0;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 64px;
+}
+.recruit-who { margin: 0; color: #064b57; font-size: 44px; font-weight: 700; line-height: 62px; }
 .idle-shell .photo-notice--recruit-confirm::before { height: 864px; }
 .idle-shell .photo-notice--recruit .recruit-confirm { justify-content: flex-start; gap: 24px; }
 .recruit-summary { display: flex; flex-direction: column; gap: 24px; margin: 0; }
@@ -2336,7 +2371,8 @@ button.my-card-open {
 
 /* ── RUN083 모집 완료 카드 (64,540 · 952×800). 위치는 시안 y 값을 그대로 띄움으로 옮김 ── */
 .idle-shell .photo-notice--recruit .recruit-done { align-items: center; justify-content: flex-start; gap: 0; padding-top: 0; }
-.idle-shell .photo-notice--recruit-confirm:has(.recruit-done) { padding-top: 24px; }
+.idle-shell .photo-notice--recruit-confirm:has(.recruit-done) { height: 800px; padding-top: 24px; }
+.idle-shell .photo-notice--recruit-confirm:has(.recruit-confirm)::before { height: 1040px; }
 .recruit-done p { margin: 0; text-align: center; }
 .recruit-done-icon { width: 176px; height: 176px; }                                   /* y564 */
 .recruit-done-title { margin-top: 4px !important; height: 96px; color: #1b3529; font-size: 56px; font-weight: 700; line-height: 96px; } /* y744 */
@@ -2603,9 +2639,9 @@ button.my-card-open {
    공지 상세 RUN052 · 공지 질문 RUN061~063 · 알림 팝업 RUN059·060 (10/19)
    ═══════════════════════════════════════════════════════════════════════════ */
 .idle-shell .photo-notice--sheet { top: 520px; padding: 0; background: transparent; box-shadow: none; }
-/* 상세 제목은 심볼(64~218) 옆 242 부터 */
-.screen-C-02 .idle-shell .photo-welcome.is-shifted,
-.screen-C-02 .photo-welcome.is-shifted { left: 242px; width: 774px; }
+/* RUN052 10/21 — 머리글 y283, 흰 카드 y464. 분류 아이콘은 빼 제목을 왼쪽에 둔다. */
+.screen-C-02 .photo-welcome { top: 283px; left: 64px; width: 952px; }
+.screen-C-02 .photo-notice--sheet { top: 464px; }
 .nt-card {
   box-sizing: border-box;
   display: flex;
@@ -2617,7 +2653,14 @@ button.my-card-open {
 }
 .nt-card p { margin: 0; }
 /* 상세: 952×1081 · 안쪽 32/40 · 사이 20 */
-.nt-card--detail { height: 1081px; gap: 20px; padding: 32px 40px; }
+.nt-card--detail { height: 1080px; gap: 20px; padding: 32px 40px; }
+.nt-card--detail .nt-title { font-size: 50px; line-height: 1.4; }
+.nt-deadline { color: #b42318; font-size: 34px; font-weight: 700; line-height: 1.4; }
+.nt-kicker { font-size: 42px; font-weight: 700; line-height: 1.4; }
+.nt-card--detail .nt-field dt,
+.nt-card--detail .nt-field dd,
+.nt-card--detail .nt-text,
+.nt-card--detail .nt-label { font-size: 42px; line-height: 1.4; }
 /* 질문 결과: 64,580 · 안쪽 40 · 사이 32 */
 .nt-card--qa { gap: 32px; margin-top: 60px; padding: 40px; }
 .nt-title { font-size: 48px; font-weight: 700; line-height: 67px; }

@@ -313,8 +313,8 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
       <>
         <div className="help-tiles-plate" aria-hidden="true" />
         <div className="help-tiles help-tiles--three">
-          <NewsTile icon={tileOffice} label="지자체소식" caption="우리 지역 소식" onActivate={() => goToScreen('C-06')} />
-          <NewsTile icon={tileVillage} label="마을이장공지" caption="이장님 소식" onActivate={() => goToScreen('C-07')} />
+          <NewsTile icon={tileOffice} label="지자체 공지" caption="우리 지역 소식" onActivate={() => goToScreen('C-06')} />
+          <NewsTile icon={tileVillage} label="이장 공지" caption="이장님 소식" onActivate={() => goToScreen('C-07')} />
           <NewsTile icon={tileWelfare} label="복지소식" caption="도움받는 소식" onActivate={() => goToScreen('W-01')} />
         </div>
       </>
