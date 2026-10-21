@@ -17,8 +17,10 @@ export default function NoticeShell({
   title,
   guide,
   note,
+  noteInset = false,
   shiftWelcome = false,
   tone = 'board',
+  feed = false,
   overlay = null,
   children,
 }) {
@@ -29,11 +31,12 @@ export default function NoticeShell({
       title={title}
       guide={guide}
       note={note}
+      noteInset={noteInset}
       shiftWelcome={shiftWelcome}
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
     >
-      <div className={`photo-notice photo-notice--${tone}`}>
+      <div className={`photo-notice photo-notice--${tone}${feed ? ' is-feed' : ''}`}>
         {children}
       </div>
       {overlay}

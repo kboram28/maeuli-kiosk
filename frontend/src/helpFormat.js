@@ -15,7 +15,8 @@ export function weekdayFromIso(isoDate) {
 
 export function toKoreanDate(isoDate) {
   if (!isoDate) return '';
-  const [, m, d] = String(isoDate).split('-');
+  // 서버가 「2026-10-11T00:00:00Z」처럼 시각까지 주면 날짜 10자리만 쓴다 (W-02 「10월 NaN일」 방지)
+  const [, m, d] = String(isoDate).slice(0, 10).split('-');
   if (!m || !d) return isoDate;
   return `${Number(m)}월 ${Number(d)}일`;
 }
