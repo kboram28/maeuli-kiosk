@@ -4,6 +4,8 @@
 # (app/api/member_registration.py)도 똑같이 써야 해서 공용으로 뺐다 — 두 곳에서
 # 같은 규칙을 각자 유지하면 하나만 고치고 잊어버리는 사고가 난다.
 # ============================================================
+import hashlib
+import json
 import uuid
 from datetime import date
 
@@ -12,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import decrypt_text
 from app.core.errors import AppError
+from app.core.redis_client import redis_client
 from app.core.security import verify_secret
 from app.models.mvp import Member
 
@@ -61,3 +64,28 @@ def duplicate_member_error(existing_id: uuid.UUID) -> AppError:
     return AppError("DUPLICATE_REQUEST", 409, "같은 마을·이름·생년월일 회원이 이미 있음", "reprompt",
                     ["이미 등록된 회원과 이름·생년월일이 같아요.", "다른 분이면 확인하고 다시 등록해 주세요."],
                     details={"existing_id": str(existing_id)})
+
+
+# ── Idempotency-Key (같은 키·같은 내용이면 재처리 없이 저장된 응답을 그대로) ──
+# [백엔드 추가] 261021 — member_admin.py(관리자 등록)에 있던 걸 공용으로 뺌(프론트 질문으로
+# 셀프 등록 쪽에도 필요하다고 판단). scope로 키 공간을 나눠 두 곳이 서로 안 겹치게 한다.
+async def idempotency_replay(scope: str, key: str | None, payload: dict) -> dict | None:
+    if not key:
+        return None
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+    cached = await redis_client.get(f"idemp:{scope}:{key}")
+    if not cached:
+        return None
+    cached = json.loads(cached)
+    if cached["digest"] != digest:
+        raise AppError("IDEMPOTENCY_KEY_REUSED", 409, "같은 Idempotency-Key, 다른 내용", "none",
+                       ["잠시 뒤 다시 시도해 주세요."])
+    return cached["response"]
+
+
+async def idempotency_save(scope: str, key: str | None, payload: dict, response: dict) -> None:
+    if key:
+        digest = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+        await redis_client.set(f"idemp:{scope}:{key}",
+                               json.dumps({"digest": digest, "response": response}, default=str),
+                               ex=24 * 3600)
