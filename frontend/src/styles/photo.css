@@ -309,6 +309,27 @@
   line-height: 60px;
 }
 
+/* 대기 공지 카드의 신청 마감. 시안 레몬 #d0f52a */
+.photo-shell .photo-idle-due {
+  margin: 0;
+  color: #d0f52a;
+  font-size: 40px;
+  font-weight: var(--fw-medium);
+  line-height: 60px;
+  text-align: center;
+}
+
+/* 왼쪽 수정 시안: 제목 y283 · 안내 y490 · 카드 y689(위 72 아래 52) · 점 y1580 */
+.screen-A-01 .photo-welcome { top: 283px; }
+.screen-A-01 .photo-note {
+  top: 490px;
+  height: 168px;
+  color: var(--maeuli-photo-header-fg);
+}
+.screen-A-01 .photo-idle-card { top: 689px; padding: 72px 48px 52px; }
+.screen-A-01 .photo-menu-plate { left: 79px; top: 673px; width: 926px; height: 892px; }
+.screen-A-01 .photo-dots { top: 1580px; }
+
 .photo-pill {
   display: flex;
   align-items: center;
@@ -2695,3 +2716,109 @@ button.my-card-open {
 .photo-shell .photo-face-popup-guide { color: #222; }
 .photo-face-popup-actions .photo-teal,
 .photo-face-popup-actions .photo-teal span { font-weight: 500; }
+
+/* ═══ 로그인 홈 내 소식 · 공지 목록 줄 (왼쪽 수정 시안 10/20) ═══ */
+.screen-A-05 .photo-shell:has(.home-news) .photo-welcome { top: 283px; }
+.screen-A-05 .photo-shell:has(.home-news) .photo-menu-plate {
+  left: 45px;
+  top: 842px;
+  width: 988px;
+  height: 714px;
+}
+.screen-A-05 .photo-shell:has(.home-news) .photo-vrow--two { top: 882px; height: 634px; }
+.screen-A-05 .photo-shell:has(.home-news) .photo-vcard { height: 634px; }
+
+.home-news {
+  position: absolute;
+  left: 64px;
+  top: 455px;
+  z-index: 3;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 952px;
+  height: 390px;
+  padding: 27px 26px 24px;
+  border: 2px solid rgba(255, 255, 255, 0.88);
+  border-radius: 32px;
+  background: #fff;
+  box-shadow: 0 8px 16px rgba(18, 41, 31, 0.14);
+  color: #1b3529;
+}
+.home-news-head { display: flex; align-items: center; justify-content: space-between; height: 50px; }
+.photo-shell .home-news-title { margin: 0; font-size: 40px; font-weight: 700; line-height: 50px; }
+.photo-shell .home-news-sms { margin: 0; font-size: 30px; font-weight: 500; line-height: 40px; }
+.home-news-item { display: flex; flex-direction: column; gap: 4px; margin-top: 24px; padding-top: 16px; border-top: 2px solid rgba(199, 209, 199, 0.8); }
+.home-news-item:first-of-type { border-top: 0; padding-top: 8px; }
+.photo-shell .home-news-name { margin: 0; color: #064b57; font-size: 36px; font-weight: 700; line-height: 48px; }
+.photo-shell .home-news-when { margin: 0; color: #405247; font-size: 30px; font-weight: 500; line-height: 40px; }
+.photo-shell .home-news-empty { margin: 28px 0 0; color: #405247; font-size: 36px; font-weight: 500; line-height: 48px; }
+
+/* 지자체·마을이장 목록. 초록 판 대신 흰 정보 카드와 마감 줄 */
+.photo-notice.is-feed { top: 394px; }
+.screen-C-06 .photo-welcome,
+.screen-C-07 .photo-welcome { top: 283px; }
+.screen-C-06 .photo-note.is-inset,
+.screen-C-07 .photo-note.is-inset { top: 1656px; left: 174px; width: 732px; }
+.photo-notice--board.is-feed {
+  height: 1250px;
+  padding: 61px 0 24px;
+  border-radius: 0;
+  background: transparent;
+}
+.photo-notice-info {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 280px;
+  margin-bottom: 73px;
+  padding: 37px 39px 0;
+  border: 1px solid #fff;
+  border-radius: 32px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 8px 18px rgba(18, 41, 31, 0.15);
+  color: #064b57;
+}
+.photo-shell .photo-notice-info-title { margin: 0; font-size: 40px; font-weight: 700; line-height: 50px; }
+.photo-shell .photo-notice-info-guide { margin: 24px 0 0; font-size: 32px; font-weight: 500; line-height: 44px; }
+.photo-shell .photo-notice-info-asof { margin: 24px 0 0; font-size: 30px; font-weight: 400; line-height: 42px; }
+.photo-notice--board.is-feed .photo-notice-rows { flex: 0 0 644px; gap: 16px; }
+.photo-notice-row.is-line {
+  position: relative;
+  height: 204px;
+  padding: 0;
+  align-items: flex-start;
+}
+.idle-shell .photo-notice-row.is-line > .photo-notice-copy {
+  display: flex;
+  flex-direction: column;
+  width: 620px;
+  height: auto;
+  margin: 28px 0 0 40px;
+  overflow: visible;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: normal;
+  -webkit-line-clamp: unset;
+}
+.idle-shell .photo-notice-row.is-line .photo-notice-copy > span:not(.photo-notice-meta) {
+  display: -webkit-box;
+  width: 620px;
+  height: 78px;
+  overflow: hidden;
+  color: #064b57;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.photo-shell .photo-notice-meta {
+  margin: 20px 0 0;
+  color: #6e4021;
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 44px;
+}
+.photo-notice-row.is-line .photo-notice-view { position: absolute; top: 47px; right: 32px; }
+.photo-notice--board.is-feed .photo-notice-pager { height: 128px; margin-top: 22px; }

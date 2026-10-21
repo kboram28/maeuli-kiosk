@@ -148,6 +148,20 @@ docker compose exec api python -m scripts.seed_market
 상품·방문 일정을 지우고 다시 넣는 방식이지만 `product_id`·`visit_id`가 그대로라 그 사이 들어온
 실제 장바구니·주문에는 영향 없다.
 
+## 로그성 데이터 보관기간 (261020)
+`audit_log`(행동 기록)·`identity_attempt`(본인확인 시도)·`stt_transcript`(음성 인식 결과)·
+`notice_event`(공지 재생 기록)는 1년(팀 결정, 명세서 member_feedback의 retention_until 기준과
+동일)이 지나면 지운다. 회원 본체·신청 내역(품앗이·장터 등)은 대상이 아니다(탈퇴는
+`POST /api/sessions/{id}/identity/withdrawal`로 별도 처리). 수동 1회 실행(지우기 전 개수만
+보려면 `--dry-run` 추가):
+```
+docker compose exec api python -m scripts.purge_old_logs
+```
+배포 서버에서 매달 자동으로 돌리려면 `scripts/purge_old_logs.sh`를 호스트 crontab에 등록한다:
+```
+0 5 1 * * /절대경로/M-AI/scripts/purge_old_logs.sh >> /var/log/purge_logs.log 2>&1
+```
+
 ## 테스트 계정 (개발용 가상 자료)
 - 주민 (생년월일 / 번호): 박순자 1951-07-04 / 5182 · 이만석 1945-11-28 / 6039 · 김영수 1948-03-12 / 3947 · 김영수 1953-02-09 / 8261
 - 단말 키: `dev-kiosk-key`
