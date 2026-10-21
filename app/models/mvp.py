@@ -369,6 +369,8 @@ class MarketProduct(Base):
     updated_by_account_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
     # 명세 v15 API-MKT-02 응답 필드
     category: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # [백엔드 추가] 261021 — 진열 순서(데이터 담당자 요청). 숫자가 작을수록 먼저 나옴.
+    sort_order: Mapped[int | None] = mapped_column(Integer, nullable=True)
     image_key: Mapped[str | None] = mapped_column(String(60), nullable=True)   # 상품 코드와 같은 파일명
     expected_price_as_of: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_virtual: Mapped[bool] = mapped_column(Boolean, default=True)            # 가상 자료 표시
