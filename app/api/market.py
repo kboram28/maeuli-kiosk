@@ -228,7 +228,10 @@ async def open_visit_for(db: AsyncSession, visit_id: str | None, village_id: str
 
 # ── 방문 일정 · 상품 ──────────────────────────────────────────
 async def _active_products(db: AsyncSession, q: str | None = None, category: str | None = None):
-    stmt = select(MarketProduct).where(MarketProduct.is_active.is_(True)).order_by(MarketProduct.product_id)
+    # [백엔드 수정] 261021 — 데이터 담당자 요청으로 진열 순서(sort_order) 기준 정렬로 변경.
+    # 값이 없는 상품(아직 분류 안 된 것)은 맨 뒤로, 그 안에서는 product_id로 안정적인 순서를 둔다.
+    stmt = (select(MarketProduct).where(MarketProduct.is_active.is_(True))
+            .order_by(MarketProduct.sort_order.asc().nulls_last(), MarketProduct.product_id))
     if q:
         stmt = stmt.where(MarketProduct.product_name.contains(q))
     if category:
