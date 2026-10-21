@@ -75,6 +75,16 @@ async def create_transcript(audio: UploadFile = File(...),
 
     language = data.get("language")
     duration_sec = data.get("duration_sec")
+    # [AI 추가] 261021 음성 인식이 알아들은 말을 docker 로그에서 바로 확인
+    print(
+        "[stt text]",
+        {
+            "session_id": state["session_id"],
+            "text": text,
+            "duration_sec": duration_sec,
+        },
+        flush=True,
+    )
     # [AI 추가] 261021 대화 기록 파일: 알아들은 말과 걸린 시간 (이 text 가 다음 chat 의 message 로 간다). DB 저장이 실패해도 남도록 먼저 쓴다
     write_turn("stt", session_id=state["session_id"], text=text, language=language,
                audio_sec=duration_sec, audio_bytes=len(content), ms=stt_ms)

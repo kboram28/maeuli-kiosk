@@ -306,6 +306,17 @@ async def chat(
     # 3) 모델은 동기 코드라 스레드에서 실행하고, 이 대화의 세션 토큰을 모델의 백엔드 호출에 전달한다
     from fastapi.concurrency import run_in_threadpool
 
+    # [AI 추가] 261021 사용자가 보낸 말(입력·음성 인식 결과)을 docker 로그에서 바로 확인
+    print(
+        "[user message]",
+        {
+            "session_id": state["session_id"] if state else None,
+            "is_member": member,
+            "message": data.message,
+        },
+        flush=True,
+    )
+
     t_graph = time.perf_counter()  # [AI 추가] 261006
     want_trace = data.debug_trace and settings.ai_debug_trace  # [AI 추가] 261012
     # [AI 추가] 261021 대화 기록 파일(ai_turn_log)을 남길 때도 실행 기록이 필요하므로 켠다. 응답에는 요청했을 때만 싣는다.
@@ -412,6 +423,21 @@ async def chat(
         except AppError:
             audio = None
             error = error or "TTS 합성 실패"  # [AI 추가] 261021
+
+    # [AI 추가] 261021 [user message] 에 대한 최종 답과 라우팅 결과를 docker 로그에서 바로 확인
+    print(
+        "[ai answer]",
+        {
+            "session_id": state["session_id"] if state else None,
+            "selected_agent": selected_agent,
+            "intent": intent,
+            "action": action,
+            "screen": screen,
+            "should_end": should_end,
+            "response": response_text,
+        },
+        flush=True,
+    )
 
     # [AI 추가] 261006 — 어느 단계가 오래 걸리는지 확인용 (graph 안쪽의 노드별 시간은 LangSmith 에서 확인)
     t_end = time.perf_counter()

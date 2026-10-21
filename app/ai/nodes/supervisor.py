@@ -174,7 +174,6 @@ def supervisor_node(state: AppState):
 # """
 #         },
 #     ])
-    # # Jev # #
     # [AI 수정] 261007
     decision = supervisor_classifier.invoke(
         {
@@ -194,14 +193,13 @@ def supervisor_node(state: AppState):
     route = route_answer.choice
 
     print(
-        "[JEV supervisor]",
+        "[Supervisor (jev)]",
         {
             "route": route,
             "confidence": route_answer.confidence,
             "probabilities": route_answer.probabilities,
         }
     )
-    # # Jev # #
 
     # 2. 종료 의사
     # if decision.route == "exit_check":  

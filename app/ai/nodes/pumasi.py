@@ -48,7 +48,7 @@ def classify_pumasi_choice(tag: str, choice: Choice, state: dict) -> str:
     answer = decision.choices[tag]
 
     print(
-        f"[JEV pumasi] {tag}",
+        f"[품앗이 분류 (jev)] {tag}",
         {
             "choice": answer.choice,
             "confidence": answer.confidence,
@@ -370,7 +370,7 @@ def pumasi_node(state: AppState):
         # 보여준 결과에 대고 "나도 참여할게", "2번 할게" -> 지원 (목록을 다시 보자는 말은 빼고)
         plain_apply = is_plain_request(text, PUMASI_FAST_APPLY_RE) and not is_plain_request(text, PUMASI_FAST_LIST_RE)
         if plain_apply or parse_fast_order(text, PUMASI_FAST_APPLY_SELECT_RE) is not None:
-            print("[pumasi-fastpath] apply to the list just shown")
+            print("[품앗이] 목록 보고 지원 (키워드)")  # [AI 수정] 261021 [pumasi-fastpath] apply to the list just shown
             return {
                 "pumasi_intent": "PUMASI_APPLY",
                 "active_flow": "pumasi"
@@ -519,7 +519,7 @@ def find_list_filter(text: str, items: list[dict], filler_re: re.Pattern = PUMAS
 def pumasi_list_filter(text: str, items: list[dict], filler_re: re.Pattern = PUMASI_FAST_LIST_RE) -> PumasiListFilter:
     found = find_list_filter(text, items, filler_re)
     if found is not None:
-        print("[pumasi-fastpath] list filter by python", found.model_dump(exclude_none=True))
+        print("[품앗이] 키워드 필터링", found.model_dump(exclude_none=True))  # [AI 수정] 261021 [pumasi-fastpath] list filter by python
         return found
     return extract_pumasi_list_filter(text)
 
@@ -578,7 +578,7 @@ def pumasi_list_node(state: AppState):
     # [AI 수정] 261008 "품앗이 뭐 있어?" 처럼 조건이 없는 말은 GPT 로 조건을 뽑지 않는다
     # [AI 수정] 261012 목록에 있는 이름·명백한 날짜/시간대로 정해지는 조건도 GPT 없이
     if is_plain_request(text, PUMASI_FAST_LIST_RE):
-        print("[pumasi-fastpath] list without filter (filter extraction skipped)")
+        print("[품앗이] 목록 확인")  # [AI 수정] 261021 [pumasi-fastpath] list without filter (filter extraction skipped)
         list_filter = None
     else:
         list_filter = pumasi_list_filter(text, all_pumasi)
@@ -721,7 +721,7 @@ def pumasi_apply_node(state: AppState):
 
     # 끝난 일 뒤에 대상 없이 "다시 …" -> 새 지원으로 넘기지 않고 어떤 품앗이인지 묻는다 [AI 추가] 261012
     if state.get("action") in PUMASI_DONE_ACTIONS and is_repeat_request(text) and not names_apply_target(text, all_list):
-        print("[pumasi-fastpath] repeat without target -> clarify")
+        print("[품앗이] 새 지원으로 넘기지 않고 어떤 품앗이인지 다시 묻는다")  # [AI 수정] 261021 [pumasi-fastpath] repeat without target -> clarify
         return repeat_clarify_response(state)
 
     # 지원 가능한 품앗이
@@ -746,13 +746,13 @@ def pumasi_apply_node(state: AppState):
                 "pumasi_help_request_list": shown_list,
                 "action": "PUMASI_APPLY_LIST"
             }
-        print(f"[pumasi-fastpath] apply select by order {order} -> {picked['help_request_id']}")
+        print(f"[품앗이] 보여준 목록의 {order}번 째 것을 골라 지원 대상 정함 -> {picked['help_request_id']}")  # [AI 수정] 261021 [pumasi-fastpath] apply select by order {order} -> {picked['help_request_id']}
         return select_apply_target(picked["help_request_id"], all_list, available_list)
 
     # C. 'HR004' 처럼 ID 를 직접 말함
     has_id, picked = find_by_help_request_id(text, all_list)
     if has_id:
-        print("[pumasi-fastpath] apply select by help_request_id")
+        print(f"[품앗이] 말한 ID로 지원 대상 선택 -> {picked['help_request_id'] if picked else '목록에 없는 ID'}")  # [AI 수정] 261021 [pumasi-fastpath] apply select by help_request_id
         return select_apply_target(picked["help_request_id"] if picked else None, all_list, available_list)
 
     # A. 대상·조건 없이 지원하고 싶다고만 말함 ("품앗이 지원하고 싶어", "일손 좀 돕고 싶어")
@@ -761,12 +761,12 @@ def pumasi_apply_node(state: AppState):
         return apply_from_shown_list(shown_list, all_list, available_list)
 
     if is_plain_request(text, PUMASI_FAST_APPLY_RE):
-        print("[pumasi-fastpath] plain apply -> available list")
+        print("[품앗이] 대상 없이 지원 요청 -> 지원 가능한 목록 보여줌")  # [AI 수정] 261021 [pumasi-fastpath] plain apply -> available list
         return apply_list_response(available_list, None)
 
     # D. 할 일 이름으로 하나를 분명하게 지목함 ("고추 따기 할게" -> "고추밭 고추 따기")
     if picked := find_unique_task_match(text, all_list, PUMASI_FAST_APPLY_RE):
-        print(f"[pumasi-fastpath] apply select by task -> {picked['help_request_id']}")
+        print(f"[품앗이] 할 일 이름으로 지원 대상 선택 -> {picked['help_request_id']}")  # [AI 수정] 261021 [pumasi-fastpath] apply select by task -> {picked['help_request_id']}
         return select_apply_target(picked["help_request_id"], all_list, available_list)
 
     # E. 장소·날짜·시간대 조건이 있어 보이면 지원 판단(GPT) 없이 조건만 뽑아 목록을 추린다
@@ -779,9 +779,9 @@ def pumasi_apply_node(state: AppState):
             if list_filter.date_from or list_filter.task:
                 matched = [item for item in available_list if matches_list_filter(item, list_filter)]
                 if len(matched) == 1:
-                    print(f"[pumasi-fastpath] apply select by filter -> {matched[0]['help_request_id']}")
+                    print(f"[품앗이] 날짜·할 일 조건에 맞는 게 하나뿐이라 지원 대상 선택 -> {matched[0]['help_request_id']}")  # [pumasi-fastpath] apply select by filter -> {matched[0]['help_request_id']}
                     return select_apply_target(matched[0]["help_request_id"], all_list, available_list)
-            print("[pumasi-fastpath] apply with filter (apply decision skipped)")
+            print("[품앗이] 조건으로 추린 지원 가능한 목록 보여줌 (GPT 지원 판단 생략)")  # [pumasi-fastpath] apply with filter (apply decision skipped)
             return apply_list_response(available_list, list_filter)
 
     # # 그 밖에 의미로 판단해야 하는 경우만 GPT # #
@@ -1307,7 +1307,7 @@ def handle_pumasi_apply_conflict_node(state: AppState):
         decision = None if mentions_task else parse_fast_conflict(text)
 
         if decision:
-            print(f"[pumasi-fastpath] conflict -> {decision}")
+            print(f"[품앗이] 일정 겹침 질문에 대한 답을 규칙으로 판단 -> {decision}")  # [AI 수정] 261021 [pumasi-fastpath] conflict -> {decision}
         else:
             decision = classify_pumasi_choice("apply_conflict", PUMASI_APPLY_CONFLICT_CHOICE, {
                 "user_message": text,
@@ -1905,7 +1905,7 @@ def pumasi_request_node(state: AppState):
     # 모집 시작 발화에 모집 정보가 하나도 없으면 GPT 없이 바로 빠진 항목을 묻는다 ("품앗이 사람 모집해줘") [AI 추가] 261012
     # 정보를 모으는 중(질문에 대한 답)에는 짧은 답도 값이므로 여기서 거르지 않는다
     if not collecting and not modifying and not has_request_slot_cue(text):
-        print("[pumasi-fastpath] request start without slot (extraction skipped)")
+        print("[품앗이] 모집 요청에 정보 없음 -> 빠진 항목 바로 질문 (GPT 추출 생략)")  # [AI 수정] 261021 [pumasi-fastpath] request start without slot (extraction skipped)
         return collecting_result(current_request)
 
     # 항목을 묻는 중: 명백한 값은 Python -> 답의 성격은 Jev -> 값 추출이 필요할 때만 GPT [AI 추가] 261012
@@ -1918,7 +1918,7 @@ def pumasi_request_node(state: AppState):
         fast = parse_request_answer(text, expected_field)
         if fast is not None:
             values, notice = fast
-            print(f"[pumasi-fastpath] request answer {expected_field} -> {values}")
+            print(f"[품앗이] 모집 정보 답변을 규칙으로 해석: {expected_field} -> {values}")  # [AI 수정] 261021 [pumasi-fastpath] request answer
             return collecting_result({**current_request, **values}, notice)
 
         # 답의 성격은 pumasi_node 가 이미 봤다 [AI 수정] 261012 (노드를 따로 부를 때만 여기서 본다)
@@ -1948,7 +1948,7 @@ def pumasi_request_node(state: AppState):
         for field in ("work_date", "time_slot", "headcount", "apply_deadline_at"):
             if (fast := parse_request_answer(text, field)) is not None:
                 values, notice = fast
-                print(f"[pumasi-fastpath] modify {field} -> {values}")
+                print(f"[품앗이] 최종 확인에서 고친 값을 규칙으로 반영: {field} -> {values}")  # [AI 수정] 261021 [pumasi-fastpath] modify
                 return {**collecting_result({**current_request, **values}, notice or "말씀하신 대로 바꿨어요."), "pumasi_confirm": None}
 
     if modifying:  # [AI 추가] 261012 최종 확인에서 고치겠다고 함: 바꾸려는 새 값만 뽑는다
@@ -2137,7 +2137,7 @@ def route_confirm_pumasi_request(state: AppState):  # 라우팅 함수: 사용�
     # 수정/거절: pumasi 노드로 복귀
 
     decision = state.get("pumasi_confirm")
-    print("사용자 최종 검토 (품앗이)")
+    print("[품앗이] 사용자 최종 검토")
 
     if decision == "confirm":
         return "confirm"
@@ -2283,7 +2283,7 @@ def parse_fast_cancel_target(text: str, cancel_list: list[dict], selecting: bool
 def select_cancel_target(text: str, cancel_list: list[dict], selecting: bool = True) -> PumasiCancelSelectDecision:
     fast = parse_fast_cancel_target(text, cancel_list, selecting)  # [AI 추가] 261008
     if fast is not None:
-        print("[pumasi-fastpath] cancel target", fast.model_dump())
+        print("[품앗이] 취소할 품앗이를 규칙으로 선택 (GPT 생략)", fast.model_dump())  # [AI 수정] 261021 [pumasi-fastpath] cancel target
         return fast
 
     # 5) 그래도 어느 항목인지 애매할 때만 GPT 의미 매칭
