@@ -22,4 +22,4 @@ export const MAX_MS = 15000;
 export const TOUCH_RESUME_MS = 3000;
 
 /** 생년월일 · 비밀번호 · 얼굴 화면. 얼굴 화면은 마이크를 끈다. 번호도 남이 들으면 안 된다. */
-export const TOUCH_ONLY_SCREENS = ['A-02', 'A-03', 'A-06', 'A-07', 'A-08'];
+export const TOUCH_ONLY_SCREENS = ['A-02', 'A-03', 'A-06', 'A-07', 'A-08', 'A-13'];

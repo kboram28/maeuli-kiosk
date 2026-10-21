@@ -582,6 +582,194 @@
   height: 160px;
 }
 
+/* 회원가입 A-11·A-12·A-13. 시안 카드는 위 456, 제목은 283. */
+.screen-A-11 .photo-welcome,
+.screen-A-12 .photo-welcome,
+.screen-A-13 .photo-welcome {
+  top: 283px;
+}
+
+.screen-A-11 .photo-id-card,
+.screen-A-12 .photo-id-card,
+.screen-A-13 .photo-id-card {
+  top: 456px;
+}
+
+.photo-signup {
+  position: absolute;
+  left: 64px;
+  top: 456px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: 952px;
+  height: 1120px;
+  padding: 48px 40px;
+  border-radius: 48px;
+  background: var(--maeuli-photo-white);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.photo-signup.is-review {
+  height: 1162px;
+}
+
+.signup-steps {
+  gap: 0;
+  height: auto;
+}
+
+.signup-step {
+  display: flex;
+  align-items: center;
+}
+
+.signup-steps .photo-step {
+  width: auto;
+}
+
+.signup-steps .photo-step b {
+  font-size: 28px;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.signup-row,
+.signup-summary {
+  display: grid;
+  grid-template-columns: 160px 1fr auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 96px;
+}
+
+.signup-row small,
+.signup-summary small {
+  font-size: 32px;
+  color: #5c6570;
+}
+
+.signup-row strong,
+.signup-summary strong {
+  font-size: 40px;
+  font-weight: 700;
+}
+
+.signup-row strong.is-placeholder {
+  color: #8b939c;
+  font-weight: 500;
+}
+
+.signup-listen,
+.signup-ok {
+  font-size: 32px;
+  color: #1f6b3a;
+}
+
+.signup-side,
+.signup-choice,
+.signup-next {
+  border: 0;
+  border-radius: 24px;
+  background: #e7f6d8;
+  color: #173024;
+  font: inherit;
+  font-size: 36px;
+  font-weight: 700;
+}
+
+.signup-side,
+.signup-choice {
+  min-width: 180px;
+  height: 80px;
+  padding: 0 20px;
+}
+
+.signup-choice.is-on,
+.signup-next {
+  background: #c6ef4e;
+}
+
+.signup-next {
+  width: 100%;
+  height: 104px;
+  margin-top: auto;
+}
+
+.signup-next:disabled {
+  opacity: 0.45;
+}
+
+.signup-choices {
+  display: flex;
+  gap: 16px;
+  grid-column: 2 / -1;
+}
+
+.signup-row.is-choice {
+  grid-template-columns: 160px 1fr;
+}
+
+.signup-summary {
+  grid-template-columns: 1fr;
+  align-items: start;
+  gap: 8px;
+}
+
+.signup-hint {
+  min-height: 48px;
+  margin: 0;
+  font-size: 32px;
+  line-height: 1.4;
+  color: #5c6570;
+}
+
+.signup-dim {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 24, 22, 0.45);
+}
+
+.signup-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: 880px;
+  min-height: 728px;
+  padding: 64px 48px;
+  border-radius: 48px;
+  background: #fff;
+}
+
+.signup-dialog-title {
+  margin: 0;
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.signup-dialog-who {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 700;
+}
+
+.signup-dialog-actions {
+  display: flex;
+  gap: 16px;
+  margin-top: auto;
+}
+
+.signup-dialog-actions .signup-next {
+  margin-top: 0;
+}
+
 /* 칸 합 708. 888 줄 안에서 가운데. 시안은 키패드보다 좁고 가운데다. */
 .photo-fields {
   display: flex;
