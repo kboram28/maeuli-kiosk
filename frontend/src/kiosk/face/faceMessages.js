@@ -50,7 +50,7 @@ const LINES = {
   STEP_right: { title: '이번엔 오른쪽으로 살짝 돌려 주세요', sub: '' },
   STEP_DONE: { title: '잘 됐어요', sub: '' },
   SAVING: { title: '등록하고 있어요', sub: '' },
-  REGISTERED: { title: '얼굴 등록이 끝났어요', sub: '다음부터는 카메라만 보시면 돼요' },
+  REGISTERED: { title: '얼굴 등록이 끝났어요', sub: '다음부터 카메라만 보시면 돼요' },
   REREGISTERED: { title: '얼굴을 다시 등록했어요', sub: '다음부터는 새 얼굴로 확인해요' },
   STEP_SLOW: { title: '잘 안 되네요', sub: '다시 해 볼까요?' },
   SAVE_FAILED: { title: '등록이 안 됐어요', sub: '다시 해 볼까요?' },

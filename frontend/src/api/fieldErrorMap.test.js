@@ -2,11 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { resolveIdentityStep } from './fieldErrorMap.js';
 
 describe('resolveIdentityStep', () => {
-  it('field_errors 두 개(birth_date+pin) → BIRTH_DATE', () => {
+  it('field_errors 두 개(phone+pin) → PHONE', () => {
+    expect(resolveIdentityStep([
+      { field: 'phone', reason: 'missing' },
+      { field: 'pin', reason: 'string_pattern_mismatch' },
+    ])).toBe('PHONE');
+  });
+
+  it('birth_date 도 전화번호 단계(PHONE)로 돌린다', () => {
     expect(resolveIdentityStep([
       { field: 'birth_date', reason: 'date_from_datetime_inexact' },
-      { field: 'pin', reason: 'string_pattern_mismatch' },
-    ])).toBe('BIRTH_DATE');
+    ])).toBe('PHONE');
   });
 
   it('pin 만 → PIN', () => {

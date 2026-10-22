@@ -819,18 +819,23 @@ button {
 }
 
 .side-menu-block {
+  position: absolute;
+  left: 32px;
+  top: 1024px; /* RUN006 메뉴 제목 */
   display: flex;
   flex-direction: column;
   gap: 24px;
-  margin-top: auto;
+  width: 400px;
+  margin-top: 0;
 }
 
 .side-menu-label {
+  height: 56px; /* 제목 1024 + 56 + 간격 24 = 첫 버튼 1104 */
   margin: 0;
   color: var(--maeuli-photo-text-light);
   font-size: 40px;
   font-weight: var(--fw-medium);
-  line-height: 1.2;
+  line-height: 56px;
 }
 
 .side-menu-list {
@@ -873,6 +878,44 @@ button {
 }
 
 .side-menu-item:disabled {
+  opacity: 0.35;
+}
+
+/* 소리 줄은 통째로 버튼이 아니다. − + 만 66×90. 10/21 */
+.side-menu-volume {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 400px;
+  height: 144px;
+  padding: 0 24px;
+  border: 2.5px solid var(--maeuli-photo-forest);
+  border-radius: 40px;
+  background: var(--maeuli-photo-sidebar-action-tint);
+  color: var(--maeuli-photo-text-light);
+  box-shadow: inset -1px -3px 3px rgba(27, 53, 41, 0.12), inset 2px 2px 2px rgba(255, 255, 255, 0.95);
+}
+
+.side-menu-volume .side-menu-text {
+  width: auto;
+  flex: 1;
+  font-size: 40px;
+  font-weight: var(--fw-medium);
+}
+
+.side-menu-volume-btn {
+  flex: 0 0 66px;
+  width: 66px;
+  height: 90px;
+  border: 0;
+  border-radius: 24px;
+  background: #c4e0d1;
+  color: #173024;
+  font-size: 40px;
+  font-weight: var(--fw-medium);
+}
+
+.side-menu-volume-btn:disabled {
   opacity: 0.35;
 }
 

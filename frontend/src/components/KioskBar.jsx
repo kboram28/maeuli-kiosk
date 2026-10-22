@@ -9,6 +9,8 @@ import { cancelIdentity, isMember, openIdentityHere } from '../guestAccess';
 import { hasUnsavedWork, rememberLeaveFrom } from '../draftGuard';
 import { consumeMyInfoBack, myInfoHasInner } from '../kiosk/face/myInfoNav';
 import { usesSideMenu } from '../kiosk/menu/sideMenu';
+import { clearSignupDraft } from '../kiosk/signup/signupDraft';
+import { ensureSession } from '../ensureSession';
 import { kioskBackTarget } from '../kioskBack';
 import { canGoBack, getScreenFromUrl, goBack, goToScreen } from '../screenFlow';
 import HelpPress from './HelpPress';
@@ -50,6 +52,17 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
       return;
     }
     goBack();
+  };
+
+  const openSignup = async () => {
+    // 이전 가입 입력을 비운 뒤 세션을 만들고 이름 화면으로 간다. 세션이 없으면 가입 API가 거절한다.
+    clearSignupDraft();
+    try {
+      await ensureSession();
+    } catch {
+      // 화면의 ensureSession 이 다시 시도한다.
+    }
+    goToScreen('A-11');
   };
 
   const goHome = () => {
@@ -106,6 +119,7 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           onInfo={() => goToScreen('A-09')}
           onLogin={onLogin || (() => openIdentityHere())}
           onLogout={() => goToScreen('F-03')}
+          onSignup={openSignup}
         />
       ) : (
       <>

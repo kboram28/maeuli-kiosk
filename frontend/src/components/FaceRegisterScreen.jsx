@@ -184,7 +184,8 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
   useSpokenLines(registered, [
     lineCopy(doneKey).title,
     lineCopy(doneKey).sub,
-    '3초 뒤 원래 보던 화면으로 넘어가요',
+    '읽기가 끝나면 원래 보던 화면으로 이동해요.',
+    '그만 쓰시려면 내 정보에서 얼굴 지우기를 누르세요.',
   ]);
 
   const tone = phase === 'stepDone' ? 'ok' : (WARN_CODES.has(statusCode) ? 'warn' : 'normal');
@@ -231,7 +232,8 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
             <path d="M52 92l24 24 48-54" fill="none" stroke="#1B3529" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <AccessibleText className="photo-reg-done-line">{copy.sub}</AccessibleText>
-          <AccessibleText className="photo-reg-done-line">3초 뒤 원래 보던 화면으로 넘어가요</AccessibleText>
+          <AccessibleText className="photo-reg-done-line">읽기가 끝나면 원래 보던 화면으로 이동해요.</AccessibleText>
+          <AccessibleText className="photo-reg-done-line">{'그만 쓰시려면\n내 정보 → 얼굴 지우기를 누르세요.'}</AccessibleText>
           <HelpPress className="photo-teal" label="확인" onActivate={leaveNext} />
         </section>
       ) : (

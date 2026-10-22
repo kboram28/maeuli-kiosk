@@ -13,6 +13,10 @@ const CATEGORY_ROOT = {
 export function kioskBackTarget(screen) {
   // 내 마을이는 화면이 하나라 그 자체가 첫 화면이다.
   if (screen === 'A-10') return HOME;
+  // 회원가입은 한 단계씩 돌아간다. 첫 단계에서는 대기로 나간다.
+  if (screen === 'A-11') return 'A-01';
+  if (screen === 'A-12') return 'A-11';
+  if (screen === 'A-13') return 'A-12';
   const root = CATEGORY_ROOT[String(screen || '').charAt(0)];
   if (!root) return null;
   return screen === root ? HOME : root;

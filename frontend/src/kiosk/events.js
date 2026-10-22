@@ -27,7 +27,7 @@ export function emit(name, detail) {
   window.dispatchEvent(event);
 }
 
-/** 상단 AI 아이콘. id 는 idle · listen · process · speak · done · recheck. */
+/** 상단 AI 아이콘. id 는 idle · listen · process · speak. done·recheck 는 normalizeAiStatus 에서 idle·process 로 바뀜. */
 export function setAiStatus(id) {
   emit(AI_STATUS, { id });
 }

@@ -14,7 +14,7 @@ import { ensureSession } from '../ensureSession';
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { isSessionEnded, needsIdentity, reopenIdentity } from '../guestAccess';
 import { dateWithWeekday, findRecruitOverlap, isFutureWorkDate, isoPlus, slotLabel } from '../helpFormat';
-import { HELP_CREATED_KEY, HELP_DRAFT_KEY } from '../kioskSession';
+import { HELP_CREATED_KEY, HELP_DRAFT_KEY, MEMBER_NAME_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import { announce, useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
@@ -706,9 +706,11 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
           </section>
         ) : null}
 
+        {step === 'confirm' ? <AccessibleText className="recruit-almost">거의 다 됐어요</AccessibleText> : null}
         {step === 'confirm' ? (
           // RUN076 모집 확인 — 이름 160 | 값 704, 줄 높이 56 · 사이 24, 안내 2줄, 버튼 432×120 두 개
           <section className="help-form recruit-form recruit-confirm" data-geometry-lock>
+            <AccessibleText className="recruit-who">{`${window.sessionStorage.getItem(MEMBER_NAME_KEY) || '회원'}님의 품앗이`}</AccessibleText>
             <dl className="recruit-summary">
               {summary.map(([name, value]) => (
                 <div className={`recruit-summary-row${filledKeys.includes({ '할 일': 'task', 날짜: 'workDate', 시간: 'timeSlot', 장소: 'place', 모집: 'headcount', 준비물: 'equipment' }[name]) ? ' help-field--ai-filled' : ''}`} key={name}>

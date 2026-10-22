@@ -26,25 +26,27 @@ describe('usesSideMenu', () => {
 });
 
 describe('sideMenuItems', () => {
-  it('회원은 내 정보와 로그아웃이 있는 다섯 개다', () => {
+  it('회원은 내 정보와 로그아웃, 소리, 닫기 순서다', () => {
     expect(sideMenuItems({ member: true, backEnabled: true }).map((item) => item.label)).toEqual([
       '처음으로 가기',
-      '문자로 보기',
       '내 정보',
       '로그아웃',
+      '소리',
       '닫기',
     ]);
   });
 
-  it('비회원은 내 정보 없이 로그인이 있는 네 개다', () => {
+  it('비회원은 로그인과 회원가입이 있고 내 정보는 없다', () => {
     const labels = sideMenuItems({ member: false, backEnabled: true }).map((item) => item.label);
     expect(labels).toEqual([
       '처음으로 가기',
-      '문자로 보기',
       '로그인',
+      '회원가입',
+      '소리',
       '닫기',
     ]);
     expect(labels).not.toContain('내 정보');
+    expect(labels).not.toContain('문자로 보기');
     expect(labels).not.toContain('뒤로');
   });
 
