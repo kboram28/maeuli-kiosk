@@ -19,6 +19,10 @@ SUPERVISOR_ROUTE_CHOICE = Choice(
         "현재 진행 중인 기능과 답을 기다리는 상태를 반드시 함께 고려한다."
     ),
     criteria={
+        "signup": (
+            "회원가입이나 본인 등록을 명확하게 요청하는 경우"
+            "예: 회원가입할래. 나 등록시켜줘."
+        ),
         "login": (
             "로그인이나 본인 확인을 명확하게 요청하는 경우. "
             "예: 로그인할래, 본인 확인할게, 내 이름으로 들어갈래, 회원으로 할래."
@@ -67,6 +71,8 @@ SUPERVISOR_SYSTEM = '''
 현재 테스트에서 활성화된 전문 에이전트는 village_info 하나다.
 
 라우팅 규칙:
+- 회원가입, 본인 등록 요청 -> signup
+  예: 회원가입할래, 나 등록해줘
 - 로그인, 본인 확인 요청 -> login
   예: 로그인할래, 본인 확인할게, 내 이름으로 들어갈래, 회원으로 할래
 - 마을 소식, 공지, 복지, 행사, 건강검진, 지원금, 공동수거 등 마을정보 관련 요청 -> village_info
@@ -126,7 +132,8 @@ def supervisor_node(state: AppState):
     waiting = WAITING_ACTIONS.get(state.get("action"))  # [AI 추가] 260928  사용자의 어떤 답을 기다리고 있는지
 
     # 본인 확인 창을 띄우라는 명령은 한 번만 보낸다. 다음 턴에 남아 있으면 창이 다시 뜨므로 지운다.
-    clear_login = {"action": None} if state.get("action") == "OPEN_IDENTITY" else {}  # [AI 추가] 260929
+    # clear_login = {"action": None} if state.get("action") == "OPEN_IDENTITY" else {}  # [AI 추가] 260929
+    clear_login = {"action": None} if state.get("action") in ("OPEN_IDENTITY", "OPEN_SIGNUP") else {}  # [AI 추가] 261021
 
     # 불확실한 슬롯 목록은 그 턴에만 의미가 있다. 다음 턴에 남아 있으면 이전 값이 응답에 다시 나가므로 매 턴 비운다. [AI 추가] 261014
     clear_turn = {"uncertain_fields": []}
@@ -220,6 +227,14 @@ def supervisor_node(state: AppState):
             **clear_turn,  # [AI 추가] 261014
             "selected_agent": "login",
             "should_end": False,
+        }
+    
+    # 2-2. 회원가입 요청 [AI 추가] 261021
+    if route == "signup":
+        return {
+            **clear_turn, 
+            "selected_agent": "signup", 
+            "should_end": False
         }
 
     # 3. 명확하게 다른 기능을 요청했다면 그쪽으로 전환
