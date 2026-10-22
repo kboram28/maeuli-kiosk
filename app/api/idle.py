@@ -48,6 +48,7 @@ async def _latest_notice(db: AsyncSession, village_id) -> dict | None:
                      "label": CATEGORY_LABELS.get(version.category_code, version.category_code)},
         "title": version.title,
         "publish_start": to_kst_iso(version.publish_start),
+        "application_deadline": version.application_deadline,  # [백엔드 수정] 261022 — 프론트 요청(신청 마감 표시)
     }
 
 

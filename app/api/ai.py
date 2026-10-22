@@ -7,7 +7,6 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.ai.local_trace import LocalTrace  # [AI 추가] 261012
-from app.ai.local_trace import LocalTrace  # [AI 추가] 261012
 from app.ai.runtime import chat_once
 from app.ai.turn_log import write_turn  # [AI 추가] 261021
 from app.ai.services.backend_client import (
@@ -16,7 +15,6 @@ from app.ai.services.backend_client import (
     current_session_token,
 )
 from app.api.tts import TtsOut, get_speech
-from app.core.config import settings  # [AI 추가] 261012
 from app.core.config import settings  # [AI 추가] 261012
 from app.core.errors import AppError
 from app.core.kiosk import (
