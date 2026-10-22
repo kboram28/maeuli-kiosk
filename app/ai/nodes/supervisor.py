@@ -89,7 +89,7 @@ SUPERVISOR_SYSTEM = '''
 # 사용자의 답을 기다리는 단계 (이때 "됐어", "아니" 같은 말은 종료가 아니라 질문에 대한 답이다) [AI 추가] 260928
 WAITING_ACTIONS = {
     # 품앗이 지원
-    "PUMASI_APPLY_LIST": "품앗이 지원: 지원할 품앗이를 고르는 중",  # [AI 수정] 261019 PUMASI_APPLY_LIST -> pumasi_apply_selection
+    "pumasi_apply_selection": "품앗이 지원: 지원할 품앗이를 고르는 중",  # [AI 수정] 261019 PUMASI_APPLY_LIST -> pumasi_apply_selection
     "pumasi_apply_confirm": "품앗이 지원: '이 품앗이에 지원하시겠어요?'에 대한 답을 기다리는 중 (\"됐어\", \"아니\"는 지원하지 않겠다는 답)",
     "pumasi_apply_conflict_confirm": "품앗이 지원: 같은 시간대에 겹치는 두 품앗이 중 어느 것에 참여할지 답을 기다리는 중",
     # 품앗이 모집 등록
@@ -174,7 +174,6 @@ def supervisor_node(state: AppState):
 # """
 #         },
 #     ])
-    # # Jev # #
     # [AI 수정] 261007
     decision = supervisor_classifier.invoke(
         {
@@ -194,14 +193,13 @@ def supervisor_node(state: AppState):
     route = route_answer.choice
 
     print(
-        "[JEV supervisor]",
+        "[Supervisor (jev)]",
         {
             "route": route,
             "confidence": route_answer.confidence,
             "probabilities": route_answer.probabilities,
         }
     )
-    # # Jev # #
 
     # 2. 종료 의사
     # if decision.route == "exit_check":  
@@ -315,7 +313,7 @@ def confirm_end_session_node(state: AppState):
 
     exit_answer = decision.choices["exit_confirm"]
     print(
-        "[JEV exit_confirm]",
+        "[종료 확인 (jev)]",
         {
             "choice": exit_answer.choice,
             "confidence": exit_answer.confidence,

@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from app.ai.local_trace import LocalTrace  # [AI 추가] 261012
 from app.ai.local_trace import LocalTrace  # [AI 추가] 261012
 from app.ai.runtime import chat_once
+from app.ai.turn_log import write_turn  # [AI 추가] 261021
 from app.ai.services.backend_client import (
     BackendUserError,
     current_kiosk_key,
@@ -89,7 +90,7 @@ ACTION_SCREEN_MAP = {
     # 잘못 E-09로 보내던 것을 E-06(목록)으로 바로잡음. 선택만 하고 아직 확정 전(APPLY_SELECTED)은
     # 이 대화가 화면이 필요로 하는 값(E-07/E-08)을 갖고 있지 않아 화면 이동을 안 한다.
     "PUMASI_HELP_REQUEST_LIST": "E-06",
-    "PUMASI_APPLY_LIST": "E-06",  # PUMASI_APPLY_LIST -> pumasi_apply_selection
+    "pumasi_apply_selection": "E-06",  # PUMASI_APPLY_LIST -> pumasi_apply_selection
     # [백엔드 추가] 260930 — 비회원이 "지원하고 싶어"라고 하면 "지원은 본인 확인 뒤에, 목록은
     # 볼 수 있어요"라고 말은 하면서 화면은 안 움직이고 있었음. E-06은 본인 확인 없이도 목록을
     # 스스로 불러오는 화면이라(GET /help-requests가 비회원도 허용), 말한 대로 화면도 보여준다.
@@ -305,8 +306,21 @@ async def chat(
     # 3) 모델은 동기 코드라 스레드에서 실행하고, 이 대화의 세션 토큰을 모델의 백엔드 호출에 전달한다
     from fastapi.concurrency import run_in_threadpool
 
+    # [AI 추가] 261021 사용자가 보낸 말(입력·음성 인식 결과)을 docker 로그에서 바로 확인
+    print(
+        "[user message]",
+        {
+            "session_id": state["session_id"] if state else None,
+            "is_member": member,
+            "message": data.message,
+        },
+        flush=True,
+    )
+
     t_graph = time.perf_counter()  # [AI 추가] 261006
-    trace = LocalTrace() if data.debug_trace and settings.ai_debug_trace else None  # [AI 추가] 261012
+    want_trace = data.debug_trace and settings.ai_debug_trace  # [AI 추가] 261012
+    # [AI 추가] 261021 대화 기록 파일(ai_turn_log)을 남길 때도 실행 기록이 필요하므로 켠다. 응답에는 요청했을 때만 싣는다.
+    trace = LocalTrace() if want_trace or settings.ai_turn_log else None
 
     def run():
         current_session_token.set(state["token"] if state else None)
@@ -321,6 +335,7 @@ async def chat(
             callbacks=[trace] if trace else None,
         )
 
+    error = None  # [AI 추가] 261021 대화 기록 파일용
     try:
         result = await run_in_threadpool(run)
         response_text = result.get("response", "")
@@ -364,6 +379,7 @@ async def chat(
     except BackendUserError as e:
         # 백엔드가 사용자에게 알려 주라고 한 오류(회원 전용, 마감, 중복 지원 등)는 대화 응답으로 돌려준다
         response_text, selected_agent, should_end, action = e.message, None, False, None  # [AI 수정] 260929
+        error = f"BackendUserError: {e.message}"  # [AI 추가] 261021
         speech = None  # [AI 추가] 261016
         help_request_id = market_request_id = None
         notice_id = notice_version_no = None
@@ -371,8 +387,9 @@ async def chat(
         market_cancel = None
         pumasi_intent = market_intent = village_intent = intent = None  # [백엔드 추가] 261014
         market_items_on_hold = None  # [AI 수정] 261017
-    except requests.RequestException:
+    except requests.RequestException as e:
         response_text = "잠시 문제가 생겼어요. 조금 뒤 다시 말씀해 주세요."
+        error = f"RequestException: {e!r}"  # [AI 추가] 261021
         selected_agent, should_end, action = None, False, None  # [AI 수정] 260929
         speech = None  # [AI 추가] 261016
         help_request_id = market_request_id = None
@@ -381,6 +398,14 @@ async def chat(
         market_cancel = None
         pumasi_intent = market_intent = village_intent = intent = None  # [백엔드 추가] 261014
         market_items_on_hold = None  # [AI 수정] 261017
+    except Exception as e:
+        # [AI 추가] 261021 처리 못 한 오류도 어떤 말에서 났는지 기록해 두고 그대로 올린다
+        write_turn("chat", detail=trace.summary() if trace else None,
+                   session_id=state["session_id"] if state else None, thread_id=thread_id, is_member=member,
+                   message=data.message, error=repr(e),
+                   ms={"session": round((t_graph - t_start) * 1000),
+                       "graph": round((time.perf_counter() - t_graph) * 1000)})
+        raise
 
     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
@@ -397,6 +422,22 @@ async def chat(
             audio = await get_speech(" ".join(speech) if speech else response_text)  # [AI 수정] 261016 읽기 문장이 있으면 그것만 합성한다
         except AppError:
             audio = None
+            error = error or "TTS 합성 실패"  # [AI 추가] 261021
+
+    # [AI 추가] 261021 [user message] 에 대한 최종 답과 라우팅 결과를 docker 로그에서 바로 확인
+    print(
+        "[ai answer]",
+        {
+            "session_id": state["session_id"] if state else None,
+            "selected_agent": selected_agent,
+            "intent": intent,
+            "action": action,
+            "screen": screen,
+            "should_end": should_end,
+            "response": response_text,
+        },
+        flush=True,
+    )
 
     # [AI 추가] 261006 — 어느 단계가 오래 걸리는지 확인용 (graph 안쪽의 노드별 시간은 LangSmith 에서 확인)
     t_end = time.perf_counter()
@@ -404,6 +445,33 @@ async def chat(
         "[ai/chat timing] session=%.2fs graph=%.2fs tts=%.2fs total=%.2fs | agent=%s action=%s tts_on=%s len=%d",
         t_graph - t_start, t_tts - t_graph, t_end - t_tts, t_end - t_start,
         selected_agent, action, data.tts, len(response_text),
+    )
+
+    # [AI 추가] 261021 대화 기록 파일: 말한 내용 → 라우팅(노드 경로·Jev·GPT) → 응답·읽기 문장 → 걸린 시간
+    server_ms = {
+        "session": round((t_graph - t_start) * 1000),
+        "graph": round((t_tts - t_graph) * 1000),
+        "tts": round((t_end - t_tts) * 1000),
+        "total": round((t_end - t_start) * 1000),
+    }
+    summary = trace.summary() if trace else None
+    write_turn(
+        "chat",
+        detail={"runs": summary["runs"]} if summary else None,
+        session_id=state["session_id"] if state else None, thread_id=thread_id, is_member=member,
+        message=data.message,
+        selected_agent=selected_agent, intent=intent, action=action, next_action=next_action, screen=screen,
+        should_end=should_end,
+        response=response_text, speech_sentences=speech,
+        tts_requested=data.tts, audio_url=audio.url if audio else None,
+        node_path=summary["node_path"] if summary else None,
+        model_calls=summary["model_calls"] if summary else None,
+        gpt_calls=summary["gpt_calls"] if summary else None,
+        gpt_ms=summary["gpt_ms"] if summary else None,
+        tokens={"input": summary["input_tokens"], "output": summary["output_tokens"]} if summary else None,
+        trace_errors=summary["errors"] if summary else None,
+        error=error,
+        ms=server_ms,
     )
 
     return AIChatOut(
@@ -425,15 +493,7 @@ async def chat(
         pumasi_request_state=pumasi_request_state,
         market_cancel=market_cancel,
         # [AI 추가] 261012 서버 쪽 단계별 시간(세션 확인·그래프·TTS)도 함께 담는다 (merge 중 빠진 것을 되살림)
-        debug_trace={
-            **trace.summary(),
-            "server_ms": {
-                "session": round((t_graph - t_start) * 1000),
-                "graph": round((t_tts - t_graph) * 1000),
-                "tts": round((t_end - t_tts) * 1000),
-                "total": round((t_end - t_start) * 1000),
-            },
-        } if trace else None,
+        debug_trace={**summary, "server_ms": server_ms} if want_trace and summary else None,  # [AI 수정] 261021
         market_items_on_hold=market_items_on_hold,  # [백엔드 추가] 261014  [AI 수정] 261017
         intent=intent,  # [백엔드 추가] 261014
         pumasi_intent=pumasi_intent,

@@ -295,7 +295,7 @@ MARKET_PRODUCT_FILTER_SYSTEM = """
 
 def extract_market_product_filter(text: str, products: list[dict]) -> MarketProductFilter:
     names = ", ".join(p.get("product_name", "") for p in products)
-    print("[market-llm] semantic product filter fallback")  # [AI 추가] 261007
+    print("[market-llm] 상품 목록에서 검색어 추출  (이름으로 못 찾아 LLM 사용)")  # [AI 추가] 261007 [AI 수정] 261021 semantic product filter fallback
     found = market_product_filter_model.invoke([
         {"role": "system", "content": MARKET_PRODUCT_FILTER_SYSTEM},
         {"role": "user", "content": f"[파는 상품]\n{names}\n\n사용자 발화: {text}"},
@@ -496,7 +496,7 @@ def collect_market_order(state: AppState, products: list[dict], text: str, shown
             "market_order_phase": "awaiting_product",
         }
 
-    cart_text = "\n".join(
+    current_cart = "\n".join(  # [AI 수정] 261021
         f'- {line["name"]} {line["quantity"]}{line["unit"]}' for line in cart["lines"]
     ) or "(비어 있음)"
 
@@ -507,14 +507,14 @@ def collect_market_order(state: AppState, products: list[dict], text: str, shown
         for i, p in enumerate(shown, 1)
     ) or "(없음)"
 
-    print("[market-llm] order extraction")  # [AI 추가] 261007
+    print("[market-llm] 사용자 발화에서 주문할 물건·수량 정보 추출")  # [AI 추가] 261007 [AI 수정] 261021 order extraction
     result = market_order_model.invoke([
         {"role": "system", "content": MARKET_ORDER_SYSTEM},
         {
             "role": "user",
             "content": f"""
 [장바구니]
-{cart_text}
+{current_cart}
 
 수량을 아직 말하지 않은 상품:
 {current_order}
@@ -1337,7 +1337,7 @@ def select_market_cancel_target(text: str, cancel_list: list[dict], selecting: b
 3. 물건 이름 없이 "주문 취소할래"처럼 취소 의사만 밝힌 경우도 item_id=null.
 4. 취소를 그만두겠다는 뜻("됐어", "그냥 둘래", "안 취소할래")이면 no_cancel=true.
 """
-    print("[market-llm] cancel target selection")  # [AI 추가] 261007
+    print("[market-llm] 취소할 주문 물건 선택 (규칙으로 못 골라 LLM 사용)")  # [AI 추가] 261007 [AI 추가] 261021 cancel target selection
 
     return market_cancel_select_model.invoke(prompt)
 
