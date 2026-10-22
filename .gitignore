@@ -11,3 +11,6 @@ graph_diff.txt
 graph_local_diff.txt
 face/adaface/pretrained/*.ckpt
 face/samples/
+
+# [AI 추가] 261021 대화 기록 파일 (app/ai/turn_log.py)
+logs/

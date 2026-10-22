@@ -11,6 +11,9 @@
 #   결과 CSV 에 요약 열(model_calls, gpt_calls, jev_calls, 토큰, node_path, 서버 시간)과
 #   상세 열(route_path 분기 결과, jev_detail 확률·입력, gpt_detail 보낸 메시지·답, state_changes 노드가 바꾼 state)을 함께 남긴다.
 #   서버 설정 ai_debug_trace=false 이거나 예전 서버면 이 열들은 비어 있다. 끄려면 --no-trace.
+# - [AI 추가] 261020 상세 열은 결과 CSV 가 너무 커져서 result_..._detail.csv 로 따로 남긴다 (scenario·run·turn 으로 맞춰 본다).
+#   결과 CSV 에는 응답과 요약 열(model_calls, gpt_calls, gpt_ms, node_path, errors)만 남긴다.
+#   gpt_detail 은 시간·출력만 남기고, GPT 에 보낸 입력까지 보려면 --gpt-input.
 # - 주의: 회원 시나리오에서 지원·주문을 끝까지 확정하면 실제 DB 에 기록이 생긴다.
 #
 # 실행 예 (프로젝트 루트에서):
@@ -148,6 +151,13 @@ TRACE_COLUMNS = ["server_graph_ms", "model_calls", "jev_calls", "gpt_calls", "gp
                  "node_path", "route_path", "jev_detail", "gpt_detail", "state_changes", "errors"]
 CELL_LIMIT = 30000  # 엑셀 한 칸 최대 32767자
 
+# [AI 추가] 261020 결과 CSV / 상세 CSV 에 들어갈 열
+BASE_COLUMNS = ["scenario", "run", "turn", "member", "tts", "message", "elapsed_s", "status",
+                "agent", "action", "screen", "response", "thread_id"]
+RESULT_COLUMNS = BASE_COLUMNS + ["model_calls", "gpt_calls", "gpt_ms", "node_path", "errors"]
+DETAIL_COLUMNS = ["scenario", "run", "turn", "message", "server_graph_ms", "jev_calls", "gpt_calls", "gpt_ms",
+                  "input_tokens", "output_tokens", "route_path", "jev_detail", "gpt_detail", "state_changes"]
+
 
 def compact_json(value) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
@@ -158,7 +168,7 @@ def cell(lines: list[str]) -> str:
     return text if len(text) <= CELL_LIMIT else text[:CELL_LIMIT] + "…(잘림)"
 
 
-def trace_columns(trace: dict | None) -> dict:
+def trace_columns(trace: dict | None, gpt_input: bool = False) -> dict:
     if not trace:
         return {column: "" for column in TRACE_COLUMNS}
 
@@ -175,13 +185,15 @@ def trace_columns(trace: dict | None) -> dict:
                     f"[{run['node']}.{tag}] {answer.get('choice')} (conf {answer.get('confidence')}, {run.get('ms')}ms) "
                     f"확률 {compact_json(answer.get('probabilities'))} 입력 {compact_json(run.get('input'))}"
                 )
-        elif run["kind"] == "gpt":  # 모델, 시간, 토큰, 보낸 메시지(system 은 코드에 있는 고정 문장이라 뺀다), 받은 답
-            sent = [m.get("content") for m in run.get("input") or [] if isinstance(m, dict) and m.get("role") != "system"]
-            gpt_lines.append(
-                f"[{run['node']}] {run['name']} / {run.get('model')} / {run.get('ms')}ms / 토큰 {run.get('input_tokens')}/{run.get('output_tokens')}"
-                f"\n  입력: {compact_json(sent)}\n  출력: {compact_json(run.get('output'))}"
-                + (f"\n  오류: {run['error']}" if run.get("error") else "")
-            )
+        elif run["kind"] == "gpt":  # 모델, 시간, 토큰, 받은 답 (+ --gpt-input 이면 보낸 메시지. system 은 코드에 있는 고정 문장이라 뺀다)
+            line = f"[{run['node']}] {run['name']} / {run.get('model')} / {run.get('ms')}ms / 토큰 {run.get('input_tokens')}/{run.get('output_tokens')}"
+            if gpt_input:  # [AI 추가] 261020 입력은 상품 목록·장바구니가 매번 반복돼 길어서 기본으로는 뺀다
+                sent = [m.get("content") for m in run.get("input") or [] if isinstance(m, dict) and m.get("role") != "system"]
+                line += f"\n  입력: {compact_json(sent)}"
+            line += f"\n  출력: {compact_json(run.get('output'))}"
+            if run.get("error"):
+                line += f"\n  오류: {run['error']}"
+            gpt_lines.append(line)
 
     return {
         "server_graph_ms": (trace.get("server_ms") or {}).get("graph", trace.get("graph_ms")),
@@ -236,7 +248,7 @@ def run_scenario(args, scenario: dict, run_no: int, login: dict | None) -> list[
                 "screen": body.get("screen"),
                 "response": (body.get("response") or "").replace("\n", " "),
                 "thread_id": thread_id,
-                **trace_columns(trace),  # [AI 추가] 261012
+                **trace_columns(trace, gpt_input=args.gpt_input),  # [AI 추가] 261012
             }
             rows.append(row)
             print(f"  [{name} r{run_no} t{turn_no}] {elapsed:6.2f}s  {status}  agent={row['agent']} action={row['action']}")
@@ -303,6 +315,7 @@ def main():
     parser.add_argument("--kiosk-key", default="dev-kiosk-key", help="X-Kiosk-Key 단말 키")
     parser.add_argument("--no-reset", action="store_true", help="JSON 의 reset_before_each 를 무시한다")  # [AI 추가] 261011
     parser.add_argument("--no-trace", action="store_true", help="서버 실행 기록(debug_trace)을 받지 않는다")  # [AI 추가] 261012
+    parser.add_argument("--gpt-input", action="store_true", help="상세 CSV 의 gpt_detail 에 GPT 에 보낸 입력도 남긴다")  # [AI 추가] 261020
     args = parser.parse_args()
     args.base_url = args.base_url.rstrip("/")
 
@@ -331,14 +344,21 @@ def main():
 
     out_dir = HERE / "scenario_results"
     out_dir.mkdir(exist_ok=True)
-    out_path = out_dir / f"result_{datetime.now():%Y%m%d_%H%M%S}.csv"
-    with open(out_path, "w", newline="", encoding="utf-8-sig") as f:  # utf-8-sig: 엑셀에서 한글이 깨지지 않게
-        writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-        writer.writeheader()
-        writer.writerows(rows)
+    stamp = f"{datetime.now():%Y%m%d_%H%M%S}"
+    out_path = out_dir / f"result_{stamp}.csv"
+    detail_path = out_dir / f"result_{stamp}_detail.csv"  # [AI 추가] 261020 상세 열은 따로
+    for path, columns in ((out_path, RESULT_COLUMNS), (detail_path, DETAIL_COLUMNS)):
+        if path == detail_path and args.no_trace:
+            continue
+        with open(path, "w", newline="", encoding="utf-8-sig") as f:  # utf-8-sig: 엑셀에서 한글이 깨지지 않게
+            writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(rows)
 
     print_summary(rows)
     print(f"\n결과 CSV: {out_path}")
+    if not args.no_trace:
+        print(f"상세 CSV: {detail_path}")
 
 
 if __name__ == "__main__":
