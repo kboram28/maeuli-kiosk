@@ -7,7 +7,6 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.ai.local_trace import LocalTrace  # [AI 추가] 261012
-from app.ai.local_trace import LocalTrace  # [AI 추가] 261012
 from app.ai.runtime import chat_once
 from app.ai.turn_log import write_turn  # [AI 추가] 261021
 from app.ai.services.backend_client import (
@@ -16,7 +15,6 @@ from app.ai.services.backend_client import (
     current_session_token,
 )
 from app.api.tts import TtsOut, get_speech
-from app.core.config import settings  # [AI 추가] 261012
 from app.core.config import settings  # [AI 추가] 261012
 from app.core.errors import AppError
 from app.core.kiosk import (
@@ -65,6 +63,9 @@ ACTION_SCREEN_MAP = {
     # 본인 확인(로그인). [백엔드 수정] 260929 — 모델이 실제로 내려주는 값(OPEN_IDENTITY)에 맞춤
     # (전에 가칭으로 적어 둔 OPEN_IDENTITY_VERIFY가 아니라 OPEN_IDENTITY였음).
     "OPEN_IDENTITY": "A-02",
+    # [백엔드 추가] 261022 — 시연 가입(모델 담당자 요청). 이미 회원인 세션은 모델이
+    # IDENTITY_ALREADY_VERIFIED 를 내려주는데(이 표에 없음), 그러면 화면이 안 바뀌고 안내 문장만 나간다.
+    "OPEN_SIGNUP": "A-11",
     # 공지
     "OPEN_NOTICE_LIST": "C-01",
     "ASK_NOTICE_SELECTION": "C-01",
