@@ -15,7 +15,7 @@
 """
 import secrets
 import uuid
-from datetime import date, timedelta  # date: VerifyIn의 임시 생년월일 지원용(261022)
+from datetime import timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Response
@@ -65,11 +65,8 @@ class SessionStartOut(BaseModel):
 class VerifyIn(BaseModel):
     # [백엔드 수정] 261022 — 팀 결정: 로그인 입력을 생년월일에서 전화번호로 바꿈(회원가입은 그대로
     # 생년월일을 받음). '010-1234-5678'·'01012345678' 둘 다 받아서 숫자만 비교한다.
-    # [백엔드 수정] 261022(임시) — 프론트 화면이 아직 생년월일 입력이라, 전화번호로 바꾸기 전까지
-    # 둘 중 하나만 보내도 되게 함께 받는다. 프론트가 전화번호로 바뀌면 birth_date는 지운다(할 일).
-    birth_date: date | None = Field(default=None, description="YYYY-MM-DD (임시 — 전화번호로 바뀌면 삭제)")
-    phone: str | None = Field(default=None, min_length=9, max_length=20,
-                              description="전화번호(숫자만 또는 010-1234-5678)")
+    # (생년월일 임시 병행 지원은 프론트 전환 완료 확인 후 제거함 — 261022)
+    phone: str = Field(min_length=9, max_length=20, description="전화번호(숫자만 또는 010-1234-5678)")
     pin: str = Field(pattern=r"^\d{4}$", description="4자리 숫자")
 
 
@@ -212,32 +209,17 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
     long_min = await get_config_int(db, "identity.lock_long_minutes")
     account_n = await get_config_int(db, "identity.account_lock_total")
 
-    # 1) 같은 마을에서 입력한 전화번호(또는 임시로 생년월일)에 해당하는 회원 — [백엔드 수정] 261022
-    # 생년월일 대신 전화번호로 바꾸는 중인데, 프론트 화면이 아직 생년월일 입력이라 둘 다 받는다
-    # (프론트가 전화번호로 바뀌면 birth_date 쪼를 지운다 — 할 일).
-    if bool(body.birth_date) == bool(body.phone):
-        raise validation_failed([{"field": "phone", "reason": "phone_or_birth_date_required"}],
-                                "전화번호와 생년월일 중 하나만 보내야 함")
-    if body.phone:
-        # phone은 암호화 저장이라(app/core/crypto) DB에서 바로 비교 못 하고, 마을 회원을 가져와
-        # 복호화해서 숫자만 비교한다(이름 중복 확인과 같은 패턴 — app/core/member_rules.py).
-        lookup_key = normalize_phone(body.phone)
-        village_members = (await db.execute(
-            select(Member).where(
-                Member.village_id == village_id,
-                Member.registration_status == "REGISTERED",
-            ).with_for_update()
-        )).scalars().all()
-        candidates = [m for m in village_members if m.phone and normalize_phone(decrypt_text(m.phone)) == lookup_key]
-    else:
-        lookup_key = body.birth_date.isoformat()
-        candidates = (await db.execute(
-            select(Member).where(
-                Member.village_id == village_id,
-                Member.birth_date == body.birth_date,
-                Member.registration_status == "REGISTERED",
-            ).with_for_update()
-        )).scalars().all()
+    # 1) 같은 마을에서 입력한 전화번호에 해당하는 회원 — [백엔드 수정] 261022 생년월일 대신 전화번호.
+    # phone은 암호화 저장이라(app/core/crypto) DB에서 바로 비교 못 하고, 마을 회원을 가져와
+    # 복호화해서 숫자만 비교한다(이름 중복 확인과 같은 패턴 — app/core/member_rules.py).
+    lookup_key = normalize_phone(body.phone)
+    village_members = (await db.execute(
+        select(Member).where(
+            Member.village_id == village_id,
+            Member.registration_status == "REGISTERED",
+        ).with_for_update()
+    )).scalars().all()
+    candidates = [m for m in village_members if m.phone and normalize_phone(decrypt_text(m.phone)) == lookup_key]
 
     # 2) 회원마다 이 단말의 잠금 행 (없으면 새로 만듦)
     locks: dict[uuid.UUID, DeviceMemberLock] = {}
