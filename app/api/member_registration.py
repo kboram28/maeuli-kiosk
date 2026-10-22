@@ -24,7 +24,7 @@ from app.core.crypto import encrypt_text, decrypt_text
 from app.core.db import get_session
 from app.core.kiosk import require_valid_session, session_key, token_key
 from app.core.member_rules import (check_pin, duplicate_member_error, find_name_birth_duplicate,
-                                   idempotency_replay, idempotency_save)
+                                   idempotency_replay, idempotency_save, normalize_phone)
 from app.core.redis_client import redis_client
 from app.core.security import hash_secret
 from app.models.mvp import KioskSession, Member
@@ -36,7 +36,8 @@ class MemberRegistrationIn(BaseModel):
     name: str
     birth_date: date
     gender: str | None = None
-    phone: str | None = None
+    # [백엔드 수정] 261022 — 팀 결정: 로그인을 전화번호로 하기로 해서 필수로 바꿈(전엔 선택).
+    phone: str = Field(min_length=9, max_length=20)
     pin: str = Field(pattern=r"^\d{4}$")
     # 같은 마을·이름·생년월일 회원이 이미 있어도(동명이인일 수 있음) 한 번 더 확인하면
     # 등록을 진행한다 — 관리자 등록(API-MBR-01)과 같은 패턴.
@@ -72,7 +73,7 @@ async def register_self(session_id: uuid.UUID, data: MemberRegistrationIn,
     member = Member(
         member_id=uuid.uuid4(), village_id=village_id, name=encrypt_text(data.name),
         birth_date=data.birth_date, gender=data.gender,
-        phone=encrypt_text(data.phone) if data.phone else None,
+        phone=encrypt_text(normalize_phone(data.phone)),
         registration_status="REGISTERED", pin_hash=hash_secret(data.pin),
     )
     db.add(member)

@@ -273,7 +273,7 @@ def pumasi_node(state: AppState):
         }
 
     # 1. 이미 지원 목록을 보여준 상태 -> 다음 발화는 지원할 품앗이를 고르는 단계
-    if state.get("action") == "PUMASI_APPLY_LIST":
+    if state.get("action") == "pumasi_apply_selection":  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
         return {
             "pumasi_intent": "PUMASI_APPLY",
             "active_flow": "pumasi"
@@ -706,7 +706,7 @@ def pumasi_apply_node(state: AppState):
         if decision == "reject":
             return {
                 "response": "알겠습니다. 다른 품앗이를 골라 주세요.",
-                "action": "PUMASI_APPLY_LIST"
+                "action": "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
             }
 
     # 충돌 선택 질문에 대한 후속 답변
@@ -730,7 +730,7 @@ def pumasi_apply_node(state: AppState):
     ]
 
     # 화면에 번호를 붙여 보여준 목록 ("2번 할게" 를 알아듣기 위해) [AI 추가] 260928
-    shown_list = (state.get("pumasi_help_request_list") or []) if state.get("action") == "PUMASI_APPLY_LIST" else []
+    shown_list = (state.get("pumasi_help_request_list") or []) if state.get("action") == "pumasi_apply_selection" else []  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
     # 직전에 일반 목록/검색 결과를 보여줬다면 그 목록이 번호·"나도 참여할게" 가 가리키는 대상이다 [AI 추가] 261012
     after_list = state.get("action") == "PUMASI_HELP_REQUEST_LIST" and state.get("pumasi_last_list") is not None
     if after_list:
@@ -744,7 +744,7 @@ def pumasi_apply_node(state: AppState):
             return {
                 "response": f"목록에 {order}번은 없어요. 1번부터 {len(shown_list)}번 중에서 골라 주세요.",
                 "pumasi_help_request_list": shown_list,
-                "action": "PUMASI_APPLY_LIST"
+                "action": "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
             }
         print(f"[품앗이] 보여준 목록의 {order}번 째 것을 골라 지원 대상 정함 -> {picked['help_request_id']}")  # [AI 수정] 261021 [pumasi-fastpath] apply select by order {order} -> {picked['help_request_id']}
         return select_apply_target(picked["help_request_id"], all_list, available_list)
@@ -861,7 +861,7 @@ def apply_list_response(available_list: list[dict], list_filter: Optional[Pumasi
                     "다른 조건으로 찾아보시겠어요?"
                 ),
                 "pumasi_help_request_list": [],
-                "action": "PUMASI_APPLY_LIST"
+                "action": "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
             }
 
     if not available_list:
@@ -894,7 +894,7 @@ def apply_list_response(available_list: list[dict], list_filter: Optional[Pumasi
         "pumasi_help_request_list": available_list,
         "response": "\n".join(lines),  # 화면·자막·테스트에는 품앗이 목록까지 전부 보여준다
         "speech": [lines[0], closing],  # [AI 추가] 261016 소리로는 첫 문장과 마지막 질문만 읽는다 (품앗이 목록은 화면에 보인다)
-        "action": "PUMASI_APPLY_LIST"
+        "action": "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
     }
 
 def apply_from_shown_list(shown_list: list[dict], all_list: list[dict], available_list: list[dict]) -> dict:  # [AI 추가] 261012
@@ -921,7 +921,7 @@ def apply_from_shown_list(shown_list: list[dict], all_list: list[dict], availabl
         "pumasi_help_request_list": shown_list,
         "response": "\n".join(lines),  # 화면·자막·테스트에는 품앗이 목록까지 전부 보여준다
         "speech": [lines[0]],  # [AI 추가] 261016 소리로는 묻는 문장만 읽는다 (품앗이 목록은 화면에 보인다)
-        "action": "PUMASI_APPLY_LIST"
+        "action": "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
     }
 
 def select_apply_target(help_request_id: Optional[str], all_list: list[dict], available_list: list[dict]) -> dict:  # 지목한 품앗이 확인
