@@ -3,6 +3,7 @@
 import { AUDIO_ON } from '../../api/fallbackText';
 import { postTts } from '../../api/speech';
 import { SPEAKING, emit } from '../events';
+import { applyElementVolume, resumeVolumeContext, setVolumeTarget } from './volume';
 
 const AUDIO_FAILED = '소리가 나오지 않아요. 글씨로 보실 수 있어요.';
 
@@ -25,6 +26,8 @@ let currentAbort = null;
 export function unlockAudio() {
   if (unlocked) return;
   unlocked = true;
+  // 4·5단계는 이 컨텍스트의 게인으로 키운다. 첫 터치에 한 번만 깨운다.
+  resumeVolumeContext();
   const primer = new Audio(SILENT_WAV);
   primer.play().catch(() => {});
 }
@@ -54,6 +57,7 @@ function cutCurrent() {
     currentAudio.pause();
     currentAudio.src = '';
     currentAudio = null;
+    setVolumeTarget(null);
   }
   if (pendingReject) {
     const reject = pendingReject;
@@ -95,7 +99,11 @@ function playUrl(url, token) {
       return;
     }
     const audio = new Audio(url);
+    // 같은 주소의 /api/audio 라 게인으로 키워도 CORS 에 막히지 않는다.
+    audio.crossOrigin = 'anonymous';
     currentAudio = audio;
+    setVolumeTarget(audio);
+    applyElementVolume(audio);
     pendingReject = reject;
     const finish = (error) => {
       if (pendingReject === reject) pendingReject = null;

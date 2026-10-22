@@ -52,8 +52,9 @@ export class ApiError extends Error {
  * @param {object} [opt.query]    쿼리스트링 (값이 비면 자동으로 뺀다)
  * @param {boolean}[opt.noAuth]   true면 Authorization을 붙이지 않는다 (SES-06 대기 화면)
  * @param {AbortSignal} [opt.signal]  중단하면 code 'ABORTED'. 끊김(NETWORK)과 구분한다.
+ * @param {object} [opt.headers]  이 요청에만 붙일 헤더 (예: Idempotency-Key). 공통 헤더(X-Kiosk-Key·Authorization)는 덮어쓰지 않는다. 10/21
  */
-export async function api(path, { method = 'GET', body, query, noAuth = false, signal } = {}) {
+export async function api(path, { method = 'GET', body, query, noAuth = false, signal, headers: extraHeaders } = {}) {
   const url = new URL(BASE + path, window.location.origin);
   if (query) {
     for (const [k, v] of Object.entries(query)) {
@@ -72,6 +73,7 @@ export async function api(path, { method = 'GET', body, query, noAuth = false, s
       method,
       headers: {
         ...(skipJsonHeader ? {} : { 'Content-Type': 'application/json' }),
+        ...(extraHeaders || {}),                  // 요청별 헤더를 먼저 — 아래 공통 헤더가 이긴다
         'X-Kiosk-Key': KIOSK_KEY,                 // 서버가 이 키로 어느 마을 단말인지 정한다
         ...(!noAuth && sessionToken && { Authorization: `Bearer ${sessionToken}` }),
       },

@@ -3,7 +3,7 @@
 // 10/15 RUN — 대기·본인확인·내 마을이까지.
 // 10/16 — 품앗이·공동구매·얼굴 인식·내 정보도 하단 바 대신 [메뉴]·[뒤로] (Figma 07 v0.9 · 1085:4076)
 export const SIDE_MENU_SCREENS = new Set([
-  'A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'A-06', 'A-07', 'A-08', 'A-09', 'A-10', 'F-03',
+  'A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'A-06', 'A-07', 'A-08', 'A-09', 'A-10', 'A-11', 'A-12', 'A-13', 'F-03',
   'C-01', 'C-02', 'C-03', 'C-04', 'C-05', 'C-06', 'C-07',
   'W-01', 'W-02',
   'E-01', 'E-02', 'E-03', 'E-03a', 'E-04', 'E-05', 'E-06', 'E-07', 'E-08', 'E-09', 'E-10',
@@ -18,9 +18,9 @@ export const usesSideMenu = (screen) => SIDE_MENU_SCREENS.has(String(screen || '
 export function sideMenuItems({ member }) {
   const head = [
     { id: 'home', label: '처음으로 가기' },
-    { id: 'text', label: '문자로 보기' },
   ];
-  // 비회원은 「내 정보」를 넣지 않는다. 회원 전용 화면이라.
+  // 10/21 메뉴에서 「문자로 보기」를 뺌. 상시 버튼으로 옮길 예정. onText·ICONS.text 는 그대로 둔다.
+  // 비회원은 회원가입, 회원은 내 정보·로그아웃. 둘 다 마지막에 소리와 닫기.
   const middle = member
     ? [
       { id: 'info', label: '내 정보' },
@@ -28,6 +28,7 @@ export function sideMenuItems({ member }) {
     ]
     : [
       { id: 'login', label: '로그인' },
+      { id: 'signup', label: '회원가입' },
     ];
-  return [...head, ...middle, { id: 'close', label: '닫기' }];
+  return [...head, ...middle, { id: 'volume', label: '소리' }, { id: 'close', label: '닫기' }];
 }

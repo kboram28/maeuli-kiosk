@@ -59,7 +59,7 @@ export function clearMemberMark() {
   window.sessionStorage.removeItem(MEMBER_NAME_KEY);
 }
 
-/** 얼굴 스위치가 켜져 있으면 얼굴 로그인, 꺼져 있으면 생년월일로 연다. */
+/** 얼굴 스위치가 켜져 있으면 얼굴 로그인, 꺼져 있으면 전화번호로 연다. */
 export function goToIdentityStart(options) {
   // 이번 세션은 얼굴 3번 실패 — 번호로만
   const paused = window.sessionStorage.getItem(FACE_PAUSED_KEY) === '1';

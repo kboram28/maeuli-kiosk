@@ -5,10 +5,11 @@ import { resolveIdentityStep } from '../api/fieldErrorMap';
 import { verifyIdentity } from '../api/kiosk';
 import { announce, useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import { markAlreadyVerifiedToast } from './AlreadyVerifiedToast';
-import { isValidPin, toApiBirthDate } from '../kiosk/device/birthDate';
+import { isValidPin } from '../kiosk/device/birthDate';
+import { normalizePhone } from '../kiosk/signup/signupRules';
 import {
-  clearBirthDigits,
-  getBirthDigits,
+  clearPhoneDigits,
+  getPhoneDigits,
   setIdentityScreenError,
 } from '../kiosk/identityDraft';
 import { cancelIdentity } from '../guestAccess';
@@ -54,17 +55,16 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
     setBusy(true);
     setError('');
 
-    const birthRaw = getBirthDigits();
+    const phone = normalizePhone(getPhoneDigits());
     const sessionId = window.sessionStorage.getItem(SESSION_ID_KEY);
-    const parsed = toApiBirthDate(birthRaw);
 
-    // 생년월일이 없으면 그 단계로 돌려보낸다. 세션이 없으면 날짜를 지우지 않고 이유를 보여 준다.
-    // 세션이 없을 때 날짜 화면으로 보내면, 비밀번호를 눌러도 다음 화면으로 안 간 것처럼 보인다.
-    if (!parsed.ok) {
+    // 전화번호가 없거나 8자리가 아니면 그 단계로 돌려보낸다. 세션이 없으면 번호를 지우지 않고 이유를 보여 준다.
+    // 세션이 없을 때 전화번호 화면으로 보내면, 비밀번호를 눌러도 다음 화면으로 안 간 것처럼 보인다.
+    if (!phone) {
       isSubmittingRef.current = false;
       setBusy(false);
-      clearBirthDigits();
-      setIdentityScreenError(['생년월일을 다시 눌러 주세요.']);
+      clearPhoneDigits();
+      setIdentityScreenError(['전화번호를 다시 눌러 주세요.']);
       goToScreen('A-02');
       return;
     }
@@ -77,10 +77,7 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
 
     try {
       // API-ACC-03 — [확인]에서만 호출
-      const res = await verifyIdentity(sessionId, {
-        birthDate: parsed.birth_date,
-        pin: digits,
-      });
+      const res = await verifyIdentity(sessionId, { phone, pin: digits });
       applyVerified(res, 'PIN');
       window.dispatchEvent(new CustomEvent('kiosk-action', {
         detail: { screen: 'A-03', label: '확인' },
@@ -134,20 +131,20 @@ export default function PinScreen({ fontSizeMode, onToggleFontSize }) {
           console.info('[ACC-03] field_errors', err.fieldErrors);
         }
         const step = resolveIdentityStep(err.fieldErrors);
-        if (step === 'BIRTH_DATE') {
-          clearBirthDigits();
+        if (step === 'PHONE') {
+          clearPhoneDigits();
           setDigits('');
           setIdentityScreenError(sentences);
           goToScreen('A-02');
           return;
         }
-        // PIN 단계이거나 매핑 없음 → 이 화면에 문구, PIN 만 비움 (생년월일 유지)
+        // PIN 단계이거나 매핑 없음 → 이 화면에 문구, PIN 만 비움 (전화번호 유지)
         setError(message);
         setDigits('');
         return;
       }
 
-      // 401 IDENTITY_FAILED — 비밀번호 단계에서 다시 (생년월일 유지)
+      // 401 IDENTITY_FAILED — 비밀번호 단계에서 다시 (전화번호 유지)
       setError(message);
       setDigits('');
     } finally {

@@ -1,6 +1,7 @@
 // AI가 준 화면 번호 → 키오스크 화면. 저장은 여기서 하지 않는다.
 export const AI_SCREEN_MAP = {
   'A-02': { to: 'S-06', member: false }, // 본인 확인
+  'A-11': { to: 'S-36', member: false }, // 회원가입 1단계(이름·생년월일). AI action OPEN_SIGNUP → 백엔드가 A-11로 보냄
   'C-01': { to: 'S-04', member: false }, // 공지 목록
   'E-02': { to: 'S-10', member: true }, // 품앗이 모집 입력 시작
   'E-03a': { to: 'S-10c', member: true }, // 인원·준비물. RUN077
@@ -23,6 +24,8 @@ export const HELP_RESULT_ACTIONS = ['PUMASI_RESULT_REPORT'];
 // 조종 창이 모르는 action 을 주황색으로 칠할 때 쓴다. 서버 이름이 늘면 여기만 추가한다.
 export const KNOWN_AI_ACTIONS = [
   'OPEN_IDENTITY',
+  'OPEN_SIGNUP',               // 회원가입 화면 열기 (비회원일 때만 옴)
+  'IDENTITY_ALREADY_VERIFIED', // 이미 회원이라 화면은 그대로 두고 안내 문장만 읽음
   'PUMASI_APPLY_MEMBER_ONLY',
   'PUMASI_HELP_REQUEST_LIST',
   'PUMASI_APPLY_LIST',
