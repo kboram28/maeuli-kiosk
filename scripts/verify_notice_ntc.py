@@ -46,7 +46,7 @@ def main():
     session_id, token = b["session_id"], b["session_token"]
     H = {**K, "Authorization": f"Bearer {token}"}
     call("00_identity_verify", "POST", f"/sessions/{session_id}/identity/verification",
-         json={"birth_date": "1951-07-04", "pin": "5182"}, headers=H)
+         json={"phone": "01011112222", "pin": "5182"}, headers=H)  # [백엔드 수정] 261022
 
     # ── API-NTC-01 목록 ──────────────────────────────────────
     call("NTC-01_정상", "GET", "/notices", headers=H)

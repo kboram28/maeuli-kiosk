@@ -23,10 +23,11 @@ DEV_DEVICE_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
 DEV_DEVICE_KEY = "dev-kiosk-key"   # 프론트 빌드본의 X-Kiosk-Key와 같은 값
 
 PEOPLE = [
-    ("김영수", date(1948, 3, 12), "3947"),
-    ("박순자", date(1951, 7, 4), "5182"),
-    ("이만석", date(1945, 11, 28), "6039"),
-    ("김영수", date(1953, 2, 9), "8261"),   # 동명이인 (생년월일로 구분)
+    # [백엔드 수정] 261022 — 로그인이 전화번호로 바뀌어서(팀 결정) 전화번호를 추가함.
+    ("김영수", date(1948, 3, 12), "3947", "01022223333"),
+    ("박순자", date(1951, 7, 4), "5182", "01011112222"),
+    ("이만석", date(1945, 11, 28), "6039", "01033334444"),
+    ("김영수", date(1953, 2, 9), "8261", "01044445555"),   # 동명이인 (전화번호로 구분)
 ]
 
 # 명세서 1.5: 값으로 바뀌는 규칙은 설정값에 둡니다
@@ -75,16 +76,16 @@ async def main() -> None:
             s.add(AppConfig(config_key=key, config_value=value, description=desc))
 
         # 4) 주민
-        for name, birth, pin in PEOPLE:
+        for name, birth, pin, phone in PEOPLE:
             s.add(Member(member_id=uuid.uuid4(), village_id=DEV_VILLAGE_ID, name=encrypt_text(name),
                          birth_date=birth, registration_status="REGISTERED",
-                         pin_hash=hash_secret(pin)))
+                         pin_hash=hash_secret(pin), phone=encrypt_text(phone)))
         await s.commit()
 
         # [백엔드 수정] 261019 — name이 암호화 저장이라 DB가 직접 정렬 못 한다. 가져와서 복호화 후 정렬.
         members = (await s.execute(select(Member))).scalars().all()
         members.sort(key=lambda m: (decrypt_text(m.name), m.birth_date))
-        pins = {(n, b): p for n, b, p in PEOPLE}
+        pins = {(n, b): (p, ph) for n, b, p, ph in PEOPLE}
 
         print(f"시드 완료 ({SEED_VERSION})")
         print(f"  village_id  : {DEV_VILLAGE_ID}")
@@ -93,7 +94,8 @@ async def main() -> None:
         print(f"  주민 {len(members)}명")
         for m in members:
             name = decrypt_text(m.name)
-            print(f"    - {name} / {m.birth_date} / PIN {pins[(name, m.birth_date)]}")
+            pin, phone = pins[(name, m.birth_date)]
+            print(f"    - {name} / {m.birth_date} / 전화 {phone} / PIN {pin}")
         print("  관리자      : admin / admin1234")
 
 
