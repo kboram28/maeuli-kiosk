@@ -76,6 +76,9 @@ ACTION_SCREEN_MAP = {
     # 목록(C-01)으로라도 넘어가게 해서 "전혀 안 넘어가는" 것보다 낫게 함. 정확한 상세 화면 이동은
     # notice_id 노출 작업(할 일로 남김) 이후에 더 정확하게 만들 수 있음.
     "SHOW_NOTICE_ANSWER": "C-01",
+    "OPEN_LOCAL_GOV_NOTICE_LIST": "C-06",  # [AI 추가] 261022 지자체 소식
+    "OPEN_VILLAGE_HEAD_NOTICE_LIST": "C-07",  # [AI 추가] 261022 마을이장 공지
+    "OPEN_WELFARE_NOTICE_LIST": "W-01",  # [AI 추가] 261022 복지 소식 (프론트 확인 후)
     # 품앗이 — 모집(등록)
     # [백엔드 추가] 260930 — "품앗이 모집하고 싶어"라고 말하면 날짜·장소·할 일 등을 순서대로 묻는
     # PUMASI_REQUEST_COLLECTING 단계로 들어가는데, 이 값이 화면 이동 목록에 없어서 화면이 전혀
