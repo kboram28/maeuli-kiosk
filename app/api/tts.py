@@ -10,12 +10,14 @@ import asyncio
 import hashlib
 import json
 import re
+import time  # [AI 추가] 261021
 
 import requests
 from fastapi import APIRouter
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from app.ai.turn_log import write_turn  # [AI 추가] 261021
 from app.core.app_config import get_config_int
 from app.core.config import settings
 from app.core.db import SessionLocal
@@ -95,7 +97,18 @@ async def get_speech(text: str, speed: float = 1.0) -> TtsOut:
 
 @router.post("/tts", response_model=TtsOut, summary="문장 음성 합성")
 async def create_speech(data: TtsIn):
-    return await get_speech(data.text, data.speed)
+    # [AI 추가] 261021 대화 기록 파일: 실제로 읽어 준 문장과 걸린 시간 (캐시에서 나오면 수 ms)
+    # 이 API 는 세션을 받지 않아서, 어느 대화의 문장인지는 바로 앞 chat 기록과 시각으로 맞춰 본다.
+    t0 = time.perf_counter()
+    try:
+        out = await get_speech(data.text, data.speed)
+    except AppError as e:
+        write_turn("tts", text=data.text, speed=data.speed,
+                   ms=round((time.perf_counter() - t0) * 1000), error=e.error_code)
+        raise
+    write_turn("tts", text=data.text, speed=data.speed, audio_ms=out.duration_ms, url=out.url,
+               ms=round((time.perf_counter() - t0) * 1000))
+    return out
 
 
 @router.get("/audio/{filename}", summary="합성된 음성 파일")

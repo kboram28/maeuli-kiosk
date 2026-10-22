@@ -218,11 +218,6 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
     openIdentityHere(audio);
     return getScreenFromUrl();
   }
-  // 본인 확인은 보던 화면을 적어 두고 연다. 끝나면 그 화면, 취소하면 그 구역으로 간다.
-  if (target === 'A-02') {
-    openIdentityHere(audio);
-    return getScreenFromUrl();
-  }
   // 음성으로 회원가입(OPEN_SIGNUP → A-11)을 열 때도 메뉴 버튼처럼 앞사람이 쓰던 입력을 먼저 비운다.
   // 이미 회원가입 화면(A-11~A-13) 안에 있으면 지금 쓰는 중인 입력이니 지우지 않는다.
   if (target === 'A-11' && !['A-11', 'A-12', 'A-13'].includes(getScreenFromUrl())) {

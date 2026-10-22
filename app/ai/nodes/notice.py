@@ -42,13 +42,21 @@ def village_info_agent_node(state: AppState):
     notice_context = without_turn_keys(state.get("notice_context"))
 
     # Rule-based: 번호·개수·묶음·지시어·상세 항목처럼 유한한 말, Jev: 보던 공지에 대한 말, llM: 나머지 경우 (공지 목록은 보내지 않는다)
+    parsed_by = "rule"  # [AI 추가] 261021 로그용: 검색 조건을 무엇으로 읽었는지
     query = parse_notice_rules(text, current_notice_id)  # 사용자가 말한 것을 규칙으로 읽어 검색 조건을 만들고, 못 읽으면 None을 돌려줌.
     
     keyword_rule = bool(query and query.include_keywords)  # Rule-based: 규칙으로 검색어를 뽑았는지 아닌지 판단 (0건이면 browse 가 LLM 으로 다시 읽는다) [AI 추가] 261011
     
     if query is None and current_notice_id:  # Jev: 규칙으로 뽑은게 아님 + 사용자가 보던 공지가 있음 -> 그 공지가 맞는지를 Jev로 판단 [AI 추가] 261011
+        parsed_by = "Jev"  # [AI 추가] 261021 로그용 (Jev로 판단)
         current_title = next((n.get("title") for n in shown + notice_list if n["noticeId"] == current_notice_id), None)  # 보던 공지의 제목을 찾아 Jev에 제공
-        query = classify_current_followup(text, current_title)  # 사용자가 보던 공지가 맞음 -> 현 공지 다시 보기, 예전 공지, 질문, 이전/다음 공지 이동. 아니면 None
+        query = classify_current_followup(text, current_title)  # 사용자가 보던 공지가 맞음 -> 현 공지 다시 보기, 예전 공지, 질문, 이전/다음 공지 이동. 아니면 None)
+
+    if query is None:  # [AI 추가] 261021 rule-based도 Jev로도 판단이 어려울 경우 LLM으로 판단
+        parsed_by = "LLM"  # LLM: rule-based도 Jev로도 판단이 어려울 경우
+        query = parse_notice_query(text)
+    
+    print(f"[마을소식] 발화를 {parsed_by}로 읽음: intent={query.intent}")  # [AI 추가] 261021
     
     query = query or parse_notice_query(text)  # LLM: rule-based도 Jev로도 판단이 어려울 경우
 
