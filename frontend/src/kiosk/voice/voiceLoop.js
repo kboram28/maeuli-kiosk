@@ -311,7 +311,7 @@ export function noteTouch() {
   if (intent === 'run' && phase !== 'processing') scheduleResume();
 }
 
-/** 생년월일·비밀번호에 들어가면 녹음을 버리고, 나오면 잠시 뒤 다시 듣는다. */
+/** 전화번호·비밀번호에 들어가면 녹음을 버리고, 나오면 잠시 뒤 다시 듣는다. */
 export function noteScreen() {
   if (intent !== 'run') return;
   if (touchOnly()) {

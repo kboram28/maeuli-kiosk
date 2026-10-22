@@ -14,6 +14,7 @@ import { getScreenFromUrl, goToScreen } from '../screenFlow';
 import {
   GENDER_VALUE,
   applyRegistered,
+  buildRegistration,
   checkBirthDate,
   confirmedKey,
   extractName,
@@ -136,7 +137,7 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
     const timer = window.setTimeout(() => {
       setHint(step === 1
         ? '말씀이 없으면 한 번 더 여쭤봐요.'
-        : '성별·연락처는 안 적어도 가입돼요.');
+        : '연락처는 꼭 넣어 주세요. 성별은 안 골라도 돼요.');
     }, 5000);
     return () => {
       window.removeEventListener('kiosk-signup-heard', onHeard);
@@ -210,6 +211,10 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
       goToScreen('A-11');
       return;
     }
+    if (where === 'S-37') {
+      goToScreen('A-12');
+      return;
+    }
     setDigits('');
     setError(where === 'S-38p'
       ? '쓸 수 없는 번호예요. 다른 번호를 눌러 주세요.'
@@ -220,8 +225,9 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
   const finish = async (confirmed) => {
     if (busy) return;
     const current = readSignupDraft();
-    if (!current.name || !current.birthDate || !isAllowedPin(current.pin)) {
-      failTo(!current.name || !current.birthDate ? 'S-36' : 'S-38');
+    const built = buildRegistration(current);
+    if (!built.ok) {
+      failTo(built.step);
       return;
     }
     setBusy(true);
@@ -233,11 +239,7 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
       const key = current.key || newRequestKey();
       if (!current.key) remember({ key });
       const res = await registerMember(sessionId, {
-        name: current.name,
-        birthDate: current.birthDate,
-        pin: current.pin,
-        gender: current.gender,
-        phone: current.phone,
+        ...built.payload,
         confirmed,
         idempotencyKey: confirmed ? confirmedKey(key) : key,
       });
@@ -250,7 +252,7 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
       if (where === 'P-19' && isSignupTestName(current.name)) {
         try {
           const res = await verifyIdentity(sessionId, {
-            birthDate: current.birthDate,
+            phone: current.phone,
             pin: current.pin,
           });
           applyVerified(res, 'PIN');
@@ -367,10 +369,10 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
             <div className={`photo-field is-day${error ? ' is-error' : ''}`}><small>일</small><strong>{digits.slice(6, 8) || '— —'}</strong></div>
           </div>
         ) : phone ? (
-          <div className="photo-fields signup-phone-fields">
-            <div className="photo-field"><small>앞자리</small><strong>010</strong></div>
-            <div className="photo-field"><small>가운데</small><strong>{digits.slice(0, 4) || '— — — —'}</strong></div>
-            <div className="photo-field"><small>끝자리</small><strong>{digits.slice(4, 8) || '— — — —'}</strong></div>
+          <div className="photo-fields signup-phone-fields is-phone">
+            <div className="photo-field is-head"><small>앞자리</small><strong>010</strong></div>
+            <div className="photo-field is-mid"><small>가운데</small><strong>{digits.slice(0, 4) || '— — — —'}</strong></div>
+            <div className="photo-field is-tail"><small>끝자리</small><strong>{digits.slice(4, 8) || '— — — —'}</strong></div>
           </div>
         ) : (
           <div className="photo-pin-row">
@@ -413,7 +415,7 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
         <div className="signup-summary">
           <small>가입 정보</small>
           <strong>{draft.name} · {koreanBirth(draft.birthDigits)}</strong>
-          <strong>{[whoGender, whoPhone].filter(Boolean).join(' · ') || '성별·연락처는 적지 않았어요'}</strong>
+          <strong>{[whoGender, whoPhone].filter(Boolean).join(' · ') || '성별은 고르지 않았어요'}</strong>
         </div>
         <p className="signup-hint">{error || '가입하면 바로 회원으로 쓸 수 있어요.'}</p>
         <button type="button" className="signup-next" disabled={busy} onClick={() => finish(false)}>
@@ -497,13 +499,13 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
               <AccessibleText as="span">{draft.phone ? '다시 입력' : '입력하기'}</AccessibleText>
             </button>
           </div>
-          <p className="signup-hint">{hint || (draft.phone ? '다음은 비밀번호 4자리예요.' : phase === 'listen' && !draft.gender ? '성별·연락처는 안 적어도 가입돼요.' : '번호는 숨겨서 보관해요.')}</p>
+          <p className="signup-hint">{hint || (draft.phone ? '다음은 비밀번호 4자리예요.' : phase === 'listen' && !draft.gender ? '연락처는 꼭 넣어 주세요. 성별은 안 골라도 돼요.' : '번호는 숨겨서 보관해요.')}</p>
         </>
       )}
       <button
         type="button"
         className="signup-next"
-        disabled={step === 1 && !(named && born)}
+        disabled={(step === 1 && !(named && born)) || (step === 2 && !draft.phone)}
         onClick={() => goToScreen(step === 1 ? 'A-12' : 'A-13')}
       >
         <AccessibleText as="span">다음</AccessibleText>

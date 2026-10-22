@@ -42,16 +42,16 @@ export async function startSession({ applyToken = true, trigger = 'touch' } = {}
 }
 
 /**
- * MVP-01 본인 확인 — API-ACC-03 · 화면 06 생년월일 + 07 비밀번호 4자리
+ * MVP-01 본인 확인 — API-ACC-03 · 화면 S-06p 전화번호 + S-07 비밀번호 4자리
  * @param {string} sessionId
- * @param {{birthDate:string, pin:string}} p  birthDate 반드시 'YYYY-MM-DD' · pin 은 숫자 4자리 문자열(Number 금지)
+ * @param {{phone:string, pin:string}} p  phone 은 숫자 11자리 '01011112222' · pin 은 숫자 4자리 문자열(Number 금지)
  * 실패하면 ApiError:
  *   VALIDATION_FAILED(fieldErrors) · IDENTITY_FAILED(details.remaining_attempts) ·
  *   IDENTITY_LOCKED(details.lock_level) · SESSION_INVALID
  */
-export const verifyIdentity = (sessionId, { birthDate, pin }) =>
+export const verifyIdentity = (sessionId, { phone, pin }) =>
   api(`/api/sessions/${sessionId}/identity/verification`, {
-    method: 'POST', body: { birth_date: birthDate, pin },
+    method: 'POST', body: { phone, pin },
   });
   // → { identity_status:'verified', identity_method:'PIN', face_registered, member{member_id,display_name,village_name}, personal_access, sentences }
 
@@ -70,16 +70,16 @@ function assertEmbedding(embedding) {
  *   ⚠ 같은 키로 「다른 내용」(예: confirmed:false → true)을 보내면 서버가 409 IDEMPOTENCY_KEY_REUSED 를 줄 수 있다 →
  *     P-19 재전송은 confirmedKey 처럼 「새 키」로 보낸다 (아래 signupRules.js 설명 참고).
  * @param {string} sessionId
- * @param {{ name:string, birthDate:string, pin:string, gender?:string|null, phone?:string|null, confirmed?:boolean, idempotencyKey?:string }} p
+ * @param {{ name:string, birthDate:string, pin:string, phone:string, gender?:string|null, confirmed?:boolean, idempotencyKey?:string }} p
  *   birthDate 'YYYY-MM-DD' · pin 숫자 4자리 '문자열'(Number 금지 — 0으로 시작하는 번호가 깨짐)
- *   gender·phone 은 선택. 서버는 형식을 안 본다(BE 10/21) → 값 형식은 kiosk/signup/signupRules.js 한 곳에서 정한다.
+ *   phone 필수(숫자 11자리) · gender 선택. 서버는 형식을 안 본다(BE 10/21) → 값 형식은 kiosk/signup/signupRules.js 한 곳에서 정한다.
  *   confirmed 는 P-19 [네, 가입할게요] 때만 true.
  * 실패하면 ApiError:
  *   409 DUPLICATE_REQUEST (같은 마을·이름·생년월일 · details.existing_id) → P-19 → confirmed:true 로 다시
  *   422 PIN_NOT_ALLOWED  (0000 · 같은 숫자 4개 · 1234 · 4321 · 1212 · 0123 · 같은 마을·생년월일 회원과 번호 겹침) → S-38p
  *   400 VALIDATION_FAILED (fieldErrors: pin · birth_date 형식) · 401 SESSION_INVALID (전역 P-01)
  */
-export const registerMember = (sessionId, { name, birthDate, pin, gender = null, phone = null, confirmed = false, idempotencyKey }) =>
+export const registerMember = (sessionId, { name, birthDate, pin, gender = null, phone, confirmed = false, idempotencyKey }) =>
   api(`/api/sessions/${sessionId}/member-registration`, {
     method: 'POST',
     // 두 번 눌림·다시 보내기 대비 — 키가 없으면 헤더를 안 붙인다(서버는 키 없이도 받음)
@@ -89,7 +89,7 @@ export const registerMember = (sessionId, { name, birthDate, pin, gender = null,
       birth_date: birthDate,       // BE 필드는 snake_case 그대로
       pin,
       gender,                      // 선택 — 'F'│'M'│null (프론트가 정함 · BE 10/21 「규칙 없음, 프론트가 정해도 됨」)
-      phone,                       // 선택 — 숫자만 '01012345678'│null (프론트가 정함 · 서버는 형식 검사 없음)
+      phone,                       // 필수 — '01012345678' (프론트가 정함 · 서버는 형식 검사 없음)
       confirmed,                   // 같은 사람 확인 뒤에만 true
     },
   });

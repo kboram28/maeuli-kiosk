@@ -40,9 +40,10 @@ describe('회원가입 입력 규칙', () => {
 
   it('필수 값이 빠지면 그 단계로 돌려보낸다', () => {
     expect(buildRegistration({ name: ' ', birthDate: '1948-03-12', pin: '0381' })).toEqual({ ok: false, step: 'S-36' });
-    expect(buildRegistration({ name: '홍길동', birthDate: '1948-03-12', pin: '1111' })).toEqual({ ok: false, step: 'S-38' });
-    const ok = buildRegistration({ name: '홍길동 ', birthDate: '1948-03-12', pin: '0381', gender: 'F' });
-    expect(ok.payload).toEqual({ name: '홍길동', birthDate: '1948-03-12', pin: '0381', gender: 'F', phone: null });
+    expect(buildRegistration({ name: '홍길동', birthDate: '1948-03-12', pin: '1111', phone: '01012345678' })).toEqual({ ok: false, step: 'S-38' });
+    expect(buildRegistration({ name: '홍길동', birthDate: '1948-03-12', pin: '0381' })).toEqual({ ok: false, step: 'S-37' });
+    const ok = buildRegistration({ name: '홍길동 ', birthDate: '1948-03-12', pin: '0381', gender: 'F', phone: '01012345678' });
+    expect(ok.payload).toEqual({ name: '홍길동', birthDate: '1948-03-12', pin: '0381', gender: 'F', phone: '01012345678' });
   });
 
   it('서버 오류를 화면으로 바꾼다', () => {

@@ -22,7 +22,7 @@ function loginLook({ copy, statusCode, showCount }) {
   }
   if (copy.title === '얼굴로 확인이 안 됐어요') {
     // RUN026 — 번호로 넘어갈 때는 2줄 안내
-    const hint = copy.sub === '번호로 확인할게요' ? '번호로 확인할게요.\n2초 뒤 생년월일 입력 화면으로 넘어가요.' : copy.sub;
+    const hint = copy.sub === '번호로 확인할게요' ? '번호로 확인할게요.\n2초 뒤 전화번호 입력 화면으로 넘어가요.' : copy.sub;
     return { guide: '얼굴로 확인이\n안 됐어요.', hint, look: 'warn', feed: false };
   }
   if (
@@ -32,7 +32,7 @@ function loginLook({ copy, statusCode, showCount }) {
     || copy.title === '카메라가 꺼져 있어요'
   ) {
     // RUN027
-    return { guide: '카메라가\n준비되지 않았어요.', hint: '번호로 확인할게요.\n2초 뒤 생년월일 입력 화면으로 넘어가요.', look: 'camera', feed: false };
+    return { guide: '카메라가\n준비되지 않았어요.', hint: '번호로 확인할게요.\n2초 뒤 전화번호 입력 화면으로 넘어가요.', look: 'camera', feed: false };
   }
   if (showCount || statusCode === 'HOLDING') {
     return { guide: '그대로 계세요.', hint: '3초면 끝나요.', look: 'hold', feed: true }; // RUN023

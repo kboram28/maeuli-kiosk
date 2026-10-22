@@ -8,6 +8,7 @@
 //   서버 목록이 바뀌면 이 목록도 같이 바꾼다 — 다르면 어르신이 끝까지 갔다가 S-38p로 되돌아온다.
 // ★ 성별 값·연락처 형식은 서버에 규칙이 없어서 프론트가 정한다(BE 10/21 회신) → F/M · 숫자 11자리로 확정.
 // ★ 생년월일 범위도 서버가 안 본다(BE 10/21) → checkBirthDate 가 미래·1900년 이전을 막는다.
+// ★ 연락처는 서버 필수(10/22 · BE e1a2a76)
 // ★ 가입 성공 = 바로 본인확인(identity_status:'verified') → applyRegistered 로 이름을 남기고 회원 홈으로.
 // ─────────────────────────────────────────────────────────────────────────────
 import { MEMBER_NAME_KEY, IDENTITY_METHOD_KEY } from '../../kioskSession';   // 가입 성공 뒤 회원 이름·확인 방법 저장용
@@ -63,7 +64,7 @@ export function parseGender(text) {
 /**
  * 연락처 → 서버에 보낼 값. 010 다음 8자리(키패드 S-37k)만 받는다.
  * @param {string} last8  가운데 4 + 끝 4 숫자
- * @returns {string|null} '01012345678' · 비었거나 모자라면 null(선택 항목이라 안 보냄)
+ * @returns {string|null} '01012345678' · 비었거나 모자라면 null(필수 — null 이면 가입 요청을 보내지 않는다)
  */
 export function normalizePhone(last8) {
   const digits = String(last8 ?? '').replace(/\D/g, '');
@@ -99,12 +100,14 @@ export function checkBirthDate(yyyymmdd, today = new Date()) {
 /**
  * 화면 초안 → registerMember 인자. 빠진 필수 값이 있으면 그 단계 이름을 돌려준다.
  * @param {{ name?:string, birthDate?:string, gender?:string|null, phone?:string|null, pin?:string }} draft
- * @returns {{ ok:true, payload:object } | { ok:false, step:'S-36'|'S-38' }}
+ * @returns {{ ok:true, payload:object } | { ok:false, step:'S-36'|'S-37'|'S-38' }}
  */
 export function buildRegistration(draft = {}) {
   const name = String(draft.name ?? '').trim();
   if (!name) return { ok: false, step: 'S-36' };                                       // 이름 없음
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(draft.birthDate ?? ''))) return { ok: false, step: 'S-36' };
+  const phone = String(draft.phone ?? '').replace(/\D/g, '');
+  if (!/^010\d{8}$/.test(phone)) return { ok: false, step: 'S-37' };                   // 연락처 없음 — 요청 전에 2단계로
   if (!isAllowedPin(draft.pin)) return { ok: false, step: 'S-38' };
   return {
     ok: true,
@@ -113,7 +116,7 @@ export function buildRegistration(draft = {}) {
       birthDate: draft.birthDate,
       pin: String(draft.pin),
       gender: draft.gender || null,     // 선택 — 안 골랐으면 null
-      phone: draft.phone || null,       // 선택 — 안 넣었으면 null
+      phone,                             // 필수 — 숫자 11자리
     },
   };
 }
@@ -121,7 +124,7 @@ export function buildRegistration(draft = {}) {
 /**
  * 가입 API 오류 → 갈 화면. 화면은 이 결과만 보고 움직인다.
  * @param {{ code?:string, fieldErrors?:Array<{field:string}> }} error  ApiError
- * @returns {'P-19'|'S-38p'|'S-36'|'S-38'|null}  null 이면 공통 오류 처리(SESSION_INVALID 전역 P-01 · 저장 실패 P-04)
+ * @returns {'P-19'|'S-38p'|'S-36'|'S-37'|'S-38'|null}  null 이면 공통 오류 처리(SESSION_INVALID 전역 P-01 · 저장 실패 P-04)
  */
 export function signupErrorScreen(error) {
   switch (error?.code) {
@@ -131,6 +134,7 @@ export function signupErrorScreen(error) {
     case 'VALIDATION_FAILED': {
       const fields = (error.fieldErrors ?? []).map((e) => e.field);
       if (fields.includes('pin')) return 'S-38';
+      if (fields.includes('phone')) return 'S-37';
       return 'S-36';                              // birth_date · name 등은 1단계로
     }
     default: return null;

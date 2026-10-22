@@ -817,6 +817,10 @@
 .photo-field.is-year { width: 300px; }
 .photo-field.is-month,
 .photo-field.is-day { width: 180px; }
+/* 전화번호 3칸 — Figma S-06p·S-37k: 200 · 300 · 300, 사이 24 → 합 848, 888 줄 가운데 (10/22) */
+.photo-fields.is-phone .photo-field.is-head { width: 200px; }
+.photo-fields.is-phone .photo-field.is-mid,
+.photo-fields.is-phone .photo-field.is-tail { width: 300px; }
 
 .photo-field.is-error {
   border-width: 3px;
