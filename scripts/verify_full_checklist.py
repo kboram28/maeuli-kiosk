@@ -21,9 +21,11 @@ STAMP = datetime.now(timezone.utc).astimezone().strftime("%Y%m%d_%H%M%S")
 log: list[dict] = []
 results: list[dict] = []  # {id, area, title, verdict, note, evidence_step}
 
-PARK = ("1951-07-04", "5182")
-LEE = ("1945-11-28", "6039")
-KIM = ("1948-03-12", "3947")
+# [백엔드 수정] 261022 — 로그인이 생년월일에서 전화번호로 바뀜(팀 결정). 이 스크립트가 보는
+# 서버(실서버)에도 scripts/seed.py와 같은 전화번호가 들어가 있어야 한다(없으면 백엔드에 backfill 요청).
+PARK = ("01011112222", "5182")
+LEE = ("01033334444", "6039")
+KIM = ("01022223333", "3947")
 
 
 def call(step, method, path, **kw):
@@ -54,9 +56,9 @@ def new_session():
     return b["session_id"], b["session_token"]
 
 
-def verify(sid, token, birth, pin, headers):
+def verify(sid, token, phone, pin, headers):
     return call("identity_verify", "POST", f"/sessions/{sid}/identity/verification",
-                json={"birth_date": birth, "pin": pin}, headers=headers)
+                json={"phone": phone, "pin": pin}, headers=headers)
 
 
 def main():
@@ -329,15 +331,15 @@ def main():
     sid, token = new_session()
     H = {**K, "Authorization": f"Bearer {token}"}
     r, b = call("API-005_wrong_pin", "POST", f"/sessions/{sid}/identity/verification",
-                json={"birth_date": PARK[0], "pin": "0000"}, headers=H)
+                json={"phone": PARK[0], "pin": "0000"}, headers=H)
     record("API-005", "인증", "틀린 번호 1회 → IDENTITY_FAILED", "통과" if r.status_code == 401 and b.get("error_code") == "IDENTITY_FAILED" else "실패",
            f"status={r.status_code} error_code={b.get('error_code')}")
 
     for i in range(4):
         call(f"API-006_fail_{i}", "POST", f"/sessions/{sid}/identity/verification",
-             json={"birth_date": PARK[0], "pin": "0000"}, headers=H)
+             json={"phone": PARK[0], "pin": "0000"}, headers=H)
     r, b = call("API-006_lock_check", "POST", f"/sessions/{sid}/identity/verification",
-                json={"birth_date": PARK[0], "pin": "0000"}, headers=H)
+                json={"phone": PARK[0], "pin": "0000"}, headers=H)
     record("API-006", "인증", "연속 실패 → IDENTITY_LOCKED(423)", "통과" if r.status_code == 423 and b.get("error_code") == "IDENTITY_LOCKED" else "실패",
            f"status={r.status_code} error_code={b.get('error_code')} (5회 실패 기준 짧은 잠금 — 1분 뒤 자동 해제, "
            f"박순자 계정은 이 실행 뒤 1분간 잠깁니다)")

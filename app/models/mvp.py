@@ -535,6 +535,39 @@ class WelfareInterest(Base):
     created_at: Mapped[datetime] = ts_column(default=utcnow)
 
 
+# ── 목적별 동의 [백엔드 추가] 261022 — 명세 5.3 CNS, ERD consent ────────
+class Consent(Base):
+    """목적별 동의. 명세는 member_id/registration_id 둘 중 하나만 쓰게 돼 있는데(현장 등록 신청
+    단계), 우리는 그 단계가 없이 바로 가입이 끝나므로(member_registration.py) member_id만 쓴다."""
+    __tablename__ = "consent"
+
+    consent_id: Mapped[uuid.UUID] = pk()
+    member_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("member.member_id"), index=True)
+    purpose: Mapped[str] = mapped_column(String(30))  # welfare_matching · sms · protected_info · biometric
+    agreed: Mapped[bool] = mapped_column(Boolean, default=False)
+    agreed_at: Mapped[datetime | None] = ts_column(nullable=True)
+    withdrawn_at: Mapped[datetime | None] = ts_column(nullable=True)
+    source: Mapped[str] = mapped_column(String(30))  # 동의 받은 경로(키오스크 등)
+
+
+# ── 회원 정보 값(11종 분류) [백엔드 추가] 261022 — 명세 3.7·ERD member_category_value
+# 미리 다 받는 입력 화면이 아니라, 복지 맞춤 안내(app/api/welfare.py)가 사업 조건을 보다가
+# 모르는 항목이 생기면(unknown_conditions) 그때 물어서 하나씩 이 테이블에 채운다(팀 결정 261022).
+class MemberCategoryValue(Base):
+    __tablename__ = "member_category_value"
+
+    member_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("member.member_id"), primary_key=True)
+    category_code: Mapped[str] = mapped_column(String(30), primary_key=True)  # household · income · housing · farming · ...
+    field_code: Mapped[str] = mapped_column(String(30), primary_key=True)     # lives_alone · is_farmer 등
+    value: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    value_status: Mapped[str] = mapped_column(String(30), default="KNOWN")  # KNOWN·UNKNOWN·NOT_ENTERED·DECLINED·NOT_APPLICABLE
+    source: Mapped[str] = mapped_column(String(30))  # 기관 자료 · 주민 진술 · 담당자 확인
+    last_confirmed_at: Mapped[datetime | None] = ts_column(nullable=True)
+    is_protected: Mapped[bool] = mapped_column(Boolean, default=False)  # 장애·장기요양 등(protected_info 동의 필요)
+
+
 class HelpRequestEvent(Base):
     """모집 변경 이력 (명세 v15 HELP_REQUEST_EVENT). 내 품앗이 상세의 change_history 로 본다."""
     __tablename__ = "help_request_event"

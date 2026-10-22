@@ -6,6 +6,7 @@
 # ============================================================
 import hashlib
 import json
+import re
 import uuid
 from datetime import date
 
@@ -13,6 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import decrypt_text
+
+
+def normalize_phone(phone: str) -> str:
+    """[백엔드 추가] 261022 — 로그인을 전화번호로 바꾸면서(팀 결정), '010-1234-5678'과
+    '01012345678'을 같은 번호로 비교하기 위해 숫자만 남긴다."""
+    return re.sub(r"\D", "", phone)
 from app.core.errors import AppError
 from app.core.redis_client import redis_client
 from app.core.security import verify_secret

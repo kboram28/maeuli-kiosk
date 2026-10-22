@@ -23,9 +23,10 @@ from app.models.mvp import HelpApplication, HelpRequest, HelpRequestEvent
 
 BASE = os.environ.get("TEST_BASE_URL", "http://localhost:8000/api")
 KIOSK = {"X-Kiosk-Key": "dev-kiosk-key"}
-PARK = ("1951-07-04", "5182")     # 박순자
-LEE = ("1945-11-28", "6039")      # 이만석
-KIM = ("1948-03-12", "3947")      # 김영수
+# [백엔드 수정] 261022 — 로그인이 생년월일에서 전화번호로 바뀜(팀 결정). scripts/seed.py와 같은 값.
+PARK = ("01011112222", "5182")     # 박순자
+LEE = ("01033334444", "6039")      # 이만석
+KIM = ("01022223333", "3947")      # 김영수
 
 
 def db_run(coro_fn):
@@ -50,7 +51,7 @@ class Kiosk:
         self.h = {**KIOSK, "Authorization": "Bearer " + b["session_token"]}
         if who:
             r = client.post(f"/sessions/{self.session_id}/identity/verification",
-                            json={"birth_date": who[0], "pin": who[1]}, headers=self.h)
+                            json={"phone": who[0], "pin": who[1]}, headers=self.h)
             assert r.status_code == 200, r.text
 
     def get(self, path, **kw): return self.c.get(path, headers=self.h, **kw)
@@ -92,9 +93,11 @@ def kiosk(client):
 
 
 def member_id(who: tuple[str, str]) -> str:
+    """who[0]은 이제 전화번호([백엔드 수정] 261022) — phone이 암호화 저장이라 복호화해서 찾는다."""
     async def f(s):
-        return str((await s.execute(select(Member.member_id).where(
-            Member.birth_date == date.fromisoformat(who[0])))).scalars().first())
+        from app.core.crypto import decrypt_text
+        rows = (await s.execute(select(Member))).scalars().all()
+        return str(next((m.member_id for m in rows if m.phone and decrypt_text(m.phone) == who[0]), None))
     return db_run(f)
 
 
