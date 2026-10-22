@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 1254 1254" width="128" height="128"
+     color="#333333" fill="none" role="img"
+     aria-label="듣는 중: 비교 기준의 가로 세로 1.5배 크기의 은은한 명암과 반사광이 있는 물방울 하나가 수직으로 내려와 땅의 색이 바뀌고 뒤에서 밝은 파란 파동이 퍼지는 새싹 아이콘"
+     data-icon="ai-sprout" data-version="listening-water-draft-08" data-state="listening" data-effect="listening-blue-ripple-faster">
+  <!-- Selected first draft, traced as genuine vector paths. Transparent background.
+       The visible outlines are expanded paths to preserve the original line widths.
+       Listening: one large vertical drop and clipped soil absorption, 6.4-second cycle.
+       Original sprout and ground paths preserved. No scripts or external assets. -->
+  <!-- Speed review 01: ripple speed 1.2x; listening fall 1.15x, absorption starts with earlier impact. -->
+  <style>
+/* Listening draft 07, softer 1.5x drop with unchanged blue ripple: one large vertical drop, then soil absorption. */
+[data-icon="ai-sprout"][data-version="listening-water-draft-08"] {
+  --ai-listen-duration: 6.4s;
+}
+[data-icon="ai-sprout"][data-version="listening-water-draft-08"] [data-part="soil-fill"] {
+  fill: var(--ai-soil-color, #2e7d4f);
+  opacity: 0.09;
+}
+[data-icon="ai-sprout"][data-version="listening-water-draft-08"] [data-part="soil-effects"] {
+  color: var(--ai-soil-color, #2e7d4f);
+}
+[data-icon="ai-sprout"][data-version="listening-water-draft-08"] [data-part="wet-front"] {
+  transform-box: view-box;
+  transform-origin: 625px 767px;
+  transform: scale(0.025);
+  opacity: 0;
+  animation: speed01-listening-ai-listen-soft-detail-soak var(--ai-listen-duration) linear infinite;
+}
+[data-icon="ai-sprout"][data-version="listening-water-draft-08"] [data-part="water-drop"] {
+  fill: var(--ai-water-color, #267f9d);
+  transform-box: view-box;
+  transform-origin: 0 0;
+  transform: translate(625px, 246.6px) scale(4.2);
+  opacity: 0;
+  animation: speed01-listening-ai-listen-soft-detail-drop var(--ai-listen-duration) linear infinite;
+}
+@keyframes speed01-listening-ai-listen-soft-detail-drop {
+  0% { transform: translate(625px, 246.6px) scale(4.2); opacity: 0; }
+  4%, 12% { transform: translate(625px, 246.6px) scale(4.2); opacity: 1; animation-timing-function: cubic-bezier(0.45, 0, 0.75, 1); }
+  32.8695652% { transform: translate(625px, 565.4px) scale(4.2); opacity: 1; animation-timing-function: ease-out; }
+  38.0869565% { transform: translate(625px, 751.16px) scale(6.3, 0.33); opacity: 0; }
+  100% { transform: translate(625px, 751.16px) scale(6.3, 0.33); opacity: 0; }
+}
+@keyframes speed01-listening-ai-listen-soft-detail-soak {
+  0%, 32.8695652% { transform: scale(0.025); opacity: 0; }
+  35.8695652% { transform: scale(0.17); opacity: 0.78; animation-timing-function: ease-out; }
+  48.8695652% { transform: scale(0.64); opacity: 0.78; animation-timing-function: ease-out; }
+  64.8695652% { transform: scale(1.10); opacity: 0.78; }
+  77.8695652% { transform: scale(1.12); opacity: 0.78; animation-timing-function: ease-in-out; }
+  96.8695652%, 100% { transform: scale(1.14); opacity: 0; }
+}
+[data-icon="ai-sprout"][data-version="listening-water-draft-08"][data-paused="true"] [data-part="water-drop"],
+[data-icon="ai-sprout"][data-version="listening-water-draft-08"][data-paused="true"] [data-part="wet-front"] {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-icon="ai-sprout"][data-version="listening-water-draft-08"]:not([data-motion="allow"]) [data-part="water-drop"] {
+    animation: none;
+    opacity: 1;
+    transform: translate(625px, 246.6px) scale(4.2);
+  }
+  [data-icon="ai-sprout"][data-version="listening-water-draft-08"]:not([data-motion="allow"]) [data-part="wet-front"] {
+    animation: none;
+    opacity: 0;
+  }
+  [data-icon="ai-sprout"][data-version="listening-water-draft-08"]:not([data-motion="allow"]) [data-part="soil-fill"] {
+    opacity: 0.52;
+  }
+}
+
+/* Adapted from Ripple by MuXin. Source: https://lottiefiles.com/free-animation/ripple-LwtdxABt5I */
+
+[data-icon="ai-sprout"][data-effect="listening-blue-ripple-faster"] [data-part="ripple-background"] { color: var(--ai-wave-color, #4aade8); opacity: var(--ai-ripple-opacity, 0.55); }
+
+[data-icon="ai-sprout"][data-effect="listening-blue-ripple-faster"] [data-part="ripple-circle"] { transform-box: view-box; transform-origin: 626px 513px; }
+
+[data-icon="ai-sprout"][data-effect="listening-blue-ripple-faster"] [data-ripple-layer="core"] { transform: scale(0.2777778); opacity: 1; }
+
+@keyframes speed01-listening-ai-listening-blue-ripple-core-size {
+  0.0000000% { transform: scale(0.2777778); animation-timing-function: cubic-bezier(0.047, 0, 0.667, 1); }
+  11.0169492% { transform: scale(0.2361111); animation-timing-function: cubic-bezier(0.333, 0, 0.667, 1); }
+  15.2542373% { transform: scale(0.2916667); animation-timing-function: cubic-bezier(0.167, 0, 0.833, 1); }
+  19.4915254% { transform: scale(0.2777778); animation-timing-function: linear; }
+  100.0000000% { transform: scale(0.2777778); animation-timing-function: linear; }
+}
+
+[data-icon="ai-sprout"][data-effect="listening-blue-ripple-faster"][data-state="listening"] [data-ripple-layer="core"] { animation: speed01-listening-ai-listening-blue-ripple-core-size var(--ai-ripple-duration, 5.333333s) linear infinite; }
+
+[data-icon="ai-sprout"][data-effect="listening-blue-ripple-faster"] [data-ripple-layer="wave-1"] { transform: scale(0.2777778); opacity: 0; }
+
+@keyframes speed01-listening-ai-listening-blue-ripple-wave-1-size {
+  0.0000000% { transform: scale(0.2777778); animation-timing-function: cubic-bezier(0.33, 0, 0.664, 2.137); }
+  11.0169492% { transform: scale(0.2500000); animation-timing-function: cubic-bezier(0.332, 0.288, 0.666, 0.613); }
+  15.2542373% { transform: scale(0.2916667); animation-timing-function: cubic-bezier(0.336, 0.288, 0.68, 1); }
+  68.6440678% { transform: scale(1.0000000); animation-timing-function: linear; }
+  100.0000000% { transform: scale(1.0000000); animation-timing-function: linear; }
+}
+
+@keyframes speed01-listening-ai-listening-blue-ripple-wave-1-alpha {
+  0.0000000% { opacity: 0.0000000; animation-timing-function: cubic-bezier(0.167, 0.167, 0.833, 0.833); }
+  11.0169492% { opacity: 0.0000000; animation-timing-function: cubic-bezier(0.167, 0.167, 0.833, 0.833); }
+  15.2542373% { opacity: 0.8148100; animation-timing-function: cubic-bezier(0.167, 0.167, 0.833, 0.833); }
+  68.6440678% { opacity: 0.0000000; animation-timing-function: linear; }
+  100.0000000% { opacity: 0.0000000; animation-timing-function: linear; }
+}
+
+[data-icon="ai-sprout"][data-effect="listening-blue-ripple-faster"][data-state="listening"] [data-ripple-layer="wave-1"] { animation: speed01-listening-ai-listening-blue-ripple-wave-1-size var(--ai-ripple-duration, 5.333333s) linear infinite, speed01-listening-ai-listening-blue-ripple-wave-1-alpha var(--ai-ripple-duration, 5.333333s) linear infinite; }
+
+[data-icon="ai-sprout"][data-effect="listening-blue-ripple-faster"] [data-ripple-layer="wave-2"] { transform: scale(0.2777778); opacity: 0; }
+
+@keyframes speed01-listening-ai-listening-blue-ripple-wave-2-size {
+  0.0000000% { transform: scale(0.2777778); animation-timing-function: linear; }
+  23.7288136% { transform: scale(0.2777778); animation-timing-function: cubic-bezier(0.328, 0, 0.68, 1); }
+  83.0508475% { transform: scale(1.0000000); animation-timing-function: linear; }
+  100.0000000% { transform: scale(1.0000000); animation-timing-function: linear; }
+}
+
+@keyframes speed01-listening-ai-listening-blue-ripple-wave-2-alpha {
+  0.0000000% { opacity: 0.0000000; animation-timing-function: linear; }
+  23.7287288% { opacity: 0.0000000; animation-timing-function: linear; }
+  23.7288136% { opacity: 1.0000000; animation-timing-function: cubic-bezier(0.167, 0.167, 0.833, 0.833); }
+  83.0508475% { opacity: 0.0000000; animation-timing-function: linear; }
+  100.0000000% { opacity: 0.0000000; animation-timing-function: linear; }
+}
+
+[data-icon="ai-sprout"][data-effect="listening-blue-ripple-faster"][data-state="listening"] [data-ripple-layer="wave-2"] { animation: speed01-listening-ai-listening-blue-ripple-wave-2-size var(--ai-ripple-duration, 5.333333s) linear infinite, speed01-listening-ai-listening-blue-ripple-wave-2-alpha var(--ai-ripple-duration, 5.333333s) linear infinite; }
+
+[data-icon="ai-sprout"][data-effect="listening-blue-ripple-faster"] [data-ripple-layer="wave-3"] { transform: scale(0.2777778); opacity: 0; }
+
+@keyframes speed01-listening-ai-listening-blue-ripple-wave-3-size {
+  0.0000000% { transform: scale(0.2777778); animation-timing-function: linear; }
+  40.6779661% { transform: scale(0.2777778); animation-timing-function: cubic-bezier(0.328, 0, 0.68, 1); }
+  96.6101695% { transform: scale(1.0000000); animation-timing-function: linear; }
+  100.0000000% { transform: scale(1.0000000); animation-timing-function: linear; }
+}
+
+@keyframes speed01-listening-ai-listening-blue-ripple-wave-3-alpha {
+  0.0000000% { opacity: 0.0000000; animation-timing-function: linear; }
+  40.6778814% { opacity: 0.0000000; animation-timing-function: linear; }
+  40.6779661% { opacity: 1.0000000; animation-timing-function: cubic-bezier(0.167, 0.167, 0.833, 0.833); }
+  96.6101695% { opacity: 0.0000000; animation-timing-function: linear; }
+  100.0000000% { opacity: 0.0000000; animation-timing-function: linear; }
+}
+
+[data-icon="ai-sprout"][data-effect="listening-blue-ripple-faster"][data-state="listening"] [data-ripple-layer="wave-3"] { animation: speed01-listening-ai-listening-blue-ripple-wave-3-size var(--ai-ripple-duration, 5.333333s) linear infinite, speed01-listening-ai-listening-blue-ripple-wave-3-alpha var(--ai-ripple-duration, 5.333333s) linear infinite; }
+
+[data-icon="ai-sprout"][data-effect="listening-blue-ripple-faster"][data-paused="true"] [data-part="ripple-circle"] { animation-play-state: paused; }
+
+
+
+@media (prefers-reduced-motion: reduce) {
+
+  [data-icon="ai-sprout"][data-effect="listening-blue-ripple-faster"]:not([data-motion="allow"]) [data-part="ripple-circle"] { animation: none; }
+
+}
+  </style>
+  <defs>
+<radialGradient id="speed01-listening-listen07-listening-wet-gradient" style="color:var(--ai-soil-color, #2e7d4f)">
+  <stop offset="0" stop-color="currentColor" stop-opacity="1"/>
+  <stop offset="0.58" stop-color="currentColor" stop-opacity="1"/>
+  <stop offset="0.83" stop-color="currentColor" stop-opacity="0.82"/>
+  <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+</radialGradient>
+<path id="speed01-listening-listen07-listening-drop-shape" d="M 0,-44 C -10,-28 -31,-4 -31,16 C -31,36 -16,48 0,48 C 16,48 31,36 31,16 C 31,-4 10,-28 0,-44 Z"/>
+
+    <path id="speed01-listening-listen07-ai-sprout-soil-area" d="M 861.00,745.00 C 835.85,744.98 810.98,745.61 786.02,747.02 C 777.07,747.52 767.92,749.48 758.98,749.98 C 749.90,750.49 740.77,751.20 731.89,752.89 C 727.38,753.75 722.62,753.25 718.11,754.11 C 700.59,757.45 682.65,758.76 665.11,762.11 C 649.91,765.01 634.68,767.16 619.00,767.00 C 614.50,766.95 609.31,765.95 604.89,765.11 C 602.99,764.75 601.01,765.25 599.11,764.89 C 592.05,763.54 584.95,762.46 577.89,761.11 C 560.66,757.82 543.09,756.39 525.89,753.11 C 521.38,752.25 516.62,752.75 512.11,751.89 C 502.57,750.07 492.78,749.53 483.02,748.98 C 477.79,748.69 472.21,747.31 466.98,747.02 C 463.00,746.80 459.00,747.20 455.02,746.98 C 453.58,746.90 452.42,746.10 450.98,746.02 C 444.01,745.63 436.99,746.37 430.02,745.98 C 428.58,745.90 427.42,745.10 425.98,745.02 C 414.42,744.37 402.58,744.89 391.00,745.00 C 389.18,745.02 387.75,745.88 385.98,745.98 C 378.68,746.39 371.32,745.61 364.02,746.02 C 362.58,746.10 361.42,746.90 359.98,746.98 C 344.21,747.87 328.32,747.95 312.89,750.89 C 310.99,751.25 309.01,750.75 307.11,751.11 C 301.41,752.20 295.60,752.80 289.89,753.89 C 285.62,754.71 280.74,754.11 276.66,755.66 C 273.51,756.86 269.42,756.48 266.11,757.11 C 261.82,757.93 257.34,759.69 252.98,759.98 C 251.24,760.10 245.25,760.61 245.22,763.00 C 245.20,764.28 246.47,765.88 247.00,767.00 C 248.71,770.59 250.59,773.99 252.66,777.34 C 257.78,785.61 262.55,794.08 267.66,802.34 C 284.40,829.39 305.64,855.19 330.23,875.77 C 332.58,877.73 334.42,880.27 336.77,882.23 C 346.54,890.41 356.81,898.57 367.66,905.34 C 370.66,907.21 373.30,909.78 376.34,911.66 C 393.55,922.31 411.59,932.80 430.34,940.66 C 441.93,945.52 453.75,950.78 465.91,954.09 C 471.31,955.56 476.40,957.98 481.89,959.11 C 486.03,959.96 489.97,962.04 494.11,962.89 C 508.48,965.84 522.74,969.15 537.11,971.89 C 543.61,973.13 550.40,972.87 556.89,974.11 C 563.24,975.32 569.47,975.65 575.98,976.02 C 577.42,976.10 578.58,976.90 580.02,976.98 C 584.33,977.22 588.67,976.78 592.98,977.02 C 594.42,977.10 595.58,977.90 597.02,977.98 C 612.02,978.83 627.98,978.83 642.98,977.98 C 644.42,977.90 645.58,977.10 647.02,977.02 C 659.19,976.33 671.22,976.38 683.11,974.11 C 687.94,973.19 693.06,973.81 697.89,972.89 C 712.20,970.16 726.54,967.65 740.89,964.89 C 748.07,963.51 754.96,960.57 762.11,959.11 C 769.43,957.61 777.75,955.56 784.66,952.66 C 794.19,948.66 804.13,945.66 813.66,941.66 C 818.98,939.43 824.01,936.57 829.34,934.34 C 835.44,931.79 841.99,929.17 847.66,925.66 C 857.18,919.77 867.13,914.55 876.66,908.66 C 882.75,904.89 888.30,900.11 894.34,896.34 C 905.06,889.65 914.11,880.85 923.77,872.77 C 934.80,863.53 945.53,852.80 954.77,841.77 C 965.55,828.88 976.41,816.67 985.34,802.34 C 990.70,793.75 995.98,785.00 1001.34,776.34 C 1003.14,773.43 1004.54,770.26 1006.34,767.34 C 1007.13,766.06 1008.81,764.66 1008.78,763.00 C 1008.75,760.64 1002.73,760.04 1001.00,760.00 C 991.97,759.82 983.04,755.10 974.00,755.00 C 970.23,754.96 966.54,753.81 962.89,753.11 C 954.97,751.60 946.79,751.62 938.89,750.11 C 936.35,749.62 933.65,750.38 931.11,749.89 C 923.49,748.44 915.82,748.42 908.02,747.98 C 901.49,747.61 894.51,746.39 887.98,746.02 C 881.01,745.63 873.99,746.37 867.02,745.98 C 864.93,745.86 863.19,745.00 861.00,745.00 Z"/>
+    <clipPath id="speed01-listening-listen07-ai-sprout-soil-clip" clipPathUnits="userSpaceOnUse">
+      <use href="#speed01-listening-listen07-ai-sprout-soil-area"/>
+    </clipPath>
+<!-- Softer volume with one highlight; no lower reflection or rim layer. -->
+<radialGradient id="speed01-listening-listen07-water-body" gradientUnits="userSpaceOnUse" cx="-9" cy="-1" r="62" fx="-12" fy="-12">
+  <stop offset="0" stop-color="#91d2e5"/>
+  <stop offset="0.32" stop-color="#5dbdd6"/>
+  <stop offset="0.67" stop-color="#2b96b8"/>
+  <stop offset="1" stop-color="#206f96"/>
+</radialGradient>
+<radialGradient id="speed01-listening-listen07-water-soft-light">
+  <stop offset="0" stop-color="#e9fdff" stop-opacity="0.24"/>
+  <stop offset="0.55" stop-color="#c9f7ff" stop-opacity="0.08"/>
+  <stop offset="1" stop-color="#c9f7ff" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="speed01-listening-listen07-water-specular" gradientUnits="userSpaceOnUse" x1="-9" y1="-22" x2="-20" y2="8">
+  <stop offset="0" stop-color="#f4ffff" stop-opacity="0.66"/>
+  <stop offset="0.55" stop-color="#f4ffff" stop-opacity="0.50"/>
+  <stop offset="1" stop-color="#e8fbff" stop-opacity="0.05"/>
+</linearGradient>
+<clipPath id="speed01-listening-listen07-water-material-clip" clipPathUnits="userSpaceOnUse">
+  <use href="#speed01-listening-listen07-listening-drop-shape"/>
+</clipPath>
+  </defs>
+
+  <!-- Optional light-blue ripple behind the sprout, ground and water drop. -->
+  <g id="speed01-listening-listen07-effects-back" data-part="effects-back" pointer-events="none">
+  <!-- Ripple by MuXin: filled concentric circles, recolored light blue. -->
+  <g id="speed01-listening-listen07-ripple-background" data-part="ripple-background" fill="currentColor">
+    <circle id="speed01-listening-listen07-ripple-core" data-part="ripple-circle" data-ripple-layer="core" cx="626" cy="513" r="492"/>
+    <circle id="speed01-listening-listen07-ripple-wave-1" data-part="ripple-circle" data-ripple-layer="wave-1" cx="626" cy="513" r="492"/>
+    <circle id="speed01-listening-listen07-ripple-wave-2" data-part="ripple-circle" data-ripple-layer="wave-2" cx="626" cy="513" r="492"/>
+    <circle id="speed01-listening-listen07-ripple-wave-3" data-part="ripple-circle" data-ripple-layer="wave-3" cx="626" cy="513" r="492"/>
+  </g>
+</g>
+
+  <g id="speed01-listening-listen07-ground" data-part="ground"
+     style="transform-box:view-box;transform-origin:625px 754px">
+    <!-- Pale base under the animated wet front; both stay within the original soil outline. -->
+    <use id="speed01-listening-listen07-soil-fill" data-part="soil-fill" href="#speed01-listening-listen07-ai-sprout-soil-area"
+         fill="currentColor" opacity="0"/>
+    <g id="speed01-listening-listen07-soil-effects" data-part="soil-effects" clip-path="url(#speed01-listening-listen07-ai-sprout-soil-clip)" pointer-events="none">
+  <ellipse id="speed01-listening-listen07-wet-front" data-part="wet-front" cx="625" cy="767" rx="630" ry="330" fill="url(#speed01-listening-listen07-listening-wet-gradient)"/>
+</g>
+    <path id="speed01-listening-listen07-ground-outline" data-part="ground-outline" fill="currentColor"
+          fill-rule="evenodd" d="M 372.00,723.00 C 395.53,722.98 419.49,721.70 442.98,723.02 C 444.42,723.10 445.58,723.90 447.02,723.98 C 458.10,724.60 468.94,724.40 479.98,725.02 C 484.89,725.30 490.11,726.70 495.02,726.98 C 504.46,727.51 513.88,728.13 523.11,729.89 C 527.62,730.75 532.38,730.25 536.89,731.11 C 555.74,734.71 574.98,736.50 593.89,740.11 C 599.75,741.23 605.22,743.77 611.11,744.89 C 617.80,746.17 625.10,746.37 631.98,745.98 C 637.27,745.68 642.68,743.97 647.89,742.89 C 649.40,742.58 650.60,741.40 652.11,741.11 C 665.41,738.53 678.82,736.64 692.11,734.11 C 699.05,732.78 706.17,732.43 713.11,731.11 C 715.01,730.75 716.99,731.25 718.89,730.89 C 725.25,729.68 731.76,729.32 738.11,728.11 C 740.65,727.62 743.35,728.38 745.89,727.89 C 753.85,726.37 761.83,726.44 769.98,725.98 C 776.51,725.61 783.49,724.39 790.02,724.02 C 795.99,723.68 802.01,724.32 807.98,723.98 C 809.42,723.90 810.58,723.10 812.02,723.02 C 828.56,722.09 845.43,723.00 862.00,723.00 C 867.00,723.00 872.00,723.00 877.00,723.00 C 879.80,723.00 882.70,722.66 885.34,723.66 C 888.85,725.00 894.27,724.00 898.00,724.00 C 901.83,724.00 905.36,724.77 909.02,724.98 C 913.00,725.20 917.00,724.80 920.98,725.02 C 925.89,725.30 931.11,726.70 936.02,726.98 C 958.95,728.27 981.65,731.57 1004.11,735.89 C 1011.81,737.37 1019.41,739.41 1027.11,740.89 C 1033.09,742.04 1040.52,743.99 1041.89,751.11 C 1042.24,752.94 1042.08,755.13 1041.98,756.98 C 1041.75,761.14 1037.94,765.53 1036.34,769.34 C 1031.67,780.49 1025.68,791.09 1019.34,801.34 C 1007.42,820.61 994.74,838.89 980.23,856.23 C 965.86,873.40 948.79,888.52 931.77,902.77 C 856.87,965.46 758.76,995.63 663.02,1001.02 C 661.58,1001.10 660.42,1001.90 658.98,1001.98 C 650.70,1002.45 642.30,1001.92 634.00,1002.00 C 632.18,1002.02 630.75,1002.88 628.98,1002.98 C 625.35,1003.18 621.64,1003.03 618.00,1003.00 C 615.87,1002.98 614.13,1002.02 612.00,1002.00 C 598.20,1001.86 584.70,1001.75 571.02,1000.98 C 569.58,1000.90 568.42,1000.10 566.98,1000.02 C 555.76,999.39 544.86,998.20 533.89,996.11 C 525.35,994.48 516.66,993.54 508.11,991.89 C 480.35,986.55 452.83,977.31 426.66,966.34 C 409.54,959.16 392.19,951.47 376.34,941.66 C 348.69,924.55 323.20,905.88 299.75,883.25 C 296.40,880.02 292.57,877.19 289.25,873.75 C 269.49,853.27 252.60,830.49 237.66,806.34 C 230.04,794.02 223.32,781.28 216.68,768.32 C 213.04,761.23 209.69,753.83 214.34,746.34 C 216.53,742.82 222.20,741.65 225.89,740.89 C 234.94,739.04 243.82,736.63 252.89,734.89 C 277.64,730.13 302.70,727.40 327.98,725.98 C 334.19,725.63 340.81,724.37 347.02,724.02 C 353.32,723.66 359.68,724.34 365.98,723.98 C 368.07,723.86 369.81,723.00 372.00,723.00 Z M 861.00,745.00 C 835.85,744.98 810.98,745.61 786.02,747.02 C 777.07,747.52 767.92,749.48 758.98,749.98 C 749.90,750.49 740.77,751.20 731.89,752.89 C 727.38,753.75 722.62,753.25 718.11,754.11 C 700.59,757.45 682.65,758.76 665.11,762.11 C 649.91,765.01 634.68,767.16 619.00,767.00 C 614.50,766.95 609.31,765.95 604.89,765.11 C 602.99,764.75 601.01,765.25 599.11,764.89 C 592.05,763.54 584.95,762.46 577.89,761.11 C 560.66,757.82 543.09,756.39 525.89,753.11 C 521.38,752.25 516.62,752.75 512.11,751.89 C 502.57,750.07 492.78,749.53 483.02,748.98 C 477.79,748.69 472.21,747.31 466.98,747.02 C 463.00,746.80 459.00,747.20 455.02,746.98 C 453.58,746.90 452.42,746.10 450.98,746.02 C 444.01,745.63 436.99,746.37 430.02,745.98 C 428.58,745.90 427.42,745.10 425.98,745.02 C 414.42,744.37 402.58,744.89 391.00,745.00 C 389.18,745.02 387.75,745.88 385.98,745.98 C 378.68,746.39 371.32,745.61 364.02,746.02 C 362.58,746.10 361.42,746.90 359.98,746.98 C 344.21,747.87 328.32,747.95 312.89,750.89 C 310.99,751.25 309.01,750.75 307.11,751.11 C 301.41,752.20 295.60,752.80 289.89,753.89 C 285.62,754.71 280.74,754.11 276.66,755.66 C 273.51,756.86 269.42,756.48 266.11,757.11 C 261.82,757.93 257.34,759.69 252.98,759.98 C 251.24,760.10 245.25,760.61 245.22,763.00 C 245.20,764.28 246.47,765.88 247.00,767.00 C 248.71,770.59 250.59,773.99 252.66,777.34 C 257.78,785.61 262.55,794.08 267.66,802.34 C 284.40,829.39 305.64,855.19 330.23,875.77 C 332.58,877.73 334.42,880.27 336.77,882.23 C 346.54,890.41 356.81,898.57 367.66,905.34 C 370.66,907.21 373.30,909.78 376.34,911.66 C 393.55,922.31 411.59,932.80 430.34,940.66 C 441.93,945.52 453.75,950.78 465.91,954.09 C 471.31,955.56 476.40,957.98 481.89,959.11 C 486.03,959.96 489.97,962.04 494.11,962.89 C 508.48,965.84 522.74,969.15 537.11,971.89 C 543.61,973.13 550.40,972.87 556.89,974.11 C 563.24,975.32 569.47,975.65 575.98,976.02 C 577.42,976.10 578.58,976.90 580.02,976.98 C 584.33,977.22 588.67,976.78 592.98,977.02 C 594.42,977.10 595.58,977.90 597.02,977.98 C 612.02,978.83 627.98,978.83 642.98,977.98 C 644.42,977.90 645.58,977.10 647.02,977.02 C 659.19,976.33 671.22,976.38 683.11,974.11 C 687.94,973.19 693.06,973.81 697.89,972.89 C 712.20,970.16 726.54,967.65 740.89,964.89 C 748.07,963.51 754.96,960.57 762.11,959.11 C 769.43,957.61 777.75,955.56 784.66,952.66 C 794.19,948.66 804.13,945.66 813.66,941.66 C 818.98,939.43 824.01,936.57 829.34,934.34 C 835.44,931.79 841.99,929.17 847.66,925.66 C 857.18,919.77 867.13,914.55 876.66,908.66 C 882.75,904.89 888.30,900.11 894.34,896.34 C 905.06,889.65 914.11,880.85 923.77,872.77 C 934.80,863.53 945.53,852.80 954.77,841.77 C 965.55,828.88 976.41,816.67 985.34,802.34 C 990.70,793.75 995.98,785.00 1001.34,776.34 C 1003.14,773.43 1004.54,770.26 1006.34,767.34 C 1007.13,766.06 1008.81,764.66 1008.78,763.00 C 1008.75,760.64 1002.73,760.04 1001.00,760.00 C 991.97,759.82 983.04,755.10 974.00,755.00 C 970.23,754.96 966.54,753.81 962.89,753.11 C 954.97,751.60 946.79,751.62 938.89,750.11 C 936.35,749.62 933.65,750.38 931.11,749.89 C 923.49,748.44 915.82,748.42 908.02,747.98 C 901.49,747.61 894.51,746.39 887.98,746.02 C 881.01,745.63 873.99,746.37 867.02,745.98 C 864.93,745.86 863.19,745.00 861.00,745.00 Z"/>
+  </g>
+
+  <!-- Root pivot remains fixed at (625, 754) for future breathing / swaying. -->
+  <g id="speed01-listening-listen07-sprout" data-part="sprout"
+     style="transform-box:view-box;transform-origin:625px 754px">
+    <path id="speed01-listening-listen07-sprout-outline" data-part="sprout-outline" fill="currentColor"
+          fill-rule="evenodd" d="M 896.00,301.00 C 904.28,300.99 912.71,300.55 920.98,301.02 C 932.18,301.65 943.15,304.65 954.11,306.89 C 961.04,308.32 970.64,311.09 976.23,315.77 C 988.60,326.12 989.18,343.13 990.02,357.98 C 990.10,359.42 990.90,360.58 990.98,362.02 C 991.34,368.36 991.28,374.98 990.11,381.11 C 989.00,386.90 990.00,393.08 988.89,398.89 C 987.04,408.57 984.89,418.18 982.89,427.89 C 982.11,431.72 979.89,435.28 979.11,439.11 C 977.60,446.48 974.24,453.42 971.34,460.34 C 966.33,472.28 960.48,484.64 953.66,495.66 C 948.60,503.85 942.74,511.52 937.66,519.66 C 929.91,532.09 918.63,542.87 908.25,553.25 C 881.22,580.28 849.80,603.48 814.34,618.34 C 806.33,621.70 798.32,624.99 790.34,628.34 C 786.38,630.00 782.12,632.03 777.89,632.89 C 765.08,635.52 752.75,640.42 739.89,642.89 C 719.06,646.90 697.68,649.46 678.36,659.36 C 665.70,665.84 653.96,675.94 648.34,689.34 C 646.27,694.28 645.10,699.92 644.11,705.11 C 643.40,708.84 644.00,713.21 644.00,717.00 C 644.00,726.33 644.00,735.67 644.00,745.00 C 644.00,746.76 645.00,753.25 642.87,753.87 C 640.27,754.62 636.70,754.00 634.00,754.00 C 627.67,754.00 621.33,754.00 615.00,754.00 C 613.15,754.00 607.86,754.92 606.47,753.53 C 605.19,752.25 606.00,747.69 606.00,746.00 C 606.00,738.33 606.00,730.67 606.00,723.00 C 606.00,715.95 606.20,708.97 604.89,702.11 C 602.31,688.58 593.16,677.46 581.66,670.34 C 570.26,663.29 556.67,660.55 543.89,658.11 C 540.02,657.37 535.98,657.63 532.11,656.89 C 510.64,652.79 487.89,650.27 467.34,641.66 C 452.45,635.42 437.16,629.21 423.34,620.66 C 389.94,600.00 363.90,571.89 343.34,538.66 C 336.07,526.91 330.64,513.30 325.34,500.66 C 322.50,493.89 320.97,486.52 318.34,479.66 C 315.04,471.06 313.82,460.85 312.11,451.89 C 311.75,449.99 312.25,448.01 311.89,446.11 C 310.31,437.81 309.64,426.94 314.34,419.34 C 319.25,411.40 327.38,408.13 335.66,404.66 C 344.20,401.08 352.87,398.63 361.89,396.89 C 390.75,391.34 420.10,390.36 449.11,395.89 C 462.67,398.48 476.72,400.92 489.66,406.34 C 502.19,411.59 515.05,417.16 526.66,424.34 C 531.76,427.50 536.56,431.16 541.66,434.34 C 549.12,439.00 555.05,445.61 561.77,451.23 C 569.36,457.59 575.45,464.69 581.77,472.23 C 583.98,474.87 586.84,477.42 588.66,480.34 C 595.64,491.53 604.29,501.99 610.00,514.00 C 611.39,516.92 612.89,519.78 614.32,522.68 C 614.68,523.40 614.97,525.74 616.00,525.74 C 616.86,525.74 616.92,524.65 617.09,524.09 C 617.73,521.87 618.48,519.48 619.34,517.34 C 623.19,507.74 626.34,497.89 630.34,488.34 C 636.56,473.49 644.91,458.91 653.34,445.34 C 654.58,443.35 656.40,441.68 657.66,439.66 C 662.80,431.38 668.53,423.22 674.77,415.77 C 688.23,399.69 703.16,384.68 719.23,371.23 C 724.80,366.57 730.16,361.19 736.34,357.34 C 744.11,352.50 751.56,347.15 759.34,342.34 C 772.78,334.02 787.82,327.43 802.34,321.34 C 820.52,313.72 839.79,309.54 858.89,305.89 C 869.27,303.91 879.35,302.58 889.98,301.98 C 892.07,301.86 893.81,301.00 896.00,301.00 Z M 919.00,339.00 C 909.72,338.99 900.28,338.50 891.02,339.02 C 889.58,339.10 888.42,339.90 886.98,339.98 C 872.66,340.79 859.11,344.23 845.11,347.11 C 836.62,348.85 827.65,352.31 819.66,355.66 C 807.44,360.78 795.01,365.64 783.66,372.66 C 769.88,381.18 756.20,389.36 743.77,399.77 C 711.05,427.15 683.18,462.25 666.66,501.66 C 656.27,526.45 646.50,553.06 644.98,579.98 C 644.64,585.99 643.00,591.86 643.00,598.00 C 643.00,599.36 642.31,603.37 643.34,604.40 C 643.77,604.83 644.26,603.43 644.32,603.32 C 645.25,601.57 646.42,600.07 647.32,598.32 C 649.58,593.93 651.75,589.53 654.34,585.34 C 662.33,572.42 670.00,558.44 679.77,546.77 C 690.22,534.28 699.90,521.02 711.25,509.25 C 735.58,484.04 763.45,460.68 794.68,444.68 C 804.88,439.45 815.10,434.90 825.66,430.66 C 831.11,428.47 838.36,427.69 843.23,431.77 C 851.44,438.64 849.70,452.05 840.66,457.66 C 836.46,460.27 831.55,461.74 827.34,464.34 C 810.81,474.56 793.69,484.28 778.77,496.77 C 767.13,506.51 756.24,516.88 745.75,527.75 C 742.50,531.11 738.77,534.18 735.77,537.77 C 728.78,546.12 722.21,554.89 715.23,563.23 C 705.86,574.43 698.33,587.26 690.66,599.66 C 687.83,604.24 685.15,608.86 682.68,613.68 C 682.27,614.46 679.04,618.59 681.02,618.76 C 682.21,618.87 684.24,617.78 685.34,617.34 C 688.33,616.14 691.95,614.75 695.11,614.11 C 708.51,611.36 721.70,607.69 735.11,605.11 C 748.66,602.50 762.52,598.71 775.34,593.34 C 788.86,587.67 802.75,583.13 815.34,575.34 C 820.97,571.86 827.04,569.14 832.66,565.66 C 840.74,560.66 848.51,554.85 855.77,548.77 C 866.85,539.49 878.78,530.53 888.23,519.23 C 896.18,509.74 905.09,500.20 911.66,489.66 C 915.38,483.69 918.96,477.64 922.66,471.66 C 928.76,461.79 932.89,450.96 937.34,440.34 C 942.36,428.37 946.46,415.61 948.89,402.89 C 949.73,398.50 950.73,393.40 950.98,388.98 C 951.09,387.05 950.75,385.01 951.11,383.11 C 952.45,376.08 952.39,368.28 951.98,361.02 C 951.90,359.58 951.10,358.42 951.02,356.98 C 950.86,354.08 950.65,351.68 950.11,348.89 C 949.90,347.83 950.28,346.36 949.55,345.45 C 948.10,343.65 944.17,343.32 942.11,342.89 C 934.59,341.35 926.73,339.01 919.00,339.00 Z M 419.00,430.00 C 409.72,429.99 400.28,429.50 391.02,430.02 C 382.94,430.48 374.81,432.27 366.89,433.89 C 362.41,434.81 357.95,435.94 353.66,437.66 C 352.36,438.18 350.41,438.26 349.45,439.45 C 347.62,441.72 349.43,446.69 349.89,449.11 C 351.18,455.84 352.10,462.43 353.91,469.09 C 361.37,496.55 374.45,524.35 392.77,546.23 C 406.00,562.04 421.84,576.83 439.34,587.66 C 446.51,592.09 454.25,595.52 461.68,599.32 C 471.61,604.41 483.14,609.64 494.11,611.89 C 499.17,612.93 504.04,614.92 509.11,615.89 C 519.35,617.86 529.68,619.16 539.89,621.11 C 553.70,623.74 568.43,624.80 581.66,630.34 C 587.66,632.86 593.51,635.69 599.32,638.68 C 600.09,639.07 603.87,642.19 604.64,641.42 C 605.82,640.24 604.82,636.93 604.34,635.66 C 603.57,633.63 604.10,631.15 603.98,629.02 C 603.90,627.58 603.10,626.42 603.02,624.98 C 601.95,606.06 596.04,588.13 591.09,569.91 C 588.50,560.39 584.14,551.72 580.34,542.66 C 574.10,527.77 565.09,513.57 554.77,501.23 C 552.80,498.89 551.20,496.11 549.23,493.77 C 543.27,486.65 535.80,480.11 528.77,474.23 C 507.24,456.21 481.99,441.61 454.11,435.89 C 444.37,433.90 435.00,431.54 425.02,430.98 C 422.93,430.86 421.19,430.00 419.00,430.00 Z"/>
+  </g>
+
+  <!-- One drop, 1.5 times the width and height of draft 02, falling vertically to the soil center. -->
+  <g id="speed01-listening-listen07-effects-front" data-part="effects-front" pointer-events="none">
+  <g id="speed01-listening-listen07-single-water-drop" data-part="water-drop">
+  <g clip-path="url(#speed01-listening-listen07-water-material-clip)">
+    <use data-part="water-body" href="#speed01-listening-listen07-listening-drop-shape" fill="url(#speed01-listening-listen07-water-body)"/>
+    <ellipse data-part="water-soft-light" cx="-10" cy="1" rx="15" ry="24" transform="rotate(20 -10 1)" fill="url(#speed01-listening-listen07-water-soft-light)"/>
+    <path data-part="water-highlight" d="M -9,-22 C -13,-14 -19,-3 -20,6" fill="none" stroke="url(#speed01-listening-listen07-water-specular)" stroke-width="2.6" stroke-linecap="round"/>
+  </g>
+</g>
+</g>
+</svg>

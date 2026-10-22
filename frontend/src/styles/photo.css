@@ -142,6 +142,36 @@
   white-space: nowrap;
 }
 
+/* AI 상태 새싹 그림 크기. 자리(100×112)는 그대로 두고 그림만 크게 겹쳐 그린다 */
+.idle-ai-status.photo-ai { --ai-icon-size: 150px; }
+
+/* 지금 새싹과 같은 자리 → 글자·상자 위치가 바뀌지 않음 */
+.idle-ai-status.photo-ai .ai-status-icon-slot {
+  position: relative;
+  width: 100px; height: 112px;
+  min-width: 100px;    /* 글자 span 의 최소 142 가 그림 자리까지 넓히지 않게 */
+  flex: 0 0 auto;
+  overflow: visible;   /* 그림이 자리보다 커도 잘리지 않게 */
+}
+
+/* 기존 .photo-ai img(100×112) 규칙보다 우선하도록 선택자를 길게 씀 */
+.idle-ai-status.photo-ai .ai-status-icon-slot .ai-status-icon-img {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: var(--ai-icon-size); height: var(--ai-icon-size);   /* 1:1 유지 */
+  max-width: none; max-height: none;
+  transform: translate(-50%, -50%);
+  pointer-events: none;   /* 그림이 누르기를 가로채지 않게 */
+  z-index: 0;             /* 글자보다 뒤 */
+  display: block;
+}
+
+/* 파동이 글자 뒤로 지나가게 글자를 그림보다 앞에 둔다 */
+.idle-ai-status.photo-ai span {
+  position: relative;
+  z-index: 1;
+}
+
 /* 792:1944 인사 */
 .photo-welcome {
   position: absolute;

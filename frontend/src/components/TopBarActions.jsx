@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import sproutIcon from '../assets/photo/sprout.svg';
+import { getAiStatusIcon, normalizeAiStatus } from '../kiosk/aiStatusIcon';
 import { emit, VOICE_TOGGLE } from '../kiosk/events';
 import { goToScreen } from '../screenFlow';
 import AIStatusIcon from './AIStatusIcon';
@@ -7,23 +7,21 @@ import LoginIcon from './icons/LoginIcon';
 import LogoutIcon from './icons/LogoutIcon';
 
 /* 상단 오른쪽 AI 상태. 누르면 듣기 신호만 보낸다. 마이크 판단은 voice 가 한다. */
+/* done·recheck 는 normalizeAiStatus 에서 idle·process 로 바뀜. 이 목록은 4개만 둔다. */
 const AI_STATES = [
   { id: 'idle', label: '대기' },
   { id: 'listen', label: '듣는 중' },
   { id: 'process', label: '처리 중' },
   { id: 'speak', label: '말하는 중' },
-  { id: 'done', label: '완료' },
-  { id: 'recheck', label: '다시 확인' },
 ];
 
-/* 기존 짧은 이름 → 아이콘이 받는 상태값. 이벤트 id(listen 등)는 그대로 둔다. */
+/* 기존 짧은 이름 → 옛 아이콘이 받는 상태값. 이벤트 id(listen 등)는 그대로 둔다. */
+/* done·recheck 는 normalizeAiStatus 에서 idle·process 로 바뀜. */
 const ICON_STATUS = {
   idle: 'idle',
   listen: 'listening',
   process: 'processing',
   speak: 'speaking',
-  done: 'done',
-  recheck: 'recheck',
 };
 
 function voiceButtonLabel(id) {
@@ -35,24 +33,22 @@ function voiceButtonLabel(id) {
   return '대기, 누르면 말하기';
 }
 
-/* 사진 시안 머리줄. 상태 문구는 기존 목록을 쓰고, 대기만 시안 문장이다. 792:1928 */
+/* 사진 시안 머리줄. 대기만 시안 문장이다. 792:1928 */
+/* done·recheck 는 normalizeAiStatus 에서 idle·process 로 바뀌므로 글자도 대기 중·처리 중이 된다. */
 const PHOTO_LABEL = {
   idle: '대기 중',
   listen: '듣는 중',
   process: '처리 중',
   speak: '말하는 중',
-  done: '완료',
-  recheck: '다시 확인',
 };
 
 export function PhotoAiStatus() {
-  const [statusIndex, setStatusIndex] = useState(0);
-  const status = AI_STATES[statusIndex];
+  // 받은 값은 4개로 맞춘 뒤 저장해서 글자와 그림이 같은 상태를 보게 한다.
+  const [statusId, setStatusId] = useState('idle');
 
   useEffect(() => {
     const onStatus = (event) => {
-      const index = AI_STATES.findIndex((item) => item.id === event.detail?.id);
-      if (index >= 0) setStatusIndex(index);
+      setStatusId(normalizeAiStatus(event.detail?.id));
     };
     window.addEventListener('kiosk-ai-status', onStatus);
     return () => window.removeEventListener('kiosk-ai-status', onStatus);
@@ -63,11 +59,20 @@ export function PhotoAiStatus() {
       type="button"
       className="idle-ai-status photo-ai"
       data-voice-control=""
-      aria-label={voiceButtonLabel(status.id)}
+      aria-label={voiceButtonLabel(statusId)}
       onClick={() => emit(VOICE_TOGGLE)}
     >
-      <img src={sproutIcon} alt="" width="100" height="112" />
-      <span>{PHOTO_LABEL[status.id] || '대기 중'}</span>
+      {/* 자리는 예전 새싹과 같은 100×112. 그림만 그 자리에서 크게 겹친다. */}
+      <span className="ai-status-icon-slot">
+        <img
+          className="ai-status-icon-img"
+          src={getAiStatusIcon(statusId)}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+        />
+      </span>
+      <span>{PHOTO_LABEL[statusId] || '대기 중'}</span>
     </button>
   );
 }
