@@ -306,7 +306,7 @@ def test_apply_to_many_results_asks_which_then_number(kiosk):
     assert len(shown) > 1
 
     out = kiosk.say("나도 참여할게")
-    assert out["action"] == "PUMASI_APPLY_LIST"
+    assert out["action"] == "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
     assert out["response"].startswith("방금 보여드린 품앗이 중 어느 것에 지원하시겠어요?")
 
     out = kiosk.say("2번")
@@ -548,7 +548,7 @@ def test_performance_targets_no_gpt(kiosk, monkeypatch):
     assert kiosk.gpt_calls() == 2  # 위의 장소·할 일 2회뿐
 
     out = kiosk.say("품앗이 지원할래", route="PUMASI_APPLY")
-    assert out["action"] == "PUMASI_APPLY_LIST"
+    assert out["action"] == "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
     out = kiosk.say("첫 번째 거")
     assert out["action"] == "pumasi_apply_confirm"
     out = kiosk.say("응", apply_confirm="confirm")
@@ -629,7 +629,7 @@ def test_apply_by_date_with_one_match_selects_it(kiosk):
 def test_apply_by_date_with_many_matches_shows_list(kiosk):
     out = kiosk.say("2026-09-21 거 지원할래", route="PUMASI_APPLY")
     assert kiosk.gpt_calls() == 0
-    assert out["action"] == "PUMASI_APPLY_LIST"
+    assert out["action"] == "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
     assert len(out["pumasi_help_request_list"]) == 2
 
 
