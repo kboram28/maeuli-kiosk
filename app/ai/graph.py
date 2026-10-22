@@ -13,10 +13,9 @@ from app.ai.nodes.supervisor import (
     # [백엔드 수정] 아래 3개 라우팅 함수는 그래프에서 사용하지만 import 가 누락되어 NameError 발생 -> 추가
     route_after_confirm_end_session,
 )
-from app.ai.nodes.community import (
-    community_chat_node,
-)
 from app.ai.nodes.login import login_node
+from app.ai.nodes.signup import signup_node  # [AI 추가] 261021
+from app.ai.nodes.community import community_chat_node
 from app.ai.nodes.member_request import (  # [AI 추가] 261014
     # info_change_request(정보 수정 요청)
     member_request_node,
@@ -84,6 +83,10 @@ builder = StateGraph(AppState)
 
 # # # 노드 생성 # # #
 builder.add_node("supervisor", supervisor_node)
+
+# # 회원가입 # #
+builder.add_node("signup", signup_node)
+
 
 # # 로그인 # #
 builder.add_node("login", login_node)
@@ -193,6 +196,7 @@ builder.add_conditional_edges(
     "supervisor",
     route_after_supervisor,
     {
+        "signup": "signup", 
         "login": "login", 
         "member_request": "member_request",
         "village_info": "village_info",
@@ -202,6 +206,10 @@ builder.add_conditional_edges(
         "exit_check": "confirm_end_session",
     },
 )
+
+# # 회원가입 # #
+builder.add_edge("signup", END)
+
 
 # # 로그인 # #
 builder.add_edge("login", END)
