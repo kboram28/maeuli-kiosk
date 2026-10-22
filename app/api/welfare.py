@@ -7,7 +7,7 @@
 # ============================================================
 import re
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_session
 from app.core.errors import AppError
 from app.core.kiosk import require_member, require_valid_session
-from app.models.mvp import Member, WelfareInterest, WelfareProgram
+from app.models.mvp import Consent, Member, MemberCategoryValue, WelfareInterest, WelfareProgram
 
 router = APIRouter(tags=["welfare"])
 
@@ -143,20 +143,23 @@ async def remove_interest(program_id: str, member: dict = Depends(require_member
 
 
 # ── 맞춤 안내(G5) [백엔드 추가] 261022 — 명세서 API-INF-01 ──────────────
-# 지금 회원 정보에 실제로 있는 건 나이(birth_date)뿐이다(소득·가구·주거·농업·보호대상은
-# 회원 테이블에 아예 없음 — 11종 분류(G5) 입력은 아직 없다). 그래서 비교 규칙(명세 5.5)의
-# "모르면 needs_check" 원칙을 그대로 따라, 나이만 직접 비교하고 나머지는 사업이 그 조건을
-# 실제로 언급한 경우에만 unknown_conditions로 돌려준다 — 아예 조건이 없는 사업까지 전부
-# "확인 필요"로 뒤덮으면 쓸모가 없어서다. 나이가 안 맞는 경우만 목록에서 뺀다(명세: 불일치는 제외).
+# 나이(birth_date)는 항상 직접 비교한다. 나머지(거주·가구·소득·주거·농업·보호대상·타지원제외)는
+# 미리 받는 입력 화면이 따로 있는 게 아니라(팀 결정 261022), 맞춤 안내를 보다가 모르는 조건이
+# 생기면(unknown_conditions의 ask_sentence) 주민이 그때 답한 걸 member_category_value에
+# 하나씩 채워 넣는다(POST /me/category-values). 지금은 그 중 가구(1인 가구 여부)·농업(농업인
+# 여부) 두 가지만 실제로 비교하고, 나머지는 아직 비교 로직이 없어 사업이 조건을 언급한 경우
+# 여전히 "확인 필요"로만 돌려준다(명세 5.5 "모르면 needs_check" 원칙).
 ASK_SENTENCES = {
     "residency": "사는 곳 조건은 담당자가 확인해요.",
-    "household": "가구 조건은 담당자가 확인해요.",
+    "household": "혼자 사세요?",
     "income": "소득 조건은 담당자가 확인해요.",
     "housing": "주거 조건은 담당자가 확인해요.",
-    "farming": "농사짓는지는 담당자가 확인해요.",
+    "farming": "농사를 지으세요?",
     "special_protection": "그 조건은 담당자가 확인해요.",
     "existing_support_exclusion": "다른 지원을 받고 있는지는 담당자가 확인해요.",
 }
+# household·farming 은 비교 로직이 있어서 member_category_value 에 이 분류·항목으로 저장한다.
+CATEGORY_VALUE_FIELDS = {"household": "lives_alone", "farming": "is_farmer"}
 WELFARE_MATCHING_DISCLAIMER = "신청 가능 여부는 담당 기관이 확인해요."
 
 
@@ -173,7 +176,7 @@ class WelfareMatchConditionOut(BaseModel):
 
 class WelfareMatchUnknownOut(BaseModel):
     condition: str
-    ask_sentence: str
+    ask_sentence: str | None = None  # None = DECLINED(답변 거부) — 다시 묻지 않음(명세 3.7)
 
 
 class WelfareMatchItemOut(BaseModel):
@@ -211,8 +214,54 @@ def _has_stated_condition(value) -> bool:
     return True
 
 
-def _evaluate_welfare_match(conditions: dict | None, member_age: int):
-    """반환: (match_level, matched_conditions, unknown_conditions) 또는 None(나이 불일치로 제외)."""
+def _household_wants_one_person(conditions: dict) -> bool:
+    household = conditions.get("household")
+    if not isinstance(household, dict):
+        return False
+    return household.get("type") in ("lives_alone", "one_person_household") or household.get("size_max") == 1
+
+
+def _farming_requires_farmer(conditions: dict) -> bool:
+    farming = conditions.get("farming")
+    return isinstance(farming, dict) and farming.get("required") is True
+
+
+def _bool_category_value(category_values: dict, category_code: str, field_code: str):
+    """반환: (True/False/None(모름), value_status)."""
+    row = category_values.get((category_code, field_code))
+    if row is None:
+        return None, "NOT_ENTERED"
+    if row.value_status != "KNOWN":
+        return None, row.value_status
+    return row.value in ("true", "True", "1"), "KNOWN"
+
+
+def _evaluate_bool_condition(conditions: dict, category_code: str, program_wants: bool,
+                             category_values: dict, matched: list, unknown: list) -> bool:
+    """가구·농업처럼 "예/아니오"로 비교 가능한 조건 하나를 평가한다. 제외(나이처럼 확실한 불일치)면
+    False를 돌려줘 호출부가 그 사업을 통째로 뺄 수 있게 한다."""
+    if not program_wants:
+        if _has_stated_condition(conditions.get(category_code)):
+            unknown.append({"condition": category_code, "ask_sentence": ASK_SENTENCES[category_code]})
+        return True
+    field_code = CATEGORY_VALUE_FIELDS[category_code]
+    value, status = _bool_category_value(category_values, category_code, field_code)
+    if status == "KNOWN":
+        if value:
+            matched.append({"condition": category_code, "member_field": field_code})
+        else:
+            return False  # 불일치 — 이 사업은 제외
+    elif status == "NOT_APPLICABLE":
+        return False  # 명세 3.7: NOT_APPLICABLE은 조건 불일치로 처리
+    elif status == "DECLINED":
+        unknown.append({"condition": category_code, "ask_sentence": None})  # 다시 묻지 않음
+    else:
+        unknown.append({"condition": category_code, "ask_sentence": ASK_SENTENCES[category_code]})
+    return True
+
+
+def _evaluate_welfare_match(conditions: dict | None, member_age: int, category_values: dict):
+    """반환: (match_level, matched_conditions, unknown_conditions) 또는 None(불일치로 제외)."""
     matched: list[dict] = []
     unknown: list[dict] = []
     if conditions:
@@ -222,9 +271,17 @@ def _evaluate_welfare_match(conditions: dict | None, member_age: int):
             if (lo is not None and member_age < lo) or (hi is not None and member_age > hi):
                 return None
             matched.append({"condition": "age", "member_field": "birth_date"})
-        for field, ask_sentence in ASK_SENTENCES.items():
+
+        if not _evaluate_bool_condition(conditions, "household", _household_wants_one_person(conditions),
+                                        category_values, matched, unknown):
+            return None
+        if not _evaluate_bool_condition(conditions, "farming", _farming_requires_farmer(conditions),
+                                        category_values, matched, unknown):
+            return None
+
+        for field in ("residency", "income", "housing", "special_protection", "existing_support_exclusion"):
             if _has_stated_condition(conditions.get(field)):
-                unknown.append({"condition": field, "ask_sentence": ask_sentence})
+                unknown.append({"condition": field, "ask_sentence": ASK_SENTENCES[field]})
     level = "needs_check" if unknown else "likely"
     return level, matched, unknown
 
@@ -242,19 +299,24 @@ def _welfare_application_period(p: WelfareProgram) -> dict | None:
 async def welfare_matches(data: WelfareMatchIn = WelfareMatchIn(),
                           member: dict = Depends(require_member),
                           db: AsyncSession = Depends(get_session)):
-    m = await db.get(Member, uuid.UUID(member["member_id"]))
+    mid = uuid.UUID(member["member_id"])
+    m = await db.get(Member, mid)
     member_age = _member_age(m.birth_date, date.today())
+    category_values = {(r.category_code, r.field_code): r for r in (await db.execute(
+        select(MemberCategoryValue).where(MemberCategoryValue.member_id == mid))).scalars().all()}
 
     rows = await listed_programs(db)
     items: list[WelfareMatchItemOut] = []
     excluded_count = 0
+    reason_labels = {"age": "나이가", "household": "가구 조건이", "farming": "농사 조건이"}
     for p in rows:
-        result = _evaluate_welfare_match(p.eligibility_conditions, member_age)
+        result = _evaluate_welfare_match(p.eligibility_conditions, member_age, category_values)
         if result is None:
             excluded_count += 1
             continue
         level, matched, unknown = result
-        reason_sentences = ["나이가 맞아요."] if any(c["condition"] == "age" for c in matched) else []
+        reason_sentences = [f"{reason_labels[c['condition']]} 맞아요." for c in matched
+                            if c["condition"] in reason_labels]
         items.append(WelfareMatchItemOut(
             program_id=p.program_id, title=p.title, match_level=level,
             reason_sentences=reason_sentences,
@@ -274,3 +336,86 @@ async def welfare_matches(data: WelfareMatchIn = WelfareMatchIn(),
     items.sort(key=_sort_key)
     return WelfareMatchesOut(items=items[:data.limit], excluded_count=excluded_count,
                              disclaimer_sentence=WELFARE_MATCHING_DISCLAIMER)
+
+
+# ── 목적별 동의 [백엔드 추가] 261022 — 명세 5.3 CNS ──────────────
+# welfare-matches는 아직 이 동의를 확인하지 않는다(팀 결정 261022) — 동의를 받는 대화 화면이
+# 아직 없어서, 지금 게이트를 켜면 모든 회원이 막힌다. 테이블·API만 먼저 만들어 두고,
+# 프론트·모델 쪽에 동의 화면이 생기면 welfare_matches 쪽에 CONSENT_REQUIRED 확인을 추가한다.
+CONSENT_PURPOSES = ("welfare_matching", "sms", "protected_info", "biometric")
+
+
+class ConsentIn(BaseModel):
+    purpose: Literal["welfare_matching", "sms", "protected_info", "biometric"]
+    agreed: bool
+
+
+class ConsentOut(BaseModel):
+    purpose: str
+    agreed: bool
+    agreed_at: datetime | None
+    withdrawn_at: datetime | None
+
+
+@router.post("/me/consents", response_model=ConsentOut, summary="목적별 동의·철회")
+async def save_consent(data: ConsentIn, member: dict = Depends(require_member),
+                       db: AsyncSession = Depends(get_session)):
+    mid = uuid.UUID(member["member_id"])
+    row = (await db.execute(select(Consent).where(
+        Consent.member_id == mid, Consent.purpose == data.purpose))).scalars().first()
+    if row is None:
+        row = Consent(consent_id=uuid.uuid4(), member_id=mid, purpose=data.purpose, source="키오스크")
+        db.add(row)
+    now = datetime.now(timezone.utc)
+    row.agreed = data.agreed
+    if data.agreed:
+        row.agreed_at = now
+        row.withdrawn_at = None
+    else:
+        row.withdrawn_at = now
+    await db.commit()
+    return ConsentOut(purpose=row.purpose, agreed=row.agreed,
+                      agreed_at=row.agreed_at, withdrawn_at=row.withdrawn_at)
+
+
+# ── 회원 정보 값 채우기(11종 분류, 하나씩) [백엔드 추가] 261022 ──────────
+# welfare-matches 응답의 unknown_conditions[].ask_sentence로 물어본 것에 대한 답을 저장한다.
+# 지금 실제 비교 로직이 있는 건 household/farming뿐이라 category_code도 그 둘만 받는다
+# (나머지는 저장해도 아직 비교에 쓰이지 않음 — 비교 로직 추가되면 자동으로 쓰이게 된다).
+class CategoryValueIn(BaseModel):
+    category_code: Literal["residency", "household", "income", "housing",
+                           "farming", "special_protection", "existing_support_exclusion"]
+    field_code: str
+    value: str | None = None
+    value_status: Literal["KNOWN", "UNKNOWN", "NOT_ENTERED", "DECLINED", "NOT_APPLICABLE"] = "KNOWN"
+
+
+class CategoryValueOut(BaseModel):
+    category_code: str
+    field_code: str
+    value: str | None
+    value_status: str
+    last_confirmed_at: datetime | None
+
+
+@router.put("/me/category-values", response_model=CategoryValueOut,
+            summary="맞춤 안내용 회원 정보 값 채우기(11종 분류, 하나씩)")
+async def save_category_value(data: CategoryValueIn, member: dict = Depends(require_member),
+                              db: AsyncSession = Depends(get_session)):
+    if data.value_status == "KNOWN" and not data.value:
+        raise AppError("VALIDATION_FAILED", 400, "KNOWN인데 값이 없음", "reprompt",
+                       ["값을 다시 말씀해 주세요."])
+    mid = uuid.UUID(member["member_id"])
+    row = await db.get(MemberCategoryValue, (mid, data.category_code, data.field_code))
+    now = datetime.now(timezone.utc)
+    if row is None:
+        row = MemberCategoryValue(member_id=mid, category_code=data.category_code, field_code=data.field_code,
+                                  value=data.value, value_status=data.value_status,
+                                  source="주민 진술", last_confirmed_at=now)
+        db.add(row)
+    else:
+        row.value, row.value_status = data.value, data.value_status
+        row.source, row.last_confirmed_at = "주민 진술", now
+    await db.commit()
+    return CategoryValueOut(category_code=row.category_code, field_code=row.field_code, value=row.value,
+                            value_status=row.value_status, last_confirmed_at=row.last_confirmed_at)
