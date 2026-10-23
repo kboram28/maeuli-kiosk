@@ -742,7 +742,7 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
 
         {step === 'confirm' ? <AccessibleText className="recruit-almost">거의 다 됐어요</AccessibleText> : null}
         {step === 'confirm' ? (
-          // RUN076 모집 확인 — 이름 160 | 값 704, 줄 높이 56 · 사이 24, 안내 2줄, 버튼 432×120 두 개
+          // RUN076 모집 확인 — 이름 칸 88, 줄 높이 56 · 사이 30, 안내 2줄, 버튼 432×120 두 개
           <section className="help-form recruit-form recruit-confirm" data-geometry-lock>
             <AccessibleText className="recruit-who">{`${window.sessionStorage.getItem(MEMBER_NAME_KEY) || '회원'}님의 품앗이`}</AccessibleText>
             <dl className="recruit-summary">

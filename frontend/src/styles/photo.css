@@ -2650,22 +2650,41 @@ button.my-card-open {
 .recruit-clock-colon { width: 40px; color: #064b57; font-size: 64px; font-weight: 700; line-height: 72px; text-align: center; }
 .recruit-popup--time .recruit-popup-actions { margin-top: auto; }
 
-/* ── RUN076 모집 확인: 카드 위 「거의 다 됐어요」48 · 카드 높이 976 · 줄 간격 86. 뒤 블러는 없음 ── */
+/* ── RUN076 모집 확인 (S-12 1847:11976). 카드 위 문구는 화면 64,460. 카드 안은 30 간격 ── */
 .idle-shell .photo-notice--recruit.photo-notice--recruit-confirm { top: 540px; height: 976px; padding: 32px; }
-.recruit-almost {
+.idle-shell .recruit-almost {
   position: absolute;
-  left: 0;
-  top: -80px;
+  left: -32px; /* 카드 안쪽 여백을 빼서 화면 x64 */
+  top: -112px; /* 카드 내용 시작 572에서 화면 y460 */
+  width: 952px;
+  max-width: none; /* .accessible-text 의 100% 가 952 를 888 로 줄인다 */
+  height: 64px;
   margin: 0;
-  color: var(--maeuli-photo-header-fg);
-  font-size: 48px; /* 카드 위 안내 글자 크기 */
-  font-weight: 500;
+  color: #064b57;
+  font-size: 48px;
+  font-weight: 700;
   line-height: 64px;
+  text-align: center;
 }
-.recruit-who { margin: 0; color: #064b57; font-size: 64px; font-weight: 700; line-height: 80px; } /* 로그인 이름 제목 */
-.idle-shell .photo-notice--recruit .recruit-confirm { justify-content: flex-start; gap: 24px; }
-.recruit-summary { display: flex; flex-direction: column; gap: 0; margin: 0; }
-.recruit-summary-row { display: grid; grid-template-columns: 160px 704px; gap: 24px; height: 86px; } /* 줄 간격 86 */
+.recruit-who {
+  display: flex;
+  align-items: center; /* 줄 80을 칸 88 가운데 */
+  height: 88px;
+  margin: 0;
+  color: #064b57;
+  font-size: 64px;
+  font-weight: 700;
+  line-height: 80px;
+}
+/* 위 규칙(간격 0·양끝 정렬)보다 세게. 시안은 이름·줄·안내·버튼 사이가 30 */
+.idle-shell .photo-notice--recruit .help-screen > .recruit-form.recruit-confirm {
+  flex: 0 0 auto;
+  justify-content: flex-start;
+  gap: 30px;
+  height: auto;
+}
+.recruit-summary { display: flex; flex-direction: column; gap: 30px; margin: 0; }
+.recruit-summary-row { display: grid; grid-template-columns: 160px 704px; gap: 24px; height: 56px; }
 .recruit-summary-row dt,
 .recruit-summary-row dd {
   margin: 0;
@@ -2673,11 +2692,19 @@ button.my-card-open {
   color: #064b57;
   font-size: 40px;
   font-weight: 700;
-  line-height: 86px; /* 줄 높이와 같게 */
+  line-height: 56px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.recruit-confirm-note { margin: 0; color: #064b57; font-size: 40px; font-weight: 700; line-height: 56px; white-space: pre-line; }
+.idle-shell .recruit-confirm-note {
+  height: 112px;
+  margin: 0;
+  color: #064b57;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 56px;
+  white-space: pre-line; /* .accessible-text 의 normal 이 줄바꿈을 지운다 */
+}
 .recruit-confirm-actions { display: grid; grid-template-columns: 432px 432px; gap: 24px; }
 .idle-shell .photo-notice--recruit .recruit-confirm-actions .recruit-next { width: 432px; height: 120px; min-height: 120px; }
 
