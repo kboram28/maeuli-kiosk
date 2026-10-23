@@ -25,8 +25,8 @@ router = APIRouter(tags=["stt"])
 _STT_TIMEOUT_SEC = 30
 # 브라우저에서 녹음한 소리 파일이 너무 크면(고장·무한 녹음 등) 서버가 오래 붙잡지 않도록 막는다.
 _MAX_AUDIO_BYTES = 25 * 1024 * 1024  # 25MB
-# [백엔드 추가] 261023 — 명세 1.6: stt_confidence 0.6 미만이면 전체 재확인(팀 결정: 백엔드에서 판단).
-_LOW_CONFIDENCE_THRESHOLD = 0.6
+# [백엔드 수정] 261023 — 명세 1.6은 0.6이지만 팀 결정으로 0.5로 조정(전체 재확인 기준).
+_LOW_CONFIDENCE_THRESHOLD = 0.5
 
 
 class SttOut(BaseModel):
