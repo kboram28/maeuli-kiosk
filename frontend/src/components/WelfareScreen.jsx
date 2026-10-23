@@ -8,9 +8,26 @@ import { goToScreen } from '../screenFlow';
 import { useSpokenLines } from '../kiosk/speech/announce';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
-// RUN064 복지소식 — 분류 심볼(하트) · 목록 줄 문서 심볼
-import catWelfare from '../assets/photo/cat-welfare.svg';
-import rowDoc from '../assets/photo/row-doc.svg';
+
+function kstToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+}
+
+function isoDay(value) {
+  const day = String(value || '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '';
+}
+
+function welfareMeta(item) {
+  const day = isoDay(item?.application_end);
+  if (!day) return '마감 없음';
+  const [, month, date] = day.split('-');
+  const when = `${Number(month)}월 ${Number(date)}일`;
+  const left = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${kstToday()}T00:00:00Z`)) / 86400000);
+  if (left < 0) return `신청 마감 ${when}`;
+  if (left === 0) return `신청 마감 ${when} · 오늘 마감`;
+  return `신청 마감 ${when} · ${left}일 남음`;
+}
 
 function periodText(start, end) {
   const from = start ? toKoreanDate(start) : '';
@@ -59,10 +76,16 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
   };
 
   const empty = !failed && items && items.length === 0;
-  const rows = items || [];
-  const pages = Math.max(1, Math.ceil(rows.length / 3));
+  const rows = [...(items || [])].sort((a, b) => (isoDay(a.application_end) || '9999-99-99').localeCompare(isoDay(b.application_end) || '9999-99-99'));
+  const pageSize = 2;
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
   const safePage = Math.min(page, pages - 1);
-  const slice = rows.slice(safePage * 3, safePage * 3 + 3);
+  const slice = rows.slice(safePage * pageSize, safePage * pageSize + pageSize);
+  const todayLabel = (() => {
+    const day = kstToday();
+    const [, month, date] = day.split('-');
+    return `${Number(month)}월 ${Number(date)}일`;
+  })();
 
   return (
     <NoticeShell
@@ -71,9 +94,8 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
       onToggleFontSize={onToggleFontSize}
       title="복지소식"
       guide="도움받을 수 있는 소식을 확인해요."
-      shiftWelcome
+      feed={!failed && !empty}
       tone={failed || empty ? 'paper' : 'board'}
-      overlay={<img className="photo-cat-icon" src={catWelfare} alt="" />}
     >
       {failed ? (
         <div className="welfare-state">
@@ -94,21 +116,22 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
       ) : null}
       {rows.length ? (
         <div className="photo-notice-board">
+          <section className="photo-notice-info" aria-label="복지 소식">
+            <AccessibleText className="photo-notice-info-title">{`복지 소식 ${slice.length}건`}</AccessibleText>
+            <AccessibleText className="photo-notice-info-body">시행 날짜와 마감이 가까운 순서로 보여 드려요.</AccessibleText>
+            <AccessibleText className="photo-notice-info-asof">{`기준 ${todayLabel}`}</AccessibleText>
+          </section>
           <div className="photo-notice-rows">
             {slice.map((item) => (
               <button
                 type="button"
-                className="photo-notice-row"
+                className="photo-notice-row is-line"
                 key={item.program_id}
                 onClick={() => openProgram(item)}
               >
-                <img className="notice-row-icon" src={rowDoc} alt="" />
-                {/* 시안: 제목 44 + 「신청 기간」 2줄 (40 Bold) */}
-                <span className="welfare-row-text">
-                  <AccessibleText as="span" className="welfare-row-title">{item.title}</AccessibleText>
-                  {item.application_start || item.application_end ? (
-                    <AccessibleText as="span" className="welfare-row-period">{`신청 기간\n${periodText(item.application_start, item.application_end)}`}</AccessibleText>
-                  ) : null}
+                <span className="photo-notice-copy">
+                  <AccessibleText as="span">{item.title}</AccessibleText>
+                  <AccessibleText as="span" className="photo-notice-meta">{welfareMeta(item)}</AccessibleText>
                 </span>
                 <span className="photo-notice-view">보기</span>
               </button>

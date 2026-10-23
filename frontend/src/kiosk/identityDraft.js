@@ -1,24 +1,24 @@
 // src/kiosk/identityDraft.js
-// 본인 확인 입력(생년월일)은 메모리에만 둔다.
-// 규칙: localStorage/sessionStorage 에 개인정보(생년월일·PIN)를 넣지 않는다.
+// 본인 확인 입력(전화번호)은 메모리에만 둔다.
+// 규칙: localStorage/sessionStorage 에 개인정보(전화번호·PIN)를 넣지 않는다.
 
-/** @type {string|null} 키패드 8자리 문자열 */
-let birthDigits = null;
+/** @type {string|null} 010 다음 8자리 문자열 */
+let phoneDigits = null;
 
 /** @type {{ sentences: string[] }|null} 단계 이동 후 오류 영역에 보여줄 서버 문장 */
 let pendingScreenError = null;
 
-/** @param {string} digits8 */
-export function setBirthDigits(digits8) {
-  birthDigits = digits8;
+/** @param {string} digits8 010 다음 8자리 */
+export function setPhoneDigits(digits8) {
+  phoneDigits = digits8;
 }
 
-export function getBirthDigits() {
-  return birthDigits;
+export function getPhoneDigits() {
+  return phoneDigits;
 }
 
-export function clearBirthDigits() {
-  birthDigits = null;
+export function clearPhoneDigits() {
+  phoneDigits = null;
 }
 
 /** @param {string[]|null|undefined} sentences */
@@ -37,6 +37,6 @@ export function consumeIdentityScreenError() {
 
 /** 세션 종료·대기 복귀·SESSION_INVALID 때 호출 */
 export function clearIdentityDraft() {
-  birthDigits = null;
+  phoneDigits = null;
   pendingScreenError = null;
 }

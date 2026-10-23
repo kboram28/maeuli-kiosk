@@ -12,7 +12,7 @@ from datetime import date, timedelta
 import httpx
 
 KIOSK_KEY = "dev-kiosk-key"
-MEMBER = {"birth_date": "1951-07-04", "pin": "5182"}   # 박순자 (개발용)
+MEMBER = {"phone": "01011112222", "pin": "5182"}   # 박순자 (개발용) [백엔드 수정] 261022
 
 results: list[tuple[bool, str]] = []
 

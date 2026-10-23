@@ -47,7 +47,7 @@
   top: 0;
   left: 0;
   width: 1080px;
-  height: 720px;
+  height: 536px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.65) 74%, rgba(255, 255, 255, 0) 100%);
   pointer-events: none;
 }
@@ -79,7 +79,7 @@
 .photo-brand {
   position: absolute;
   left: 64px;
-  top: 54px; /* RUN 시안 Brand 글자 y54 (Header 48 + 6) */
+  top: 29px; /* Figma Group 6 머리 y23 + 글자 6 = 29 (10/22) */
   z-index: 2;
   width: 580px;
   margin: 0;
@@ -108,7 +108,7 @@
   position: absolute;
   right: 64px;
   left: auto;
-  top: 74px; /* RUN 시안 '초안8/AI/대기 중' y74 · 258×176 */
+  top: 49px; /* Figma Group 6 'AI 대기 중' y49 (머리 y23 기준, 10/22) */
   z-index: 3;
   display: flex;
   align-items: center;
@@ -142,11 +142,41 @@
   white-space: nowrap;
 }
 
+/* AI 상태 새싹 그림 크기. 자리(100×112)는 그대로 두고 그림만 크게 겹쳐 그린다 */
+.idle-ai-status.photo-ai { --ai-icon-size: 150px; }
+
+/* 지금 새싹과 같은 자리 → 글자·상자 위치가 바뀌지 않음 */
+.idle-ai-status.photo-ai .ai-status-icon-slot {
+  position: relative;
+  width: 100px; height: 112px;
+  min-width: 100px;    /* 글자 span 의 최소 142 가 그림 자리까지 넓히지 않게 */
+  flex: 0 0 auto;
+  overflow: visible;   /* 그림이 자리보다 커도 잘리지 않게 */
+}
+
+/* 기존 .photo-ai img(100×112) 규칙보다 우선하도록 선택자를 길게 씀 */
+.idle-ai-status.photo-ai .ai-status-icon-slot .ai-status-icon-img {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: var(--ai-icon-size); height: var(--ai-icon-size);   /* 1:1 유지 */
+  max-width: none; max-height: none;
+  transform: translate(-50%, -50%);
+  pointer-events: none;   /* 그림이 누르기를 가로채지 않게 */
+  z-index: 0;             /* 글자보다 뒤 */
+  display: block;
+}
+
+/* 파동이 글자 뒤로 지나가게 글자를 그림보다 앞에 둔다 */
+.idle-ai-status.photo-ai span {
+  position: relative;
+  z-index: 1;
+}
+
 /* 792:1944 인사 */
 .photo-welcome {
   position: absolute;
   left: 64px;
-  top: 341px;
+  top: 283px; /* Figma Group 6 인사말 y283 — 모든 화면 기본값 (10/22) */
   z-index: 3;
   display: flex;
   flex-direction: column;
@@ -320,7 +350,6 @@
 }
 
 /* 왼쪽 수정 시안: 제목 y283 · 안내 y490 · 카드 y689(위 72 아래 52) · 점 y1580 */
-.screen-A-01 .photo-welcome { top: 283px; }
 .screen-A-01 .photo-note {
   top: 490px;
   height: 168px;
@@ -582,6 +611,188 @@
   height: 160px;
 }
 
+/* 회원가입 A-11·A-12·A-13. 시안 카드는 위 456. */
+.screen-A-11 .photo-id-card,
+.screen-A-12 .photo-id-card,
+.screen-A-13 .photo-id-card {
+  top: 456px;
+}
+
+.photo-signup {
+  position: absolute;
+  left: 64px;
+  top: 456px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: 952px;
+  height: 1120px;
+  padding: 48px 40px;
+  border-radius: 48px;
+  background: var(--maeuli-photo-white);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.photo-signup.is-review {
+  height: 1162px;
+}
+
+.signup-steps {
+  gap: 0;
+  height: auto;
+}
+
+.signup-step {
+  display: flex;
+  align-items: center;
+}
+
+.signup-steps .photo-step {
+  width: auto;
+}
+
+.signup-steps .photo-step b {
+  font-size: 28px;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.signup-row,
+.signup-summary {
+  display: grid;
+  grid-template-columns: 160px 1fr auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 96px;
+}
+
+.signup-row small,
+.signup-summary small {
+  font-size: 32px;
+  color: #5c6570;
+}
+
+.signup-row strong,
+.signup-summary strong {
+  font-size: 40px;
+  font-weight: 700;
+}
+
+.signup-row strong.is-placeholder {
+  color: #8b939c;
+  font-weight: 500;
+}
+
+.signup-listen,
+.signup-ok {
+  font-size: 32px;
+  color: #1f6b3a;
+}
+
+.signup-side,
+.signup-choice,
+.signup-next {
+  border: 0;
+  border-radius: 24px;
+  background: #e7f6d8;
+  color: #173024;
+  font: inherit;
+  font-size: 36px;
+  font-weight: 700;
+}
+
+.signup-side,
+.signup-choice {
+  min-width: 180px;
+  height: 80px;
+  padding: 0 20px;
+}
+
+.signup-choice.is-on,
+.signup-next {
+  background: #c6ef4e;
+}
+
+.signup-next {
+  width: 100%;
+  height: 104px;
+  margin-top: auto;
+}
+
+.signup-next:disabled {
+  opacity: 0.45;
+}
+
+.signup-choices {
+  display: flex;
+  gap: 16px;
+  grid-column: 2 / -1;
+}
+
+.signup-row.is-choice {
+  grid-template-columns: 160px 1fr;
+}
+
+.signup-summary {
+  grid-template-columns: 1fr;
+  align-items: start;
+  gap: 8px;
+}
+
+.signup-hint {
+  min-height: 48px;
+  margin: 0;
+  font-size: 32px;
+  line-height: 1.4;
+  color: #5c6570;
+}
+
+.signup-dim {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 24, 22, 0.45);
+}
+
+.signup-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: 880px;
+  min-height: 728px;
+  padding: 64px 48px;
+  border-radius: 48px;
+  background: #fff;
+}
+
+.signup-dialog-title {
+  margin: 0;
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.signup-dialog-who {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 700;
+}
+
+.signup-dialog-actions {
+  display: flex;
+  gap: 16px;
+  margin-top: auto;
+}
+
+.signup-dialog-actions .signup-next {
+  margin-top: 0;
+}
+
 /* 칸 합 708. 888 줄 안에서 가운데. 시안은 키패드보다 좁고 가운데다. */
 .photo-fields {
   display: flex;
@@ -606,6 +817,10 @@
 .photo-field.is-year { width: 300px; }
 .photo-field.is-month,
 .photo-field.is-day { width: 180px; }
+/* 전화번호 3칸 — Figma S-06p·S-37k: 200 · 300 · 300, 사이 24 → 합 848, 888 줄 가운데 (10/22) */
+.photo-fields.is-phone .photo-field.is-head { width: 200px; }
+.photo-fields.is-phone .photo-field.is-mid,
+.photo-fields.is-phone .photo-field.is-tail { width: 300px; }
 
 .photo-field.is-error {
   border-width: 3px;
@@ -1025,6 +1240,14 @@
   justify-content: flex-start;
   gap: 72px;
 }
+.screen-A-07 .photo-welcome,
+.screen-A-08 .photo-welcome,
+.screen-E-02 .photo-welcome,
+.screen-E-03 .photo-welcome,
+.screen-E-03a .photo-welcome,
+.screen-E-04 .photo-welcome { top: 283px; }
+.screen-A-07 .photo-consent-card { top: 468px; height: 1130px; }
+.screen-A-08 .photo-reg-done { top: 520px; height: 1035px; }
 
 .photo-consent-rows {
   display: flex;
@@ -1680,8 +1903,8 @@ button.my-card-open {
 
 /* RUN074·075·077. 흰 카드 64,540 · 952×1056. 뒤 블러는 사방 32, 1016×1120, 라운드 72. */
 .photo-notice--recruit {
-  top: 540px;
-  height: 1056px;
+  top: 456px;
+  height: 1120px;
   padding: 48px 32px;
   border-radius: 40px;
   background: #fff;
@@ -1695,7 +1918,7 @@ button.my-card-open {
   top: -32px;
   z-index: -1;
   width: 1016px;
-  height: 1120px;
+  height: 1184px;
   border-radius: 72px;
   background: rgba(217, 217, 217, 0.1);
   backdrop-filter: blur(48px);
@@ -1732,6 +1955,20 @@ button.my-card-open {
   padding: 0;
   overflow: visible;
   background: transparent;
+}
+
+/* RUN007 10/21 — 제목 y283, 로그인 안내 y494, 세로 카드 y679, 뒤 판 y640 */
+.screen-C-01 .photo-note {
+  top: 494px;
+  height: 128px;
+  color: var(--maeuli-photo-header-fg);
+}
+.screen-C-01 .photo-notice--tiles { top: 679px; }
+.screen-C-01 .help-tiles-plate {
+  left: -18px; /* 988 판을 952 버튼 묶음 가운데에 둔다. 좌우로 18씩 */
+  top: -39px;
+  width: 988px;
+  height: 865px;
 }
 
 /* 세로 버튼 뒤 판. 45,579 · 988×892 · 배경블러 48 · 레이어 블러 16 */
@@ -2280,7 +2517,18 @@ button.my-card-open {
 .recruit-time-box-note { height: 56px; margin-top: 16px !important; padding-left: 4px; color: #1b3529; font-size: 32px; font-weight: 700; line-height: 56px; }
 
 /* ── RUN076 모집 확인: 흰 카드 64,540 · 952×800 · 안쪽 32, 뒤 블러 1016×864 ── */
-.idle-shell .photo-notice--recruit.photo-notice--recruit-confirm { height: 800px; padding: 32px; }
+.idle-shell .photo-notice--recruit.photo-notice--recruit-confirm { top: 540px; height: 976px; padding: 32px; }
+.recruit-almost {
+  position: absolute;
+  left: 0;
+  top: -80px;
+  margin: 0;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 64px;
+}
+.recruit-who { margin: 0; color: #064b57; font-size: 44px; font-weight: 700; line-height: 62px; }
 .idle-shell .photo-notice--recruit-confirm::before { height: 864px; }
 .idle-shell .photo-notice--recruit .recruit-confirm { justify-content: flex-start; gap: 24px; }
 .recruit-summary { display: flex; flex-direction: column; gap: 24px; margin: 0; }
@@ -2336,7 +2584,8 @@ button.my-card-open {
 
 /* ── RUN083 모집 완료 카드 (64,540 · 952×800). 위치는 시안 y 값을 그대로 띄움으로 옮김 ── */
 .idle-shell .photo-notice--recruit .recruit-done { align-items: center; justify-content: flex-start; gap: 0; padding-top: 0; }
-.idle-shell .photo-notice--recruit-confirm:has(.recruit-done) { padding-top: 24px; }
+.idle-shell .photo-notice--recruit-confirm:has(.recruit-done) { height: 800px; padding-top: 24px; }
+.idle-shell .photo-notice--recruit-confirm:has(.recruit-confirm)::before { height: 1040px; }
 .recruit-done p { margin: 0; text-align: center; }
 .recruit-done-icon { width: 176px; height: 176px; }                                   /* y564 */
 .recruit-done-title { margin-top: 4px !important; height: 96px; color: #1b3529; font-size: 56px; font-weight: 700; line-height: 96px; } /* y744 */
@@ -2603,21 +2852,34 @@ button.my-card-open {
    공지 상세 RUN052 · 공지 질문 RUN061~063 · 알림 팝업 RUN059·060 (10/19)
    ═══════════════════════════════════════════════════════════════════════════ */
 .idle-shell .photo-notice--sheet { top: 520px; padding: 0; background: transparent; box-shadow: none; }
-/* 상세 제목은 심볼(64~218) 옆 242 부터 */
-.screen-C-02 .idle-shell .photo-welcome.is-shifted,
-.screen-C-02 .photo-welcome.is-shifted { left: 242px; width: 774px; }
+/* RUN052 10/21 — 머리글 y283, 흰 카드 y464. 분류 아이콘은 빼 제목을 왼쪽에 둔다. */
+.screen-C-02 .photo-notice--sheet { top: 464px; }
 .nt-card {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   width: 952px;
   border-radius: 40px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.96);
   color: #064b57;
 }
 .nt-card p { margin: 0; }
-/* 상세: 952×1081 · 안쪽 32/40 · 사이 20 */
-.nt-card--detail { height: 1081px; gap: 20px; padding: 32px 40px; }
+/* 상세: 화면 기준 위 464 · 아래 376 · 좌우 64 → 952×1080. 안쪽 32/40 · 사이 20. */
+.nt-card--detail { height: 1080px; gap: 20px; padding: 32px 40px; }
+.nt-card--detail .nt-actions { margin-top: auto; }
+.nt-card--detail .nt-title { font-size: 50px; line-height: 1.4; }
+.nt-deadline { color: #b42318; font-size: 34px; font-weight: 700; line-height: 1.4; }
+.nt-kicker { font-size: 42px; font-weight: 700; line-height: 1.4; }
+.nt-card--detail .nt-field dt,
+.nt-card--detail .nt-field dd,
+.nt-card--detail .nt-text,
+.nt-card--detail .nt-label { font-size: 42px; line-height: 1.4; }
+/* 항목 값은 한 줄. 길면 줄이지 않고 말줄임해서 아래 버튼이 박스 안에 남게 한다. */
+.nt-card--detail .nt-field dd .accessible-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 /* 질문 결과: 64,580 · 안쪽 40 · 사이 32 */
 .nt-card--qa { gap: 32px; margin-top: 60px; padding: 40px; }
 .nt-title { font-size: 48px; font-weight: 700; line-height: 67px; }
@@ -2718,7 +2980,6 @@ button.my-card-open {
 .photo-face-popup-actions .photo-teal span { font-weight: 500; }
 
 /* ═══ 로그인 홈 내 소식 · 공지 목록 줄 (왼쪽 수정 시안 10/20) ═══ */
-.screen-A-05 .photo-shell:has(.home-news) .photo-welcome { top: 283px; }
 .screen-A-05 .photo-shell:has(.home-news) .photo-menu-plate {
   left: 45px;
   top: 842px;
@@ -2756,8 +3017,7 @@ button.my-card-open {
 
 /* 지자체·마을이장 목록. 초록 판 대신 흰 정보 카드와 마감 줄 */
 .photo-notice.is-feed { top: 394px; }
-.screen-C-06 .photo-welcome,
-.screen-C-07 .photo-welcome { top: 283px; }
+.screen-C-06 .photo-welcome { top: 283px; }
 .screen-C-06 .photo-note.is-inset,
 .screen-C-07 .photo-note.is-inset { top: 1656px; left: 174px; width: 732px; }
 .photo-notice--board.is-feed {
@@ -2782,10 +3042,17 @@ button.my-card-open {
 .photo-shell .photo-notice-info-title { margin: 0; font-size: 40px; font-weight: 700; line-height: 50px; }
 .photo-shell .photo-notice-info-guide { margin: 24px 0 0; font-size: 32px; font-weight: 500; line-height: 44px; }
 .photo-shell .photo-notice-info-asof { margin: 24px 0 0; font-size: 30px; font-weight: 400; line-height: 42px; }
-.photo-notice--board.is-feed .photo-notice-rows { flex: 0 0 644px; gap: 16px; }
+/* 짧은 제목 3장이 들어가던 높이. 제목이 길면 카드가 늘어나고, 넘치면 이 목록만 내려 본다. */
+.photo-notice--board.is-feed .photo-notice-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 16px;
+  overflow-y: auto;
+}
 .photo-notice-row.is-line {
   position: relative;
-  height: 204px;
+  height: auto;
+  min-height: 204px;
   padding: 0;
   align-items: flex-start;
 }
@@ -2801,17 +3068,19 @@ button.my-card-open {
   line-height: normal;
   -webkit-line-clamp: unset;
 }
+/* 제목은 두 줄에서 자르지 않는다. 길면 다음 줄로 내려가고 카드가 그 높이만큼 커진다. */
 .idle-shell .photo-notice-row.is-line .photo-notice-copy > span:not(.photo-notice-meta) {
-  display: -webkit-box;
+  display: block;
   width: 620px;
-  height: 78px;
-  overflow: hidden;
+  height: auto;
+  overflow: visible;
   color: #064b57;
   font-size: 40px;
   font-weight: 700;
-  line-height: 1.4;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  line-height: 56px;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 .photo-shell .photo-notice-meta {
   margin: 20px 0 0;
@@ -2819,6 +3088,14 @@ button.my-card-open {
   font-size: 30px;
   font-weight: 500;
   line-height: 44px;
+}
+/* 마감 날짜는 제목 줄 수와 상관없이 흰 카드 안 40, 150 에 둔다. */
+.photo-notice-row.is-line .photo-notice-meta {
+  position: absolute;
+  left: 40px;
+  top: 150px;
+  width: 620px;
+  margin: 0;
 }
 .photo-notice-row.is-line .photo-notice-view { position: absolute; top: 47px; right: 32px; }
 .photo-notice--board.is-feed .photo-notice-pager { height: 128px; margin-top: 22px; }

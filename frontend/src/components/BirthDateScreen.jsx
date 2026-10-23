@@ -2,37 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { getSessionToken, setSessionToken } from '../api/client';
 import { startSession } from '../api/kiosk';
 import { useSpokenError } from '../kiosk/speech/announce';
-import { toApiBirthDate } from '../kiosk/device/birthDate';
 import {
   consumeIdentityScreenError,
-  setBirthDigits,
+  setPhoneDigits,
 } from '../kiosk/identityDraft';
 // 취소는 하단 [뒤로]가 한다. KioskBar 가 cancelIdentity 로 들어온 곳의 비회원 화면으로 보낸다.
 import { SESSION_ID_KEY } from '../kioskSession';
 import { IdentityErrorLine, IdentityPad, IdentitySteps } from './IdentityCard';
 import PhotoShell from './PhotoShell';
 
-// A-02 · RUN010 생년월일 (본인 확인 1/2)
-
-function slotText(value, size) {
-  const chars = String(value || '').split('');
-  return Array.from({ length: size }, (_, index) => chars[index] || '—').join(' ');
-}
-
-// 없는 날짜면 월·일 칸만 빨갛게. 19520230 은 일.
-function badDateParts(digits) {
-  if (digits.length < 8) return {};
-  const year = Number(digits.slice(0, 4));
-  const month = Number(digits.slice(4, 6));
-  const day = Number(digits.slice(6, 8));
-  const bad = {};
-  if (month < 1 || month > 12) bad.month = true;
-  else {
-    const date = new Date(year, month - 1, day);
-    if (date.getMonth() !== month - 1 || date.getDate() !== day) bad.day = true;
-  }
-  return bad;
-}
+// A-02 · Figma S-06p 전화번호 (본인 확인 1/2) · 10/22
 
 export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
   const [digits, setDigits] = useState('');
@@ -62,7 +41,7 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
         window.sessionStorage.setItem(SESSION_ID_KEY, res.session_id);
       })
       .catch(() => {
-        // 세션이 없으면 비밀번호 단계에서 날짜 화면으로 되돌아간다. 여기서 이유를 보여 준다.
+        // 세션이 없으면 비밀번호 단계에서 전화번호 화면으로 되돌아간다. 여기서 이유를 보여 준다.
         if (alive) setError('서버에 연결되지 않아 다음으로 넘어가지 못했어요. 잠시 뒤 다시 눌러 주세요.');
       });
     return () => { alive = false; };
@@ -71,9 +50,8 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
   const append = (value) => {
     setDigits((current) => {
       if (current.length >= 8) return current;
-      const next = `${current}${value}`;
-      setError(next.length === 8 && !toApiBirthDate(next).ok ? '없는 날짜예요. 다시 눌러주세요.' : '');
-      return next;
+      setError('');
+      return `${current}${value}`;
     });
   };
 
@@ -83,11 +61,10 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
   };
 
   const goNext = async () => {
-    // API 호출 전 프론트 검증 — 잠금 횟수에 영향 주지 않음
-    const parsed = toApiBirthDate(digits);
-    if (!parsed.ok || goingRef.current) return;
+    // 8자리가 아니면 서버로 보내지 않는다. 잠금 횟수에 영향 주지 않음.
+    if (digits.length !== 8 || goingRef.current) return;
     goingRef.current = true;
-    // 세션이 없으면 비밀번호 화면이 날짜를 지우고 여기로 돌려보낸다. 넘어가기 전에 한 번 더 연다.
+    // 세션이 없으면 비밀번호 화면이 전화번호를 지우고 여기로 돌려보낸다. 넘어가기 전에 한 번 더 연다.
     let sessionId = window.sessionStorage.getItem(SESSION_ID_KEY);
     if (!sessionId) {
       try {
@@ -103,17 +80,13 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
       return;
     }
     // 개인정보이므로 sessionStorage 금지 → 메모리에만 보관
-    setBirthDigits(digits);
+    setPhoneDigits(digits);
     window.dispatchEvent(new CustomEvent('kiosk-action', {
       detail: { screen: 'A-02', label: '다음' },
     }));
   };
 
-  const ready = toApiBirthDate(digits).ok;
-  const bad = error ? badDateParts(digits) : {};
-  const year = digits.slice(0, 4);
-  const month = digits.slice(4, 6);
-  const day = digits.slice(6, 8);
+  const ready = digits.length === 8;
 
   return (
     <PhotoShell
@@ -122,26 +95,19 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
       blurBehind
       brandBlur
       hideNote
-      title="생년월일을 알려주세요"
-      guide="태어난 날짜 8자리를 눌러주세요."
+      title="전화번호를 알려주세요"
+      guide="010 다음 8자리를 눌러주세요."
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
     >
-      <section className="photo-id-card" data-geometry-lock aria-label="생년월일 입력">
+      <section className="photo-id-card" data-geometry-lock aria-label="전화번호 입력">
         <IdentitySteps step={1} />
-        <div className="photo-fields">
-          <div className="photo-field is-year">
-            <small>연도</small>
-            <strong>{slotText(year, 4)}</strong>
-          </div>
-          <div className={`photo-field is-month${bad.month ? ' is-error' : ''}`}>
-            <small>월</small>
-            <strong>{slotText(month, 2)}</strong>
-          </div>
-          <div className={`photo-field is-day${bad.day ? ' is-error' : ''}`}>
-            <small>일</small>
-            <strong>{slotText(day, 2)}</strong>
-          </div>
+        <div className="photo-fields is-phone">
+          {/* 앞자리 010 은 고정 글자 — 누르지 않는다 */}
+          <div className="photo-field is-head"><small>앞자리</small><strong>010</strong></div>
+          {/* 가운데 4자리 · 끝자리 4자리 — 비면 대시 */}
+          <div className="photo-field is-mid"><small>가운데</small><strong>{digits.slice(0, 4) || '— — — —'}</strong></div>
+          <div className="photo-field is-tail"><small>끝자리</small><strong>{digits.slice(4, 8) || '— — — —'}</strong></div>
         </div>
         <IdentityErrorLine>{error}</IdentityErrorLine>
         <IdentityPad

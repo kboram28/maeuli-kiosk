@@ -30,6 +30,7 @@ import SessionTimeout from './components/SessionTimeout';
 import AlreadyVerifiedToast from './components/AlreadyVerifiedToast';
 import SessionEndedPopup from './components/SessionEndedPopup';
 import WelfareScreen from './components/WelfareScreen';
+import SignupScreen from './components/SignupScreen';
 
 function A01Screen({ fontSizeMode, onToggleFontSize }) {
   return <IdleScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
@@ -195,6 +196,9 @@ const SCREENS = {
   'A-09': A09Screen,
   'A-05': A05Screen,
   'A-10': A10Screen,
+  'A-11': (props) => <SignupScreen {...props} step={1} />,
+  'A-12': (props) => <SignupScreen {...props} step={2} />,
+  'A-13': (props) => <SignupScreen {...props} step={3} />,
   'C-01': C01Screen,
   'C-02': C02Screen,
   'C-03': C03Screen,

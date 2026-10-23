@@ -10,7 +10,7 @@ import { helpDraftFromAi } from './helpDraftFromAi';
 import { helpAlreadyFromChat, helpApplyFromChat } from './helpApply';
 import { marketCancelFromChat } from './marketCancel';
 import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, emit } from '../events';
-
+import { clearSignupDraft } from '../signup/signupDraft'; // 회원가입 입력 지우기 (메뉴 [회원가입] 버튼과 같은 함수)
 let endStarted = false;
 
 // 옛 코드명 → 새 코드명 (AI 서버가 새 이름으로 다 바뀌면 이 표는 지운다)
@@ -217,6 +217,11 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
   if (target === 'A-02') {
     openIdentityHere(audio);
     return getScreenFromUrl();
+  }
+  // 음성으로 회원가입(OPEN_SIGNUP → A-11)을 열 때도 메뉴 버튼처럼 앞사람이 쓰던 입력을 먼저 비운다.
+  // 이미 회원가입 화면(A-11~A-13) 안에 있으면 지금 쓰는 중인 입력이니 지우지 않는다.
+  if (target === 'A-11' && !['A-11', 'A-12', 'A-13'].includes(getScreenFromUrl())) {
+    clearSignupDraft();
   }
   // 상세를 보다가 지원은 본인 확인 뒤라고 들으면 목록으로 빼지 않고 상세에 둔다.
   if (action === 'PUMASI_APPLY_MEMBER_ONLY' && getScreenFromUrl() === 'E-07') return 'E-07';

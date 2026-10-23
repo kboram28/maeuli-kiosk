@@ -13,7 +13,6 @@ import { useSpokenLines } from '../kiosk/speech/announce';
 import HelpPress from './HelpPress';
 import NoticeChangedPopup, { NoticeAlert } from './NoticeChangedPopup';
 // RUN052 상세 머리 심볼(문서·돋보기 154) · 버튼 아이콘 56
-import detailSym from '../assets/photo/notice-detail-sym.svg';
 import iconOriginal from '../assets/photo/icon-open-original.svg';
 import iconBookmark from '../assets/photo/icon-bookmark.svg';
 import NoticeShell from './NoticeShell';
@@ -45,6 +44,27 @@ function dateWithWeekday(isoDate) {
   const date = toKoreanDate(isoDate);
   const weekday = weekdayFromIso(isoDate);
   return [date, weekday].filter(Boolean).join(' ');
+}
+
+function kstToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+}
+
+function weekdayShort(isoDate) {
+  const iso = dateOnly(isoDate);
+  if (!iso) return '';
+  return ['일', '월', '화', '수', '목', '금', '토'][new Date(`${iso}T00:00:00+09:00`).getDay()];
+}
+
+// 신청 마감이 날짜일 때만. 지난 마감은 남은 날을 붙이지 않는다.
+function deadlineLine(value) {
+  const day = dateOnly(value);
+  if (!day) return '';
+  const when = `${toKoreanDate(day)} (${weekdayShort(day)})`;
+  const left = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${kstToday()}T00:00:00Z`)) / 86400000);
+  if (left < 0) return `신청 마감 ${when}`;
+  if (left === 0) return `신청 마감 ${when} - 오늘 마감`;
+  return `신청 마감 ${when} - ${left}일 남음`;
 }
 
 function fieldText(value) {
@@ -96,7 +116,8 @@ function readStoredQuestion() {
 export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSize }) {
   const [notice, setNotice] = useState(null);
   const [unavailable, setUnavailable] = useState(false); // 410 은 목록 위 안내(P-06)
-  const [showOriginal, setShowOriginal] = useState(false);
+  // 처음에는 언제·어디 항목. 「요약 보기」를 누르면 쉬운 말로 바꾼다.
+  const [showSummary, setShowSummary] = useState(false);
   // 「소식 저장」 — 서버 저장 API 가 아직 없어 이 단말 세션에만 표시해 둔다
   const [saved, setSaved] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -181,8 +202,9 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
   const fields = notice?.fields ?? {};
   const when = dateWithWeekday(fields.event_date);
   const asOf = dateWithWeekday(notice?.as_of);
+  const due = deadlineLine(fields.application_deadline);
   // 배지는 작성 주체(origin). 주제 분류 LOCAL(지역별 소식)은 이장님 공지가 아니다.
-  const groupLabel = isVillageNotice(notice) ? '마을 이장 공지' : '지자체 공지';
+  const groupLabel = isVillageNotice(notice) ? '이장 공지' : '지자체 공지';
   const screen = mode === 'detail' ? 'C-02' : mode === 'answer' ? 'C-03' : mode === 'no_answer' ? 'C-04' : 'C-05';
 
   const heading = mode === 'relay'
@@ -204,10 +226,8 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
       title={heading}
       guide={guide}
       tone="sheet"
-      shiftWelcome={mode === 'detail'}
       overlay={(
         <>
-          {mode === 'detail' ? <img className="photo-cat-icon" src={detailSym} alt="" /> : null}
           <NoticeChangedPopup open={changedOpen && mode === 'detail'} busy={busy} onList={onList} onReload={onReload} />
           {/* RUN060 P-06 게시가 끝난 공지 */}
           {unavailable ? (
@@ -265,27 +285,32 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
       {mode === 'detail' && notice ? (
         <section className="nt-card nt-card--detail">
           <AccessibleText className="nt-title">{notice.title}</AccessibleText>
-          <AccessibleText className="nt-text">{groupLabel}</AccessibleText>
-          <dl className="nt-fields">
-            {[
-              ['언제', when],
-              ['어디', fields.event_place],
-              ['대상', fields.target_conditions],
-              ['준비', fields.preparation],
-              ['신청', fields.how_to_apply],
-            ].map(([name, value]) => (
-              <div className="nt-field" key={name}>
-                <dt><AccessibleText as="span">{name}</AccessibleText></dt>
-                <dd><AccessibleText as="span">{fieldText(value)}</AccessibleText></dd>
-              </div>
-            ))}
-          </dl>
-          <AccessibleText className="nt-label">{showOriginal ? '원문' : '내용 요약'}</AccessibleText>
-          {/* 원문 보기를 누르면 같은 자리에 원문을 보여 준다 (넘치면 이 칸만 스크롤) */}
-          <AccessibleText className="nt-text nt-summary">{showOriginal ? notice.original_text : (notice.easy_description || notice.original_text)}</AccessibleText>
+          {due ? <AccessibleText className="nt-deadline">{due}</AccessibleText> : null}
+          <AccessibleText className="nt-kicker">{groupLabel}</AccessibleText>
+          {showSummary ? (
+            <>
+              <AccessibleText className="nt-label">내용 요약</AccessibleText>
+              <AccessibleText className="nt-text nt-summary">{notice.easy_description || '안내 없음'}</AccessibleText>
+            </>
+          ) : (
+            <dl className="nt-fields">
+              {[
+                ['언제', when],
+                ['어디', fields.event_place],
+                ['대상', fields.target_conditions],
+                ['준비', fields.preparation],
+                ['신청', fields.how_to_apply],
+              ].map(([name, value]) => (
+                <div className="nt-field" key={name}>
+                  <dt><AccessibleText as="span">{name}</AccessibleText></dt>
+                  <dd><AccessibleText as="span">{fieldText(value)}</AccessibleText></dd>
+                </div>
+              ))}
+            </dl>
+          )}
           {asOf ? <AccessibleText className="nt-text">{`공지 기준  ${asOf}`}</AccessibleText> : null}
           <div className="nt-actions">
-            <IconButton icon={iconOriginal} label={showOriginal ? '요약 보기' : '원문 보기'} onActivate={() => setShowOriginal((open) => !open)} />
+            <IconButton icon={iconOriginal} label={showSummary ? '요약 닫기' : '요약 보기'} onActivate={() => setShowSummary((open) => !open)} />
             <IconButton icon={iconBookmark} label={saved ? '저장했어요' : '소식 저장'} onActivate={() => setSaved(true)} />
           </div>
         </section>

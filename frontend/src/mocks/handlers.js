@@ -182,12 +182,13 @@ export const handlers = [
   http.post(`${BASE}/sessions/:sessionId/identity/verification`, async ({ request }) => {
     const { err, session } = requireSession(request);
     if (err) return err;
-    const { birth_date, pin } = await request.json();
+    const { phone, pin } = await request.json();
 
     // 실서버 (2) 모양 — field_errors 최상위, 문장 고정
     const field_errors = [];
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(birth_date || '')) {
-      field_errors.push({ field: 'birth_date', reason: 'date_from_datetime_inexact' });
+    const phoneDigits = String(phone || '').replace(/\D/g, '');
+    if (phoneDigits.length < 9) {
+      field_errors.push({ field: 'phone', reason: 'string_too_short' });
     }
     if (!/^\d{4}$/.test(pin || '')) {
       field_errors.push({ field: 'pin', reason: 'string_pattern_mismatch' });
@@ -198,7 +199,7 @@ export const handlers = [
         { field_errors });
     }
 
-    const m = members.find((x) => x.birth_date === birth_date && x.pin === pin);
+    const m = members.find((x) => String(x.phone || '').replace(/\D/g, '') === phoneDigits && x.pin === pin);
 
     // 잠금 계정 시연 — details.lock_level 3종에 따라 서버가 문장을 다르게 준다
     if (m?.locked) {
@@ -206,7 +207,7 @@ export const handlers = [
         ['비밀번호를 여러 번 틀렸어요.', '면사무소 담당자에게 말씀해 주세요.'],
         { lock_level: 'account', unlock_by: 'LOCAL_GOV' });
     }
-    // 실패 — 없는 생년월일도 같은 모양으로 응답한다(회원 존재 여부가 드러나지 않게)
+    // 실패 — 없는 전화번호도 같은 모양으로 응답한다(회원 존재 여부가 드러나지 않게)
     if (!m) {
       session.fail_count = (session.fail_count || 0) + 1;
       const remaining = Math.max(5 - session.fail_count, 0);
@@ -234,6 +235,28 @@ export const handlers = [
       personal_access: true,
       sentences: [`${m.display_name} 님, 반가워요.`],
     });
+  }),
+
+  // ── 회원가입(키오스크 셀프 등록) ─────────────────────────────────────────────
+  http.post(`${BASE}/sessions/:sessionId/member-registration`, async ({ request }) => {
+    const { err, session } = requireSession(request);
+    if (err) return err;
+    const body = await request.json();
+    const phone = String(body?.phone || '').replace(/\D/g, '');
+    if (phone.length < 9) {
+      return fail(400, 'VALIDATION_FAILED', 'reprompt',
+        ['입력한 내용을 다시 확인해 주세요.'],
+        { field_errors: [{ field: 'phone', reason: 'missing' }] });
+    }
+    session.identity_status = 'verified';
+    session.identity_method = 'PIN';
+    await slow(200);
+    return HttpResponse.json({
+      member_id: 'M-NEW',
+      registration_status: 'REGISTERED',
+      identity_status: 'verified',
+      sentences: ['가입이 끝났어요.'],
+    }, { status: 201 });
   }),
 
   // ── 시연·시험용 얼굴 본인 확인 ─────────────────────────────────────────────

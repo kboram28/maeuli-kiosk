@@ -18,7 +18,7 @@ function StepMark({ n, label, state }) {
 export function IdentitySteps({ step }) {
   return (
     <div className="photo-steps" aria-label={`본인 확인 ${step}단계`}>
-      <StepMark n="1" label="생년월일" state={step > 1 ? 'done' : 'now'} />
+      <StepMark n="1" label="전화번호" state={step > 1 ? 'done' : 'now'} />
       <img className="photo-step-arrow" src={stepArrow} alt="" width="80" height="160" />
       <StepMark n="2" label="비밀번호" state={step > 1 ? 'now' : 'next'} />
     </div>

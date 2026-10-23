@@ -42,16 +42,16 @@ export async function startSession({ applyToken = true, trigger = 'touch' } = {}
 }
 
 /**
- * MVP-01 본인 확인 — API-ACC-03 · 화면 06 생년월일 + 07 비밀번호 4자리
+ * MVP-01 본인 확인 — API-ACC-03 · 화면 S-06p 전화번호 + S-07 비밀번호 4자리
  * @param {string} sessionId
- * @param {{birthDate:string, pin:string}} p  birthDate 반드시 'YYYY-MM-DD' · pin 은 숫자 4자리 문자열(Number 금지)
+ * @param {{phone:string, pin:string}} p  phone 은 숫자 11자리 '01011112222' · pin 은 숫자 4자리 문자열(Number 금지)
  * 실패하면 ApiError:
  *   VALIDATION_FAILED(fieldErrors) · IDENTITY_FAILED(details.remaining_attempts) ·
  *   IDENTITY_LOCKED(details.lock_level) · SESSION_INVALID
  */
-export const verifyIdentity = (sessionId, { birthDate, pin }) =>
+export const verifyIdentity = (sessionId, { phone, pin }) =>
   api(`/api/sessions/${sessionId}/identity/verification`, {
-    method: 'POST', body: { birth_date: birthDate, pin },
+    method: 'POST', body: { phone, pin },
   });
   // → { identity_status:'verified', identity_method:'PIN', face_registered, member{member_id,display_name,village_name}, personal_access, sentences }
 
@@ -59,6 +59,42 @@ export const verifyIdentity = (sessionId, { birthDate, pin }) =>
 function assertEmbedding(embedding) {
   if (!isValidEmbedding(embedding)) throw new Error('FACE_EMBEDDING_INVALID');
 }
+
+/**
+ * 회원가입(키오스크 셀프 등록) — POST /api/sessions/{id}/member-registration  (BE 244ce88 · 10/20 · 10/21 BE 회신·실서버 openapi 확인)
+ * 화면 S-36(이름·생년월일) → S-37(성별·연락처) → S-38(비밀번호) 끝의 [회원가입 완료]에서 한 번 부른다.
+ * ★ 세션 시작(POST /api/sessions)을 먼저 불러야 한다 — 비회원 세션이면 된다. 마을은 서버가 세션 토큰으로 정한다(보내지 않음).
+ * ★ 가입이 끝나면 그 세션이 바로 본인확인(verified)된다 — 응답 identity_status:'verified'. 다시 verifyIdentity 를 부르지 않는다. (BE 10/21)
+ * ★ Idempotency-Key 를 받는다(BE 10/21 추가) — 화면에 들어올 때 newRequestKey() 로 한 번 만들고,
+ *   같은 가입 시도(다시 보내기 · P-19 confirmed 재전송 포함)에는 같은 키를 쓴다. 두 번 눌러도 한 번만 저장된다.
+ *   ⚠ 같은 키로 「다른 내용」(예: confirmed:false → true)을 보내면 서버가 409 IDEMPOTENCY_KEY_REUSED 를 줄 수 있다 →
+ *     P-19 재전송은 confirmedKey 처럼 「새 키」로 보낸다 (아래 signupRules.js 설명 참고).
+ * @param {string} sessionId
+ * @param {{ name:string, birthDate:string, pin:string, phone:string, gender?:string|null, confirmed?:boolean, idempotencyKey?:string }} p
+ *   birthDate 'YYYY-MM-DD' · pin 숫자 4자리 '문자열'(Number 금지 — 0으로 시작하는 번호가 깨짐)
+ *   phone 필수(숫자 11자리) · gender 선택. 서버는 형식을 안 본다(BE 10/21) → 값 형식은 kiosk/signup/signupRules.js 한 곳에서 정한다.
+ *   confirmed 는 P-19 [네, 가입할게요] 때만 true.
+ * 실패하면 ApiError:
+ *   409 DUPLICATE_REQUEST (같은 마을·이름·생년월일 · details.existing_id) → P-19 → confirmed:true 로 다시
+ *   422 PIN_NOT_ALLOWED  (0000 · 같은 숫자 4개 · 1234 · 4321 · 1212 · 0123 · 같은 마을·생년월일 회원과 번호 겹침) → S-38p
+ *   400 VALIDATION_FAILED (fieldErrors: pin · birth_date 형식) · 401 SESSION_INVALID (전역 P-01)
+ */
+export const registerMember = (sessionId, { name, birthDate, pin, gender = null, phone, confirmed = false, idempotencyKey }) =>
+  api(`/api/sessions/${sessionId}/member-registration`, {
+    method: 'POST',
+    // 두 번 눌림·다시 보내기 대비 — 키가 없으면 헤더를 안 붙인다(서버는 키 없이도 받음)
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    body: {
+      name,                        // 이름 — 서버가 암호화 저장. 앞뒤 공백은 화면에서 지운 뒤 넘긴다
+      birth_date: birthDate,       // BE 필드는 snake_case 그대로
+      pin,
+      gender,                      // 선택 — 'F'│'M'│null (프론트가 정함 · BE 10/21 「규칙 없음, 프론트가 정해도 됨」)
+      phone,                       // 필수 — '01012345678' (프론트가 정함 · 서버는 형식 검사 없음)
+      confirmed,                   // 같은 사람 확인 뒤에만 true
+    },
+  });
+  // → 201 { member_id, registration_status:'REGISTERED', identity_status:'verified', sentences:[…최종 결과 문장] }
+  //   성공하면 kiosk/signup/signupRules.js applyRegistered() 로 회원 이름·확인 방법을 남기고 회원 홈으로 간다.
 
 /**
  * 얼굴로 본인 확인 — POST /api/sessions/{id}/identity/verification/face  (BE 10/12 e07787d)

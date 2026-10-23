@@ -28,15 +28,15 @@ export const village = {
 };
 
 // ── 회원 (본인 확인용) ───────────────────────────────────────────────────────
-// 생년월일 + 4자리 번호로 확인한다. 시연용 계정 2개 + 잠금 시연용 1개.
+// 전화번호 + 4자리 번호로 확인한다. 시연용 계정 2개 + 잠금 시연용 1개.
 // ★ 백엔드 테스트 계정과 같게 맞춘다 (2026-09-21). 연속·반복 숫자(1234·1111) PIN은 금지 규칙.
 //   잠금 화면은 아무 계정이나 5번 틀리면 볼 수 있다 (handlers.js MVP-01).
-//   김영수가 둘인 건 일부러다 — 동명이인이라 생년월일로만 구분된다.
+//   김영수가 둘인 건 일부러다 — 동명이인이라 전화번호로 구분된다.
 export const members = [
-  { member_id: 'M-001', birth_date: '1948-03-12', pin: '3947', display_name: '김영수', locked: false },
-  { member_id: 'M-002', birth_date: '1951-07-04', pin: '5182', display_name: '박순자', locked: false },
-  { member_id: 'M-003', birth_date: '1945-11-28', pin: '6039', display_name: '이만석', locked: false },
-  { member_id: 'M-004', birth_date: '1953-02-09', pin: '8261', display_name: '김영수', locked: false },
+  { member_id: 'M-001', birth_date: '1948-03-12', phone: '01022223333', pin: '3947', display_name: '김영수', locked: false },
+  { member_id: 'M-002', birth_date: '1951-07-04', phone: '01011112222', pin: '5182', display_name: '박순자', locked: false },
+  { member_id: 'M-003', birth_date: '1945-11-28', phone: '01033334444', pin: '6039', display_name: '이만석', locked: false },
+  { member_id: 'M-004', birth_date: '1953-02-09', phone: '01044445555', pin: '8261', display_name: '김영수', locked: false },
 ];
 
 // ── 공지 (MVP-03 · 04 · 06) ──────────────────────────────────────────────────

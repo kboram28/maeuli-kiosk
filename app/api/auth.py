@@ -2,19 +2,20 @@
 
 6단계까지 반영:
 - API-SES-01 세션 시작: X-Kiosk-Key로 단말·마을 판별, session_token 발급, 이어 쓰기, audit_log
-- API-ACC-03 본인 확인: 생년월일 + 비밀번호 4자리, 잠금 규칙(명세서 1.5-2·6, 5.4.2)
+- API-ACC-03 본인 확인: 전화번호 + 비밀번호 4자리, 잠금 규칙(명세서 1.5-2·6, 5.4.2)
+  [백엔드 수정] 261022 — 팀 결정: 생년월일 대신 전화번호로 확인(회원가입은 그대로 생년월일도 받음)
 - 세션 토큰(Authorization: Bearer) 검사, 오류 형식 명세서 2장
 
 잠금 규칙
-- 실패 횟수는 입력한 생년월일에 해당하는 회원 기준. 성공하면 0으로 되돌림
+- 실패 횟수는 입력한 전화번호에 해당하는 회원 기준. 성공하면 0으로 되돌림
 - 같은 단말 5회 → 1분, 10회 → 30분 (device_member_lock)
 - 30분 잠금 이후 다른 단말 포함 합계 15회 이상 → 계정 잠금 + 잠금 해제 요청 자동 생성
 - 잠긴 동안에는 번호를 확인하지 않음
-- 없는 생년월일도 같은 모양으로 응답 (회원 존재 여부를 숨김)
+- 없는 전화번호도 같은 모양으로 응답 (회원 존재 여부를 숨김)
 """
 import secrets
 import uuid
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Response
@@ -29,6 +30,7 @@ from app.core.crypto import (cosine_distance, decrypt_embedding, decrypt_text,  
 from app.core.db import get_session
 from app.core.errors import AppError, validation_failed
 from app.core.kiosk import get_device, parse_bearer, require_session, session_key, token_key
+from app.core.member_rules import normalize_phone  # [백엔드 추가] 261022
 from app.core.redis_client import redis_client
 from app.core.security import hash_secret, verify_secret
 from app.core.time import to_kst_iso, utcnow
@@ -61,7 +63,10 @@ class SessionStartOut(BaseModel):
 
 
 class VerifyIn(BaseModel):
-    birth_date: date = Field(description="YYYY-MM-DD")
+    # [백엔드 수정] 261022 — 팀 결정: 로그인 입력을 생년월일에서 전화번호로 바꿈(회원가입은 그대로
+    # 생년월일을 받음). '010-1234-5678'·'01012345678' 둘 다 받아서 숫자만 비교한다.
+    # (생년월일 임시 병행 지원은 프론트 전환 완료 확인 후 제거함 — 261022)
+    phone: str = Field(min_length=9, max_length=20, description="전화번호(숫자만 또는 010-1234-5678)")
     pin: str = Field(pattern=r"^\d{4}$", description="4자리 숫자")
 
 
@@ -204,14 +209,17 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
     long_min = await get_config_int(db, "identity.lock_long_minutes")
     account_n = await get_config_int(db, "identity.account_lock_total")
 
-    # 1) 같은 마을에서 입력한 생년월일에 해당하는 회원
-    candidates = (await db.execute(
+    # 1) 같은 마을에서 입력한 전화번호에 해당하는 회원 — [백엔드 수정] 261022 생년월일 대신 전화번호.
+    # phone은 암호화 저장이라(app/core/crypto) DB에서 바로 비교 못 하고, 마을 회원을 가져와
+    # 복호화해서 숫자만 비교한다(이름 중복 확인과 같은 패턴 — app/core/member_rules.py).
+    lookup_key = normalize_phone(body.phone)
+    village_members = (await db.execute(
         select(Member).where(
             Member.village_id == village_id,
-            Member.birth_date == body.birth_date,
             Member.registration_status == "REGISTERED",
         ).with_for_update()
     )).scalars().all()
+    candidates = [m for m in village_members if m.phone and normalize_phone(decrypt_text(m.phone)) == lookup_key]
 
     # 2) 회원마다 이 단말의 잠금 행 (없으면 새로 만듦)
     locks: dict[uuid.UUID, DeviceMemberLock] = {}
@@ -253,16 +261,16 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
 
     matched = [m for m in open_cands if verify_secret(body.pin, m.pin_hash)]
 
-    # [백엔드 추가] 261013 — 동명이인이면서 생년월일·비밀번호(PIN)까지 같은 두 사람 이상이
-    # 매칭되면 "누구인지" 가릴 방법이 없다. 이건 원래 등록 때(API-MBR-01, 아직 미구현) 막아야
-    # 하는 데이터 문제라, 다시 눌러도 똑같이 안 되는데 "틀렸다"고 재시도를 유도하면 안 된다.
-    # 담당자 확인으로 보낸다.
+    # [백엔드 추가] 261013 [백엔드 수정] 261022(생년월일→전화번호) — 전화번호·비밀번호(PIN)까지
+    # 같은 두 사람 이상이 매칭되면 "누구인지" 가릴 방법이 없다. 이건 원래 등록 때(API-MBR-01,
+    # 아직 미구현) 막아야 하는 데이터 문제라, 다시 눌러도 똑같이 안 되는데 "틀렸다"고 재시도를
+    # 유도하면 안 된다. 담당자 확인으로 보낸다.
     if len(matched) > 1:
         write_audit(db, stage="ERROR", actor_type="SYSTEM", result="FAILURE",
                     session_id=session_id, target_type="kiosk_session",
                     target_id=str(session_id), error_code="IDENTITY_AMBIGUOUS")
         await db.commit()
-        raise AppError("IDENTITY_AMBIGUOUS", 409, "생년월일·비밀번호가 같은 회원이 2명 이상",
+        raise AppError("IDENTITY_AMBIGUOUS", 409, "전화번호·비밀번호가 같은 회원이 2명 이상",
                        "connect_operator",
                        ["확인이 더 필요해요.", "담당자에게 말씀해 주세요."],
                        details={"candidate_count": len(matched)})
@@ -309,9 +317,9 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
             face_registered=member.face_embedding is not None,
         )
 
-    # 5) 실패 — 없는 생년월일: 같은 모양으로 응답 (회원 존재 여부를 숨김)
+    # 5) 실패 — 없는 전화번호: 같은 모양으로 응답 (회원 존재 여부를 숨김)
     if not candidates:
-        fake_key = f"identity_fail:{device_id}:{body.birth_date.isoformat()}"
+        fake_key = f"identity_fail:{device_id}:{lookup_key}"
         lock_key = f"{fake_key}:lock"
         if await redis_client.exists(lock_key):
             ttl_left = await redis_client.ttl(lock_key)
@@ -333,7 +341,7 @@ async def verify_identity(session_id: uuid.UUID, body: VerifyIn,
             raise _locked("1min", now + timedelta(minutes=short_min))
         raise _failed(short_n - n if n < short_n else long_n - n)
 
-    # 6) 실패 — 해당 생년월일의 (잠기지 않은) 회원마다 누적
+    # 6) 실패 — 해당 전화번호의 (잠기지 않은) 회원마다 누적
     outcomes: list[tuple[Member, str | None, int]] = []   # (회원, 새 잠금 단계, 남은 횟수)
     for m in open_cands:
         row = locks[m.member_id]
@@ -520,11 +528,12 @@ async def withdraw_member(session_id: uuid.UUID, data: WithdrawalIn,
 
 
 # ── 얼굴 대조(본인 확인) [백엔드 추가] 261012 ────────────────
-# PIN 확인(verify_identity)과 같은 자리지만, 후보를 생년월일로 좁히는 대신 같은 마을에서
-# 얼굴 특징값이 등록된 회원 중 가장 가까운 한 명을 코사인 거리로 찾는다. 임계값을 넘으면
-# "일치 없음"으로 처리해 PIN으로 넘어가게 한다(명세 1.6: fallback_reason=FACE_FAILED).
-# PIN 쪽의 단계별 잠금(1분/30분/계정)은 생년월일 입력 횟수를 기준으로 하는 규칙이라
-# 얼굴 대조에는 그대로 적용하지 않았다 — 반복 실패 시 잠그는 규칙이 필요하면 추가로 정해야 함.
+# PIN 확인(verify_identity)과 같은 자리지만, 후보를 전화번호로 좁히는 대신([백엔드 수정] 261022
+# 생년월일→전화번호) 같은 마을에서 얼굴 특징값이 등록된 회원 중 가장 가까운 한 명을 코사인
+# 거리로 찾는다. 임계값을 넘으면 "일치 없음"으로 처리해 PIN으로 넘어가게 한다(명세 1.6:
+# fallback_reason=FACE_FAILED). PIN 쪽의 단계별 잠금(1분/30분/계정)은 전화번호 입력 횟수를
+# 기준으로 하는 규칙이라 얼굴 대조에는 그대로 적용하지 않았다 — 반복 실패 시 잠그는 규칙이
+# 필요하면 추가로 정해야 함.
 def _face_failed() -> AppError:
     return AppError("IDENTITY_FAILED", 401, "얼굴 일치 없음", "reprompt",
                     ["확인이 안 돼요.", "번호로 다시 확인해 주세요."],

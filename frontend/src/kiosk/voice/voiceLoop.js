@@ -191,6 +191,16 @@ async function handleHeard(blob, my) {
     }, my);
     return;
   }
+  // 회원가입 이름·성별은 AI로 넘기지 않는다. 그 화면이 글자를 받아 칸에 적는다.
+  if (getScreenFromUrl() === 'A-11' || getScreenFromUrl() === 'A-12') {
+    turnOpen = false;
+    markBusy(false);
+    window.dispatchEvent(new CustomEvent('kiosk-signup-heard', { detail: { text } }));
+    if (my !== listenGen || intent === 'off') return;
+    phase = 'hold';
+    await listen();
+    return;
+  }
   let result = null;
   try {
     result = await runAiTurn(text, {
@@ -301,7 +311,7 @@ export function noteTouch() {
   if (intent === 'run' && phase !== 'processing') scheduleResume();
 }
 
-/** 생년월일·비밀번호에 들어가면 녹음을 버리고, 나오면 잠시 뒤 다시 듣는다. */
+/** 전화번호·비밀번호에 들어가면 녹음을 버리고, 나오면 잠시 뒤 다시 듣는다. */
 export function noteScreen() {
   if (intent !== 'run') return;
   if (touchOnly()) {
