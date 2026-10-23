@@ -474,6 +474,7 @@ async def chat(
         tts_requested=data.tts, audio_url=audio.url if audio else None,
         node_path=summary["node_path"] if summary else None,
         model_calls=summary["model_calls"] if summary else None,
+        route_confidence=summary["route_confidence"] if summary else None,  # [AI 추가] 261023
         gpt_calls=summary["gpt_calls"] if summary else None,
         gpt_ms=summary["gpt_ms"] if summary else None,
         tokens={"input": summary["input_tokens"], "output": summary["output_tokens"]} if summary else None,
