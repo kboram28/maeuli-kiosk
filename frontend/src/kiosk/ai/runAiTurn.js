@@ -70,7 +70,7 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
   markBusy(true);
   armBusyWatch(gen);
   try {
-    // 답을 기다리는 동안은 듣는 중이 아니라 생각하는 중이다.
+    // 답을 기다리는 동안은 듣는 중이 아니라 처리 중이다.
     setAiStatus('process');
     addCaption('user', `나 : ${trimmed}`);
     let threadId = window.sessionStorage.getItem(THREAD_KEY) || '';
