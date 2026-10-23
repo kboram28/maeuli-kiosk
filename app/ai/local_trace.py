@@ -185,6 +185,12 @@ class LocalTrace(BaseCallbackHandler):
             "node_path": " > ".join(f"{r['name']}({r.get('ms', '?')}ms)" for r in self.runs if r["kind"] == "node"),
             "model_calls": " > ".join(label(r) for r in model_runs) or "-",
             "jev_calls": sum(r["kind"] == "jev" for r in self.runs),
+            # [AI 추가] 261023 Jev 가 고른 값과 confidence (chat 로그에도 남기려고 runs 에서 꺼낸다)
+            "route_confidence": [
+                {"at": f"{r['node']}.{tag}", "choice": v.get("choice"), "confidence": v.get("confidence")}
+                for r in self.runs if r["kind"] == "jev"
+                for tag, v in (r.get("output") or {}).items()
+            ],
             "gpt_calls": len(gpt_runs),
             "gpt_ms": sum(r.get("ms") or 0 for r in gpt_runs),
             "input_tokens": sum(r.get("input_tokens") or 0 for r in gpt_runs),

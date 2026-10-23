@@ -300,7 +300,7 @@ def pumasi_node(state: AppState):
 
     # 품앗이 모집 요청 최종 확인 대기 중
     # [AI 수정] 261008 진행 단계로 이미 정해지는 경우인데도 일반 의도 분류(GPT)를 먼저 부르던 것을 없앴다
-    if state.get("action") == "pumasi_confirm":
+    if state.get("action") == "pumasi_request_confirm":  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
         decision = classify_pumasi_choice(  # [AI 수정] 261008 GPT -> Jev
             "request_confirm", PUMASI_REQUEST_CONFIRM_CHOICE, {"user_message": text}
         )
@@ -1876,8 +1876,8 @@ def pumasi_request_node(state: AppState):
 
     # 모집 요청 최종 확인 응답
     # [AI 수정] 261012 modify 는 확인 질문만 다시 보여주고 수정 내용을 반영하지 않던 문제 -> 아래 추출로 보낸다
-    modifying = state.get("action") == "pumasi_confirm" and state.get("pumasi_confirm") == "modify"
-    if state.get("action") == "pumasi_confirm" and not modifying:
+    modifying = state.get("action") == "pumasi_request_confirm" and state.get("pumasi_confirm") == "modify"  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
+    if state.get("action") == "pumasi_request_confirm" and not modifying:  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
         if state.get("pumasi_confirm") == "reject":
             return stopped
 
@@ -1885,13 +1885,13 @@ def pumasi_request_node(state: AppState):
         # (pumasi_confirm 을 비우면 check_request -> confirm_pumasi_request 가 요약을 다시 보여주고 답을 기다린다)
         if state.get("pumasi_confirm") == "hold":
             return {
-                "action": "pumasi_confirm",
+                "action": "pumasi_request_confirm",  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
                 "pumasi_confirm": None,
                 "pumasi_request_notice": "네, 천천히 확인해 보세요. 이대로 올릴지, 바꿀 곳이 있는지, 그만둘지 말씀해 주세요."
             }
 
         return {
-            "action": "pumasi_confirm"
+            "action": "pumasi_request_confirm"  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
         }
 
     current_request = state.get("pumasi_request_state") or {}
@@ -2054,7 +2054,7 @@ def route_after_pumasi_request(state: AppState):
     if state.get("action") == "PUMASI_REQUEST_STOPPED":
         return "end"
 
-    if (state.get("action") == "pumasi_confirm" and state.get("pumasi_confirm") is not None):
+    if (state.get("action") == "pumasi_request_confirm" and state.get("pumasi_confirm") is not None):  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
         return "confirm"
 
     return "check"
@@ -2128,7 +2128,7 @@ def confirm_pumasi_request_node(state: AppState):  # 사용자에게 품앗이 �
 
     return {
         "response": response,
-        "action": "pumasi_confirm",
+        "action": "pumasi_request_confirm",  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
         "pumasi_request_notice": None
     }
 

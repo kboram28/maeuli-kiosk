@@ -78,7 +78,7 @@ ACTION_SCREEN_MAP = {
     "SHOW_NOTICE_ANSWER": "C-01",
     "OPEN_LOCAL_GOV_NOTICE_LIST": "C-06",  # [AI 추가] 261022 지자체 소식
     "OPEN_VILLAGE_HEAD_NOTICE_LIST": "C-07",  # [AI 추가] 261022 마을이장 공지
-    "OPEN_WELFARE_NOTICE_LIST": "W-01",  # [AI 추가] 261022 복지 소식 (프론트 확인 후)
+    "OPEN_WELFARE_NOTICE_LIST": "W-01",  # [AI 추가] 261022 복지 소식
     
     # # 품앗이 # #
     # 품앗이 — 모집(등록)
@@ -474,6 +474,7 @@ async def chat(
         tts_requested=data.tts, audio_url=audio.url if audio else None,
         node_path=summary["node_path"] if summary else None,
         model_calls=summary["model_calls"] if summary else None,
+        route_confidence=summary["route_confidence"] if summary else None,  # [AI 추가] 261023
         gpt_calls=summary["gpt_calls"] if summary else None,
         gpt_ms=summary["gpt_ms"] if summary else None,
         tokens={"input": summary["input_tokens"], "output": summary["output_tokens"]} if summary else None,
