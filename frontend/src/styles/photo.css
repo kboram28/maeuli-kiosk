@@ -1901,29 +1901,14 @@ button.my-card-open {
   width: 952px;
 }
 
-/* RUN074·075·077. 흰 카드 64,540 · 952×1056. 뒤 블러는 사방 32, 1016×1120, 라운드 72. */
+/* RUN074·075·077. 10/22 시안: 카드 y456 · 952×1120 · 흰 96% · 모서리 32. 뒤 블러 상자는 뺀다. */
 .photo-notice--recruit {
   top: 456px;
   height: 1120px;
   padding: 48px 32px;
-  border-radius: 40px;
-  background: #fff;
+  border-radius: 32px; /* 모서리 40 → 32 */
+  background: rgba(255, 255, 255, 0.96); /* 채우기 96 */
   box-shadow: none;
-}
-
-.photo-notice--recruit::before {
-  content: '';
-  position: absolute;
-  left: -32px;
-  top: -32px;
-  z-index: -1;
-  width: 1016px;
-  height: 1184px;
-  border-radius: 72px;
-  background: rgba(217, 217, 217, 0.1);
-  backdrop-filter: blur(48px);
-  filter: blur(16px);
-  pointer-events: none;
 }
 
 .photo-notice--board {
@@ -2104,14 +2089,14 @@ button.my-card-open {
   height: 100%;
 }
 
-/* ── 단계 표시 888×160 : 칸240 · 화살표72 · 칸240 · 화살표72 · 칸240 ── */
+/* ── 단계 표시 888×192 : 칸240 · 화살표72 · 칸240 · 화살표72 · 칸240 (10/22 높이 160→192) ── */
 .idle-shell .photo-notice--recruit .recruit-steps {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   width: 888px;
-  height: 160px;
-  flex: 0 0 160px;
+  height: 192px; /* 단계표시 높이 */
+  flex: 0 0 192px;
 }
 .idle-shell .photo-notice--recruit .recruit-step {
   position: relative;
@@ -2279,10 +2264,10 @@ button.my-card-open {
 }
 .idle-shell .photo-notice--recruit .recruit-next { width: 888px; margin-top: 0; }
 
-/* ── 시간 3칸: 버튼 280×144 + 사이 8 + 범위 글 64 ── */
+/* 시간 4칸 204×144 · 사이 24. (S-11 1847:11861 · RUN075) */
 .idle-shell .photo-notice--recruit .recruit-times {
   display: grid;
-  grid-template-columns: repeat(3, 280px);
+  grid-template-columns: repeat(4, 204px);
   gap: 24px;
   margin: 0;
 }
@@ -2303,10 +2288,20 @@ button.my-card-open {
 .recruit-time-hint {
   height: 64px;
   color: #064b57;
-  font-size: 40px;
+  font-size: 30px;
   font-weight: 700;
-  line-height: 64px;
+  line-height: 42px;
   text-align: center;
+}
+/* 시간 정하기는 네 번째 칸. 두 줄 · 연두 글자. (S-11 1847:11901 · RUN075) */
+.idle-shell .photo-notice--recruit .recruit-times .recruit-chip {
+  width: 204px;
+  height: 144px;
+  flex: none;
+  font-size: 36px;
+  line-height: 48px;
+  white-space: pre-line;
+  color: #d0f52a;
 }
 
 /* ── 인원: − 144 · 값 552 · + 144, 높이 144 ── */
@@ -2343,20 +2338,152 @@ button.my-card-open {
 }
 
 /* ── 고르기 팝업 ── */
-/* 가림막 1080×1640 · #244f28 44% · 배경 블러 32. 아래 메뉴·뒤로(1640~)는 가리지 않는다 */
+/* 가림막 1080×1632 · rgba(5,36,38,.14) · 배경 블러 5. 단계가 비치고, 아래 메뉴·뒤로는 가리지 않는다. (S-10p 2041:12706 · RUN082) */
 .recruit-popup-scrim {
   position: absolute;
   left: 0;
   top: 0;
   z-index: 5;
   width: 1080px;
-  height: 1640px;
-  background: rgba(36, 79, 40, 0.44);
-  backdrop-filter: blur(32px);
+  height: 1632px;
+  background: rgba(5, 36, 38, 0.14);
+  backdrop-filter: blur(5px);
 }
 /* AI 상태(새싹·대기 중)는 가림막 위에 선명하게 */
 .idle-shell:has(.recruit-popup-scrim) .photo-ai { z-index: 6; }
 .idle-shell:has(.recruit-popup-scrim) .photo-brand { opacity: 0; }
+/* 할 일·날짜 팝업은 마을이 글자를 흐리게 남긴다. (S-10s 2041:12238 · S-10d 2041:12292 · RUN090) */
+.idle-shell:has(.recruit-popup.is-tiles) .photo-brand,
+.idle-shell:has(.recruit-popup--date) .photo-brand,
+.idle-shell:has(.recruit-popup--time) .photo-brand,
+.idle-shell:has(.recruit-popup.is-place) .photo-brand,
+.idle-shell:has(.recruit-popup.is-gear) .photo-brand { opacity: 1; }
+
+/* 할 일 6칸. 팝업 64,762 · 952×834 · 모서리 32. (S-10s 2041:12241 · RUN078) */
+.recruit-popup.is-tiles {
+  top: 762px;
+  height: 834px;
+  padding: 28px 30px 32px;
+  border: 2px solid #054d59;
+  border-radius: 32px;
+  box-shadow: 0 8px 20px rgba(5, 77, 89, 0.22);
+}
+.recruit-popup.is-tiles .recruit-popup-title {
+  height: 72px;
+  color: #054d59;
+  font-size: 48px;
+  line-height: 72px;
+}
+.recruit-popup.is-tiles .recruit-popup-note {
+  height: 44px;
+  margin-top: 0 !important;
+  color: #405957;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 44px;
+}
+.recruit-task-grid {
+  display: grid;
+  grid-template-columns: 280px 280px 280px;
+  gap: 16px 24px;
+  margin-top: 18px;
+}
+.recruit-task-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 280px;
+  height: 190px;
+  padding: 0;
+  border: 1px solid rgba(5, 77, 89, 0.2);
+  border-radius: 20px;
+  background: #054d59;
+  color: #fff;
+  box-shadow: 0 6px 5px rgba(3, 31, 38, 0.22);
+}
+.recruit-task-tile.is-selected { background: #c9ed33; color: #053338; }
+.recruit-task-name { font-size: 40px; font-weight: 700; line-height: 48px; }
+.recruit-task-hint { margin-top: 4px; font-size: 36px; font-weight: 400; line-height: 44px; }
+.recruit-popup.is-tiles .recruit-popup-actions { margin-top: auto; }
+.recruit-popup.is-tiles .recruit-popup-btn.is-light {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.recruit-keypad { width: 48px; height: 36px; flex: 0 0 48px; }
+
+/* 장소 세 칸. 팝업 64,762 · 952×834. 고른 칸은 연두. (S-11s 2041:12461 · RUN080) */
+.recruit-popup.is-place {
+  top: 762px;
+  height: 834px;
+  padding: 33px 29px 32px;
+  border: 3px solid #064b57;
+  border-radius: 40px;
+  box-shadow: 0 8px 20px rgba(6, 75, 87, 0.22);
+}
+.recruit-popup.is-place .recruit-popup-title {
+  height: 72px;
+  color: #064b57;
+  font-size: 48px;
+  line-height: 72px;
+}
+.recruit-popup.is-place .recruit-popup-note {
+  height: 44px;
+  margin-top: 4px !important;
+  color: #405957;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 44px;
+}
+.recruit-place-row { display: flex; gap: 24px; margin-top: 155px; }
+.recruit-place-tile {
+  width: 280px;
+  height: 190px;
+  padding: 0 12px;
+  border: 1px solid rgba(5, 77, 89, 0.2);
+  border-radius: 20px;
+  background: #054d59;
+  color: #fff;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 72px;
+  box-shadow: 0 6px 5px rgba(3, 31, 38, 0.22);
+}
+.recruit-place-tile.is-selected { background: #c9ed33; color: #053338; }
+.recruit-popup.is-place .recruit-popup-actions { margin-top: auto; }
+
+/* 준비물 여섯 칸. 팝업 64,762 · 952×834. 고른 칸은 연두. (S-10p 2041:12707 · RUN082) */
+.recruit-popup.is-gear {
+  top: 762px;
+  height: 834px;
+  padding: 33px 29px 32px;
+  border: 3px solid #064b57;
+  border-radius: 40px;
+  box-shadow: 0 8px 20px rgba(6, 75, 87, 0.22);
+}
+.recruit-popup.is-gear .recruit-popup-title {
+  height: 72px;
+  color: #064b57;
+  font-size: 48px;
+  line-height: 72px;
+}
+.recruit-popup.is-gear .recruit-popup-note {
+  height: 44px;
+  margin-top: 4px !important;
+  color: #405957;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 44px;
+}
+.recruit-gear-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 280px);
+  gap: 16px 24px;
+  margin-top: 20px;
+}
+.recruit-popup.is-gear .recruit-popup-actions { margin-top: auto; }
 
 /* 팝업 64,500 · 952×1096 */
 .recruit-popup {
@@ -2449,74 +2576,70 @@ button.my-card-open {
 .recruit-popup-btn.is-light { border: 2px solid #064b57; background: #edf5f0; color: #064b57; }
 .recruit-popup-btn:disabled { opacity: 0.45; }
 
-/* ── 시간 정하기 팝업 (RUN081) ── */
-.recruit-time-range {
-  box-sizing: border-box;
-  height: 112px;
-  margin-top: 48px !important;
-  border: 2px solid #064b57;
-  border-radius: 28px;
-  background: #edf5f0;
-  color: #064b57;
-  font-size: 52px;
-  font-weight: 700;
-  line-height: 108px;
-  text-align: center;
-  white-space: pre;
+/* 시간 팝업 64,762 · 952×834 · 모서리 40. (S-11t 2041:12574 · RUN081) */
+.recruit-popup--time {
+  top: 762px;
+  height: 834px;
+  padding: 17px 29px 32px;
+  border: 3px solid #064b57;
+  border-radius: 40px;
 }
-.recruit-time-range.is-error { border-color: #c44747; color: #c44747; }
-.recruit-time-boxes { display: flex; gap: 24px; margin-top: 24px; }
-.recruit-popup--time .recruit-popup-note { margin-top: 32px !important; }
+.recruit-popup--time .recruit-popup-title {
+  height: 80px;
+  color: #064b57;
+  font-size: 48px;
+  line-height: 80px;
+}
+.recruit-popup--time .recruit-popup-note {
+  height: 52px;
+  margin-top: 0 !important;
+  color: #064b57;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 52px;
+  text-align: center;
+}
+.recruit-popup--time .recruit-popup-note.is-error { color: #c44747; }
+.recruit-time-boxes { display: flex; gap: 24px; margin-top: 48px; }
 .recruit-time-box {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  align-items: center;
   width: 432px;
-  height: 520px;
-  padding: 20px 20px 0;
+  height: 392px;
+  padding: 10px 6px 0;
   border: 2px solid #064b57;
   border-radius: 32px;
   background: #fff;
 }
-.recruit-time-box-title { height: 72px; padding-left: 4px; color: #064b57; font-size: 48px; font-weight: 700; line-height: 72px; }
-.recruit-ampm { display: flex; gap: 12px; margin-top: 16px; }
-.recruit-ampm button {
-  width: 190px;
-  height: 80px;
-  border: 2px solid #064b57;
-  border-radius: 22px;
-  background: #fff;
-  color: #064b57;
-  font-size: 40px;
-  font-weight: 700;
-}
-.recruit-ampm button.is-on { background: #064b57; color: #fff; }
-.recruit-clock { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
-.recruit-spin { display: flex; flex-direction: column; width: 160px; }
+.recruit-time-box-title { width: 100%; height: 56px; color: #064b57; font-size: 48px; font-weight: 700; line-height: 56px; text-align: center; }
+.recruit-clock { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; margin-top: 40px; }
+.recruit-spin { display: flex; flex-direction: column; width: 156px; }
 .recruit-spin button {
-  height: 72px;
+  height: 48px;
   border: 0;
   border-radius: 18px;
   background: #edf5f0;
   color: #064b57;
-  font-size: 44px;
+  font-size: 36px;
   font-weight: 700;
 }
 .recruit-spin span {
   box-sizing: border-box;
-  height: 96px;
+  height: 64px;
   border: 2px solid #064b57;
   border-radius: 20px;
   color: #064b57;
-  font-size: 64px;
+  font-size: 56px;
   font-weight: 700;
-  line-height: 92px;
+  line-height: 60px;
   text-align: center;
 }
-.recruit-clock-colon { width: 40px; color: #064b57; font-size: 64px; font-weight: 700; text-align: center; }
-.recruit-time-box-note { height: 56px; margin-top: 16px !important; padding-left: 4px; color: #1b3529; font-size: 32px; font-weight: 700; line-height: 56px; }
+.recruit-clock-colon { width: 40px; color: #064b57; font-size: 64px; font-weight: 700; line-height: 72px; text-align: center; }
+.recruit-popup--time .recruit-popup-actions { margin-top: auto; }
 
-/* ── RUN076 모집 확인: 흰 카드 64,540 · 952×800 · 안쪽 32, 뒤 블러 1016×864 ── */
+/* ── RUN076 모집 확인: 카드 위 「거의 다 됐어요」48 · 카드 높이 976 · 줄 간격 86. 뒤 블러는 없음 ── */
 .idle-shell .photo-notice--recruit.photo-notice--recruit-confirm { top: 540px; height: 976px; padding: 32px; }
 .recruit-almost {
   position: absolute;
@@ -2524,15 +2647,14 @@ button.my-card-open {
   top: -80px;
   margin: 0;
   color: var(--maeuli-photo-header-fg);
-  font-size: 40px;
+  font-size: 48px; /* 카드 위 안내 글자 크기 */
   font-weight: 500;
   line-height: 64px;
 }
-.recruit-who { margin: 0; color: #064b57; font-size: 44px; font-weight: 700; line-height: 62px; }
-.idle-shell .photo-notice--recruit-confirm::before { height: 864px; }
+.recruit-who { margin: 0; color: #064b57; font-size: 64px; font-weight: 700; line-height: 80px; } /* 로그인 이름 제목 */
 .idle-shell .photo-notice--recruit .recruit-confirm { justify-content: flex-start; gap: 24px; }
-.recruit-summary { display: flex; flex-direction: column; gap: 24px; margin: 0; }
-.recruit-summary-row { display: grid; grid-template-columns: 160px 704px; gap: 24px; height: 56px; }
+.recruit-summary { display: flex; flex-direction: column; gap: 0; margin: 0; }
+.recruit-summary-row { display: grid; grid-template-columns: 160px 704px; gap: 24px; height: 86px; } /* 줄 간격 86 */
 .recruit-summary-row dt,
 .recruit-summary-row dd {
   margin: 0;
@@ -2540,7 +2662,7 @@ button.my-card-open {
   color: #064b57;
   font-size: 40px;
   font-weight: 700;
-  line-height: 56px;
+  line-height: 86px; /* 줄 높이와 같게 */
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -2548,44 +2670,97 @@ button.my-card-open {
 .recruit-confirm-actions { display: grid; grid-template-columns: 432px 432px; gap: 24px; }
 .idle-shell .photo-notice--recruit .recruit-confirm-actions .recruit-next { width: 432px; height: 120px; min-height: 120px; }
 
-/* ── RUN079 날짜 고르기 팝업: 달 이동 줄 y676 · 요일 y772 · 날짜 5줄 y836~1340 ── */
+/* 날짜 팝업 64,762 · 952×834. 칸 112 · 모서리 22. (S-10d 2041:12336 · RUN090) */
 .recruit-popup-note.is-center { text-align: center; }
-.recruit-popup--date .help-month { display: flex; flex-direction: column; flex: 0 0 auto; margin-top: 56px; gap: 0; }
-/* ‹ 120 · 제목 600 · › 120, 높이 80 */
-.recruit-popup--date .help-month-bar { display: grid; grid-template-columns: 120px 600px 120px; justify-content: space-between; align-items: center; height: 80px; }
-.recruit-popup--date .help-month-nav {
-  width: 120px; height: 80px; padding: 0; border: 0; border-radius: 20px;
-  background: transparent; color: #064b57;
+.recruit-popup--date {
+  top: 762px;
+  height: 834px;
+  padding: 28px 32px 32px;
+  border: 0;
+  border-radius: 32px;
+  box-shadow: 0 8px 20px rgba(6, 75, 87, 0.22);
 }
-.recruit-popup--date .help-month-nav svg { width: 48px; height: 48px; stroke-width: 3; }
-.recruit-popup--date .help-month-title { color: #064b57; font-size: 40px; font-weight: 700; line-height: 80px; text-align: center; }
-/* 요일 120 칸 · 사이 8 */
-.recruit-popup--date .help-month-week { display: grid; grid-template-columns: repeat(7, 120px); gap: 8px; height: 48px; margin-top: 16px; }
-.recruit-popup--date .help-month-week span { color: #064b57 !important; font-size: 40px; font-weight: 700; line-height: 48px; text-align: center; }
-/* 날짜 칸 120×88 · 줄 사이 16. 6줄인 달은 같은 높이 504 안에 줄여 넣는다 */
+.recruit-popup--date .recruit-popup-title {
+  height: 88px;
+  color: #1b3529;
+  font-size: 54px;
+  line-height: 88px;
+}
+.recruit-popup--date .help-month { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin-top: 12px; gap: 0; }
+.recruit-popup--date .help-month-bar { display: grid; grid-template-columns: 80px 1fr 80px; align-items: center; height: 60px; }
+.recruit-popup--date .help-month-nav {
+  width: 80px; height: 60px; padding: 0; border: 0; border-radius: 0;
+  background: transparent; color: #1b3529; font-size: 46px; font-weight: 700; line-height: 60px;
+}
+.recruit-popup--date .help-month-nav:disabled { opacity: 0.35; }
+.recruit-popup--date .help-month-title { color: #1b3529; font-size: 46px; font-weight: 700; line-height: 60px; text-align: center; }
+.recruit-popup--date .help-month-week { display: grid; grid-template-columns: repeat(7, 112px); gap: 12px; height: 48px; margin-top: 12px; justify-content: center; }
+.recruit-popup--date .help-month-week span { color: #1b3529 !important; font-size: 36px; font-weight: 700; line-height: 48px; text-align: center; }
 .recruit-popup--date .help-month-grid {
   display: grid;
-  grid-template-columns: repeat(7, 120px);
-  grid-auto-rows: minmax(0, 1fr);
-  column-gap: 8px;
-  row-gap: 16px;
-  height: 504px;
-  margin-top: 16px;
+  grid-template-columns: repeat(7, 112px);
+  grid-template-rows: 112px 112px;
+  gap: 12px;
+  height: 236px;
+  margin-top: 12px;
+  justify-content: center;
+  overflow: hidden;
 }
 .recruit-popup--date .help-month-day {
-  width: 120px; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: 24px;
-  background: transparent; color: #064b57 !important;
-  font-size: 40px; font-weight: 700; line-height: 64px;
+  width: 112px; height: 112px; min-height: 112px; padding: 0;
+  border: 2px solid #667870; border-radius: 22px;
+  background: #fff; color: #1b3529 !important;
+  font-size: 42px; font-weight: 700; line-height: 108px;
 }
-.recruit-popup--date .help-month-day.is-selected { background: #064b57; color: #fff !important; }
-/* 지난 날·오늘은 고를 수 없음 (시안에 없는 상태 — 흐리게만) */
-.recruit-popup--date .help-month-day.is-past { opacity: 0.3; }
-.recruit-popup--date .recruit-popup-note { margin-top: 16px !important; }
+.recruit-popup--date .help-month-day.is-selected { border-color: #064b57; background: #064b57; color: #fff !important; opacity: 1; }
+.recruit-popup--date .help-month-day.is-past { background: #f7f4f1; opacity: 0.42; }
+.recruit-popup--date .recruit-popup-note {
+  height: 70px;
+  margin-top: 16px !important;
+  color: #064b57;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 70px;
+}
+.recruit-popup--date .recruit-popup-actions { margin-top: 0; }
+/* 쪽 표시는 고른 날짜와 아래 두 버튼 사이 가운데. 색은 날짜 팝업 버튼. (2111:37189 · RUN090) */
+.recruit-date-pages {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 48px;
+  min-height: 56px;
+}
+.recruit-date-page {
+  width: 200px;
+  height: 56px;
+  border: 2px solid #064b57;
+  border-radius: 18px;
+  background: #edf5f0;
+  color: #064b57;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 52px;
+  box-shadow: 0 4px 3px rgba(6, 75, 87, 0.22);
+}
+.recruit-date-page:disabled {
+  border-color: rgba(6, 75, 87, 0.22);
+  color: rgba(6, 75, 87, 0.4);
+  box-shadow: none;
+}
+.recruit-date-page-label {
+  min-width: 110px;
+  color: #064b57;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 56px;
+  text-align: center;
+}
 
 /* ── RUN083 모집 완료 카드 (64,540 · 952×800). 위치는 시안 y 값을 그대로 띄움으로 옮김 ── */
 .idle-shell .photo-notice--recruit .recruit-done { align-items: center; justify-content: flex-start; gap: 0; padding-top: 0; }
 .idle-shell .photo-notice--recruit-confirm:has(.recruit-done) { height: 800px; padding-top: 24px; }
-.idle-shell .photo-notice--recruit-confirm:has(.recruit-confirm)::before { height: 1040px; }
 .recruit-done p { margin: 0; text-align: center; }
 .recruit-done-icon { width: 176px; height: 176px; }                                   /* y564 */
 .recruit-done-title { margin-top: 4px !important; height: 96px; color: #1b3529; font-size: 56px; font-weight: 700; line-height: 96px; } /* y744 */

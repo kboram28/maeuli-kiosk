@@ -75,43 +75,66 @@ function monthCells(yearMonth) {
   return cells;
 }
 
-/** RUN079. 모집 날짜는 한 달 달력에서 고른다. 홈의 2주 일정표와는 다른 화면이다. */
-export function MonthDatePicker({ selectedDate, onSelectDate }) {
+/** 이번 달은 오늘이 있는 주부터. 오늘보다 앞은 비우고, 오늘은 흐리게 둔다. (S-10d 2041:12292 · RUN090) */
+function visibleMonthCells(yearMonth, today) {
+  const cells = monthCells(yearMonth);
+  if (today.slice(0, 7) !== yearMonth) return cells;
+  const todayIndex = cells.indexOf(today);
+  if (todayIndex < 0) return cells;
+  const weekStart = todayIndex - (todayIndex % 7);
+  return cells.slice(weekStart).map((cell) => (cell && cell < today ? null : cell));
+}
+
+function pageOf(cells, selectedDate) {
+  const index = cells.findIndex((cell) => cell === selectedDate);
+  if (index < 0) return 0;
+  return Math.floor(Math.floor(index / 7) / 2);
+}
+
+/** RUN090. 모집 날짜 팝업. 한 번에 두 줄. 넘치면 쪽 표시로 넘긴다. (2111:37189) */
+export function MonthDatePicker({ selectedDate, onSelectDate, caption }) {
   const today = isoPlus(0);
   const [month, setMonth] = useState(() => String(selectedDate || today).slice(0, 7));
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     if (selectedDate) setMonth(String(selectedDate).slice(0, 7));
   }, [selectedDate]);
 
-  const cells = useMemo(() => monthCells(month), [month]);
+  const cells = useMemo(() => visibleMonthCells(month, today), [month, today]);
+  const pageCount = Math.max(1, Math.ceil(cells.length / 14));
+  const safePage = Math.min(page, pageCount - 1);
+  const shown = cells.slice(safePage * 14, safePage * 14 + 14);
   const [year, monthNum] = month.split('-').map(Number);
+
+  useEffect(() => {
+    setPage(pageOf(cells, selectedDate));
+  }, [month]); // 달을 바꿀 때만 쪽을 맞춘다. 날짜를 눌러도 쪽은 그대로다.
 
   return (
     <div className="help-month">
       <div className="help-month-bar">
-        <button type="button" className="help-month-nav" aria-label="이전 달" onClick={() => setMonth((current) => shiftMonth(current, -1))}>
-          <IconChevron direction="left" />
+        <button type="button" className="help-month-nav" aria-label="이전 달" disabled={month <= today.slice(0, 7)} onClick={() => setMonth((current) => shiftMonth(current, -1))}>
+          〈
         </button>
         <span className="help-month-title">{year}년 {monthNum}월</span>
         <button type="button" className="help-month-nav" aria-label="다음 달" onClick={() => setMonth((current) => shiftMonth(current, 1))}>
-          <IconChevron direction="right" />
+          〉
         </button>
       </div>
       <div className="help-month-week">
         {WEEKDAYS.map((label) => <span key={label}>{label}</span>)}
       </div>
       <div className="help-month-grid">
-        {cells.map((iso, index) => {
-          if (!iso) return <span key={`empty-${index}`} />;
-          const weekday = index % 7;
+        {shown.map((iso, index) => {
+          if (!iso) return <span key={`empty-${safePage}-${index}`} />;
           const past = iso <= today;
           const selected = selectedDate === iso;
           return (
             <button
               key={iso}
               type="button"
-              className={`help-month-day${selected ? ' is-selected' : ''}${weekday === 0 ? ' is-sun' : ''}${weekday === 6 ? ' is-sat' : ''}${past ? ' is-past' : ''}`}
+              className={`help-month-day${selected ? ' is-selected' : ''}${past ? ' is-past' : ''}`}
               disabled={past || undefined}
               onClick={() => onSelectDate?.(iso)}
             >
@@ -119,6 +142,17 @@ export function MonthDatePicker({ selectedDate, onSelectDate }) {
             </button>
           );
         })}
+      </div>
+      {caption ? <p className="recruit-popup-note is-center">{caption}</p> : null}
+      {/* 고른 날짜와 아래 버튼 사이 가운데. 두 줄이면 비워 둔다. (2111:37189 · RUN090) */}
+      <div className="recruit-date-pages">
+        {pageCount > 1 ? (
+          <>
+            <button type="button" className="recruit-date-page" disabled={safePage === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>이전</button>
+            <span className="recruit-date-page-label">{safePage + 1}/{pageCount}쪽</span>
+            <button type="button" className="recruit-date-page" disabled={safePage >= pageCount - 1} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}>다음</button>
+          </>
+        ) : null}
       </div>
     </div>
   );

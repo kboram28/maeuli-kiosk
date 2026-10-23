@@ -57,9 +57,18 @@ function FieldMark({ kind }) {
 }
 
 
-// RUN078 할 일 12개 · RUN080 장소 8개 (Figma 확정 목록)
-const TASKS = ['마을회관 주변 제초', '밭갈기', '고추 따기', '모종 심기', '잡초 뽑기', '감자 캐기', '고구마 캐기', '벼 베기', '과일 따기', '농산물 나르기', '비닐 걷기', '마을회관 청소'];
-const PLACES = ['마을회관 앞', '우리 집 앞', '우리 밭', '우리 논', '경로당 앞', '마을 주차장', '마을 입구', '공동 작업장'];
+// RUN078 할 일 6칸. 칸 안 작은 글은 고른 값에 넣지 않는다. (S-10s 2041:12238)
+const TASKS = ['심기', '밭 갈기', '풀 뽑기', '거두기', '나르기', '고치기'];
+const TASK_HINTS = {
+  심기: '모종·파종',
+  '밭 갈기': '로터리·두둑',
+  '풀 뽑기': '제초·김매기',
+  거두기: '고추·감자',
+  나르기: '수확물 옮기기',
+  고치기: '하우스·시설',
+};
+// RUN080 장소 3칸. 「말로 하기」는 입력칸을 연다.
+const PLACES = ['경로당 앞', '우리 집 앞', '말로 하기'];
 // 목록 맨 아래 항목. 고르면 그 줄이 입력칸으로 바뀌어 직접 적는다 (10/12).
 const OTHER = '기타 (직접 쓰기)';
 // 기타로 골라 놓고 비워 둔 채 넘어가려 할 때 보여 주고 읽는 문장 (10/12 · Figma S-10e · S-11e)
@@ -76,15 +85,15 @@ function timeText(code) {
   return item ? `${item.label} ${item.hint}` : slotLabel(code);
 }
 const COUNTS = [2, 3, 5, 10];
-// RUN082 준비물 12개 — 여러 개 고르면 ", "로 이어 붙인다 (예: 장갑, 모자)
-const GEAR = ['장갑', '모자', '장화', '수건', '물병', '호미', '모종삽', '바구니', '작업복', '마스크', '우비', '삽'];
+// RUN082 준비물 6칸 — 여러 개 고르면 ", "로 이어 붙인다 (예: 장갑, 모자)
+const GEAR = ['장갑', '모자', '장화', '수건', '물병', '호미'];
 
 const DEFAULT_DRAFT = {
   task: TASKS[0],
   workDate: isoPlus(7),
   timeSlot: 'MORNING',
   place: PLACES[0],
-  headcount: 10,
+  headcount: 2, // 시안 예시 인원
   equipment: '장갑, 모자',
 };
 
@@ -534,15 +543,19 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
       onToggleFontSize={onToggleFontSize}
       overlay={(
         <>
+          {/* S-10d 날짜 고르기. 오늘 이전은 흐리고, [선택 완료]로 이 화면(E-02)에 남긴다 */}
           {dateOpen ? (
-            // RUN079 날짜 고르기 — 다른 고르기 팝업과 같은 틀(64,500 · 952×1096)에 한 달 달력
-            <div className="recruit-popup-scrim" onPointerDown={(event) => { if (event.target === event.currentTarget && dateOk) setDateOpen(false); }}>
+            <div className="recruit-popup-scrim" onPointerDown={(event) => { if (event.target === event.currentTarget) setDateOpen(false); }}>
               <div className="recruit-popup recruit-popup--date" data-geometry-lock role="dialog" aria-modal="true" aria-label="날짜를 골라주세요">
                 <p className="recruit-popup-title">날짜를 골라주세요</p>
-                <MonthDatePicker selectedDate={draft.workDate} onSelectDate={(workDate) => update({ workDate })} />
-                <p className="recruit-popup-note is-center">{dateOk ? '원하는 날짜를 누른 뒤 확인해 주세요.' : '날짜는 내일부터 고를 수 있어요.'}</p>
-                <div className="recruit-popup-actions">
-                  <button type="button" className="recruit-popup-btn" disabled={!dateOk} onClick={() => setDateOpen(false)}>이 날짜로 선택</button>
+                <MonthDatePicker
+                  selectedDate={draft.workDate}
+                  onSelectDate={(workDate) => update({ workDate })}
+                  caption={draft.workDate ? `선택한 날짜 · ${dateWithWeekday(draft.workDate)}` : '날짜를 눌러 골라주세요'}
+                />
+                <div className="recruit-popup-actions is-two">
+                  <button type="button" className="recruit-popup-btn is-light" onClick={() => { setDirect((d) => ({ ...d, date: true })); setDateOpen(false); }}>직접 입력하기</button>
+                  <button type="button" className="recruit-popup-btn" disabled={!dateOk} onClick={() => setDateOpen(false)}>선택 완료</button>
                 </div>
               </div>
             </div>
@@ -550,8 +563,9 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
           {picker === 'task' ? (
             <RecruitPickPopup
               title="할 일을 골라주세요"
-              note="목록에 없으면 직접 입력해 주세요."
+              note="하실 일을 하나 골라주세요."
               options={TASKS}
+              hints={TASK_HINTS}
               selected={draft.task}
               onPick={(task) => { update({ task }); setDirect((d) => ({ ...d, task: false })); setPicker(''); }}
               onDirect={() => openDirect('task', 'task')}
@@ -561,10 +575,16 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
           {picker === 'place' ? (
             <RecruitPickPopup
               title="장소를 골라주세요"
-              note="목록에 없으면 직접 입력해 주세요."
+              note="목록에 없으면 말로 하세요."
               options={PLACES}
+              cards
               selected={draft.place}
-              onPick={(place) => { update({ place }); setDirect((d) => ({ ...d, place: false })); setPicker(''); }}
+              onPick={(place) => {
+                if (place === '말로 하기') { openDirect('place', 'place'); return; } // 말로 하기는 입력칸
+                update({ place });
+                setDirect((d) => ({ ...d, place: false }));
+                setPicker('');
+              }}
               onDirect={() => openDirect('place', 'place')}
               onClose={() => setPicker('')}
             />
@@ -572,6 +592,7 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
           {picker === 'gear' ? (
             <RecruitPickPopup
               multi
+              cards
               title="준비물을 골라주세요"
               note="필요한 물건을 여러 개 골라주세요."
               options={GEAR}
@@ -612,14 +633,24 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
             <PickField
               kind="date"
               label="날짜"
-              value={dateWithWeekday(draft.workDate)}
+              value={direct.date ? draft.workDate : dateWithWeekday(draft.workDate)}
+              placeholder="예: 2026-10-23"
               action="날짜 고르기"
+              direct={direct.date}
               invalid={!dateOk}
               onOpen={() => setDateOpen(true)}
+              onType={(text) => {
+                const digits = String(text).replace(/\D/g, '');
+                // 숫자 8자면 2026-10-23 으로 맞춘다
+                const workDate = digits.length === 8 ? `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}` : text;
+                update({ workDate });
+              }}
             />
-            <AccessibleText className={`recruit-note${dateOk && missing !== 'task' ? '' : ' is-error'}`}>
-              {missing === 'task' ? MISSING_TEXT.task : '날짜는 내일부터 고를 수 있어요.'}
-            </AccessibleText>
+            {missing === 'task' || !dateOk ? (
+              <AccessibleText className="recruit-note is-error">
+                {missing === 'task' ? MISSING_TEXT.task : '날짜는 내일부터 고를 수 있어요.'}
+              </AccessibleText>
+            ) : null}
             <HelpPress className="recruit-next" label="다음" disabled={!dateOk} onActivate={() => { if (requireFilled('task')) goToScreen('E-03'); }} />
           </section>
         ) : null}
@@ -631,7 +662,6 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
             <div className="recruit-field">
               <div className="recruit-field-head">
                 <span className="recruit-field-label"><FieldMark kind="time" />시간</span>
-                <button type="button" className="recruit-chip" onClick={() => setPicker('time')}>시간 정하기</button>
               </div>
               <div className="recruit-times">
                 {TIMES.map((item) => (
@@ -648,6 +678,10 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
                     <span className="recruit-time-hint">{item.hint}</span>
                   </div>
                 ))}
+                {/* 네 번째 칸. 글자는 두 줄, 연두색. (S-11 1847:11861 · RUN075) */}
+                <div className="recruit-time-col">
+                  <button type="button" className="recruit-chip" onClick={() => setPicker('time')}>{'시간\n정하기'}</button>
+                </div>
               </div>
             </div>
             <PickField

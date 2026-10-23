@@ -10,14 +10,33 @@ import { useEffect, useRef, useState } from 'react';
  *  - 항목 840×112 · 라운드 20 · 사이 12 · 글 44 Bold
  *  - 안내 96,1356 · 40 Bold / 버튼 96,1436 · 888×128
  *
- * 한 개 고르기(multi=false): 누르면 바로 정하고 닫힌다. 고른 줄은 진한 바탕 + ✓
+ * 한 개 고르기(multi=false): 줄을 고른 뒤 [선택 완료]로 정한다. 고른 줄은 진한 바탕 + ✓
  * 여러 개 고르기(multi=true): 체크상자를 켜고 끈 뒤 「선택 완료」로 정한다.
  * 「직접 입력하기」는 팝업을 닫고 입력칸을 연다 (onDirect).
  */
+function KeypadIcon() {
+  // 직접 입력하기 옆 키패드. (S-10s 2041:12265 · RUN078)
+  return (
+    <svg className="recruit-keypad" viewBox="0 0 48 36" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="45" height="33" rx="5" fill="none" stroke="#064b57" strokeWidth="3" />
+      <rect x="7" y="8" width="6" height="4" rx="1" fill="#064b57" />
+      <rect x="17" y="8" width="6" height="4" rx="1" fill="#064b57" />
+      <rect x="27" y="8" width="6" height="4" rx="1" fill="#064b57" />
+      <rect x="37" y="8" width="4" height="4" rx="1" fill="#064b57" />
+      <rect x="10" y="16" width="6" height="4" rx="1" fill="#064b57" />
+      <rect x="20" y="16" width="6" height="4" rx="1" fill="#064b57" />
+      <rect x="30" y="16" width="6" height="4" rx="1" fill="#064b57" />
+      <rect x="14" y="26" width="20" height="3" rx="1" fill="#064b57" />
+    </svg>
+  );
+}
+
 export default function RecruitPickPopup({
   title,
   note,
   options,
+  hints = null,
+  cards = false,
   selected,
   multi = false,
   onPick,
@@ -26,6 +45,7 @@ export default function RecruitPickPopup({
 }) {
   // 여러 개 고르기는 「선택 완료」 전까지 팝업 안에서만 들고 있는다
   const [checked, setChecked] = useState(() => (multi ? splitList(selected) : []));
+  const [picked, setPicked] = useState(() => (options.includes(selected) ? selected : '')); // 하나 고르기는 선택 완료 전까지 여기에만 둔다
   const listRef = useRef(null);
 
   // 이미 고른 항목이 목록 아래쪽이면 보이도록 내려 준다
@@ -40,15 +60,82 @@ export default function RecruitPickPopup({
     ));
   };
 
+  const tiled = Boolean(hints) && !multi; // 할 일만 2×3 칸. (S-10s 2041:12238 · RUN078)
+  const placeCards = cards && !multi; // 장소는 가로 세 칸. (S-11s 2041:12414 · RUN080)
+  const gearCards = cards && multi; // 준비물은 2×3 칸, 여러 개. 체크상자는 없다. (S-10p 2041:12655 · RUN082)
+
   return (
     // 가림막을 누르면 아무것도 바꾸지 않고 닫는다
     <div className="recruit-popup-scrim" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="recruit-popup" role="dialog" aria-modal="true" aria-label={title} data-geometry-lock>
+      <div className={`recruit-popup${tiled ? ' is-tiles' : ''}${placeCards ? ' is-place' : ''}${gearCards ? ' is-gear' : ''}`} role="dialog" aria-modal="true" aria-label={title} data-geometry-lock>
         <p className="recruit-popup-title">{title}</p>
+        {tiled || placeCards || gearCards ? <p className="recruit-popup-note">{note}</p> : null}
 
+        {tiled ? (
+          <div className="recruit-task-grid" role="listbox">
+            {options.map((option) => {
+              const isOn = option === picked;
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  role="option"
+                  aria-selected={isOn}
+                  className={`recruit-task-tile${isOn ? ' is-selected' : ''}`}
+                  onClick={() => setPicked(option)}
+                >
+                  <span className="recruit-task-name">{option}</span>
+                  <span className="recruit-task-hint">{hints[option]}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {placeCards ? (
+          <div className="recruit-place-row" role="listbox">
+            {options.map((option) => {
+              const isOn = option === picked;
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  role="option"
+                  aria-selected={isOn}
+                  className={`recruit-place-tile${isOn ? ' is-selected' : ''}`}
+                  onClick={() => setPicked(option)}
+                >
+                  {option}{isOn ? ' ✓' : ''}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {gearCards ? (
+          <div className="recruit-gear-grid" role="listbox" aria-multiselectable="true">
+            {options.map((option) => {
+              const isOn = checked.includes(option);
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  role="option"
+                  aria-selected={isOn}
+                  className={`recruit-place-tile${isOn ? ' is-selected' : ''}`}
+                  onClick={() => toggle(option)}
+                >
+                  {option}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {tiled || placeCards || gearCards ? null : (
         <ul className="recruit-popup-list" ref={listRef} role="listbox" aria-multiselectable={multi || undefined}>
           {options.map((option) => {
-            const isOn = multi ? checked.includes(option) : option === selected;
+            const isOn = multi ? checked.includes(option) : option === picked; // 눌러도 바로 닫지 않는다
             return (
               <li key={option}>
                 <button
@@ -56,7 +143,7 @@ export default function RecruitPickPopup({
                   role="option"
                   aria-selected={isOn}
                   className={`recruit-popup-item${multi ? ' is-multi' : ''}${isOn ? ' is-selected' : ''}`}
-                  onClick={() => (multi ? toggle(option) : onPick(option))}
+                  onClick={() => (multi ? toggle(option) : setPicked(option))}
                 >
                   {/* 여러 개 고르기: 왼쪽 56×56 체크상자 */}
                   {multi ? <span className="recruit-popup-box" aria-hidden="true">{isOn ? '✓' : ''}</span> : null}
@@ -66,20 +153,25 @@ export default function RecruitPickPopup({
             );
           })}
         </ul>
-
-        <p className="recruit-popup-note">{note}</p>
-
-        {multi ? (
-          // RUN082: 직접 입력하기(연한) + 선택 완료(진한) 432 + 24 + 432
-          <div className="recruit-popup-actions is-two">
-            <button type="button" className="recruit-popup-btn is-light" onClick={onDirect}>직접 입력하기</button>
-            <button type="button" className="recruit-popup-btn" onClick={() => onPick(checked.join(', '))}>선택 완료</button>
-          </div>
-        ) : (
-          <div className="recruit-popup-actions">
-            <button type="button" className="recruit-popup-btn" onClick={onDirect}>직접 입력하기</button>
-          </div>
         )}
+
+        {tiled || placeCards || gearCards ? null : <p className="recruit-popup-note">{note}</p>}
+
+        {/* 할 일·장소·준비물 모두 [직접 입력하기]와 [선택 완료] (10/22) */}
+        <div className="recruit-popup-actions is-two">
+          <button type="button" className="recruit-popup-btn is-light" onClick={onDirect}>
+            직접 입력하기
+            {tiled ? <KeypadIcon /> : null}
+          </button>
+          <button
+            type="button"
+            className="recruit-popup-btn"
+            disabled={multi ? false : !picked}
+            onClick={() => onPick(multi ? checked.join(', ') : picked)}
+          >
+            선택 완료
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -92,9 +184,9 @@ function splitList(value) {
 }
 
 /*
- * RUN081 시간 정하기 팝업 — 시작·끝 시각을 오전/오후 + 시·분 ▲▼로 맞춘다.
+ * RUN081 시간 정하기 팝업 — 시작·끝 시를 0~23, 분은 10분 ▲▼로 맞춘다. (S-11t 2041:12519)
  * 서버는 시간대 코드(MORNING·AFTERNOON·ALL_DAY)만 받으므로,
- * 「이 시간으로 선택」을 누르면 고른 범위에 맞는 시간대 코드로 바꿔 onPick 에 넘긴다.
+ * [선택 완료]를 누르면 고른 범위에 맞는 시간대 코드로 바꿔 onPick 에 넘긴다.
  *  - 끝이 낮 12시 이하 → 오전 / 시작이 낮 12시 이후 → 오후 / 그 밖 → 하루
  */
 const SLOT_RANGE = {
@@ -104,13 +196,11 @@ const SLOT_RANGE = {
 };
 
 function toParts(minutes) {
-  const h24 = Math.floor(minutes / 60) % 24;
-  return { pm: h24 >= 12, hour: h24 % 12 === 0 ? 12 : h24 % 12, minute: minutes % 60 };
+  return { hour: Math.floor(minutes / 60) % 24, minute: minutes % 60 };
 }
 
-function toMinutes({ pm, hour, minute }) {
-  const h24 = (hour % 12) + (pm ? 12 : 0);
-  return h24 * 60 + minute;
+function toMinutes({ hour, minute }) {
+  return hour * 60 + minute;
 }
 
 function slotFor(start, end) {
@@ -120,19 +210,14 @@ function slotFor(start, end) {
 }
 
 const pad = (n) => String(n).padStart(2, '0');
-const label = ({ pm, hour, minute }) => `${pm ? '오후' : '오전'} ${hour}:${pad(minute)}`;
 
 function TimeColumn({ title, value, onChange }) {
-  // 시는 1~12 순환, 분은 10분 단위 순환
-  const stepHour = (d) => onChange({ ...value, hour: ((value.hour - 1 + d + 12) % 12) + 1 });
+  // 시는 0~23 순환, 분은 10분 단위 순환. (S-11t 2041:12519 · RUN081)
+  const stepHour = (d) => onChange({ ...value, hour: (value.hour + d + 24) % 24 });
   const stepMinute = (d) => onChange({ ...value, minute: (value.minute + d * 10 + 60) % 60 });
   return (
     <div className="recruit-time-box">
       <p className="recruit-time-box-title">{title}</p>
-      <div className="recruit-ampm">
-        <button type="button" className={!value.pm ? 'is-on' : ''} aria-pressed={!value.pm} onClick={() => onChange({ ...value, pm: false })}>오전</button>
-        <button type="button" className={value.pm ? 'is-on' : ''} aria-pressed={value.pm} onClick={() => onChange({ ...value, pm: true })}>오후</button>
-      </div>
       <div className="recruit-clock">
         <div className="recruit-spin">
           <button type="button" aria-label={`${title} 시 올리기`} onClick={() => stepHour(1)}>▲</button>
@@ -146,7 +231,6 @@ function TimeColumn({ title, value, onChange }) {
           <button type="button" aria-label={`${title} 분 내리기`} onClick={() => stepMinute(-1)}>▼</button>
         </div>
       </div>
-      <p className="recruit-time-box-note">시각을 위·아래로 조절</p>
     </div>
   );
 }
@@ -163,16 +247,15 @@ export function RecruitTimePopup({ slot, onPick, onClose }) {
     <div className="recruit-popup-scrim" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="recruit-popup recruit-popup--time" role="dialog" aria-modal="true" aria-label="시간을 정해주세요" data-geometry-lock>
         <p className="recruit-popup-title">시간을 정해주세요</p>
-        {/* 고른 범위 미리보기 888×112 */}
-        <p className={`recruit-time-range${valid ? '' : ' is-error'}`}>{label(start)}  ~  {label(end)}</p>
+        <p className={`recruit-popup-note${valid ? '' : ' is-error'}`}>{valid ? '시작·끝 시간을 맞춘 뒤 선택해 주세요.' : '끝 시간은 시작 시간보다 늦어야 해요.'}</p>
         <div className="recruit-time-boxes">
           <TimeColumn title="시작 시간" value={start} onChange={setStart} />
           <TimeColumn title="끝 시간" value={end} onChange={setEnd} />
         </div>
-        <p className="recruit-popup-note">{valid ? '시작·끝 시간을 맞춘 뒤 선택해 주세요.' : '끝 시간은 시작 시간보다 늦어야 해요.'}</p>
-        <div className="recruit-popup-actions">
+        <div className="recruit-popup-actions is-two">
+          <button type="button" className="recruit-popup-btn is-light" onClick={onClose}>직접 입력하기</button>
           <button type="button" className="recruit-popup-btn" disabled={!valid} onClick={() => onPick(slotFor(startMin, endMin))}>
-            이 시간으로 선택
+            선택 완료
           </button>
         </div>
       </div>
