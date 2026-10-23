@@ -28,8 +28,7 @@ function voiceButtonLabel(id) {
   if (id === 'listen') return '듣는 중, 누르면 보내기';
   if (id === 'speak') return '말하는 중, 누르면 끊고 듣기';
   if (id === 'process') return '처리 중';
-  if (id === 'done') return '완료, 누르면 듣기';
-  if (id === 'recheck') return '다시 확인, 누르면 듣기';
+  // done·recheck 는 normalizeAiStatus 에서 idle·process 로 바뀐 뒤에 여기로 온다.
   return '대기, 누르면 말하기';
 }
 
