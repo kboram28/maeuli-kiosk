@@ -31,6 +31,8 @@ class SttOut(BaseModel):
     text: str
     language: str | None = None
     duration_sec: float | None = None
+    # [백엔드 추가] 261023 — STT 서버가 confidence를 주면(아직 안 줌) 그대로 내려준다.
+    confidence: float | None = None
 
 
 @router.post("/stt", response_model=SttOut, summary="녹음한 소리를 글자로 바꿈")
@@ -75,6 +77,9 @@ async def create_transcript(audio: UploadFile = File(...),
 
     language = data.get("language")
     duration_sec = data.get("duration_sec")
+    # [백엔드 추가] 261023 — STT 서버가 응답에 confidence(0~1)를 넣어 주면 받아서 같이 저장한다.
+    # 지금은 server_clova.py가 CLOVA 응답에서 이 값을 안 꺼내서 항상 None (모델 쪽 할 일).
+    confidence = data.get("confidence")
     # [AI 추가] 261021 음성 인식이 알아들은 말을 docker 로그에서 바로 확인
     print(
         "[stt text]",
@@ -82,16 +87,17 @@ async def create_transcript(audio: UploadFile = File(...),
             "session_id": state["session_id"],
             "text": text,
             "duration_sec": duration_sec,
+            "confidence": confidence,
         },
         flush=True,
     )
     # [AI 추가] 261021 대화 기록 파일: 알아들은 말과 걸린 시간 (이 text 가 다음 chat 의 message 로 간다). DB 저장이 실패해도 남도록 먼저 쓴다
     write_turn("stt", session_id=state["session_id"], text=text, language=language,
-               audio_sec=duration_sec, audio_bytes=len(content), ms=stt_ms)
+               audio_sec=duration_sec, audio_bytes=len(content), ms=stt_ms, confidence=confidence)
 
     # [백엔드 추가] 261020 — STT 결과 저장("음성과 얼굴 연동하기" 중 저장 부분)
     db.add(SttTranscript(stt_transcript_id=uuid.uuid4(), session_id=uuid.UUID(state["session_id"]),
-                         text=text, language=language, duration_sec=duration_sec))
+                         text=text, language=language, duration_sec=duration_sec, confidence=confidence))
     await db.commit()
 
-    return SttOut(text=text, language=language, duration_sec=duration_sec)
+    return SttOut(text=text, language=language, duration_sec=duration_sec, confidence=confidence)
