@@ -152,7 +152,7 @@ def test_request_slots_python_first(kiosk):
 
     out = kiosk.say("내일 오후 6시까지")
     assert kiosk.jev.calls == [] and kiosk.request_info.calls == 2
-    assert out["action"] == "pumasi_confirm"
+    assert out["action"] == "pumasi_request_confirm"ㅊ
     assert out["pumasi_request_state"]["apply_deadline_at"].endswith("T18:00:00+09:00")
 
 
@@ -448,19 +448,19 @@ def test_modify_at_confirm_updates_and_asks_again(kiosk, monkeypatch):
 
     kiosk.request_info.results = [pm.PumasiRequestInfo(**FULL_REQUEST)]
     out = kiosk.say("10월 20일 오전 마을회관 앞 화단 물주기 3명 모집해줘. 준비물 없고 18일 오후 6시까지", route="PUMASI_REQUEST")
-    assert out["action"] == "pumasi_confirm" and "- 모집 인원: 3명" in out["response"]
+    assert out["action"] == "pumasi_request_confirm" and "- 모집 인원: 3명" in out["response"]  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
 
     kiosk.request_info.results = [pm.PumasiRequestInfo(headcount=2, time_slot_code="AFTERNOON", time_slot_label="오후")]
     out = kiosk.say("세 명 말고 두 명으로, 오전 말고 오후로 해줘", request_confirm="modify")
     assert kiosk.request_info.calls == 2
-    assert out["action"] == "pumasi_confirm"
+    assert out["action"] == "pumasi_request_confirm"  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
     assert out["response"].startswith("말씀하신 대로 바꿨어요.\n다음 내용으로 품앗이 사람을 모집할까요?")
     assert "- 모집 인원: 2명" in out["response"] and "- 시간: 오후" in out["response"]
     assert out["pumasi_request_state"]["place"] == "마을회관 앞"  # 바꾸지 않은 값은 그대로
 
     kiosk.request_info.results = [pm.PumasiRequestInfo()]  # 새 값 없이 "장소를 바꿔줘"
     out = kiosk.say("장소를 바꿔줘", request_confirm="modify")
-    assert out["action"] == "pumasi_confirm"
+    assert out["action"] == "pumasi_request_confirm"  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
     assert out["response"].startswith("무엇을 어떻게 바꿀지 말씀해 주세요.")
 
     out = kiosk.say("응 그렇게 해", request_confirm="confirm")
@@ -475,7 +475,7 @@ def test_hold_at_confirm_shows_summary_again(kiosk):
 
     out = kiosk.say("응 아니 잠깐", request_confirm="hold")
     assert kiosk.request_info.calls == 1  # 첫 턴의 추출뿐
-    assert out["action"] == "pumasi_confirm"
+    assert out["action"] == "pumasi_request_confirm"  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
     assert out["pumasi_request_state"]["task"] == "화단 물주기"  # 모으던 내용 그대로
     assert out["response"].startswith(
         "네, 천천히 확인해 보세요. 이대로 올릴지, 바꿀 곳이 있는지, 그만둘지 말씀해 주세요.\n다음 내용으로 품앗이 사람을 모집할까요?"
@@ -540,9 +540,9 @@ def test_performance_targets_no_gpt(kiosk, monkeypatch):
     out = kiosk.say("2명")
     assert out["pumasi_request_state"]["headcount"] == 2
     out = kiosk.say(f"{deadline_day.month}월 {deadline_day.day}일 오후 6시까지")
-    assert out["action"] == "pumasi_confirm"
+    assert out["action"] == "pumasi_request_confirm"  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
     out = kiosk.say("세 명으로 바꿔줘", request_confirm="modify")  # 고치기도 새 값이 명백하면 Python
-    assert out["action"] == "pumasi_confirm" and out["pumasi_request_state"]["headcount"] == 3
+    assert out["action"] == "pumasi_request_confirm" and out["pumasi_request_state"]["headcount"] == 3  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
     out = kiosk.say("응", request_confirm="confirm")
     assert out["action"] == "PUMASI_REQUEST_COMPLETED"
     assert kiosk.gpt_calls() == 2  # 위의 장소·할 일 2회뿐
@@ -606,7 +606,7 @@ def test_other_at_confirm_that_is_about_recruiting_shows_summary(kiosk):
     kiosk.say("10월 20일 오전 마을회관 앞 화단 물주기 3명 모집해줘. 준비물 없고 18일 오후 6시까지", route="PUMASI_REQUEST")
 
     out = kiosk.say("모집은 어떻게 하는 거야", request_confirm="other", route="PUMASI_REQUEST")
-    assert out["action"] == "pumasi_confirm"
+    assert out["action"] == "pumasi_request_confirm"  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
     assert out["response"].startswith("네, 천천히 확인해 보세요.")
 
 

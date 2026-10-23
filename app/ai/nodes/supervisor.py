@@ -94,21 +94,24 @@ SUPERVISOR_SYSTEM = '''
 
 # 사용자의 답을 기다리는 단계 (이때 "됐어", "아니" 같은 말은 종료가 아니라 질문에 대한 답이다) [AI 추가] 260928
 WAITING_ACTIONS = {
+    # # 품앗이 # #
     # 품앗이 지원
     "pumasi_apply_selection": "품앗이 지원: 지원할 품앗이를 고르는 중",  # [AI 수정] 261019 PUMASI_APPLY_LIST -> pumasi_apply_selection
     "pumasi_apply_confirm": "품앗이 지원: '이 품앗이에 지원하시겠어요?'에 대한 답을 기다리는 중 (\"됐어\", \"아니\"는 지원하지 않겠다는 답)",
     "pumasi_apply_conflict_confirm": "품앗이 지원: 같은 시간대에 겹치는 두 품앗이 중 어느 것에 참여할지 답을 기다리는 중",
     # 품앗이 모집 등록
-    "PUMASI_REQUEST_COLLECTING": "품앗이 모집 등록: 날짜·시간·장소·할 일 등 모집 내용을 묻고 답을 기다리는 중 (\"됐어\", \"필요없겠다\"는 모집을 그만둔다는 답)",
-    "pumasi_confirm": "품앗이 모집 등록: '이 내용으로 모집할까요?'에 대한 답을 기다리는 중 (\"됐어\", \"그만할게\"는 등록하지 않겠다는 답)",
+    "PUMASI_REQUEST_COLLECTING": "품앗이 모집 등록: 날짜·시간·장소·할 일 등 모집 내용을 묻고 답을 기다리는 중 (\"됐어\", \"필요없겠다\"는 모집을 그만둔다는 답)",  # pumasi_request_collecting 으로 교체 제안 
+    "pumasi_request_confirm": "품앗이 모집 등록: '이 내용으로 모집할까요?'에 대한 답을 기다리는 중 (\"됐어\", \"그만할게\"는 등록하지 않겠다는 답)",  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
     # 품앗이 지원 취소
     "pumasi_cancel_selection": "품앗이 지원 취소: 취소할 품앗이를 고르는 중 (\"됐어\", \"그냥 둘래\"는 취소를 그만둔다는 답)",  # [AI 수정] 261019 PUMASI_CANCEL_LIST -> pumasi_cancel_selection
     "pumasi_cancel_confirm": "품앗이 지원 취소: '정말 취소할까요?'에 대한 답을 기다리는 중",
     
+    # # 장터 # #
     # 장터 주문 취소 [AI 추가] 260929
     "market_cancel_selection": "장터 주문 취소: 취소할 물건을 고르는 중 (\"됐어\", \"그냥 둘래\"는 취소를 그만둔다는 답)",  # [AI 수정] 261019 MARKET_CANCEL_LIST -> market_cancel_selection
     "market_cancel_confirm": "장터 주문 취소: '이 주문을 정말 취소할까요?'에 대한 답을 기다리는 중",
     
+    # # 사용자 요청 # #
     # 정보 수정 요청 [AI 추가] 261015
     "info_change_confirm": "정보 수정 요청: 요약 문장을 들려주고 '이 내용이 맞나요?'에 대한 답을 기다리는 중 (\"아니\"는 요약이 틀렸다는 답, \"됐어\"는 요청을 그만둔다는 답)",
     # 이용 후기·건의 [AI 추가] 261015
