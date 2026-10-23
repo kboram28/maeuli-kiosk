@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { ApiError } from '../api/client';
-import { deleteFaceRegistration, getMyHelpBalance, getMyProfile, removeWelfareInterest } from '../api/kiosk';
+import { deleteFaceRegistration, getMyHelpBalance, getMyMarketRequests, getMyProfile, removeWelfareInterest } from '../api/kiosk';
 import { reopenIdentity } from '../guestAccess';
 import { toKoreanDate, weekdayShort } from '../helpFormat';
 import { FACE_ON } from '../kiosk/face/faceConfig';
 import { loadMyApplicationBundle } from '../kiosk/face/myApplications';
-import { applicationCounts, filterRows, nearestUpcoming, WHEN_SUFFIX } from '../kiosk/face/myApplicationRows';
+import { applicationCounts, filterRows, formatWon, marketVisitBox, nearestUpcoming, WHEN_SUFFIX } from '../kiosk/face/myApplicationRows';
 import { myInfoBackTarget, setMyInfoBackHandler, setMyInfoInner } from '../kiosk/face/myInfoNav';
 import { faceManageEntry, myInfoView } from '../kiosk/face/myInfoView';
 import { helpBalanceFromApi, profileFromApi } from '../kiosk/face/myInfoFacts';
@@ -145,6 +145,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   const [welfareError, setWelfareError] = useState(false);
   const [removeErrorId, setRemoveErrorId] = useState('');
   const [visit, setVisit] = useState(null);
+  const [marketVisits, setMarketVisits] = useState(null);
   const [profile, setProfile] = useState(null);
   const [profileError, setProfileError] = useState(false);
   const [balance, setBalance] = useState(null);
@@ -162,6 +163,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   const shown = rows ? filterRows(rows, filter) : [];
   const counts = applicationCounts(rows || []);
   const nearest = rows ? nearestUpcoming(shown, kstToday()) : null;
+  const marketBox = rows && filter === 'MARKET' ? marketVisitBox(rows, marketVisits, kstToday()) : null;
   const pageCount = Math.max(1, Math.ceil(shown.length / HISTORY_PAGE));
   const safePage = Math.min(histPage, pageCount - 1);
   const pageRows = shown.slice(safePage * HISTORY_PAGE, safePage * HISTORY_PAGE + HISTORY_PAGE);
@@ -223,6 +225,15 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     return () => {
       gone = true;
     };
+  }, [panel]);
+
+  useEffect(() => {
+    if (panel !== 'history') return undefined;
+    let gone = false;
+    getMyMarketRequests({ limit: 20 })
+      .then((data) => { if (!gone) setMarketVisits(data?.visits || []); })
+      .catch(() => { if (!gone) setMarketVisits([]); });
+    return () => { gone = true; };
   }, [panel]);
 
   useEffect(() => {
@@ -290,7 +301,12 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   useSpokenLines(panel === 'history', [
     '내 신청 내역',
     '신청한 내용과 진행 상태를 확인해요.',
-    ...(nearest ? [nearest.title] : []),
+    ...(marketBox ? [
+      marketBox.when,
+      '총 예상 내역',
+      `총 주문 ${marketBox.orderCount}건, 총 예상금액${marketBox.amount == null ? '' : ` ${formatWon(marketBox.amount)}`}`,
+      '가격은 좀 달라질 수 있어요.',
+    ] : (nearest ? [nearest.title] : [])),
     ...(rows && shown.length === 0 && !listError ? ['아직 신청한 내역이 없어요.'] : []),
   ]);
   useSpokenLines(panel === 'face', faceCopy.spoken);
@@ -534,8 +550,16 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
           <AccessibleText as="h1" className="my-hist-title">내 신청 내역</AccessibleText>
           <AccessibleText className="my-hist-guide">신청한 내용과 진행 상태를 확인해요.</AccessibleText>
           {rows ? (
-            <div className="my-next">
-              {nearest ? (
+            // S-35h 1382:8418 흰 박스. 탭마다 같은 952×445. 그 탭의 가장 가까운 신청만 담는다.
+            <div className={`my-next${filter === 'MARKET' ? ' my-next--market' : ''}`}>
+              {filter === 'MARKET' && marketBox ? (
+                <>
+                  <AccessibleText className="my-next-when">{marketBox.when}</AccessibleText>
+                  <AccessibleText as="strong" className="my-next-title">총 예상 내역</AccessibleText>
+                  <AccessibleText className="my-next-guide">{`총 주문 ${marketBox.orderCount}건, 총 예상금액${marketBox.amount == null ? '' : ` ${formatWon(marketBox.amount)}`}`}</AccessibleText>
+                  <AccessibleText className="my-next-note">가격은 좀 달라질 수 있어요.</AccessibleText>
+                </>
+              ) : nearest ? (
                 <>
                   <AccessibleText className="my-next-kicker">가장 가까운 일</AccessibleText>
                   <AccessibleText className="my-next-guide">가장 가까운 날짜의 신청을 먼저 보여드려요.</AccessibleText>
@@ -545,7 +569,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
               ) : (
                 <>
                   <AccessibleText className="my-next-kicker">내 신청 안내</AccessibleText>
-                  <AccessibleText className="my-next-guide">신청한 내용과 진행 상태를 여기에서 확인해요.</AccessibleText>
+                  <AccessibleText className="my-next-guide">신청한 내용과 진행 상태를 이곳에서 확인해요.</AccessibleText>
                 </>
               )}
             </div>

@@ -2038,34 +2038,81 @@ button.my-card-open {
   font-weight: var(--fw-bold);
 }
 
-/* S-35h 1382:8418 신청 내역. 한 줄 112, 한 쪽에 4줄. 세로로 밀지 않는다. */
-.my-next {
-  margin-top: 28px;
-  padding: 28px 32px;
+/* S-35h 1382:8418 신청 내역. 한 줄 112, 한 쪽에 4줄. 세로로 밀지 않는다.
+   흰 박스는 탭과 상관없이 화면 56,437 · 952×445 · 흰 94%. */
+.my-hist .my-next {
+  position: relative;
+  left: -8px;
+  box-sizing: border-box;
+  width: 952px;
+  height: 445px;
+  margin-top: 23px;
+  padding: 24px 32px;
+  overflow: hidden;
   border-radius: 32px;
-  background: var(--maeuli-photo-white);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(24px);
 }
 
 .photo-shell .my-next-kicker,
 .photo-shell .my-next-guide,
 .photo-shell .my-next-when {
   display: block;
-  color: var(--maeuli-photo-header-fg);
-  font-size: 32px;
-  line-height: 44px;
+  color: #1b2935;
+  font-size: 28px;
+  line-height: 42px;
+}
+
+.photo-shell .my-next-kicker {
+  font-size: 30px;
+  font-weight: var(--fw-bold);
+  line-height: 42px;
 }
 
 .photo-shell .my-next-guide {
-  margin-top: 4px;
+  margin-top: 10px;
 }
 
 .photo-shell .my-next-title {
   display: block;
-  margin-top: 16px;
-  color: var(--maeuli-photo-header-fg);
-  font-size: 48px;
+  margin-top: 26px;
+  color: #1b2935;
+  font-size: 38px;
   font-weight: var(--fw-bold);
-  line-height: 64px;
+  line-height: 48px;
+}
+
+.photo-shell .my-next-when {
+  margin-top: 20px;
+}
+
+/* 공동구매 탭은 같은 박스에 방문일·총 예상 내역을 넣는다. */
+
+.photo-shell .my-next--market .my-next-when,
+.photo-shell .my-next--market .my-next-title,
+.photo-shell .my-next--market .my-next-guide,
+.photo-shell .my-next--market .my-next-note {
+  color: #1b2935;
+}
+
+.photo-shell .my-next--market .my-next-when {
+  margin-top: 0;
+  font-size: 38px;
+  font-weight: var(--fw-bold);
+  line-height: 48px;
+}
+
+.photo-shell .my-next--market .my-next-title {
+  margin-top: 16px;
+  font-size: 38px;
+  line-height: 48px;
+}
+
+.photo-shell .my-next--market .my-next-guide,
+.photo-shell .my-next--market .my-next-note {
+  margin-top: 12px;
+  font-size: 32px;
+  line-height: 44px;
 }
 
 .my-filter {

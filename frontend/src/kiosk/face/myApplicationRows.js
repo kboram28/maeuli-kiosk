@@ -157,6 +157,30 @@ export function applicationCounts(rows) {
   };
 }
 
+/** 공동구매 탭 흰 박스. 가까운 방문일 1건의 주문 수와 예상금액. 금액이 없으면 null. */
+export function marketVisitBox(rows, visits, today) {
+  const market = filterRows(rows, 'MARKET');
+  if (!market.length) return null;
+  const upcoming = nearestUpcoming(market, today);
+  const picked = upcoming || [...market].sort((a, b) => String(b.referenceDate).localeCompare(String(a.referenceDate)))[0];
+  const day = String(picked?.referenceDate || '').slice(0, 10);
+  const visit = (visits || []).find((item) => String(item?.visit_date || '').slice(0, 10) === day);
+  const fromVisit = (visit?.items || []).length;
+  const fromRow = (picked?.items || []).length;
+  const total = visit?.expected_total;
+  const rawAmount = total?.amount;
+  const amount = typeof rawAmount === 'number' && (rawAmount > 0 || !total?.excluded_item_count) ? rawAmount : null;
+  return {
+    when: visitTitle(day),
+    orderCount: fromVisit || fromRow,
+    amount,
+  };
+}
+
+export function formatWon(amount) {
+  return `${Number(amount).toLocaleString('ko-KR')}원`;
+}
+
 /** 지금 탭에서 오늘 이후로 날짜가 가장 가까운 신청 1건. 없으면 null. */
 export function nearestUpcoming(rows, today) {
   const day = String(today || '').slice(0, 10);
