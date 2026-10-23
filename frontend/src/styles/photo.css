@@ -588,6 +588,12 @@
   pointer-events: none;
 }
 
+/* 240 칸의 번호 원(왼쪽 72) 안 20. 칸이 2 아래라 화면 304, 567 */
+.photo-id-card .photo-step-check {
+  top: -3px;
+  left: 92px;
+}
+
 .photo-step-arrow {
   width: 80px;
   height: 160px;
@@ -1810,6 +1816,380 @@ button.my-card-open {
   font-size: 40px;
   line-height: 56px;
   text-align: center;
+}
+
+/* S-35r 2212:18481 복지 관심. 줄은 신청 카드와 같은 글자, 버튼만 나란히 둔다. */
+.my-welfare-list {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  margin-top: 40px;
+  max-height: 980px;
+  overflow: auto;
+}
+
+.my-welfare-card {
+  width: 952px;
+  margin: 0;
+}
+
+.my-welfare-card .my-card-main {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.my-welfare-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 16px;
+  margin-left: auto;
+}
+
+.my-welfare-actions .photo-teal,
+.my-welfare-drop {
+  width: 160px;
+  height: 96px;
+  box-shadow: none;
+}
+
+.my-welfare-drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid var(--maeuli-photo-teal);
+  border-radius: 28px;
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-teal);
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+}
+
+.photo-shell .my-welfare-empty {
+  height: auto;
+  margin-top: 48px;
+}
+
+.my-welfare-error {
+  display: block;
+  margin: 12px 0 0;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 32px;
+  line-height: 44px;
+}
+
+.my-welfare-more {
+  width: 952px;
+  margin-top: 32px;
+}
+
+.my-profile-talk:disabled {
+  opacity: 0.45;
+}
+
+.my-profile-card {
+  display: flex;
+  flex-direction: column;
+  width: 952px;
+  margin-top: 32px;
+  padding: 8px 36px;
+  border-radius: 32px;
+  background: var(--maeuli-photo-white);
+}
+
+.my-profile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 112px;
+  border-bottom: 2px solid var(--maeuli-photo-row);
+}
+
+.my-profile-row:last-child {
+  border-bottom: 0;
+}
+
+.my-profile-row > span:not(.my-pill) {
+  color: var(--maeuli-photo-header-fg);
+  font-size: 40px;
+  line-height: 56px;
+}
+
+.my-profile-row > strong,
+.my-help-copy strong {
+  color: var(--maeuli-photo-header-fg);
+  font-size: 44px;
+  font-weight: var(--fw-bold);
+  line-height: 62px;
+  text-align: right;
+}
+
+.my-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 160px;
+  height: 64px;
+  margin: 0;
+  padding: 0 20px;
+  border-radius: 32px;
+  background: var(--maeuli-photo-card-label);
+  color: var(--maeuli-photo-forest);
+  font-size: 32px;
+  font-weight: var(--fw-bold);
+  line-height: 44px;
+}
+
+.photo-shell .my-profile-note {
+  display: block;
+  width: 952px;
+  margin: 20px 0 0;
+  padding: 28px 32px;
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--maeuli-photo-header-fg);
+  font-size: 36px;
+  line-height: 52px;
+}
+
+.my-help-counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  width: 952px;
+  margin-top: 36px;
+}
+
+.my-help-count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 180px;
+  border-radius: 28px;
+  background: var(--maeuli-photo-teal);
+  color: var(--maeuli-photo-white);
+}
+
+.my-help-count span,
+.my-help-count strong {
+  color: var(--maeuli-photo-white);
+  text-align: center;
+}
+
+.my-help-count span {
+  font-size: 36px;
+  line-height: 48px;
+}
+
+.my-help-count strong {
+  font-size: 56px;
+  font-weight: var(--fw-bold);
+  line-height: 72px;
+}
+
+.photo-shell .my-help-sentence,
+.photo-shell .my-help-recent {
+  display: block;
+  margin: 28px 0 0;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 40px;
+  line-height: 56px;
+}
+
+.photo-shell .my-help-recent {
+  font-weight: var(--fw-bold);
+}
+
+.my-help-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.my-help-copy strong,
+.my-help-copy span {
+  text-align: left;
+}
+
+.my-help-copy span {
+  color: var(--maeuli-photo-header-fg);
+  font-size: 36px;
+  font-weight: var(--fw-regular);
+  line-height: 48px;
+}
+
+.my-help-all {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 952px;
+  height: 120px;
+  margin-top: 32px;
+  border: 3px solid var(--maeuli-photo-teal);
+  border-radius: 28px;
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-teal);
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+}
+
+/* S-35h 1382:8418 신청 내역. 한 줄 112, 한 쪽에 4줄. 세로로 밀지 않는다. */
+.my-next {
+  margin-top: 28px;
+  padding: 28px 32px;
+  border-radius: 32px;
+  background: var(--maeuli-photo-white);
+}
+
+.photo-shell .my-next-kicker,
+.photo-shell .my-next-guide,
+.photo-shell .my-next-when {
+  display: block;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 32px;
+  line-height: 44px;
+}
+
+.photo-shell .my-next-guide {
+  margin-top: 4px;
+}
+
+.photo-shell .my-next-title {
+  display: block;
+  margin-top: 16px;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 48px;
+  font-weight: var(--fw-bold);
+  line-height: 64px;
+}
+
+.my-filter {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 12px;
+  border-radius: 24px;
+  background: #e4f1ea;
+}
+
+.my-filter button {
+  flex: 1 1 0;
+  height: 72px;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-teal);
+  font-size: 32px;
+  font-weight: var(--fw-bold);
+}
+
+.my-filter button.is-on {
+  background: var(--maeuli-photo-teal);
+  color: var(--maeuli-photo-white);
+}
+
+.my-hist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.my-hist-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 112px;
+  padding: 0 16px;
+  border-radius: 24px;
+  background: #e4f1ea;
+}
+
+.my-hist-kind,
+.my-hist-state {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  padding: 0 14px;
+  border-radius: 16px;
+  font-size: 28px;
+  font-weight: var(--fw-bold);
+  line-height: 36px;
+  white-space: nowrap;
+}
+
+.my-hist-kind {
+  background: var(--maeuli-photo-teal);
+  color: var(--maeuli-photo-white);
+}
+
+.my-hist-state {
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-teal);
+}
+
+.my-hist-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.photo-shell .my-hist-copy strong,
+.photo-shell .my-hist-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-shell .my-hist-copy strong {
+  color: var(--maeuli-photo-header-fg);
+  font-size: 36px;
+  font-weight: var(--fw-bold);
+  line-height: 48px;
+}
+
+.photo-shell .my-hist-copy span {
+  color: var(--maeuli-photo-header-fg);
+  font-size: 28px;
+  line-height: 36px;
+}
+
+.my-hist-detail {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  padding: 0 14px;
+  border: 2px solid var(--maeuli-photo-teal);
+  border-radius: 16px;
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-teal);
+  font-size: 28px;
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
+}
+
+.my-hist-detail:disabled {
+  opacity: 0.45;
+}
+
+.my-hist .photo-notice-pager {
+  height: 128px;
+  margin-top: 24px;
+}
+
+.my-hist .photo-notice-page-label {
+  color: var(--maeuli-photo-header-fg);
 }
 
 /* RUN045 등록됨 1349:17520 · RUN048 미등록 1349:17595 · RUN049 얼굴 로그인 1349:17610 */

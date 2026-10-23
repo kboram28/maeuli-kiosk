@@ -89,6 +89,20 @@ export function marketGroupsFromApplications(items) {
   return [...groups.values()];
 }
 
+/** GET /api/me/applications 의 welfare[]. 관심 등록 시각은 「10월 13일 관심 등록」. */
+export function welfareRowsFromApplications(data) {
+  return (data?.welfare || []).flatMap((item) => {
+    const programId = item?.item_id || '';
+    if (!programId) return [];
+    const day = toKoreanDate(item?.created_at);
+    return [{
+      programId,
+      title: item?.title || '',
+      savedAt: day ? `${day} 관심 등록` : '관심 등록',
+    }];
+  });
+}
+
 /** GET /api/me/applications 응답에서 이 화면 탭(품앗이·공동구매·농기계)만 고른다. 복지는 빠진다. */
 export function rowsFromApplications(data) {
   const rows = [];
@@ -141,4 +155,20 @@ export function applicationCounts(rows) {
     MARKET: rows.filter((row) => row.category === 'MARKET').length,
     EQUIPMENT: rows.filter((row) => row.category === 'EQUIPMENT').length,
   };
+}
+
+/** 지금 탭에서 오늘 이후로 날짜가 가장 가까운 신청 1건. 없으면 null. */
+export function nearestUpcoming(rows, today) {
+  const day = String(today || '').slice(0, 10);
+  let best = null;
+  let bestDay = '';
+  for (const row of rows || []) {
+    const ref = String(row?.referenceDate || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ref) || ref < day) continue;
+    if (!best || ref < bestDay) {
+      best = row;
+      bestDay = ref;
+    }
+  }
+  return best;
 }

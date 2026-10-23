@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applicationCounts, filterRows, marketGroupsFromApplications, mergeCartLines, rowsFromApplications, rowsFromLegacy } from './myApplicationRows';
+import { applicationCounts, filterRows, marketGroupsFromApplications, mergeCartLines, nearestUpcoming, rowsFromApplications, rowsFromLegacy, welfareRowsFromApplications } from './myApplicationRows';
 
 describe('내 신청 내역 줄', () => {
   const data = {
@@ -59,5 +59,17 @@ describe('내 신청 내역 줄', () => {
     const rows = rowsFromApplications(data);
     expect(applicationCounts(rows)).toEqual({ ALL: 3, PUMASI: 1, MARKET: 1, EQUIPMENT: 1 });
     expect(filterRows(rows, 'PUMASI')).toHaveLength(1);
+  });
+
+  it('복지 관심은 제목과 등록일로만 고른다', () => {
+    expect(welfareRowsFromApplications({
+      welfare: [{ item_id: 'WP-1', title: '돌봄', created_at: '2026-10-13T09:00:00' }],
+    })).toEqual([{ programId: 'WP-1', title: '돌봄', savedAt: '10월 13일 관심 등록' }]);
+  });
+
+  it('오늘 이후 가장 가까운 신청 한 건만 고른다', () => {
+    const rows = rowsFromApplications(data);
+    expect(nearestUpcoming(rows, '2026-10-16')?.category).toBe('MARKET');
+    expect(nearestUpcoming(rows, '2026-10-21')).toBeNull();
   });
 });
