@@ -110,6 +110,7 @@
   top: 23px; /* HeaderStatus y23 — 머리글과 같은 줄 */
   z-index: 3;
   display: flex;
+  flex: 0 0 auto; /* styles.css 의 .idle-ai-status 를 지운 뒤에도 버튼이 줄어들지 않게 */
   align-items: center; /* 아이콘·글자 세로 가운데 */
   justify-content: flex-start; /* 아이콘을 왼쪽 끝에 두고 글자를 뒤에 잇는다 */
   gap: 12px; /* 아이콘–글자 간격 */

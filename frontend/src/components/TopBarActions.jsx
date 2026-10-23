@@ -2,28 +2,10 @@ import { useEffect, useState } from 'react';
 import { getAiStatusIcon, normalizeAiStatus } from '../kiosk/aiStatusIcon';
 import { emit, VOICE_TOGGLE } from '../kiosk/events';
 import { goToScreen } from '../screenFlow';
-import AIStatusIcon from './AIStatusIcon';
 import LoginIcon from './icons/LoginIcon';
 import LogoutIcon from './icons/LogoutIcon';
 
-/* 상단 오른쪽 AI 상태. 누르면 듣기 신호만 보낸다. 마이크 판단은 voice 가 한다. */
-/* done·recheck 는 normalizeAiStatus 에서 idle·process 로 바뀜. 이 목록은 4개만 둔다. */
-const AI_STATES = [
-  { id: 'idle', label: '대기' },
-  { id: 'listen', label: '듣는 중' },
-  { id: 'process', label: '처리 중' },
-  { id: 'speak', label: '말하는 중' },
-];
-
-/* 기존 짧은 이름 → 옛 아이콘이 받는 상태값. 이벤트 id(listen 등)는 그대로 둔다. */
-/* done·recheck 는 normalizeAiStatus 에서 idle·process 로 바뀜. */
-const ICON_STATUS = {
-  idle: 'idle',
-  listen: 'listening',
-  process: 'processing',
-  speak: 'speaking',
-};
-
+/* 상단 AI 상태. 누르면 듣기 신호만 보낸다. 마이크 판단은 voice 가 한다. */
 function voiceButtonLabel(id) {
   if (id === 'listen') return '듣는 중, 누르면 보내기';
   if (id === 'speak') return '말하는 중, 누르면 끊고 듣기';
@@ -61,7 +43,7 @@ export function PhotoAiStatus() {
       aria-label={voiceButtonLabel(statusId)}
       onClick={() => emit(VOICE_TOGGLE)}
     >
-      {/* 자리는 예전 새싹과 같은 100×112. 그림만 그 자리에서 크게 겹친다. */}
+      {/* HeaderStatus 아이콘 칸. 크기는 CSS 211.2 이고 그림은 칸을 가득 채운다. */}
       <span className="ai-status-icon-slot">
         <img
           className="ai-status-icon-img"
@@ -72,32 +54,6 @@ export function PhotoAiStatus() {
         />
       </span>
       <span>{PHOTO_LABEL[statusId] || '대기 중'}</span>
-    </button>
-  );
-}
-
-function AiStatusButton() {
-  const [statusIndex, setStatusIndex] = useState(0);
-  const status = AI_STATES[statusIndex];
-
-  useEffect(() => {
-    const onStatus = (event) => {
-      const index = AI_STATES.findIndex((item) => item.id === event.detail?.id);
-      if (index >= 0) setStatusIndex(index);
-    };
-    window.addEventListener('kiosk-ai-status', onStatus);
-    return () => window.removeEventListener('kiosk-ai-status', onStatus);
-  }, []);
-
-  return (
-    <button
-      type="button"
-      className="idle-ai-status"
-      data-voice-control=""
-      aria-label={voiceButtonLabel(status.id)}
-      onClick={() => emit(VOICE_TOGGLE)}
-    >
-      <AIStatusIcon status={ICON_STATUS[status.id]} />
     </button>
   );
 }
@@ -140,7 +96,7 @@ function AuthButton({ authAction, onLogin, onExit }) {
 export default function TopBarActions({ authAction = 'logout', onLogin, onExit }) {
   return (
     <div className="idle-top-actions">
-      <AiStatusButton />
+      {/* 옛 AI 상태 버튼은 머리글 PhotoAiStatus 로 옮겼다. 여기에는 로그인·종료만 남긴다. */}
       <AuthButton authAction={authAction} onLogin={onLogin} onExit={onExit} />
     </div>
   );
