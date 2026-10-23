@@ -9,7 +9,7 @@
 # ============================================================
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_session
 from app.core.errors import AppError, notice_unavailable
 from app.core.kiosk import require_valid_session
+from app.core.time import now_kst
 from app.models.mvp import (
     Notice,
     NoticeEvent,
@@ -128,9 +129,23 @@ def _sentences(text: str | None, limit: int = 30) -> list[str]:
     return [p.strip() for p in parts if p.strip()][:limit]
 
 
+_EVENT_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _event_date_passed(event_date: str | None, today: date) -> bool:
+    """[백엔드 추가] 261023 — event_date가 'YYYY-MM-DD'로만 깔끔하게 적혀 있고 그 날짜가
+    지났을 때만 끝났다고 본다. 시각·기간("부터 약 한 달")·반복("매주 금요일")·모호한 표기는
+    끝났는지 단정할 수 없으니 그대로 보여준다(팀 결정: 단정하지 않고 알려주기)."""
+    if not event_date or not _EVENT_DATE_RE.match(event_date.strip()):
+        return False
+    return date.fromisoformat(event_date.strip()) < today
+
+
 async def _village_notices(db: AsyncSession, village_id: uuid.UUID, category: str | None,
-                            date: str | None = None):
-    """이 마을에 공개된(게시 중, 게시 시작 후) 공지의 최신 버전들, 게시 시작이 최근인 순."""
+                            date_filter: str | None = None):
+    """이 마을에 공개된(게시 중, 게시 시작 후) 공지의 최신 버전들, 게시 시작이 최근인 순.
+    [백엔드 수정] 261023 — 행사 날짜(event_date)가 이미 지난 공지는 안 보여준다(팀 결정).
+    date_filter로 특정 날짜를 직접 찾는 경우는(과거 공지를 일부러 찾는 것일 수 있어) 그대로 둔다."""
     stmt = (select(Notice, NoticeVersion)
             .join(NoticeVersion, NoticeVersion.notice_id == Notice.notice_id)
             .join(NoticeTargetVillage, NoticeTargetVillage.notice_id == Notice.notice_id)
@@ -139,15 +154,19 @@ async def _village_notices(db: AsyncSession, village_id: uuid.UUID, category: st
                    NoticeVersion.publish_start <= datetime.now(timezone.utc)))
     if category:
         stmt = stmt.where(NoticeVersion.category_code == category)
-    if date:
+    if date_filter:
         # 명세 v15.2: date(선택) — 공지 원문에 명시된 일정(event_date) 기준으로 거른다
-        stmt = stmt.where(NoticeVersion.event_date == date)
+        stmt = stmt.where(NoticeVersion.event_date == date_filter)
     latest: dict[uuid.UUID, tuple] = {}
     for notice, version in (await db.execute(stmt)).all():
         cur = latest.get(notice.notice_id)
         if cur is None or version.version_no > cur[1].version_no:
             latest[notice.notice_id] = (notice, version)
-    return sorted(latest.values(), key=lambda nv: (nv[1].publish_start, nv[1].version_no), reverse=True)
+    results = sorted(latest.values(), key=lambda nv: (nv[1].publish_start, nv[1].version_no), reverse=True)
+    if date_filter:
+        return results  # 특정 날짜를 직접 찾는 거라 지난 날짜여도 그대로 보여준다
+    today = now_kst().date()
+    return [nv for nv in results if not _event_date_passed(nv[1].event_date, today)]
 
 
 async def _published_notice(db: AsyncSession, notice_id: uuid.UUID, village_id: uuid.UUID) -> Notice:

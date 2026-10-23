@@ -85,21 +85,29 @@ def _requests_with_end(pcm_path: Path, caught_up: threading.Event):
         # CLOVA 는 오디오를 실시간 속도로 0.4초씩 처리하고, epFlag=True 를 받으면 그때까지 처리한 데서 끊는다.
     )
 
-def model_recognize(pcm_path: Path) -> str:
+def model_recognize(pcm_path: Path) -> tuple[str, float | None]:  # [AI 수정] 261023
     audio_ms = pcm_path.stat().st_size / 32  # 16000Hz × 2byte × 1ch = 32byte/ms
     caught_up = threading.Event()
     responses = model.recognize(_requests_with_end(pcm_path, caught_up), metadata=METADATA, timeout=CLOVA_TIMEOUT_SEC)
     texts = []
+    confidences = []  # [AI 추가] 261023 조각마다 오는 transcription.confidence
     for response in responses:
         contents = json.loads(response.contents)
         if "transcription" in contents.get("responseType", []):
             transcription = contents.get("transcription") or {}
-            texts.append(transcription.get("text", ""))
+            text = transcription.get("text", "")  # [AI 추가] 261023
+            texts.append(text)
+            c = transcription.get("confidence")  # [AI 추가] 261023 숫자가 아니면(null 등) 건너뛴다 → text 인식까지 실패시키지 않게
+            if isinstance(c, (int, float)) and text.strip():
+                confidences.append(float(c))
             if transcription.get("endTimestamp", 0) >= audio_ms - PAD_SEC * 1000:  # 원래 녹음 끝까지 처리됨
                 caught_up.set()
 
+    # [AI 추가] 261023 낮으면 전체 재확인하는 용도라 가장 낮은 조각 기준(한 조각만 틀려도 재확인). 0.0~1.0 으로 맞춘다.
+    confidence = min(max(min(confidences), 0.0), 1.0) if confidences else None
+
     # 조각마다 띄어쓰기가 이미 들어 있다("지", " 뭐가", " 있는지 ", "좀 들", "어보자 ") → 그대로 이어 붙인다.
-    return "".join(texts).strip()
+    return "".join(texts).strip(), confidence
 
 
 @app.get("/health")
@@ -118,13 +126,14 @@ async def transcribe(audio: UploadFile = File(...)):
 
         # docker compose logs -f api stt | findstr /C:"stt timing" 으로 시간 측정
         t0 = time.perf_counter()
-        text = await run_in_threadpool(model_recognize, pcm_path)
+        text, confidence = await run_in_threadpool(model_recognize, pcm_path)  # [AI 수정] 261023
         duration = pcm_path.stat().st_size / 32000 - PAD_SEC  # 16000Hz × 2byte × 1ch, 붙인 무음 제외
-        print(f"[stt timing] model = {time.perf_counter() - t0:.2f}s audio={duration:.1f}s", flush=True)
+        print(f"[stt timing] model = {time.perf_counter() - t0:.2f}s audio={duration:.1f}s conf={confidence}", flush=True)  # [AI 수정] 261023 기준값 정할 때 conf 분포 확인용
         
         return {
             "status": "success",
             "text": text,
+            "confidence": confidence,  # [AI 추가] 261023
             "language": "ko",
             "duration_sec": duration,
         }

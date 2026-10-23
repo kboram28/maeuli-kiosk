@@ -106,6 +106,16 @@ def route_village_info(state: AppState):
 
 
 # NOTICE_BROWSE : 마을 공지 목록을 보여달라는 요청 — village_info 가 읽은 조건으로 Python 검색만 한다 (LLM 없음)
+def notice_list_action(q) -> str:  # [AI 추가] 261022 공지 종류별로 분류
+    if q.source == "VILLAGE_HEAD":  # 마을이장
+        return "OPEN_VILLAGE_HEAD_NOTICE_LIST"
+    if q.source == "LOCAL_GOV":  # 지역
+        return "OPEN_LOCAL_GOV_NOTICE_LIST"
+    if q.category == "WELFARE":  # 복지
+        return "OPEN_WELFARE_NOTICE_LIST"
+    
+    return "OPEN_NOTICE_LIST"
+
 def browse_notices_node(state: AppState):
     notices, error = load_notice_list(state)
     if error:
@@ -136,7 +146,7 @@ def browse_notices_node(state: AppState):
         if not found:
             return {
                 "notice_list": notices,
-                "action": "OPEN_NOTICE_LIST",
+                "action": notice_list_action(q),
                 "notice_context": {**context, "items": []},
                 "response": f"{condition} 조건에 맞는 마을 소식이 없어요.\n다른 조건으로 찾아보시겠어요?",
             }
@@ -161,7 +171,7 @@ def browse_notices_node(state: AppState):
 
     return {
         "notice_list": notices,
-        "action": "OPEN_NOTICE_LIST",
+        "action": notice_list_action(q),
         "notice_context": {**context, "items": shown},  # [AI 수정] 260929 화면에 보여준 목록 (번호 선택 기준)
         "response": "\n".join(lines),  # 화면·자막·테스트에는 공지 목록까지 전부 보여준다
         "speech": [heading, closing],  # [AI 추가] 261016 소리로는 첫 문장과 마지막 안내만 읽는다 (공지 목록은 화면에 보인다)

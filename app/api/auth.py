@@ -43,7 +43,10 @@ router = APIRouter()
 
 # ── 요청·응답 모양 ─────────────────────────────────────────
 class SessionStartIn(BaseModel):
-    village_id: str | None = None   # 확인용. 마을은 단말 키로 정합니다 (명세서 SES-01)
+    # 확인용. 마을은 단말 키로 정합니다(명세서 SES-01) — 선택 항목이라 비워 둬도 됨.
+    # [백엔드 수정] 261023 — Swagger 기본 예시가 "string"이라 그대로 호출하면
+    # VALIDATION_FAILED가 나서(PM 테스트 중 발견) null을 기본 예시로 보여주게 함.
+    village_id: str | None = Field(default=None, examples=[None])
     trigger: Literal["touch", "seat_detected", "face_detected"] = "touch"
 
 

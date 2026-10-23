@@ -66,7 +66,7 @@ ACTION_SCREEN_MAP = {
     # [백엔드 추가] 261022 — 시연 가입(모델 담당자 요청). 이미 회원인 세션은 모델이
     # IDENTITY_ALREADY_VERIFIED 를 내려주는데(이 표에 없음), 그러면 화면이 안 바뀌고 안내 문장만 나간다.
     "OPEN_SIGNUP": "A-11",
-    # 공지
+    # # 공지 # #
     "OPEN_NOTICE_LIST": "C-01",
     "ASK_NOTICE_SELECTION": "C-01",
     "COMMUNITY_CHAT": "C-01",
@@ -76,6 +76,11 @@ ACTION_SCREEN_MAP = {
     # 목록(C-01)으로라도 넘어가게 해서 "전혀 안 넘어가는" 것보다 낫게 함. 정확한 상세 화면 이동은
     # notice_id 노출 작업(할 일로 남김) 이후에 더 정확하게 만들 수 있음.
     "SHOW_NOTICE_ANSWER": "C-01",
+    "OPEN_LOCAL_GOV_NOTICE_LIST": "C-06",  # [AI 추가] 261022 지자체 소식
+    "OPEN_VILLAGE_HEAD_NOTICE_LIST": "C-07",  # [AI 추가] 261022 마을이장 공지
+    "OPEN_WELFARE_NOTICE_LIST": "W-01",  # [AI 추가] 261022 복지 소식 (프론트 확인 후)
+    
+    # # 품앗이 # #
     # 품앗이 — 모집(등록)
     # [백엔드 추가] 260930 — "품앗이 모집하고 싶어"라고 말하면 날짜·장소·할 일 등을 순서대로 묻는
     # PUMASI_REQUEST_COLLECTING 단계로 들어가는데, 이 값이 화면 이동 목록에 없어서 화면이 전혀
@@ -111,7 +116,8 @@ ACTION_SCREEN_MAP = {
     # [AI 추가] 261012 — 품앗이 결과 보고. 프론트는 이 action 을 보면 내 품앗이(E-10)의 "내가 모집한" 탭과
     # 결과 보고 창을 연다(frontend/src/kiosk/ai/aiScreenMap.js HELP_RESULT_ACTIONS). 보고할 품앗이는 화면에서 고른다.
     "PUMASI_RESULT_REPORT": "E-10",
-    # 장터
+    
+    # # 장터 # #
     "OPEN_MARKET_PRODUCT_LIST": "D-01",
     "OPEN_MARKET_VISIT_LIST": "D-01",
     "OPEN_MARKET_CART": "D-02",
@@ -130,7 +136,8 @@ ACTION_SCREEN_MAP = {
     # [백엔드 추가] 261008 — 취소할 물건을 하나로 정하고 "정말 취소할까요?" 확인 질문을 하는 시점도
     # 같은 원칙으로 D-06. market_cancel(방문일·품목·예상금액)을 같이 내려준다(프론트 요청).
     "market_cancel_confirm": "D-06",
-    # 종료
+    
+    # # 종료 # #
     "END_SESSION": "F-03",
 }
 

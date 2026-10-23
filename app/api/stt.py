@@ -25,12 +25,16 @@ router = APIRouter(tags=["stt"])
 _STT_TIMEOUT_SEC = 30
 # 브라우저에서 녹음한 소리 파일이 너무 크면(고장·무한 녹음 등) 서버가 오래 붙잡지 않도록 막는다.
 _MAX_AUDIO_BYTES = 25 * 1024 * 1024  # 25MB
+# [백엔드 수정] 261023 — 명세 1.6은 0.6이지만 팀 결정으로 0.5로 조정(전체 재확인 기준).
+_LOW_CONFIDENCE_THRESHOLD = 0.5
 
 
 class SttOut(BaseModel):
     text: str
     language: str | None = None
     duration_sec: float | None = None
+    # [백엔드 추가] 261023 — STT 서버가 confidence를 주면(아직 안 줌) 그대로 내려준다.
+    confidence: float | None = None
 
 
 @router.post("/stt", response_model=SttOut, summary="녹음한 소리를 글자로 바꿈")
@@ -75,6 +79,8 @@ async def create_transcript(audio: UploadFile = File(...),
 
     language = data.get("language")
     duration_sec = data.get("duration_sec")
+    # [백엔드 추가] 261023 — STT 서버(server_clova.py)가 CLOVA 응답에서 꺼내 주는 신뢰도(0~1).
+    confidence = data.get("confidence")
     # [AI 추가] 261021 음성 인식이 알아들은 말을 docker 로그에서 바로 확인
     print(
         "[stt text]",
@@ -82,16 +88,26 @@ async def create_transcript(audio: UploadFile = File(...),
             "session_id": state["session_id"],
             "text": text,
             "duration_sec": duration_sec,
+            "confidence": confidence,
         },
         flush=True,
     )
     # [AI 추가] 261021 대화 기록 파일: 알아들은 말과 걸린 시간 (이 text 가 다음 chat 의 message 로 간다). DB 저장이 실패해도 남도록 먼저 쓴다
     write_turn("stt", session_id=state["session_id"], text=text, language=language,
-               audio_sec=duration_sec, audio_bytes=len(content), ms=stt_ms)
+               audio_sec=duration_sec, audio_bytes=len(content), ms=stt_ms, confidence=confidence)
 
     # [백엔드 추가] 261020 — STT 결과 저장("음성과 얼굴 연동하기" 중 저장 부분)
+    # 신뢰도가 낮아 거절하는 경우도 기준값을 나중에 조정할 때 참고할 수 있게 먼저 저장해 둔다.
     db.add(SttTranscript(stt_transcript_id=uuid.uuid4(), session_id=uuid.UUID(state["session_id"]),
-                         text=text, language=language, duration_sec=duration_sec))
+                         text=text, language=language, duration_sec=duration_sec, confidence=confidence))
     await db.commit()
 
-    return SttOut(text=text, language=language, duration_sec=duration_sec)
+    # [백엔드 추가] 261023 — 명세 1.6: 신뢰도가 낮으면 AI에게 넘기지 않고 바로 다시 말해 달라고 한다
+    # (팀 결정: 글자가 없을 때와 같은 자리·같은 방식으로 백엔드가 판단).
+    if confidence is not None and confidence < _LOW_CONFIDENCE_THRESHOLD:
+        write_turn("stt", session_id=state["session_id"], text=text, confidence=confidence,
+                   error=f"신뢰도 낮음({confidence:.2f} < {_LOW_CONFIDENCE_THRESHOLD})")
+        raise AppError("SPEECH_RECOGNITION_FAILED", 422, "신뢰도 낮음", "reprompt",
+                       ["잘 못 들었어요. 다시 한번 말씀해 주세요."])
+
+    return SttOut(text=text, language=language, duration_sec=duration_sec, confidence=confidence)
