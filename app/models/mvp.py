@@ -210,6 +210,10 @@ class SttTranscript(Base):
     text: Mapped[str] = mapped_column(Text)
     language: Mapped[str | None] = mapped_column(String(20), nullable=True)
     duration_sec: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # [백엔드 추가] 261023 — STT 서버(CLOVA)가 인식 신뢰도를 주면 받아서 저장하는 자리.
+    # 지금은 STT 서버가 이 값을 안 보내서(server_clova.py가 CLOVA 응답에서 confidence를 아직
+    # 안 꺼냄) 항상 null — 모델 담당자가 그쪽에서 꺼내 주면 자동으로 채워진다.
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = ts_column(default=utcnow)
 
 
