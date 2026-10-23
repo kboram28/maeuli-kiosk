@@ -27,17 +27,17 @@ const ICON_STATUS = {
 function voiceButtonLabel(id) {
   if (id === 'listen') return '듣는 중, 누르면 보내기';
   if (id === 'speak') return '말하는 중, 누르면 끊고 듣기';
-  if (id === 'process') return '처리 중';
+  if (id === 'process') return '생각하는 중';
   // done·recheck 는 normalizeAiStatus 에서 idle·process 로 바뀐 뒤에 여기로 온다.
   return '대기, 누르면 말하기';
 }
 
 /* 사진 시안 머리줄. 대기만 시안 문장이다. 792:1928 */
-/* done·recheck 는 normalizeAiStatus 에서 idle·process 로 바뀌므로 글자도 대기 중·처리 중이 된다. */
+/* done·recheck 는 normalizeAiStatus 에서 idle·process 로 바뀌므로 글자도 대기 중·생각하는 중이 된다. */
 const PHOTO_LABEL = {
   idle: '대기 중',
   listen: '듣는 중',
-  process: '처리 중',
+  process: '생각하는 중',
   speak: '말하는 중',
 };
 

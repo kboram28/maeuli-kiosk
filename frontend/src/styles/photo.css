@@ -102,20 +102,20 @@
   background: rgba(255, 255, 255, 0.12);
 }
 
-/* 792:1928 AI 상태. 모양만 새싹+글자. 옛 .idle-ai-status(106×72)보다 구체하게 덮는다. */
-/* 10/16 「말하는 중」처럼 긴 문구는 142칸에 안 들어가 새싹 위로 내려앉았다. 오른쪽 64에 붙이고 한 줄로 둔다. */
+/* HeaderStatus. 아이콘 x 를 635.8 에 고정하고, 긴 글자는 오른쪽으로만 늘어나게 한다. */
 .idle-ai-status.photo-ai {
   position: absolute;
-  right: 64px;
-  left: auto;
-  top: 49px; /* Figma Group 6 'AI 대기 중' y49 (머리 y23 기준, 10/22) */
+  left: 635.8px; /* HeaderStatus x635.8 — 아이콘 자리를 왼쪽에 고정한다 */
+  right: auto; /* 오른쪽에 붙이면 글자가 길 때 아이콘이 왼쪽으로 밀린다 */
+  top: 23px; /* HeaderStatus y23 — 머리글과 같은 줄 */
   z-index: 3;
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 16px;
+  align-items: center; /* 아이콘·글자 세로 가운데 */
+  justify-content: flex-start; /* 아이콘을 왼쪽 끝에 두고 글자를 뒤에 잇는다 */
+  gap: 12px; /* 아이콘–글자 간격 */
   width: auto;
-  height: 176px;
+  min-width: 380.2px; /* HeaderStatus W. 긴 글자는 이보다 오른쪽으로 늘어난다 */
+  height: 228.8px; /* HeaderStatus H */
   padding: 0;
   border: 0;
   background: transparent;
@@ -126,50 +126,31 @@
   white-space: nowrap;
 }
 
-.photo-ai img {
-  width: 100px;
-  height: 112px;
-}
-
-/* 792:1928 대기 중은 142칸. 더 긴 상태는 칸을 늘려 한 줄로 둔다. */
-.idle-ai-status.photo-ai span {
-  width: auto;
-  min-width: 142px; /* 시안 글 칸 142, 가운데 정렬 */
-  font-size: 40px;
-  font-weight: var(--fw-medium);
-  line-height: 56px;
-  text-align: center;
-  white-space: nowrap;
-}
-
-/* AI 상태 새싹 그림 크기. 자리(100×112)는 그대로 두고 그림만 크게 겹쳐 그린다 */
-.idle-ai-status.photo-ai { --ai-icon-size: 150px; }
-
-/* 지금 새싹과 같은 자리 → 글자·상자 위치가 바뀌지 않음 */
+/* 레이아웃 안에서 211.2 로 둔다. 10/22 처럼 작은 자리 위에 크게 겹치지 않는다. */
 .idle-ai-status.photo-ai .ai-status-icon-slot {
-  position: relative;
-  width: 100px; height: 112px;
-  min-width: 100px;    /* 글자 span 의 최소 142 가 그림 자리까지 넓히지 않게 */
+  width: 211.2px;
+  height: 211.2px;
+  min-width: 211.2px; /* 글자 span 규칙이 그림 칸을 늘리지 않게 */
   flex: 0 0 auto;
-  overflow: visible;   /* 그림이 자리보다 커도 잘리지 않게 */
 }
 
-/* 기존 .photo-ai img(100×112) 규칙보다 우선하도록 선택자를 길게 씀 */
 .idle-ai-status.photo-ai .ai-status-icon-slot .ai-status-icon-img {
-  position: absolute;
-  left: 50%; top: 50%;
-  width: var(--ai-icon-size); height: var(--ai-icon-size);   /* 1:1 유지 */
-  max-width: none; max-height: none;
-  transform: translate(-50%, -50%);
-  pointer-events: none;   /* 그림이 누르기를 가로채지 않게 */
-  z-index: 0;             /* 글자보다 뒤 */
   display: block;
+  width: 100%;
+  height: 100%; /* 칸과 같은 크기 */
+  pointer-events: none; /* 그림이 누르기를 가로채지 않게 */
 }
 
-/* 파동이 글자 뒤로 지나가게 글자를 그림보다 앞에 둔다 */
+/* 글자 span 과 그림 칸 span 이 같이 맞는다. 그림 칸은 위 규칙이 더 구체해서 크기는 211.2 로 남는다. */
 .idle-ai-status.photo-ai span {
   position: relative;
-  z-index: 1;
+  z-index: 1; /* 파동이 글자 뒤로 지나가게 */
+  font-family: 'Noto Sans KR', sans-serif; /* 상속 글꼴에 흔들리지 않게 HeaderStatus 글꼴을 명시 */
+  font-size: 40px;
+  font-weight: var(--fw-medium); /* Medium 500 */
+  line-height: 56px;
+  text-align: left; /* 아이콘 바로 뒤에서 시작해 오른쪽으로 늘어나게 */
+  white-space: nowrap; /* 한 줄 유지 */
 }
 
 /* 792:1944 인사 */
