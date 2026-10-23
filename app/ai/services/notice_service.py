@@ -14,10 +14,6 @@ from app.ai.mocks.mock_data import (
     NOTICE_SOURCE_VILLAGE_HEAD,  # [AI 추가] 260929
 )
 
-# [AI 추가] 261021 RAG 목적
-from langchain_core.documents import Document
-# from langchain_text_splitters import RecursiveCharacterTextSplitter
-
 
 # 공지 분류 코드 -> 이름 (백엔드 app/api/notice.py 의 CATEGORY_LABELS 와 같게 유지) [AI 추가] 260929
 # 백엔드는 분류 이름(label)을 주므로 모의 데이터도 이름으로 맞춘다. "복지 공지만" 같은 분류 검색에 쓴다.
@@ -277,29 +273,3 @@ def fetch_notice_detail(
         "targetConditions": d.get("target_conditions"),
         "howToApply": d.get("how_to_apply"),
     }
-
-def notice_document(detail: dict) -> Document:  # [AI 추가] 261021 공지 상세 내용을(fetch_notice_detail) RAG용 Document로 사용하기
-    body = detail.get("originalText") or detail.get("easyDescription") or ""
-
-    return Document(
-        page_content=f'{detail.get("title", "")}\n{body}',
-        metadata={
-            "noticeId": detail["noticeId"],
-            "versionNo": detail["versionNo"],
-            "category": detail.get("category"),
-            "noticeSource": detail.get("noticeSource"),
-            "asOf": detail.get("asOf"),
-            "eventDate": detail.get("eventDate"),
-        },
-    )
-
-# text_splitter = RecursiveCharacterTextSplitter(
-#     # 청크 크기를 매우 작게 설정합니다. 예시를 위한 설정입니다.
-#     chunk_size=250,
-#     # 청크 간의 중복되는 문자 수를 설정합니다.
-#     chunk_overlap=50,
-#     # 문자열 길이를 계산하는 함수를 지정합니다.
-#     length_function=len,
-#     # 구분자로 정규식을 사용할지 여부를 설정합니다.
-#     is_separator_regex=False,
-# )
