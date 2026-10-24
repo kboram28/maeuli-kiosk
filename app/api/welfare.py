@@ -59,9 +59,13 @@ def _sentences(*texts: str | None, limit: int = 30) -> list[str]:
 
 
 async def listed_programs(db: AsyncSession) -> list[WelfareProgram]:
-    """복지 정보 목록(MVP-17)에 나가는 사업들. 대기 화면의 건수(welfare_program_count)도 이 함수로 센다."""
-    return (await db.execute(select(WelfareProgram).order_by(
+    """복지 정보 목록(MVP-17)에 나가는 사업들. 대기 화면의 건수(welfare_program_count)도 이 함수로 센다.
+    [백엔드 수정] 261023 — 신청 기간이 이미 끝난 사업은 안 보여준다(팀 결정). application_end가
+    없으면(원문에 마감일이 안 적혀 있던 경우) 끝났다고 단정하지 않고 그대로 보여준다."""
+    rows = (await db.execute(select(WelfareProgram).order_by(
         WelfareProgram.as_of.desc(), WelfareProgram.program_id))).scalars().all()
+    today = date.today()
+    return [p for p in rows if p.application_end is None or p.application_end >= today]
 
 
 @router.get("/welfare-programs", response_model=WelfareListOut,
