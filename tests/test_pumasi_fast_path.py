@@ -152,7 +152,7 @@ def test_request_slots_python_first(kiosk):
 
     out = kiosk.say("내일 오후 6시까지")
     assert kiosk.jev.calls == [] and kiosk.request_info.calls == 2
-    assert out["action"] == "pumasi_request_confirm"ㅊ
+    assert out["action"] == "pumasi_request_confirm"
     assert out["pumasi_request_state"]["apply_deadline_at"].endswith("T18:00:00+09:00")
 
 
@@ -483,6 +483,27 @@ def test_hold_at_confirm_shows_summary_again(kiosk):
 
     out = kiosk.say("응 올려줘", request_confirm="confirm")  # 이어서 정하면 평소처럼
     assert out["action"] in ("PUMASI_REQUEST_COMPLETED", "PUMASI_REQUEST_FAILED")
+
+
+# 회귀(AI-T-006): 모집을 한 번 마친 뒤 같은 대화에서 다시 모집하면 pumasi_missing_fields 가 None 이라
+# ", ".join(None) 으로 깨졌다 ("잠시 문제가 생겼어요"). [AI 추가] 261024
+AI_T_006 = "10월 30일 오전에 마을회관 앞에서 쌀 포대 옮길 사람 2명 모집해줘."
+AI_T_006_INFO = dict(work_date="2099-10-30", time_slot_code="MORNING", time_slot_label="오전",
+                     place="마을회관 앞", task="쌀 포대 옮기기", headcount=2)
+
+
+def test_request_again_after_completed(kiosk, monkeypatch):
+    monkeypatch.setattr(pm, "create_pumasi_request", lambda request: {"success": True, "request": {"help_request_id": "HR-NEW"}})
+    kiosk.request_info.results = [pm.PumasiRequestInfo(**FULL_REQUEST)]
+    kiosk.say("10월 20일 오전 마을회관 앞 화단 물주기 3명 모집해줘. 준비물 없고 18일 오후 6시까지", route="PUMASI_REQUEST")
+    out = kiosk.say("응 올려줘", request_confirm="confirm")
+    assert out["action"] == "PUMASI_REQUEST_COMPLETED"
+
+    kiosk.request_info.results = [pm.PumasiRequestInfo(**AI_T_006_INFO)]
+    out = kiosk.say(AI_T_006, route="PUMASI_REQUEST")
+    assert out["action"] == "PUMASI_REQUEST_COLLECTING"
+    assert out["pumasi_missing_fields"] == ["equipment", "apply_deadline_at"]
+    assert out["response"].startswith("필요한 도구나 준비물이 있나요?")
 
 
 # 회귀: 지원 취소 흐름 (번호로 고르고 확인) + 빈 검색 결과 뒤의 취소 요청
