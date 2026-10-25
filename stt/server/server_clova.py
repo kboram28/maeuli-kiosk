@@ -31,7 +31,15 @@ def generate_requests(audio_path):
     yield nest_pb2.NestRequest(
         type=nest_pb2.RequestType.CONFIG,
         config=nest_pb2.NestConfig(
-            config=json.dumps({"transcription": {"language": "ko"}})
+            config=json.dumps({  # [AI 수정] 261025 도메인 부스팅, 키워드 부스팅 추가
+                "transcription": {"language": "ko"}, 
+                "useDomainBoostings": True,
+                "keywordBoosting": {
+                    "boostingIDs": [
+                        "keyword_boosing_m-ai", 
+                    ]
+                }
+            })
         )
     )
 
