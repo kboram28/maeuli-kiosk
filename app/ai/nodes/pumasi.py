@@ -1860,7 +1860,7 @@ def pumasi_request_node(state: AppState):
             "response": "품앗이 모집은 본인 확인을 하신 뒤에 할 수 있어요.",
             "action": "PUMASI_REQUEST_MEMBER_ONLY",
             "pumasi_request_state": None,
-            "pumasi_missing_fields": None,
+            "pumasi_missing_fields": [],  # [AI 수정] 261024 None -> []
             "pumasi_confirm": None
         }
 
@@ -1897,7 +1897,8 @@ def pumasi_request_node(state: AppState):
     current_request = state.get("pumasi_request_state") or {}
 
     # 현재 질문 중인 missing field
-    missing_fields = state.get("pumasi_missing_fields", [])
+    # [AI 수정] 261024 등록 완료·실패·비회원 안내 뒤에는 None 으로 남아 있어 다음 모집에서 join 이 깨졌다 (AI-T-006)
+    missing_fields = state.get("pumasi_missing_fields") or []
     expected_field = missing_fields[0] if missing_fields else None
 
     collecting = state.get("action") == "PUMASI_REQUEST_COLLECTING"
@@ -2060,7 +2061,7 @@ def route_after_pumasi_request(state: AppState):
     return "check"
 
 def check_request_node(state: AppState):
-    request = state.get("pumasi_request_state", {})
+    request = state.get("pumasi_request_state") or {}  # [AI 수정] 261024 None 으로 남아 있을 수 있다
 
     required_fields = [
         "work_date",
@@ -2083,7 +2084,7 @@ def check_request_node(state: AppState):
     }
 
 def check_request_required_fields(state: AppState):  # 라우팅 함수: 정보가 충분한지 불충분한지 결정
-    missing_fields = state.get("pumasi_missing_fields", [])
+    missing_fields = state.get("pumasi_missing_fields") or []  # [AI 수정] 261024
 
     if missing_fields:
         return "missing"
@@ -2103,7 +2104,7 @@ def describe_deadline(value) -> str:  # "2026-10-01T18:00:00+09:00" -> "10월 1�
     return f"{dt.month}월 {dt.day}일 {meridiem} {hour}시{minute}까지"
 
 def confirm_pumasi_request_node(state: AppState):  # 사용자에게 품앗이 지원 최종 확정을 확인받는 노드
-    request = state.get("pumasi_request_state", {})
+    request = state.get("pumasi_request_state") or {}  # [AI 수정] 261024 None 으로 남아 있을 수 있다
 
     work_date = request.get("work_date", "")
     time_slot = request.get("time_slot", {})
@@ -2148,7 +2149,7 @@ def route_confirm_pumasi_request(state: AppState):  # 라우팅 함수: 사용�
     return "wait"
 
 def pumasi_request_missing_node(state: AppState):
-    missing_fields = state.get("pumasi_missing_fields", [])
+    missing_fields = state.get("pumasi_missing_fields") or []  # [AI 수정] 261024
 
     if not missing_fields:
         return {
@@ -2192,7 +2193,7 @@ def connect_backend_pumasi_request_node(state: AppState):
             "response": e.message,
             "action": "PUMASI_REQUEST_FAILED",
             "pumasi_request_state": None,
-            "pumasi_missing_fields": None,
+            "pumasi_missing_fields": [],  # [AI 수정] 261024 None -> []
             "pumasi_confirm": None
         }
 
@@ -2208,7 +2209,7 @@ def connect_backend_pumasi_request_node(state: AppState):
         # [백엔드 수정] 화면 이동(E-05) 뒤 프론트가 바로 조회할 수 있게
         "help_request_id": result["request"].get("help_request_id"),
         "pumasi_request_state": None,
-        "pumasi_missing_fields": None,
+        "pumasi_missing_fields": [],  # [AI 수정] 261024 None -> []
         "pumasi_confirm": None
     }
 
