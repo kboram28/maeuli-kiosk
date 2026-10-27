@@ -47,6 +47,9 @@ async def main() -> None:
                 price_hint=p.get("price_hint"),
                 is_active=bool(p.get("is_active", True)),
                 updated_by_account_id=p.get("updated_by_account_id"),
+                # [백엔드 추가] 261027 — 프론트 요청(6분류: 채소·과일·고기·유제품·생선·그 밖에).
+                # 전엔 category를 안 넣어서 재시드할 때마다 비어 있었다.
+                category=p.get("category") or "그 밖에",
                 image_key=p["product_id"], is_virtual=True,   # 가상 자료 (명세: is_virtual 로 표시)
                 expected_price_as_of=datetime.now(timezone.utc)))
         for v in MOCK_MARKET_VISIT_LIST:
