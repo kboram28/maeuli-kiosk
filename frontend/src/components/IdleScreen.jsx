@@ -7,7 +7,9 @@ import idleMarketIcon from '../assets/photo/idle-market.svg';
 import { ApiError, getSessionToken } from '../api/client';
 import { getIdlePanel, startSession } from '../api/kiosk';
 import { goToIdentityStart, setIdentityEntry } from '../guestAccess';
-import { AFTER_LOGIN_KEY, SESSION_ID_KEY } from '../kioskSession';
+import { AFTER_LOGIN_KEY, FACE_PAUSED_KEY, SESSION_ID_KEY } from '../kioskSession';
+import { FACE_AUTO_ON } from '../kiosk/face/faceConfig';
+import { useIdleFaceLogin } from '../kiosk/face/useIdleFaceLogin';
 import { useSpokenError } from '../kiosk/speech/announce';
 import { unlockAudio } from '../kiosk/speech/speak';
 import { formatMarketSummary } from '../marketSummary';
@@ -326,6 +328,11 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
   // 연타해도 세션 시작은 한 번만. busy 상태보다 먼저 잠근다.
   const loginLock = useRef(false);
   const hasSession = Boolean(getSessionToken());
+  // 세션이 없고 얼굴이 번호로 넘어간 상태가 아니면, 터치 없이 얼굴을 지켜본다.
+  const faceAuto = useIdleFaceLogin({
+    enabled: FACE_AUTO_ON && !hasSession && window.sessionStorage.getItem(FACE_PAUSED_KEY) !== '1',
+    lockRef: loginLock,
+  });
   const [slideHello, setSlideHello] = useState('마을공지');
   const [slideGuide, setSlideGuide] = useState('궁금한 소식을 눌러보세요.');
 
@@ -333,6 +340,8 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
     event?.stopPropagation();
     if (loginLock.current) return;
     loginLock.current = true;
+    faceAuto.stop();
+    // 손으로 누른 사람이 우선. 카메라가 같은 순간 결과를 내도 세션은 하나만 열린다.
     setLoginError('');
     try {
       unlockAudio();

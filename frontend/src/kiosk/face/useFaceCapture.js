@@ -9,7 +9,7 @@ import { lineCopy, statusCopy } from './faceMessages';
 
 const REGISTER_STEPS = ['front', 'left', 'right'];
 
-export function useFaceCapture({ mode, onEmbedding, onFail }) {
+export function useFaceCapture({ mode, onEmbedding, onFail, silent = false }) {
   const [phase, setPhase] = useState('connecting');
   const [statusCode, setStatusCode] = useState('');
   const [progress, setProgress] = useState(0);
@@ -27,7 +27,12 @@ export function useFaceCapture({ mode, onEmbedding, onFail }) {
   onEmbeddingRef.current = onEmbedding;
   onFailRef.current = onFail;
 
+  const silentRef = useRef(silent);
+  silentRef.current = silent;
+
   const speak = useCallback((text, { holding = false } = {}) => {
+    // 대기 화면은 사람이 지나갈 때마다 「얼굴이 안 보여요」를 읽으면 안 된다.
+    if (silentRef.current) return;
     if (!text) return;
     const now = Date.now();
     const prev = spokenRef.current;
