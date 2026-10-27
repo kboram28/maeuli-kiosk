@@ -12,6 +12,7 @@ import { usesSideMenu } from '../kiosk/menu/sideMenu';
 import { clearSignupDraft } from '../kiosk/signup/signupDraft';
 import { ensureSession } from '../ensureSession';
 import { kioskBackTarget } from '../kioskBack';
+import { consumeMarketCatalogBack } from '../kiosk/market/marketPickBack';
 import { canGoBack, getScreenFromUrl, goBack, goToScreen } from '../screenFlow';
 import HelpPress from './HelpPress';
 import SideMenu from './SideMenu';
@@ -113,6 +114,8 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           onHome={goHome}
           onBack={leaveIdentity ? cancelIdentity : () => {
             if (current === 'A-09' && consumeMyInfoBack()) return;
+            // 상품 고르기면 분류로만 돌아간다. 분류 고르기면 아래가 공동구매 첫 화면으로 보낸다.
+            if (consumeMarketCatalogBack()) return;
             goCategoryBack();
           }}
           onText={() => setOpen(true)}
@@ -132,6 +135,7 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           disabled={!backEnabled || undefined}
           onClick={leaveIdentity ? cancelIdentity : () => {
             if (current === 'A-09' && consumeMyInfoBack()) return;
+            if (consumeMarketCatalogBack()) return;
             goCategoryBack();
           }}
         >

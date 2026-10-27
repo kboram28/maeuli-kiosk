@@ -11,11 +11,13 @@ import { helpAlreadyFromChat, helpApplyFromChat } from './helpApply';
 import { marketCancelFromChat } from './marketCancel';
 import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, emit } from '../events';
 import { clearSignupDraft } from '../signup/signupDraft'; // 회원가입 입력 지우기 (메뉴 [회원가입] 버튼과 같은 함수)
+import { readMarketCart, saveMarketCart } from '../../marketCart';
 let endStarted = false;
 
 // 옛 코드명 → 새 코드명 (AI 서버가 새 이름으로 다 바뀌면 이 표는 지운다)
 const LEGACY_ACTION_ALIAS = {
   PUMASI_CANCEL_LIST: 'pumasi_cancel_selection', // 취소할 품앗이 지원을 고르는 중
+  PUMASI_APPLY_LIST: 'pumasi_apply_selection', // 지원할 품앗이를 고르는 중
   MARKET_CANCEL_LIST: 'market_cancel_selection', // 구매 취소할 물건을 고르는 중
 };
 
@@ -259,6 +261,12 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
   if (rule.member && !isMember()) {
     goIfMember(target, audio);
     return getScreenFromUrl();
+  }
+  // AI가 물품 고르기를 열면 분류부터 보여 준다. 본인 확인 복귀는 이 함수를 타지 않아 분류가 남는다.
+  if (target === 'D-01') {
+    const cart = readMarketCart();
+    if (cart.pickCategory) saveMarketCart({ ...cart, pickCategory: '' });
+    window.dispatchEvent(new CustomEvent('kiosk-market-pick-back'));
   }
   goToScreen(target, audio);
   return getScreenFromUrl();

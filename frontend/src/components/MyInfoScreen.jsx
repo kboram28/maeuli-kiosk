@@ -1,25 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { ApiError } from '../api/client';
-import { deleteFaceRegistration } from '../api/kiosk';
+import { deleteFaceRegistration, getMyHelpBalance, getMyMarketRequests, getMyProfile, removeWelfareInterest } from '../api/kiosk';
 import { reopenIdentity } from '../guestAccess';
 import { toKoreanDate, weekdayShort } from '../helpFormat';
 import { FACE_ON } from '../kiosk/face/faceConfig';
-import { loadMyApplicationRows } from '../kiosk/face/myApplications';
-import { applicationCounts, filterRows, WHEN_SUFFIX } from '../kiosk/face/myApplicationRows';
-import { setMyInfoBackHandler, setMyInfoInner } from '../kiosk/face/myInfoNav';
-import { myInfoView } from '../kiosk/face/myInfoView';
+import { loadMyApplicationBundle } from '../kiosk/face/myApplications';
+import { applicationCounts, filterRows, formatWon, marketVisitBox, nearestUpcoming, WHEN_SUFFIX } from '../kiosk/face/myApplicationRows';
+import { myInfoBackTarget, setMyInfoBackHandler, setMyInfoInner } from '../kiosk/face/myInfoNav';
+import { faceManageEntry, myInfoView } from '../kiosk/face/myInfoView';
+import { helpBalanceFromApi, profileFromApi } from '../kiosk/face/myInfoFacts';
 import { planPinRequired } from '../kiosk/face/pinRequired';
 import { announce, useSpokenLines } from '../kiosk/speech/announce';
-import { AFTER_LOGIN_KEY, FACE_REGISTERED_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_KEY, SESSION_ID_KEY } from '../kioskSession';
+import { AFTER_LOGIN_KEY, FACE_REGISTERED_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_KEY, SESSION_ID_KEY, WELFARE_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import FaceDeletePopup from './FaceDeletePopup';
 import HelpPress from './HelpPress';
 import PhotoShell from './PhotoShell';
 
-// A-09 내 정보. RUN043~049 (1349:17424 · 17451 · 17520 · 17536 · 17575 · 17595 · 17610)
-// 고르는 화면 → 신청 내역 / 얼굴 등록 관리. 내 정보 수정은 시안이 준비 중이라 누르지 않는다.
+// A-09 내 정보. 화면 번호는 하나고, 안쪽 패널만 바꾼다. (S-35 1382:8379)
+// hub → edit(S-35n) → editList(S-35p) → profile(S-35q) · help(S-35t)
+// hub → history · welfare(S-35r). 얼굴 관리는 edit 안에서 face 로 연다.
 const PANEL_KEY = 'kiosk-myinfo-panel';
+
+// 다른 화면을 갔다 오면 이 패널만 복원한다. 얼굴 등록 뒤는 edit, 복지 상세 뒤는 welfare.
+const RETURN_PANELS = new Set(['face', 'history', 'edit', 'welfare']);
 
 const TABS = [
   { id: 'ALL', label: '전체' },
@@ -28,16 +33,18 @@ const TABS = [
   { id: 'EQUIPMENT', label: '농기계' },
 ];
 
+const HISTORY_PAGE = 4;
+
 const CHIP = { PUMASI: '품앗이', MARKET: '공동구매', EQUIPMENT: '농기계' };
 
 function takeReturnPanel() {
   const value = window.sessionStorage.getItem(PANEL_KEY);
   window.sessionStorage.removeItem(PANEL_KEY);
-  return value === 'face' || value === 'history' ? value : 'hub';
+  return RETURN_PANELS.has(value) ? value : 'hub';
 }
 
-function stackLabel(text) {
-  return [...text].join('\n');
+function kstToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
 }
 
 function whenLine(row) {
@@ -77,34 +84,33 @@ function PencilMark() {
   );
 }
 
+// S-35 저장한 소식. 허브 세 번째 칸만 북마크.
+function BookmarkMark() {
+  return (
+    <svg viewBox="0 0 96 96" aria-hidden="true">
+      <path d="M28 16h40a6 6 0 0 1 6 6v58L48 64 22 80V22a6 6 0 0 1 6-6z" fill="none" stroke="currentColor" strokeWidth="6" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function lineAmount(line) {
   const qty = line.quantity != null ? `${line.quantity}개` : '';
   return [line.unit, qty].filter(Boolean).join(' · ');
 }
 
-function HistoryCard({ row, onOpen }) {
-  const body = (
-    <>
-      <AccessibleText className="my-chip">{CHIP[row.category]}</AccessibleText>
-      <div className="my-card-body">
-        <div className="my-card-main">
-          <AccessibleText as="strong">{row.title}</AccessibleText>
-          {onOpen ? (
-            <AccessibleText as="span">{`주문 ${row.items?.length || 0}개`}</AccessibleText>
-          ) : (
-            whenLine(row) ? <AccessibleText as="span">{whenLine(row)}</AccessibleText> : null
-          )}
-        </div>
-        {row.statusLabel ? <AccessibleText className="my-status">{row.statusLabel}</AccessibleText> : null}
-        {onOpen ? <span className="my-chev" aria-hidden="true">›</span> : null}
-      </div>
-    </>
-  );
-  if (!onOpen) return <article className="my-card">{body}</article>;
+function HistoryRow({ row, onOpen }) {
+  // 품앗이·농기계 상세 화면은 다음 작업에서 연결한다. 지금은 공동구매만 연다.
+  const canOpen = row.category === 'MARKET' && onOpen;
   return (
-    <button type="button" className="my-card my-card-open" onClick={onOpen}>
-      {body}
-    </button>
+    <article className="my-hist-row">
+      <AccessibleText as="span" className="my-hist-kind">{CHIP[row.category]}</AccessibleText>
+      <span className="my-hist-copy">
+        <AccessibleText as="strong">{row.title}</AccessibleText>
+        {whenLine(row) ? <AccessibleText as="span">{whenLine(row)}</AccessibleText> : null}
+      </span>
+      {row.statusLabel ? <AccessibleText as="span" className="my-hist-state">{row.statusLabel}</AccessibleText> : null}
+      <HelpPress className="my-hist-detail" label="상세 내역" disabled={!canOpen} onActivate={canOpen ? onOpen : undefined} />
+    </article>
   );
 }
 
@@ -124,35 +130,68 @@ function HubRow({ icon, title, guide, disabled, onActivate }) {
 export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   const [registered, setRegistered] = useState(() => window.sessionStorage.getItem(FACE_REGISTERED_KEY) === 'true');
   const [deleteOpen, setDeleteOpen] = useState(false);
+  // true 면 P-20(등록되어 있음). false 면 P-17 기본 문구.
+  const [faceNotice, setFaceNotice] = useState(false);
   const [busy, setBusy] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
   const isSubmittingRef = useRef(false);
   const [method, setMethod] = useState(() => window.sessionStorage.getItem(IDENTITY_METHOD_KEY));
   const [panel, setPanel] = useState(takeReturnPanel);
   const [filter, setFilter] = useState('ALL');
+  const [histPage, setHistPage] = useState(0);
   const [rows, setRows] = useState(null);
   const [listError, setListError] = useState(false);
+  const [welfareRows, setWelfareRows] = useState(null);
+  const [welfareError, setWelfareError] = useState(false);
+  const [removeErrorId, setRemoveErrorId] = useState('');
   const [visit, setVisit] = useState(null);
+  const [marketVisits, setMarketVisits] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [profileError, setProfileError] = useState(false);
+  const [balance, setBalance] = useState(null);
+  const [balanceError, setBalanceError] = useState(false);
+  // 신청 내역과 복지 관심이 같은 GET /api/me/applications 를 한 번만 쓴다.
+  const bundleRef = useRef(null);
+  const bundleFlight = useRef(null);
+  const removingRef = useRef(false);
   const panelRef = useRef(panel);
   panelRef.current = panel;
+  // 신청 내역을 연 곳. sessionStorage 는 쓰지 않는다. 도움 기록에서만 'help'.
+  const historyFrom = useRef('hub');
   const name = window.sessionStorage.getItem(MEMBER_NAME_KEY) || '';
   const view = myInfoView({ faceOn: FACE_ON, method, registered });
   const shown = rows ? filterRows(rows, filter) : [];
   const counts = applicationCounts(rows || []);
+  const nearest = rows ? nearestUpcoming(shown, kstToday()) : null;
+  const marketBox = rows && filter === 'MARKET' ? marketVisitBox(rows, marketVisits, kstToday()) : null;
+  const pageCount = Math.max(1, Math.ceil(shown.length / HISTORY_PAGE));
+  const safePage = Math.min(histPage, pageCount - 1);
+  const pageRows = shown.slice(safePage * HISTORY_PAGE, safePage * HISTORY_PAGE + HISTORY_PAGE);
 
   useEffect(() => {
     if (!window.sessionStorage.getItem(MEMBER_NAME_KEY)) reopenIdentity('A-09');
   }, []);
 
+  const openHistory = (from) => {
+    const fromHelp = from === 'help';
+    historyFrom.current = fromHelp ? 'help' : 'hub';
+    setFilter(fromHelp ? 'PUMASI' : 'ALL');
+    setHistPage(0);
+    setPanel('history');
+  };
+
   useEffect(() => {
+    // 패널이 바뀌면 긴 목록에 남아 있던 스크롤을 맨 위로 올린다.
+    window.scrollTo(0, 0);
+    document.scrollingElement?.scrollTo(0, 0);
+    document.querySelectorAll('.kiosk-frame, .photo-shell, .my-file-scroll').forEach((el) => {
+      el.scrollTop = 0;
+    });
     setMyInfoInner(panel !== 'hub');
     return setMyInfoBackHandler(() => {
-      if (panelRef.current === 'visit') {
-        setPanel('history');
-        return true;
-      }
-      if (panelRef.current === 'hub') return false;
-      setPanel('hub');
+      const parent = myInfoBackTarget(panelRef.current, historyFrom.current);
+      if (!parent) return false;
+      setPanel(parent);
       return true;
     });
   }, [panel]);
@@ -160,30 +199,114 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   useEffect(() => () => setMyInfoInner(false), []);
 
   useEffect(() => {
-    if (panel !== 'history') return undefined;
+    if (panel !== 'history' && panel !== 'welfare') return undefined;
     let gone = false;
     setListError(false);
-    loadMyApplicationRows()
-      .then((next) => {
-        if (!gone) setRows(next);
+    setWelfareError(false);
+    const ready = bundleRef.current
+      ? Promise.resolve(bundleRef.current)
+      : (bundleFlight.current || (bundleFlight.current = loadMyApplicationBundle()
+        .finally(() => { bundleFlight.current = null; })));
+    ready
+      .then((bundle) => {
+        if (gone) return;
+        bundleRef.current = bundle;
+        setRows(bundle.rows);
+        setWelfareRows(bundle.welfare);
       })
       .catch((err) => {
         if (gone) return;
         if (err instanceof ApiError && (err.code === 'SESSION_INVALID' || err.code === 'IDENTITY_REQUIRED')) return;
         setRows([]);
+        setWelfareRows([]);
         setListError(true);
+        setWelfareError(true);
       });
     return () => {
       gone = true;
     };
   }, [panel]);
 
+  useEffect(() => {
+    if (panel !== 'history') return undefined;
+    let gone = false;
+    getMyMarketRequests({ limit: 20 })
+      .then((data) => { if (!gone) setMarketVisits(data?.visits || []); })
+      .catch(() => { if (!gone) setMarketVisits([]); });
+    return () => { gone = true; };
+  }, [panel]);
+
+  useEffect(() => {
+    if (panel !== 'profile') return undefined;
+    let gone = false;
+    setProfileError(false);
+    getMyProfile()
+      .then((data) => {
+        if (!gone) setProfile(profileFromApi(data));
+      })
+      .catch((err) => {
+        if (gone) return;
+        if (err instanceof ApiError && (err.code === 'SESSION_INVALID' || err.code === 'IDENTITY_REQUIRED')) return;
+        setProfile(null);
+        setProfileError(true);
+      });
+    return () => { gone = true; };
+  }, [panel]);
+
+  useEffect(() => {
+    if (panel !== 'help') return undefined;
+    let gone = false;
+    setBalanceError(false);
+    getMyHelpBalance(3)
+      .then((data) => {
+        if (!gone) setBalance(helpBalanceFromApi(data));
+      })
+      .catch((err) => {
+        if (gone) return;
+        if (err instanceof ApiError && (err.code === 'SESSION_INVALID' || err.code === 'IDENTITY_REQUIRED')) return;
+        setBalance(null);
+        setBalanceError(true);
+      });
+    return () => { gone = true; };
+  }, [panel]);
+
   const hello = name ? `${name}님, 안녕하세요!` : '안녕하세요!';
   const faceCopy = facePanelCopy(view);
-  useSpokenLines(panel === 'hub', [hello, '얼굴 등록을 관리하고 신청한 내역을 확인하는 곳이에요.']);
+  useSpokenLines(panel === 'hub', [hello, '내 정보를 고치고 신청한 내역과 저장한 소식을 확인하는 곳이에요.']);
+  useSpokenLines(panel === 'edit', ['내 정보 수정', '얼굴등록 관리, 내 정보 수정']);
+  useSpokenLines(panel === 'editList', ['내 정보 수정 목록', '고칠 항목을 골라 주세요.']);
+  useSpokenLines(panel === 'profile', [
+    '기본 프로필',
+    '등록된 내 정보를 확인해요.',
+    ...(profile?.name ? [`이름 ${profile.name}`] : []),
+    ...(profile?.village ? [`사는 마을 ${profile.village}`] : []),
+    ...(profile?.statusLabel ? [`가입 상태 ${profile.statusLabel}`] : []),
+    '바꿀 내용은 마을 담당자에게 말씀해 주세요.',
+    ...(profileError ? ['내 정보를 불러오지 못했어요.'] : []),
+  ]);
+  useSpokenLines(panel === 'help', [
+    '도움 기록',
+    '품앗이로 주고받은 도움이에요.',
+    ...(balance ? [`도와준 일 ${balance.given}번`, `도움 받은 일 ${balance.received}번`] : []),
+    ...(balance?.sentence ? [balance.sentence] : []),
+    ...(balance?.recent || []).flatMap((row) => [row.task, row.when].filter(Boolean)),
+    ...(balance && balance.recent.length === 0 && !balanceError ? ['아직 주고받은 품앗이가 없어요.'] : []),
+    ...(balanceError ? ['도움 기록을 불러오지 못했어요.'] : []),
+  ]);
+  useSpokenLines(panel === 'welfare', [
+    '복지 관심',
+    '관심 등록한 복지를 다시 보거나 뺄 수 있어요.',
+    ...(welfareRows && welfareRows.length === 0 && !welfareError ? ['아직 관심 등록한 복지가 없어요.'] : []),
+  ]);
   useSpokenLines(panel === 'history', [
     '내 신청 내역',
     '신청한 내용과 진행 상태를 확인해요.',
+    ...(marketBox ? [
+      marketBox.when,
+      '총 예상 내역',
+      `총 주문 ${marketBox.orderCount}건, 총 예상금액${marketBox.amount == null ? '' : ` ${formatWon(marketBox.amount)}`}`,
+      '가격은 좀 달라질 수 있어요.',
+    ] : (nearest ? [nearest.title] : [])),
     ...(rows && shown.length === 0 && !listError ? ['아직 신청한 내역이 없어요.'] : []),
   ]);
   useSpokenLines(panel === 'face', faceCopy.spoken);
@@ -192,10 +315,50 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     '이날 주문한 장바구니예요.',
   ]);
 
+  const openSavedWelfare = (programId) => {
+    window.sessionStorage.setItem(WELFARE_ID_KEY, programId);
+    window.sessionStorage.setItem(PANEL_KEY, 'welfare');
+    goToScreen('W-02');
+  };
+
+  const removeSavedWelfare = async (programId) => {
+    if (removingRef.current) return;
+    removingRef.current = true;
+    setRemoveErrorId('');
+    try {
+      const res = await removeWelfareInterest(programId);
+      if (res?.interested !== false) throw new Error('WELFARE_REMOVE_FAILED');
+      const next = (bundleRef.current?.welfare || welfareRows || []).filter((row) => row.programId !== programId);
+      if (bundleRef.current) bundleRef.current = { ...bundleRef.current, welfare: next };
+      setWelfareRows(next);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'SESSION_INVALID') return;
+      if (err instanceof ApiError && err.code === 'IDENTITY_REQUIRED') {
+        window.sessionStorage.setItem(PANEL_KEY, 'welfare');
+        reopenIdentity('A-09');
+        return;
+      }
+      setRemoveErrorId(programId);
+    } finally {
+      removingRef.current = false;
+    }
+  };
+
   const goRegister = () => {
-    window.sessionStorage.setItem(PANEL_KEY, 'face');
+    // 동의(A-07)·등록(A-08)을 마치거나 그만두어도 S-35n 으로 돌아온다.
+    window.sessionStorage.setItem(PANEL_KEY, 'edit');
     window.sessionStorage.setItem(AFTER_LOGIN_KEY, 'A-09');
     goToScreen('A-07');
+  };
+
+  const openFaceManage = () => {
+    if (faceManageEntry(view) === 'popup') {
+      setDeleteError(false);
+      setFaceNotice(true);
+      setDeleteOpen(true);
+      return;
+    }
+    setPanel('face');
   };
 
   const confirmDelete = async () => {
@@ -210,6 +373,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
       window.sessionStorage.setItem(FACE_REGISTERED_KEY, 'false');
       setRegistered(false);
       setDeleteOpen(false);
+      setPanel('face'); // 지운 뒤에는 S-35o 미등록 화면
       announce(['얼굴 등록을 지웠어요'], { caption: false, listenAfter: false });
     } catch (err) {
       if (err instanceof ApiError && err.code === 'SESSION_INVALID') return;
@@ -243,53 +407,214 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
       {panel === 'hub' ? (
         <div className="my-hub">
           <AccessibleText className="my-hub-hello">{hello}</AccessibleText>
-          <AccessibleText className="my-hub-guide">{'얼굴 등록을 관리하고\n신청한 내역을 확인하는 곳이에요.'}</AccessibleText>
+          <AccessibleText className="my-hub-guide">내 정보를 고치고 신청한 내역과 저장한 소식을 확인하는 곳이에요.</AccessibleText>
           <div className="my-hub-list">
-            <HubRow icon={<FaceMark />} title="얼굴 등록 관리" guide="등록한 얼굴을 확인하고 바꿔요" onActivate={() => setPanel('face')} />
-            <HubRow icon={<ListMark />} title="내 신청 내역" guide="신청한 내용과 진행 상태를 봐요" onActivate={() => setPanel('history')} />
-            <HubRow icon={<PencilMark />} title="내 정보 수정하기" guide="준비 중 · 기능 검토 중" disabled />
+            <HubRow icon={<FaceMark />} title="내 정보 수정" guide="얼굴등록 관리, 내 정보 수정" onActivate={() => setPanel('edit')} />
+            <HubRow icon={<ListMark />} title="내 신청 내역" guide="신청한 내용과 진행 상태를 봐요" onActivate={() => openHistory('hub')} />
+            <HubRow icon={<BookmarkMark />} title="저장한 소식" guide="저장해 둔 소식을 다시 봐요" onActivate={() => setPanel('welfare')} />
           </div>
         </div>
       ) : null}
 
+      {panel === 'edit' ? (
+        // S-35n. 얼굴 관리는 허브에서 빠지고 여기서 연다.
+        <div className="my-hub">
+          <AccessibleText className="my-hist-title">내 정보 수정</AccessibleText>
+          <AccessibleText className="my-hub-guide">얼굴등록 관리, 내 정보 수정</AccessibleText>
+          <div className="my-hub-list">
+            <HubRow icon={<FaceMark />} title="얼굴 등록 관리" guide="등록한 얼굴을 확인하고 바꿔요" onActivate={openFaceManage} />
+            <HubRow icon={<PencilMark />} title="내 정보 수정하기" guide="수정할 항목을 골라요" onActivate={() => setPanel('editList')} />
+          </div>
+        </div>
+      ) : null}
+
+      {panel === 'editList' ? (
+        // S-35p. 후기·동의는 목록 API와 기획이 없어 누르지 않는다. 복지 관심은 저장한 소식으로 빠졌다.
+        <div className="my-hub">
+          <AccessibleText className="my-hist-title">내 정보 수정 목록</AccessibleText>
+          <AccessibleText className="my-hub-guide">고칠 항목을 골라 주세요.</AccessibleText>
+          <div className="my-hub-list">
+            <HubRow icon={<PencilMark />} title="기본 프로필" guide="이름·마을·가입 상태" onActivate={() => setPanel('profile')} />
+            <HubRow icon={<ListMark />} title="품앗이 이용 후기" guide="준비 중" disabled />
+            <HubRow icon={<ListMark />} title="도움 기록" guide="도와준 일 · 도움 받은 일" onActivate={() => setPanel('help')} />
+            <HubRow icon={<PencilMark />} title="동의 관리" guide="준비 중" disabled />
+          </div>
+        </div>
+      ) : null}
+
+      {panel === 'profile' ? (
+        // S-35q 2212:18315. 생년월일·전화번호는 BE /me/profile 응답 추가 요청 중이라 줄을 만들지 않는다.
+        <section className="my-hist" aria-label="기본 프로필">
+          <AccessibleText as="h1" className="my-hist-title">기본 프로필</AccessibleText>
+          <AccessibleText className="my-hist-guide">등록된 내 정보를 확인해요.</AccessibleText>
+          {profileError ? (
+            <AccessibleText className="my-empty my-welfare-empty">내 정보를 불러오지 못했어요.</AccessibleText>
+          ) : null}
+          {profile && (profile.name || profile.village || profile.statusLabel) ? (
+            <div className="my-profile-card">
+              {profile.name ? <ProfileRow label="이름" value={profile.name} /> : null}
+              {profile.village ? <ProfileRow label="사는 마을" value={profile.village} /> : null}
+              {profile.statusLabel ? (
+                <div className="my-profile-row">
+                  <AccessibleText as="span">가입 상태</AccessibleText>
+                  <AccessibleText as="span" className="my-pill">{profile.statusLabel}</AccessibleText>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <HelpPress className="photo-teal my-welfare-more my-profile-talk" label="바뀐 내용 말하기" disabled />
+          <AccessibleText className="my-profile-note">바꿀 내용은 마을 담당자에게 말씀해 주세요.</AccessibleText>
+        </section>
+      ) : null}
+      {panel === 'help' ? (
+        // S-35t 2212:18821. 참여 완료만 오므로 칩은 참여 완료.
+        <section className="my-hist" aria-label="도움 기록">
+          <AccessibleText as="h1" className="my-hist-title">도움 기록</AccessibleText>
+          <AccessibleText className="my-hist-guide">품앗이로 주고받은 도움이에요.</AccessibleText>
+          {balanceError ? (
+            <AccessibleText className="my-empty my-welfare-empty">도움 기록을 불러오지 못했어요.</AccessibleText>
+          ) : null}
+          {balance ? (
+            <>
+              <div className="my-help-counts">
+                <div className="my-help-count">
+                  <AccessibleText as="span">도와준 일</AccessibleText>
+                  <AccessibleText as="strong">{`${balance.given}번`}</AccessibleText>
+                </div>
+                <div className="my-help-count">
+                  <AccessibleText as="span">도움 받은 일</AccessibleText>
+                  <AccessibleText as="strong">{`${balance.received}번`}</AccessibleText>
+                </div>
+              </div>
+              {balance.sentence ? (
+                <AccessibleText className="my-help-sentence">{balance.sentence}</AccessibleText>
+              ) : null}
+              <AccessibleText className="my-help-recent">최근 기록</AccessibleText>
+              {balance.recent.length === 0 ? (
+                <AccessibleText className="my-empty my-welfare-empty">아직 주고받은 품앗이가 없어요.</AccessibleText>
+              ) : (
+                <div className="my-profile-card">
+                  {balance.recent.map((row, index) => (
+                    <div className="my-profile-row" key={`${row.id}-${index}`}>
+                      <span className="my-help-copy">
+                        <AccessibleText as="strong">{row.task}</AccessibleText>
+                        {row.when ? <AccessibleText as="span">{row.when}</AccessibleText> : null}
+                      </span>
+                      <AccessibleText as="span" className="my-pill">참여 완료</AccessibleText>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : null}
+          <HelpPress className="my-help-all" label="내 신청 내역 전체 보기" onActivate={() => openHistory('help')} />
+        </section>
+      ) : null}
+      {panel === 'welfare' ? (
+        // S-35r 2212:18481. 맞춤 안내 카드는 동의 절차가 정해진 뒤에 넣는다.
+        <section className="my-hist" aria-label="복지 관심">
+          <AccessibleText as="h1" className="my-hist-title">복지 관심</AccessibleText>
+          <AccessibleText className="my-hist-guide">관심 등록한 복지를 다시 보거나 뺄 수 있어요.</AccessibleText>
+          {welfareError ? (
+            <AccessibleText className="my-empty my-welfare-empty">복지 관심을 불러오지 못했어요.</AccessibleText>
+          ) : null}
+          {!welfareError && welfareRows && welfareRows.length === 0 ? (
+            <AccessibleText className="my-empty my-welfare-empty">아직 관심 등록한 복지가 없어요.</AccessibleText>
+          ) : null}
+          <div className="my-welfare-list">
+            {(welfareRows || []).map((row) => (
+              <article className="my-card my-welfare-card" key={row.programId}>
+                <div className="my-card-body is-plain">
+                  <div className="my-card-main">
+                    <AccessibleText as="strong">{row.title}</AccessibleText>
+                    <AccessibleText as="span">{row.savedAt}</AccessibleText>
+                  </div>
+                  <div className="my-welfare-actions">
+                    <HelpPress className="photo-teal" label="보기" onActivate={() => openSavedWelfare(row.programId)} />
+                    <HelpPress className="my-welfare-drop" label="빼기" onActivate={() => removeSavedWelfare(row.programId)} />
+                  </div>
+                </div>
+                {removeErrorId === row.programId ? (
+                  <AccessibleText className="my-welfare-error">빼지 못했어요. 다시 눌러 주세요.</AccessibleText>
+                ) : null}
+              </article>
+            ))}
+          </div>
+          <HelpPress className="photo-teal my-welfare-more" label="복지 혜택 더 보기" onActivate={() => goToScreen('W-01')} />
+        </section>
+      ) : null}
+
       {panel === 'history' ? (
-        <div className="my-hist">
-          <AccessibleText className="my-hist-title">내 신청 내역</AccessibleText>
+        // S-35h 1382:8418 · S-35i 1382:8499 · S-35j 1382:8550. 예시 줄(할 일·모이는 곳·준비물)은 만들지 않는다.
+        <section className="my-hist" aria-label="내 신청 내역">
+          <AccessibleText as="h1" className="my-hist-title">내 신청 내역</AccessibleText>
           <AccessibleText className="my-hist-guide">신청한 내용과 진행 상태를 확인해요.</AccessibleText>
-          <div className="my-file">
-            <div className="my-tabs">
+          {rows ? (
+            // S-35h 1382:8418 흰 박스. 탭마다 같은 952×445. 그 탭의 가장 가까운 신청만 담는다.
+            <div className={`my-next${filter === 'MARKET' ? ' my-next--market' : ''}`}>
+              {filter === 'MARKET' && marketBox ? (
+                <>
+                  <AccessibleText className="my-next-when">{marketBox.when}</AccessibleText>
+                  <AccessibleText as="strong" className="my-next-title">총 예상 내역</AccessibleText>
+                  <AccessibleText className="my-next-guide">{`총 주문 ${marketBox.orderCount}건, 총 예상금액${marketBox.amount == null ? '' : ` ${formatWon(marketBox.amount)}`}`}</AccessibleText>
+                  <AccessibleText className="my-next-note">가격은 좀 달라질 수 있어요.</AccessibleText>
+                </>
+              ) : nearest ? (
+                <>
+                  <AccessibleText className="my-next-kicker">가장 가까운 일</AccessibleText>
+                  <AccessibleText className="my-next-guide">가장 가까운 날짜의 신청을 먼저 보여드려요.</AccessibleText>
+                  <AccessibleText as="strong" className="my-next-title">{nearest.title}</AccessibleText>
+                  {whenLine(nearest) ? <AccessibleText className="my-next-when">{whenLine(nearest)}</AccessibleText> : null}
+                </>
+              ) : (
+                <>
+                  <AccessibleText className="my-next-kicker">내 신청 안내</AccessibleText>
+                  <AccessibleText className="my-next-guide">신청한 내용과 진행 상태를 이곳에서 확인해요.</AccessibleText>
+                </>
+              )}
+            </div>
+          ) : null}
+          {rows ? (
+            <div className="my-filter" role="tablist" aria-label="신청 분류">
               {TABS.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
-                  className={`my-tab${filter === tab.id ? ' is-on' : ''}`}
-                  aria-pressed={filter === tab.id}
-                  onClick={() => setFilter(tab.id)}
+                  role="tab"
+                  className={filter === tab.id ? 'is-on' : ''}
+                  aria-selected={filter === tab.id}
+                  onClick={() => { setFilter(tab.id); setHistPage(0); }}
                 >
-                  <AccessibleText as="strong">{stackLabel(tab.label)}</AccessibleText>
-                  <AccessibleText as="em">{String(counts[tab.id] || 0)}</AccessibleText>
+                  <AccessibleText as="span">{`${tab.label} ${counts[tab.id] || 0}`}</AccessibleText>
                 </button>
               ))}
             </div>
-            <div className="my-file-body">
-              <div className="my-file-scroll">
-                {listError ? (
-                  <AccessibleText className="my-empty">신청 내역을 불러오지 못했어요.</AccessibleText>
-                ) : null}
-                {!listError && rows && shown.length === 0 ? (
-                  <AccessibleText className="my-empty">아직 신청한 내역이 없어요.</AccessibleText>
-                ) : null}
-                {!listError && shown.map((row, index) => (
-                  <HistoryCard
-                    key={`${row.category}-${row.id || index}-${index}`}
-                    row={row}
-                    onOpen={row.category === 'MARKET' ? () => { setVisit(row); setPanel('visit'); } : null}
-                  />
-                ))}
-              </div>
+          ) : null}
+          {listError ? (
+            <AccessibleText className="my-empty my-welfare-empty">신청 내역을 불러오지 못했어요.</AccessibleText>
+          ) : null}
+          {!listError && rows && shown.length === 0 ? (
+            <AccessibleText className="my-empty my-welfare-empty">아직 신청한 내역이 없어요.</AccessibleText>
+          ) : null}
+          {!listError && pageRows.length ? (
+            <div className="my-hist-list">
+              {pageRows.map((row, index) => (
+                <HistoryRow
+                  key={`${row.category}-${row.id || index}-${index}`}
+                  row={row}
+                  onOpen={row.category === 'MARKET' ? () => { setVisit(row); setPanel('visit'); } : null}
+                />
+              ))}
             </div>
-          </div>
-        </div>
+          ) : null}
+          {!listError && shown.length > HISTORY_PAGE ? (
+            <div className="photo-notice-pager">
+              <HelpPress className="photo-notice-page" label="이전" disabled={safePage <= 0} onActivate={() => setHistPage(safePage - 1)} />
+              <AccessibleText className="photo-notice-page-label">{`${safePage + 1} / ${pageCount}쪽`}</AccessibleText>
+              <HelpPress className="photo-notice-page" label="다음" disabled={safePage >= pageCount - 1} onActivate={() => setHistPage(safePage + 1)} />
+            </div>
+          ) : null}
+        </section>
       ) : null}
 
       {panel === 'visit' && visit ? (
@@ -325,10 +650,11 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
             <AccessibleText className="my-face-lead">{faceCopy.lead}</AccessibleText>
             {faceCopy.sub ? <AccessibleText className="my-face-sub">{faceCopy.sub}</AccessibleText> : null}
             {faceCopy.limit ? <AccessibleText className="my-face-sub">{faceCopy.limit}</AccessibleText> : null}
+            {/* 10/23 P-20 흐름으로 대체. S-35n 에서 얼굴이 있으면 이 두 버튼 대신 팝업만 연다. */}
             {view === 'manage' ? (
               <div className="my-face-actions">
                 <HelpPress className="photo-teal" label="다시 등록하기" onActivate={goRegister} />
-                <HelpPress className="photo-teal" label="지우기" onActivate={() => { setDeleteError(false); setDeleteOpen(true); }} />
+                <HelpPress className="photo-teal" label="지우기" onActivate={() => { setFaceNotice(false); setDeleteError(false); setDeleteOpen(true); }} />
               </div>
             ) : null}
             {view === 'register' ? (
@@ -344,10 +670,23 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
         open={deleteOpen}
         busy={busy}
         error={deleteError}
+        title={faceNotice ? '얼굴이 등록되어 있어요' : undefined}
+        body={faceNotice ? '필요 없으시면 다음에 언제든 지울 수 있어요.' : undefined}
+        cancelLabel={faceNotice ? '확인' : undefined}
+        confirmLabel={faceNotice ? '지금 지우기' : undefined}
         onCancel={() => { if (!busy) setDeleteOpen(false); }}
         onConfirm={confirmDelete}
       />
     </PhotoShell>
+  );
+}
+
+function ProfileRow({ label, value }) {
+  return (
+    <div className="my-profile-row">
+      <AccessibleText as="span">{label}</AccessibleText>
+      <AccessibleText as="strong">{value}</AccessibleText>
+    </div>
   );
 }
 

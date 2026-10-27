@@ -220,7 +220,7 @@ const SCREENS = {
   'D-00': MarketHubScreen,
   'D-01': D01Screen,
   'D-02': D02Screen,
-  'D-03': D03Screen,
+  'D-03': D03Screen, // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 이동은 resolveScreen 이 D-01 로 보냄
   'D-04': D04Screen,
   'D-05': D05Screen,
   'D-06': D06Screen,

@@ -19,6 +19,7 @@ import {
   cartLines,
   cartTotals,
   formatWon,
+  hiddenCartItemIds,
   isCatalogEmpty,
   isPricedProduct,
   catalogTitle,
@@ -31,6 +32,8 @@ import {
 } from '../marketCart';
 import { formatDeadlineCountdown } from '../marketSummary';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
+import { MARKET_EXTRA_ON } from '../kiosk/market/marketConfig';
+import { MARKET_CATEGORIES, categoryOf } from '../kiosk/market/marketCategories';
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { AI_REPLY, MARKET_CANCEL, MARKET_CANCEL_CLOSE, emit, on } from '../kiosk/events';
 import { goToScreen } from '../screenFlow';
@@ -38,7 +41,9 @@ import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import usePressFeedback from '../usePressFeedback';
 import HelpPress from './HelpPress';
-import NoticeShell from './NoticeShell';
+import MarketStateCard from './MarketStateCard';
+import PhotoShell from './PhotoShell';
+import { PhotoSteps } from './PhotoSteps';
 import SaveFailedPopup from './SaveFailedPopup';
 
 const SCREENS = {
@@ -59,26 +64,6 @@ function IconCheck() {
   );
 }
 
-// Figma 07 S-19e 764:8910 아이콘
-function IconMarketEmpty() {
-  return (
-    <svg className="notice-state-icon" viewBox="0 0 140 140" aria-hidden="true">
-      <path fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round" d="M48 46h44l8 62H40L48 46Z" />
-      <path fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" d="M44 46c2-10 8-16 26-16s24 6 26 16" />
-      <path fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" d="M70 104V62" />
-      <path fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" d="M70 74c-12-2-16-12-12-20M70 78c12-2 16-12 12-20M70 90c-10-2-14-10-10-16M70 92c10-2 14-10 10-16" />
-    </svg>
-  );
-}
-
-function IconChevron({ direction }) {
-  const d = direction === 'left' ? 'M16 6 8 14l8 8' : 'M8 6l8 8-8 8';
-  return (
-    <svg viewBox="0 0 24 28" aria-hidden="true">
-      <path d={d} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
 function ProductGlyph({ imageKey }) {
   if (imageKey === 'rice') {
     return (
@@ -143,6 +128,13 @@ function ProductGlyph({ imageKey }) {
   );
 }
 
+async function dropHiddenCartLines(data) {
+  const ids = hiddenCartItemIds(data);
+  for (const id of ids) {
+    await deleteMarketCartItem(id);
+  }
+}
+
 function kstDate(iso) {
   if (!iso) return '';
   const when = new Date(iso);
@@ -167,7 +159,8 @@ function isCancelledHistoryItem(row) {
 
 function historyItemName(row) {
   const name = historyProductName(row) || '이름 미상';
-  return isExtraHistoryItem(row) ? `${name} (별도 물품)` : name;
+  // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 「(별도 물품)」 꼬리표를 붙이지 않는다.
+  return MARKET_EXTRA_ON && isExtraHistoryItem(row) ? `${name} (별도 물품)` : name;
 }
 
 function historyItemUnit(row) {
@@ -359,9 +352,87 @@ function HistoryTrash({ disabled, onRemove }) {
   );
 }
 
-function QtyStepper({ value, onChange }) {
+function kstWeek(date) {
+  // 요일만 남긴다. '목요일'이면 '목'.
+  return new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', weekday: 'short' }).format(date).replace('요일', '');
+}
+
+function dayPhrase(value) {
+  const matched = String(value || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!matched) return '';
+  // 날짜만 있는 값은 한국 정오로 잡아 하루가 밀리지 않게 한다.
+  const date = new Date(`${matched[1]}-${matched[2]}-${matched[3]}T12:00:00+09:00`);
+  return `${Number(matched[2])}월 ${Number(matched[3])}일 (${kstWeek(date)})`;
+}
+
+function hourPhrase(hour) {
+  const n = hour % 12 === 0 ? 12 : hour % 12;
+  if (hour < 12) return `오전 ${n}시`;
+  if (hour < 18) return `오후 ${n}시`;
+  return `저녁 ${n}시`;
+}
+
+function visitGuideText(visit) {
+  // 방문 일정이 없으면 안내 줄을 비운다. 마감이 없으면 마감 문구를 빼다.
+  if (!visit?.visit_date) return '';
+  const visitDay = dayPhrase(visit.visit_date);
+  if (!visitDay) return '';
+  if (!visit.order_deadline_at) return `${visitDay} 방문`;
+  const due = new Date(visit.order_deadline_at);
+  if (Number.isNaN(due.getTime())) return `${visitDay} 방문`;
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Seoul',
+    hour: 'numeric',
+    hourCycle: 'h23',
+    day: 'numeric',
+  }).formatToParts(due);
+  const num = (type) => Number(parts.find((part) => part.type === type)?.value);
+  return `${visitDay} 방문 · 마감 ${num('day')}일 (${kstWeek(due)}) ${hourPhrase(num('hour'))}`;
+}
+
+function pickedSummary(lines) {
+  if (!lines.length) return '고른 물건이 없어요.';
+  // 이름은 카탈로그 제목(단위 포함)이고 뒤에는 수량만 붙인다.
+  return lines.map((line) => `${catalogTitle(line.product)} ${line.quantity}`).join(' · ');
+}
+
+function lastOrderPhrase(groups, catalog) {
+  const byId = new Map(catalog.map((product) => [product.product_id, product]));
+  const sorted = [...(groups || [])].sort((a, b) => String(b.visit_date || b.ordered_at || '').localeCompare(String(a.visit_date || a.ordered_at || '')));
+  for (const group of sorted) {
+    const names = [];
+    for (const row of group.items || []) {
+      const product = byId.get(row.product_id);
+      if (!product) continue;
+      const name = catalogTitle(product);
+      if (name && !names.includes(name)) names.push(name);
+      if (names.length === 2) break;
+    }
+    if (names.length) return `지난번과 같아요 · ${names.join(' · ')}`;
+  }
+  return '';
+}
+
+function CategoryTile({ item, onPick, empty }) {
+  const { pressed, handlers } = usePressFeedback(() => onPick(item.key));
   return (
-    <div className="market-stepper" data-geometry-lock>
+    <button type="button" className={`market-pick-cat${pressed ? ' is-pressed' : ''}`} {...handlers}>
+      <span className="market-pick-cat-name">{item.label}</span>
+      {/* 눌러 보기 전에 없음을 알린다. 칸은 남겨 음성으로 분류를 말해도 같은 안내가 나오게 한다. */}
+      {empty ? <span className="market-pick-cat-empty">이번엔 없어요</span> : null}
+      <span className="market-pick-cat-sample">{item.sample}</span>
+    </button>
+  );
+}
+
+function categoryPhrase(label) {
+  // 「그 밖에」만 조사를 붙여 「그 밖의 물건」이 되게 한다.
+  return label === '그 밖에' ? '그 밖의' : label;
+}
+
+function QtyStepper({ value, onChange, className = '' }) {
+  return (
+    <div className={`market-stepper${className ? ` ${className}` : ''}${className && value <= 0 ? ' is-zero' : ''}`} data-geometry-lock>
       <HelpPress className="market-step" label="-" onActivate={() => onChange(Math.max(0, value - 1))} />
       <AccessibleText as="span" className="market-qty">{String(value)}</AccessibleText>
       <HelpPress className="market-step" label="+" onActivate={() => onChange(Math.min(20, value + 1))} />
@@ -406,7 +477,6 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const [openPastVisits, setOpenPastVisits] = useState({});
 
   const screen = SCREENS[mode] || 'D-01';
-  const label = mode === 'history' ? '내 공동구매 신청내역' : '상품 카탈로그';
   const member = isMember();
 
   useEffect(() => {
@@ -465,7 +535,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
         const items = visit.items || [];
         setServerReceipt({
           count: items.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
-          extra: items.some((item) => item.expected_unit_price == null),
+          extra: MARKET_EXTRA_ON && items.some((item) => item.expected_unit_price == null),
           amount: visit.expected_total?.amount ?? 0,
           visitDate: visit.visit_date,
         });
@@ -477,6 +547,29 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       });
     return () => { alive = false; };
   }, [mode]);
+
+  useEffect(() => {
+    // 노란 칸의 지난 신청은 신청내역 화면이 아닐 때도 같은 API로 읽는다.
+    if (!isMember() || mode === 'history') return undefined;
+    let alive = true;
+    getMyMarketRequests()
+      .then((data) => {
+        if (!alive) return;
+        setRequests(data?.visits ?? data?.requests ?? []);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [mode]);
+
+  useEffect(() => {
+    // [뒤로]가 분류만 지웠으면 이 화면은 그대로 두고 분류 칸으로 돌아간다.
+    const onPickBack = () => {
+      setPage(0);
+      setCart(readMarketCart());
+    };
+    window.addEventListener('kiosk-market-pick-back', onPickBack);
+    return () => window.removeEventListener('kiosk-market-pick-back', onPickBack);
+  }, []);
 
   const updateCart = (patch) => {
     const next = { ...readMarketCart(), ...patch };
@@ -511,6 +604,12 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
           try {
             const remote = await getMarketCart(open.visit_id);
             if (!alive) return;
+            try {
+              // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 안 보이는 예전 줄을 지운다. 실패해도 화면은 연다.
+              await dropHiddenCartLines(remote);
+            } catch (err) {
+              console.warn('숨은 별도 물품 줄을 지우지 못했어요.', err);
+            }
             base = applyServerCart(base, remote);
             const landed = visits.find((item) => item.visit_id && item.visit_id === base.visitId);
             if (landed) setVisit(landed);
@@ -554,6 +653,29 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   }, [mode, reloadKey]);
 
   useEffect(() => {
+    // 노란 칸의 지난 신청은 신청내역 화면이 아닐 때도 같은 API로 읽는다.
+    if (!isMember() || mode === 'history') return undefined;
+    let alive = true;
+    getMyMarketRequests()
+      .then((data) => {
+        if (!alive) return;
+        setRequests(data?.visits ?? data?.requests ?? []);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [mode, reloadKey]);
+
+  useEffect(() => {
+    // [뒤로]가 분류만 지웠으면 이 화면은 그대로 두고 분류 칸으로 돌아간다.
+    const onPickBack = () => {
+      setPage(0);
+      setCart(readMarketCart());
+    };
+    window.addEventListener('kiosk-market-pick-back', onPickBack);
+    return () => window.removeEventListener('kiosk-market-pick-back', onPickBack);
+  }, []);
+
+  useEffect(() => {
     if (mode !== 'memo') return;
     const saved = readMarketCart();
     setMemoDraft(saved.memo || saved.memoName || '');
@@ -582,6 +704,12 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       ...(added?.cart_id ? { cartId: added.cart_id } : {}),
       ...(nextId ? { itemIds: { ...(readMarketCart().itemIds || {}), [productId]: nextId } } : {}),
     });
+  };
+
+  const chooseCategory = (key) => {
+    // 분류를 바꾸면 그 분류의 첫 쪽으로 연다.
+    updateCart({ pickCategory: key });
+    setPage(0);
   };
 
   const setQty = (productId, quantity) => {
@@ -622,7 +750,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const totals = cartTotals(lines);
   const memoName = (cart.memoName || '').trim();
   const memo = (cart.memo || '').trim();
-  const extraLabel = memoName || memo;
+  // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 별도 물품만 있어도 확인·주문으로 가지 않는다.
+  const extraLabel = MARKET_EXTRA_ON ? (memoName || memo) : '';
   const deadlineIso = kstDate(visit?.order_deadline_at);
   const visitDay = visit?.visit_date ? dateWithWeekday(visit.visit_date) : '';
   const deadlineLabel = formatDeadlineCountdown(deadlineIso);
@@ -639,7 +768,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const goConfirm = async () => {
     if (await settleQty()) return;
     const saved = readMarketCart();
-    const hasExtra = Boolean(String(saved.memoName || saved.memo || '').trim());
+    // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 상품 줄만으로 신청 확인·장바구니를 가른다.
+    const hasExtra = MARKET_EXTRA_ON && Boolean(String(saved.memoName || saved.memo || '').trim());
     const hasLines = cartLines(products, saved).length > 0;
     // 왜: 별도 물품만 담은 주문도 확인 화면으로 간다. 카탈로그 상품이 없을 때만 장바구니로 돌리면 그 주문을 못 한다. 10/15
     const next = (hasLines || hasExtra) ? 'D-04' : 'D-02';
@@ -665,7 +795,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     const saved = readMarketCart();
     const receipt = {
       count: totals.count,
-      extra: Boolean(String(saved.memoName || saved.memo || '').trim()),
+      extra: MARKET_EXTRA_ON && Boolean(String(saved.memoName || saved.memo || '').trim()),
       amount: totals.amount,
       visitDate: visit.visit_date,
     };
@@ -674,7 +804,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   };
 
   const submit = async () => {
-    const hasExtra = Boolean(String(readMarketCart().memoName || readMarketCart().memo || '').trim());
+    const hasExtra = MARKET_EXTRA_ON && Boolean(String(readMarketCart().memoName || readMarketCart().memo || '').trim());
     // 왜: 별도 물품만 담긴 장바구니도 주문할 수 있다. 카탈로그 상품이 없다는 이유만으로 막지 않는다. 10/15
     if (isSubmittingRef.current || !visit || (!lines.length && !hasExtra)) return;
     isSubmittingRef.current = true;
@@ -688,16 +818,35 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       let cartId = readMarketCart().cartId;
       if (!cartId) {
         const remote = await getMarketCart(visit.visit_id);
+        try {
+          // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 안 보이는 예전 줄을 지운다. 실패해도 화면은 연다.
+          await dropHiddenCartLines(remote);
+        } catch (err) {
+          console.warn('숨은 별도 물품 줄을 지우지 못했어요.', err);
+        }
         const synced = applyServerCart(readMarketCart(), remote);
         updateCart(synced);
         cartId = synced.cartId;
       }
       if (!cartId) throw new Error('장바구니가 없어요.');
-      await syncExtraItem();
+      // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 메모 저장은 부르지 않는다.
+      if (MARKET_EXTRA_ON) await syncExtraItem();
       cartId = readMarketCart().cartId || cartId;
       const saved = readMarketCart();
-      const extraName = String(saved.memoName || '').trim() || String(saved.memo || '').trim();
+      const extraName = MARKET_EXTRA_ON
+        ? (String(saved.memoName || '').trim() || String(saved.memo || '').trim())
+        : '';
       pending = { kind: 'order', cartId, visitId: visit.visit_id, keys: orderKeys(lines, extraName) };
+      try {
+        // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 주문 직전에 숨은 줄을 다시 확인한다.
+        const latest = await getMarketCart(visit.visit_id);
+        await dropHiddenCartLines(latest);
+      } catch (err) {
+        if (isSessionEnded(err) || needsIdentity(err)) throw err;
+        const blocked = err instanceof Error ? err : new Error('숨은 줄을 지우지 못했어요.');
+        blocked.code = 'SAVE_FAILED';
+        throw blocked;
+      }
       await submitMarketRequest({ cartId });
       finishOrder();
     } catch (err) {
@@ -834,6 +983,14 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       });
     }
     const nextRemote = parked.length ? await getMarketCart(visitId) : null;
+    if (nextRemote) {
+      try {
+        // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 안 보이는 예전 줄을 지운다. 실패해도 화면은 연다.
+        await dropHiddenCartLines(nextRemote);
+      } catch (err) {
+        console.warn('숨은 별도 물품 줄을 지우지 못했어요.', err);
+      }
+    }
     const restored = nextRemote
       ? applyServerCart({ ...readMarketCart(), memoName: '', memo: '', memoItemId: '' }, nextRemote)
       : { ...readMarketCart(), qtys: {}, itemIds: {}, cartId: '', memoItemId: '' };
@@ -860,6 +1017,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   };
 
   const applyMemo = async () => {
+    // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 메모 저장은 부르지 않는다.
+    if (!MARKET_EXTRA_ON) return;
     const note = memoDraft.trim();
     if (!note || isSubmittingRef.current) return;
     if (!isMember()) {
@@ -899,7 +1058,11 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     setSaveFail({ checking: true });
     const out = await recheckSave({
       check: async () => findSavedOrder(await getMyMarketRequests(), pending.visitId, pending.keys),
-      resend: () => submitMarketRequest({ cartId: pending.cartId }),
+      resend: async () => {
+        const remote = await getMarketCart(pending.visitId);
+        await dropHiddenCartLines(remote);
+        return submitMarketRequest({ cartId: pending.cartId });
+      },
     });
     if (out.kind === 'unknown') {
       isSubmittingRef.current = false;
@@ -950,11 +1113,21 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
 
   const overlay = mode !== 'catalog';
   const catalogProducts = products.filter(isPricedProduct);
-  const pageCount = Math.max(1, Math.ceil(catalogProducts.length / 6));
+  const pickCategory = cart.pickCategory || '';
+  // 고른 분류의 상품만 6개씩 보여 준다.
+  const pickedProducts = catalogProducts.filter((product) => categoryOf(product) === pickCategory);
+  const pageCount = Math.max(1, Math.ceil(pickedProducts.length / 6));
   const safePage = Math.min(page, pageCount - 1);
-  const visibleProducts = catalogProducts.slice(safePage * 6, safePage * 6 + 6);
+  const visibleProducts = pickedProducts.slice(safePage * 6, safePage * 6 + 6);
+  const guide = visitGuideText(visit);
+  const pickStep = mode === 'confirm' ? 2 : mode === 'done' ? 3 : 1;
+  const yellow = member
+    ? lastOrderPhrase(requests, catalogProducts)
+    : '주문하려면 [내 신청내역]을 눌러 본인 확인을 해 주세요';
   const receipt = cart.receipt;
-  const doneNote = `상품 ${(serverReceipt || receipt)?.count ?? 0}개${(serverReceipt || receipt)?.extra ? ' · 별도 물품 1건' : ''} · 총 예상금액 ${formatWon((serverReceipt || receipt)?.amount)}`;
+  // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 완료 문장에 「· 별도 물품 1건」을 넣지 않는다.
+  const extraBit = MARKET_EXTRA_ON && (serverReceipt || receipt)?.extra ? ' · 별도 물품 1건' : '';
+  const doneNote = `상품 ${(serverReceipt || receipt)?.count ?? 0}개${extraBit} · 총 예상금액 ${formatWon((serverReceipt || receipt)?.amount)}`;
   const doneVisit = (serverReceipt || receipt)?.visitDate
     ? `${dateWithWeekday((serverReceipt || receipt).visitDate)} 방문 때 받아요`
     : '';
@@ -966,102 +1139,130 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     dropTarget ? historyItemName(dropTarget) : '',
     '취소하면 목록에서 빠져요',
   ]);
-  useSpokenLines(failed && mode === 'catalog', ['상품을 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.']);
   const catalogEmpty = mode === 'catalog' && loaded && !failed && isCatalogEmpty(products);
-  useSpokenLines(catalogEmpty, ['아직 없어요', '지금은 방문 상품이 없어요.', '정해지면 보여 드릴게요.']);
+  // 분류를 고르는 단계만 제목을 읽는다. 상품 목록은 읽지 않는다.
+  useSpokenLines(mode === 'catalog' && loaded && !failed && !catalogEmpty && !pickCategory, ['무엇을 사실까요?', guide].filter(Boolean));
   useSpokenLines(failed && mode === 'history' && !error, ['신청 내역을 불러오지 못했어요.']);
 
+  const categoryEmpty = mode === 'catalog' && Boolean(pickCategory) && loaded && !failed && !catalogEmpty && pickedProducts.length === 0;
+  // 실패가 전체 없음보다, 전체 없음이 빈 분류보다 먼저다. 불러오는 중에는 없음 카드를 띄우지 않는다.
+  const loadFailed = failed && mode === 'catalog';
+  const stateKind = loadFailed ? 'fail' : catalogEmpty ? 'none' : categoryEmpty ? 'gap' : null;
+  const pickedLabel = MARKET_CATEGORIES.find((item) => item.key === pickCategory)?.label || '';
+  const gapBody = `이번 방문에는 ${categoryPhrase(pickedLabel)} 물건이 없어요.\n다른 분류를 골라 주세요.`;
+  const noneBody = '지금은 방문 상품이 없어요.\n정해지면 보여 드릴게요.';
+  const failBody = '방문 일정과 상품을 불러오지 못했어요.\n잠시 뒤 다시 시도해 주세요.';
+
   return (
-    <NoticeShell
+    <PhotoShell
+      scene="market"
       screen={screen}
-      brand="공동구매"
+      member={member}
+      menuBlur
+      title="무엇을 사실까요?"
+      guide={guide || undefined}
+      hideNote
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
-      label={label}
-      extraOverlay={extraOverlay}
     >
-      <div className={`market-page${overlay ? ' is-overlay' : ''}`}>
-          <div className="market-head">
-            <AccessibleText className="market-title">상품 카탈로그</AccessibleText>
-            <div className="market-head-actions">
-              {member ? null : <span className="notice-lock">본인 확인</span>}
-              <HelpPress className="notice-ghost market-head-link" label="내 신청내역" onActivate={() => goIfMember('D-06', { entry: 'market' })} />
+      {extraOverlay}
+      <div className={`market-pick-host${overlay ? ' market-page is-overlay' : ''}`}>
+        <div className="market-pick-panel">
+          {/* 카드가 덮는 동안 판 안 버튼은 보이기만 하고 눌리지 않게 한다. */}
+          <div className={stateKind ? 'is-frozen' : undefined} aria-hidden={stateKind ? true : undefined}>
+          <PhotoSteps
+            labels={['고르기', '확인', '완료']}
+            step={pickStep}
+            className="market-pick-steps"
+            ariaLabel={`물품 고르기 ${pickStep}단계`}
+          />
+          <div className="market-pick-bag">
+            <div className="market-pick-bag-top">
+              <span className="market-pick-bag-title">지금까지 고른 물건</span>
+              {member ? (
+                <button type="button" className="market-pick-bag-count" onClick={openCart}>{`장바구니 ${totals.count}개`}</button>
+              ) : (
+                <span className="market-pick-bag-count">{`${totals.count}개 골랐어요`}</span>
+              )}
+            </div>
+            <p className="market-pick-bag-line">{pickedSummary(lines)}</p>
+            <div className="market-pick-bag-foot">
+              {member ? (
+                <button type="button" className="market-pick-confirm" onClick={goConfirm}>신청 확인</button>
+              ) : (
+                <span className="market-pick-amount">{`예상 금액 ${formatWon(totals.amount)}`}</span>
+              )}
             </div>
           </div>
-          {visitDay ? (
-            <AccessibleText className="market-sub">
-              {`다음 방문 ${visitDay}`}
-              {deadlineLabel ? <span className="market-sub-due">{` · ${deadlineLabel}`}</span> : null}
-            </AccessibleText>
-          ) : null}
-          {failed && mode === 'catalog' ? (
-            <AccessibleText className="notice-empty">상품을 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
-          ) : null}
-          {catalogEmpty ? (
-            <div className="notice-state market-empty">
-              <IconMarketEmpty />
-              <AccessibleText className="notice-state-title">아직 없어요</AccessibleText>
-              <AccessibleText className="notice-state-body">{'지금은 방문 상품이 없어요.\n정해지면 보여 드릴게요.'}</AccessibleText>
-              <HelpPress className="notice-primary" label="처음으로" onActivate={() => goToScreen('A-05')} />
-            </div>
-          ) : (
-          <div className="market-board">
-            <button
-              type="button"
-              className="market-nav"
-              aria-label="이전 상품"
-              disabled={safePage === 0}
-              onClick={() => setPage((current) => Math.max(0, current - 1))}
-            >
-              <IconChevron direction="left" />
-            </button>
-            <div className="market-grid">
-              {visibleProducts.map((product) => {
-                const qty = Number(cart.qtys?.[product.product_id] || 0);
-                return (
-                  <article className="market-card" data-geometry-lock key={product.product_id}>
-                    <div className="market-photo">
-                      <ProductGlyph imageKey={product.image_key} />
-                    </div>
-                    <AccessibleText className="market-name">{catalogTitle(product)}</AccessibleText>
-                    <AccessibleText className="market-price">{`예상 ${formatWon(catalogUnitPrice(product))}`}</AccessibleText>
-                    {member ? <QtyStepper value={qty} onChange={(next) => setQty(product.product_id, next)} /> : null}
-                  </article>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              className="market-nav"
-              aria-label="다음 상품"
-              disabled={safePage >= pageCount - 1}
-              onClick={() => setPage((current) => current + 1)}
-            >
-              <IconChevron direction="right" />
-            </button>
-          </div>
+          {yellow ? <p className={`market-pick-yellow${member ? ' is-member' : ''}`}>{yellow}</p> : null}
+          {pickCategory && !categoryEmpty && !catalogEmpty && !loadFailed ? (
+            <>
+              <div className="market-pick-grid is-products">
+                {visibleProducts.map((product) => {
+                  const qty = Number(cart.qtys?.[product.product_id] || 0);
+                  return (
+                    <article className="market-pick-card" key={product.product_id}>
+                      <AccessibleText className="market-pick-name">{catalogTitle(product)}</AccessibleText>
+                      <AccessibleText className="market-pick-price">{`예상 ${formatWon(catalogUnitPrice(product))}`}</AccessibleText>
+                      <QtyStepper className="market-pick-qty" value={qty} onChange={(next) => setQty(product.product_id, next)} />
+                    </article>
+                  );
+                })}
+              </div>
+              <div className="market-pick-pager">
+                <button type="button" className="market-pick-page" disabled={safePage === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>이전</button>
+                <span className="market-pick-page-now">{`${safePage + 1}/${pageCount}쪽`}</span>
+                <button type="button" className="market-pick-page" disabled={safePage >= pageCount - 1} onClick={() => setPage((current) => current + 1)}>다음</button>
+              </div>
+            </>
+          ) : pickCategory ? null : (
+            <>
+              <div className="market-pick-grid">
+                {MARKET_CATEGORIES.map((item) => (
+                  <CategoryTile
+                    key={item.key}
+                    item={item}
+                    onPick={chooseCategory}
+                    empty={loaded && !failed && !catalogEmpty && catalogProducts.every((product) => categoryOf(product) !== item.key)}
+                  />
+                ))}
+              </div>
+              <p className="market-pick-hint">분류를 먼저 고르면 그 물건만 보여 드려요.</p>
+            </>
           )}
-          {member ? (catalogEmpty ? null : (
-          <div className="market-summary">
-            <HelpPress
-              className="market-summary-link"
-              label={`별도 물품 메모 ${extraLabel ? 1 : 0}건`}
-              onActivate={() => goToScreen('D-03')}
-            />
-            <span className="market-summary-rule" aria-hidden="true" />
-            <HelpPress
-              className="market-summary-link"
-              label={`장바구니 ${totals.count}개`}
-              onActivate={openCart}
-            />
-            <span className="market-summary-rule" aria-hidden="true" />
-            <HelpPress className="notice-primary" label="신청 확인" onActivate={goConfirm} />
+          <div className="market-pick-actions">
+            <HelpPress className="market-pick-action" label="고른 물건 확인하기" disabled={totals.count === 0} onActivate={openCart} />
+            <HelpPress className="market-pick-action" label="내 신청내역" onActivate={() => goIfMember('D-06', { entry: 'market' })} />
           </div>
-          )) : (
-            <p className="market-guest-note">
-              <AccessibleText as="span">주문하려면 [내 신청내역]을 눌러 본인 확인을 해 주세요</AccessibleText>
-            </p>
-          )}
+          </div>
+          {stateKind === 'gap' ? (
+            <MarketStateCard
+              title="아직 없어요"
+              body={gapBody}
+              spoken={['아직 없어요', ...gapBody.split('\n')]}
+              actions={[{ label: '다른 분류 고르기', onActivate: () => chooseCategory('') }]}
+            />
+          ) : null}
+          {stateKind === 'none' ? (
+            <MarketStateCard
+              title="아직 없어요"
+              body={noneBody}
+              spoken={['아직 없어요', ...noneBody.split('\n')]}
+              actions={[{ label: '처음으로', onActivate: () => goToScreen('A-05') }]}
+            />
+          ) : null}
+          {stateKind === 'fail' ? (
+            <MarketStateCard
+              title="잠시 문제가 생겼어요"
+              body={failBody}
+              spoken={['잠시 문제가 생겼어요', ...failBody.split('\n')]}
+              actions={[
+                { label: '처음으로', onActivate: () => goToScreen('A-05') },
+                { label: '다시 불러오기', onActivate: () => setReloadKey((key) => key + 1) },
+              ]}
+            />
+          ) : null}
+        </div>
 
           {mode === 'cart' ? (
             <div className="market-overlay">
@@ -1089,6 +1290,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                   <AccessibleText as="span">{formatWon(totals.amount)}</AccessibleText>
                 </div>
                 <AccessibleText className="market-asof">{priceNote}</AccessibleText>
+                {/* 10/27 스위치 — 꺼지면 6fc8a00 과 같음. extraLabel 이 비어 칩을 안 그린다. */}
                 {extraLabel ? (
                   <div className="market-chip-row">
                     <span className="market-chip">별도 물품 1건 · {extraLabel}</span>
@@ -1104,7 +1306,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             </div>
           ) : null}
 
-          {mode === 'memo' ? (
+          {/* 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 메모 팝업을 안 그린다. */}
+          {mode === 'memo' && MARKET_EXTRA_ON ? (
             <div className="market-overlay">
               <div className="market-modal" data-geometry-lock>
                 <AccessibleText className="help-modal-title">목록에 없는 물건</AccessibleText>
@@ -1162,6 +1365,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                     <AccessibleText as="span">{formatWon(totals.amount)}</AccessibleText>
                   </div>
                 </div>
+                {/* 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 확인 카드의 별도 물품을 안 그린다. */}
                 {extraLabel ? (
                   <div className="market-memo-note market-history-card">
                     <AccessibleText className="market-name">별도 물품 1건</AccessibleText>
@@ -1185,7 +1389,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 <IconCheck />
                 <AccessibleText className="help-modal-title">주문이 접수되었어요</AccessibleText>
                 <AccessibleText className="help-modal-note">
-                  {`상품 ${(serverReceipt || receipt)?.count ?? 0}개${(serverReceipt || receipt)?.extra ? ' · 별도 물품 1건' : ''} · 총 예상금액 ${formatWon((serverReceipt || receipt)?.amount)}`}
+                  {doneNote}
                 </AccessibleText>
                 {(serverReceipt || receipt)?.visitDate ? (
                   <span className="notice-badge notice-badge--done">{dateWithWeekday((serverReceipt || receipt).visitDate)} 방문 때 받아요</span>
@@ -1250,7 +1454,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                           <div className="market-history-item" key={row.key}>
                             <AccessibleText as="span" className="market-history-name">{historyItemName(row)}</AccessibleText>
                             <AccessibleText as="span" className="market-history-unit">{row.unit || ''}</AccessibleText>
-                            {locked || isExtraHistoryItem(row) ? (
+                            {/* 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 별도 물품 색·잠금을 안 쓴다. */}
+                            {locked || (MARKET_EXTRA_ON && isExtraHistoryItem(row)) ? (
                               <span className="market-history-count">{String(Number(row.quantity) || 0)}</span>
                             ) : (
                               <HistoryStepper
@@ -1260,7 +1465,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                               />
                             )}
                             <div className="market-history-actions">
-                              <span className={`market-status${isExtraHistoryItem(row) ? ' market-status--extra' : ''}`}>{locked ? '마트 요청' : (row.status?.label || '요청 접수')}</span>
+                              <span className={`market-status${MARKET_EXTRA_ON && isExtraHistoryItem(row) ? ' market-status--extra' : ''}`}>{locked ? '마트 요청' : (row.status?.label || '요청 접수')}</span>
                               {locked ? null : <HistoryTrash disabled={busy || dropTarget} onRemove={() => setDropTarget(row)} />}
                             </div>
                           </div>
@@ -1279,7 +1484,10 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                   {failed ? <AccessibleText className="notice-empty">{error || '신청 내역을 불러오지 못했어요.'}</AccessibleText> : null}
                   {!failed && error ? <AccessibleText className="notice-empty">{error}</AccessibleText> : null}
                 </div>
-                <AccessibleText className="market-asof">별도 물품은 가격 합계에서 빠져요</AccessibleText>
+                {/* 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 합계에서 빠진다는 안내를 안 그린다. */}
+                {MARKET_EXTRA_ON ? (
+                  <AccessibleText className="market-asof">별도 물품은 가격 합계에서 빠져요</AccessibleText>
+                ) : null}
                 <div className="help-modal-actions">
                   <HelpPress className="notice-ghost" label="닫기" onActivate={() => goToScreen('D-01')} />
                 </div>
@@ -1354,6 +1562,6 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             onLater={closeSaveFail}
           />
         </div>
-    </NoticeShell>
+    </PhotoShell>
   );
 }

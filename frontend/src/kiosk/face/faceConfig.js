@@ -3,6 +3,17 @@
 /** true 일 때만 얼굴 화면으로 간다. 끄면 지금처럼 전화번호(A-02)이다. */
 export const FACE_ON = import.meta.env.VITE_FACE_ON === 'true';
 
+// 대기 화면 자동 얼굴 로그인. FACE_ON 이 켜져 있고 이 값이 'false' 가 아니면 켠다.
+export const FACE_AUTO_ON = FACE_ON && import.meta.env.VITE_FACE_AUTO_ON !== 'false';
+// 세션이 끝난 뒤 같은 사람이 바로 다시 로그인되지 않게, 얼굴이 이만큼 안 보여야 다시 시도한다.
+export const IDLE_LEAVE_MS = 2000;
+// 대기 화면에서 카메라가 꺼져 있으면 이 간격으로 조용히 다시 붙는다.
+export const IDLE_CAMERA_RETRY_MS = 30000;
+// 서버 오류 뒤 다시 지켜보기까지 쉬는 시간.
+export const IDLE_ERROR_PAUSE_MS = 5000;
+// 세션 종료 뒤 대기 화면으로 올 때 남기는 표시(sessionStorage 키).
+export const FACE_NEED_LEAVE_KEY = 'kiosk-face-need-leave';
+
 /** true 면 카메라 프로그램 없이 같은 순서를 시간으로 흉내 낸다. 목에는 영상이 없다. */
 export const CAMERA_MOCK = import.meta.env.VITE_CAMERA_MOCK === 'true';
 

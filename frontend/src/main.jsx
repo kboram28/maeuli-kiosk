@@ -31,6 +31,21 @@ async function boot() {
     console.info('[MSW] 가짜 서버 사용 중');
   }
 
+  // 관리자 화면(/admin, /admin/...) — 키오스크와 따로 연다. 10/27
+  //  · 키오스크 App 을 띄우지 않으므로 주민 세션·카메라·소리가 켜지지 않는다.
+  //  · 관리자 코드는 이 주소로 들어올 때만 내려받는다(키오스크 첫 화면이 무거워지지 않음).
+  //  · 실서버 Caddy 는 모르는 주소를 index.html 로 돌려주므로(try_files) 이 분기까지 온다.
+  const path = window.location.pathname;
+  if (path === '/admin' || path.startsWith('/admin/')) {
+    const { default: AdminApp } = await import('./admin/AdminApp.jsx');
+    createRoot(document.getElementById('root')).render(
+      <StrictMode>
+        <AdminApp />
+      </StrictMode>,
+    );
+    return;
+  }
+
   const demoOn = import.meta.env.VITE_DEMO === 'true';
   // 조종 창은 시연 모드에서만 연다. 끄면 이 분기는 빌드에서 빠진다.
   if (demoOn && window.location.pathname === '/operator') {

@@ -11,6 +11,7 @@ import { goBack, goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import { useSpokenLines } from '../kiosk/speech/announce';
 import HelpPress from './HelpPress';
+import IconButton from './IconButton';
 import NoticeChangedPopup, { NoticeAlert } from './NoticeChangedPopup';
 // RUN052 상세 머리 심볼(문서·돋보기 154) · 버튼 아이콘 56
 import iconOriginal from '../assets/photo/icon-open-original.svg';
@@ -83,23 +84,6 @@ function TextButton({ className, label, onActivate }) {
       aria-busy={pressed || undefined}
       {...handlers}
     >
-      <AccessibleText as="span">{label}</AccessibleText>
-    </button>
-  );
-}
-
-// RUN052 아래 버튼 432×128 — 아이콘 56 + 사이 20 + 글 40 Bold, 가운데 정렬
-function IconButton({ icon, label, onActivate }) {
-  const { pressed, handlers } = usePressFeedback(onActivate);
-  return (
-    <button
-      type="button"
-      className={`nt-btn nt-btn--icon${pressed ? ' is-pressed' : ''}`}
-      data-geometry-lock
-      aria-busy={pressed || undefined}
-      {...handlers}
-    >
-      <img src={icon} alt="" />
       <AccessibleText as="span">{label}</AccessibleText>
     </button>
   );

@@ -10,7 +10,7 @@ vi.hoisted(() => {
   globalThis.window = { sessionStorage: storage, localStorage: storage };
 });
 
-import { applyServerCart, isCatalogEmpty } from './marketCart';
+import { applyServerCart, hiddenCartItemIds, isCatalogEmpty } from './marketCart';
 
 describe('isCatalogEmpty', () => {
   it('빈 배열은 비어 있다', () => {
@@ -41,29 +41,49 @@ describe('applyServerCart', () => {
     itemIds: {},
   };
 
-  it('서버에 있는 상품 수량과 별도 물품 이름만 남긴다', () => {
+  it('켜짐이면 서버에 있는 상품 수량과 별도 물품 이름만 남긴다', () => {
     const next = applyServerCart(local, {
       cart: { visit_id: 'V-2', cart_id: 'C-2' },
       items: [
         { product_id: 'P-9', quantity: 2, cart_item_id: 'CI-1' },
         { requested_name: '라텍스 장갑', quantity: 3, cart_item_id: 'CI-2' },
       ],
-    });
+    }, true);
     expect(next.qtys).toEqual({ 'P-9': 2 });
     expect(next.memoName).toBe('라텍스 장갑');
     expect(next.memo).toBe('3개');
     expect(next.memoItemId).toBe('CI-2');
     expect(next.visitId).toBe('V-2');
+    expect(hiddenCartItemIds({
+      items: [{ requested_name: '라텍스 장갑', cart_item_id: 'CI-2' }],
+    }, true)).toEqual([]);
   });
 
-  it('서버에 별도 물품이 없으면 화면에 적어 둔 메모를 지운다', () => {
+  it('켜짐이면 서버에 별도 물품이 없으면 화면에 적어 둔 메모를 지운다', () => {
     const next = applyServerCart(local, {
       cart: { visit_id: 'V-1', cart_id: 'C-1' },
       items: [],
-    });
+    }, true);
     expect(next.qtys).toEqual({});
     expect(next.memoName).toBe('');
     expect(next.memo).toBe('');
     expect(next.memoItemId).toBe('');
+  });
+
+  it('꺼짐이면 requested_name 줄은 무시하고 hiddenCartItemIds 가 그 줄을 고른다', () => {
+    const data = {
+      cart: { visit_id: 'V-2', cart_id: 'C-2' },
+      items: [
+        { product_id: 'P-9', quantity: 2, cart_item_id: 'CI-1' },
+        { requested_name: '라텍스 장갑', quantity: 3, cart_item_id: 'CI-2' },
+      ],
+    };
+    const next = applyServerCart(local, data, false);
+    expect(next.qtys).toEqual({ 'P-9': 2 });
+    expect(next.itemIds).toEqual({ 'P-9': 'CI-1' });
+    expect(next.memoName).toBe('');
+    expect(next.memo).toBe('');
+    expect(next.memoItemId).toBe('');
+    expect(hiddenCartItemIds(data, false)).toEqual(['CI-2']);
   });
 });

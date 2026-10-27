@@ -16,7 +16,7 @@ describe('이미 지원한 품앗이 답', () => {
 describe('품앗이 지원 상세로 열 대상', () => {
   it('목록에 품앗이가 하나면 그 날짜와 할 일을 연다', () => {
     expect(helpApplyFromChat({
-      action: 'PUMASI_APPLY_LIST',
+      action: 'pumasi_apply_selection', // 지원할 품앗이를 고르는 중
       response: [
         '지금 지원할 수 있는 품앗이입니다.',
         '1. 마을회관 대청소 / 2026-10-11 / 종일 / 마을회관 / 남은 인원 5명',
@@ -25,9 +25,32 @@ describe('품앗이 지원 상세로 열 대상', () => {
     })).toEqual({ task: '마을회관 대청소', workDate: '2026-10-11' });
   });
 
+  it('옛 이름 PUMASI_APPLY_LIST 로 품앗이 하나가 와도 같은 결과를 연다', () => {
+    expect(helpApplyFromChat({
+      action: 'PUMASI_APPLY_LIST', // 별칭 표 없이 옛 이름이 바로 오는 경우
+      response: [
+        '지금 지원할 수 있는 품앗이입니다.',
+        '1. 마을회관 대청소 / 2026-10-11 / 종일 / 마을회관 / 남은 인원 5명',
+        '어떤 품앗이에 지원하시겠어요?',
+      ].join('\n'),
+    })).toEqual({ task: '마을회관 대청소', workDate: '2026-10-11' });
+  });
+
+  it('목록 단계에 번호가 같이 오고 품앗이가 둘이면 상세로 가지 않는다', () => {
+    expect(helpApplyFromChat({
+      action: 'pumasi_apply_selection', // 목록 단계
+      help_request_id: 'HR-1',
+      response: [
+        '1. 마을회관 대청소 / 2026-10-11 / 종일 / 마을회관 / 남은 인원 5명',
+        '2. 고추밭 정리 / 2026-10-12 / 오전 / 고추밭 / 남은 인원 2명',
+        '어떤 품앗이에 지원하시겠어요?',
+      ].join('\n'),
+    })).toBeNull();
+  });
+
   it('여러 개면 고르기 화면에 둔다', () => {
     expect(helpApplyFromChat({
-      action: 'PUMASI_APPLY_LIST',
+      action: 'pumasi_apply_selection', // 지원할 품앗이를 고르는 중
       response: [
         '1. 마을회관 대청소 / 2026-10-11 / 종일 / 마을회관 / 남은 인원 5명',
         '2. 고추밭 정리 / 2026-10-12 / 오전 / 고추밭 / 남은 인원 2명',
