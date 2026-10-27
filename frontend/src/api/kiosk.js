@@ -346,7 +346,7 @@ export const getMarketProducts = (q = {}) =>
 export const getMarketCart = (visitId) =>
   api('/api/market/cart', { query: { visit_id: visitId } });
 
-/** 상품 또는 별도 물품을 서버 장바구니에 담는다. 별도 물품은 상품 번호 없이 이름만 보낸다. */
+/** 상품을 서버 장바구니에 담는다. requestedName 은 VITE_MARKET_EXTRA_ON=true 일 때만 씀. */
 export const addMarketCartItem = ({ visitId, productId, quantity, requestedName, freeText }) =>
   api('/api/market/cart/items', {
     method: 'POST',
