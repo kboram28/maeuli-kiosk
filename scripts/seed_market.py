@@ -8,12 +8,18 @@ Mock 과 같은 상품·일정이 나오도록 하기 위한 개발용 스크립
 import asyncio
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from app.ai.mocks.mock_data import MOCK_MARKET_PRODUCT_LIST, MOCK_MARKET_VISIT_LIST
 from app.core.db import SessionLocal
 from app.core.time import KST
-from app.models.mvp import MarketProduct, MarketVisit, Village
+from app.models.mvp import MarketProduct, MarketRequest, MarketRequestItem, MarketVisit, Member, Village
+
+# [백엔드 추가] 261027 — 프론트 요청(G4 시연): 관리자 화면의 품목 회신·수령 기록은 주문 마감이
+# 지나야만 쓸 수 있는데, 위 MOCK_MARKET_VISIT_LIST는 전부 "내일 이후"로 옮겨서 항상 마감 전이다.
+# MART-001에 마감이 이미 지난 방문 + 주문을 하나 고정으로 만들어 둔다.
+DEMO_CLOSED_VISIT_ID = "VISIT-DEMO-CLOSED"
+DEMO_CLOSED_REQUEST_ID = "mreq_demo_closed001"
 
 
 def to_dt(value: str | None) -> datetime:
@@ -64,8 +70,42 @@ async def main() -> None:
                 cancel_reason=v.get("cancel_reason") or None,
                 created_by_account_id=v.get("created_by_account_id"),
                 created_at=to_dt(v.get("created_at"))))
+        await s.flush()
+
+        # 마감이 지난 MART-001 방문 + 주문 1건 (관리자 화면 회신·수령 기록 시연용)
+        await s.execute(delete(MarketRequestItem).where(
+            MarketRequestItem.request_id == DEMO_CLOSED_REQUEST_ID))
+        await s.execute(delete(MarketRequest).where(
+            MarketRequest.request_id == DEMO_CLOSED_REQUEST_ID))
+        await s.execute(delete(MarketVisit).where(MarketVisit.visit_id == DEMO_CLOSED_VISIT_ID))
+        s.add(MarketVisit(
+            visit_id=DEMO_CLOSED_VISIT_ID, mart_id="MART-001", mart_name="가상마트(MART-001)",
+            village_id=village_id, visit_date=today + timedelta(days=1),
+            arrival_time_text="오전 10시경 마을회관 앞 도착 예정",
+            order_deadline_at=datetime.now(timezone.utc) - timedelta(hours=1),  # 이미 마감
+            visit_status="OPEN", created_at=datetime.now(timezone.utc)))
+        await s.flush()
+
+        member = (await s.execute(select(Member).limit(1))).scalars().first()
+        if member:
+            s.add(MarketRequest(
+                request_id=DEMO_CLOSED_REQUEST_ID, member_id=str(member.member_id),
+                visit_id=DEMO_CLOSED_VISIT_ID, cart_id="cart_demo_closed001",
+                request_status="SUBMITTED",
+                submitted_at=datetime.now(timezone.utc) - timedelta(hours=2)))
+            await s.flush()
+            s.add(MarketRequestItem(
+                request_item_id="mreqi_demo_closed001", request_id=DEMO_CLOSED_REQUEST_ID,
+                product_id="p_001", product_name="계란", quantity=2,
+                unit_price_hint=8500, item_status="REQUESTED", item_version=1))
+            s.add(MarketRequestItem(
+                request_item_id="mreqi_demo_closed002", request_id=DEMO_CLOSED_REQUEST_ID,
+                product_id="p_011", product_name="양파", quantity=1,
+                unit_price_hint=1874, item_status="REQUESTED", item_version=1))
         await s.commit()
         print(f"상품 {len(MOCK_MARKET_PRODUCT_LIST)}건, 방문 일정 {len(MOCK_MARKET_VISIT_LIST)}건을 넣었습니다.")
+        print(f"마감 지난 시연용 방문({DEMO_CLOSED_VISIT_ID}) + 주문 1건을 넣었습니다"
+              + ("." if member else " (회원이 없어 주문은 생략)."))
 
 
 if __name__ == "__main__":
