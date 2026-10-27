@@ -7,7 +7,7 @@ export const SIDE_MENU_SCREENS = new Set([
   'C-01', 'C-02', 'C-03', 'C-04', 'C-05', 'C-06', 'C-07',
   'W-01', 'W-02',
   'E-01', 'E-02', 'E-03', 'E-03a', 'E-04', 'E-05', 'E-06', 'E-07', 'E-08', 'E-09', 'E-10',
-  'D-00', 'D-01', 'D-02', 'D-04', 'D-05', 'D-06',
+  'D-00', 'D-01', 'D-02', 'D-03', 'D-04', 'D-05', 'D-06',
 ]);
 
 export const usesSideMenu = (screen) => SIDE_MENU_SCREENS.has(String(screen || ''));

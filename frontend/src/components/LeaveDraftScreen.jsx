@@ -36,7 +36,7 @@ export default function LeaveDraftScreen({ fontSizeMode, onToggleFontSize }) {
   );
 
   if (from.startsWith('D')) {
-    const mode = from === 'D-02' ? 'cart' : from === 'D-04' ? 'confirm' : 'catalog';
+    const mode = from === 'D-02' ? 'cart' : from === 'D-03' ? 'memo' : from === 'D-04' ? 'confirm' : 'catalog';
     return (
       <MarketHomeScreen
         mode={mode}
