@@ -25,7 +25,6 @@ import {
   catalogTitle,
   catalogUnitPrice,
   historyProductName,
-  historyUnitLabel,
   readMarketCart,
   saveMarketCart,
   withVisit,
@@ -34,6 +33,16 @@ import { formatDeadlineCountdown } from '../marketSummary';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
 import { MARKET_EXTRA_ON } from '../kiosk/market/marketConfig';
 import { MARKET_CATEGORIES, categoryOf } from '../kiosk/market/marketCategories';
+import { planHistoryQuantity } from '../kiosk/market/historyQty';
+import {
+  historyListPhrase,
+  isCancelledHistoryItem,
+  isExtraHistoryItem,
+  lastOrderNames,
+  splitVisitRows,
+  visitSummary,
+} from '../kiosk/market/marketHistory';
+import { CART_PAGE_SIZE, HISTORY_PAGE_SIZE, pageWindow } from '../kiosk/market/marketLine';
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { AI_REPLY, MARKET_CANCEL, MARKET_CANCEL_CLOSE, emit, on } from '../kiosk/events';
 import { goToScreen } from '../screenFlow';
@@ -41,6 +50,8 @@ import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import usePressFeedback from '../usePressFeedback';
 import HelpPress from './HelpPress';
+import MarketLineCard from './MarketLineCard';
+import MarketRemoveConfirm from './MarketRemoveConfirm';
 import MarketStateCard from './MarketStateCard';
 import PhotoShell from './PhotoShell';
 import { PhotoSteps } from './PhotoSteps';
@@ -147,61 +158,32 @@ function kstDate(iso) {
   }).format(when);
 }
 
-function isExtraHistoryItem(row) {
-  return Boolean(row) && row.expected_unit_price == null && !row.product_id;
-}
-
-function isCancelledHistoryItem(row) {
-  const code = String(row?.status?.code || '').toUpperCase();
-  const label = String(row?.status?.label || '');
-  return code === 'CANCELLED' || label === '취소';
-}
-
 function historyItemName(row) {
   const name = historyProductName(row) || '이름 미상';
   // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 「(별도 물품)」 꼬리표를 붙이지 않는다.
   return MARKET_EXTRA_ON && isExtraHistoryItem(row) ? `${name} (별도 물품)` : name;
 }
 
-function historyItemUnit(row) {
-  if (isExtraHistoryItem(row) || row.item_id === 'local-extra') return '개';
-  return historyUnitLabel(row);
-}
-
-function historyKey(row) {
-  if (isExtraHistoryItem(row) || row.item_id === 'local-extra') {
-    return `extra:${row.requested_name || row.product_name || row.item_id}`;
-  }
-  return row.product_name || row.requested_name || row.item_id;
-}
-
-function mergeHistoryRows(rows) {
-  const merged = new Map();
-  rows.forEach((row) => {
-    const key = historyKey(row);
-    const quantity = Number(row.quantity) || 0;
-    const prev = merged.get(key);
-    if (!prev) {
-      merged.set(key, {
-        ...row,
-        key,
-        quantity,
-        unit: historyItemUnit(row),
-        sources: row.item_id && row.item_id !== 'local-extra'
-          ? [{ item_id: row.item_id, item_version: row.item_version, quantity }]
-          : [],
+function visitWithLocalExtra(groups, item) {
+  // 이 기기에만 적어 둔 별도 물품도 같은 방문 줄에 함께 센다.
+  const items = [...(item.items ?? [])];
+  const saved = readMarketCart();
+  const name = String(saved.memoName || saved.memo || '').trim();
+  const active = items.filter((row) => !isCancelledHistoryItem(row));
+  if (name && !active.some(isExtraHistoryItem)) {
+    const sameVisit = saved.visitId && item.visit_id ? saved.visitId === item.visit_id : groups.length === 1;
+    if (sameVisit) {
+      const match = String(saved.memo || '').match(/(\d+)\s*개/);
+      items.push({
+        item_id: 'local-extra',
+        requested_name: saved.memoName || name,
+        quantity: match ? Math.min(20, Math.max(1, Number(match[1]))) : 1,
+        expected_unit_price: null,
+        status: { label: '요청 접수' },
       });
-      return;
     }
-    prev.quantity += quantity;
-    if (prev.expected_unit_price == null && row.expected_unit_price != null) {
-      prev.expected_unit_price = row.expected_unit_price;
-    }
-    if (row.item_id && row.item_id !== 'local-extra') {
-      prev.sources.push({ item_id: row.item_id, item_version: row.item_version, quantity });
-    }
-  });
-  return [...merged.values()];
+  }
+  return { ...item, items };
 }
 
 // 아직 신청할 수 있는 방문이 위, 마감이 지났거나 방문일이 지난 내역이 아래다.
@@ -224,23 +206,9 @@ function deadlineClosed(item, visitList) {
 }
 
 function historyRows(groups, item) {
-  const rows = [...(item.items ?? [])].filter((row) => !isCancelledHistoryItem(row));
-  const saved = readMarketCart();
-  const name = String(saved.memoName || saved.memo || '').trim();
-  if (name && !rows.some(isExtraHistoryItem)) {
-    const sameVisit = saved.visitId && item.visit_id ? saved.visitId === item.visit_id : groups.length === 1;
-    if (sameVisit) {
-      const match = String(saved.memo || '').match(/(\d+)\s*개/);
-      rows.push({
-        item_id: 'local-extra',
-        requested_name: saved.memoName || name,
-        quantity: match ? Math.min(20, Math.max(1, Number(match[1]))) : 1,
-        expected_unit_price: null,
-        status: { label: '요청 접수' },
-      });
-    }
-  }
-  return mergeHistoryRows(rows).sort(
+  const { active } = splitVisitRows(visitWithLocalExtra(groups, item));
+  // 별도 물품은 카탈로그 물건 아래에 둔다.
+  return [...active].sort(
     (a, b) => Number(isExtraHistoryItem(a)) - Number(isExtraHistoryItem(b)),
   );
 }
@@ -267,46 +235,122 @@ function findSavedOrder(data, visitId, keys) {
 }
 
 async function syncHistoryQuantity(row, nextQty) {
-  const sources = (row.sources || []).map((source) => ({ ...source }));
-  const versionOf = (source) => (Number.isInteger(source.item_version) ? source.item_version : 1);
-  if (nextQty <= 0) {
-    for (const source of sources) {
-      await patchMarketRequestItem(source.item_id, {
-        expectedVersion: versionOf(source),
-        action: 'cancel',
-      });
-    }
-    return;
-  }
-  const current = sources.reduce((sum, source) => sum + source.quantity, 0);
-  const delta = nextQty - current;
-  if (delta > 0) {
-    const target = sources[0];
-    await patchMarketRequestItem(target.item_id, {
-      expectedVersion: versionOf(target),
-      action: 'change_quantity',
-      quantity: target.quantity + delta,
+  // 나눈 호출 순서는 그대로 두고, 줄 계산만 한곳으로 모은다.
+  const calls = planHistoryQuantity(row.sources || [], nextQty);
+  for (const call of calls) {
+    await patchMarketRequestItem(call.item_id, {
+      expectedVersion: call.expectedVersion,
+      action: call.action,
+      ...(call.action === 'change_quantity' ? { quantity: call.quantity } : {}),
     });
-    return;
   }
-  let drop = -delta;
-  for (const source of [...sources].reverse()) {
-    if (drop <= 0) break;
-    if (source.quantity <= drop) {
-      await patchMarketRequestItem(source.item_id, {
-        expectedVersion: versionOf(source),
-        action: 'cancel',
-      });
-      drop -= source.quantity;
-    } else {
-      await patchMarketRequestItem(source.item_id, {
-        expectedVersion: versionOf(source),
-        action: 'change_quantity',
-        quantity: source.quantity - drop,
-      });
-      drop = 0;
-    }
-  }
+}
+
+function HistoryPanel({
+  requests, today, visitList, failed, error, busy,
+  focus, page, listPage, onFocus, onBack, onPage, onListPage, onChange, onRemove, onClose,
+}) {
+  const visits = orderedHistory(requests, today, visitList);
+  const focused = visits.find((item) => (item.visit_id || String(item.visit_date || '').slice(0, 10)) === focus) || null;
+  const listView = pageWindow(visits, listPage, HISTORY_PAGE_SIZE);
+  return (
+    <div className="market-cart-popup" role="dialog" aria-modal="true" aria-label="내 공동구매 신청내역">
+      <AccessibleText className="market-cart-title">내 공동구매 신청내역</AccessibleText>
+      <AccessibleText className="market-cart-guide">신청한 물건을 확인하고 고칠 수 있어요.</AccessibleText>
+      {focused ? (
+        <HistoryDetail
+          item={focused}
+          requests={requests}
+          today={today}
+          visitList={visitList}
+          page={page}
+          busy={busy}
+          onPage={onPage}
+          onBack={onBack}
+          onChange={onChange}
+          onRemove={onRemove}
+        />
+      ) : (
+        <>
+          <div className="market-cart-list">
+            {listView.items.map((item) => {
+              const day = String(item.visit_date || '').slice(0, 10);
+              const past = (Boolean(day) && day < today) || deadlineClosed(item, visitList);
+              const key = item.visit_id || day;
+              const summary = visitSummary(visitWithLocalExtra(requests, item));
+              return (
+                <button type="button" className="market-cart-visit" key={item.market_request_id || key} onClick={() => onFocus(key)}>
+                  <AccessibleText as="span" className="market-cart-visit-title">{`${dateWithWeekday(item.visit_date)} 방문${past ? ' · 지난 방문' : ''}`}</AccessibleText>
+                  <AccessibleText as="span" className="market-cart-visit-sum">
+                    {summary.kinds === 0 ? '모두 취소됨' : `물건 ${summary.kinds}가지 · 총 ${summary.count}개 · ${formatWon(summary.total)}`}
+                  </AccessibleText>
+                </button>
+              );
+            })}
+          </div>
+          <CartPager page={listView.page} count={listView.count} onPage={onListPage} />
+          {!failed && requests.length === 0 ? <AccessibleText className="market-cart-empty-title">아직 신청한 공동구매가 없어요</AccessibleText> : null}
+          {failed ? <AccessibleText className="help-error">{error || '신청 내역을 불러오지 못했어요.'}</AccessibleText> : null}
+          {!failed && error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
+          <div className="market-cart-actions">
+            <HelpPress className="market-cart-back" label="닫기" onActivate={onClose} />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function HistoryDetail({ item, requests, today, visitList, page, busy, onPage, onBack, onChange, onRemove }) {
+  const day = String(item.visit_date || '').slice(0, 10);
+  const locked = (Boolean(day) && day < today) || deadlineClosed(item, visitList);
+  const source = visitWithLocalExtra(requests, item);
+  const active = historyRows(requests, item);
+  const { cancelled } = splitVisitRows(source);
+  // 살아 있는 줄이 없으면 취소 줄만 늘어놓지 않고 빈 안내를 보여 준다.
+  const shown = active.length ? [...active, ...cancelled] : [];
+  const view = pageWindow(shown, page, HISTORY_PAGE_SIZE);
+  const summary = visitSummary(source);
+  return (
+    <>
+      <AccessibleText className="market-cart-edit">
+        {locked ? '지난 방문은 고칠 수 없어요' : (editUntilText(item, visitList) || `${dateWithWeekday(item.visit_date)} 방문`)}
+      </AccessibleText>
+      {shown.length === 0 ? (
+        <div className="market-cart-empty">
+          <AccessibleText className="market-cart-empty-title">신청한 물건이 없어요</AccessibleText>
+          <HelpPress className="market-cart-empty-go" label="목록으로" onActivate={onBack} />
+        </div>
+      ) : (
+        <>
+          <div className="market-cart-list">
+            {view.items.map((row) => (
+              <MarketLineCard
+                key={row.key}
+                name={historyItemName(row)}
+                unit={row.unit || ''}
+                unitPrice={row.expected_unit_price}
+                quantity={Number(row.quantity) || 0}
+                statusLabel={locked ? '마트 요청' : (row.status?.label || '')}
+                editable
+                locked={locked}
+                cancelled={Boolean(row.cancelled)}
+                extra={MARKET_EXTRA_ON && isExtraHistoryItem(row)}
+                busy={busy}
+                onChange={(next) => onChange(row, next)}
+                onRemove={() => onRemove(row)}
+              />
+            ))}
+          </div>
+          <CartPager page={view.page} count={view.count} onPage={onPage} />
+          <AccessibleText className="market-cart-edit">{`물건 ${summary.kinds}가지 · 총 ${summary.count}개 / 총 예상금액 ${formatWon(summary.total)}`}</AccessibleText>
+          <div className="market-cart-actions">
+            <HelpPress className="market-cart-back" label="목록으로" onActivate={onBack} />
+          </div>
+        </>
+      )}
+    </>
+  );
 }
 
 function HistoryStepper({ value, disabled, onChange }) {
@@ -372,6 +416,34 @@ function hourPhrase(hour) {
   return `저녁 ${n}시`;
 }
 
+function editUntilText(item, visitList) {
+  // 고칠 수 있는 방문은 마감 시각만 머리 아래에 적는다.
+  const known = (visitList || []).find((visit) => visit.visit_id && visit.visit_id === item?.visit_id) || item;
+  if (!known?.order_deadline_at) return '';
+  const due = new Date(known.order_deadline_at);
+  if (Number.isNaN(due.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Seoul',
+    hour: 'numeric',
+    hourCycle: 'h23',
+    day: 'numeric',
+  }).formatToParts(due);
+  const num = (type) => Number(parts.find((part) => part.type === type)?.value);
+  return `${num('day')}일 (${kstWeek(due)}) ${hourPhrase(num('hour'))}까지 고칠 수 있어요`;
+}
+
+function CartPager({ page, count, onPage }) {
+  // 한 쪽에 다 들어가면 쪽 넘김을 그리지 않는다. 0쪽 표시를 막는다.
+  if (count < 2) return null;
+  return (
+    <div className="market-cart-pager">
+      <button type="button" className="market-cart-page" disabled={page <= 0} onClick={() => onPage(page - 1)}>이전</button>
+      <span className="market-cart-page-now">{`${page + 1} / ${count}쪽`}</span>
+      <button type="button" className="market-cart-page" disabled={page >= count - 1} onClick={() => onPage(page + 1)}>다음</button>
+    </div>
+  );
+}
+
 function visitGuideText(visit) {
   // 방문 일정이 없으면 안내 줄을 비운다. 마감이 없으면 마감 문구를 빼다.
   if (!visit?.visit_date) return '';
@@ -397,20 +469,26 @@ function pickedSummary(lines) {
 }
 
 function lastOrderPhrase(groups, catalog) {
-  const byId = new Map(catalog.map((product) => [product.product_id, product]));
   const sorted = [...(groups || [])].sort((a, b) => String(b.visit_date || b.ordered_at || '').localeCompare(String(a.visit_date || a.ordered_at || '')));
   for (const group of sorted) {
-    const names = [];
-    for (const row of group.items || []) {
-      const product = byId.get(row.product_id);
-      if (!product) continue;
-      const name = catalogTitle(product);
-      if (name && !names.includes(name)) names.push(name);
-      if (names.length === 2) break;
-    }
+    // 화면 이름이 같은 물건은 한 번만 적고, 카탈로그도 그 이름으로 찾는다.
+    const names = lastOrderNames(group, catalog).slice(0, 2);
     if (names.length) return `지난번과 같아요 · ${names.join(' · ')}`;
   }
   return '';
+}
+
+function cancelItemText(detail, requests) {
+  // 취소 팝업도 신청내역과 같이, 화면 이름이 같은 물건을 한 줄로 보여 준다.
+  const visitText = String(detail?.visit || '');
+  const group = (requests || []).find((item) => {
+    const day = toKoreanDate(item.visit_date);
+    return day && visitText.includes(day);
+  });
+  if (!group) return detail?.item || '';
+  const { active } = splitVisitRows(group);
+  if (!active.length) return detail?.item || '';
+  return historyListPhrase(active);
 }
 
 function CategoryTile({ item, onPick, empty }) {
@@ -468,6 +546,12 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   });
   const [page, setPage] = useState(0);
   const [dropTarget, setDropTarget] = useState(null);
+  const [cartPage, setCartPage] = useState(0);
+  const [cartRemove, setCartRemove] = useState(null);
+  // 신청내역은 방문 목록과 그 방문의 상세를 같은 팝업에서 가른다.
+  const [historyFocus, setHistoryFocus] = useState(null);
+  const [historyPage, setHistoryPage] = useState(0);
+  const [historyListPage, setHistoryListPage] = useState(0);
   // AI가 "이 주문을 정말 취소할까요?"라고 하면 그 주문의 방문일·품목·금액으로 연다.
   const [aiCancel, setAiCancel] = useState(null);
   const [aiCancelBusy, setAiCancelBusy] = useState(false);
@@ -1132,12 +1216,15 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     ? `${dateWithWeekday((serverReceipt || receipt).visitDate)} 방문 때 받아요`
     : '';
   // 주문 확인·접수·품목 취소 팝업의 제목과 안내만 읽는다. 목록 전체는 읽지 않는다.
+  const cartPieces = lines.reduce((sum, line) => sum + line.quantity, 0);
+  const cartView = pageWindow(lines, cartPage, CART_PAGE_SIZE);
+  const cartPriceNote = `가격은 조금 달라질 수 있어요. 결제는 물건을 받을 때 해요.${asOf ? ` ${asOf} 기준` : ''}`;
   useSpokenLines(mode === 'confirm', ['이대로 주문할까요?', confirmSub]);
   useSpokenLines(mode === 'done', ['주문이 접수되었어요', doneNote, doneVisit]);
-  useSpokenLines(Boolean(dropTarget), [
-    '이 품목을 취소할까요?',
-    dropTarget ? historyItemName(dropTarget) : '',
-    '취소하면 목록에서 빠져요',
+  // 수량을 바꿀 때는 읽지 않는다. 빼기 확인이 떠 있으면 그 카드가 대신 읽는다.
+  useSpokenLines(mode === 'cart' && !cartRemove, [
+    '장바구니',
+    `물건 ${lines.length}가지, 총 예상 금액 ${formatWon(totals.amount)}`,
   ]);
   const catalogEmpty = mode === 'catalog' && loaded && !failed && isCatalogEmpty(products);
   // 분류를 고르는 단계만 제목을 읽는다. 상품 목록은 읽지 않는다.
@@ -1160,7 +1247,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       member={member}
       menuBlur
       title="무엇을 사실까요?"
-      guide={guide || undefined}
+      guide={mode === 'history' ? '신청한 물건을 확인하고 고칠 수 있어요.' : (guide || undefined)}
       hideNote
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
@@ -1265,31 +1352,43 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
         </div>
 
           {mode === 'cart' ? (
-            <div className="market-overlay">
-              <div className="market-modal" data-geometry-lock>
-                <AccessibleText className="help-modal-title">장바구니</AccessibleText>
-                {cartSub ? <AccessibleText className="help-modal-note">{cartSub}</AccessibleText> : null}
-                {lines.length === 0 && !extraLabel ? (
-                  <AccessibleText className="help-modal-note">담은 상품이 없어요</AccessibleText>
-                ) : lines.length === 0 ? null : (
-                  <ul className="market-lines">
-                    {lines.map((line) => (
-                      <li className="market-line" key={line.product.product_id}>
-                        <div className="market-line-copy">
-                          <AccessibleText className="market-name">{catalogTitle(line.product)}</AccessibleText>
-                          <AccessibleText className="market-price">단가 {formatWon(line.unit)}</AccessibleText>
-                        </div>
-                        <QtyStepper value={line.quantity} onChange={(next) => setQty(line.product.product_id, next)} />
-                        <AccessibleText className="market-line-amount">{formatWon(line.amount)}</AccessibleText>
-                      </li>
-                    ))}
-                  </ul>
+            <div className="market-cart-layer">
+              <div className="market-cart-popup" role="dialog" aria-modal="true" aria-label="장바구니">
+                <AccessibleText className="market-cart-title">장바구니</AccessibleText>
+                {guide ? <AccessibleText className="market-cart-guide">{guide}</AccessibleText> : null}
+                {/* 지난번 안내로 연 뒤에도 그 줄을 제목 아래에 남긴다. */}
+                {yellow && yellow.startsWith('지난번') ? <AccessibleText className="market-cart-repeat">{yellow}</AccessibleText> : null}
+                {lines.length === 0 ? (
+                  <div className="market-cart-empty">
+                    <AccessibleText className="market-cart-empty-title">담은 물건이 없어요</AccessibleText>
+                    <HelpPress className="market-cart-empty-go" label="물건 고르러 가기" onActivate={() => goToScreen('D-01')} />
+                  </div>
+                ) : (
+                  <>
+                    <div className="market-cart-list">
+                      {cartView.items.map((line) => (
+                        <MarketLineCard
+                          key={line.product.product_id}
+                          name={catalogTitle(line.product)}
+                          unitPrice={line.unit}
+                          quantity={line.quantity}
+                          busy={busy}
+                          onChange={(next) => setQty(line.product.product_id, next)}
+                          onRemove={() => setCartRemove(line)}
+                        />
+                      ))}
+                    </div>
+                    <CartPager page={cartView.page} count={cartView.count} onPage={setCartPage} />
+                  </>
                 )}
-                <div className="market-total">
-                  <AccessibleText as="span">총 예상금액</AccessibleText>
-                  <AccessibleText as="span">{formatWon(totals.amount)}</AccessibleText>
+                <div className="market-cart-sum">
+                  <AccessibleText className="market-cart-sum-left">{`물건 ${lines.length}가지 · 총 ${cartPieces}개`}</AccessibleText>
+                  <div className="market-cart-sum-right">
+                    <AccessibleText className="market-cart-sum-label">총 예상 금액</AccessibleText>
+                    <AccessibleText className="market-cart-sum-won">{formatWon(totals.amount)}</AccessibleText>
+                  </div>
+                  <AccessibleText className="market-cart-sum-note">{cartPriceNote}</AccessibleText>
                 </div>
-                <AccessibleText className="market-asof">{priceNote}</AccessibleText>
                 {/* 10/27 스위치 — 꺼지면 6fc8a00 과 같음. extraLabel 이 비어 칩을 안 그린다. */}
                 {extraLabel ? (
                   <div className="market-chip-row">
@@ -1298,11 +1397,24 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                   </div>
                 ) : null}
                 {error && mode === 'cart' ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
-                <div className="help-modal-actions">
-                  <HelpPress className="notice-ghost" label="계속 담기" onActivate={() => goToScreen('D-01')} />
-                  <HelpPress className="notice-primary" label="신청 확인" onActivate={goConfirm} />
+                <div className="market-cart-actions">
+                  <HelpPress className="market-cart-back" label="계속 고르기" onActivate={() => goToScreen('D-01')} />
+                  <HelpPress className="market-cart-next" label="확인으로 이동" disabled={lines.length === 0 && !extraLabel} onActivate={goConfirm} />
                 </div>
               </div>
+              {cartRemove ? (
+                <MarketRemoveConfirm
+                  name={catalogTitle(cartRemove.product)}
+                  quantity={cartRemove.quantity}
+                  hint="장바구니에서 빠져요"
+                  busy={busy}
+                  onCancel={() => setCartRemove(null)}
+                  onConfirm={() => {
+                    setQty(cartRemove.product.product_id, 0);
+                    setCartRemove(null);
+                  }}
+                />
+              ) : null}
             </div>
           ) : null}
 
@@ -1404,94 +1516,25 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
           ) : null}
 
           {mode === 'history' ? (
-            <div className="market-overlay">
-              <div className="market-modal market-modal--history" data-geometry-lock>
-                <AccessibleText className="help-modal-title">내 공동구매 신청내역</AccessibleText>
-                {deadlineLabel ? (
-                  <AccessibleText className="help-modal-note market-sub-due">{deadlineLabel}</AccessibleText>
-                ) : null}
-                <div className="market-history">
-                  {orderedHistory(requests, today, visitList).map((item) => {
-                    const visitDay = String(item.visit_date || '').slice(0, 10);
-                    // 방문일이 남았어도 신청 마감이 지났으면 지난 방문으로 접는다.
-                    const past = (Boolean(visitDay) && visitDay < today) || deadlineClosed(item, visitList);
-                    const locked = past;
-                    const visitKey = item.visit_id || visitDay;
-                    const opened = !past || Boolean(openPastVisits[visitKey]);
-                    const title = `${dateWithWeekday(item.visit_date)} 방문${past ? '' : ' 결제'}`;
-                    return (
-                      <article className="market-history-card" data-geometry-lock key={item.market_request_id || visitKey}>
-                        {past ? <AccessibleText className="market-history-kicker">지난 방문</AccessibleText> : null}
-                        {past ? (
-                          <button
-                            type="button"
-                            className="market-history-toggle"
-                            aria-expanded={opened}
-                            onClick={() => setOpenPastVisits((current) => ({ ...current, [visitKey]: !current[visitKey] }))}
-                          >
-                            <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
-                              <path d="M6 9h24M6 18h24M6 27h24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-                            </svg>
-                            <AccessibleText as="span" className="market-history-title">{title}</AccessibleText>
-                          </button>
-                        ) : (
-                          <AccessibleText className="market-history-title">{title}</AccessibleText>
-                        )}
-                        {opened ? (() => {
-                          const rows = historyRows(requests, item);
-                          const visibleAmount = rows.reduce((sum, row) => {
-                            if (row.expected_unit_price == null) return sum;
-                            return sum + Number(row.expected_unit_price) * Number(row.quantity || 0);
-                          }, 0);
-                          return (
-                            <>
-                        <div className="market-history-table">
-                          <AccessibleText as="span" className="market-history-h">상품</AccessibleText>
-                          <AccessibleText as="span" className="market-history-h market-history-h-unit">단위</AccessibleText>
-                          <AccessibleText as="span" className="market-history-h market-history-h-count">갯수</AccessibleText>
-                          <span />
-                        {rows.map((row) => (
-                          <div className="market-history-item" key={row.key}>
-                            <AccessibleText as="span" className="market-history-name">{historyItemName(row)}</AccessibleText>
-                            <AccessibleText as="span" className="market-history-unit">{row.unit || ''}</AccessibleText>
-                            {/* 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 별도 물품 색·잠금을 안 쓴다. */}
-                            {locked || (MARKET_EXTRA_ON && isExtraHistoryItem(row)) ? (
-                              <span className="market-history-count">{String(Number(row.quantity) || 0)}</span>
-                            ) : (
-                              <HistoryStepper
-                                value={Number(row.quantity) || 0}
-                                disabled={busy}
-                                onChange={(next) => changeHistoryQty(row, next)}
-                              />
-                            )}
-                            <div className="market-history-actions">
-                              <span className={`market-status${MARKET_EXTRA_ON && isExtraHistoryItem(row) ? ' market-status--extra' : ''}`}>{locked ? '마트 요청' : (row.status?.label || '요청 접수')}</span>
-                              {locked ? null : <HistoryTrash disabled={busy || dropTarget} onRemove={() => setDropTarget(row)} />}
-                            </div>
-                          </div>
-                        ))}
-                        </div>
-                        <AccessibleText className="market-history-total">총 예상금액 {formatWon(visibleAmount)}</AccessibleText>
-                            </>
-                          );
-                        })() : null}
-                      </article>
-                    );
-                  })}
-                  {!failed && requests.length === 0 ? (
-                    <AccessibleText className="notice-empty">아직 신청한 공동구매가 없어요</AccessibleText>
-                  ) : null}
-                  {failed ? <AccessibleText className="notice-empty">{error || '신청 내역을 불러오지 못했어요.'}</AccessibleText> : null}
-                  {!failed && error ? <AccessibleText className="notice-empty">{error}</AccessibleText> : null}
-                </div>
-                {/* 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 합계에서 빠진다는 안내를 안 그린다. */}
-                {MARKET_EXTRA_ON ? (
-                  <AccessibleText className="market-asof">별도 물품은 가격 합계에서 빠져요</AccessibleText>
-                ) : null}
-                <div className="help-modal-actions">
-                  <HelpPress className="notice-ghost" label="닫기" onActivate={() => goToScreen('D-01')} />
-                </div>
-              </div>
+            <div className="market-cart-layer">
+              <HistoryPanel
+                requests={requests}
+                today={today}
+                visitList={visitList}
+                failed={failed}
+                error={error}
+                busy={busy}
+                focus={historyFocus}
+                page={historyPage}
+                listPage={historyListPage}
+                onFocus={(key) => { setHistoryFocus(key); setHistoryPage(0); }}
+                onBack={() => setHistoryFocus(null)}
+                onPage={setHistoryPage}
+                onListPage={setHistoryListPage}
+                onChange={changeHistoryQty}
+                onRemove={setDropTarget}
+                onClose={() => goToScreen('D-01')}
+              />
               {aiCancel ? (
                 <div className="home-modal-layer" role="presentation">
                   <div
@@ -1504,7 +1547,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                     <AccessibleText id="market-cancel-title" className="home-modal-title">이 주문을 정말 취소할까요?</AccessibleText>
                     <div className="market-cancel-lines">
                       <AccessibleText>{aiCancel.visit}</AccessibleText>
-                      <AccessibleText>{aiCancel.item}</AccessibleText>
+                      <AccessibleText>{cancelItemText(aiCancel, requests)}</AccessibleText>
                       <AccessibleText>{aiCancel.amountLabel}</AccessibleText>
                     </div>
                     <AccessibleText className="home-modal-caption">취소하면 목록에서 빠져요</AccessibleText>
@@ -1533,23 +1576,14 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 </div>
               ) : null}
               {dropTarget ? (
-                <div className="home-modal-layer" role="presentation">
-                  <div
-                    className="home-modal"
-                    data-geometry-lock
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="market-drop-title"
-                  >
-                    <AccessibleText id="market-drop-title" className="home-modal-title">이 품목을 취소할까요?</AccessibleText>
-                    <AccessibleText className="home-modal-guide">{historyItemName(dropTarget)}</AccessibleText>
-                    <AccessibleText className="home-modal-caption">취소하면 목록에서 빠져요</AccessibleText>
-                    <div className="common-modal-actions">
-                      <HelpPress className="notice-ghost" label="아니요" disabled={busy} onActivate={() => setDropTarget(null)} />
-                      <HelpPress className="notice-primary" label="취소할래요" disabled={busy} onActivate={confirmDrop} />
-                    </div>
-                  </div>
-                </div>
+                <MarketRemoveConfirm
+                  name={`${historyItemName(dropTarget)}${dropTarget.unit ? ` ${dropTarget.unit}` : ''}`}
+                  quantity={Number(dropTarget.quantity) || 0}
+                  hint="신청에서 빠지고 총 예상금액이 줄어요"
+                  busy={busy}
+                  onCancel={() => setDropTarget(null)}
+                  onConfirm={confirmDrop}
+                />
               ) : null}
             </div>
           ) : null}

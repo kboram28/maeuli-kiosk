@@ -180,8 +180,15 @@ export function isCatalogEmpty(products) {
 }
 
 export function cartLines(products, cart) {
+  const seen = new Set();
   return products
     .filter(isPricedProduct)
+    // 상품 목록에 같은 번호가 두 번 있어도 장바구니는 한 줄만 그린다.
+    .filter((product) => {
+      if (!product?.product_id || seen.has(product.product_id)) return false;
+      seen.add(product.product_id);
+      return true;
+    })
     .map((product) => {
       const quantity = Number(cart.qtys?.[product.product_id] || 0);
       if (quantity <= 0) return null;
