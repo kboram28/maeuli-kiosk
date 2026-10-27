@@ -12,6 +12,8 @@ export const EMPTY_CART = {
   memoItemId: '',
   memo: '',
   memoTouched: false,
+  // 본인 확인을 다녀와도 고른 분류로 돌아오게 장바구니에 같이 둔다.
+  pickCategory: '',
 };
 
 export function readMarketCart() {
@@ -39,6 +41,8 @@ export function withVisit(cart, visitId) {
     memoItemId: cart.visitId === visitId ? (cart.memoItemId || '') : '',
     memo: cart.visitId === visitId ? cart.memo : '',
     memoTouched: cart.visitId === visitId ? Boolean(cart.memoTouched) : false,
+    // 같은 방문이면 고른 분류를 유지하고, 방문이 바뀌면 분류 고르기부터 연다.
+    pickCategory: cart.visitId === visitId ? (cart.pickCategory || '') : '',
     // 주문 직후 장바구니를 비워도 접수 팝업(개수·금액·방문일)은 남긴다.
     receipt: cart.visitId === visitId ? (cart.receipt || null) : null,
   };

@@ -3739,3 +3739,371 @@ button.my-card-open {
 }
 .photo-notice-row.is-line .photo-notice-view { position: absolute; top: 47px; right: 32px; }
 .photo-notice--board.is-feed .photo-notice-pager { height: 128px; margin-top: 22px; }
+
+/* D-01 분류·상품 고르기. 좌표는 1080×1920 화면 기준이고, 판 안에서는 32, 464를 뺀 값이다. */
+.market-pick-host {
+  position: absolute;
+  inset: 0;
+}
+
+.market-pick-panel {
+  position: absolute;
+  left: 32px;
+  top: 464px;
+  width: 1016px;
+  height: 1149px;
+  box-sizing: border-box;
+  border: 1px solid rgba(27, 53, 41, 0.12);
+  border-radius: 56px;
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.market-pick-steps {
+  position: absolute;
+  top: 36px;
+  left: 0;
+  width: 1016px;
+  height: auto;
+  gap: 0;
+}
+
+.market-pick-steps .photo-step-arrow {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}
+
+.market-pick-steps .photo-step b {
+  font-size: 40px;
+  line-height: 52px;
+}
+
+.market-pick-steps .photo-step.is-now b {
+  font-weight: 700;
+}
+
+.market-pick-steps .photo-step.is-next b,
+.market-pick-steps .photo-step.is-done b {
+  font-weight: 500;
+}
+
+.market-pick-steps .photo-step.is-next .photo-step-ball,
+.market-pick-steps .photo-step.is-done .photo-step-ball {
+  border: 2px solid rgba(96, 117, 106, 0.55);
+  background: #fff;
+  color: #1b3529;
+  opacity: 1;
+  filter: none;
+}
+
+.market-pick-steps .photo-step-check {
+  display: none;
+}
+
+.market-pick-bag {
+  position: absolute;
+  left: 24px;
+  top: 221px;
+  display: flex;
+  flex-direction: column;
+  width: 968px;
+  height: 201px;
+  box-sizing: border-box;
+  padding: 28px 32px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 32px;
+  background: rgba(9, 61, 46, 0.78);
+  color: #fff;
+  backdrop-filter: blur(12px);
+}
+
+.market-pick-bag-top,
+.market-pick-bag-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.market-pick-bag-foot {
+  justify-content: flex-end;
+  margin-top: auto;
+}
+
+.market-pick-bag-title {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 40px;
+}
+
+.market-pick-bag-count,
+.market-pick-confirm,
+.market-pick-amount {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+}
+
+.market-pick-bag-count {
+  font-size: 24px;
+  font-weight: 500;
+}
+
+.market-pick-confirm,
+.market-pick-amount {
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.market-pick-bag-line {
+  margin: 18px 0 0;
+  overflow: hidden;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 34px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.market-pick-yellow {
+  position: absolute;
+  left: 24px;
+  top: 431px;
+  display: flex;
+  align-items: center;
+  width: 720px;
+  height: 72px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 24px;
+  overflow: hidden;
+  border-radius: 28px;
+  background: #e4f33f;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.28);
+  color: #1b3529;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 36px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.market-pick-yellow.is-member {
+  font-size: 30px;
+}
+
+.market-pick-grid {
+  position: absolute;
+  left: 24px;
+  top: 523px;
+  display: grid;
+  grid-template-columns: 312px 312px 312px;
+  gap: 16px;
+}
+
+.market-pick-grid.is-products {
+  top: 524px;
+}
+
+.market-pick-cat,
+.market-pick-card {
+  position: relative;
+  width: 312px;
+  height: 204px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border-radius: 22px;
+  text-align: left;
+}
+
+.market-pick-cat {
+  border: 1px solid rgba(27, 53, 41, 0.3);
+  background: #dbebe0;
+  box-shadow: 0 6px 0 rgba(27, 53, 41, 0.18);
+}
+
+.market-pick-cat.is-pressed {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 rgba(27, 53, 41, 0.18);
+}
+
+.market-pick-cat-name {
+  position: absolute;
+  top: 20px;
+  left: 24px;
+  color: #1b3529;
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 40px;
+}
+
+.market-pick-cat-sample {
+  position: absolute;
+  inset: 64px 12px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1b3529;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 48px;
+  white-space: pre-line;
+  text-align: center;
+}
+
+.market-pick-card {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 16px 12px;
+  border: 1px solid rgba(27, 53, 41, 0.16);
+  background: #f7f4f1;
+}
+
+.market-pick-name {
+  margin: 0;
+  color: #1b3529;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 40px;
+}
+
+.market-pick-price {
+  margin: 4px 0 0;
+  color: #1b3529;
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 32px;
+}
+
+.market-pick-qty {
+  margin-top: auto;
+  justify-content: space-between;
+}
+
+.market-pick-qty .market-step {
+  width: 72px;
+  min-width: 72px;
+  height: 72px;
+  border: 0;
+  border-radius: 18px;
+  background: #064b57;
+  box-shadow: 0 2px 0 rgba(27, 53, 41, 0.35);
+  color: #fff;
+}
+
+.market-pick-qty .market-step span {
+  color: #fff;
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 42px;
+}
+
+.market-pick-qty .market-step.is-pressed {
+  background: #043844;
+}
+
+/* 수량이 0이면 [−]만 흐리게. 담기면 양쪽 다 청록이다. */
+.market-pick-qty.is-zero .market-step:first-child {
+  background: #c8c2bb;
+  box-shadow: none;
+}
+
+.market-pick-qty .market-qty {
+  color: #1b3529;
+  font-size: 36px;
+  font-weight: 700;
+}
+
+.market-pick-hint,
+.market-pick-fail {
+  position: absolute;
+  left: 24px;
+  top: 980px;
+  width: 968px;
+  margin: 0;
+  color: #1b3529;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 36px;
+}
+
+.market-pick-pager {
+  position: absolute;
+  top: 965px;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  width: 1016px;
+}
+
+.market-pick-page,
+.market-pick-page-now {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 200px;
+  height: 56px;
+  box-sizing: border-box;
+  border-radius: 18px;
+  font-size: 26px;
+  font-weight: 500;
+}
+
+.market-pick-page {
+  border: 1px solid rgba(27, 53, 41, 0.35);
+  background: #f7f4f1;
+  color: #1b3529;
+}
+
+.market-pick-page:disabled {
+  opacity: 0.35;
+}
+
+.market-pick-page-now {
+  background: #064b57;
+  color: #fff;
+}
+
+.market-pick-actions {
+  position: absolute;
+  top: 1042px;
+  left: 24px;
+  display: flex;
+  gap: 24px;
+}
+
+.market-pick-action {
+  width: 472px;
+  height: 72px;
+  border: 1px solid #1b3529;
+  border-radius: 28px;
+  background: #f7f4f1;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+  color: #1b3529;
+  font-size: 34px;
+  font-weight: 500;
+}
+
+.market-pick-action span {
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 42px;
+}
+
+.market-pick-action:disabled {
+  opacity: 0.4;
+}
+
+.market-pick-empty {
+  position: absolute;
+  top: 523px;
+  left: 24px;
+  width: 968px;
+  min-height: 0;
+  height: 480px;
+  padding: 12px 24px;
+}
