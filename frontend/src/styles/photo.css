@@ -4107,3 +4107,118 @@ button.my-card-open {
   height: 480px;
   padding: 12px 24px;
 }
+
+/* 빈 분류는 칸을 남겨 두고, 오른쪽 위에만 없음을 적는다. */
+.market-pick-cat-empty {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  color: #60756a;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 32px;
+}
+
+/* 안내 카드가 떠 있으면 판 안은 보이기만 하고 눌리지 않는다. */
+.market-pick-panel .is-frozen {
+  pointer-events: none;
+}
+
+/* 가림은 흰 판 안만. [메뉴]·[뒤로]는 판 밖이라 그대로 눌린다. */
+.market-state-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: 56px;
+  background: rgb(154 160 165 / 55%);
+}
+
+.market-state-card {
+  position: absolute;
+  left: 32px;
+  top: 156px;
+  width: 952px;
+  height: 620px;
+  box-sizing: border-box;
+  border: 2px solid #bfd6c9;
+  border-radius: 28px;
+  background: rgba(247, 251, 245, 0.98);
+  box-shadow: 0 8px 28px var(--c-ink-a16);
+}
+
+.market-state-card .accessible-text.market-state-title {
+  position: absolute;
+  top: 52px;
+  left: 48px;
+  width: 856px;
+  max-width: 856px;
+  margin: 0;
+  color: #1b3529;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 78px;
+  white-space: nowrap;
+}
+
+.market-state-card .accessible-text.market-state-body {
+  position: absolute;
+  top: 151px;
+  left: 48px;
+  width: 856px;
+  max-width: 856px;
+  margin: 0;
+  color: #1b3529;
+  font-size: 32px;
+  font-weight: 700;
+  /* 줄간 1.2 는 글꼴 내림이 3px 잘린다. 40px 로 두고 아래 여백을 더한다. */
+  line-height: 40px;
+  padding-bottom: 4px;
+  white-space: pre-line;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.market-state-actions {
+  position: absolute;
+  top: 486px;
+  left: 0;
+  width: 952px;
+  height: 72px;
+}
+
+.market-state-btn {
+  position: absolute;
+  top: 0;
+  width: 408px;
+  height: 72px;
+  border: 2px solid #1b3529;
+  border-radius: 28px;
+  background: #f7f4f1;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+  color: #1b3529;
+  font-size: 34px;
+  font-weight: 500;
+}
+
+.market-state-actions.is-one .market-state-btn {
+  left: 272px;
+}
+
+.market-state-actions:not(.is-one) .market-state-btn:first-child {
+  left: 48px;
+}
+
+.market-state-actions:not(.is-one) .market-state-btn:last-child {
+  left: 496px;
+}
+
+.market-state-btn span {
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 42px;
+}
+
+.market-state-btn.is-pressed {
+  transform: translateY(4px);
+  box-shadow: 0 4px 0 rgba(27, 53, 41, 0.35);
+}

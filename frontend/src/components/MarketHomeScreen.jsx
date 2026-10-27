@@ -41,6 +41,7 @@ import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import usePressFeedback from '../usePressFeedback';
 import HelpPress from './HelpPress';
+import MarketStateCard from './MarketStateCard';
 import PhotoShell from './PhotoShell';
 import { PhotoSteps } from './PhotoSteps';
 import SaveFailedPopup from './SaveFailedPopup';
@@ -59,18 +60,6 @@ function IconCheck() {
     <svg className="market-check" viewBox="0 0 72 72" aria-hidden="true">
       <circle cx="36" cy="36" r="28" fill="none" stroke="currentColor" strokeWidth="5" />
       <path d="M22 37l10 10 18-22" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-// Figma 07 S-19e 764:8910 아이콘
-function IconMarketEmpty() {
-  return (
-    <svg className="notice-state-icon" viewBox="0 0 140 140" aria-hidden="true">
-      <path fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round" d="M48 46h44l8 62H40L48 46Z" />
-      <path fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" d="M44 46c2-10 8-16 26-16s24 6 26 16" />
-      <path fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" d="M70 104V62" />
-      <path fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" d="M70 74c-12-2-16-12-12-20M70 78c12-2 16-12 12-20M70 90c-10-2-14-10-10-16M70 92c10-2 14-10 10-16" />
     </svg>
   );
 }
@@ -424,14 +413,21 @@ function lastOrderPhrase(groups, catalog) {
   return '';
 }
 
-function CategoryTile({ item, onPick }) {
+function CategoryTile({ item, onPick, empty }) {
   const { pressed, handlers } = usePressFeedback(() => onPick(item.key));
   return (
     <button type="button" className={`market-pick-cat${pressed ? ' is-pressed' : ''}`} {...handlers}>
       <span className="market-pick-cat-name">{item.label}</span>
+      {/* 눌러 보기 전에 없음을 알린다. 칸은 남겨 음성으로 분류를 말해도 같은 안내가 나오게 한다. */}
+      {empty ? <span className="market-pick-cat-empty">이번엔 없어요</span> : null}
       <span className="market-pick-cat-sample">{item.sample}</span>
     </button>
   );
+}
+
+function categoryPhrase(label) {
+  // 「그 밖에」만 조사를 붙여 「그 밖의 물건」이 되게 한다.
+  return label === '그 밖에' ? '그 밖의' : label;
 }
 
 function QtyStepper({ value, onChange, className = '' }) {
@@ -1143,14 +1139,19 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     dropTarget ? historyItemName(dropTarget) : '',
     '취소하면 목록에서 빠져요',
   ]);
-  useSpokenLines(failed && mode === 'catalog', ['상품을 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.']);
   const catalogEmpty = mode === 'catalog' && loaded && !failed && isCatalogEmpty(products);
-  useSpokenLines(catalogEmpty, ['아직 없어요', '지금은 방문 상품이 없어요.', '정해지면 보여 드릴게요.']);
   // 분류를 고르는 단계만 제목을 읽는다. 상품 목록은 읽지 않는다.
   useSpokenLines(mode === 'catalog' && loaded && !failed && !catalogEmpty && !pickCategory, ['무엇을 사실까요?', guide].filter(Boolean));
   useSpokenLines(failed && mode === 'history' && !error, ['신청 내역을 불러오지 못했어요.']);
 
-  const categoryEmpty = Boolean(pickCategory) && loaded && !failed && !catalogEmpty && pickedProducts.length === 0;
+  const categoryEmpty = mode === 'catalog' && Boolean(pickCategory) && loaded && !failed && !catalogEmpty && pickedProducts.length === 0;
+  // 실패가 전체 없음보다, 전체 없음이 빈 분류보다 먼저다. 불러오는 중에는 없음 카드를 띄우지 않는다.
+  const loadFailed = failed && mode === 'catalog';
+  const stateKind = loadFailed ? 'fail' : catalogEmpty ? 'none' : categoryEmpty ? 'gap' : null;
+  const pickedLabel = MARKET_CATEGORIES.find((item) => item.key === pickCategory)?.label || '';
+  const gapBody = `이번 방문에는 ${categoryPhrase(pickedLabel)} 물건이 없어요.\n다른 분류를 골라 주세요.`;
+  const noneBody = '지금은 방문 상품이 없어요.\n정해지면 보여 드릴게요.';
+  const failBody = '방문 일정과 상품을 불러오지 못했어요.\n잠시 뒤 다시 시도해 주세요.';
 
   return (
     <PhotoShell
@@ -1167,6 +1168,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       {extraOverlay}
       <div className={`market-pick-host${overlay ? ' market-page is-overlay' : ''}`}>
         <div className="market-pick-panel">
+          {/* 카드가 덮는 동안 판 안 버튼은 보이기만 하고 눌리지 않게 한다. */}
+          <div className={stateKind ? 'is-frozen' : undefined} aria-hidden={stateKind ? true : undefined}>
           <PhotoSteps
             labels={['고르기', '확인', '완료']}
             step={pickStep}
@@ -1192,23 +1195,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             </div>
           </div>
           {yellow ? <p className={`market-pick-yellow${member ? ' is-member' : ''}`}>{yellow}</p> : null}
-          {failed && (mode === 'catalog' || !overlay) ? (
-            <AccessibleText className="market-pick-fail">상품을 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
-          ) : catalogEmpty ? (
-            <div className="notice-state market-empty market-pick-empty">
-              <IconMarketEmpty />
-              <AccessibleText className="notice-state-title">아직 없어요</AccessibleText>
-              <AccessibleText className="notice-state-body">{'지금은 방문 상품이 없어요.\n정해지면 보여 드릴게요.'}</AccessibleText>
-              <HelpPress className="notice-primary" label="처음으로" onActivate={() => goToScreen('A-05')} />
-            </div>
-          ) : categoryEmpty ? (
-            <div className="notice-state market-empty market-pick-empty">
-              <IconMarketEmpty />
-              <AccessibleText className="notice-state-title">아직 없어요</AccessibleText>
-              <AccessibleText className="notice-state-body">{'지금은 방문 상품이 없어요.\n정해지면 보여 드릴게요.'}</AccessibleText>
-              <HelpPress className="notice-primary" label="다른 분류 고르기" onActivate={() => chooseCategory('')} />
-            </div>
-          ) : pickCategory ? (
+          {pickCategory && !categoryEmpty && !catalogEmpty && !loadFailed ? (
             <>
               <div className="market-pick-grid is-products">
                 {visibleProducts.map((product) => {
@@ -1228,11 +1215,16 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 <button type="button" className="market-pick-page" disabled={safePage >= pageCount - 1} onClick={() => setPage((current) => current + 1)}>다음</button>
               </div>
             </>
-          ) : (
+          ) : pickCategory ? null : (
             <>
               <div className="market-pick-grid">
                 {MARKET_CATEGORIES.map((item) => (
-                  <CategoryTile key={item.key} item={item} onPick={chooseCategory} />
+                  <CategoryTile
+                    key={item.key}
+                    item={item}
+                    onPick={chooseCategory}
+                    empty={loaded && !failed && !catalogEmpty && catalogProducts.every((product) => categoryOf(product) !== item.key)}
+                  />
                 ))}
               </div>
               <p className="market-pick-hint">분류를 먼저 고르면 그 물건만 보여 드려요.</p>
@@ -1242,6 +1234,34 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             <HelpPress className="market-pick-action" label="고른 물건 확인하기" disabled={totals.count === 0} onActivate={openCart} />
             <HelpPress className="market-pick-action" label="내 신청내역" onActivate={() => goIfMember('D-06', { entry: 'market' })} />
           </div>
+          </div>
+          {stateKind === 'gap' ? (
+            <MarketStateCard
+              title="아직 없어요"
+              body={gapBody}
+              spoken={['아직 없어요', ...gapBody.split('\n')]}
+              actions={[{ label: '다른 분류 고르기', onActivate: () => chooseCategory('') }]}
+            />
+          ) : null}
+          {stateKind === 'none' ? (
+            <MarketStateCard
+              title="아직 없어요"
+              body={noneBody}
+              spoken={['아직 없어요', ...noneBody.split('\n')]}
+              actions={[{ label: '처음으로', onActivate: () => goToScreen('A-05') }]}
+            />
+          ) : null}
+          {stateKind === 'fail' ? (
+            <MarketStateCard
+              title="잠시 문제가 생겼어요"
+              body={failBody}
+              spoken={['잠시 문제가 생겼어요', ...failBody.split('\n')]}
+              actions={[
+                { label: '처음으로', onActivate: () => goToScreen('A-05') },
+                { label: '다시 불러오기', onActivate: () => setReloadKey((key) => key + 1) },
+              ]}
+            />
+          ) : null}
         </div>
 
           {mode === 'cart' ? (
