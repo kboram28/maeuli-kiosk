@@ -133,8 +133,13 @@ async def load_base(s):
          "모이며 운동화와 물을 준비하세요. 참가비는 무료이며 신청은 10월 30일 오후 6시까지 "
          "시험 접수대에서 받습니다."),
     ]
-    published = datetime(2026, 10, 25, 9, 0, tzinfo=KST)
-    for logical_id, title, event_date, place, deadline, prep, body in notices:
+    # [백엔드 수정] 261027 — S07은 "공개 공지 3건 목록, n1이 첫 번째"를 기대한다. 목록은
+    # publish_start가 최신인 순으로 보여주므로(app/api/notice.py _village_notices) 세 공지를
+    # 같은 시각으로 넣으면 n1이 첫 번째라는 보장이 없다. n1을 가장 최근으로, n3을 가장 먼저
+    # 게시된 것으로 1분씩 벌려서 순서를 확정한다.
+    base_published = datetime(2026, 10, 25, 9, 0, tzinfo=KST)
+    for i, (logical_id, title, event_date, place, deadline, prep, body) in enumerate(notices):
+        published = base_published + timedelta(minutes=len(notices) - 1 - i)
         notice_id = uid(logical_id)
         s.add(Notice(notice_id=notice_id, provider_org="[가상] 누리마을(시험)",
                      status="PUBLISHED", source_type="LOCAL_GOV"))
