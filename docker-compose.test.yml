@@ -43,6 +43,19 @@ services:
     volumes: [redisdata_test:/data]
     restart: unless-stopped
 
+  # [백엔드 추가] 261027 — 화면까지 같이 테스트하고 싶을 때만 띄운다. 운영 Caddy와 같은 패턴으로
+  # 프론트 정적 파일(frontend-test/dist)을 서빙하고 /api는 api-test로 넘긴다. 8001(api-test
+  # 직접 접속, Swagger용)은 그대로 두고 8002를 추가로 연다 — 기존 접속에 영향 없음.
+  # 띄우기 전에 프론트를 frontend-test/dist 에 따로 빌드해 둬야 한다(README_da013_test_ui.md 참고).
+  caddy-test:
+    image: caddy:2
+    ports: ["8002:80"]
+    volumes:
+      - ./Caddyfile.test:/etc/caddy/Caddyfile:ro
+      - ./frontend-test/dist:/srv/frontend:ro
+    depends_on: [api-test]
+    restart: unless-stopped
+
 volumes:
   pgdata_test: {}
   redisdata_test: {}
