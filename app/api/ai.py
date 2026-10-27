@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.ai.local_trace import LocalTrace  # [AI 추가] 261012
-from app.ai.runtime import chat_once
+from app.ai.runtime import chat_once, reset_flow_after_error  # [AI 수정] 261027
 from app.ai.turn_log import write_turn  # [AI 추가] 261021
 from app.ai.services.backend_client import (
     BackendUserError,
@@ -154,6 +154,15 @@ ACTION_NEXT_ACTION_MAP = {
     "market_confirm": "confirm_draft",
     "END_SESSION": "end_confirm",
 }
+
+
+# [AI 추가] 261027 처리 못 한 오류 뒤 안내: "조금 뒤 다시"가 아니라 지금 할 수 있는 행동을 알려 준다
+ERROR_RECOVERY_MESSAGES = {
+    "pumasi": "품앗이 내용을 정리하다가 문제가 생겼어요. 처음부터 다시 말씀해 주시겠어요?",
+    "market": "장터 주문을 처리하다가 문제가 생겼어요. 처음부터 다시 말씀해 주시겠어요?",
+    "village_info": "마을 소식을 찾다가 문제가 생겼어요. 다시 한 번 물어봐 주시겠어요?",
+}
+DEFAULT_RECOVERY_MESSAGE = "말씀하신 내용을 처리하다가 문제가 생겼어요. 다시 한 번 말씀해 주시겠어요?"
 
 
 def _next_action(action: str | None) -> str:
@@ -407,13 +416,21 @@ async def chat(
         pumasi_intent = market_intent = village_intent = intent = None  # [백엔드 추가] 261014
         market_items_on_hold = None  # [AI 수정] 261017
     except Exception as e:
-        # [AI 추가] 261021 처리 못 한 오류도 어떤 말에서 났는지 기록해 두고 그대로 올린다
-        write_turn("chat", detail=trace.summary() if trace else None,
-                   session_id=state["session_id"] if state else None, thread_id=thread_id, is_member=member,
-                   message=data.message, error=repr(e),
-                   ms={"session": round((t_graph - t_start) * 1000),
-                       "graph": round((time.perf_counter() - t_graph) * 1000)})
-        raise
+        # [AI 수정] 261027 처리 못 한 오류도 대화를 끊지 않는다 (AI-T-006).
+        # 진행 중이던 기능 상태를 비우고, 평소 대화 응답으로 다시 말해 달라고 안내한다.
+        # 오류는 아래 write_turn 이 error 로 기록한다.
+        timing_logger.exception("unhandled error in /ai/chat (thread_id=%s)", thread_id)
+        error = f"{type(e).__name__}: {e!r}"
+        failed_flow = await run_in_threadpool(reset_flow_after_error, thread_id)
+        response_text = ERROR_RECOVERY_MESSAGES.get(failed_flow, DEFAULT_RECOVERY_MESSAGE)
+        selected_agent, should_end, action = None, False, "ERROR_RECOVERED"
+        speech = None
+        help_request_id = market_request_id = None
+        notice_id = notice_version_no = None
+        pumasi_request_state = None
+        market_cancel = None
+        pumasi_intent = market_intent = village_intent = intent = None
+        market_items_on_hold = None
 
     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)

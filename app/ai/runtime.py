@@ -1,6 +1,7 @@
 # app/ai/runtime.py
 
 from app.ai.graph import app
+from app.ai.nodes.supervisor import flow_state_reset  # [AI 추가] 261027
 
 
 def chat_once(  # 텍스트/음성
@@ -31,6 +32,21 @@ def chat_once(  # 텍스트/음성
     )
 
     return result
+
+
+# [AI 추가] 261027 처리 못 한 오류가 난 대화는 진행 중이던 기능 상태를 비운다 (AI-T-006).
+# 남은 상태 때문에 같은 오류가 반복되지 않게 하고, 다시 말하면 처음부터 시작하게 한다.
+# 돌려주는 값: 오류 나기 전 진행 중이던 기능 이름(안내 문구용)
+def reset_flow_after_error(thread_id: str) -> str | None:
+    config = {"configurable": {"thread_id": thread_id}}
+    try:
+        active_flow = app.get_state(config).values.get("active_flow")
+        app.update_state(config, {**flow_state_reset(), "active_flow": None})
+        return active_flow
+    except Exception:
+        # 상태를 고칠 수 없으면 이 대화 기록을 통째로 지워서라도 다음 턴을 깨끗하게 시작한다
+        app.checkpointer.delete_thread(thread_id)
+        return None
 
 
 def process_turn(state_input: dict, thread_id: str):  # 백엔드에 연동해서 실행
