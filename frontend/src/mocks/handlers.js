@@ -845,13 +845,16 @@ export const handlers = [
     const body = await request.json();
     const visitId = body.visit_id || '';
     const items = mockCart.get(visitId) || [];
+    // 10/27 화면은 상품 번호 없는 줄(requested_name)을 담지 않는다.
+    if (!body.product_id) {
+      return HttpResponse.json({ success: true, cart_id: `CART-${visitId}`, items });
+    }
     const cartItemId = `CI-${items.length + 1}`;
     const item = {
       cart_item_id: cartItemId,
-      product_id: body.product_id || null,
-      requested_name: body.requested_name || null,
+      product_id: body.product_id,
       quantity: body.quantity,
-      expected_unit_price: body.product_id ? 1000 : null,
+      expected_unit_price: 1000,
     };
     items.push(item);
     mockCart.set(visitId, items);

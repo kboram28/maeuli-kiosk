@@ -152,10 +152,6 @@ function D02Screen({ fontSizeMode, onToggleFontSize }) {
   return <MarketHomeScreen mode="cart" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
-function D03Screen({ fontSizeMode, onToggleFontSize }) {
-  return <MarketHomeScreen mode="memo" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
-}
-
 function D04Screen({ fontSizeMode, onToggleFontSize }) {
   return <MarketHomeScreen mode="confirm" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
@@ -220,7 +216,6 @@ const SCREENS = {
   'D-00': MarketHubScreen,
   'D-01': D01Screen,
   'D-02': D02Screen,
-  'D-03': D03Screen,
   'D-04': D04Screen,
   'D-05': D05Screen,
   'D-06': D06Screen,

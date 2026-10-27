@@ -7,10 +7,6 @@ export const EMPTY_CART = {
   requestKey: '',
   qtys: {},
   itemIds: {},
-  memoName: '',
-  memoItemId: '',
-  memo: '',
-  memoTouched: false,
 };
 
 export function readMarketCart() {
@@ -34,10 +30,6 @@ export function withVisit(cart, visitId) {
     requestKey: cart.visitId === visitId && cart.requestKey ? cart.requestKey : newRequestKey(),
     qtys: cart.visitId === visitId ? cart.qtys : {},
     itemIds: cart.visitId === visitId ? (cart.itemIds || {}) : {},
-    memoName: cart.visitId === visitId ? (cart.memoName || '') : '',
-    memoItemId: cart.visitId === visitId ? (cart.memoItemId || '') : '',
-    memo: cart.visitId === visitId ? cart.memo : '',
-    memoTouched: cart.visitId === visitId ? Boolean(cart.memoTouched) : false,
     // 주문 직후 장바구니를 비워도 접수 팝업(개수·금액·방문일)은 남긴다.
     receipt: cart.visitId === visitId ? (cart.receipt || null) : null,
   };
@@ -45,21 +37,13 @@ export function withVisit(cart, visitId) {
   return next;
 }
 
-/** 서버 장바구니를 화면 수량으로 옮긴다. 별도 물품 이름도 서버 줄을 따른다. */
+/** 서버 장바구니를 화면 수량으로 옮긴다. */
 export function applyServerCart(cart, data) {
   const qtys = {};
   const itemIds = {};
-  let memoItemId = '';
-  let memoName = '';
-  let memo = '';
   (data?.items || []).forEach((item) => {
     if (!item?.product_id) {
-      // 왜: 이 탭에 적어 둔 메모만 남기면, 서버에 없는 별도 물품이 장바구니에 있는 것처럼 보인다. 10/15
-      if (item?.cart_item_id) memoItemId = item.cart_item_id;
-      const label = String(item?.requested_name || '').trim();
-      const qty = Number(item?.quantity) || 0;
-      if (label) memoName = label;
-      memo = qty > 0 && !label.includes(`${qty}개`) ? `${qty}개` : '';
+      // 10/27 별도 물품 삭제 — 예전 줄이 와도 화면에 안 보이게
       return;
     }
     qtys[item.product_id] = Number(item.quantity) || 0;
@@ -69,10 +53,6 @@ export function applyServerCart(cart, data) {
     ...cart,
     visitId: data?.cart?.visit_id || cart.visitId || '',
     cartId: data?.cart?.cart_id || data?.cart_id || cart.cartId || '',
-    memoItemId,
-    memoName,
-    memo,
-    memoTouched: Boolean(memoName),
     qtys,
     itemIds,
   };
@@ -119,7 +99,7 @@ const PRODUCT_LABELS = {
 
 function sourceName(source) {
   const raw = typeof source === 'string' ? source : (source?.product_name || source?.requested_name || '');
-  return String(raw).replace(/\s*\(별도 물품\)\s*$/, '').trim();
+  return String(raw).trim();
 }
 
 export function productLabel(source) {
@@ -154,7 +134,7 @@ export function formatWon(amount) {
   return `${Number(amount).toLocaleString('ko-KR')}원`;
 }
 
-/** 단가가 있으면 카탈로그 카드. 단가가 없는 물건만 별도 물품 메모로 보낸다. */
+/** 단가가 있으면 카탈로그 카드. 단가가 없는 물건은 카탈로그에 안 나온다. */
 export function isPricedProduct(product) {
   return Boolean(product) && product.expected_unit_price != null;
 }

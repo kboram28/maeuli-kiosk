@@ -141,7 +141,6 @@ button {
 .kiosk-frame.screen-E-10 { --frame-accent: var(--section-help); }
 .kiosk-frame.screen-D-01,
 .kiosk-frame.screen-D-02,
-.kiosk-frame.screen-D-03,
 .kiosk-frame.screen-D-04,
 .kiosk-frame.screen-D-05,
 .kiosk-frame.screen-D-06 { --frame-accent: var(--section-market); }
@@ -4333,10 +4332,6 @@ button {
   white-space: nowrap;
 }
 
-.market-status--extra {
-  background: var(--color-caution-surface);
-}
-
 .market-history-total {
   align-self: flex-end;
   text-align: right;
@@ -4590,31 +4585,6 @@ button {
 .market-table-head span:nth-child(2),
 .market-table-head span:nth-child(3) {
   text-align: right;
-}
-
-.market-memo-label {
-  display: block;
-  width: 100%;
-}
-
-.market-memo {
-  width: 100%;
-  min-height: 160px;
-  padding: 24px;
-  border: 0;
-  border-radius: var(--radius-24);
-  background: var(--color-surface-sunken);
-  color: var(--color-text);
-  font: inherit;
-  font-size: var(--fs-body-3);
-  line-height: 1.45;
-  resize: none;
-}
-
-.market-memo-note {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
 }
 
 .market-history {

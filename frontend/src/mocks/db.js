@@ -270,7 +270,7 @@ export const visits = [
 ];
 
 // ★ 카탈로그는 단가가 있는 상품만 그린다.
-//   단가가 없는 물건(is_virtual)은 카탈로그 카드가 아니라 별도 물품 메모로 간다.
+//   단가가 없는 물건(is_virtual)은 카탈로그에 안 나온다.
 export const products = [
   { product_id: 'PD-501', product_name: '쌀', spec_capacity: '10', spec_package: 'kg', spec_count: 1, spec_note: '',
     category: '식품', image_key: 'rice', expected_unit_price: 32000, expected_price_as_of: day(-1), is_virtual: false },
