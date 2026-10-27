@@ -1,0 +1,375 @@
+// src/mocks/adminHandlers.js
+// ─────────────────────────────────────────────────────────────────────────────
+// 관리자 화면(/admin)용 가짜 서버. VITE_USE_MOCK=true 인 개발 모드에서만 켜진다(browser.js).
+//
+// ★ 이미 서버에 있는 API 는 실제 응답 모양 그대로,
+//   🆕 백엔드에 요청한 API·필드(제작자 역할, 잠금 해제 요청 목록, 계정·권한, 주문 시각)는
+//   요청서(MVP이후_2610/261023_FE→BE_관리자대시보드_API요청_...md)의 계약대로 만든다.
+//
+// 시험용 계정 (아이디 / 비밀번호)
+//   dev  / dev1234   제작자         — 모든 메뉴 + 계정·권한
+//   gov  / gov1234   지자체 담당자   — 회원·잠금 해제
+//   head / head1234  이장님         — 담당 마을 보기 · 마트 주문 보기만
+//   mart / mart1234  마트 담당자     — 마트 관리만
+// ─────────────────────────────────────────────────────────────────────────────
+import { http, HttpResponse } from 'msw';
+import { day, at } from './db';
+
+const A = '/api/admin';
+
+// ── 오류 응답 (서버 app/core/errors.py 모양) ────────────────────────────────
+const fail = (status, error_code, user_sentences, details) =>
+  HttpResponse.json({ error_code, message: error_code, next_action: 'none',
+    ...(user_sentences ? { user_sentences } : {}), ...(details ? { details } : {}) }, { status });
+
+// ── 역할 (서버 core/admin_auth.py + 🆕 DEVELOPER) ────────────────────────────
+const ROLE_LABELS = { DEVELOPER: '제작자', LOCAL_GOV: '지자체 담당자', VILLAGE_HEAD: '이장님',
+  MART_STAFF: '마트 담당자', EQUIPMENT_STAFF: '농기계 담당자' };
+const ROLE_MENUS = {
+  LOCAL_GOV: ['members', 'info_change_requests', 'notices', 'programs', 'member_feedbacks', 'notifications', 'audit_logs'],
+  VILLAGE_HEAD: ['notices', 'help_schedule', 'member_feedbacks', 'market_dashboard', 'notifications'],
+  MART_STAFF: ['market_dashboard', 'notifications'],
+  EQUIPMENT_STAFF: ['equipment_dashboard', 'notifications'],
+};
+const ROLE_ACTIONS = {
+  LOCAL_GOV: ['member_register', 'member_read', 'member_update', 'info_change_process', 'consent_withdraw_process',
+    'program_manage', 'notice_write', 'notice_review', 'notice_publish', 'notice_stop', 'feedback_handle_forwarded',
+    'notification_read_region', 'audit_log_read'],
+  VILLAGE_HEAD: ['notice_review', 'help_read', 'feedback_read', 'feedback_handle', 'market_read', 'notification_read_village'],
+  MART_STAFF: ['market_visit_manage', 'market_reply', 'market_receipt', 'notification_read_market'],
+  EQUIPMENT_STAFF: ['equipment_request_read', 'equipment_reply'],
+};
+// 🆕 제작자 = 모든 메뉴 + accounts, 모든 동작 + 계정 관리
+ROLE_MENUS.DEVELOPER = [...new Set([...Object.values(ROLE_MENUS).flat(), 'accounts'])];
+ROLE_ACTIONS.DEVELOPER = [...new Set([...Object.values(ROLE_ACTIONS).flat(), 'account_manage', 'role_grant'])];
+
+// ── 마을 ─────────────────────────────────────────────────────────────────────
+const V1 = '00000000-0000-0000-0000-00000000a001';   // 키오스크 목(db.js)과 같은 마을
+const V2 = '00000000-0000-0000-0000-00000000a002';
+const villages = [
+  { village_id: V1, village_name: '가상마을', sigungu_code: '46830', eupmyeon_code: '46830330', is_virtual: true },
+  { village_id: V2, village_name: '용산마을', sigungu_code: '46830', eupmyeon_code: '46830330', is_virtual: false },
+];
+
+// ── 관리자 계정 ──────────────────────────────────────────────────────────────
+const accounts = [
+  { account_id: 'acc-dev', login_id: 'dev', password: 'dev1234', display_name: '마을이 제작팀', role: 'DEVELOPER',
+    region_code: null, village_ids: [], mart_id: null, equipment_site_id: null, is_active: true, created_at: at(-30, '10:00:00') },
+  { account_id: 'acc-gov', login_id: 'gov', password: 'gov1234', display_name: '영암군청 담당자', role: 'LOCAL_GOV',
+    region_code: '46830', village_ids: [], mart_id: null, equipment_site_id: null, is_active: true, created_at: at(-28, '09:30:00') },
+  { account_id: 'acc-head', login_id: 'head', password: 'head1234', display_name: '가상마을 이장님', role: 'VILLAGE_HEAD',
+    region_code: null, village_ids: [V1], mart_id: null, equipment_site_id: null, is_active: true, created_at: at(-20, '14:00:00') },
+  { account_id: 'acc-mart', login_id: 'mart', password: 'mart1234', display_name: '가상마트 사장님', role: 'MART_STAFF',
+    region_code: null, village_ids: [V1], mart_id: 'MART-001', equipment_site_id: null, is_active: true, created_at: at(-20, '15:00:00') },
+];
+const tokens = new Map();   // admin_token -> account_id
+
+/** 이 계정이 볼 수 있는 마을 (서버 accessible_villages 와 같은 규칙 + 제작자 전체) */
+const villagesOf = (acc) => {
+  if (acc.role === 'DEVELOPER') return villages;
+  if (acc.role === 'LOCAL_GOV') return villages.filter((v) => v.sigungu_code === acc.region_code || v.eupmyeon_code === acc.region_code);
+  return villages.filter((v) => acc.village_ids.includes(v.village_id));
+};
+const scopeOf = (acc) => ({ region_codes: acc.region_code ? [acc.region_code] : [],
+  village_ids: villagesOf(acc).map((v) => v.village_id), mart_id: acc.mart_id, equipment_site_id: acc.equipment_site_id });
+
+/** Authorization 로 계정 찾기. roles 를 주면 그 역할만 통과 */
+function auth(request, roles) {
+  const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  const acc = accounts.find((a) => a.account_id === tokens.get(token));
+  if (!acc) return { err: fail(401, 'ADMIN_TOKEN_EXPIRED') };
+  if (!acc.is_active) return { err: fail(403, 'ACCOUNT_DISABLED') };
+  if (roles && !roles.includes(acc.role)) return { err: fail(403, 'PERMISSION_DENIED') };
+  return { acc };
+}
+
+// ── 회원 ─────────────────────────────────────────────────────────────────────
+let seq = 0;
+const mk = (name, vid, birth, gender, extra = {}) => {
+  seq += 1;
+  return { member_id: `00000000-0000-4000-8000-${String(seq).padStart(12, '0')}`, name, village_id: vid, birth_date: birth,
+    gender, registration_status: 'REGISTERED', profile_version: 1, pin: '3947', pin_failed_total: 0, account_locked_at: null,
+    phone_masked: `010-****-${String(1000 + seq * 37).slice(-4)}`, face_registered: seq % 3 === 0, ...extra };
+};
+const members = [
+  mk('김영수', V1, '1952-05-08', 'M'), mk('박순자', V1, '1946-03-12', 'F', { pin_failed_total: 15, account_locked_at: at(-4, '14:12:00') }),
+  mk('이말순', V1, '1944-09-21', 'F'), mk('최복례', V1, '1947-01-30', 'F'), mk('정판석', V1, '1949-11-02', 'M'),
+  mk('윤금례', V1, '1950-06-17', 'F'), mk('강덕수', V1, '1945-02-25', 'M', { pin_failed_total: 3 }),
+  mk('김옥자', V2, '1949-04-04', 'F'), mk('정갑수', V2, '1951-08-15', 'M', { pin_failed_total: 15, account_locked_at: at(-5, '09:40:00') }),
+  mk('한옥분', V2, '1950-12-01', 'F'), mk('오만복', V2, '1948-07-07', 'M'),
+];
+const vname = (id) => villages.find((v) => v.village_id === id)?.village_name ?? '';
+const BLOCKED = new Set(['0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999', '1234', '4321', '1212', '0123']);
+
+// ── 잠금 해제 요청 (🆕) — 잠긴 회원마다 SYSTEM 이 자동 접수한 것처럼 + 처리 완료 1건 ─────────────
+const unlockRequests = [
+  ...members.filter((m) => m.account_locked_at).map((m, i) => ({
+    info_change_request_id: `icr-${i + 1}`, member_id: m.member_id, request_type: 'account_unlock', created_by_type: 'SYSTEM',
+    summary_text: '비밀번호를 여러 번 틀려 계정이 잠겼습니다.', request_status: 'RECEIVED', created_at: m.account_locked_at,
+    processed_at: null })),
+  { info_change_request_id: 'icr-old', member_id: members[2].member_id, request_type: 'account_unlock', created_by_type: 'SYSTEM',
+    summary_text: '비밀번호를 여러 번 틀려 계정이 잠겼습니다.', request_status: 'RESOLVED', created_at: at(-12, '16:05:00'),
+    processed_at: at(-11, '10:20:00') },
+];
+
+// ── 공동구매 방문·주문 — 실서버 market_admin.py 응답 모양 그대로 (PM 시안 UX-007) ─────────
+// 품목 이름은 Figma 07 키오스크 공동구매 화면과 같게. 주민은 서버처럼 pickup_label(「이름 (요청번호 끝 3자리)」)만 준다.
+const VISIT_LABELS = { OPEN: '요청 받는 중', CLOSED: '요청 마감', DONE: '방문 완료', CANCELLED: '방문 취소' };
+const ITEM_LABELS = { REQUESTED: '요청 접수', SENT: '마트 전달', READY: '준비 완료', OUT_OF_STOCK: '품절 — 요청 취소',
+  CANCELLED: '취소', RECEIVED: '수령 완료', NOT_RECEIVED: '미수령' };
+const S = (code) => ({ code, label: ITEM_LABELS[code] });
+// 서버 visit_status(): OPEN 이어도 마감 시각이 지나면 CLOSED
+const visitStatus = (v) => {
+  const code = v.visit_status === 'OPEN' && new Date(v.order_deadline_at) < new Date() ? 'CLOSED' : v.visit_status;
+  return { code, label: VISIT_LABELS[code] };
+};
+const visits = [
+  { visit_id: 'VS-500', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(0),  order_deadline_at: at(-1, '18:00:00'), visit_status: 'OPEN' },
+  { visit_id: 'VS-501', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(7),  order_deadline_at: at(6, '18:00:00'),  visit_status: 'OPEN' },
+  { visit_id: 'VS-502', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(14), order_deadline_at: at(13, '18:00:00'), visit_status: 'OPEN' },
+  { visit_id: 'VS-498', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(-7), order_deadline_at: at(-8, '18:00:00'), visit_status: 'DONE' },
+  { visit_id: 'VS-610', mart_id: 'MART-002', mart_name: '가상마트(MART-002)', village_id: V2, visit_date: day(2),  order_deadline_at: at(1, '18:00:00'),  visit_status: 'OPEN' },
+];
+let itemSeq = 0;
+const it = (name, quantity, unit, code = 'SENT', note = null, requested = false) => {
+  itemSeq += 1;
+  return { item_id: `ri-${itemSeq}`, product_name: requested ? null : name, requested_name: requested ? name : null,
+    quantity, package_unit: unit, status: S(code), receipt_note: note };
+};
+// 방문별 주문: 한 덩어리 = 한 주문(request). pickup_label 만 화면에 나간다.
+const orders = {
+  'VS-500': [   // 오늘 방문 — 마감 지남(회신·수령 가능). 주민 요청 품목(대파)이 섞여 있어 주민별이 기본 보기
+    { pickup_label: '김영수 (3fa)', items: [it('계란 15구', 1, '판'), it('쌀 10kg', 1, '포대', 'READY')] },
+    { pickup_label: '박순자 (b21)', items: [it('두부 1모', 1, '모'), it('생수 2L', 3, '병', 'READY'), it('대파 1단', 1, '단', 'SENT', null, true)] },
+    { pickup_label: '이말순 (c07)', items: [it('계란 15구', 2, '판'), it('우유 1L 팩', 2, '팩')] },
+    { pickup_label: '최복례 (d44)', items: [it('화장지 24롤', 1, '팩', 'OUT_OF_STOCK', '재고 소진'), it('식용유 1.8L', 1, '병')] },
+  ],
+  'VS-501': [   // 다가오는 방문 — 아직 주문 받는 중(회신하면 409 VISIT_NOT_CLOSED)
+    { pickup_label: '강덕수 (e10)', items: [it('계란 15구', 1, '판', 'REQUESTED'), it('두부 1모', 2, '모', 'REQUESTED')] },
+    { pickup_label: '김영수 (f02)', items: [it('우유 1L 팩', 1, '팩', 'REQUESTED')] },
+  ],
+  'VS-502': [],
+  'VS-498': [   // 지난 방문 — 수령 기록까지 끝남
+    { pickup_label: '김영수 (a11)', items: [it('쌀 10kg', 1, '포대', 'RECEIVED', '수령 1개'), it('식용유 1.8L', 1, '병', 'NOT_RECEIVED', '품절')] },
+    { pickup_label: '이말순 (a12)', items: [it('계란 15구', 1, '판', 'RECEIVED', '수령 1개')] },
+  ],
+  'VS-610': [{ pickup_label: '김옥자 (g01)', items: [it('쌀 10kg', 1, '포대')] }],
+};
+const visitItems = (vid) => (orders[vid] ?? []).flatMap((o) => o.items);
+/** 서버 _check_visit_access: 마트 담당자=자기 마트 · 이장님=자기 마을 · (🆕 제작자=전체) */
+const canSeeVisit = (acc, v) => acc.role === 'DEVELOPER'
+  || (acc.role === 'MART_STAFF' && acc.mart_id === v.mart_id)
+  || (acc.role === 'VILLAGE_HEAD' && villagesOf(acc).some((x) => x.village_id === v.village_id));
+const receiptKeys = new Map();   // Idempotency-Key → { body(JSON), response }
+
+// ─────────────────────────────────────────────────────────────────────────────
+export const adminHandlers = [
+  // API-ACC-01 로그인
+  http.post(`${A}/auth/sessions`, async ({ request }) => {
+    const { login_id, password } = await request.json();
+    const acc = accounts.find((a) => a.login_id === login_id);
+    if (!acc || acc.password !== password) return fail(401, 'ADMIN_AUTH_FAILED', ['아이디나 비밀번호가 맞지 않아요.']);
+    if (!acc.is_active) return fail(403, 'ACCOUNT_DISABLED');
+    const token = `mock-admin-${acc.account_id}-${Date.now()}`;
+    tokens.set(token, acc.account_id);
+    return HttpResponse.json({ admin_token: token, expires_at: new Date(Date.now() + 3600e3).toISOString(),
+      role: acc.role, scope: scopeOf(acc), display_name: acc.display_name ?? acc.login_id });
+  }),
+
+  // API-ACC-02 메뉴·동작
+  http.get(`${A}/me/permissions`, ({ request }) => {
+    const { acc, err } = auth(request); if (err) return err;
+    return HttpResponse.json({ role: { code: acc.role, label: ROLE_LABELS[acc.role] }, scope: scopeOf(acc),
+      menus: ROLE_MENUS[acc.role] ?? [], actions: ROLE_ACTIONS[acc.role] ?? [] });
+  }),
+
+  // API-ACC-05 담당 마을
+  http.get(`${A}/villages`, ({ request }) => {
+    const { acc, err } = auth(request); if (err) return err;
+    return HttpResponse.json({ items: [...villagesOf(acc)].sort((a, b) => a.village_name.localeCompare(b.village_name, 'ko')) });
+  }),
+
+  // API-MBR-02 회원 목록
+  http.get(`${A}/members`, ({ request }) => {
+    const { acc, err } = auth(request, ['LOCAL_GOV', 'DEVELOPER']); if (err) return err;
+    const u = new URL(request.url);
+    const allowed = villagesOf(acc).map((v) => v.village_id);
+    const vid = u.searchParams.get('village_id');
+    if (vid && !allowed.includes(vid)) return fail(403, 'SCOPE_DENIED', ['담당 지역이 아니에요.']);
+    const q = u.searchParams.get('q') ?? '';
+    const limit = Number(u.searchParams.get('limit') ?? 20);
+    const start = Number(u.searchParams.get('cursor') ?? 0);
+    const rows = members.filter((m) => (vid ? m.village_id === vid : allowed.includes(m.village_id)) && (!q || m.name.includes(q)))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+    const page = rows.slice(start, start + limit).map((m) => ({ member_id: m.member_id, name: m.name, village_name: vname(m.village_id),
+      birth_year: Number(m.birth_date.slice(0, 4)), registration_status: m.registration_status, locked: Boolean(m.account_locked_at) }));
+    return HttpResponse.json({ items: page, next_cursor: start + limit < rows.length ? String(start + limit) : null });
+  }),
+
+  // API-MBR-03 회원 상세 (+🆕 phone_masked · face_registered)
+  http.get(`${A}/members/:id`, ({ request, params }) => {
+    const { acc, err } = auth(request, ['LOCAL_GOV', 'DEVELOPER']); if (err) return err;
+    const m = members.find((x) => x.member_id === params.id);
+    if (!m) return fail(404, 'RESOURCE_NOT_FOUND', ['찾는 회원이 없어요.']);
+    if (!villagesOf(acc).some((v) => v.village_id === m.village_id)) return fail(403, 'SCOPE_DENIED', ['담당 지역이 아니에요.']);
+    return HttpResponse.json({ member_id: m.member_id, name: m.name, village_id: m.village_id, village_name: vname(m.village_id),
+      birth_date: m.birth_date, gender: m.gender, registration_status: m.registration_status, profile_version: m.profile_version,
+      phone_masked: m.phone_masked, face_registered: m.face_registered,
+      pin_status: { locked: Boolean(m.account_locked_at), pin_failed_total: m.pin_failed_total, account_locked_at: m.account_locked_at } });
+  }),
+
+  // API-MBR-01 회원 등록
+  http.post(`${A}/members`, async ({ request }) => {
+    const { acc, err } = auth(request, ['LOCAL_GOV', 'DEVELOPER']); if (err) return err;
+    const b = await request.json();
+    if (!villagesOf(acc).some((v) => v.village_id === b.village_id)) return fail(403, 'SCOPE_DENIED', ['담당 지역이 아니에요.']);
+    const same = members.find((m) => m.village_id === b.village_id && m.birth_date === b.birth_date && m.name === b.name);
+    if (same && !b.confirmed) {
+      return fail(409, 'DUPLICATE_REQUEST', ['이미 등록된 회원과 이름·생년월일이 같아요.', '다른 분이면 확인하고 다시 등록해 주세요.'], { existing_id: same.member_id });
+    }
+    if (BLOCKED.has(b.pin) || members.some((m) => m.village_id === b.village_id && m.birth_date === b.birth_date && m.pin === b.pin)) {
+      return fail(422, 'PIN_NOT_ALLOWED', ['그 번호는 쓸 수 없어요.', '다른 번호로 다시 입력해 주세요.']);
+    }
+    const m = mk(b.name, b.village_id, b.birth_date, b.gender, { pin: b.pin, phone_masked: b.phone ? `${b.phone.slice(0, 3)}-****-${b.phone.slice(-4)}` : null, face_registered: false });
+    members.push(m);
+    return HttpResponse.json({ member_id: m.member_id, profile_version: 1, registration_status: 'REGISTERED' }, { status: 201 });
+  }),
+
+  // API-MBR-05 비밀번호 초기화·잠금 해제
+  http.post(`${A}/members/:id/pin-resets`, async ({ request, params }) => {
+    const { acc, err } = auth(request, ['LOCAL_GOV', 'DEVELOPER']); if (err) return err;
+    const { new_pin } = await request.json();
+    const m = members.find((x) => x.member_id === params.id);
+    if (!m) return fail(404, 'RESOURCE_NOT_FOUND', ['찾는 회원이 없어요.']);
+    if (BLOCKED.has(new_pin)) return fail(422, 'PIN_NOT_ALLOWED', ['그 번호는 쓸 수 없어요.', '다른 번호로 다시 입력해 주세요.']);
+    Object.assign(m, { pin: new_pin, pin_failed_total: 0, account_locked_at: null });
+    unlockRequests.filter((r) => r.member_id === m.member_id && r.request_status === 'RECEIVED')
+      .forEach((r) => Object.assign(r, { request_status: 'RESOLVED', processed_at: new Date().toISOString(), processed_by: acc.account_id }));
+    return HttpResponse.json({ member_id: m.member_id, unlocked: true });
+  }),
+
+  // 🆕 잠금 해제 요청 목록
+  http.get(`${A}/info-change-requests`, ({ request }) => {
+    const { acc, err } = auth(request, ['LOCAL_GOV', 'DEVELOPER']); if (err) return err;
+    const u = new URL(request.url);
+    const status = u.searchParams.get('request_status');
+    const allowed = villagesOf(acc).map((v) => v.village_id);
+    const items = unlockRequests
+      .map((r) => ({ r, m: members.find((x) => x.member_id === r.member_id) }))
+      .filter(({ r, m }) => m && allowed.includes(m.village_id) && (!status || r.request_status === status))
+      .map(({ r, m }) => ({ ...r, member_name: m.name, village_id: m.village_id, village_name: vname(m.village_id), processed_by_name: null }));
+    return HttpResponse.json({ items, next_cursor: null });
+  }),
+
+  // 🆕 계정·권한
+  http.get(`${A}/accounts`, ({ request }) => {
+    const { err } = auth(request, ['DEVELOPER']); if (err) return err;
+    return HttpResponse.json({ items: accounts.map(({ password, ...a }) => ({ ...a, role_label: ROLE_LABELS[a.role] })) });
+  }),
+  http.post(`${A}/accounts`, async ({ request }) => {
+    const { err } = auth(request, ['DEVELOPER']); if (err) return err;
+    const b = await request.json();
+    if (accounts.some((a) => a.login_id === b.login_id)) return fail(409, 'LOGIN_ID_TAKEN', ['이미 쓰는 아이디예요.']);
+    const acc = { account_id: `acc-${Date.now()}`, is_active: true, created_at: new Date().toISOString(), village_ids: [], ...b };
+    accounts.push(acc);
+    return HttpResponse.json({ account_id: acc.account_id }, { status: 201 });
+  }),
+  http.patch(`${A}/accounts/:id`, async ({ request, params }) => {
+    const { acc: me, err } = auth(request, ['DEVELOPER']); if (err) return err;
+    const b = await request.json();
+    const acc = accounts.find((a) => a.account_id === params.id);
+    if (!acc) return fail(404, 'RESOURCE_NOT_FOUND', ['찾는 계정이 없어요.']);
+    // 자기 자신의 제작자 권한을 내리거나 사용 중지하는 것은 막는다 (마지막 제작자 보호)
+    if (acc.account_id === me.account_id && ((b.role && b.role !== 'DEVELOPER') || b.is_active === false)) {
+      return fail(409, 'SELF_LOCKOUT', ['내 계정의 제작자 권한은 직접 바꿀 수 없어요.']);
+    }
+    Object.assign(acc, b);
+    // 권한이 바뀌면 그 계정의 토큰을 지운다 (다시 로그인)
+    for (const [t, id] of tokens) if (id === acc.account_id) tokens.delete(t);
+    return HttpResponse.json({ account_id: acc.account_id });
+  }),
+
+  // API-MKT-08 방문 일정 목록 (서버 응답 그대로: 추가 필드 없음)
+  http.get(`${A}/market/visits`, ({ request }) => {
+    const { acc, err } = auth(request, ['MART_STAFF', 'VILLAGE_HEAD', 'DEVELOPER']); if (err) return err;
+    const list = visits.filter((v) => canSeeVisit(acc, v)).sort((a, b) => b.visit_date.localeCompare(a.visit_date));
+    return HttpResponse.json({ visits: list.map((v) => ({ visit_id: v.visit_id, visit_date: v.visit_date, mart_name: v.mart_name,
+      status: visitStatus(v), requested_item_count: visitItems(v.visit_id).length })) });
+  }),
+
+  // API-MKT-10 주민별 수령 목록 (pickup_label · items · summary)
+  http.get(`${A}/market/visits/:id/pickup-list`, ({ request, params }) => {
+    const { acc, err } = auth(request, ['MART_STAFF', 'VILLAGE_HEAD', 'DEVELOPER']); if (err) return err;
+    const v = visits.find((x) => x.visit_id === params.id);
+    if (!v) return fail(404, 'RESOURCE_NOT_FOUND', ['찾는 내용이 없어요.']);
+    if (!canSeeVisit(acc, v)) return fail(403, 'PERMISSION_DENIED');
+    const all = visitItems(v.visit_id);
+    const count = (c) => all.filter((i) => i.status.code === c).length;
+    return HttpResponse.json({
+      // 서버 pickup_list 는 REQUESTED 를 언제나 SENT(마트 전달)로 보여 준다
+      residents: (orders[v.visit_id] ?? []).filter((o) => o.items.length).map((o) => ({ pickup_label: o.pickup_label,
+        items: o.items.map((i) => (i.status.code === 'REQUESTED' ? { ...i, status: S('SENT') } : i)) })),
+      summary: { ready: count('READY'), out_of_stock: count('OUT_OF_STOCK'), received: count('RECEIVED'), not_received: count('NOT_RECEIVED') },
+    });
+  }),
+
+  // API-MKT-11 품목 회신 — MART_STAFF(🆕 +제작자). 마감 전 409 VISIT_NOT_CLOSED · 수령 기록 끝난 품목 409 ALREADY_PROCESSED
+  http.post(`${A}/market/visits/:id/replies`, async ({ request, params }) => {
+    const { acc, err } = auth(request, ['MART_STAFF', 'DEVELOPER']); if (err) return err;
+    const v = visits.find((x) => x.visit_id === params.id);
+    if (!v) return fail(404, 'RESOURCE_NOT_FOUND', ['찾는 내용이 없어요.']);
+    if (!canSeeVisit(acc, v)) return fail(403, 'PERMISSION_DENIED');
+    if (visitStatus(v).code === 'OPEN') return fail(409, 'VISIT_NOT_CLOSED', ['요청 마감 뒤에 할 수 있어요.']);
+    const { replies = [] } = await request.json();
+    const ids = replies.flatMap((r) => r.item_ids ?? []);
+    if (!ids.length) return HttpResponse.json({ error_code: 'VALIDATION_FAILED', message: 'no_item_ids', next_action: 'reprompt',
+      user_sentences: ['입력한 내용을 다시 확인해 주세요.'], field_errors: [{ field: 'replies', reason: 'no_item_ids' }] }, { status: 400 });
+    const items = visitItems(v.visit_id);
+    for (const id of ids) {
+      const i = items.find((x) => x.item_id === id);
+      if (!i) return HttpResponse.json({ error_code: 'VALIDATION_FAILED', message: 'not_found_in_visit', next_action: 'reprompt',
+        user_sentences: ['입력한 내용을 다시 확인해 주세요.'], field_errors: [{ field: 'item_ids', reason: 'not_found_in_visit' }] }, { status: 400 });
+      if (['RECEIVED', 'NOT_RECEIVED'].includes(i.status.code)) return fail(409, 'ALREADY_PROCESSED', ['이미 처리된 품목이에요.']);
+    }
+    let updated = 0, notified = 0;
+    for (const r of replies) for (const id of r.item_ids) {
+      const i = items.find((x) => x.item_id === id);
+      i.status = S(r.status); if (r.mart_note) i.receipt_note = r.mart_note;
+      updated += 1; if (r.status === 'OUT_OF_STOCK') notified += 1;   // 문자는 mock — 알릴 사람 수만
+    }
+    return HttpResponse.json({ updated_item_count: updated, notified_count: notified, item_status_counts: {} });
+  }),
+
+  // API-MKT-12 수령 기록 — MART_STAFF(🆕 +제작자) · Idempotency-Key (같은 키·같은 내용 = 저장된 응답 · 다른 내용 = 409)
+  http.post(`${A}/market/visits/:id/receipts`, async ({ request, params }) => {
+    const { acc, err } = auth(request, ['MART_STAFF', 'DEVELOPER']); if (err) return err;
+    const body = await request.json();
+    const key = request.headers.get('Idempotency-Key');
+    if (key && receiptKeys.has(key)) {
+      const saved = receiptKeys.get(key);
+      if (saved.body !== JSON.stringify(body)) return fail(409, 'IDEMPOTENCY_KEY_REUSED', ['잠시 뒤 다시 시도해 주세요.']);
+      return HttpResponse.json(saved.response);
+    }
+    const v = visits.find((x) => x.visit_id === params.id);
+    if (!v) return fail(404, 'RESOURCE_NOT_FOUND', ['찾는 내용이 없어요.']);
+    if (!canSeeVisit(acc, v)) return fail(403, 'PERMISSION_DENIED');
+    if (visitStatus(v).code === 'OPEN') return fail(409, 'VISIT_NOT_CLOSED', ['요청 마감 뒤에 할 수 있어요.']);
+    const items = visitItems(v.visit_id);
+    // BE 10/27: 회신하지 않은 품목(요청 접수·마트 전달)은 수령 기록 불가 → 409 ITEM_NOT_REPLIED
+    for (const rec of body.records ?? []) {
+      const i = items.find((x) => x.item_id === rec.item_id);
+      if (i && ['REQUESTED', 'SENT'].includes(i.status.code)) return fail(409, 'ITEM_NOT_REPLIED', ['회신하지 않은 품목은 수령 기록을 할 수 없어요.']);
+    }
+    for (const rec of body.records ?? []) {
+      const i = items.find((x) => x.item_id === rec.item_id);
+      if (!i) continue;
+      i.status = S(rec.result === 'received' ? 'RECEIVED' : 'NOT_RECEIVED');
+      // BE 10/27: 회신 메모 뒤에 「수령 N개 · 메모」를 덧붙인다(덮어쓰지 않음)
+      const parts = []; if (rec.received_quantity != null) parts.push(`수령 ${rec.received_quantity}개`); if (rec.note) parts.push(rec.note);
+      if (parts.length) i.receipt_note = [i.receipt_note, ...parts].filter(Boolean).join(' · ');
+    }
+    const response = { recorded_count: (body.records ?? []).length, item_status_counts: {} };
+    if (key) receiptKeys.set(key, { body: JSON.stringify(body), response });
+    return HttpResponse.json(response);
+  }),
+];

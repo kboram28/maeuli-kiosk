@@ -1,0 +1,110 @@
+// src/admin/adminRoutes.js
+// ─────────────────────────────────────────────────────────────────────────────
+// /admin 아래 주소 ↔ 화면, 그리고 메뉴 — PM 시안 UX-007(10/27) MA-SC-08b 기준.
+//
+// ★ 라우터 라이브러리를 새로 넣지 않는다(키오스크 의존성 그대로). history API 만 쓴다.
+// ★ 실서버 Caddy 는 모르는 주소를 index.html 로 돌려주므로(try_files) /admin/... 로 바로 들어와도 열린다.
+//
+//   /admin                              지자체 담당자·제작자 = 대시보드(요약, 최종demo)
+//                                       마트 담당자 = menus[] 중 처음 열리는 메뉴(마트 방문 목록)로 보낸다 — G4 에는 요약 없음
+//   /admin/login                        MA-SC-08a 로그인
+//   /admin/market                       MA-SC-09a 마트 방문 목록
+//   /admin/market/visits/<id>           MA-SC-09b 방문 상세 · 품목 회신
+//   /admin/market/visits/<id>/receipts  MA-SC-09c 수령 기록
+//   /admin/members (?village=)          회원 목록 (마을별 탭)
+//   /admin/members/new                  회원 등록
+//   /admin/members/<id>                 회원 상세 (?unlock=1 → 잠금 해제 팝업)
+//   /admin/unlock-requests              잠금 해제
+//   /admin/accounts                     권한 관리 (제작자)
+//   /admin/villages                     담당 마을 (머리줄 「담당:」을 누르면)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 현재 주소를 { name, params, query } 로 읽는다. */
+export function parseRoute(pathname = window.location.pathname, search = window.location.search) {
+  const query = Object.fromEntries(new URLSearchParams(search));
+  const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean); // ['admin', ...]
+  const [, first, second, third, fourth] = parts;
+  if (!first) return { name: 'home', params: {}, query };
+  if (first === 'market' && second === 'visits' && third) {
+    if (fourth === 'receipts') return { name: 'marketReceipts', params: { visitId: third }, query };
+    if (!fourth) return { name: 'marketVisit', params: { visitId: third }, query };
+  }
+  if (first === 'market' && !second) return { name: 'market', params: {}, query };
+  if (first === 'members' && second === 'new') return { name: 'memberNew', params: {}, query };
+  if (first === 'members' && second) return { name: 'memberDetail', params: { id: second }, query };
+  const map = {
+    login: 'login', villages: 'villages', members: 'members',
+    'unlock-requests': 'unlockRequests', accounts: 'accounts',
+  };
+  return { name: (!second && map[first]) || 'notFound', params: {}, query };
+}
+
+/** 주소를 바꾸고 화면에 알린다. AdminApp 이 'admin-route' 이벤트를 듣고 다시 그린다. */
+export function navigate(to, { replace = false } = {}) {
+  if (replace) window.history.replaceState({}, '', to);
+  else window.history.pushState({}, '', to);
+  window.dispatchEvent(new Event('admin-route'));
+  window.scrollTo?.(0, 0);
+}
+
+/**
+ * 서버 메뉴 값(API-ACC-02 menus[]) → 화면 메뉴.
+ *   path 가 있으면 G4 에서 만든 화면, 없으면 「G4 이후 제공돼요」로 흐리게.
+ *   routes = 이 메뉴에 속한 화면 이름 (권한 판단·선택 표시에 씀)
+ * 여기에 없는 값(서버가 새로 추가한 메뉴)도 이름 그대로 흐리게 보여 준다.
+ */
+export const MENU_DEFS = {
+  market_dashboard: { label: '마트', path: '/admin/market', routes: ['market', 'marketVisit', 'marketReceipts'] },
+  members: { label: '회원', path: '/admin/members', routes: ['members', 'memberNew', 'memberDetail'] },
+  info_change_requests: { label: '잠금 해제', path: '/admin/unlock-requests', routes: ['unlockRequests'] },
+  accounts: { label: '권한 관리', path: '/admin/accounts', routes: ['accounts'] },   // 🆕 제작자 메뉴(백엔드 추가 후)
+  help_schedule: { label: '품앗이' },
+  notices: { label: '공지' },
+  programs: { label: '복지 프로그램' },
+  member_feedbacks: { label: '이용 후기' },
+  notifications: { label: '알림' },
+  audit_logs: { label: '감사 기록' },
+  equipment_dashboard: { label: '농기계' },
+};
+
+/**
+ * 「대시보드(요약)」는 서버 menus[] 에 없는 화면이라 맨 위에 따로 붙인다.
+ *   · 회원을 다루는 역할(members 메뉴가 있는 지자체 담당자·제작자)에게만 — 최종demo 용
+ *   · 마트 담당자(G4 발표 계정)에게는 없다: PM 시안 「요약 API 가 없어 G4 에서 만들지 않음」
+ */
+export const hasDashboard = (perms) => Boolean(perms?.menus?.includes('members'));
+const DASHBOARD = { key: '_dashboard', label: '대시보드', path: '/admin', routes: ['home'], ready: true };
+
+/** 메뉴 줄 목록 — (대시보드) + 서버 menus[] 순서 그대로 */
+export function menuItems(perms) {
+  const items = (perms?.menus ?? []).map((key) => {
+    const def = MENU_DEFS[key];
+    return {
+      key,
+      label: def?.label ?? key,
+      path: def?.path ?? null,
+      routes: def?.routes ?? [],
+      ready: Boolean(def?.path),      // false → 흐리게 + 「G4 이후 제공돼요」
+    };
+  });
+  return hasDashboard(perms) ? [DASHBOARD, ...items] : items;
+}
+
+/** 이 화면을 열 수 있는지 (메뉴 + 동작 권한). 실제 권한 검사는 서버 API 가 다시 한다. */
+export function canOpenRoute(routeName, perms) {
+  if (['home', 'villages', 'login', 'notFound'].includes(routeName)) return true;
+  const item = menuItems(perms).find((m) => m.routes.includes(routeName));
+  if (!item) return false;
+  if (routeName === 'memberNew' && !perms?.actions?.includes('member_register')) return false;
+  return true;
+}
+
+/** 로그인 직후·/admin 첫 화면: menus[] 순서에서 처음 열리는 메뉴. 없으면 null */
+export function homePathFor(perms) {
+  return menuItems(perms).find((m) => m.ready)?.path ?? null;
+}
+
+/** 지금 화면이 속한 메뉴 키 (왼쪽 메뉴 선택 표시) */
+export function activeMenuKey(routeName, perms) {
+  return menuItems(perms).find((m) => m.routes.includes(routeName))?.key ?? null;
+}
