@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.app_config import get_config_bool
 from app.core.db import get_session
 from app.core.errors import AppError
 from app.core.kiosk import require_member, require_valid_session
@@ -424,6 +425,11 @@ async def add_cart_item(data: CartItemIn, member: dict = Depends(require_member)
         errors.append({"field": "product_id", "reason": "missing"})
     if data.product_id and free_text:
         errors.append({"field": "free_text", "reason": "product_id_and_free_text_both"})
+    # [백엔드 추가] 261027 — market.free_text_on이 꺼져 있으면 목록에 없는 물건(별도 물품)은
+    # 터치 경로로도 담을 수 없다(PM 결정, 프론트 VITE_MARKET_EXTRA_ON과 짝).
+    if (not data.product_id and free_text
+            and not await get_config_bool(db, "market.free_text_on")):
+        errors.append({"field": "product_id", "reason": "free_text_disabled"})
     if errors:
         raise AppError("VALIDATION_FAILED", 400, "필수값 누락 또는 형식 오류", "reprompt",
                        ["입력한 내용을 다시 확인해 주세요."], field_errors=errors)
