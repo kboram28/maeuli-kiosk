@@ -590,15 +590,15 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
               ))}
             </div>
           ) : null}
-          {listError ? (
-            <AccessibleText className="my-empty my-welfare-empty">신청 내역을 불러오지 못했어요.</AccessibleText>
-          ) : null}
-          {!listError && rows && shown.length === 0 ? (
-            <AccessibleText className="my-empty my-welfare-empty">아직 신청한 내역이 없어요.</AccessibleText>
-          ) : null}
-          {!listError && pageRows.length ? (
+          {rows || listError ? (
             <div className="my-hist-list">
-              {pageRows.map((row, index) => (
+              {listError ? (
+                <AccessibleText className="my-empty">신청 내역을 불러오지 못했어요.</AccessibleText>
+              ) : null}
+              {!listError && shown.length === 0 ? (
+                <AccessibleText className="my-empty">아직 신청한 내역이 없어요.</AccessibleText>
+              ) : null}
+              {!listError && pageRows.map((row, index) => (
                 <HistoryRow
                   key={`${row.category}-${row.id || index}-${index}`}
                   row={row}

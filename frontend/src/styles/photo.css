@@ -2115,18 +2115,26 @@ button.my-card-open {
   line-height: 44px;
 }
 
+/* S-35h·i·j. 화면 64,900 · 952×104. 칸 228×84, 칸 사이 8, 좌우 여백 8·위아래 10.
+   탭(전체·품앗이·공동구매·농기계)이 바뀌어도 같은 자리. my-hist 는 화면 64,260. */
 .my-filter {
+  position: absolute;
+  top: 640px;
+  left: 0;
+  box-sizing: border-box;
   display: flex;
-  gap: 12px;
-  margin-top: 24px;
-  padding: 12px;
+  gap: 8px;
+  width: 952px;
+  height: 104px;
+  margin: 0;
+  padding: 10px 8px;
   border-radius: 24px;
   background: #e4f1ea;
 }
 
 .my-filter button {
   flex: 1 1 0;
-  height: 72px;
+  height: 84px;
   padding: 0;
   border: 0;
   border-radius: 20px;
@@ -2141,11 +2149,23 @@ button.my-card-open {
   color: var(--maeuli-photo-white);
 }
 
+/* 화면 64,1010 · 952×472. 줄 112, 사이 6 → 네 줄(466)만 보이고 다섯 번째는 잘린다. */
 .my-hist-list {
+  position: absolute;
+  top: 750px;
+  left: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  margin-top: 20px;
+  gap: 6px;
+  width: 952px;
+  height: 472px;
+  margin: 0;
+  overflow: hidden;
+}
+
+.photo-shell .my-hist-list > .my-empty {
+  flex: 1 1 auto;
+  height: auto;
 }
 
 .my-hist-row {
@@ -2230,13 +2250,35 @@ button.my-card-open {
   opacity: 0.45;
 }
 
-.my-hist .photo-notice-pager {
+/* 화면 96,1487 · 888×128. 이전·다음 300×128. 대기 화면 쪽 넘김(높이 160)보다 우선한다.
+   네 줄이 넘을 때만 그리고, 줄이 적어도 목록 자리는 그대로다. */
+.idle-shell .my-hist .photo-notice-pager {
+  position: absolute;
+  top: 1227px;
+  left: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 888px;
   height: 128px;
-  margin-top: 24px;
+  margin: 0;
 }
 
-.my-hist .photo-notice-page-label {
-  color: var(--maeuli-photo-header-fg);
+.idle-shell .my-hist .photo-notice-page {
+  flex: 0 0 300px;
+  width: 300px;
+  height: 128px;
+}
+
+.idle-shell .my-hist .photo-notice-page-label {
+  flex: 0 0 240px;
+  width: 240px;
+  margin: 0;
+  color: #fff;
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+  line-height: 60px;
+  text-align: center;
 }
 
 /* RUN045 등록됨 1349:17520 · RUN048 미등록 1349:17595 · RUN049 얼굴 로그인 1349:17610 */
