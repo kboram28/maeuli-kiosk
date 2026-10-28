@@ -291,8 +291,8 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
 
   const hello = name ? `${name}님, 안녕하세요!` : '안녕하세요!';
   const faceCopy = facePanelCopy(view);
-  useSpokenLines(panel === 'hub', [hello, '내 정보를 고치고 신청한 내역과 저장한 소식을 확인하는 곳이에요.']);
-  useSpokenLines(panel === 'edit', ['내 정보 수정', '얼굴등록 관리, 내 정보 수정']);
+  useSpokenLines(panel === 'hub', [hello, '얼굴 등록을 관리하고', '신청한 내역을 확인하는 곳이에요.']);
+  useSpokenLines(panel === 'edit', ['내 정보 수정', '무엇을 할지 골라 주세요.']);
   useSpokenLines(panel === 'editList', ['내 정보 수정하기', '보거나 고칠 곳을 눌러 주세요.']);
   useSpokenLines(panel === 'profile', [
     '기본 프로필',
@@ -428,7 +428,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
       {panel === 'hub' ? (
         <div className="my-hub">
           <AccessibleText className="my-hub-hello">{hello}</AccessibleText>
-          <AccessibleText className="my-hub-guide">내 정보를 고치고 신청한 내역과 저장한 소식을 확인하는 곳이에요.</AccessibleText>
+          <AccessibleText className="my-hub-guide">{'얼굴 등록을 관리하고\n신청한 내역을 확인하는 곳이에요.'}</AccessibleText>
           <div className="my-hub-list">
             <HubRow icon={<FaceMark />} title="내 정보 수정" guide="얼굴등록 관리, 내 정보 수정" onActivate={() => setPanel('edit')} />
             <HubRow icon={<ListMark />} title="내 신청 내역" guide="신청한 내용과 진행 상태를 봐요" onActivate={() => openHistory('hub')} />
@@ -439,9 +439,9 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
 
       {panel === 'edit' ? (
         // S-35n. 얼굴 관리는 허브에서 빠지고 여기서 연다.
-        <div className="my-hub">
+        <div className="my-hub my-edit-pick">
           <AccessibleText className="my-hist-title">내 정보 수정</AccessibleText>
-          <AccessibleText className="my-hub-guide">얼굴등록 관리, 내 정보 수정</AccessibleText>
+          <AccessibleText className="my-hub-guide">무엇을 할지 골라 주세요.</AccessibleText>
           <div className="my-hub-list">
             <HubRow icon={<FaceMark />} title="얼굴 등록 관리" guide="등록한 얼굴을 확인하고 바꿔요" onActivate={openFaceManage} />
             <HubRow icon={<PencilMark />} title="내 정보 수정하기" guide="수정할 항목을 골라요" onActivate={() => setPanel('editList')} />
@@ -450,7 +450,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
       ) : null}
 
       {panel === 'editList' ? (
-        // S-35p 2211:18414. 제목 y283. 목록 박스 64,540 · 952×776. 줄 952×176, 사이 24.
+        // S-35p 2211:18414. 제목 64,260 · 952×78. 목록 박스 64,540 · 952×776. 줄 952×176, 사이 24.
         // 후기·동의는 목록 API와 기획이 없어 누르지 않는다. 복지 관심은 저장한 소식으로 빠졌다.
         <div className="my-edit">
           <AccessibleText as="h1" className="my-hist-title">내 정보 수정하기</AccessibleText>

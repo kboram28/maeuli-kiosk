@@ -1,0 +1,138 @@
+// 키워드 확인창 상태. captions.js 처럼 구독만 하고 화면은 여기서 고르지 않는다.
+import { TOUCH_ONLY_SCREENS } from '../voice/voiceConfig';
+import { NO_CONFIRM_SCREENS } from './keywordConfig';
+
+const listeners = new Set();
+
+const EMPTY = { open: false, phase: 'empty', turn: null, pending: false };
+
+let state = { ...EMPTY };
+let waiter = null;
+// 왜: 듣다가 말이 없으면 「듣고 있어요」 전 단계로 되돌리기 위해 그 순간만 기억한다
+let beforeListening = null;
+
+function emit() {
+  const snap = {
+    open: state.open,
+    phase: state.phase,
+    pending: state.pending,
+    turn: state.turn,
+  };
+  listeners.forEach((listen) => listen(snap));
+}
+
+function skippedScreen(screen) {
+  // 왜: 회원가입과 터치 전용 화면은 말소리가 나도 확인창을 올리지 않는다
+  return NO_CONFIRM_SCREENS.includes(screen) || TOUCH_ONLY_SCREENS.includes(screen);
+}
+
+export function subscribeKeywordBar(listen) {
+  listeners.add(listen);
+  listen(getKeywordBar());
+  return () => listeners.delete(listen);
+}
+
+export function getKeywordBar() {
+  return {
+    open: state.open,
+    phase: state.phase,
+    pending: state.pending,
+    turn: state.turn,
+  };
+}
+
+/** 말소리가 시작된 순간. 화면 코드는 듣기 고리가 넘긴다. 확인을 쓰지 않는 화면이면 그대로 둔다. */
+export function showListening(screen = '') {
+  if (skippedScreen(screen)) return;
+  beforeListening = { phase: state.phase, open: state.open };
+  state = { ...state, phase: 'listening', open: true };
+  emit();
+}
+
+/** 글자로 바뀐 뒤 키워드를 기다리는 동안. */
+export function showRecognizing() {
+  beforeListening = null;
+  state = { ...state, phase: 'recognizing', open: true };
+  emit();
+}
+
+/**
+ * 문장과 키워드를 보여주고 맞아요·버림을 기다린다.
+ * @returns {Promise<'yes'|'dropped'>}
+ */
+export function askConfirm(turn) {
+  beforeListening = null;
+  if (waiter) {
+    const previous = waiter;
+    waiter = null;
+    // 왜: 앞 확인이 끝나지 않고 남으면 그 흐름이 영원히 멈춰 있다
+    previous('dropped');
+  }
+  state = { open: true, phase: 'confirm', pending: true, turn: turn || null };
+  emit();
+  return new Promise((resolve) => {
+    waiter = resolve;
+  });
+}
+
+/** 맞아요. 기다리던 확인을 yes 로 끝내고 창을 접는다. */
+export function confirmYes() {
+  if (!state.pending || !waiter) return;
+  // 왜: 한 번 보낸 문장은 맞아요를 숨겨 두 번 실행되지 않게 한다
+  state = { ...state, phase: 'sent', pending: false, open: false };
+  const resolve = waiter;
+  waiter = null;
+  emit();
+  resolve('yes');
+}
+
+/**
+ * 확인을 포기한다. 직전 문장은 남기고 맞아요만 숨긴다.
+ * 세션을 끄는 reset 과 달리 문장을 지우지 않는다.
+ */
+export function dropPending() {
+  const resolve = waiter;
+  waiter = null;
+  // 왜: 동그라미를 누르면 직전 문장은 보이되, 이미 버린 확인은 다시 실행하지 않는다
+  state = {
+    ...state,
+    pending: false,
+    phase: state.turn ? 'sent' : state.phase,
+  };
+  emit();
+  if (resolve) resolve('dropped');
+}
+
+/** 창만 접는다. 확인을 기다리던 문장은 그대로 둔다. */
+export function collapse() {
+  state = { ...state, open: false };
+  emit();
+}
+
+/** 동그라미로 다시 연다. 말한 적이 없으면 안내 문구만 보인다. */
+export function expand() {
+  let phase = state.phase;
+  // 왜: 듣는 중·알아듣는 중에 접었다가 열면 그 문구를 유지한다. 문장이 없을 때만 안내로 바꾼다
+  if (!state.turn && phase !== 'listening' && phase !== 'recognizing') phase = 'empty';
+  state = { ...state, open: true, phase };
+  emit();
+}
+
+/** 세션이 끝날 때 문장과 확인을 모두 지우고 접는다. */
+export function resetKeywordBar() {
+  const resolve = waiter;
+  waiter = null;
+  beforeListening = null;
+  state = { ...EMPTY };
+  emit();
+  // 왜: 고리가 꺼진 뒤에도 맞아요 대기가 남아 있으면 다음 듣기를 막는다
+  if (resolve) resolve('dropped');
+}
+
+/** 듣다가 말이 없거나 실패하면 직전 단계로 되돌리고 접는다. */
+export function cancelListening() {
+  if (!beforeListening) return;
+  state = { ...state, phase: beforeListening.phase, open: false };
+  beforeListening = null;
+  emit();
+}

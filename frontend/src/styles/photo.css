@@ -94,6 +94,17 @@
   filter: blur(12px);
 }
 
+/* S-35 1382:8379. 헤더 64,23 · 952×229. 글자는 「내 마을이」 125px. */
+.screen-A-09 .photo-brand {
+  top: 23px;
+  box-sizing: border-box;
+  width: 952px;
+  height: 229px;
+  padding-top: 6px;
+  font-size: 125px;
+  line-height: 216px;
+}
+
 /* 1095:4141 팝업 배경 블러. 이 층보다 뒤만 흐린다. */
 .photo-popup-blur {
   position: absolute;
@@ -1575,11 +1586,16 @@
   margin-top: 116px;
 }
 
-/* S-35p. 제목은 화면 64,283. 목록 박스는 64,540 · 952×776. 줄 176, 사이 24. */
+/* S-35n 2211:18052. 안내 아래 172. 버튼 묶음 64,590 · 952×536. 줄 248, 사이 40. */
+.my-edit-pick .my-hub-list {
+  margin-top: 172px;
+}
+
+/* S-35p 2211:18414. 제목 64,260 · 952×78. 목록 박스는 64,540 · 952×776. */
 .my-edit {
   position: absolute;
   left: 64px;
-  top: 283px;
+  top: 260px;
   z-index: 3;
   width: 952px;
 }
@@ -1590,7 +1606,7 @@
 
 .my-edit-box {
   position: absolute;
-  top: 257px;
+  top: 280px;
   left: 0;
   display: flex;
   flex-direction: column;

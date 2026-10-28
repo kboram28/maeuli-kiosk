@@ -1,0 +1,204 @@
+/* 키워드 확인창. 1080×1920 좌표. photo.css 는 건드리지 않는다. */
+
+.kw-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+}
+
+.kw-layer button {
+  pointer-events: auto;
+}
+
+.kw-fab {
+  position: absolute;
+  left: 936px;
+  top: 1776px;
+  width: 112px;
+  height: 112px;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 56px;
+  background: var(--maeuli-photo-card-label, #d0f52a);
+  backdrop-filter: blur(14px);
+}
+
+.kw-fab img {
+  position: absolute;
+  left: 22px;
+  top: 22px;
+  width: 64px;
+  height: 64px;
+  /* 왜: 아이콘 선이 버튼과 같은 라임이라, 어두운 색으로 보이게 한다 */
+  filter: brightness(0.2);
+}
+
+.kw-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #064b57;
+}
+
+.kw-panel {
+  position: absolute;
+  left: 276px;
+  top: 1640px;
+  width: 772px;
+  height: 248px;
+  pointer-events: auto;
+  transform-origin: right bottom;
+  animation: kw-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.kw-panel.is-out {
+  animation: kw-out 200ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+@keyframes kw-in {
+  from { transform: translateY(40px) scale(0.2); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes kw-out {
+  from { transform: none; opacity: 1; }
+  to { transform: translateY(40px) scale(0.2); opacity: 0; }
+}
+
+.kw-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.kw-layer.is-covered {
+  display: none;
+}
+
+.kw-chips {
+  position: absolute;
+  left: 86px;
+  top: 35px;
+  width: 461px;
+  height: 78px;
+  overflow: hidden;
+}
+
+.kw-chip-row {
+  display: flex;
+  gap: 10px;
+  height: 78px;
+}
+
+.kw-chip {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 78px;
+  min-width: 160px;
+  padding: 0 40px;
+  border-radius: 28px;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 78px;
+  white-space: nowrap;
+}
+
+.kw-heard {
+  margin: 0;
+  height: 78px;
+  color: #405247;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 78px;
+}
+
+.kw-chip.is-lime {
+  background: #d0f52a;
+  color: #1b3529;
+}
+
+.kw-chip.is-teal {
+  background: #064b57;
+  color: #fff;
+}
+
+.kw-yes,
+.kw-fold {
+  position: absolute;
+  left: 563px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 188px;
+  height: 78px;
+  padding: 0;
+  border-radius: 28px;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 32px;
+  line-height: 78px;
+}
+
+.kw-yes {
+  top: 35px;
+  border: 0;
+  background: #064b57;
+  color: #fff;
+  font-weight: 700;
+}
+
+.kw-fold {
+  top: 135px;
+  border: 2px solid rgba(6, 75, 87, 0.28);
+  background: rgba(255, 255, 255, 0.38);
+  color: #064b57;
+  font-weight: 500;
+}
+
+.kw-sentence {
+  position: absolute;
+  left: 21px;
+  top: 135px;
+  width: 520px;
+  height: 78px;
+  overflow: hidden;
+  color: #064b57;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 44.1px;
+  font-weight: 500;
+  line-height: 78px;
+  white-space: nowrap;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 43%, #000 57%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 43%, #000 57%, transparent 100%);
+}
+
+.kw-track {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  height: 78px;
+  will-change: transform;
+}
+
+.kw-chunk {
+  display: inline-flex;
+  align-items: center;
+  height: 78px;
+  white-space: nowrap;
+}
+
+.kw-word {
+  font-size: 46px;
+  font-weight: 700;
+}

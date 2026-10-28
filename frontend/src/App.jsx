@@ -27,6 +27,7 @@ import MarketHomeScreen from './components/MarketHomeScreen';
 import LeaveDraftScreen from './components/LeaveDraftScreen';
 import HelpPress from './components/HelpPress';
 import SessionTimeout from './components/SessionTimeout';
+import AiKeywordBar from './components/AiKeywordBar';
 import AlreadyVerifiedToast from './components/AlreadyVerifiedToast';
 import SessionEndedPopup from './components/SessionEndedPopup';
 import WelfareScreen from './components/WelfareScreen';
@@ -344,6 +345,7 @@ export default function App({ DemoBridge = null }) {
           <AccessibilityContext.Provider value={fontSizeMode}>
             <CurrentScreen fontSizeMode={fontSizeMode} onToggleFontSize={toggleFontSize} />
             <SessionTimeout />
+            <AiKeywordBar />
             {/* 서버가 세션을 끝냈을 때 뜨는 P-01 */}
             <SessionEndedPopup />
             {/* 이미 확인된 세션이 도착 화면 위에 잠깐 뜨는 T-01. 1143:4429 */}

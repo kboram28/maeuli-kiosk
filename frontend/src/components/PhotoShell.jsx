@@ -48,8 +48,8 @@ export default function PhotoShell({
       {/* ③ 아래 음영 */}
       <div className="photo-foot-fade" aria-hidden="true" />
       {menuBlur ? <div className="photo-menu-plate" aria-hidden="true" /> : null}
-      {/* ④ 마을이. 팝업 화면은 이 글자만 흐린다. */}
-      <p className={`photo-brand${brandBlur ? ' is-blur' : ''}`}>마을이</p>
+      {/* ④ 마을이. 내 정보(S-35)만 시안 인스턴스 글자 「내 마을이」. 팝업 화면은 이 글자만 흐린다. */}
+      <p className={`photo-brand${brandBlur ? ' is-blur' : ''}`}>{screen === 'A-09' ? '내 마을이' : '마을이'}</p>
       {blurBehind ? <div className="photo-popup-blur" aria-hidden="true" /> : null}
       <PhotoAiStatus />
       {hideWelcome ? null : (
