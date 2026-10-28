@@ -1260,6 +1260,7 @@ def my_cancelable_market_items(session_token: str | None) -> dict:  # 취소할 
                     "unit": _unit_of(product),
                     "expected_amount": item.get("expected_amount"),
                     "visit_date": visit.get("visit_date"),
+                    "visit_id": visit.get("visit_id"),  # [백엔드 추가] 261028 FE 회신: 취소 후보 목록에 필요
                     "mart_name": visit.get("mart_name"),
                     "parts": [part],
                 }

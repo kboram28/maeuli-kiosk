@@ -284,7 +284,12 @@ class AIChatOut(BaseModel):
     pumasi_request_state: dict | None = None
     # [백엔드 추가] 261008 — action이 market_cancel_confirm일 때만 채워진다. 취소 확인 팝업에
     # 필요한 방문일·품목·예상금액(visit_date, item, expected_amount). 프론트 요청.
+    # [백엔드 수정] 261028 모델 담당자 요청: 실제 취소 호출에 쓸 item_ids·visit_id 추가.
     market_cancel: dict | None = None
+    # [백엔드 추가] 261028 — action이 market_cancel_selection일 때만 채워진다. "몇 번 취소할까요?"
+    # 안내에서 AI가 읽어 준 번호(no)와 화면이 같은 목록을 보여줄 수 있게 쓰는 후보 목록.
+    # items[{no, item_ids, visit_id, visit_date, product_name, quantity, unit, expected_amount}] (모델 담당자 요청)
+    market_cancel_candidates: list[dict] | None = None
     # [AI 추가] 261012 요청에 debug_trace=true 일 때만. 그 외에는 null
     debug_trace: dict | None = None
     # [백엔드 추가] 261014 — 장터 주문 담는 중(awaiting_product·collecting)일 때만 채워진다.
@@ -414,7 +419,29 @@ async def chat(
                     "visit_date": selected.get("visit_date"),
                     "item": f"{selected.get('name', '')} {selected.get('quantity', '')}{selected.get('unit', '')}".strip(),
                     "expected_amount": selected.get("expected_amount"),
+                    # [백엔드 추가] 261028 모델 담당자 요청: 합쳐진 품목 전부의 ID + 방문 ID
+                    "item_ids": [p.get("item_id") for p in selected.get("parts", [])],
+                    "visit_id": selected.get("visit_id"),
                 }
+        # [백엔드 추가] 261028 모델 담당자 요청: 취소할 물건을 고르는 단계(market_cancel_selection)엔
+        # AI가 번호로 읽어 준 목록(market_cancel_list)을 화면도 그대로 보여줄 수 있게 함께 내려준다.
+        market_cancel_candidates = None
+        if action == "market_cancel_selection":
+            cancel_list = result.get("market_cancel_list") or []
+            if cancel_list:
+                market_cancel_candidates = [
+                    {
+                        "no": i,
+                        "item_ids": [p.get("item_id") for p in row.get("parts", [])],
+                        "visit_id": row.get("visit_id"),
+                        "visit_date": row.get("visit_date"),
+                        "product_name": row.get("name"),
+                        "quantity": row.get("quantity"),
+                        "unit": row.get("unit"),
+                        "expected_amount": row.get("expected_amount"),
+                    }
+                    for i, row in enumerate(cancel_list, start=1)
+                ]
         # [백엔드 추가] 260929 — 모델이 답한 공지의 ID·버전(current_notice_id/current_notice_version_no)을
         # 실어 보내면, 지금 턴이 실제로 그 답변(SHOW_NOTICE_ANSWER)일 때만 내보낸다.
         notice_id = result.get("current_notice_id") if action == "SHOW_NOTICE_ANSWER" else None
@@ -439,6 +466,7 @@ async def chat(
         notice_id = notice_version_no = None
         pumasi_request_state = None
         market_cancel = None
+        market_cancel_candidates = None  # [백엔드 추가] 261028
         pumasi_intent = market_intent = village_intent = intent = None  # [백엔드 추가] 261014
         market_items_on_hold = None  # [AI 수정] 261017
     except requests.RequestException as e:
@@ -450,6 +478,7 @@ async def chat(
         notice_id = notice_version_no = None
         pumasi_request_state = None
         market_cancel = None
+        market_cancel_candidates = None  # [백엔드 추가] 261028
         pumasi_intent = market_intent = village_intent = intent = None  # [백엔드 추가] 261014
         market_items_on_hold = None  # [AI 수정] 261017
     except Exception as e:
@@ -466,6 +495,7 @@ async def chat(
         notice_id = notice_version_no = None
         pumasi_request_state = None
         market_cancel = None
+        market_cancel_candidates = None  # [백엔드 추가] 261028
         pumasi_intent = market_intent = village_intent = intent = None
         market_items_on_hold = None
 
@@ -560,6 +590,7 @@ async def chat(
         speech_sentences=speech,  # [AI 추가] 261016
         pumasi_request_state=pumasi_request_state,
         market_cancel=market_cancel,
+        market_cancel_candidates=market_cancel_candidates,  # [백엔드 추가] 261028
         # [AI 추가] 261012 서버 쪽 단계별 시간(세션 확인·그래프·TTS)도 함께 담는다 (merge 중 빠진 것을 되살림)
         debug_trace={**summary, "server_ms": server_ms} if want_trace and summary else None,  # [AI 수정] 261021
         market_items_on_hold=market_items_on_hold,  # [백엔드 추가] 261014  [AI 수정] 261017
