@@ -23,6 +23,7 @@ from app.core.kiosk import (
     authorization_scheme,
     get_session_by_token,
     is_member,
+    require_valid_session,  # [백엔드 추가] 261028 FE 회신: /keywords도 /stt처럼 세션 확인
     x_kiosk_key_scheme,
 )
 
@@ -322,7 +323,8 @@ class AIKeywordsOut(BaseModel):
 
 
 @router.post("/keywords", response_model=AIKeywordsOut)
-async def keywords(data: AIKeywordsIn):
+# [백엔드 수정] 261028 FE 회신: /stt와 같게 세션 확인을 건다. 프론트가 세션 토큰을 항상 보내므로 안전.
+async def keywords(data: AIKeywordsIn, state: dict = Depends(require_valid_session)):
     t_start = time.perf_counter()
     try:
         result = extract_keywords(data.text)
