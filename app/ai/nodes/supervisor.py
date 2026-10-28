@@ -27,6 +27,17 @@ SUPERVISOR_ROUTE_CHOICE = Choice(
             "로그인이나 본인 확인을 명확하게 요청하는 경우. "
             "예: 로그인할래, 본인 확인할게, 내 이름으로 들어갈래, 회원으로 할래."
         ),
+        # [AI 추가] 261028 소리 크기 조절. 회원 여부·진행 중인 기능과 상관없이 쓴다.
+        "volume_up": (
+            "키오스크가 읽어 주는 소리를 더 크게 해 달라는 요청. "
+            "예: 소리 키워줘, 소리 좀 높여, 볼륨 올려, 잘 안 들려, 크게 말해 줘, 소리가 너무 작아. "
+            "단, 답을 기다리는 질문이 있을 때 소리 이야기가 없는 '크게', '높여' 같은 짧은 답은 other."
+        ),
+        "volume_down": (
+            "키오스크가 읽어 주는 소리를 더 작게 해 달라는 요청. "
+            "예: 소리 줄여줘, 소리 좀 낮춰, 볼륨 내려, 너무 시끄러워, 소리가 너무 커, 작게 말해 줘. "
+            "단, 장터·품앗이 이용 후기처럼 다른 곳의 소리를 이야기하는 말은 포함하지 않는다."
+        ),
         "village_info": (
             "마을 소식, 공지, 복지, 행사, 건강검진, 지원금, 공동수거 등 마을정보 관련 요청. "
             "마을 공지를 보고 있는 중 날짜, 기간, 키워드, 분류 등의 조건으로 공지 목록을 좁혀 달라는 요청도 포함한다. "
@@ -139,7 +150,8 @@ def supervisor_node(state: AppState):
     clear_login = {"action": None} if state.get("action") in ("OPEN_IDENTITY", "OPEN_SIGNUP") else {}  # [AI 추가] 261021
 
     # 불확실한 슬롯 목록은 그 턴에만 의미가 있다. 다음 턴에 남아 있으면 이전 값이 응답에 다시 나가므로 매 턴 비운다. [AI 추가] 261014
-    clear_turn = {"uncertain_fields": []}
+    # 소리 조절 명령도 그 턴에만 보낸다. [AI 추가] 261028
+    clear_turn = {"uncertain_fields": [], "kiosk_command": None, "kiosk_route": None}
 
     # 종료 확인 질문에 대한 답변을 기다리는 중이면 일반 의도 분류를 하지 않고 종료 확인 노드로 보낸다.
     if state.get("exit_confirm_pending"):
@@ -232,6 +244,15 @@ def supervisor_node(state: AppState):
             "should_end": False,
         }
     
+    # 2-1-1. 소리 크기 조절: 하던 기능(active_flow)과 답을 기다리던 단계(action)는 그대로 둔다. [AI 추가] 261028
+    if route in ("volume_up", "volume_down"):
+        return {
+            **clear_turn,
+            "selected_agent": "kiosk_control",
+            "kiosk_route": route,
+            "should_end": False,
+        }
+
     # 2-2. 회원가입 요청 [AI 추가] 261021
     if route == "signup":
         return {

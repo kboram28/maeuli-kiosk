@@ -98,6 +98,8 @@ class AppState(TypedDict, total=False):
     
     # Frontend/Backend가 읽을 값
     action: Optional[str]
+    kiosk_command: Optional[str]  # [AI 추가] 261028 이번 턴에만 보내는 키오스크 조작 명령 (VOLUME_UP/VOLUME_DOWN). 있으면 응답의 action 으로 나간다. 저장된 action(진행 단계)은 그대로 둔다.
+    kiosk_route: Optional[str]  # [AI 추가] 261028 supervisor 가 고른 키오스크 조작 종류 (volume_up/volume_down)
     response: str
     speech: Optional[list[str]]  # [AI 추가] 261016 소리로 읽을 문장. None 이면 response 전체를 읽는다. 상품 목록처럼 화면에 보이는 긴 목록은 response 에만 두고 여기에는 첫 문장과 마지막 질문만 둔다.
     # [백엔드 수정] 완료 화면(E-05/E-09/D-05)에서 프론트가 바로 조회할 수 있게. 그 외에는 None.
