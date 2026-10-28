@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, File, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.perf_log import log_stt  # [AI 추가] 261027 AI-029 처리시간 계측
 from app.ai.turn_log import write_turn  # [AI 추가] 261021
 from app.core.config import settings
 from app.core.db import get_session
@@ -63,6 +64,7 @@ async def create_transcript(audio: UploadFile = File(...),
     except (requests.RequestException, ValueError) as e:
         write_turn("stt", session_id=state["session_id"], audio_bytes=len(content),
                    ms=round((time.perf_counter() - t0) * 1000), error=repr(e))  # [AI 추가] 261021
+        log_stt(t0, audio_bytes=len(content), error=e)  # [AI 추가] 261027
         # 명세 패턴: 음성 인식 실패는 화면이 다시 말해 달라고 안내하면 된다 (SPEECH_SYNTHESIS_FAILED 와 대칭)
         raise AppError("SPEECH_RECOGNITION_FAILED", 502, "음성 인식 실패", "reprompt",
                        ["잘 못 들었어요. 다시 한번 말씀해 주세요."])
@@ -71,6 +73,7 @@ async def create_transcript(audio: UploadFile = File(...),
 
     stt_ms = round((time.perf_counter() - t0) * 1000)  # [AI 추가] 261021
     text = (data.get("text") or "").strip()
+    log_stt(t0, audio_bytes=len(content), data=data)  # [AI 추가] 261027
     if not text:
         write_turn("stt", session_id=state["session_id"], audio_bytes=len(content), ms=stt_ms,
                    error="인식된 말이 없음")  # [AI 추가] 261021

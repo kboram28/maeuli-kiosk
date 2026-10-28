@@ -6,7 +6,9 @@ import requests
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from app.ai.keywords import extract_keywords  # [AI 추가] 261028 키워드 확인 창
 from app.ai.local_trace import LocalTrace  # [AI 추가] 261012
+from app.ai.perf_log import log_chat_turn  # [AI 추가] 261027 AI-029 처리시간 계측
 from app.ai.runtime import chat_once, reset_flow_after_error  # [AI 수정] 261027
 from app.ai.turn_log import write_turn  # [AI 추가] 261021
 from app.ai.services.backend_client import (
@@ -298,6 +300,39 @@ class AIChatOut(BaseModel):
     village_intent: str | None = None
 
 
+# [AI 추가] 261028 — STT 글자를 [맞아요] 확인 창에 보여 주기 전에, 요청을 이루는 말(기능·대상·수량·기간·장소)을
+# 역할별로 뽑아 돌려준다. GPT 없이 규칙으로만 뽑는다(1초 안 목표). 확인 창 전용이고 /ai/chat 판단과는 따로 간다.
+class AIKeywordsIn(BaseModel):
+    text: str
+
+
+class AIKeyword(BaseModel):
+    word: str                 # 원문에 적힌 그대로 ("이번 주", "1봉지")
+    type: str                 # domain / notice_category / entity / quantity / date_range / time / place
+    value: str | None = None  # 코드로 옮길 수 있을 때만 (이장님 -> VILLAGE_HEAD, 공지 -> NOTICE, 한 판 -> 1판)
+    display: str | None = None  # [AI 추가] 261028 STT 오인식을 보정했을 때만 원래 말 ("투마이" -> "품앗이"). 칩에는 이것을 쓴다. 지금은 보정이 없어 늘 null (FE 요청으로 칸만 먼저 둠)
+    start: int                # text 에서의 위치 (text[start:end] == word)
+    end: int
+
+
+class AIKeywordsOut(BaseModel):
+    text: str
+    intent: str | None = None  # 그래프의 intent 이름 (NOTICE_BROWSE, MARKET_PURCHASE, PUMASI_APPLY ...). 알 수 없으면 null
+    keywords: list[AIKeyword] = []
+
+
+@router.post("/keywords", response_model=AIKeywordsOut)
+async def keywords(data: AIKeywordsIn):
+    t_start = time.perf_counter()
+    try:
+        result = extract_keywords(data.text)
+    except Exception:  # 키워드가 안 나와도 확인 창은 문장만으로 띄울 수 있으므로 500 대신 빈 목록
+        timing_logger.exception("[ai/keywords] 추출 실패: %r", data.text)
+        result = {"intent": None, "keywords": []}
+    timing_logger.info("[ai/keywords] %.1fms", (time.perf_counter() - t_start) * 1000)
+    return AIKeywordsOut(text=data.text, **result)
+
+
 @router.post("/chat", response_model=AIChatOut)
 async def chat(
     data: AIChatIn,
@@ -337,7 +372,7 @@ async def chat(
     t_graph = time.perf_counter()  # [AI 추가] 261006
     want_trace = data.debug_trace and settings.ai_debug_trace  # [AI 추가] 261012
     # [AI 추가] 261021 대화 기록 파일(ai_turn_log)을 남길 때도 실행 기록이 필요하므로 켠다. 응답에는 요청했을 때만 싣는다.
-    trace = LocalTrace() if want_trace or settings.ai_turn_log else None
+    trace = LocalTrace() if want_trace or settings.ai_turn_log or settings.perf_log else None  # [AI 수정] 261027 perf_log
 
     def run():
         current_session_token.set(state["token"] if state else None)
@@ -480,6 +515,11 @@ async def chat(
         "total": round((t_end - t_start) * 1000),
     }
     summary = trace.summary() if trace else None
+
+    log_chat_turn(summary, selected_agent=selected_agent, intent=intent, action=action, screen=screen,  # [AI 추가] 261027
+                  should_end=should_end, response_text=response_text, speech=speech, error=error,
+                  graph_ms=(t_tts - t_graph) * 1000, total_ms=(t_end - t_start) * 1000)
+
     write_turn(
         "chat",
         detail={"runs": summary["runs"]} if summary else None,

@@ -1,4 +1,5 @@
 ﻿import os
+import time  # [AI 추가] 261027
 import uuid
 import wave
 from pathlib import Path
@@ -7,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import torch  # [AI 추가] 261027 계측용 장치 정보
 from melo.api import TTS
 
 
@@ -40,17 +42,33 @@ def health():
     return {"status": "ok"}
 
 
+# [AI 추가] 261027 AI-029 처리시간 계측: 모델이 실제로 올라간 장치와 순수 합성 시간을 응답 timing 에 싣는다 (app/ai/perf_log.py)
+_param = next(tts.model.parameters())
+DEVICE_INFO = {
+    "model_device": str(_param.device),  # 이 요청을 처리한 모델의 장치 (cuda_available 은 쓸 수 있는지만 뜻한다)
+    "cuda_available": torch.cuda.is_available(),
+    "gpu_name": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+    "torch": torch.__version__,
+    "dtype": str(_param.dtype),
+}
+_request_count = 0  # 1 은 예열 뒤 첫 실제 요청
+
+
 @app.post("/synthesize")
 def synthesize(request: SpeechRequest):
+    global _request_count
     filename = f"{uuid.uuid4()}.wav"
     audio_path = AUDIO_DIR / filename
 
+    _request_count += 1  # [AI 추가] 261027
+    t0 = time.perf_counter()  # [AI 추가] 261027
     tts.tts_to_file(
         request.text,
         0,
         str(audio_path),
         speed=request.speed,
     )
+    synth_ms = (time.perf_counter() - t0) * 1000  # [AI 추가] 261027
 
     with wave.open(str(audio_path), "rb") as wav_file:
         frames = wav_file.getnframes()
@@ -63,4 +81,5 @@ def synthesize(request: SpeechRequest):
         "url": f"/audio/{filename}",
         "duration_ms": duration_ms,
         "audio_format": "wav",
+        "timing": {"synth_ms": round(synth_ms, 1), "request_index": _request_count, **DEVICE_INFO},  # [AI 추가] 261027
     }

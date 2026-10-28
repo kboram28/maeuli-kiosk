@@ -17,6 +17,7 @@ from fastapi import APIRouter
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from app.ai.perf_log import log_tts_cache, log_tts_synth  # [AI 추가] 261027 AI-029 처리시간 계측
 from app.ai.turn_log import write_turn  # [AI 추가] 261021
 from app.core.app_config import get_config_int
 from app.core.config import settings
@@ -49,6 +50,7 @@ class TtsOut(BaseModel):
 
 def synthesize(text: str, speed: float = 1.0) -> TtsOut:
     """TTS 서버에 합성을 요청한다. 실패하면 SPEECH_SYNTHESIS_FAILED 를 던진다."""
+    t0 = time.perf_counter()  # [AI 추가] 261027
     try:
         response = requests.post(
             f"{settings.tts_url}/synthesize",
@@ -59,13 +61,15 @@ def synthesize(text: str, speed: float = 1.0) -> TtsOut:
         )
         response.raise_for_status()
         data = response.json()
+        log_tts_synth(t0, text, data=data)  # [AI 추가] 261027
         return TtsOut(
             sentence=text,  # [AI 수정] 260930
             url=f"/api/audio/{data['url'].rsplit('/', 1)[-1]}",
             duration_ms=data["duration_ms"],
             audio_format=data["audio_format"],
         )
-    except (requests.RequestException, KeyError, ValueError):
+    except (requests.RequestException, KeyError, ValueError) as e:
+        log_tts_synth(t0, text, error=e)  # [AI 추가] 261027
         # 명세: SPEECH_SYNTHESIS_FAILED 는 user_sentences 를 보내지 않는다 (프론트가 자막으로 대체)
         raise AppError("SPEECH_SYNTHESIS_FAILED", 502, "음성 합성 실패", "none")
 
@@ -83,7 +87,9 @@ async def get_speech(text: str, speed: float = 1.0) -> TtsOut:
     공지·안내처럼 반복되는 문장을 매번 새로 만들지 않는 것이 시연 서버의 안정성에 중요하다.
     """
     key = _cache_key(text, speed)
+    t_cache = time.perf_counter()  # [AI 추가] 261027
     cached = await redis_client.get(key)
+    log_tts_cache(t_cache, bool(cached))  # [AI 추가] 261027
     if cached:
         return TtsOut(**json.loads(cached))
 

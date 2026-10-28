@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
+from app.ai.perf_log import install_perf, perf_middleware  # [AI 추가] 261027 AI-029 처리시간 계측 (PERF_LOG)
 from app.api.router import api_router
 from app.core.config import settings
 from app.core.app_config import get_config
@@ -38,6 +39,10 @@ app.add_middleware(
 
 register_error_handlers(app)
 app.include_router(api_router)
+
+# [AI 추가] 261027 AI-029 처리시간 계측. PERF_LOG=true 이고 X-Trace-Id 가 붙은 요청만 기록한다 (app/ai/perf_log.py)
+install_perf(engine.sync_engine)
+app.middleware("http")(perf_middleware)
 
 
 @app.get("/api/health", tags=["system"], summary="API-SYS-01 상태 점검")
