@@ -130,11 +130,14 @@ async def transcribe(audio: UploadFile = File(...)):
     try:
         content = await audio.read()
         temp_path.write_bytes(content)
+        t_convert = time.perf_counter()  # [AI 추가] 261027 AI-029 계측: webm → PCM 변환 시간
         await run_in_threadpool(_to_pcm, temp_path, pcm_path)
+        convert_ms = (time.perf_counter() - t_convert) * 1000  # [AI 추가] 261027
 
         # docker compose logs -f api stt | findstr /C:"stt timing" 으로 시간 측정
         t0 = time.perf_counter()
         text, confidence = await run_in_threadpool(model_recognize, pcm_path)  # [AI 수정] 261023
+        recognize_ms = (time.perf_counter() - t0) * 1000  # [AI 추가] 261027 CLOVA 스트리밍 인식 왕복
         duration = pcm_path.stat().st_size / 32000 - PAD_SEC  # 16000Hz × 2byte × 1ch, 붙인 무음 제외
         print(f"[stt timing] model = {time.perf_counter() - t0:.2f}s audio={duration:.1f}s conf={confidence}", flush=True)  # [AI 수정] 261023 기준값 정할 때 conf 분포 확인용
         
@@ -144,6 +147,8 @@ async def transcribe(audio: UploadFile = File(...)):
             "confidence": confidence,  # [AI 추가] 261023
             "language": "ko",
             "duration_sec": duration,
+            # [AI 추가] 261027 AI-029 계측 (백엔드 app/api/stt.py 가 perf 로그로 남긴다)
+            "timing": {"convert_ms": round(convert_ms, 1), "recognize_ms": round(recognize_ms, 1)},
         }
     except grpc.RpcError as e:
         raise HTTPException(status_code=502, detail=f"클로바 모델 인식 실패: {e.code()} {e.details()}")

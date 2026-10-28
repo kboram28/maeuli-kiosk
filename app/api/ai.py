@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.ai.local_trace import LocalTrace  # [AI 추가] 261012
+from app.ai.perf_log import log_chat_turn  # [AI 추가] 261027 AI-029 처리시간 계측
 from app.ai.runtime import chat_once, reset_flow_after_error  # [AI 수정] 261027
 from app.ai.turn_log import write_turn  # [AI 추가] 261021
 from app.ai.services.backend_client import (
@@ -337,7 +338,7 @@ async def chat(
     t_graph = time.perf_counter()  # [AI 추가] 261006
     want_trace = data.debug_trace and settings.ai_debug_trace  # [AI 추가] 261012
     # [AI 추가] 261021 대화 기록 파일(ai_turn_log)을 남길 때도 실행 기록이 필요하므로 켠다. 응답에는 요청했을 때만 싣는다.
-    trace = LocalTrace() if want_trace or settings.ai_turn_log else None
+    trace = LocalTrace() if want_trace or settings.ai_turn_log or settings.perf_log else None  # [AI 수정] 261027 perf_log
 
     def run():
         current_session_token.set(state["token"] if state else None)
@@ -480,6 +481,11 @@ async def chat(
         "total": round((t_end - t_start) * 1000),
     }
     summary = trace.summary() if trace else None
+
+    log_chat_turn(summary, selected_agent=selected_agent, intent=intent, action=action, screen=screen,  # [AI 추가] 261027
+                  should_end=should_end, response_text=response_text, speech=speech, error=error,
+                  graph_ms=(t_tts - t_graph) * 1000, total_ms=(t_end - t_start) * 1000)
+
     write_turn(
         "chat",
         detail={"runs": summary["runs"]} if summary else None,

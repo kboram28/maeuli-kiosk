@@ -10,6 +10,8 @@ from contextvars import ContextVar
 
 import requests
 
+from app.ai.perf_log import trace_headers  # [AI 추가] 261027 AI-029 처리시간 계측
+
 # 현재 대화의 세션 토큰. 비회원이어도 세션이 있으면 값이 있다.
 current_session_token: ContextVar[str | None] = ContextVar(
     "current_session_token", default=None
@@ -43,6 +45,7 @@ def auth_headers() -> dict:
     kiosk_key = current_kiosk_key.get()
     if kiosk_key:
         headers["X-Kiosk-Key"] = kiosk_key
+    headers.update(trace_headers())  # [AI 추가] 261027 같은 발화의 백엔드 처리시간을 묶는다 (계측 켤 때만 값이 있다)
     return headers
 
 

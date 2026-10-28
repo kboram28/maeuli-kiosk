@@ -1,0 +1,564 @@
+diff --git a/frontend/src/api/kiosk.js b/frontend/src/api/kiosk.js
+index 6806805..780011c 100644
+--- a/frontend/src/api/kiosk.js
++++ b/frontend/src/api/kiosk.js
+@@ -425,9 +425,10 @@ export const patchMarketRequestItem = (itemId, { expectedVersion, action, quanti
+  * 시연 AI 대화. 키오스크 창의 세션 토큰(Authorization)과 thread_id 를 그대로 쓴다.
+  * 소리(tts)는 켜지 않는다. 읽기는 /api/tts 를 따로 부른다.
+  */
+-export const postAiChat = ({ message, threadId, sessionId, sessionToken }) =>
++export const postAiChat = ({ message, threadId, sessionId, sessionToken, headers }) => // [AI 수정] 261027 AI-029 계측: headers (실험 후 제거)
+   api('/api/ai/chat', {
+     method: 'POST',
++    headers, // [AI 수정] 261027
+     body: {
+       message,
+       tts: false,
+diff --git a/frontend/src/api/speech.js b/frontend/src/api/speech.js
+index 3aab6f0..43d99d4 100644
+--- a/frontend/src/api/speech.js
++++ b/frontend/src/api/speech.js
+@@ -8,9 +8,10 @@ import { api } from './client';
+  * @param {{ speed?: number, signal?: AbortSignal }} [options]
+  * @returns {Promise<{ sentence?: string, url?: string, duration_ms?: number, audio_format?: string }>}
+  */
+-export function postTts(text, { speed = 1.0, signal } = {}) {
++export function postTts(text, { speed = 1.0, signal, headers } = {}) {
+   // 왜: 새 멘트가 앞 합성을 끊을 수 있게. 취소되면 api()가 code 'ABORTED' 를 던진다. 10/15
+-  return api('/api/tts', { method: 'POST', body: { text, speed }, signal });
++  // [AI 수정] 261027 AI-029 계측: headers 로 X-Trace-Id 를 넘긴다 (실험 후 제거)
++  return api('/api/tts', { method: 'POST', body: { text, speed }, signal, headers });
+ }
+ 
+ const STT_WAIT_MS = 35000;
+@@ -23,7 +24,7 @@ const STT_WAIT_MS = 35000;
+  * @param {{ signal?: AbortSignal }} [options]
+  * @returns {Promise<string>}
+  */
+-export async function postStt(blob, { signal } = {}) {
++export async function postStt(blob, { signal, headers } = {}) { // [AI 수정] 261027 AI-029 계측: headers (실험 후 제거)
+   const body = new FormData();
+   const file = new File([blob], 'mic.webm', { type: blob.type || 'audio/webm' });
+   body.append('audio', file, 'mic.webm');
+@@ -32,7 +33,7 @@ export async function postStt(blob, { signal } = {}) {
+   const onAbort = () => timeout.abort();
+   signal?.addEventListener('abort', onAbort);
+   try {
+-    const res = await api('/api/stt', { method: 'POST', body, signal: timeout.signal });
++    const res = await api('/api/stt', { method: 'POST', body, signal: timeout.signal, headers }); // [AI 수정] 261027
+     return String(res?.text || '').trim();
+   } catch (error) {
+     if (error?.code === 'ABORTED' && !signal?.aborted) {
+diff --git a/frontend/src/kiosk/ai/runAiTurn.js b/frontend/src/kiosk/ai/runAiTurn.js
+index 0625932..4cb4ccd 100644
+--- a/frontend/src/kiosk/ai/runAiTurn.js
++++ b/frontend/src/kiosk/ai/runAiTurn.js
+@@ -7,6 +7,8 @@ import { BUSY, emit, markActivity, markBusy, setAiStatus } from '../events';
+ import { announce } from '../speech/announce';
+ import { addCaption } from './captions';
+ import { aiResponseNeedsLook, handleAiResponse } from './handleAiResponse';
++// [AI 수정] 261027 AI-029 계측 (실험 후 제거)
++import { failPerf, perfArmTts, perfDone, perfHeaders, perfInfo, perfMark, perfScreenBegin, perfScreenEnd, perfTrace } from '../dev/perfTrace';
+ 
+ const THREAD_KEY = 'kiosk-ai-thread';
+ const BUSY_LIMIT_MS = 45000;
+@@ -61,8 +63,12 @@ function emptyResult(answer = '') {
+  */
+ export async function runAiTurn(text, { source = 'operator', canMove = () => true } = {}) {
+   const trimmed = String(text || '').trim();
++  const trace = source === 'voice' ? perfTrace() : null; // [AI 수정] 261027 음성 발화만 계측
+   if (!trimmed) return emptyResult();
+-  if (busy) return { busy: true };
++  if (busy) {
++    failPerf('chat', 'cancelled', 'busy', trace); // [AI 수정] 261027
++    return { busy: true };
++  }
+ 
+   busy = true;
+   const gen = ++busyGen;
+@@ -78,12 +84,16 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
+       threadId = crypto.randomUUID?.() || `th-${Date.now()}`;
+       window.sessionStorage.setItem(THREAD_KEY, threadId);
+     }
++    perfMark(trace, 'chat_req_start'); // [AI 수정] 261027
+     const res = await postAiChat({
+       message: trimmed,
+       threadId,
+       sessionId: window.sessionStorage.getItem(SESSION_ID_KEY) || '',
+       sessionToken: getSessionToken() || '',
++      headers: perfHeaders(trace, 'chat'), // [AI 수정] 261027
+     });
++    perfMark(trace, 'chat_res'); // [AI 수정] 261027
++    perfInfo(trace, { action: res?.action || null }); // [AI 수정] 261027
+     const nextThread = res?.thread_id || res?.threadId;
+     if (nextThread) window.sessionStorage.setItem(THREAD_KEY, nextThread);
+     const answer = res?.response || '';
+@@ -98,20 +108,27 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
+     });
+     let moved = null;
+     const allowMove = canMove() !== false;
++    perfArmTts(trace, answerSentences(res, answer).length); // [AI 수정] 261027 다음 speak(ai) 를 이 발화에 묶는다
+     if (shouldEnd) {
+       await sayAnswer();
++      perfScreenBegin(trace); // [AI 수정] 261027
+       if (allowMove) moved = await handleAiResponse(res || {});
++      perfScreenEnd(trace, moved); // [AI 수정] 261027
+     } else if (allowMove) {
+       // 화면을 먼저 연 뒤에 그 위에서 답을 읽는다.
++      perfScreenBegin(trace); // [AI 수정] 261027
+       try {
+         moved = await handleAiResponse(res || {}, { fromAi: true });
+       } catch (error) {
+         console.warn('[ai] 화면 이동 실패', error);
+         moved = null;
++        perfDone(trace, 'screen', 'failed', 'handle_error'); // [AI 수정] 261027
+       }
++      perfScreenEnd(trace, moved); // [AI 수정] 261027
+       await sayAnswer();
+     } else {
+       // 터치가 화면을 가져간 뒤에는 자막과 소리만 남긴다.
++      perfDone(trace, 'screen', 'skipped', 'touch_or_dialog'); // [AI 수정] 261027
+       await sayAnswer();
+     }
+     const unknown = aiResponseNeedsLook(res || {});
+@@ -127,6 +144,7 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
+       unknown,
+     };
+   } catch (error) {
++    failPerf('chat', error?.code === 'ABORTED' ? 'cancelled' : 'failed', error?.code || 'error', trace); // [AI 수정] 261027
+     // 세션이 끝났으면 P-01 팝업이 읽는다. 실패 문장을 겹쳐 읽지 않는다.
+     if (error?.code === 'SESSION_INVALID') return emptyResult();
+     const sentence = error?.sentences?.[0] || '답을 가져오지 못했어요.';
+diff --git a/frontend/src/kiosk/speech/speak.js b/frontend/src/kiosk/speech/speak.js
+index fb2f0b1..b3fa98a 100644
+--- a/frontend/src/kiosk/speech/speak.js
++++ b/frontend/src/kiosk/speech/speak.js
+@@ -4,6 +4,7 @@ import { AUDIO_ON } from '../../api/fallbackText';
+ import { postTts } from '../../api/speech';
+ import { SPEAKING, emit } from '../events';
+ import { applyElementVolume, resumeVolumeContext, setVolumeTarget } from './volume';
++import { claimTtsTrace, perfDone, perfHeaders, perfInfo, perfMark } from '../dev/perfTrace'; // [AI 수정] 261027 AI-029 계측 (실험 후 제거)
+ 
+ const AUDIO_FAILED = '소리가 나오지 않아요. 글씨로 보실 수 있어요.';
+ 
+@@ -92,7 +93,7 @@ export function isSpeaking() {
+   return currentPriority >= 0;
+ }
+ 
+-function playUrl(url, token) {
++function playUrl(url, token, onFirst) { // [AI 수정] 261027 onFirst: 계측용 (canplay·playing)
+   return new Promise((resolve, reject) => {
+     if (playToken !== token) {
+       reject(Object.assign(new Error('stopped'), { code: 'STOPPED' }));
+@@ -115,6 +116,11 @@ function playUrl(url, token) {
+       if (error) reject(error);
+       else resolve();
+     };
++    // [AI 수정] 261027 AI-029 계측: 재생할 만큼 받음 / 실제 재생 시작
++    if (onFirst) {
++      audio.addEventListener('canplay', () => onFirst('canplay'), { once: true });
++      audio.addEventListener('playing', () => onFirst('playing'), { once: true });
++    }
+     audio.onended = () => finish(null);
+     audio.onerror = () => finish(Object.assign(new Error('play'), { code: 'AUDIO_PLAY_FAILED' }));
+     audio.play().catch((error) => finish(error));
+@@ -132,14 +138,18 @@ function showAudioToast() {
+  * onToken 은 첫 await 전에 동기적으로 호출된다.
+  */
+ export async function speak(sentences, { notify = true, priority = 'normal', onToken } = {}) {
++  const trace = priority === 'ai' ? claimTtsTrace() : null; // [AI 수정] 261027 AI 답 읽기만 그 발화에 묶는다
+   // 스위치는 여기만 본다. 꺼져 있으면 소리를 내지 않고, 자막은 announce 가 이미 띄웠다.
+   if (!AUDIO_ON) {
++    perfInfo(trace, { audio_on: false }); // [AI 수정] 261027
++    perfDone(trace, 'tts', 'skipped', 'audio_off'); // [AI 수정] 261027
+     lastStopped = false;
+     onToken?.(null);
+     return true;
+   }
+   const list = (sentences || []).map((line) => String(line || '').trim()).filter(Boolean);
+   if (!list.length) {
++    perfDone(trace, 'tts', 'skipped', 'no_sentence'); // [AI 수정] 261027
+     lastStopped = false;
+     onToken?.(null);
+     return true;
+@@ -164,11 +174,25 @@ export async function speak(sentences, { notify = true, priority = 'normal', onT
+   // 재생 중인 문장 다음 1개만 미리 합성해 둔다. 동시에 서버 요청은 이 하나뿐이다.
+   let nextTask = null;
+   // 만드는 즉시 실패를 받아 둔다. 차례가 오기 전에 거절돼도 콘솔에 unhandled rejection 이 나지 않는다.
++  // [AI 수정] 261027 AI-029 계측: i 번째 문장이면 X-Trace-Part tts:i, 첫 문장은 요청·응답 시각을 남긴다
++  let ttsIndex = 0;
+   const beginTts = (text) => {
+-    const task = postTts(text, { speed: 1.0, signal: abortSignal });
++    const i = ttsIndex;
++    ttsIndex += 1;
++    if (i === 0) perfMark(trace, 'tts_req_start');
++    const task = postTts(text, { speed: 1.0, signal: abortSignal, headers: perfHeaders(trace, `tts:${i}`) });
++    if (i === 0) task.then(() => perfMark(trace, 'tts_api_res'), () => {});
+     task.catch(() => {});
+     return task;
+   };
++  const onFirst = trace ? (kind) => {
++    if (kind === 'canplay') perfMark(trace, 'tts_audio_ready');
++    if (kind === 'playing') {
++      perfMark(trace, 'tts_audio_ready'); // canplay 없이 바로 재생되면 같은 시각
++      perfMark(trace, 'tts_play_start');
++      perfDone(trace, 'tts');
++    }
++  } : null;
+   try {
+     for (let i = 0; i < list.length; i += 1) {
+       // 멈춘 뒤에는 미리 받은 결과도 재생하지 않고, 남은 문장도 새로 부르지 않는다.
+@@ -193,10 +217,11 @@ export async function speak(sentences, { notify = true, priority = 'normal', onT
+         emit(SPEAKING, { on: true });
+         started = true;
+       }
+-      await playUrl(url, token);
++      await playUrl(url, token, i === 0 ? onFirst : null); // [AI 수정] 261027
+     }
+     return playToken === token;
+   } catch (error) {
++    perfDone(trace, 'tts', error?.code === 'STOPPED' || error?.code === 'ABORTED' ? 'cancelled' : 'failed', error?.code || 'error'); // [AI 수정] 261027
+     // 왜: 끊기거나 합성 취소는 고장 토스트가 아니다. 이미 다음 토큰이면 멈춤 기록을 덮지 않는다. 10/15
+     if (error?.code === 'STOPPED' || error?.code === 'ABORTED' || playToken !== token) {
+       if (playToken === token) lastStopped = true;
+@@ -211,6 +236,7 @@ export async function speak(sentences, { notify = true, priority = 'normal', onT
+       currentAbort = null;
+     }
+     if (started) emit(SPEAKING, { on: false });
++    perfDone(trace, 'tts', 'cancelled', 'stopped_before_play'); // [AI 수정] 261027 재생 시작 전에 끊김. 이미 재생됐으면 무시된다
+   }
+ }
+ 
+diff --git a/frontend/src/kiosk/voice/voiceLoop.js b/frontend/src/kiosk/voice/voiceLoop.js
+index d7a843f..acff519 100644
+--- a/frontend/src/kiosk/voice/voiceLoop.js
++++ b/frontend/src/kiosk/voice/voiceLoop.js
+@@ -10,6 +10,7 @@ import { stopSpeaking } from '../speech/speak';
+ import { getScreenFromUrl } from '../../screenFlow';
+ import { finishNow, recordOnce } from './micRecorder';
+ import { startConversation } from './startConversation';
++import { failPerf, perfHeaders, perfMark, startPerfTrace } from '../dev/perfTrace'; // [AI 수정] 261027 AI-029 계측 (실험 후 제거)
+ import { getLastTouchAt, getTouchGen } from './touchGuard';
+ import {
+   TOUCH_ONLY_SCREENS,
+@@ -159,7 +160,8 @@ async function handleSttError(error, my) {
+   await announce(['잠시 뒤에 다시 말씀해 주세요.'], { listenAfter: false });
+ }
+ 
+-async function handleHeard(blob, my) {
++async function handleHeard(blob, my, recordReason) { // [AI 수정] 261027 recordReason: 계측용
++  const trace = startPerfTrace({ audio_bytes: blob.size, record_reason: recordReason || null }); // [AI 수정] 261027 AI-029 계측: 녹음 종료 = 0
+   noSpeechStreak = 0;
+   phase = 'processing';
+   turnOpen = true;
+@@ -170,8 +172,11 @@ async function handleHeard(blob, my) {
+   sttAbort = sttCtrl;
+   let text = '';
+   try {
+-    text = await postStt(blob, { signal: sttCtrl.signal });
++    perfMark(trace, 'stt_req_start'); // [AI 수정] 261027
++    text = await postStt(blob, { signal: sttCtrl.signal, headers: perfHeaders(trace, 'stt') }); // [AI 수정] 261027 headers
++    perfMark(trace, 'stt_res'); // [AI 수정] 261027
+   } catch (error) {
++    failPerf('stt', error?.code === 'ABORTED' ? 'cancelled' : 'failed', error?.code, trace); // [AI 수정] 261027
+     turnOpen = false;
+     sttAbort = null;
+     if (my !== listenGen) return;
+@@ -180,10 +185,12 @@ async function handleHeard(blob, my) {
+   }
+   sttAbort = null;
+   if (my !== listenGen) {
++    failPerf('chat', 'cancelled', 'superseded', trace); // [AI 수정] 261027
+     turnOpen = false;
+     return;
+   }
+   if (!text) {
++    failPerf('stt', 'failed', 'empty_text', trace); // [AI 수정] 261027
+     turnOpen = false;
+     await handleSttError({
+       code: 'SPEECH_RECOGNITION_FAILED',
+@@ -193,6 +200,7 @@ async function handleHeard(blob, my) {
+   }
+   // 회원가입 이름·성별은 AI로 넘기지 않는다. 그 화면이 글자를 받아 칸에 적는다.
+   if (getScreenFromUrl() === 'A-11' || getScreenFromUrl() === 'A-12') {
++    failPerf('chat', 'skipped', 'signup_screen', trace); // [AI 수정] 261027 AI 로 넘기지 않음
+     turnOpen = false;
+     markBusy(false);
+     window.dispatchEvent(new CustomEvent('kiosk-signup-heard', { detail: { text } }));
+@@ -268,7 +276,7 @@ export async function listen() {
+     await handleNoSpeech(my);
+     return;
+   }
+-  await handleHeard(result.blob, my);
++  await handleHeard(result.blob, my, result.reason); // [AI 수정] 261027 result.reason: 계측용
+ }
+ 
+ /** 인사를 다 읽었거나, 답을 다 읽은 뒤에 온다. 처리 중이면 끝난 뒤로 미룬다. */
+diff --git a/frontend/src/kiosk/dev/perfTrace.js b/frontend/src/kiosk/dev/perfTrace.js
+new file mode 100644
+index 0000000..66723d0
+--- /dev/null
++++ b/frontend/src/kiosk/dev/perfTrace.js
+@@ -0,0 +1,175 @@
++// [AI 수정] 261027 AI-029 CPU/GPU 처리시간 계측용 임시 파일. 실험이 끝나면 이 파일과 「[AI 수정] 261027」 표시가 붙은 줄을 지운다.
++// 음성 발화 하나(trace)의 시각을 performance.now() 로 모아 /api/dev/perf 로 한 번 보낸다.
++// 시각은 녹음이 끝난 때(rec_end)를 0 으로 둔 상대값이다. 서버 시계와 빼지 않는다. 문장 원문은 보내지 않는다.
++// 같은 trace_id 를 /api/stt · /api/ai/chat · /api/tts 요청 헤더(X-Trace-Id)에도 실어 서버 기록과 묶는다.
++import { api } from '../../api/client';
++
++const LIMIT_MS = 60000;
++const STAGES = ['stt', 'chat', 'screen', 'tts'];
++
++let current = null;
++
++function newId() {
++  return crypto.randomUUID?.() || `tr-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
++}
++
++function send(trace) {
++  if (trace.sent) return;
++  trace.sent = true;
++  window.clearTimeout(trace.timer);
++  trace.screenObserver?.disconnect();
++  if (current === trace) current = null;
++  const marks = {};
++  for (const [k, v] of Object.entries(trace.marks)) marks[k] = Math.round(v * 10) / 10;
++  api('/api/dev/perf', {
++    method: 'POST',
++    body: { trace_id: trace.id, marks, status: trace.status, reason: trace.reason, info: trace.info },
++  }).catch(() => {});
++}
++
++/** 녹음이 끝나 서버로 보내기 직전에 부른다. 이 시각이 전체 시간의 시작점이다. */
++export function startPerfTrace(info = {}) {
++  if (current && !current.sent) failPerf('stt', 'cancelled', 'superseded', current);
++  const trace = {
++    id: newId(),
++    t0: performance.now(),
++    marks: { rec_end: 0 },
++    status: {},
++    reason: {},
++    info: { source: 'voice', audio_on: true, ...info },
++    pending: new Set(['screen', 'tts']),
++    sent: false,
++    ttsArmed: false,
++    screenLog: [],
++    screenObserver: null,
++  };
++  trace.timer = window.setTimeout(() => {
++    for (const key of trace.pending) trace.status[key] = trace.status[key] || 'timeout';
++    send(trace);
++  }, LIMIT_MS);
++  current = trace;
++  return trace;
++}
++
++export function perfTrace() {
++  return current && !current.sent ? current : null;
++}
++
++export function perfMark(trace, name) {
++  if (!trace || trace.sent || trace.marks[name] != null) return;
++  trace.marks[name] = performance.now() - trace.t0;
++}
++
++export function perfInfo(trace, values) {
++  if (!trace || trace.sent) return;
++  Object.assign(trace.info, values);
++}
++
++export function perfHeaders(trace, part) {
++  if (!trace || trace.sent) return undefined;
++  return { 'X-Trace-Id': trace.id, 'X-Trace-Part': part };
++}
++
++/** 화면·TTS 중 하나가 끝났다. 둘 다 끝나면 보낸다. */
++export function perfDone(trace, key, status = 'ok', reason) {
++  if (!trace || trace.sent || !trace.pending.has(key)) return;
++  trace.status[key] = trace.status[key] || status;
++  if (reason) trace.reason[key] = reason;
++  trace.pending.delete(key);
++  if (!trace.pending.size) send(trace);
++}
++
++/** 한 단계가 실패·취소·생략되어 뒤 단계로 가지 않는다. 뒤 단계는 skipped 로 남기고 바로 보낸다. */
++export function failPerf(stage, status, code, trace = current) {
++  if (!trace || trace.sent) return;
++  trace.status[stage] = status;
++  trace.reason[stage] = String(code || status);
++  for (const later of STAGES.slice(STAGES.indexOf(stage) + 1)) {
++    trace.status[later] = trace.status[later] || 'skipped';
++    trace.reason[later] = trace.reason[later] || `${stage}_${status}`;
++  }
++  trace.info.error_stage = stage;
++  trace.info.error_code = String(code || status).slice(0, 40);
++  send(trace);
++}
++
++// ── 화면 ──
++// <main class="kiosk-frame screen-XX"> 의 class 가 바뀌는 순간(React 반영)을 기록하고,
++// 그때마다 두 번째 requestAnimationFrame 시각을 「다음 프레임 그리기 시작」 관찰값으로 둔다.
++// 실제 모니터에 빛이 나온 시각은 브라우저에서 알 수 없다.
++
++/** /api/ai/chat 응답을 받은 직후, 화면 이동을 시작하기 전에 부른다. */
++export function perfScreenBegin(trace) {
++  if (!trace || trace.sent) return;
++  const main = document.querySelector('main.kiosk-frame');
++  if (!main) return;
++  const observer = new MutationObserver(() => {
++    const entry = { t: performance.now() - trace.t0, className: main.className, paint: null };
++    trace.screenLog.push(entry);
++    requestAnimationFrame(() => requestAnimationFrame(() => {
++      entry.paint = performance.now() - trace.t0;
++      finishScreen(trace);
++    }));
++  });
++  observer.observe(main, { attributes: true, attributeFilter: ['class'] });
++  trace.screenObserver = observer;
++}
++
++function finishScreen(trace) {
++  const target = trace.screenTarget;
++  if (!target || trace.sent || !trace.pending.has('screen')) return;
++  const hit = trace.screenLog.find((e) => e.className.split(/\s+/).includes(`screen-${target}`));
++  if (!hit || hit.paint == null) return;
++  trace.marks.screen_dom = hit.t;
++  trace.marks.screen_paint = hit.paint;
++  trace.screenObserver?.disconnect();
++  perfDone(trace, 'screen');
++}
++
++/**
++ * 화면 이동 지시가 끝난 뒤 부른다. target 은 이동한 화면 코드(handleAiResponse 반환값).
++ * 이미 그 화면이었으면 class 가 바뀌지 않으므로, 이동 지시 시각에서 다음 프레임까지를 잰다.
++ */
++export function perfScreenEnd(trace, target) {
++  if (!trace || trace.sent) return;
++  perfMark(trace, 'screen_logic');
++  const main = document.querySelector('main.kiosk-frame');
++  const finalScreen = (main?.className.match(/\bscreen-(\S+)/) || [])[1] || null;
++  const navigated = trace.screenLog.some((e) => e.className.split(/\s+/).includes(`screen-${target}`));
++  perfInfo(trace, { screen_expected: target || null, screen_final: finalScreen, navigated });
++  if (!target) {
++    trace.screenObserver?.disconnect();
++    perfDone(trace, 'screen', 'skipped', 'no_navigation');
++    return;
++  }
++  trace.screenTarget = target;
++  if (navigated) {
++    finishScreen(trace);
++  } else {
++    // 같은 화면에 머무름: class 변화가 없다. 지시 시각 → 다음 프레임.
++    requestAnimationFrame(() => requestAnimationFrame(() => {
++      if (trace.marks.screen_dom != null) return;
++      trace.marks.screen_dom = trace.marks.screen_logic;
++      trace.marks.screen_paint = performance.now() - trace.t0;
++      trace.screenObserver?.disconnect();
++      perfDone(trace, 'screen');
++    }));
++  }
++  window.setTimeout(() => perfDone(trace, 'screen', 'timeout', 'screen_not_observed'), 5000);
++}
++
++// ── TTS ──
++/** AI 답을 읽기 직전에 부른다. 다음 speak(priority 'ai') 한 번만 이 trace 에 묶인다. */
++export function perfArmTts(trace, sentences) {
++  if (!trace || trace.sent) return;
++  trace.ttsArmed = true;
++  perfInfo(trace, { tts_sentences: sentences });
++}
++
++/** speak 가 부른다. 묶인 trace 를 한 번만 내준다. */
++export function claimTtsTrace() {
++  const trace = perfTrace();
++  if (!trace || !trace.ttsArmed) return null;
++  trace.ttsArmed = false;
++  return trace;
++}
+diff --git a/frontend/src/kiosk/dev/perfTrace.test.js b/frontend/src/kiosk/dev/perfTrace.test.js
+new file mode 100644
+index 0000000..79bcab7
+--- /dev/null
++++ b/frontend/src/kiosk/dev/perfTrace.test.js
+@@ -0,0 +1,81 @@
++// [AI 수정] 261027 AI-029 계측용 임시 테스트. 실험이 끝나면 perfTrace.js 와 함께 지운다.
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++
++const sent = [];
++vi.mock('../../api/client', () => ({
++  api: (path, opt) => {
++    sent.push({ path, body: opt.body });
++    return Promise.resolve(null);
++  },
++}));
++
++let mod;
++
++beforeEach(async () => {
++  sent.length = 0;
++  vi.useFakeTimers();
++  vi.stubGlobal('window', { setTimeout, clearTimeout });
++  vi.resetModules();
++  mod = await import('./perfTrace');
++});
++
++afterEach(() => {
++  vi.useRealTimers();
++  vi.unstubAllGlobals();
++});
++
++describe('발화 계측', () => {
++  it('trace_id 를 헤더로 주고, 화면·TTS 가 둘 다 끝나야 한 번 보낸다', () => {
++    const trace = mod.startPerfTrace({ audio_bytes: 100 });
++    expect(mod.perfHeaders(trace, 'stt')).toEqual({ 'X-Trace-Id': trace.id, 'X-Trace-Part': 'stt' });
++    mod.perfMark(trace, 'stt_req_start');
++    mod.perfMark(trace, 'stt_req_start'); // 두 번째는 덮어쓰지 않는다
++    mod.perfDone(trace, 'screen');
++    expect(sent).toHaveLength(0);
++    mod.perfDone(trace, 'tts');
++    mod.perfDone(trace, 'tts');
++    expect(sent).toHaveLength(1);
++    expect(sent[0].path).toBe('/api/dev/perf');
++    expect(sent[0].body.status).toEqual({ screen: 'ok', tts: 'ok' });
++    expect(sent[0].body.marks.rec_end).toBe(0);
++    expect(mod.perfTrace()).toBeNull();
++    expect(mod.perfHeaders(trace, 'chat')).toBeUndefined();
++  });
++
++  it('앞 단계가 실패하면 뒤 단계는 skipped 로 남기고 바로 보낸다 (0 으로 채우지 않는다)', () => {
++    const trace = mod.startPerfTrace();
++    mod.failPerf('stt', 'failed', 'SPEECH_RECOGNITION_FAILED', trace);
++    expect(sent).toHaveLength(1);
++    const { status, reason, marks, info } = sent[0].body;
++    expect(status).toEqual({ stt: 'failed', chat: 'skipped', screen: 'skipped', tts: 'skipped' });
++    expect(reason.chat).toBe('stt_failed');
++    expect(marks.stt_res).toBeUndefined();
++    expect(info.error_code).toBe('SPEECH_RECOGNITION_FAILED');
++  });
++
++  it('끝나지 않은 단계는 60초 뒤 timeout 으로 보낸다', () => {
++    const trace = mod.startPerfTrace();
++    mod.perfDone(trace, 'screen');
++    vi.advanceTimersByTime(60000);
++    expect(sent).toHaveLength(1);
++    expect(sent[0].body.status).toEqual({ screen: 'ok', tts: 'timeout' });
++  });
++
++  it('새 발화가 시작되면 끝나지 않은 앞 발화는 취소로 보낸다', () => {
++    const first = mod.startPerfTrace();
++    const second = mod.startPerfTrace();
++    expect(sent).toHaveLength(1);
++    expect(sent[0].body.trace_id).toBe(first.id);
++    expect(sent[0].body.status.stt).toBe('cancelled');
++    expect(mod.perfTrace()).toBe(second);
++  });
++
++  it('TTS 는 AI 답 한 번만 이 발화에 묶인다', () => {
++    const trace = mod.startPerfTrace();
++    expect(mod.claimTtsTrace()).toBeNull(); // 화면 안내 등은 묶이지 않는다
++    mod.perfArmTts(trace, 3);
++    expect(mod.claimTtsTrace()).toBe(trace);
++    expect(mod.claimTtsTrace()).toBeNull();
++    expect(trace.info.tts_sentences).toBe(3);
++  });
++});

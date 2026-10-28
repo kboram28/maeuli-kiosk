@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     ai_turn_log: bool = True
     # [AI 추가] 261021 /api/dev/ai-turns 에서 위 기록을 볼 때 쓰는 키 (팀원끼리 공유). 비워 두면 보기 페이지·API 가 꺼진다.
     ai_turn_log_key: str = ""
+    # [AI 추가] 261027 AI-029 처리시간 계측(app/ai/perf_log.py). 측정할 때만 PERF_LOG=true 로 켠다.
+    perf_log: bool = False
 
     # [백엔드 수정] 병합 시 use_mock / backend_base_url / backend_timeout 가 중복 선언되어
     # 위쪽(주석이 있는) 선언만 남기고 중복 블록을 제거함
