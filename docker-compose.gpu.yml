@@ -1,0 +1,19 @@
+# [AI 추가] 261027 CPU/GPU 비교용 — docker-compose.yml 위에 겹쳐서 TTS 만 GPU 로 돌린다.
+# CPU: docker compose up -d
+# GPU: docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d   (처음 한 번은 --build tts)
+# 이미지 이름이 달라서(m-ai-tts:cpu / m-ai-tts:gpu) 한 번씩 빌드해 두면 다시 빌드하지 않고 바꿀 수 있다.
+services:
+  tts:
+    image: m-ai-tts:gpu  # m-ai-tts:cpu가 CPU 이미지이듯이 이것은 GPU 이미지
+    build:
+      args:
+        TORCH_INDEX: cu126  # CUDA용 torch 설치 (tts/Dockerfile)
+    environment:
+      TTS_DEVICE: cuda  # 모델을 GPU에 (tts/server/server.py)
+    deploy:  # 컨테이너가 PC의 NVIDIA GPU를 쓸 수 있게 연결
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

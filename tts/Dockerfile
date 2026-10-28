@@ -9,10 +9,12 @@ RUN apt-get update && apt-get install -y \
 
 RUN python -m pip install --upgrade pip "setuptools<81" wheel
 
+# [AI 수정] 261027 CPU/GPU 비교용 — torch 종류를 빌드 인자로 고른다. 기본은 cpu, GPU 는 cu126 (docker-compose.gpu.yml 에서 넘김)
+ARG TORCH_INDEX=cpu
 RUN pip install \
-    torch==2.8.0+cpu \
-    torchaudio==2.8.0+cpu \
-    --index-url https://download.pytorch.org/whl/cpu
+    torch==2.8.0 \
+    torchaudio==2.8.0 \
+    --index-url https://download.pytorch.org/whl/${TORCH_INDEX}
 
 COPY MeloTTS /app/MeloTTS
 COPY download_kr.py /app/download_kr.py

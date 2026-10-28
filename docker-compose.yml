@@ -14,6 +14,8 @@ services:
       options: { max-size: "10m", max-file: "3" }
 
   tts:
+    # [AI 추가] 261027 CPU/GPU 비교용 — 이미지 이름을 나눠서 GPU 빌드(m-ai-tts:gpu, docker-compose.gpu.yml)가 CPU 이미지를 덮어쓰지 않게 한다
+    image: m-ai-tts:cpu
     build:
       context: ./tts
       dockerfile: Dockerfile
