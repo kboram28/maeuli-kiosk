@@ -1537,6 +1537,7 @@
 /* 10/16 내 정보. RUN043 고르는 화면 1349:17424 */
 .my-hub,
 .my-hist,
+.my-welfare,
 .my-face {
   position: absolute;
   left: 64px;
@@ -1850,51 +1851,98 @@ button.my-card-open {
   text-align: center;
 }
 
-/* S-35r 2212:18481 복지 관심. 줄은 신청 카드와 같은 글자, 버튼만 나란히 둔다. */
+/* S-35r 2212:18481 복지 관심. 목록은 64,540 · 952×362. 두 줄만 보이고 넘치면 목록 이동. */
+.photo-shell .my-welfare .my-hist-guide {
+  margin-top: 24px;
+  line-height: 56px;
+}
+
 .my-welfare-list {
+  position: absolute;
+  top: 280px;
+  left: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  margin-top: 40px;
-  max-height: 980px;
-  overflow: auto;
+  width: 952px;
+  height: 362px;
+  padding: 16px 40px;
+  overflow: hidden;
+  border-radius: 40px;
+  background: #fff;
 }
 
 .my-welfare-card {
-  width: 952px;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 872px;
+  height: 166px;
   margin: 0;
 }
 
-.my-welfare-card .my-card-main {
+.my-welfare-card + .my-welfare-card {
+  height: 164px;
+  border-top: 2px solid #e4e6e1;
+}
+
+.my-welfare-copy {
+  display: flex;
   flex: 1 1 auto;
-  width: auto;
+  flex-direction: column;
+  gap: 4px;
+  width: 574px;
   min-width: 0;
+}
+
+.my-welfare-copy strong {
+  overflow: hidden;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 46px;
+  font-weight: var(--fw-medium);
+  line-height: 64px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.my-welfare-copy > span {
+  color: var(--maeuli-photo-header-fg);
+  font-size: 34px;
+  font-weight: var(--fw-regular);
+  line-height: 48px;
 }
 
 .my-welfare-actions {
   display: flex;
   flex: 0 0 auto;
-  gap: 16px;
-  margin-left: auto;
+  gap: 20px;
+  margin-left: 20px;
 }
 
 .my-welfare-actions .photo-teal,
 .my-welfare-drop {
-  width: 160px;
+  width: 126px;
   height: 96px;
+  border-radius: 20px;
   box-shadow: none;
+  font-size: 38px;
+  font-weight: var(--fw-medium);
 }
 
 .my-welfare-drop {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 3px solid var(--maeuli-photo-teal);
-  border-radius: 28px;
-  background: var(--maeuli-photo-white);
-  color: var(--maeuli-photo-teal);
-  font-size: 40px;
-  font-weight: var(--fw-bold);
+  width: 132px;
+  border: 3px solid #064b57;
+  background: #fff;
+  color: #064b57;
+}
+
+.my-welfare-actions .photo-teal span,
+.my-welfare-drop span {
+  font-size: 38px;
+  font-weight: var(--fw-medium);
 }
 
 .photo-shell .my-welfare-empty {
@@ -1902,12 +1950,164 @@ button.my-card-open {
   margin-top: 48px;
 }
 
+.my-welfare-list .my-welfare-empty {
+  margin: auto;
+}
+
 .my-welfare-error {
   display: block;
-  margin: 12px 0 0;
+  margin: 0;
   color: var(--maeuli-photo-header-fg);
-  font-size: 32px;
-  line-height: 44px;
+  font-size: 28px;
+  line-height: 36px;
+}
+
+/* 목록이 두 줄을 넘을 때만. 이전·다음 300×128. 맞춤 안내는 그 아래로 내린다. */
+.my-welfare-pager {
+  position: absolute;
+  top: 658px;
+  left: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 888px;
+  height: 128px;
+  margin: 0;
+}
+
+.my-welfare-pager .photo-notice-page {
+  flex: 0 0 300px;
+  width: 300px;
+  height: 128px;
+}
+
+.my-welfare-pager .photo-notice-page-label {
+  flex: 0 0 240px;
+  width: 240px;
+  margin: 0;
+  color: #fff;
+  font-size: 40px;
+  line-height: 60px;
+  text-align: center;
+}
+
+/* 맞춤 안내 제목 64,940. 박스 64,1020 · 952×322. 더 보기 64,1380 · 952×128. */
+.my-welfare-tail {
+  position: absolute;
+  top: 680px;
+  left: 0;
+  width: 952px;
+}
+
+.my-welfare.is-paged .my-welfare-tail {
+  top: 802px;
+}
+
+.my-welfare-facts-title {
+  display: block;
+  margin: 0;
+  height: 62px;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 44px;
+  font-weight: var(--fw-bold);
+  line-height: 62px;
+}
+
+.my-welfare-facts {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 952px;
+  height: 322px;
+  margin-top: 18px;
+  padding: 16px 40px;
+  border-radius: 40px;
+  background: #fff;
+}
+
+.my-welfare-fact {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  box-sizing: border-box;
+  width: 872px;
+  height: 146px;
+}
+
+.my-welfare-fact + .my-welfare-fact {
+  height: 144px;
+  border-top: 2px solid #e4e6e1;
+}
+
+.my-welfare-fact-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 42px;
+  font-weight: var(--fw-regular);
+  line-height: 59px;
+}
+
+.my-welfare-chip {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 64px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 34px;
+  font-weight: var(--fw-medium);
+  line-height: 64px;
+}
+
+.my-welfare-chip.is-yes {
+  min-width: 80px;
+  background: #ddefd9;
+  color: #1f6b3a;
+}
+
+.my-welfare-chip.is-unknown,
+.my-welfare-chip.is-no {
+  min-width: 111px;
+  background: #f1f1ee;
+  color: #5b5b55;
+}
+
+.my-welfare-change {
+  display: flex;
+  flex: 0 0 167px;
+  align-items: center;
+  justify-content: center;
+  width: 167px;
+  height: 96px;
+  border: 3px solid #064b57;
+  border-radius: 20px;
+  background: #fff;
+  color: #064b57;
+  font-size: 38px;
+  font-weight: var(--fw-medium);
+}
+
+.my-welfare-change span {
+  font-size: 38px;
+  font-weight: var(--fw-medium);
+}
+
+.my-welfare .my-welfare-more {
+  width: 952px;
+  height: 128px;
+  margin-top: 38px;
+  border-radius: 24px;
+  box-shadow: none;
+  font-size: 46px;
+  font-weight: var(--fw-medium);
+}
+
+.my-welfare .my-welfare-more span {
+  font-size: 46px;
+  font-weight: var(--fw-medium);
 }
 
 .my-welfare-more {
