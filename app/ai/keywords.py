@@ -17,7 +17,7 @@ from typing import Optional
 
 from app.ai.nodes.fast_words import fast_text
 from app.ai.nodes.market import MARKET_CART_WORD_RE, MARKET_UNITS
-from app.ai.nodes.notice_query import NOTICE_GROUP_WORDS
+from app.ai.nodes.notice_query import EXPLAIN_CUES, FIELD_CUES, NOTICE_GROUP_WORDS
 from app.ai.services.korean_number import KOREAN_NUMBER_PATTERN, normalize_korean_number
 
 
@@ -111,9 +111,13 @@ def _no_overlap(found: list[dict]) -> list[dict]:  # 겹치는 말 정리
 # ── intent ───────────────────────────────────────────
 # 그래프가 쓰는 intent 이름을 그대로 쓴다 (village_intent / market_intent / pumasi_intent).
 # 공백을 뺀 발화에 쓴다.
+NOTICE_QUESTION_RE = re.compile("|".join(map(re.escape, [cue for _, cues in FIELD_CUES for cue in cues] + list(EXPLAIN_CUES))))  # 공지 상세 항목·뜻을 묻는 말 (notice_query.py 의 FIELD_CUES·EXPLAIN_CUES 그대로)
+
 MARKET_CANCEL_RE = re.compile(r"취소|안살|안사")
 MARKET_HISTORY_RE = re.compile(r"주문내역|주문한|뭐주문|시킨거|시켰")
 MARKET_VISIT_RE = re.compile(r"언제와|언제오|언제들어|방문|오는날|몇시에와")
+
+PUMASI_RESULT_REPORT_RE = re.compile(r"결과|보고|누가왔|누구왔|다끝났")  # 모집한 품앗이가 끝난 뒤 결과를 알리는 말 (pumasi.py 의 PUMASI_RESULT_REPORT 예시)
 PUMASI_CANCEL_RE = re.compile(r"취소")
 PUMASI_REQUEST_RE = re.compile(r"모집|구해|구할|구하고|도와줄사람|와줄사람|요청|등록")
 PUMASI_APPLIED_RE = re.compile(r"지원한|지원내역|신청한")
@@ -136,6 +140,8 @@ def _intent(text: str, keywords: list[dict]) -> Optional[str]:  # 의도 정하�
     t = fast_text(text)
     domain = _domain(keywords)
     if domain == "NOTICE":
+        if NOTICE_QUESTION_RE.search(t):
+            return "NOTICE_QUESTION"
         return "NOTICE_BROWSE"
     if domain == "MARKET":
         if MARKET_CANCEL_RE.search(t):
@@ -148,6 +154,8 @@ def _intent(text: str, keywords: list[dict]) -> Optional[str]:  # 의도 정하�
             return "MARKET_VISIT"
         return "MARKET_PURCHASE"
     if domain == "PUMASI":
+        if PUMASI_RESULT_REPORT_RE.search(t):  # "모집한 품앗이 결과 보고할래" 는 모집(REQUEST)이 아니다
+            return "PUMASI_RESULT_REPORT"
         if PUMASI_CANCEL_RE.search(t):
             return "PUMASI_CANCEL"
         if PUMASI_REQUEST_RE.search(t):
