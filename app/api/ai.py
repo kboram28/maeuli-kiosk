@@ -6,6 +6,7 @@ import requests
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from app.ai.keywords import extract_keywords  # [AI 추가] 261028 키워드 확인 창
 from app.ai.local_trace import LocalTrace  # [AI 추가] 261012
 from app.ai.perf_log import log_chat_turn  # [AI 추가] 261027 AI-029 처리시간 계측
 from app.ai.runtime import chat_once, reset_flow_after_error  # [AI 수정] 261027
@@ -297,6 +298,38 @@ class AIChatOut(BaseModel):
     pumasi_intent: str | None = None
     market_intent: str | None = None
     village_intent: str | None = None
+
+
+# [AI 추가] 261028 — STT 글자를 [맞아요] 확인 창에 보여 주기 전에, 요청을 이루는 말(기능·대상·수량·기간·장소)을
+# 역할별로 뽑아 돌려준다. GPT 없이 규칙으로만 뽑는다(1초 안 목표). 확인 창 전용이고 /ai/chat 판단과는 따로 간다.
+class AIKeywordsIn(BaseModel):
+    text: str
+
+
+class AIKeyword(BaseModel):
+    word: str                 # 원문에 적힌 그대로 ("이번 주", "1봉지")
+    type: str                 # domain / notice_category / entity / quantity / date_range / time / place
+    value: str | None = None  # 코드로 옮길 수 있을 때만 (이장님 -> VILLAGE_HEAD, 공지 -> NOTICE, 한 판 -> 1판)
+    start: int                # text 에서의 위치 (text[start:end] == word)
+    end: int
+
+
+class AIKeywordsOut(BaseModel):
+    text: str
+    intent: str | None = None  # 그래프의 intent 이름 (NOTICE_BROWSE, MARKET_PURCHASE, PUMASI_APPLY ...). 알 수 없으면 null
+    keywords: list[AIKeyword] = []
+
+
+@router.post("/keywords", response_model=AIKeywordsOut)
+async def keywords(data: AIKeywordsIn):
+    t_start = time.perf_counter()
+    try:
+        result = extract_keywords(data.text)
+    except Exception:  # 키워드가 안 나와도 확인 창은 문장만으로 띄울 수 있으므로 500 대신 빈 목록
+        timing_logger.exception("[ai/keywords] 추출 실패: %r", data.text)
+        result = {"intent": None, "keywords": []}
+    timing_logger.info("[ai/keywords] %.1fms", (time.perf_counter() - t_start) * 1000)
+    return AIKeywordsOut(text=data.text, **result)
 
 
 @router.post("/chat", response_model=AIChatOut)

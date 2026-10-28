@@ -1,0 +1,166 @@
+# 키워드 확인 창 — STT 글자에서 요청을 이루는 말을 역할별로 뽑는다 [AI 추가] 261028
+#
+# [맞아요] 확인 창(프론트)이 "AI 가 이렇게 알아들었어요" 를 노란색으로 보여 주기 위한 것이다.
+# GPT·Jev 없이 규칙으로만 뽑는다(1초 안 목표). /ai/chat 의 판단과는 따로 가므로 결과가 다를 수 있다.
+#
+# 뽑는 말 (type):
+#   domain          공지·장터·품앗이 같은 기능 영역        value: NOTICE / MARKET / PUMASI
+#   notice_category 공지 출처·분류 (이장님, 복지, 버스)     value: VILLAGE_HEAD / WELFARE / BUS ...
+#   entity          장터 상품 (계란, 라면)
+#   quantity        수량·단위 (한 판, 1봉지)                value: "1판"
+#   date_range      날짜·기간 (이번 주, 내일, 25일, 월요일)
+#   time            시간대 (오전, 오후, 하루 종일)
+#   place           장소 (마을회관, 공동창고)
+# 위치(start, end)는 원문 text 기준이다: text[start:end] == word. 말 뒤의 조사("공지가" 의 "가")는 넣지 않는다.
+import re
+from typing import Optional
+
+from app.ai.nodes.fast_words import fast_text
+from app.ai.nodes.market import MARKET_CART_WORD_RE, MARKET_UNITS
+from app.ai.nodes.notice_query import NOTICE_GROUP_WORDS
+from app.ai.services.korean_number import KOREAN_NUMBER_PATTERN, normalize_korean_number
+
+
+# ── 사전 ─────────────────────────────────────────────
+# 띄어쓰기는 빼고 적는다. "마을이장님" 은 "마을 이장님" 에도 맞는다 (_spaced_words).
+DOMAIN_WORDS = {
+    "공지사항": "NOTICE", "공지": "NOTICE", "소식": "NOTICE",
+    "이동장터": "MARKET", "장터": "MARKET", "장보기": "MARKET", "장바구니": "MARKET",
+    "품앗이": "PUMASI", "일손": "PUMASI",
+}
+NOTICE_CATEGORY_WORDS = {word: code for word, (_, code) in NOTICE_GROUP_WORDS.items()}  # 공지 화면의 출처·분류 묶음 그대로
+# 시연용 장터 상품 (app/ai/mocks/MOCK_MARKET_PRODUCT_LIST.json) + 사람들이 줄여 부르는 이름.
+# "물", "김" 처럼 한 글자 이름은 다른 말 속에 너무 자주 들어 있어("물건", "김영수") 넣지 않는다.
+PRODUCT_WORDS = (
+    "감자", "계란", "달걀", "돼지고기", "두루마리휴지", "휴지", "두부", "믹스커피", "커피", "생고등어", "고등어",
+    "생수", "식용유", "신라면", "라면", "쌀", "액체세탁세제", "세탁세제", "세제", "양파", "우유", "조미김",
+    "주방세제", "진간장", "간장", "참치캔", "참치", "치약", "포장김치", "김치",
+)
+# 시연용 장소 (모의 품앗이 목록의 장소)
+PLACE_WORDS = ("마을회관", "공동창고", "경로당", "보건소", "고추밭", "감자밭", "화단")
+DATE_WORDS = (
+    "이번주", "다음주", "담주", "지난주", "저번주", "이번달", "다음달", "지난달", "저번달", "주말",
+    "오늘", "내일", "모레", "글피", "어제", "그제", "최근", "최신", "요즘",
+)
+TIME_WORDS = ("하루종일", "종일", "오전", "오후", "아침", "점심", "저녁")
+
+
+def _spaced(word: str) -> str:  # 띄어쓰기에 상관없이 원문에서 바로 찾기: "이번주" -> "이\s*번\s*주" (STT 가 띄어 써도, 붙여 써도 맞게)
+    return r"\s*".join(map(re.escape, word.replace(" ", "")))
+
+
+def _spaced_words(words) -> re.Pattern:  # 긴 말부터 ("공지사항" 을 "공지" 로 자르지 않게)
+    return re.compile("|".join(_spaced(w) for w in sorted(set(words), key=len, reverse=True)))
+
+
+DOMAIN_RE = _spaced_words(DOMAIN_WORDS)
+NOTICE_CATEGORY_RE = _spaced_words(NOTICE_CATEGORY_WORDS)
+PRODUCT_RE = _spaced_words(PRODUCT_WORDS)
+PLACE_RE = _spaced_words(PLACE_WORDS)
+TIME_RE = _spaced_words(TIME_WORDS)
+DATE_RE = re.compile(
+    r"(?:\d{4}\s*년\s*)?\d{1,2}\s*월\s*\d{1,2}\s*일"           # 10월 25일, 2026년 10월 25일
+    r"|\d{1,2}\s*월|\d{1,2}\s*일"                                # 10월, 25일
+    r"|(?:(?:이번|다음|담|지난|저번)\s*주\s*)?[월화수목금토일]\s*요일"  # 월요일, 이번 주 금요일
+    r"|" + _spaced_words(DATE_WORDS).pattern
+)
+# 수량: 숫자 덩어리 + 단위 ("한 판", "1봉지", "이십 키로"). 숫자인지는 normalize_korean_number 가 판단한다
+UNIT_ALTERNATION = "|".join(map(re.escape, sorted({*MARKET_UNITS, "명", "사람"}, key=len, reverse=True)))  # 명·사람: 품앗이 인원
+QUANTITY_RE = re.compile(rf"(?P<n>\d+|{KOREAN_NUMBER_PATTERN})\s*(?P<u>{UNIT_ALTERNATION})")
+
+
+# ── 뽑기 ─────────────────────────────────────────────
+
+def _found(type_: str, m: re.Match, value: Optional[str] = None, start: Optional[int] = None) -> dict:
+    start = m.start() if start is None else start
+    return {"word": m.string[start:m.end()], "type": type_, "value": value, "start": start, "end": m.end()}
+
+
+def _quantity(m: re.Match) -> Optional[dict]:  # 수량이 앞말을 먹는 경우
+    # 숫자 덩어리가 앞말까지 먹었으면("오이두 개" -> "오이두") 뒤에서부터 수로 읽히는 만큼만 쓴다 ("두")
+    n = m.group("n")
+    for i in range(len(n)):
+        count = normalize_korean_number(n[i:])
+        if count:
+            return _found("quantity", m, f"{count}{m.group('u')}", start=m.start("n") + i)
+    return None
+
+
+def _candidates(text: str) -> list[dict]:
+    found = []
+    found += [_found("domain", m, DOMAIN_WORDS[fast_text(m.group())]) for m in DOMAIN_RE.finditer(text)]
+    found += [_found("notice_category", m, NOTICE_CATEGORY_WORDS[fast_text(m.group())]) for m in NOTICE_CATEGORY_RE.finditer(text)]
+    found += [_found("entity", m) for m in PRODUCT_RE.finditer(text)]
+    found += [_found("place", m) for m in PLACE_RE.finditer(text)]
+    found += [_found("date_range", m) for m in DATE_RE.finditer(text)]
+    found += [_found("time", m) for m in TIME_RE.finditer(text)]
+    found += [q for q in map(_quantity, QUANTITY_RE.finditer(text)) if q]
+    return found
+
+
+def _no_overlap(found: list[dict]) -> list[dict]:  # 겹치는 말 정리
+    # 겹치면 먼저 시작하는 말, 같이 시작하면 긴 말 ("감자밭" 장소 > "감자" 상품, "이번 주 금요일" > "이번 주")
+    kept, last_end = [], 0
+    for k in sorted(found, key=lambda k: (k["start"], -(k["end"] - k["start"]))):
+        if k["start"] >= last_end:
+            kept.append(k)
+            last_end = k["end"]
+    return kept
+
+
+# ── intent ───────────────────────────────────────────
+# 그래프가 쓰는 intent 이름을 그대로 쓴다 (village_intent / market_intent / pumasi_intent).
+# 공백을 뺀 발화에 쓴다.
+MARKET_CANCEL_RE = re.compile(r"취소|안살|안사")
+MARKET_HISTORY_RE = re.compile(r"주문내역|주문한|뭐주문|시킨거|시켰")
+MARKET_VISIT_RE = re.compile(r"언제와|언제오|언제들어|방문|오는날|몇시에와")
+PUMASI_CANCEL_RE = re.compile(r"취소")
+PUMASI_REQUEST_RE = re.compile(r"모집|구해|구할|구하고|도와줄사람|와줄사람|요청|등록")
+PUMASI_APPLIED_RE = re.compile(r"지원한|지원내역|신청한")
+PUMASI_APPLY_RE = re.compile(r"지원|참여|도와줄게|도울게|갈게|할래|하고싶")
+
+
+def _domain(keywords: list[dict]) -> Optional[str]:
+    for k in keywords:  # 먼저 말한 기능 영역
+        if k["type"] == "domain":
+            return k["value"]
+    types = {k["type"] for k in keywords}
+    if "notice_category" in types:
+        return "NOTICE"
+    if "entity" in types:  # 상품만 말해도 장터 ("계란 한 판 살래")
+        return "MARKET"
+    return None
+
+
+def _intent(text: str, keywords: list[dict]) -> Optional[str]:  # 의도 정하기
+    t = fast_text(text)
+    domain = _domain(keywords)
+    if domain == "NOTICE":
+        return "NOTICE_BROWSE"
+    if domain == "MARKET":
+        if MARKET_CANCEL_RE.search(t):
+            return "MARKET_CANCEL"
+        if MARKET_HISTORY_RE.search(t):
+            return "MARKET_HISTORY"
+        if MARKET_CART_WORD_RE.search(t):
+            return "MARKET_CART"
+        if MARKET_VISIT_RE.search(t):
+            return "MARKET_VISIT"
+        return "MARKET_PURCHASE"
+    if domain == "PUMASI":
+        if PUMASI_CANCEL_RE.search(t):
+            return "PUMASI_CANCEL"
+        if PUMASI_REQUEST_RE.search(t):
+            return "PUMASI_REQUEST"
+        if PUMASI_APPLIED_RE.search(t):
+            return "PUMASI_LIST"
+        if PUMASI_APPLY_RE.search(t):
+            return "PUMASI_APPLY"
+        return "PUMASI_LIST"
+    return None
+
+
+def extract_keywords(text: str) -> dict:
+    """{"intent": "NOTICE_BROWSE" | ... | None, "keywords": [{word, type, value, start, end}, ...]} (원문 순서)"""
+    keywords = _no_overlap(_candidates(text or ""))
+    return {"intent": _intent(text, keywords), "keywords": keywords}
