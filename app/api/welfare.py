@@ -150,7 +150,8 @@ async def remove_interest(program_id: str, member: dict = Depends(require_member
 # 나이(birth_date)는 항상 직접 비교한다. 나머지(거주·가구·소득·주거·농업·보호대상·타지원제외)는
 # 미리 받는 입력 화면이 따로 있는 게 아니라(팀 결정 261022), 맞춤 안내를 보다가 모르는 조건이
 # 생기면(unknown_conditions의 ask_sentence) 주민이 그때 답한 걸 member_category_value에
-# 하나씩 채워 넣는다(POST /me/category-values). 지금은 그 중 가구(1인 가구 여부)·농업(농업인
+# 하나씩 채워 넣는다(PUT /me/category-values — [백엔드 수정] 261028 FE 지적: POST로 잘못 적혀 있었음).
+# 지금은 그 중 가구(1인 가구 여부)·농업(농업인
 # 여부) 두 가지만 실제로 비교하고, 나머지는 아직 비교 로직이 없어 사업이 조건을 언급한 경우
 # 여전히 "확인 필요"로만 돌려준다(명세 5.5 "모르면 needs_check" 원칙).
 ASK_SENTENCES = {
@@ -400,6 +401,41 @@ class CategoryValueOut(BaseModel):
     value: str | None
     value_status: str
     last_confirmed_at: datetime | None
+
+
+# [백엔드 추가] 261028 FE 요청(내 정보 > 복지 관심 화면) — 저장된 답을 다시 보여주려고 추가.
+# household/lives_alone · farming/is_farmer 두 줄은 저장이 없어도 NOT_ENTERED로 항상 내려준다
+# (FE가 "아직 안 물어봄"과 "주민이 모른다고 답함"을 구분해서 보여줄 수 있게). 보호 정보(is_protected)는
+# 이 화면이 protected_info 동의 확인 없이 열리므로 뺀다.
+class CategoryValuesOut(BaseModel):
+    items: list[CategoryValueOut]
+
+
+@router.get("/me/category-values", response_model=CategoryValuesOut,
+            summary="맞춤 안내용 회원 정보 값 읽기")
+async def list_category_values(member: dict = Depends(require_member),
+                               db: AsyncSession = Depends(get_session)):
+    mid = uuid.UUID(member["member_id"])
+    rows = (await db.execute(
+        select(MemberCategoryValue).where(
+            MemberCategoryValue.member_id == mid,
+            MemberCategoryValue.is_protected.is_(False),
+        ))).scalars().all()
+    found = {(r.category_code, r.field_code): r for r in rows}
+
+    items: list[CategoryValueOut] = []
+    for category_code, field_code in CATEGORY_VALUE_FIELDS.items():
+        r = found.pop((category_code, field_code), None)
+        items.append(CategoryValueOut(
+            category_code=category_code, field_code=field_code,
+            value=r.value if r else None,
+            value_status=r.value_status if r else "NOT_ENTERED",
+            last_confirmed_at=r.last_confirmed_at if r else None))
+    for r in found.values():
+        items.append(CategoryValueOut(
+            category_code=r.category_code, field_code=r.field_code, value=r.value,
+            value_status=r.value_status, last_confirmed_at=r.last_confirmed_at))
+    return CategoryValuesOut(items=items)
 
 
 @router.put("/me/category-values", response_model=CategoryValueOut,
