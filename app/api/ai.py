@@ -310,6 +310,7 @@ class AIKeyword(BaseModel):
     word: str                 # 원문에 적힌 그대로 ("이번 주", "1봉지")
     type: str                 # domain / notice_category / entity / quantity / date_range / time / place
     value: str | None = None  # 코드로 옮길 수 있을 때만 (이장님 -> VILLAGE_HEAD, 공지 -> NOTICE, 한 판 -> 1판)
+    display: str | None = None  # [AI 추가] 261028 STT 오인식을 보정했을 때만 원래 말 ("투마이" -> "품앗이"). 칩에는 이것을 쓴다. 지금은 보정이 없어 늘 null (FE 요청으로 칸만 먼저 둠)
     start: int                # text 에서의 위치 (text[start:end] == word)
     end: int
 
