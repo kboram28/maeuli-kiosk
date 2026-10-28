@@ -1574,6 +1574,38 @@
   margin-top: 116px;
 }
 
+/* S-35p. 제목은 화면 64,283. 목록 박스는 64,540 · 952×776. 줄 176, 사이 24. */
+.my-edit {
+  position: absolute;
+  left: 64px;
+  top: 283px;
+  z-index: 3;
+  width: 952px;
+}
+
+.my-edit .my-hub-guide {
+  margin-top: 16px;
+}
+
+.my-edit-box {
+  position: absolute;
+  top: 257px;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 952px;
+  height: 776px;
+}
+
+.my-edit-box .my-hub-row {
+  height: 176px;
+}
+
+.my-edit-box .my-hub-copy {
+  gap: 6px;
+}
+
 .my-hub-row {
   display: flex;
   align-items: center;
@@ -3536,6 +3568,26 @@ button.my-card-open {
 .idle-shell .photo-notice--sheet { top: 520px; padding: 0; background: transparent; box-shadow: none; }
 /* RUN052 10/21 — 머리글 y283, 흰 카드 y464. 분류 아이콘은 빼 제목을 왼쪽에 둔다. */
 .screen-C-02 .photo-notice--sheet { top: 464px; }
+/* S-31 복지 상세. 흰 카드는 공지 상세와 같이 화면 64,464 · 952×1080.
+   하단 탭은 카드 안 40,920 · 888×128. 버튼 432×128 두 개, 사이 24. */
+.screen-W-02 .photo-notice--sheet { top: 464px; }
+.screen-W-02 .welfare-detail {
+  position: relative;
+  box-sizing: border-box;
+  width: 952px;
+  height: 1080px;
+  padding: 32px 40px 160px;
+  overflow: hidden;
+  border-radius: 40px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #064b57;
+}
+.screen-W-02 .welfare-detail .nt-actions {
+  position: absolute;
+  top: 920px;
+  left: 40px;
+  margin: 0;
+}
 .nt-card {
   box-sizing: border-box;
   display: flex;

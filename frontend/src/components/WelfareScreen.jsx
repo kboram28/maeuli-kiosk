@@ -11,6 +11,7 @@ import { announce, useSpokenLines } from '../kiosk/speech/announce';
 import HelpPress from './HelpPress';
 import IconButton from './IconButton';
 import iconBookmark from '../assets/photo/icon-bookmark.svg';
+import iconOriginal from '../assets/photo/icon-open-original.svg';
 import NoticeShell from './NoticeShell';
 
 function kstToday() {
@@ -157,6 +158,8 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
   const [failed, setFailed] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  // 처음에는 신청 기간·방법 항목. 「요약 보기」를 누르면 쉬운 말로 바꾼다. 공지 상세와 같다.
+  const [showSummary, setShowSummary] = useState(false);
   const isSubmittingRef = useRef(false);
   useSpokenLines(failed, ['잠시 문제가 생겼어요', '지금은 복지 정보를 불러오지 못했어요.']);
   useSpokenLines(saveError, ['저장하지 못했어요. 다시 눌러 주세요.']);
@@ -226,7 +229,7 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
       onToggleFontSize={onToggleFontSize}
       title="복지소식"
       guide="도움받을 수 있는 소식을 확인해요."
-      tone="paper"
+      tone="sheet"
     >
       {failed ? (
         <div className="welfare-state">
@@ -239,20 +242,32 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
         <article className="welfare-detail">
           <AccessibleText className="welfare-heading">{item.title}</AccessibleText>
           <AccessibleText className="welfare-kicker">지원 사업</AccessibleText>
-          <DetailRow label="신청 기간" value={periodText(item.application_start, item.application_end)} />
-          <DetailRow label="신청 방법" value={item.how_to_apply} />
-          <DetailRow label="문의 기관" value={item.contact_org} />
-          <DetailRow label="전화" value={item.contact_phone} />
-          <DetailRow label="장소" value={item.contact_place} />
-          <DetailRow label="쉽게 말하면" value={item.target_summary} />
+          {showSummary ? (
+            <>
+              <AccessibleText className="nt-label">내용 요약</AccessibleText>
+              <AccessibleText className="nt-text nt-summary">{item.target_summary || '안내 없음'}</AccessibleText>
+            </>
+          ) : (
+            <>
+              <DetailRow label="신청 기간" value={periodText(item.application_start, item.application_end)} />
+              <DetailRow label="신청 방법" value={item.how_to_apply} />
+              <DetailRow label="문의 기관" value={item.contact_org} />
+              <DetailRow label="전화" value={item.contact_phone} />
+              <DetailRow label="장소" value={item.contact_place} />
+              <DetailRow label="쉽게 말하면" value={item.target_summary} />
+            </>
+          )}
           {item.as_of ? (
             <AccessibleText className="welfare-asof">{`기준 ${toKoreanDate(item.as_of)}`}</AccessibleText>
           ) : null}
-          <IconButton icon={iconBookmark} label={saved ? '저장했어요' : '소식 저장'} onActivate={saveInterest} />
           {saveError ? (
             <AccessibleText className="welfare-save-error">저장하지 못했어요. 다시 눌러 주세요.</AccessibleText>
           ) : null}
-          <HelpPress className="notice-ghost" label="목록으로" onActivate={() => goToScreen('W-01')} />
+          {/* S-31 764:13049. 카드 안 40,920 · 888×128. 요약 보기·소식 저장 각 432×128, 사이 24. */}
+          <div className="nt-actions">
+            <IconButton icon={iconOriginal} label={showSummary ? '요약 닫기' : '요약 보기'} onActivate={() => setShowSummary((open) => !open)} />
+            <IconButton icon={iconBookmark} label={saved ? '저장했어요' : '소식 저장'} onActivate={saveInterest} />
+          </div>
         </article>
       ) : null}
     </NoticeShell>

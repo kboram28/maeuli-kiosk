@@ -274,7 +274,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   const faceCopy = facePanelCopy(view);
   useSpokenLines(panel === 'hub', [hello, '내 정보를 고치고 신청한 내역과 저장한 소식을 확인하는 곳이에요.']);
   useSpokenLines(panel === 'edit', ['내 정보 수정', '얼굴등록 관리, 내 정보 수정']);
-  useSpokenLines(panel === 'editList', ['내 정보 수정 목록', '고칠 항목을 골라 주세요.']);
+  useSpokenLines(panel === 'editList', ['내 정보 수정하기', '보거나 고칠 곳을 눌러 주세요.']);
   useSpokenLines(panel === 'profile', [
     '기본 프로필',
     '등록된 내 정보를 확인해요.',
@@ -429,11 +429,12 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
       ) : null}
 
       {panel === 'editList' ? (
-        // S-35p. 후기·동의는 목록 API와 기획이 없어 누르지 않는다. 복지 관심은 저장한 소식으로 빠졌다.
-        <div className="my-hub">
-          <AccessibleText className="my-hist-title">내 정보 수정 목록</AccessibleText>
-          <AccessibleText className="my-hub-guide">고칠 항목을 골라 주세요.</AccessibleText>
-          <div className="my-hub-list">
+        // S-35p 2211:18414. 제목 y283. 목록 박스 64,540 · 952×776. 줄 952×176, 사이 24.
+        // 후기·동의는 목록 API와 기획이 없어 누르지 않는다. 복지 관심은 저장한 소식으로 빠졌다.
+        <div className="my-edit">
+          <AccessibleText as="h1" className="my-hist-title">내 정보 수정하기</AccessibleText>
+          <AccessibleText className="my-hub-guide">보거나 고칠 곳을 눌러 주세요.</AccessibleText>
+          <div className="my-edit-box">
             <HubRow icon={<PencilMark />} title="기본 프로필" guide="이름·마을·가입 상태" onActivate={() => setPanel('profile')} />
             <HubRow icon={<ListMark />} title="품앗이 이용 후기" guide="준비 중" disabled />
             <HubRow icon={<ListMark />} title="도움 기록" guide="도와준 일 · 도움 받은 일" onActivate={() => setPanel('help')} />
