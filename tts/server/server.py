@@ -17,7 +17,8 @@ AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 
 app.mount("/audio", StaticFiles(directory=AUDIO_DIR), name="audio")
 
-tts = TTS(language="KR", device="cpu")
+# [AI 수정] 261027 CPU/GPU 비교용 — 장치를 환경변수로 고른다. 기본은 cpu, GPU 는 cuda (docker-compose.gpu.yml 에서 넘김)
+tts = TTS(language="KR", device=os.getenv("TTS_DEVICE", "cpu"))
 
 # [백엔드 수정] 첫 문장 합성은 내부 준비 과정(문장 분석 등) 때문에 유독 느리다(약 20초 이상).
 # 컨테이너가 뜰 때 미리 한 번 짧게 합성해서, 첫 실제 요청이 그 지연을 겪지 않게 한다.
