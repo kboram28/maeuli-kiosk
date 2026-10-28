@@ -98,6 +98,7 @@ MARKET_ROUTE_CHOICE = Choice(  # [AI 수정] 261007 GPT MarketDecision -> Jev
             "물건 주문, 구매, 수량 입력·변경, 장보기 요청, 파는 상품을 찾거나 추려 보는 요청 "
             "(예: 라면 있어?, 세제 종류만 보여줘, 계란 두 판 줘). 주문 확인 질문에 대한 답도 포함한다. "
             "'그렇게 하자', '이대로 해', '응', '2개'처럼 현재 주문 문맥에 의존하는 발화도 여기다. "
+            "장바구니에 담은 것을 주문하겠다는 말('주문할게', '이대로 주문해줘')도 여기다. "  # [AI 추가] 261028
             "현재 주문 진행 상태가 confirming 일 때 '취소해', '안 살래'는 지금 확인 중인 주문을 하지 않겠다는 답이므로 여기다."
         ),
         "MARKET_VISIT": "이동장터 방문 일정, 방문 날짜, 방문 시간 문의 (예: 장터 언제 와?)",
@@ -172,13 +173,15 @@ def route_after_market(state: AppState):  # MARKET_PURCHASE, MARKET_VISIT, MARKE
 # # 구매 # #
 class MarketOrderItem(BaseModel):  # 주문 정보 추출 모델
     product: str
-    quantity: Optional[int] = None  # 장바구니에 담길 최종 수량
+    quantity: Optional[int] = None  # 사용자가 말한 수량 (이미 담긴 상품이면 set_total 이 아닐 때 그만큼 더한다) [AI 수정] 261028
     remove: bool = False  # True: 장바구니에서 빼 달라는 말 ("두부 빼줘") [AI 추가] 260929
+    set_total: bool = False  # True: 최종 수량을 정해 주는 말 ("3개로 바꿔줘", "1개로 줄여줘") [AI 추가] 261028
 
 class MarketOrderInfo(BaseModel):
     # items: list[MarketOrderItem] = []
     items: list[MarketOrderItem] = Field(default_factory=list)
     wants_search: bool = False  # True: 주문이 아니라 상품을 찾거나 목록을 추려 달라는 말 [AI 추가] 260929
+    wants_checkout: bool = False  # True: 상품을 말하지 않고 담은 것을 주문·확정하겠다는 말 ("주문할게") [AI 추가] 261028
 
 market_order_model = model.with_structured_output(MarketOrderInfo)
 
@@ -205,9 +208,13 @@ items = [
 사용자가 상품만 말하고 수량을 말하지 않은 경우에는
 임의로 추측하지 않는다.
 
-[장바구니] 에 이미 담긴 상품에 대한 말이면 quantity 는 바뀐 뒤의 전체 수량으로 쓴다.
-- "계란 3개로 바꿔줘" -> {"product": "계란", "quantity": 3}
-- 장바구니에 계란 2개가 있을 때 "계란 하나 더" -> {"product": "계란", "quantity": 3}
+quantity 는 사용자가 말한 수량 그대로 쓴다. 장바구니 수량과 더하거나 빼서 계산하지 않는다.
+[장바구니] 에 이미 담긴 상품을 다시 말하면 그만큼 더 담는 것이다. set_total 은 false 로 둔다.
+- 장바구니에 계란 2개가 있을 때 "계란 하나 더" -> {"product": "계란", "quantity": 1}
+- 장바구니에 생수 1묶음이 있을 때 "생수 한 묶음 주문해줘" -> {"product": "생수", "quantity": 1}
+수량을 몇 개"로" 바꾸거나 줄이라고 최종 수량을 정해 주면 set_total=true 로 한다.
+- "계란 3개로 바꿔줘" -> {"product": "계란", "quantity": 3, "set_total": true}
+- "생수는 1묶음만 할게" -> {"product": "생수", "quantity": 1, "set_total": true}
 - "두부 빼줘", "두부는 안 살래" -> {"product": "두부", "remove": true}
 
 사용자가 번호("2번 두 개", "첫 번째 거")로 말하면
@@ -216,7 +223,12 @@ items = [
 사용자가 주문하려는 게 아니라 상품을 찾거나 목록을 추려 보고 싶어 하면
 ("세제만 보여줘", "라면 종류 뭐 있어?", "마실 거 있나?")
 items 는 비우고 wants_search=true 로 한다.
-"""
+
+사용자가 상품을 말하지 않고 장바구니에 담은 것을 주문·확정하겠다고 하면
+("주문할게", "이대로 주문해줘", "담은 거 주문 확정해줘", "다 골랐어 주문해", "이걸로 할게")
+items 는 비우고 wants_checkout=true 로 한다.
+상품 이름을 함께 말하면 ("생수 한 묶음 주문해줘") 주문 확정이 아니라 담기이므로 items 에 넣고 wants_checkout=false 로 한다.
+"""  # [AI 수정] 261028
 
 def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem], products: list[dict], cart_lines: list[dict]) -> tuple[list[dict], list[str]]:
     """말한 상품을 장바구니에 바로 반영한다. (수량을 모르는 상품, 안내할 문제) 를 돌려준다."""
@@ -254,7 +266,9 @@ def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem], prod
             continue
 
         if line:
-            result = update_market_cart_item(line["cart_item_id"], item.quantity, state.get("session_token"))
+            # [AI 수정] 261028 이미 담긴 상품을 다시 말하면 그만큼 더한다 ("3개로 바꿔줘" 처럼 최종 수량을 정하면 그 수량)
+            quantity = item.quantity if item.set_total else (line["quantity"] or 0) + item.quantity
+            result = update_market_cart_item(line["cart_item_id"], quantity, state.get("session_token"))
         else:
             result = save_market_cart_item(
                 member_id=state.get("member_id"),
@@ -528,6 +542,14 @@ def collect_market_order(state: AppState, products: list[dict], text: str, shown
         }
     ])
 
+    # [AI 추가] 261028 상품 없이 "주문할게" 라고 하면 담지 않고 장바구니 확정 질문으로 간다 (route_after_market_purchase -> confirm)
+    if result.wants_checkout and not result.items:
+        return {
+            "active_flow": "market",
+            "market_items_on_hold": current_order,
+            "market_order_phase": "checkout_requested",
+        }
+
     if first_turn:
         # 상품을 하나도 말하지 않았으면 ("장보고 싶어") 목록부터 보여준다.
         # [AI 수정] 261007 "계란 살래" 처럼 상품만 말했으면 수량을 추측하지 않고 check_order 에서 몇 개인지 묻는다
@@ -706,8 +728,17 @@ def check_market_purchase_node(state: AppState):  # 주문정보가(물건 이�
             "market_order_phase": "collecting",
         }
 
+    # [AI 수정] 261028 다 담았으면 바로 확정 질문을 하지 않고 담은 내용만 알려 준다
+    # (같은 물건을 다시 말해도 확정으로 넘어가지 않게. 확정 질문은 '주문할게' 라고 할 때만)
+    lines = ["장바구니에 담긴 물건이에요."]
+    lines += [f"- {line['name']} {line['quantity']}{line['unit']}" for line in cart["lines"]]
+    lines.append("더 담으시거나, 주문하시려면 '주문할게'라고 말씀해 주세요.")
+
     return {
-        "market_missing_fields": []
+        "market_missing_fields": [],
+        "response": "\n".join(lines),
+        "action": "OPEN_MARKET_CART",
+        "market_order_phase": "awaiting_product",
     }
 
 def check_order_required_fields(state: AppState):  # 라우팅 함수: 정보가 충분한지 불충분한지 결정
@@ -721,9 +752,10 @@ def check_order_required_fields(state: AppState):  # 라우팅 함수: 정보가
 def route_after_market_purchase(state: AppState):  # 라우팅 함수: 주문 확정할지 계속 구매할지 결정  [AI 수정] 261017
     phase = state.get("market_order_phase")
 
-    if phase == "confirming":
+    # 확정 답을 기다리는 중이거나, 방금 "주문할게" 라고 했으면 확정 노드로 [AI 수정] 261028
+    if phase in ("confirming", "checkout_requested"):
         return "confirm"
-    
+
     # 최초 구매 진입 → 상품 목록만 보여주고 사용자 선택을 기다림
     if phase == "awaiting_product":
         return "wait"
@@ -739,11 +771,15 @@ def route_after_market_purchase(state: AppState):  # 라우팅 함수: 주문 �
 MARKET_CONFIRM_CHOICE = Choice(
     instructions=(
         "이동장터 장바구니를 보여주고 '이대로 주문할까요?'라고 물은 뒤의 사용자 응답을 분류한다. "
-        "주문해 달라는 뜻이 분명할 때만 confirm 이다. 물어보는 말은 confirm 이 아니다."
+        "주문해 달라는 뜻이 분명할 때만 confirm 이다. 물어보는 말은 confirm 이 아니다. "
+        "상품 이름이나 수량이 들어간 말은 confirm 이 아니라 modify 다."  # [AI 수정] 261028
     ),
     criteria={
-        "confirm": "현재 주문 내용을 그대로 확정. 예: 네, 응, 그래, 그렇게 해, 주문해줘, 확정해줘",
-        "modify": "상품이나 수량을 변경하거나 더 담기. 예: 3개로 바꿔줘, 1개로 줄여줘, 사과 말고 배로 해줘, 두부 빼줘, 우유 하나 더",
+        "confirm": "상품 이름 없이 현재 주문 내용을 그대로 확정. 예: 네, 응, 그래, 그렇게 해, 이대로 주문해줘, 확정해줘",  # [AI 수정] 261028
+        "modify": (  # [AI 수정] 261028
+            "상품이나 수량을 변경하거나 더 담기. 상품 이름이 들어가면 '주문해줘'로 끝나도 여기다. "
+            "예: 3개로 바꿔줘, 1개로 줄여줘, 사과 말고 배로 해줘, 두부 빼줘, 우유 하나 더, 생수 한 묶음 주문해줘"
+        ),
         "reject": "주문 자체를 하지 않음. 예: 안 할래, 안 살래, 취소해줘",
         "search": (  # [AI 추가] 260929
             "주문을 확정하는 말이 아니라, 파는 상품을 찾거나 다른 상품이 있는지 묻는 말. "
@@ -777,6 +813,15 @@ def confirm_market_purchase_node(state: AppState):  # [AI 수정] 260929
             return {
                 "action": "MARKET_SERVICE_ERROR",
                 "response": cart.get("user_message", "장바구니를 불러오지 못했어요.")
+            }
+
+        # [AI 추가] 261028 빈 장바구니로 "주문할게" 라고 하면 확정 질문 대신 상품을 묻는다
+        if not cart["lines"]:
+            return {
+                "response": "장바구니가 비어 있어요. 어떤 상품을 주문하시겠어요?",
+                "action": "market_order_missing_info",
+                "market_order_phase": "awaiting_product",
+                "market_confirm": None,
             }
 
         lines = ["장바구니에 담긴 물건이에요."]
