@@ -72,13 +72,13 @@ def kiosk(monkeypatch):
     monkeypatch.setattr(ns, "fetch_notice_list", fetch_list)
     monkeypatch.setattr(ns, "fetch_notice_detail", lambda notice_id, *a, **k: get_mock_notice_versions(notice_id))
 
-    def say(text, parsed=None, route="village_info", followup="other"):
+    def say(text, parsed=None, route="village_info", followup="other", screen_context=None):  # [AI 수정] 261029
         s.jev.answers["route"], s.followup.answers["followup"] = route, followup
         s.parser.results = [parsed] if parsed else []  # 규칙으로 처리되면 쓰이지 않고 버려진다
         s.parser.calls = s.rag.calls = 0
         s.followup.calls = []
         return graph.app.invoke(
-            {"input_mode": "TEXT", "user_message": text, "response": ""},
+            {"input_mode": "TEXT", "user_message": text, "response": "", "screen_context": screen_context},  # [AI 수정] 261029
             config={"configurable": {"thread_id": s.thread}},
         )
     s.say = say
@@ -610,3 +610,50 @@ def test_unclear_keeps_state_and_asks_again(kiosk):
 
     out = kiosk.say("2번")  # 이어서 번호는 그 복지 목록 기준
     assert out["current_notice_id"] == items[1]["noticeId"]
+
+
+# ── 화면에 띄운 공지 (프론트가 screen·focus_record_id 를 보냄) [AI 추가] 261029 ──
+def on_screen(notice: dict, screen: str = "C-02") -> dict:
+    return {"screen": screen, "record_id": notice["noticeId"], "version_no": notice["versionNo"]}
+
+
+@pytest.mark.parametrize("route", ["followup", "village_info"])  # followup: 후속 발화, village_info: 기능 전환 초기화를 거친다
+def test_touch_opened_notice_is_read(kiosk, route):  # AI-032: 터치로 연 상세에서 "이거 읽어줘"
+    notice = NOTICES[-1]
+    out = kiosk.say("이거 읽어줘", route=route, followup="current_notice", screen_context=on_screen(notice))
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == notice["noticeId"]
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0
+
+
+def test_screen_notice_overrides_voice_selected(kiosk):  # 음성으로 고른 뒤 터치로 다른 공지를 열면 화면 쪽
+    select_first_head_notice(kiosk)
+    other = NOTICES[-1]
+    out = kiosk.say("읽어줘", route="followup", followup="current_notice", screen_context=on_screen(other))
+    assert out["current_notice_id"] == other["noticeId"]
+
+
+def test_followup_outside_any_feature_changes_nothing(kiosk):  # 어느 기능에도 속하지 않은 화면에서 "첫 번째 거" [AI 추가] 261029
+    out = kiosk.say("첫 번째 거", route="followup")
+    assert out["response"] == "어떤 것을 말씀하시는지 먼저 메뉴를 골라 주세요." and out.get("action") is None
+    assert kiosk.chat.calls == 0 and kiosk.parser.calls == 0  # 일상대화 LLM 도, 공지 파서도 부르지 않는다
+
+
+def test_small_talk_on_notice_screen_stays_small_talk(kiosk):  # 공지 화면이어도 일상 대화는 일상 대화 [AI 추가] 261029
+    kiosk.chat.results.append(SimpleNamespace(content="네, 날씨가 좋네요."))
+    out = kiosk.say("오늘 날씨 좋네", route="other", screen_context=on_screen(NOTICES[-1]))
+    assert kiosk.chat.calls == 1 and out["response"] == "네, 날씨가 좋네요."
+
+
+@pytest.mark.parametrize("screen_context", [
+    None,                                             # 안 보냄
+    {"screen": "C-06", "record_id": None, "version_no": None},  # 목록 화면
+    {"screen": "E-07", "record_id": "help-1", "version_no": None},  # 다른 기능 화면
+    {"screen": "C-02", "record_id": None, "version_no": None},   # 공지 ID 없음
+])
+def test_notice_on_screen_only_for_notice_detail(screen_context):
+    assert ns.notice_on_screen({"screen_context": screen_context}) == {}
+
+
+def test_notice_on_screen_reads_detail():
+    assert ns.notice_on_screen({"screen_context": {"screen": "C-03", "record_id": "n_1", "version_no": 2}}) == {
+        "current_notice_id": "n_1", "current_notice_version_no": 2}

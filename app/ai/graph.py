@@ -12,6 +12,7 @@ from app.ai.nodes.supervisor import (
     route_after_supervisor, 
     # [백엔드 수정] 아래 3개 라우팅 함수는 그래프에서 사용하지만 import 가 누락되어 NameError 발생 -> 추가
     route_after_confirm_end_session,
+    no_context_node,  # [AI 추가] 261029
 )
 from app.ai.nodes.login import login_node
 from app.ai.nodes.kiosk_control import kiosk_control_node  # [AI 추가] 261028
@@ -84,6 +85,7 @@ builder = StateGraph(AppState)
 
 # # # 노드 생성 # # #
 builder.add_node("supervisor", supervisor_node)
+builder.add_node("no_context", no_context_node)  # 어느 기능에도 속하지 않은 화면의 후속 발화 [AI 추가] 261029
 
 # # 회원가입 # #
 builder.add_node("signup", signup_node)
@@ -209,9 +211,11 @@ builder.add_conditional_edges(
         "market": "market",
         "pumasi": "pumasi",
         "other": "community_chat",
+        "no_context": "no_context",  # [AI 추가] 261029
         "exit_check": "confirm_end_session",
     },
 )
+builder.add_edge("no_context", END)  # [AI 추가] 261029
 
 # # 회원가입 # #
 builder.add_edge("signup", END)

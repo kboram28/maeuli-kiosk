@@ -8,6 +8,7 @@ from langchain_typesafe import Choice, TypeSafeClassifier  # [AI 추가] 261007
 from app.ai.state import AppState
 from app.ai.llm import model
 from app.ai.nodes.market import pause_market_order  # [AI 추가] 260929
+from app.ai.services.notice_service import notice_on_screen  # [AI 추가] 261029
 
 
 # # 에이전트 감독관 # #
@@ -66,11 +67,16 @@ SUPERVISOR_ROUTE_CHOICE = Choice(
             "예: 그만하자, 이제 갈란다, 오늘은 여기까지, 이제 끝낼게. "
             "단, 어떤 확인 질문의 답을 기다리는 중 나온 '됐어', '아니', '그냥 둘래', '그만할게' 같은 짧은 답은 종료로 분류하지 않는다."
         ),
+        # [AI 수정] 261029 일상 대화(other)와 기능 안에서의 후속 발화(followup)를 나눈다
+        "followup": (
+            "새 기능을 요청하지 않고, 지금 쓰고 있는 기능이나 보고 있는 화면 안에서만 뜻이 통하는 후속 발화. "
+            "번호·개수·지시어로 고르기, 짧은 대답, 보고 있는 것을 읽거나 다시 보여 달라는 말. "
+            "예: 첫 번째 거, 2개, 언제까지?, 그걸로 해줘, 응, 아니, 됐어, 이거 읽어줘, 다시 보여줘."
+        ),
         "other": (
-            "위 영역에 해당하지 않는 일반 대화 "
+            "위 영역에 해당하지 않는 일상 대화. "
             "(예: 날씨, 안부, 건강 이야기, '손주가 라면을 좋아해'처럼 물건을 사거나 찾지 않는 이야기, '물 마시고 싶다', '배고프다'처럼 지금 먹거나 마시고 싶다는 말). "  # [AI 추가] 261007
-            "또는 '첫 번째 거', '2개', '언제까지?', '그걸로 해줘', "
-            "'됐어', '응', '아니'처럼 현재 대화 문맥 없이는 의미가 완전하지 않은 후속 발화. 현재 진행 중인 기능이 있다면 이 선택 이후 기존 기능을 유지"
+            "번호·지시어·짧은 대답처럼 문맥이 있어야 뜻이 통하는 말은 followup."
         ),
     },
 )
@@ -170,7 +176,8 @@ def supervisor_node(state: AppState):
         }
 
     # # 에이전트 라우팅 # #
-    current_notice_id = state.get("current_notice_id")
+    screen_notice = notice_on_screen(state)  # 화면에 공지가 떠 있으면(터치로 연 공지 포함) 그 공지가 보던 공지다 [AI 추가] 261029
+    current_notice_id = screen_notice.get("current_notice_id") or state.get("current_notice_id")  # [AI 수정] 261029
     active_flow = state.get("active_flow")
 
     # 1. 우선 현재 발화의 의도를 판단 [AI 수정] 260928
@@ -222,6 +229,11 @@ def supervisor_node(state: AppState):
             "probabilities": route_answer.probabilities,
         }
     )
+
+    # 공지를 띄운 화면(터치로 연 공지 포함)에서의 후속 발화 -> 그 공지 이야기 [AI 추가] 261029
+    # 진행 중인 기능보다 지금 보고 있는 화면이 먼저다 (품앗이를 하다 터치로 공지를 열고 "이거 읽어줘")
+    if route == "followup" and screen_notice:
+        route = "village_info"
 
     # 2. 종료 의사
     # if decision.route == "exit_check":  
@@ -283,20 +295,31 @@ def supervisor_node(state: AppState):
             **clear_login,  # [AI 추가] 260929
             **clear_turn,  # [AI 추가] 261014
             **reset,  # [AI 수정] 260928
-            # "selected_agent": decision.route,  
+            **(screen_notice if route == "village_info" else {}),  # 기능 전환 초기화(reset) 뒤에 넣어 화면의 공지가 지워지지 않게 [AI 추가] 261029
+            # "selected_agent": decision.route,
             "selected_agent": route,  # [AI 수정] 261007
             "should_end": False,
             # "active_flow": decision.route, 
             "active_flow": route,  # [AI 수정] 261007
         }
 
-    # 4. 현재 발화가 other라면 기존 대화 문맥 유지
-    # if decision.route == "other" and active_flow: 
-    if route == "other" and active_flow: # [AI 수정] 261007
+    # 4. 후속 발화(followup)·일상 대화(other)라면 기존 대화 문맥 유지 — 무엇을 가리키는지는 그 기능 노드가 판단한다
+    # if decision.route == "other" and active_flow:
+    if route in ("followup", "other") and active_flow:  # [AI 수정] 261029 followup 추가
         return {
             **clear_login,  # [AI 추가] 260929
             **clear_turn,  # [AI 추가] 261014
+            **(screen_notice if active_flow == "village_info" else {}),  # 마을소식 중 터치로 다른 공지를 열었으면 그 공지 [AI 추가] 261029
             "selected_agent": active_flow,
+            "should_end": False,
+        }
+
+    # 4-1. 어느 기능에도 속하지 않은 화면에서의 후속 발화("첫 번째 거") -> 화면은 그대로 두고 메뉴를 고르라고만 안내 [AI 추가] 261029
+    if route == "followup":
+        return {
+            **clear_login,
+            **clear_turn,
+            "selected_agent": "no_context",
             "should_end": False,
         }
 
@@ -310,6 +333,11 @@ def supervisor_node(state: AppState):
 
 def route_after_supervisor(state: AppState):
     return state.get("selected_agent", "other")
+
+
+# 어느 기능에도 속하지 않은 화면에서 "첫 번째 거", "응" 처럼 문맥이 있어야 뜻이 통하는 말 [AI 추가] 261029
+def no_context_node(state: AppState):
+    return {"action": None, "response": "어떤 것을 말씀하시는지 먼저 메뉴를 골라 주세요."}  # 무엇을 가리키는지 알 수 없으므로 화면은 바꾸지 않고(action 없음) 메뉴를 먼저 고르라고 안내한다
 
 
 # # 대화 세선 종료 # #
