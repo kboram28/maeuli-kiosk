@@ -182,6 +182,44 @@ def fetch_notice_list(
     return items
 
 
+# ============================================================
+# [백엔드 추가] 261029 — 복지 질문은 공지(WELFARE 분류)가 아니라 이 API를 본다.
+# 화면(W-01, WelfareScreen.jsx)도 같은 API(/api/welfare-programs)로 채워지므로
+# 이제 AI가 말하는 내용과 화면 내용이 같은 데이터를 본다. (팀 결정 2026-10-29)
+# ============================================================
+WELFARE_LIST_ERROR = "복지 정보를 불러오는 중 문제가 생겼어요. 잠시 후 다시 이용해 주세요."
+
+
+def get_mock_welfare_programs():  # 모의 데이터 용
+    return [
+        {"programId": "wp_mock1", "title": "농촌 어르신 보청기 지원",
+         "summary": "청력에 어려움이 있는 어르신께 보청기 구입비를 지원합니다."},
+        {"programId": "wp_mock2", "title": "독거노인 안전확인 서비스",
+         "summary": "혼자 사시는 어르신 댁에 주기적으로 안부를 확인합니다."},
+    ]
+
+
+def fetch_welfare_programs(session_id: str | None = None, session_token: str | None = None) -> list[dict]:
+    if settings.use_mock:
+        return get_mock_welfare_programs()
+
+    if not session_id or not session_token:
+        return []
+
+    response = requests.get(
+        f"{settings.backend_base_url}/welfare-programs",
+        params={"limit": 20},
+        headers=_backend_notice_headers(session_token),
+        timeout=settings.backend_timeout
+    )
+    check_response(response)
+    data = response.json()
+    return [
+        {"programId": p["program_id"], "title": p.get("title", ""), "summary": p.get("target_summary") or ""}
+        for p in data.get("items", [])
+    ]
+
+
 # 공지 내용 불러오기
 def get_mock_notice_versions(notice_id: str):  # 모의 공지 내용
     notice = next(

@@ -131,9 +131,11 @@ def test_rare_keyword_browse(kiosk):
 
 # 5
 def test_include_exclude(kiosk):
-    out = kiosk.say("농사 지원 말고 복지 지원")
+    # [백엔드 수정] 261029 — 복지는 이제 공지가 아니라 welfare-programs를 보므로(아래 4종 묶음
+    # 검색 테스트와 같은 이유), 공지 검색이 그대로인 BUS 분류로 바꿔서 같은 패턴(조건+제외)을 본다.
+    out = kiosk.say("농사 공지 말고 버스 공지")
     assert kiosk.parser.calls == 0  # "X 말고 Y" 는 규칙으로 [AI 수정] 261011
-    assert shown(out) and all(n["category"] == "복지 혜택" and "농사" not in notice_text(n) for n in shown(out))
+    assert shown(out) and all(n["category"] == "버스 시간" and "농사" not in notice_text(n) for n in shown(out))
 
     out = kiosk.say("복지 말고 농업만")
     assert kiosk.parser.calls == 0
@@ -574,9 +576,27 @@ def test_four_rules(text, expected):
 
 
 def test_four_group_search_no_llm(kiosk):  # 078-1
-    out = kiosk.say("복지 공지 찾아줘")
+    # [백엔드 수정] 261029 — 복지는 이제 공지 검색이 아니라 welfare-programs를 보므로(아래
+    # test_welfare_browse_uses_welfare_programs_api 참고), 공지 검색이 그대로인 BUS로 바꿔서 본다.
+    out = kiosk.say("버스 공지 찾아줘")
     assert kiosk.parser.calls == 0
-    assert out["response"].startswith("복지 혜택 조건에 맞는") and all(n["category"] == "복지 혜택" for n in shown(out))
+    assert out["response"].startswith("버스 시간 조건에 맞는") and all(n["category"] == "버스 시간" for n in shown(out))
+
+
+# [백엔드 추가] 261029 — 복지는 공지가 아니라 복지 정보 API(/api/welfare-programs, 화면 W-01과 같은 데이터)를 본다.
+def test_welfare_browse_uses_welfare_programs_api(kiosk, monkeypatch):
+    calls = []
+
+    def fetch_welfare(session_id=None, session_token=None):
+        calls.append((session_id, session_token))
+        return [{"programId": "wp_1", "title": "보청기 지원", "summary": "청력 지원 사업"}]
+
+    monkeypatch.setattr(nt, "fetch_welfare_programs", fetch_welfare)
+    out = kiosk.say("복지 공지 찾아줘")
+    assert kiosk.parser.calls == 0  # 묶음만 있는 요청이라 규칙으로 처리
+    assert calls  # 공지 API가 아니라 복지 정보 API를 불렀다
+    assert out["action"] == "OPEN_WELFARE_NOTICE_LIST"
+    assert "보청기 지원" in out["response"]
 
 
 def test_four_reference_keyword_no_llm_with_current_notice(kiosk):  # 공지를 보던 중에도 Jev·파서 없이
@@ -602,13 +622,15 @@ def test_four_rules_do_not_steal(text):
 
 # ── 공지 요청이 아닌 말 ("내가 말 안 했어") — 상태를 그대로 두고 다시 묻는다 [AI 추가] 261011 ──
 def test_unclear_keeps_state_and_asks_again(kiosk):
-    items = shown(kiosk.say("복지 공지 찾아줘"))
+    # [백엔드 수정] 261029 — 복지는 이제 공지 목록이 아니라서(번호로 이어 고르는 걸 지금 지원하지
+    # 않음) LOCAL로 바꿔서 같은 패턴(목록 유지·다시 묻기·번호 선택)을 본다. (BUS는 모의 자료가 1건뿐)
+    items = shown(kiosk.say("지역소식 찾아줘"))
     out = kiosk.say("내가 말 안 했어", Q(intent="UNCLEAR"))
     assert kiosk.parser.calls == 1 and kiosk.rag.calls == 0
     assert out["action"] == "ASK_NOTICE_SELECTION" and out["response"] == nt.NOTICE_UNCLEAR_MESSAGE
-    assert shown(out) == items  # 보여준 복지 목록은 그대로
+    assert shown(out) == items  # 보여준 목록은 그대로
 
-    out = kiosk.say("2번")  # 이어서 번호는 그 복지 목록 기준
+    out = kiosk.say("2번")  # 이어서 번호는 그 목록 기준
     assert out["current_notice_id"] == items[1]["noticeId"]
 
 

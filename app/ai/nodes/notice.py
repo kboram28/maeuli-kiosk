@@ -9,6 +9,7 @@ from app.ai.services.notice_service import (
     source_tag, shown_notices, without_turn_keys, load_notice_list, notice_lines,  # [AI 수정] 261013
     fetch_notice_list, fetch_notice_detail,  # RAG 파이프라인의 문서 로더 역할
     NOTICE_UNCLEAR_MESSAGE, NOTICE_VIEWED_LIMIT,  # [백엔드 수정] 261013 — notice_service로 옮겨간 뒤 빠져 있었음
+    fetch_welfare_programs, WELFARE_LIST_ERROR,  # [백엔드 추가] 261029 — 복지는 공지가 아니라 이 API를 본다
 )
 from app.ai.services.backend_client import BackendUserError  # [AI 추가] 260925
 from app.ai.services.list_filter import valid_day
@@ -113,23 +114,54 @@ def route_village_info(state: AppState):
 
 # NOTICE_BROWSE : 마을 공지 목록을 보여달라는 요청 — village_info 가 읽은 조건으로 Python 검색만 한다 (LLM 없음)
 def notice_list_action(q) -> str:  # [AI 추가] 261022 공지 종류별로 분류
+    # [백엔드 수정] 261029 — WELFARE은 browse_notices_node가 browse_welfare_programs로 먼저
+    # 분기해서 여기까지 오지 않는다(공지에는 실제로 복지 분류 글이 없었다).
     if q.source == "VILLAGE_HEAD":  # 마을이장
         return "OPEN_VILLAGE_HEAD_NOTICE_LIST"
     if q.source == "LOCAL_GOV":  # 지역
         return "OPEN_LOCAL_GOV_NOTICE_LIST"
-    if q.category == "WELFARE":  # 복지
-        return "OPEN_WELFARE_NOTICE_LIST"
-    
+
     return "OPEN_NOTICE_LIST"
 
-def browse_notices_node(state: AppState):
-    notices, error = load_notice_list(state)
-    if error:
-        return error
+# [백엔드 추가] 261029 — 복지 질문은 공지가 아니라 복지 정보 API를 본다(화면 W-01과 같은 데이터).
+# 공지에는 실제로 "복지" 분류 글이 없어서, 공지 목록에서 찾으면 항상 "없어요"로 잘못 답했었다.
+def browse_welfare_programs(state: AppState, context: dict) -> dict:
+    try:
+        programs = fetch_welfare_programs(state.get("session_id"), state.get("session_token"))
+    except BackendUserError as e:
+        return {"response": e.message, "action": "NOTICE_API_ERROR"}
+    except requests.RequestException:
+        return {"response": WELFARE_LIST_ERROR, "action": "NOTICE_API_ERROR"}
 
+    heading = "현재 안내 중인 복지 사업이에요." if programs else "지금 안내 중인 복지 사업이 없어요."
+    closing = "궁금한 복지 사업을 말씀해 주세요." if programs else "다른 소식을 보여드릴까요?"
+    lines = [heading]
+    lines += [f'{i}. {p["title"]}' + (f' — {p["summary"]}' if p.get("summary") else "")
+              for i, p in enumerate(programs, 1)]
+    lines.append(closing)
+
+    return {
+        "action": "OPEN_WELFARE_NOTICE_LIST",
+        # 복지 목록은 공지가 아니라서 "1번 보여줘" 처럼 번호로 이어 묻는 건 지금 지원하지 않는다.
+        # 화면(W-01)이 직접 목록을 불러와 보여주므로, 이어서 고르는 건 화면 터치로 한다.
+        "notice_list": [],
+        "notice_context": {**context, "items": []},
+        "response": "\n".join(lines),
+        "speech": [heading, closing],
+    }
+
+
+def browse_notices_node(state: AppState):
     query_data = (state.get("notice_context") or {}).get("query")
     q = NoticeSearchQuery(**query_data) if query_data else NoticeSearchQuery()
     context = without_turn_keys(state.get("notice_context"))  # 최근에 본 공지(viewed)는 남긴다 [AI 수정] 261011
+
+    if q.category == "WELFARE":
+        return browse_welfare_programs(state, context)
+
+    notices, error = load_notice_list(state)
+    if error:
+        return error
     shown = notices
 
     found = None  # 조건 검색 결과 (조건이 없으면 None)
