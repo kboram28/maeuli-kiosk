@@ -24,6 +24,7 @@ import HelpHomeScreen from './components/HelpHomeScreen';
 import HelpRecruitScreen from './components/HelpRecruitScreen';
 import HelpTogetherScreen from './components/HelpTogetherScreen';
 import MarketHomeScreen from './components/MarketHomeScreen';
+import CommonUiLayer from './components/CommonUiLayer';
 import LeaveDraftScreen from './components/LeaveDraftScreen';
 import HelpPress from './components/HelpPress';
 import SessionTimeout from './components/SessionTimeout';
@@ -267,16 +268,16 @@ function UnsavedEndDialog() {
   };
 
   return (
-    <div className="home-modal-layer" role="presentation">
-      <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="unsaved-end-title">
+    <CommonUiLayer portal>
+      <div className="home-modal common-ui-popup" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="unsaved-end-title">
         <p id="unsaved-end-title" className="home-modal-title">아직 저장하지 않은 내용이 있어요</p>
         <p className="home-modal-guide">그만하실까요?</p>
         <div className="common-modal-actions">
           <HelpPress className="notice-ghost common-outline" label="계속할래요" onActivate={() => choose(false)} />
-          <HelpPress className="notice-primary" label="그만할래요" onActivate={() => choose(true)} />
+          <HelpPress className="notice-primary is-stop" label="그만할래요" onActivate={() => choose(true)} />
         </div>
       </div>
-    </div>
+    </CommonUiLayer>
   );
 }
 

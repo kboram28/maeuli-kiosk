@@ -1978,23 +1978,23 @@ button.my-card-open {
   line-height: 36px;
 }
 
-/* 목록이 두 줄을 넘을 때만. 이전·다음 300×128. 맞춤 안내는 그 아래로 내린다. */
+/* 목록이 두 줄을 넘을 때만. 이전·다음은 목록과 맞춤 안내 사이에 둔다. */
 .my-welfare-pager {
   position: absolute;
-  top: 658px;
+  top: 650px;
   left: 32px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 888px;
-  height: 128px;
+  height: 72px;
   margin: 0;
 }
 
 .my-welfare-pager .photo-notice-page {
-  flex: 0 0 300px;
-  width: 300px;
-  height: 128px;
+  flex: 0 0 220px;
+  width: 220px;
+  height: 72px;
 }
 
 .my-welfare-pager .photo-notice-page-label {
@@ -2002,8 +2002,8 @@ button.my-card-open {
   width: 240px;
   margin: 0;
   color: #fff;
-  font-size: 40px;
-  line-height: 60px;
+  font-size: 36px;
+  line-height: 48px;
   text-align: center;
 }
 
@@ -2016,7 +2016,7 @@ button.my-card-open {
 }
 
 .my-welfare.is-paged .my-welfare-tail {
-  top: 802px;
+  top: 746px;
 }
 
 .my-welfare-facts-title {
@@ -3772,6 +3772,28 @@ button.my-card-open {
   box-shadow: 0 6px 0 rgba(2, 48, 58, 0.4), 0 12px 20px rgba(0, 0, 0, 0.06), inset 0 3px 0 rgba(255, 255, 255, 0.07);
 }
 .idle-shell .photo-notice-page-label { width: 240px; color: #fff; font-size: 40px; line-height: 78px; text-align: center; }
+/* 복지 관심 쪽 넘김만 작게. 공지 목록의 300×128·그림자를 그대로 쓰면 맞춤 안내와 겹친다. */
+.idle-shell .my-welfare-pager .photo-notice-page {
+  box-sizing: border-box;
+  width: 220px;
+  height: 72px;
+  min-height: 72px;
+  padding: 0;
+  border-radius: 20px;
+  font-size: 32px;
+  line-height: 40px;
+  box-shadow: 0 4px 0 rgba(2, 48, 58, 0.28);
+}
+.idle-shell .my-welfare-pager .photo-notice-page span {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 40px;
+}
+.idle-shell .my-welfare-pager .photo-notice-page-label {
+  width: 240px;
+  font-size: 36px;
+  line-height: 48px;
+}
 .idle-shell .photo-notice--board { padding-bottom: 20px; } /* 시안: 쪽 넘김 줄 1376~1536, 카드 끝 1556 */
 /* RUN064 복지 줄: 제목 44(62) + 사이 12 + 신청 기간 2줄 40(56) — 464 폭 */
 .idle-shell .photo-notice-row > span.welfare-row-text { display: flex; flex-direction: column; gap: 12px; width: 464px; -webkit-line-clamp: unset; }
@@ -4937,4 +4959,748 @@ button.my-card-open {
 
 .market-cart-ask-yes {
   left: 496px;
+}
+
+/* D-04 신청 확인. Figma 2420:21606 흐림막 · 2420:21607 카드. 화면 좌표. */
+.photo-shell .market-pick-host {
+  position: absolute;
+  inset: 0;
+  width: 1080px;
+  height: 1920px;
+}
+
+.market-order-layer {
+  position: absolute;
+  left: 0;
+  top: 258px;
+  z-index: 2;
+  width: 1080px;
+  height: 1370px;
+  background: rgba(10, 51, 51, 0.34);
+}
+
+/* 인사 글만 흐림막 아래로. 사이드 메뉴(z-index 3)는 카드 위에 남긴다. */
+.photo-shell:has(.market-order-layer) .photo-welcome {
+  z-index: 1;
+}
+
+.market-order-card {
+  position: absolute;
+  left: 64px;
+  top: 217px; /* 화면 475 − 흐림막 258 */
+  box-sizing: border-box;
+  width: 952px;
+  height: 936px;
+  overflow: hidden;
+  border: 1px solid #bfd6c9;
+  border-radius: 28px;
+  background: rgba(247, 251, 245, 0.98);
+}
+
+.photo-shell .market-order-title {
+  position: absolute;
+  top: 51px;
+  left: 47px;
+  width: 856px;
+  max-width: 856px;
+  margin: 0;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 78px;
+  white-space: nowrap;
+}
+
+.photo-shell .market-order-when {
+  position: absolute;
+  top: 172px; /* 글자 중심이 카드 y188 */
+  left: 47px;
+  width: 856px;
+  max-width: 856px;
+  margin: 0;
+  color: var(--maeuli-photo-forest);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 32px;
+  white-space: nowrap;
+}
+
+.market-order-stack {
+  position: absolute;
+  top: 239px;
+  left: 47px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 856px;
+}
+
+.market-order-table {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 856px;
+  padding: 12px 32px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #f5f5f5;
+}
+
+.market-order-head,
+.market-order-row,
+.market-order-total {
+  display: grid;
+  grid-template-columns: 432px 120px 240px;
+  align-items: center;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 792px;
+  padding: 16px 0;
+}
+
+.photo-shell .market-order-head .accessible-text {
+  color: #60756a;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 28px;
+}
+
+.photo-shell .market-order-row .accessible-text,
+.photo-shell .market-order-total .accessible-text {
+  color: var(--maeuli-photo-forest);
+  line-height: 34px;
+}
+
+.photo-shell .market-order-row .accessible-text {
+  font-size: 34px;
+  font-weight: 400;
+}
+
+.photo-shell .market-order-total .accessible-text {
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 38px;
+}
+
+.market-order-head .accessible-text:nth-child(2),
+.market-order-row .accessible-text:nth-child(2) {
+  text-align: center;
+}
+
+.market-order-head .accessible-text:nth-child(3),
+.market-order-row .accessible-text:nth-child(3),
+.market-order-total .accessible-text:nth-child(2) {
+  text-align: right;
+}
+
+.market-order-lines {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.market-order-lines .market-order-row:first-child {
+  border-top: 2px solid #d1d6d1;
+}
+
+.market-order-total {
+  grid-template-columns: 1fr auto;
+  border-top: 2px solid #d1d6d1;
+}
+
+.market-order-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0 12px;
+}
+
+.photo-shell .market-order-extra .accessible-text {
+  max-width: 792px;
+  color: #60756a;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 34px;
+}
+
+.photo-shell .market-order-note {
+  position: absolute;
+  top: 752px;
+  left: 47px;
+  width: 856px;
+  max-width: 856px;
+  margin: 0;
+  color: #60756a;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 40px;
+}
+
+.photo-shell .market-order-error {
+  position: absolute;
+  top: 684px;
+  left: 47px;
+  width: 856px;
+  max-width: 856px;
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 34px;
+}
+
+.market-order-card .market-cart-pager {
+  width: 100%;
+}
+
+.market-order-actions {
+  position: absolute;
+  top: 811px;
+  left: 0;
+  width: 952px;
+  height: 72px;
+}
+
+.market-order-no,
+.market-order-yes {
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 408px;
+  height: 72px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--maeuli-photo-forest);
+  border-radius: 28px;
+  font-size: 34px;
+  font-weight: 500;
+}
+
+.market-order-no {
+  left: 47px;
+  background: #f7f4f1;
+  color: var(--maeuli-photo-forest);
+}
+
+.market-order-yes {
+  left: 495px;
+  background: var(--maeuli-photo-teal);
+  color: #fff;
+}
+
+.market-order-no::before,
+.market-order-yes::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 11px;
+  width: 384px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.8);
+  pointer-events: none;
+}
+
+.photo-shell .market-order-no span,
+.photo-shell .market-order-yes span {
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 42px;
+}
+
+.photo-shell .market-order-yes span {
+  color: #fff;
+}
+
+.market-order-no.is-pressed,
+.market-order-yes.is-pressed {
+  transform: translateY(3px);
+}
+
+.market-order-yes:disabled {
+  opacity: 0.45;
+}
+
+/* D-05 신청완료. Figma 2347:38129. 흐림막 258 기준이라 카드 top 은 620−258. */
+.market-done-card {
+  position: absolute;
+  left: 64px;
+  top: 362px;
+  box-sizing: border-box;
+  width: 952px;
+  height: 620px;
+  overflow: hidden;
+  border: 1px solid #bfd6c9;
+  border-radius: 28px;
+  background: rgba(247, 251, 245, 0.98);
+}
+
+.photo-shell .market-done-title {
+  position: absolute;
+  top: 51px;
+  left: 47px;
+  width: 856px;
+  max-width: 856px;
+  margin: 0;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 78px;
+  white-space: nowrap;
+}
+
+.photo-shell .market-done-count {
+  position: absolute;
+  top: 172px;
+  left: 47px;
+  width: 856px;
+  max-width: 856px;
+  margin: 0;
+  color: var(--maeuli-photo-forest);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 32px;
+  white-space: nowrap;
+}
+
+.market-done-badge {
+  position: absolute;
+  top: 259px;
+  left: 47px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 620px;
+  height: 80px;
+  border-radius: 40px;
+  background: #ddefd9;
+  color: #222;
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.market-done-mark {
+  position: absolute;
+  top: 243px;
+  left: 723px;
+  width: 180px;
+  height: 180px;
+}
+
+.photo-shell .market-done-price {
+  position: absolute;
+  top: 369px;
+  left: 47px;
+  width: 856px;
+  max-width: 856px;
+  margin: 0;
+  color: #6b7278;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 44px;
+  text-align: center;
+}
+
+.market-done-actions {
+  position: absolute;
+  top: 485px;
+  left: 0;
+  width: 952px;
+  height: 72px;
+}
+
+.market-done-btn {
+  position: absolute;
+  top: 0;
+  left: 47px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 408px;
+  height: 72px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--maeuli-photo-forest);
+  border-radius: 28px;
+  background: #f7f4f1;
+  color: var(--maeuli-photo-forest);
+}
+
+.market-done-btn--next {
+  left: 495px;
+}
+
+.market-done-btn::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 11px;
+  width: 384px;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.8);
+  pointer-events: none;
+}
+
+.photo-shell .market-done-btn span {
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 42px;
+}
+
+.market-done-btn.is-pressed {
+  transform: translateY(3px);
+}
+
+/* D-06 신청내역. Figma 2347:38345. 카드 top 은 464−258. */
+.market-record-card {
+  position: absolute;
+  left: 64px;
+  top: 206px;
+  box-sizing: border-box;
+  width: 952px;
+  height: 1149px;
+  overflow: hidden;
+  border: 1px solid #bfd6c9;
+  border-radius: 28px;
+  background: rgba(247, 251, 245, 0.98);
+}
+
+.photo-shell .market-record-title {
+  position: absolute;
+  top: 51px;
+  left: 47px;
+  width: 856px;
+  max-width: 856px;
+  margin: 0;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 78px;
+  white-space: nowrap;
+}
+
+.market-record-list {
+  position: absolute;
+  top: 153px;
+  left: 47px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 856px;
+  height: 856px;
+  overflow-y: auto;
+}
+
+.market-record-visit {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 22px 32px 18px;
+  border: 0;
+  border-radius: 20px;
+  background: #f5f5f5;
+  text-align: left;
+}
+
+.photo-shell .market-record-when {
+  max-width: 760px;
+  color: #222;
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 48px;
+}
+
+.photo-shell .market-record-sub,
+.photo-shell .market-record-empty,
+.photo-shell .market-record-error {
+  max-width: 760px;
+  margin-top: 10px;
+  color: #6b7278;
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 34px;
+}
+
+.photo-shell .market-record-error {
+  color: var(--color-danger);
+  font-weight: 500;
+}
+
+.market-record-rule {
+  display: block;
+  height: 2px;
+  margin: 16px 0 0;
+  background: #dee0e3;
+}
+
+.market-record-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px 170px;
+  align-items: center;
+  min-height: 72px;
+}
+
+.market-record-line + .market-record-line {
+  border-top: 2px solid #dee0e3;
+}
+
+.photo-shell .market-record-name,
+.photo-shell .market-record-unit {
+  color: #222;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 40px;
+}
+
+.photo-shell .market-record-unit {
+  text-align: right;
+}
+
+.photo-shell .market-record-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 170px;
+  height: 56px;
+  max-width: 170px;
+  margin-left: auto;
+  border-radius: 28px;
+  color: #222;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 36px;
+}
+
+.market-record-badge.is-open {
+  background: #def0d9;
+}
+
+.market-record-badge.is-past {
+  background: #f0f0f2;
+}
+
+.market-record-badge.is-cancel {
+  background: #fce0db;
+}
+
+.photo-shell .market-record-total {
+  max-width: 760px;
+  margin-top: 8px;
+  color: #222;
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 44px;
+  text-align: right;
+}
+
+.market-record-close {
+  position: absolute;
+  top: 1029px;
+  left: 271px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 408px;
+  height: 72px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid var(--maeuli-photo-forest);
+  border-radius: 28px;
+  background: #f7f4f1;
+  color: var(--maeuli-photo-forest);
+}
+
+.market-record-close::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 10px;
+  width: 384px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+}
+
+.photo-shell .market-record-close span {
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 42px;
+}
+
+.market-record-close.is-pressed {
+  transform: translateY(3px);
+}
+
+.market-record-detail {
+  position: absolute;
+  top: 150px;
+  left: 47px;
+  width: 856px;
+  height: 940px;
+  overflow: auto;
+}
+
+/* 공통 UI 팝업. Figma 2508:22018. 흐림은 1632까지, 새싹과 메뉴·뒤로·하단 안내는 선명하게. */
+.home-modal-layer.common-ui-layer {
+  z-index: 7;
+  display: block;
+  padding: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.session-timeout-layer.common-ui-layer {
+  z-index: 8;
+}
+
+.photo-shell .home-stage:has(.common-ui-layer) {
+  pointer-events: none;
+}
+
+.photo-shell:has(.common-ui-layer) .photo-ai,
+.photo-shell:has(.common-ui-layer) .photo-dock {
+  z-index: 9;
+}
+
+.common-ui-blur {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1080px;
+  height: 1632px;
+  background: rgba(5, 36, 38, 0.14);
+  backdrop-filter: blur(16px);
+  pointer-events: auto;
+}
+
+.home-modal.common-ui-popup {
+  position: absolute;
+  top: 650px;
+  left: 64px;
+  display: block;
+  width: 952px;
+  height: 570px;
+  max-width: none;
+  padding: 0;
+  border-radius: 48px;
+  background: #fff;
+  box-shadow: 0 8px 7px rgba(0, 0, 0, 0.16);
+  pointer-events: auto;
+}
+
+.common-ui-popup .home-modal-title,
+.common-ui-popup .home-modal-guide,
+.common-ui-popup .home-modal-caption {
+  position: absolute;
+  left: 40px;
+  width: 872px;
+  margin: 0;
+  text-align: left;
+}
+
+.common-ui-popup .home-modal-title {
+  top: 65px;
+  height: 55px;
+  color: #064b57;
+  font-size: 46px;
+  font-weight: 700;
+  line-height: 55px;
+}
+
+.common-ui-popup .home-modal-guide {
+  top: 218px;
+  color: #1b3529;
+  font-size: 36px;
+  font-weight: 400;
+  line-height: 48px;
+  white-space: pre-line;
+}
+
+.common-ui-popup.is-split .home-modal-guide {
+  top: 194px;
+}
+
+.common-ui-popup.is-idle .home-modal-title {
+  top: 42px;
+}
+
+.common-ui-popup.is-idle .home-modal-guide {
+  top: 167px;
+}
+
+.common-ui-popup .home-modal-caption {
+  top: 267px;
+  color: #1b3529;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 38px;
+}
+
+.common-ui-popup .common-modal-actions {
+  position: absolute;
+  top: 410px;
+  left: 40px;
+  display: flex;
+  gap: 20px;
+  justify-content: flex-start;
+  width: 872px;
+  margin: 0;
+}
+
+.common-ui-popup .common-modal-actions.is-single {
+  justify-content: flex-end;
+}
+
+.common-ui-popup .common-modal-actions .notice-ghost,
+.common-ui-popup .common-modal-actions .notice-primary {
+  flex: 0 0 426px;
+  width: 426px;
+  min-width: 426px;
+  height: 108px;
+  min-height: 108px;
+  padding: 0;
+  border-radius: 24px;
+  box-shadow: 0 8px 7px rgba(0, 0, 0, 0.16);
+}
+
+.common-ui-popup .common-modal-actions .notice-ghost {
+  border: 2px solid #d1d6d1;
+  background: #fff;
+  color: #1b3529;
+}
+
+.common-ui-popup .common-modal-actions .notice-primary {
+  border: 0;
+  background: #064b57;
+  color: #fff;
+}
+
+.common-ui-popup .common-modal-actions .notice-primary.is-stop {
+  background: #7a3005;
+}
+
+.common-ui-popup .common-modal-actions .notice-ghost.is-pressed {
+  background: #f4f4f4;
+}
+
+.common-ui-popup .common-modal-actions .notice-primary.is-pressed {
+  background: #043844;
+}
+
+.common-ui-popup .common-modal-actions .notice-primary.is-stop.is-pressed {
+  background: #5c2404;
+}
+
+.common-ui-popup .common-modal-actions span {
+  color: inherit;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 42px;
 }

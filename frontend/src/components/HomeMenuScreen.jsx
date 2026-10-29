@@ -16,6 +16,7 @@ import { announce, useSpokenLines } from '../kiosk/speech/announce';
 import { getPlayToken, stopSpeaking } from '../kiosk/speech/speak';
 import { endSession } from '../kiosk/session/endSession';
 import usePressFeedback from '../usePressFeedback';
+import CommonUiLayer from './CommonUiLayer';
 import HelpPress from './HelpPress';
 import PhotoShell from './PhotoShell';
 
@@ -389,16 +390,16 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
 
       <section className="home-stage" aria-label="로그인 후 메뉴">
         {endOpen ? (
-          <div className="home-modal-layer" role="presentation">
-            <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="end-title">
+          <CommonUiLayer>
+            <div className="home-modal common-ui-popup is-split" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="end-title">
               <AccessibleText id="end-title" className="home-modal-title">마치실까요?</AccessibleText>
-              <AccessibleText className="home-modal-guide">개인정보와 임시 입력 내용을 지우고 대기화면으로 돌아갑니다</AccessibleText>
+              <AccessibleText className="home-modal-guide">{'개인정보와 임시 입력 내용을 지우고\n대기화면으로 돌아갑니다'}</AccessibleText>
               <div className="common-modal-actions">
                 <HelpPress className="notice-ghost common-outline" label="계속 이용" onActivate={() => goToScreen('A-05')} />
                 <HelpPress className="notice-primary" label="마칠래요" disabled={ending} onActivate={confirmEnd} />
               </div>
             </div>
-          </div>
+          </CommonUiLayer>
         ) : null}
       </section>
     </PhotoShell>
