@@ -22,15 +22,15 @@ import asyncio
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from app.core.crypto import encrypt_text
 from app.core.db import SessionLocal
 from app.core.security import hash_device_key, hash_secret
 from app.models.mvp import (
-    AccountVillage, AdminAccount, HelpApplication, HelpRequest, KioskDevice, MarketCart,
-    MarketCartItem, MarketProduct, MarketRequest, MarketRequestItem, MarketVisit, Member,
-    Notice, NoticeTargetVillage, NoticeVersion, Village,
+    AccountVillage, AdminAccount, AuditLog, HelpApplication, HelpRequest, KioskDevice,
+    KioskSession, MarketCart, MarketCartItem, MarketProduct, MarketRequest, MarketRequestItem,
+    MarketVisit, Member, Notice, NoticeTargetVillage, NoticeVersion, Village,
 )
 
 KST = timezone(timedelta(hours=9))
@@ -63,6 +63,17 @@ ADMIN_LOGIN = {
 async def reset_base(s):
     """fixtures(공통 부분)를 지우고 다시 넣는다. g4_* 로 시작하는 이 시험 전용 행만 건드린다."""
     # 자식 → 부모 순서로 지운다 (FK)
+    # [백엔드 추가] 261029 — kiosk_session·audit_log이 member·kiosk_device·admin_account를
+    # 참조한다. 시험 중 로그인해서 생긴 kiosk_session이 있으면 member를 못 지워서 FK 에러가 났다.
+    member_ids = [uid(lid) for lid in ("g4_a", "g4_b", "g4_requester")]
+    admin_ids = [uid(lid) for lid in ADMIN_LOGIN]
+    session_ids = select(KioskSession.session_id).where(KioskSession.device_id == DEVICE_ID)
+    await s.execute(delete(AuditLog).where(
+        AuditLog.session_id.in_(session_ids)
+        | AuditLog.member_id.in_(member_ids)
+        | AuditLog.account_id.in_(admin_ids)))
+    await s.execute(delete(KioskSession).where(KioskSession.device_id == DEVICE_ID))
+
     await s.execute(delete(MarketRequestItem).where(MarketRequestItem.request_id.like("g4_%")))
     await s.execute(delete(MarketRequest).where(MarketRequest.request_id.like("g4_%")))
     await s.execute(delete(MarketCartItem).where(MarketCartItem.cart_id.like("g4_%")))
