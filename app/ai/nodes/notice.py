@@ -17,8 +17,8 @@ from app.ai.nodes.notice_query import (  # 검색 조건
     NoticeSearchQuery, classify_current_followup, parse_notice_query, parse_notice_rules
 )
 from app.ai.nodes.notice_search import (  # 공지 검색
-    describe_notice_query, has_search_filter, latest_first, resolve_notice_target, search_notices, show_limit,
-    step_notice,  # [AI 추가] 261011
+    describe_notice_query, has_search_filter, is_group_only, latest_first, resolve_notice_target, search_notices, show_limit,
+    step_notice,  # [AI 추가] 261011 [AI 수정] 261029
 )
 
 # 흐름 [AI 수정] 261011
@@ -127,7 +127,10 @@ def browse_notices_node(state: AppState):
     shown = notices
 
     found = None  # 조건 검색 결과 (조건이 없으면 None)
-    if has_search_filter(q):
+    if is_group_only(q):  # [AI 수정] 261029
+        # 지자체·이장·복지처럼 묶음만 말하면 화면(C-06·C-07)처럼 받아 둔 최근 20건 안에서 고른다
+        found = search_notices(notices, q)
+    elif has_search_filter(q):
         # 최근 20건만이 아니라 게시 중인 공지 전체에서 찾는다
         try:
             all_notices = fetch_notice_list(state.get("session_id"), state.get("session_token"), fetch_all=True)

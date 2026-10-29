@@ -29,6 +29,9 @@ def deadline_first(notices: list[dict]) -> list[dict]:  # 마감 임박순, 마�
 def has_search_filter(q: NoticeSearchQuery) -> bool:
     return bool(q.include_keywords or q.exclude_keywords or q.category or q.source or q.date_from or q.date_to)
 
+def is_group_only(q: NoticeSearchQuery) -> bool:  # "지자체 공지", "이장님 공지"처럼 묶음만 말함 (검색어·날짜 없음) [AI 추가] 261029
+    return bool(q.category or q.source) and not (q.include_keywords or q.exclude_keywords or q.date_from or q.date_to)
+
 def matches_notice_query(notice: dict, q: NoticeSearchQuery) -> bool:
     # 백엔드는 분류 이름(label)을, 모의 상세는 코드를 줄 수 있어 둘 다 받는다
     if q.category and notice.get("category") not in (q.category, NOTICE_CATEGORY_LABELS[q.category]):
