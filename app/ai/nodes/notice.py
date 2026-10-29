@@ -351,6 +351,8 @@ def question_notice_node(state: AppState):
         (n.get("versionNo") for n in shown_notices(state) + state.get("notice_list", []) if n["noticeId"] == notice_id),
         None,
     )
+    if version_no is None and notice_id == state.get("current_notice_id"):  # 화면에서 연 공지가 받아 둔 목록 밖이면 화면이 보낸 버전 [AI 추가] 261029
+        version_no = state.get("current_notice_version_no")
 
     try:
         notice = fetch_notice_detail(notice_id, state.get("session_id"), state.get("session_token"), version_no)

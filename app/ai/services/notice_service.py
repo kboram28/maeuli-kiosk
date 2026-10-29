@@ -44,6 +44,15 @@ NOTICE_LIST_ERROR = "마을 소식을 불러오는 중 문제가 생겼어요. �
 def shown_notices(state: AppState) -> list[dict]:  # 사용자에게 번호를 붙여 보여준 목록 (조건 검색 결과일 수 있다)
     return (state.get("notice_context") or {}).get("items") or state.get("notice_list", [])
 
+# 프론트 NoticeDetailScreen [AI 추가] 261029
+NOTICE_DETAIL_SCREENS = {"C-02", "C-03", "C-04", "C-05"}  # 공지 하나를 띄우는 화면: 상세(C-02)·답변(C-03)·답 없음(C-04)·관리자에게 묻기(C-05) — 
+
+def notice_on_screen(state: AppState) -> dict:  # 화면에 띄운 공지 -> 보던 공지 값. 공지 화면이 아니면 {} [AI 추가] 261029
+    screen = state.get("screen_context") or {}
+    if screen.get("screen") not in NOTICE_DETAIL_SCREENS or not screen.get("record_id"):
+        return {}
+    return {"current_notice_id": screen["record_id"], "current_notice_version_no": screen.get("version_no")}
+
 def without_turn_keys(notice_context: Optional[dict]) -> dict:
     return {k: v for k, v in (notice_context or {}).items() if k not in NOTICE_TURN_KEYS}
 

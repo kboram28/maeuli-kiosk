@@ -206,11 +206,19 @@ class AIChatIn(BaseModel):
     # 세션 시작(SES-01)에서 받은 값. Authorization: Bearer 헤더로 보내도 된다.
     session_id: str | None = None
     session_token: str | None = None
-    # true 면 응답 문장을 음성으로 합성해 audio 로 함께 돌려줌
-    tts: bool = False
-    # [AI 추가] 261012 true 면 이 턴의 실행 기록(노드·분기·Jev·GPT·토큰·시간)을 debug_trace 로 함께 돌려줌.
+    
+    tts: bool = False  # True => 응답 문장을 음성으로 합성해 audio 로 함께 돌려줌
+
+    # [AI 추가] 261029 사용자가 지금 보고 있는 화면. 응답의 screen·focus_record_id 와 짝이다.
+    # 터치로 연 화면도 AI가 "이거 읽어줘" 의 대상으로 알게 한다. 무슨 기록인지는 화면 코드를 보고 각 기능이 해석한다
+    # (예: screen=C-02 이면 focus_record_id 는 공지 ID). 안 보내면(null) AI는 대화에서 마지막으로 다룬 것을 그대로 쓴다.
+    screen: str | None = None  # 화면 코드 (예: "C-02")
+    focus_record_id: str | None = None  # 그 화면에 띄운 대상 ID (공지·품앗이·장터 등)
+    focus_version_no: int | None = None  # 대상에 버전이 있으면 (공지)
+
+    # [AI 추가] 261012
     # LangSmith 없이 시나리오 결과에서 확인하기 위한 개발용. 서버 설정 ai_debug_trace=false 면 무시한다.
-    debug_trace: bool = False
+    debug_trace: bool = False  # True => 이 턴의 실행 기록(노드·분기·Jev·GPT·토큰·시간)을 debug_trace 로 함께 돌려줌.
 
 
 # [백엔드 추가] 260930 — 프론트가 품앗이 모집 입력 화면(E-02/E-03)에 음성으로 이미 답한 내용을
@@ -391,6 +399,8 @@ async def chat(
             session_token=state["token"] if state else None,
             user_profile={"is_member": member, "member_id": member_id},
             callbacks=[trace] if trace else None,
+            # [AI 추가] 261029 지금 보고 있는 화면 (해석은 각 기능이 한다)
+            screen_context={"screen": data.screen, "record_id": data.focus_record_id, "version_no": data.focus_version_no} if data.screen else None,
         )
 
     error = None  # [AI 추가] 261021 대화 기록 파일용
