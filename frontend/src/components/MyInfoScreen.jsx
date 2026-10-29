@@ -10,6 +10,7 @@ import { applicationCounts, filterRows, formatWon, marketVisitBox, nearestUpcomi
 import { myInfoBackTarget, setMyInfoBackHandler, setMyInfoInner } from '../kiosk/face/myInfoNav';
 import { faceManageEntry, myInfoView } from '../kiosk/face/myInfoView';
 import { helpBalanceFromApi, profileFromApi } from '../kiosk/face/myInfoFacts';
+import { pageWindow } from '../kiosk/market/marketLine';
 import { planPinRequired } from '../kiosk/face/pinRequired';
 import { announce, useSpokenLines } from '../kiosk/speech/announce';
 import { AFTER_LOGIN_KEY, FACE_REGISTERED_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_KEY, SESSION_ID_KEY, WELFARE_ID_KEY } from '../kioskSession';
@@ -35,6 +36,8 @@ const TABS = [
 
 const HISTORY_PAGE = 4;
 const WELFARE_PAGE = 2;
+// 왜: 방문 본문 1136에서 위아래 32를 빼면 1072. 품목 카드 178에 간격 32를 더하면 210, 쪽 넘김 128. 4장=968이라 들어가고 5장=1178이라 넘친다.
+const VISIT_PAGE_SIZE = 4;
 
 // S-35r 맞춤 안내. 가구·농업만 비교한다. 조회 API 가 없어 칩은 저장값을 읽지 못한다.
 const WELFARE_FACTS = [
@@ -160,6 +163,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   const [welfareError, setWelfareError] = useState(false);
   const [removeErrorId, setRemoveErrorId] = useState('');
   const [visit, setVisit] = useState(null);
+  const [visitPage, setVisitPage] = useState(0);
   const [marketVisits, setMarketVisits] = useState(null);
   const [profile, setProfile] = useState(null);
   const [profileError, setProfileError] = useState(false);
@@ -186,6 +190,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   const welfareSafe = Math.min(welfarePage, welfareCount - 1);
   const welfareShown = (welfareRows || []).slice(welfareSafe * WELFARE_PAGE, welfareSafe * WELFARE_PAGE + WELFARE_PAGE);
   const welfarePaged = !welfareError && (welfareRows || []).length > WELFARE_PAGE;
+  const visitView = pageWindow(visit?.items || [], visitPage, VISIT_PAGE_SIZE);
 
   useEffect(() => {
     if (!window.sessionStorage.getItem(MEMBER_NAME_KEY)) reopenIdentity('A-09');
@@ -200,12 +205,13 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   };
 
   useEffect(() => {
-    // 패널이 바뀌면 긴 목록에 남아 있던 스크롤을 맨 위로 올린다.
+    // 왜: 패널이 바뀌면 방문 상세는 1쪽부터 다시 보여 준다.
     window.scrollTo(0, 0);
     document.scrollingElement?.scrollTo(0, 0);
-    document.querySelectorAll('.kiosk-frame, .photo-shell, .my-file-scroll').forEach((el) => {
+    document.querySelectorAll('.kiosk-frame, .photo-shell').forEach((el) => {
       el.scrollTop = 0;
     });
+    setVisitPage(0);
     setMyInfoInner(panel !== 'hub');
     return setMyInfoBackHandler(() => {
       const parent = myInfoBackTarget(panelRef.current, historyFrom.current);
@@ -644,7 +650,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
                 <HistoryRow
                   key={`${row.category}-${row.id || index}-${index}`}
                   row={row}
-                  onOpen={row.category === 'MARKET' ? () => { setVisit(row); setPanel('visit'); } : null}
+                  onOpen={row.category === 'MARKET' ? () => { setVisit(row); setVisitPage(0); setPanel('visit'); } : null}
                 />
               ))}
             </div>
@@ -664,10 +670,10 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
           <AccessibleText className="my-hist-title">{visit.title}</AccessibleText>
           <AccessibleText className="my-hist-guide">이날 주문한 장바구니예요.</AccessibleText>
           <div className="my-visit-body">
-            <div className="my-file-scroll">
+            <div className="my-file-page">
               {(visit.items || []).length === 0 ? (
                 <AccessibleText className="my-empty">이날 주문한 품목이 없어요.</AccessibleText>
-              ) : (visit.items || []).map((line, index) => (
+              ) : visitView.items.map((line, index) => (
                 <article key={`${line.id || line.name}-${index}`} className="my-card">
                   <div className="my-card-body is-plain">
                     <div className="my-card-main">
@@ -678,6 +684,13 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
                   </div>
                 </article>
               ))}
+              {visitView.count > 1 ? (
+                <div className="photo-notice-pager">
+                  <HelpPress className="photo-notice-page" label="이전" disabled={visitView.page <= 0} onActivate={() => setVisitPage(visitView.page - 1)} />
+                  <AccessibleText className="photo-notice-page-label">{`${visitView.page + 1} / ${visitView.count}쪽`}</AccessibleText>
+                  <HelpPress className="photo-notice-page" label="다음" disabled={visitView.page >= visitView.count - 1} onActivate={() => setVisitPage(visitView.page + 1)} />
+                </div>
+              ) : null}
             </div>
           </div>
         </div>

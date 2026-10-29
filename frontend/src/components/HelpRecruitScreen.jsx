@@ -554,8 +554,12 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
                   caption={draft.workDate ? `선택한 날짜 · ${dateWithWeekday(draft.workDate)}` : '날짜를 눌러 골라주세요'}
                 />
                 <div className="recruit-popup-actions is-two">
-                  <button type="button" className="recruit-popup-btn is-light" onClick={() => { setDirect((d) => ({ ...d, date: true })); setDateOpen(false); }}>직접 입력하기</button>
-                  <button type="button" className="recruit-popup-btn" disabled={!dateOk} onClick={() => setDateOpen(false)}>선택 완료</button>
+                  <HelpPress
+                    className="recruit-popup-btn is-light"
+                    label="직접 입력하기"
+                    onActivate={() => { setDirect((d) => ({ ...d, date: true })); setDateOpen(false); }}
+                  />
+                  <HelpPress className="recruit-popup-btn" label="선택 완료" disabled={!dateOk} onActivate={() => setDateOpen(false)} />
                 </div>
               </div>
             </div>

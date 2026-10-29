@@ -1,7 +1,10 @@
 // 장바구니·신청내역이 같이 쓰는 수량·쪽 계산. 화면은 이 결과만 그린다.
 
 export const CART_PAGE_SIZE = 4;
+// 왜: 방문 목록 5장은 856 칸에 안 들어가 개수를 바꾸지 않았다. 상세 품목만 아래 상수로 나눈다.
 export const HISTORY_PAGE_SIZE = 5;
+// 왜: 상세 칸 940. 안내 40 + 카드 120×4 + 간격 36 + 쪽 넘김 140 + 합계 40 + 가격 안내 40 + 목록으로 72 = 848. 5장이면 980이라 칸을 넘는다.
+export const RECORD_DETAIL_PAGE_SIZE = 4;
 // D-01 수량 버튼과 같다. 20을 넘기지 않는다.
 export const QTY_MAX = 20;
 

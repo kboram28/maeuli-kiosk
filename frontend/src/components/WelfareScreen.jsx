@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { addWelfareInterest, getMyApplications, getWelfareProgram, getWelfarePrograms } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
@@ -13,6 +13,11 @@ import IconButton from './IconButton';
 import iconBookmark from '../assets/photo/icon-bookmark.svg';
 import iconOriginal from '../assets/photo/icon-open-original.svg';
 import NoticeShell from './NoticeShell';
+import PackedRows from './PackedRows';
+import PagedText from './PagedText';
+
+// 왜: 제목이 긴 소식이 있어도 스크롤 없이, 글자 손실 없이 모두 보이게. 2장은 한 쪽 최대다.
+const WELFARE_PAGE_MAX = 2;
 
 function kstToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
@@ -57,6 +62,10 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
   useSpokenLines(failed, ['잠시 문제가 생겼어요', '지금은 복지 정보를 불러오지 못했어요.']);
   const [reloadKey, setReloadKey] = useState(0);
   const [page, setPage] = useState(0);
+  const [feedLayout, setFeedLayout] = useState({ pages: 1, shown: WELFARE_PAGE_MAX });
+  const onFeedLayout = useCallback((layout) => {
+    setFeedLayout((prev) => (prev.pages === layout.pages && prev.shown === layout.shown ? prev : layout));
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -75,6 +84,11 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
     return () => { alive = false; };
   }, [reloadKey]);
 
+  useEffect(() => {
+    setPage(0);
+    setFeedLayout({ pages: 1, shown: WELFARE_PAGE_MAX });
+  }, [items]);
+
   const openProgram = (item) => {
     window.sessionStorage.setItem(WELFARE_ID_KEY, item.program_id);
     goToScreen('W-02');
@@ -82,10 +96,9 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
 
   const empty = !failed && items && items.length === 0;
   const rows = [...(items || [])].sort((a, b) => (isoDay(a.application_end) || '9999-99-99').localeCompare(isoDay(b.application_end) || '9999-99-99'));
-  const pageSize = 2;
-  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const pages = Math.max(1, feedLayout.pages);
   const safePage = Math.min(page, pages - 1);
-  const slice = rows.slice(safePage * pageSize, safePage * pageSize + pageSize);
+  const shownCount = feedLayout.shown || Math.min(rows.length, WELFARE_PAGE_MAX);
   const todayLabel = (() => {
     const day = kstToday();
     const [, month, date] = day.split('-');
@@ -122,16 +135,20 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
       {rows.length ? (
         <div className="photo-notice-board">
           <section className="photo-notice-info" aria-label="복지 소식">
-            <AccessibleText className="photo-notice-info-title">{`복지 소식 ${slice.length}건`}</AccessibleText>
+            <AccessibleText className="photo-notice-info-title">{`복지 소식 ${shownCount}건`}</AccessibleText>
             <AccessibleText className="photo-notice-info-body">시행 날짜와 마감이 가까운 순서로 보여 드려요.</AccessibleText>
             <AccessibleText className="photo-notice-info-asof">{`기준 ${todayLabel}`}</AccessibleText>
           </section>
-          <div className="photo-notice-rows">
-            {slice.map((item) => (
+          <PackedRows
+            items={rows}
+            maxPerPage={WELFARE_PAGE_MAX}
+            page={safePage}
+            className="photo-notice-rows"
+            onLayout={onFeedLayout}
+            renderRow={(item) => (
               <button
                 type="button"
                 className="photo-notice-row is-line"
-                key={item.program_id}
                 onClick={() => openProgram(item)}
               >
                 <span className="photo-notice-copy">
@@ -140,13 +157,15 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
                 </span>
                 <span className="photo-notice-view">보기</span>
               </button>
-            ))}
-          </div>
-          <div className="photo-notice-pager">
-            <HelpPress className="photo-notice-page" label="이전" disabled={safePage <= 0} onActivate={() => setPage((current) => Math.max(0, current - 1))} />
-            <AccessibleText className="photo-notice-page-label">{`${safePage + 1} / ${pages}쪽`}</AccessibleText>
-            <HelpPress className="photo-notice-page" label="다음" disabled={safePage >= pages - 1} onActivate={() => setPage((current) => Math.min(pages - 1, current + 1))} />
-          </div>
+            )}
+          />
+          {pages > 1 ? (
+            <div className="photo-notice-pager">
+              <HelpPress className="photo-notice-page" label="이전" disabled={safePage <= 0} onActivate={() => setPage((current) => Math.max(0, current - 1))} />
+              <AccessibleText className="photo-notice-page-label">{`${safePage + 1} / ${pages}쪽`}</AccessibleText>
+              <HelpPress className="photo-notice-page" label="다음" disabled={safePage >= pages - 1} onActivate={() => setPage((current) => Math.min(pages - 1, current + 1))} />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </NoticeShell>
@@ -245,7 +264,7 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
           {showSummary ? (
             <>
               <AccessibleText className="nt-label">내용 요약</AccessibleText>
-              <AccessibleText className="nt-text nt-summary">{item.target_summary || '안내 없음'}</AccessibleText>
+              <PagedText text={item.target_summary || '안내 없음'} />
             </>
           ) : (
             <>

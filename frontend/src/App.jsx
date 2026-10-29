@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLeaveWatch } from './kiosk/face/useLeaveWatch';
 import { settleUnsavedEnd } from './kiosk/session/endSession';
 import { useSpokenLines } from './kiosk/speech/announce';
 import { useAiReply } from './kiosk/ai/useAiReply';
@@ -284,6 +285,8 @@ function UnsavedEndDialog() {
 export default function App({ DemoBridge = null }) {
   useVoiceLoop();
   useAiReply();
+  // 왜: 자리 비움 시간을 여기서 재고, 다 되면 로그아웃한다
+  useLeaveWatch();
   const FONT_SIZE_STORAGE_KEY = 'kiosk-font-size';
   const [scale, setScale] = useState(1);
   const [screen, setScreen] = useState(getScreenFromUrl());

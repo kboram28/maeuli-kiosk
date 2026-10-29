@@ -49,6 +49,7 @@ function summaryLine(request) {
 export default function HelpResultReport({ request, correcting, onClose, onSaved }) {
   const [detail, setDetail] = useState(request);
   const [choices, setChoices] = useState({});
+  const [original, setOriginal] = useState({});
   const [page, setPage] = useState(0);
   const [step, setStep] = useState('pick');
   const [busy, setBusy] = useState(false);
@@ -73,7 +74,10 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
         readApplicants(data).forEach((item) => {
           if (item.attended !== null) next[item.applicationId] = item.attended;
         });
-        if (Object.keys(next).length) setChoices(next);
+        if (Object.keys(next).length) {
+          setChoices(next);
+          setOriginal(next);
+        }
       })
       .catch(() => {
         if (!alive) return;
@@ -85,16 +89,26 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
   const people = readApplicants(detail).length ? readApplicants(detail) : readApplicants(request);
   const pageCount = Math.max(1, Math.ceil(people.length / PAGE_SIZE));
   const visible = people.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
+  const earlier = people.slice(0, page * PAGE_SIZE);
   const remaining = people.filter((item) => choices[item.applicationId] === undefined).length;
   const ready = people.length > 0 && remaining === 0;
+  const yesCount = people.filter((item) => choices[item.applicationId] === true).length;
+  const noCount = people.filter((item) => choices[item.applicationId] === false).length;
+  const onLast = page + 1 >= pageCount;
   const pickTitle = correcting ? '품앗이 결과 고치기' : '품앗이 결과 알리기';
   const pickNote = correcting ? '바꿀 줄만 눌러 주세요' : '오신 분과 못 오신 분을 골라 주세요';
+  const confirmTitle = correcting ? '이대로 고칠까요?' : '이대로 알릴까요?';
+  const confirmSlot = request?.time_slot?.label || (request?.time_slot?.code ? slotLabel(request.time_slot.code) : '');
+  const confirmWhen = [toKoreanDate(request?.work_date), confirmSlot].filter(Boolean).join(' ');
+  // 왜: 시안은 할 일·온 사람 수·고칠 수 있는 기간을 세 줄로 보여 준다.
+  const confirmBody = [
+    [request?.task, confirmWhen].filter(Boolean).join(' · '),
+    `왔어요 ${yesCount}분 · 못 왔어요 ${noCount}분`,
+    '알린 뒤 7일 안에는 고칠 수 있어요',
+  ];
   // 고르기·확인·완료가 바뀔 때 제목과 안내만 읽는다.
   useSpokenLines(step === 'pick', [pickTitle, pickNote]);
-  useSpokenLines(step === 'confirm', [
-    correcting ? '이대로 고칠까요?' : '이대로 알릴까요?',
-    correcting ? '고친 결과로 바뀌어요' : `${request.task} · ${summaryLine(request)}`,
-  ]);
+  useSpokenLines(step === 'confirm', [confirmTitle, ...confirmBody]);
   useSpokenLines(step === 'done', ['알려 주셔서 고마워요', `${attendedCount}분이 오셨어요`]);
   useSpokenError(error);
   useSpokenLines(loadFailed, ['지원한 분을 불러오지 못했어요.']);
@@ -267,33 +281,17 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
     );
   }
 
-  if (step === 'confirm') {
-    return (
-      <div className="help-scrim">
-        <div className="help-popup help-popup--center" data-geometry-lock role="dialog" aria-modal="true">
-          <AccessibleText className="help-modal-title">
-            {correcting ? '이대로 고칠까요?' : '이대로 알릴까요?'}
-          </AccessibleText>
-          <AccessibleText className="help-modal-note">
-            {correcting ? '고친 결과로 바뀌어요' : `${request.task} · ${summaryLine(request)}`}
-          </AccessibleText>
-          <div className="help-modal-actions">
-            <HelpPress className="notice-ghost" label="아니요" onActivate={() => setStep('pick')} />
-            <HelpPress
-              className="notice-primary"
-              label={correcting ? '네, 고칠게요' : '네, 알릴게요'}
-              disabled={busy}
-              onActivate={submit}
-            />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="help-scrim">
-      <div className="help-popup help-result" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="help-result-title">
+      <div
+        className="help-popup help-result"
+        data-geometry-lock
+        role="dialog"
+        aria-modal={step !== 'confirm'}
+        aria-hidden={step === 'confirm' || undefined}
+        inert={step === 'confirm' ? '' : undefined}
+        aria-labelledby="help-result-title"
+      >
         <div className="help-result-head">
           <AccessibleText id="help-result-title" className="help-modal-title">
             {correcting ? '품앗이 결과 고치기' : '품앗이 결과 알리기'}
@@ -313,9 +311,15 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
         {visible.map((item) => {
           const picked = choices[item.applicationId];
           const unmarked = missing && picked === undefined;
+          const changed = correcting && original[item.applicationId] !== undefined
+            && picked !== undefined && picked !== original[item.applicationId];
+          const note = unmarked ? '골라 주세요' : (changed ? '바꿈' : '');
           return (
             <div className={`help-result-row${unmarked ? ' is-missing' : ''}`} key={item.applicationId}>
-              <span className="help-result-name">{item.name}</span>
+              <span className="help-result-name">
+                <span>{item.name}</span>
+                {note ? <span className="help-result-note">{note}</span> : null}
+              </span>
               <button
                 type="button"
                 className={`help-result-choice help-result-choice--yes${picked === true ? ' is-on' : ''}`}
@@ -333,26 +337,58 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
             </div>
           );
         })}
-        {pageCount > 1 ? (
-          <div className="help-result-pager">
-            <HelpPress className="notice-ghost" label="이전" disabled={page === 0} onActivate={() => setPage((current) => Math.max(0, current - 1))} />
-            <HelpPress className="notice-ghost" label="다음" disabled={page + 1 >= pageCount} onActivate={() => setPage((current) => current + 1)} />
-          </div>
+        {earlier.length ? (
+          <AccessibleText className="help-result-earlier">
+            {`앞 쪽 ${earlier.map((item) => {
+              const picked = choices[item.applicationId];
+              const word = picked === true ? '왔어요' : picked === false ? '못 왔어요' : '아직';
+              return `${item.name} ${word}`;
+            }).join(' · ')}`}
+          </AccessibleText>
+        ) : null}
+        {onLast && earlier.length ? (
+          <AccessibleText className="help-result-left">
+            {`왔어요 ${yesCount}명 · 못 왔어요 ${noCount}명`}
+          </AccessibleText>
         ) : null}
         <AccessibleText className="help-result-left">
           {ready ? '모두 골랐어요' : `모두 고르면 알릴 수 있어요 · 남은 분 ${remaining}`}
         </AccessibleText>
         {error ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
         <div className="help-result-actions">
+          {page > 0 ? (
+            <HelpPress className="notice-ghost" label="이전" onActivate={() => setPage((current) => Math.max(0, current - 1))} />
+          ) : null}
           <HelpPress className="notice-ghost" label="닫기" onActivate={onClose} />
           <HelpPress
-            className="notice-primary"
+            className="help-result-send"
             label={correcting ? '고친 결과 알리기' : '결과 알리기'}
             disabled={!ready || busy}
             onActivate={askConfirm}
           />
+          {onLast ? null : (
+            <HelpPress className="help-result-next" label="다음" onActivate={() => setPage((current) => current + 1)} />
+          )}
         </div>
       </div>
+      {step === 'confirm' ? (
+        <>
+          <div className="help-result-veil" />
+          <div className="help-popup help-result-ask" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="help-result-ask-title">
+            <AccessibleText id="help-result-ask-title" className="help-modal-title">{confirmTitle}</AccessibleText>
+            <AccessibleText className="help-modal-note">{confirmBody.join('\n')}</AccessibleText>
+            <div className="help-modal-actions">
+              <HelpPress className="notice-ghost" label="아니요" onActivate={() => setStep('pick')} />
+              <HelpPress
+                className="notice-primary"
+                label={correcting ? '네, 고칠게요' : '네, 알릴게요'}
+                disabled={busy}
+                onActivate={submit}
+              />
+            </div>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

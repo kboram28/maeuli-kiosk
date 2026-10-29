@@ -16,7 +16,7 @@ import {
   showRecognizing,
 } from '../ai/keywordStore';
 import { runAiTurn } from '../ai/runAiTurn';
-import { markBusy, setAiStatus } from '../events';
+import { markActivity, markBusy, setAiStatus } from '../events';
 import { announce } from '../speech/announce';
 import { stopSpeaking } from '../speech/speak';
 import { getScreenFromUrl } from '../../screenFlow';
@@ -341,7 +341,11 @@ export async function listen() {
     result = await recordOnce({
       signal: ctrl.signal,
       // 왜: 말소리가 시작된 순간에만 확인창을 올린다
-      onSpeechStart: () => showListening(getScreenFromUrl()),
+      onSpeechStart: () => {
+        showListening(getScreenFromUrl());
+        // 왜: 말소리가 시작되면 자리 비움 시간을 끊는다. 무응답 시간도 다시 센다
+        markActivity();
+      },
     });
   } catch (error) {
     recordAbort = null;

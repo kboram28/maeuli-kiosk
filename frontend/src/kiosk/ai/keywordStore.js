@@ -1,6 +1,6 @@
 // 키워드 확인창 상태. captions.js 처럼 구독만 하고 화면은 여기서 고르지 않는다.
 import { TOUCH_ONLY_SCREENS } from '../voice/voiceConfig';
-import { NO_CONFIRM_SCREENS } from './keywordConfig';
+import { KEYWORD_LOCKED_SCREENS, NO_CONFIRM_SCREENS } from './keywordConfig';
 
 const listeners = new Set();
 
@@ -26,6 +26,18 @@ function skippedScreen(screen) {
   return NO_CONFIRM_SCREENS.includes(screen) || TOUCH_ONLY_SCREENS.includes(screen);
 }
 
+function screenNow(screen) {
+  if (screen) return screen;
+  // 왜: 테스트처럼 창이 없으면 잠금 화면이 아닌 것으로 본다. 주소는 goToScreen 이 이미 화면 코드로 적는다
+  if (typeof window === 'undefined' || !window.location) return '';
+  return new URLSearchParams(window.location.search).get('screen') || '';
+}
+
+function lockedScreen(screen) {
+  // 왜: 개인 정보가 말풍선에 뜨는 화면은 동그라미만 두고 펼치지 않는다
+  return KEYWORD_LOCKED_SCREENS.includes(screenNow(screen));
+}
+
 export function subscribeKeywordBar(listen) {
   listeners.add(listen);
   listen(getKeywordBar());
@@ -45,14 +57,16 @@ export function getKeywordBar() {
 export function showListening(screen = '') {
   if (skippedScreen(screen)) return;
   beforeListening = { phase: state.phase, open: state.open };
-  state = { ...state, phase: 'listening', open: true };
+  // 왜: 잠긴 화면에서 말을 시작해도 말풍선을 열지 않는다
+  state = { ...state, phase: 'listening', open: lockedScreen(screen) ? false : true };
   emit();
 }
 
 /** 글자로 바뀐 뒤 키워드를 기다리는 동안. */
 export function showRecognizing() {
   beforeListening = null;
-  state = { ...state, phase: 'recognizing', open: true };
+  // 왜: 알아듣는 중에도 잠긴 화면이면 펼침만 막는다
+  state = { ...state, phase: 'recognizing', open: lockedScreen() ? false : true };
   emit();
 }
 
@@ -68,7 +82,8 @@ export function askConfirm(turn) {
     // 왜: 앞 확인이 끝나지 않고 남으면 그 흐름이 영원히 멈춰 있다
     previous('dropped');
   }
-  state = { open: true, phase: 'confirm', pending: true, turn: turn || null };
+  // 왜: 확인 대기는 그대로 두고, 잠긴 화면에서는 말풍선만 열지 않는다
+  state = { open: lockedScreen() ? false : true, phase: 'confirm', pending: true, turn: turn || null };
   emit();
   return new Promise((resolve) => {
     waiter = resolve;
@@ -111,6 +126,8 @@ export function collapse() {
 
 /** 동그라미로 다시 연다. 말한 적이 없으면 안내 문구만 보인다. */
 export function expand() {
+  // 왜: 잠긴 화면의 동그라미는 보이되 눌러도 펼치지 않는다
+  if (lockedScreen()) return;
   let phase = state.phase;
   // 왜: 듣는 중·알아듣는 중에 접었다가 열면 그 문구를 유지한다. 문장이 없을 때만 안내로 바꾼다
   if (!state.turn && phase !== 'listening' && phase !== 'recognizing') phase = 'empty';

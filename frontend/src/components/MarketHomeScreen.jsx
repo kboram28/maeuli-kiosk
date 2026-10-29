@@ -44,7 +44,7 @@ import {
   splitVisitRows,
   visitSummary,
 } from '../kiosk/market/marketHistory';
-import { CART_PAGE_SIZE, HISTORY_PAGE_SIZE, pageWindow } from '../kiosk/market/marketLine';
+import { CART_PAGE_SIZE, RECORD_DETAIL_PAGE_SIZE, pageWindow } from '../kiosk/market/marketLine';
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { AI_REPLY, MARKET_CANCEL, MARKET_CANCEL_CLOSE, emit, on } from '../kiosk/events';
 import { goToScreen } from '../screenFlow';
@@ -341,8 +341,10 @@ function HistoryDetail({ item, requests, today, visitList, page, busy, onPage, o
   const { cancelled } = splitVisitRows(source);
   // 살아 있는 줄이 없으면 취소 줄만 늘어놓지 않고 빈 안내를 보여 준다.
   const shown = active.length ? [...active, ...cancelled] : [];
-  const view = pageWindow(shown, page, HISTORY_PAGE_SIZE);
+  const view = pageWindow(shown, page, RECORD_DETAIL_PAGE_SIZE);
   const summary = visitSummary(source);
+  // 왜: 합계는 줄마다 더한 값이 아니라 서버가 준 expected_total 을 그대로 보여 준다.
+  const totalAmount = item?.expected_total?.amount ?? summary.total;
   return (
     <>
       <AccessibleText className="market-cart-edit">
@@ -374,8 +376,15 @@ function HistoryDetail({ item, requests, today, visitList, page, busy, onPage, o
               />
             ))}
           </div>
-          <CartPager page={view.page} count={view.count} onPage={onPage} />
-          <AccessibleText className="market-cart-edit">{`물건 ${summary.kinds}가지 · 총 ${summary.count}개 / 총 예상금액 ${formatWon(summary.total)}`}</AccessibleText>
+          {view.count > 1 ? (
+            <div className="photo-notice-pager market-record-pager">
+              <HelpPress className="photo-notice-page" label="이전" disabled={view.page <= 0} onActivate={() => onPage(view.page - 1)} />
+              <AccessibleText className="photo-notice-page-label">{`${view.page + 1} / ${view.count}쪽`}</AccessibleText>
+              <HelpPress className="photo-notice-page" label="다음" disabled={view.page >= view.count - 1} onActivate={() => onPage(view.page + 1)} />
+            </div>
+          ) : null}
+          <AccessibleText className="market-cart-edit">{`물건 ${summary.kinds}가지 · 총 ${summary.count}개 / 총 예상금액 ${formatWon(totalAmount)}`}</AccessibleText>
+          <AccessibleText className="market-cart-edit">가격은 조금 달라질 수 있어요</AccessibleText>
           <div className="market-cart-actions">
             <HelpPress className="market-cart-back" label="목록으로" onActivate={onBack} />
           </div>

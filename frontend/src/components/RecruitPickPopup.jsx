@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import HelpPress from './HelpPress';
 
 /*
  * 품앗이 모집 — 고르기 팝업 (Figma RUN078 할 일 · RUN080 장소 · RUN082 준비물)
@@ -159,18 +160,15 @@ export default function RecruitPickPopup({
 
         {/* 할 일·장소·준비물 모두 [직접 입력하기]와 [선택 완료] (10/22) */}
         <div className="recruit-popup-actions is-two">
-          <button type="button" className="recruit-popup-btn is-light" onClick={onDirect}>
-            직접 입력하기
+          <HelpPress className="recruit-popup-btn is-light" label="직접 입력하기" onActivate={onDirect}>
             {tiled ? <KeypadIcon /> : null}
-          </button>
-          <button
-            type="button"
+          </HelpPress>
+          <HelpPress
             className="recruit-popup-btn"
+            label="선택 완료"
             disabled={multi ? false : !picked}
-            onClick={() => onPick(multi ? checked.join(', ') : picked)}
-          >
-            선택 완료
-          </button>
+            onActivate={() => onPick(multi ? checked.join(', ') : picked)}
+          />
         </div>
       </div>
     </div>
@@ -253,10 +251,13 @@ export function RecruitTimePopup({ slot, onPick, onClose }) {
           <TimeColumn title="끝 시간" value={end} onChange={setEnd} />
         </div>
         <div className="recruit-popup-actions is-two">
-          <button type="button" className="recruit-popup-btn is-light" onClick={onClose}>직접 입력하기</button>
-          <button type="button" className="recruit-popup-btn" disabled={!valid} onClick={() => onPick(slotFor(startMin, endMin))}>
-            선택 완료
-          </button>
+          <HelpPress className="recruit-popup-btn is-light" label="직접 입력하기" onActivate={onClose} />
+          <HelpPress
+            className="recruit-popup-btn"
+            label="선택 완료"
+            disabled={!valid}
+            onActivate={() => onPick(slotFor(startMin, endMin))}
+          />
         </div>
       </div>
     </div>

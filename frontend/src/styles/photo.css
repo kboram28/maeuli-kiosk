@@ -720,6 +720,8 @@
   margin-top: auto;
 }
 
+.signup-side.is-pressed,
+.signup-next.is-pressed { transform: translateY(2px); }
 .signup-next:disabled {
   opacity: 0.45;
 }
@@ -1747,13 +1749,13 @@
   background: var(--maeuli-photo-white);
 }
 
-.my-file-scroll {
+.my-file-page {
   position: absolute;
   top: 32px;
   right: 36px;
   bottom: 32px;
   left: 24px;
-  overflow: auto;
+  overflow: hidden;
 }
 
 .my-card {
@@ -2518,6 +2520,19 @@ button.my-card-open {
   height: 128px;
 }
 
+.idle-shell .my-hist .my-visit-body .photo-notice-pager {
+  position: static;
+  top: auto;
+  left: auto;
+  width: auto;
+  height: 128px;
+  margin: 0;
+}
+
+.idle-shell .my-hist .my-visit-body .photo-notice-page-label {
+  color: var(--maeuli-photo-teal);
+}
+
 .idle-shell .my-hist .photo-notice-page-label {
   flex: 0 0 240px;
   width: 240px;
@@ -2626,12 +2641,6 @@ button.my-card-open {
   background: var(--color-fill);
 }
 
-.photo-notice--stack {
-  top: 520px;
-  max-height: 1080px;
-  overflow: auto;
-}
-
 /* RUN008 세 갈래. 카드가 사진 위에 바로 놓인다. 64,628 · 296×792 */
 .photo-notice--tiles {
   top: 628px;
@@ -2671,6 +2680,7 @@ button.my-card-open {
 }
 
 .photo-notice-board {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -3086,6 +3096,12 @@ button.my-card-open {
 .idle-shell:has(.recruit-popup--time) .photo-brand,
 .idle-shell:has(.recruit-popup.is-place) .photo-brand,
 .idle-shell:has(.recruit-popup.is-gear) .photo-brand { opacity: 1; }
+/* 함께하기 팝업 가림막. 시안 1080×1632 · rgba(5,36,38,.14) · 블러 16. 마을이 글자는 흐리게 남기고 새싹만 선명하다. */
+.recruit-popup-scrim.tg-popup-scrim {
+  background: rgba(5, 36, 38, 0.14);
+  backdrop-filter: blur(16px);
+}
+.idle-shell:has(.tg-popup-scrim) .photo-brand { opacity: 1; }
 
 /* 할 일 6칸. 팝업 64,762 · 952×834 · 모서리 32. (S-10s 2041:12241 · RUN078) */
 .recruit-popup.is-tiles {
@@ -3301,6 +3317,7 @@ button.my-card-open {
 }
 .recruit-popup-actions { display: flex; gap: 24px; margin-top: 16px; }
 .recruit-popup-actions .recruit-popup-btn { flex: 1 1 0; }
+.recruit-popup-btn.is-pressed { transform: translateY(4px); }
 .recruit-popup-btn.is-light { border: 2px solid #064b57; background: #edf5f0; color: #064b57; }
 .recruit-popup-btn:disabled { opacity: 0.45; }
 
@@ -3659,6 +3676,72 @@ button.my-card-open {
   font-size: 38px; font-weight: 700; white-space: pre;
 }
 
+/* P-08·P-10 64,660 · 952×560. P-09 64,670 · 952×500. 느낌표 없음 */
+.tg-popup--plain {
+  left: 64px;
+  top: 660px;
+  width: 952px;
+  height: 560px;
+  border-radius: 48px;
+  box-shadow: 0 8px 7px rgba(0, 0, 0, 0.16);
+}
+.tg-popup--plain.is-single {
+  top: 670px;
+  height: 500px;
+  box-shadow: 0 8px 14px rgba(0, 0, 0, 0.16);
+}
+.tg-plain-title {
+  left: 40px;
+  top: 38px;
+  display: flex;
+  align-items: center;
+  width: 872px;
+  height: 70px;
+  color: #064b57;
+  font-size: 46px;
+  font-weight: 700;
+  line-height: 70px;
+}
+.tg-plain-desc {
+  left: 40px;
+  top: 163px;
+  width: 872px;
+  color: #1b3529;
+  font-size: 36px;
+  font-weight: 400;
+  line-height: 48px;
+  white-space: pre-line;
+}
+.tg-popup--plain.is-single .tg-plain-desc { top: 160px; }
+.tg-plain-actions {
+  left: 40px;
+  top: 400px;
+  display: flex;
+  gap: 20px;
+  width: 872px;
+}
+.tg-popup--plain.is-single .tg-plain-actions { top: 358px; }
+.tg-plain-btn {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  height: 108px;
+  border: 0;
+  border-radius: 24px;
+  background: #064b57;
+  color: #fff;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 42px;
+  box-shadow: 0 8px 7px rgba(0, 0, 0, 0.16);
+}
+.tg-plain-btn.is-light {
+  border: 2px solid #d1d6d1;
+  background: #fff;
+  color: #1b3529;
+}
+.tg-popup--plain.is-single .tg-plain-btn { flex: none; width: 872px; }
+.tg-plain-btn.is-pressed { transform: translateY(3px); }
+
 /* ── 팝업 공통 (가림막은 .recruit-popup-scrim 재사용) ── */
 .tg-popup { position: absolute; box-sizing: border-box; background: #fff; color: #1b3529; }
 .tg-popup > * { position: absolute; }
@@ -3863,8 +3946,52 @@ button.my-card-open {
 .nt-field { display: grid; grid-template-columns: 112px 736px; gap: 24px; }
 .nt-field dt { margin: 0; font-size: 40px; font-weight: 700; line-height: 56px; }
 .nt-field dd { margin: 0; overflow: hidden; font-size: 40px; line-height: 56px; white-space: nowrap; text-overflow: ellipsis; }
-/* 요약 3줄(168) — 길면 이 칸 안에서만 스크롤 */
-.nt-summary { flex: 0 0 168px; height: 168px; overflow-y: auto; }
+/* 요약 3줄(168). 글은 자르지 않고 쪽만 나눈다. 쪽 넘김은 칸 안에 둔다. */
+.nt-summary { position: relative; flex: 0 0 168px; height: 168px; overflow: hidden; }
+.nt-summary .nt-summary-body,
+.nt-summary-measure {
+  font-size: 40px;
+  line-height: 56px;
+  white-space: pre-line;
+}
+.nt-summary-measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  visibility: hidden;
+  pointer-events: none;
+}
+.nt-summary-pager {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+}
+.nt-summary-pager .photo-notice-page {
+  width: 72px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 12px;
+  font-size: 22px;
+  line-height: 28px;
+  box-shadow: none;
+}
+.nt-summary-pager .photo-notice-page span {
+  font-size: 22px;
+  line-height: 28px;
+}
+.nt-summary-pager .photo-notice-page-label {
+  width: auto;
+  margin: 0;
+  color: var(--maeuli-photo-teal);
+  font-size: 22px;
+  line-height: 28px;
+}
 /* 버튼 공통: 진한 바탕 · 테두리 2.5 · 입체 그림자 · 44 Bold */
 .nt-btn {
   box-sizing: border-box;
@@ -4014,12 +4141,23 @@ button.my-card-open {
 .photo-shell .photo-notice-info-title { margin: 0; font-size: 40px; font-weight: 700; line-height: 50px; }
 .photo-shell .photo-notice-info-guide { margin: 24px 0 0; font-size: 32px; font-weight: 500; line-height: 44px; }
 .photo-shell .photo-notice-info-asof { margin: 24px 0 0; font-size: 30px; font-weight: 400; line-height: 42px; }
-/* 짧은 제목 3장이 들어가던 높이. 제목이 길면 카드가 늘어나고, 넘치면 이 목록만 내려 본다. */
+/* 왜: 제목이 긴 공지가 있어도 스크롤 없이, 글자 손실 없이 모두 보이게 */
 .photo-notice--board.is-feed .photo-notice-rows {
   flex: 1 1 auto;
   min-height: 0;
   gap: 16px;
-  overflow-y: auto;
+  overflow: hidden;
+}
+.photo-notice-measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: -1;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 .photo-notice-row.is-line {
   position: relative;
@@ -4961,6 +5099,12 @@ button.my-card-open {
   left: 496px;
 }
 
+.market-cart-ask-no.is-pressed,
+.market-cart-ask-yes.is-pressed {
+  transform: translateY(4px);
+  box-shadow: 0 4px 0 rgba(27, 53, 41, 0.35);
+}
+
 /* D-04 신청 확인. Figma 2420:21606 흐림막 · 2420:21607 카드. 화면 좌표. */
 .photo-shell .market-pick-host {
   position: absolute;
@@ -5542,9 +5686,21 @@ button.my-card-open {
   position: absolute;
   top: 150px;
   left: 47px;
+  display: flex;
+  flex-direction: column;
   width: 856px;
   height: 940px;
-  overflow: auto;
+  overflow: hidden;
+}
+
+.idle-shell .market-record-detail .photo-notice-pager {
+  flex: 0 0 128px;
+  height: 128px;
+  margin-top: 12px;
+}
+
+.idle-shell .market-record-detail .photo-notice-page-label {
+  color: var(--maeuli-photo-teal);
 }
 
 /* 공통 UI 팝업. Figma 2508:22018. 흐림은 1632까지, 새싹과 메뉴·뒤로·하단 안내는 선명하게. */

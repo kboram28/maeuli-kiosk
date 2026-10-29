@@ -91,10 +91,20 @@
   overflow: hidden;
 }
 
+.kw-chips.is-overflow {
+  /* 왜: 창을 넘을 때만 왼쪽이 빠져나가는 것처럼 흐리게 한다 */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 100%);
+}
+
 .kw-chip-row {
+  position: relative;
   display: flex;
-  gap: 10px;
+  gap: 12px;
+  width: max-content;
   height: 78px;
+  /* 왜: 흐르는 문장과 같이 칩도 왼쪽으로 밀려가는 느낌을 주기 위해 */
+  transition: transform 240ms ease-out;
 }
 
 .kw-chip {
@@ -104,14 +114,27 @@
   justify-content: center;
   box-sizing: border-box;
   height: 78px;
-  min-width: 160px;
-  padding: 0 40px;
+  min-width: 0;
+  padding: 0 28px;
   border-radius: 28px;
   font-family: 'Noto Sans KR', sans-serif;
   font-size: 36px;
   font-weight: 700;
   line-height: 78px;
   white-space: nowrap;
+  animation: kw-chip-in 200ms ease-out;
+  transition: background-color 200ms, color 200ms;
+}
+
+@keyframes kw-chip-in {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.kw-chip.is-edge {
+  /* 왜: 창 가장자리에 걸려 빠져나가는 중으로 보이게 */
+  opacity: 0.4;
+  animation: none;
 }
 
 .kw-heard {
@@ -173,7 +196,7 @@
   width: 520px;
   height: 78px;
   overflow: hidden;
-  color: #064b57;
+  color: #1b3529;
   font-family: 'Noto Sans KR', sans-serif;
   font-size: 44.1px;
   font-weight: 500;
@@ -184,6 +207,7 @@
 }
 
 .kw-track {
+  position: relative;
   display: flex;
   align-items: center;
   width: max-content;
@@ -192,6 +216,7 @@
 }
 
 .kw-chunk {
+  position: relative;
   display: inline-flex;
   align-items: center;
   height: 78px;
@@ -199,6 +224,7 @@
 }
 
 .kw-word {
+  color: #064b57;
   font-size: 46px;
   font-weight: 700;
 }

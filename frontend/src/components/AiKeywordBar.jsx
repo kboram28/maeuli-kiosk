@@ -2,12 +2,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import keywordBubble from '../assets/photo/keyword-bubble.svg';
 import textIcon from '../assets/photo/text.svg';
+import { SIDE_MENU, on } from '../kiosk/events';
 import {
-  CHIP_FLOW_PX_PER_SEC,
+  CHIP_EDGE_OPACITY,
+  CHIP_WINDOW_PX,
   FLOW_GAP_PX,
+  KEYWORD_LOCKED_SCREENS,
   SENTENCE_FLOW_PX_PER_SEC,
 } from '../kiosk/ai/keywordConfig';
-import { chipLabel, chipTone, splitByKeywords } from '../kiosk/ai/keywordParts';
+import { chipLabel, chipState, revealedCountAt, splitByKeywords } from '../kiosk/ai/keywordParts';
 import {
   collapse,
   confirmYes,
@@ -15,6 +18,7 @@ import {
   getKeywordBar,
   subscribeKeywordBar,
 } from '../kiosk/ai/keywordStore';
+import { getScreenFromUrl } from '../screenFlow';
 import '../styles/keywordBar.css';
 
 const PHRASE = {
@@ -24,7 +28,6 @@ const PHRASE = {
 };
 
 const SENTENCE_VIEW = 520;
-const CHIP_VIEW = 461;
 
 function useKeywordBar() {
   const [bar, setBar] = useState(getKeywordBar);
@@ -52,54 +55,51 @@ function useDialogCovered() {
   return covered;
 }
 
-/**
- * 한 줄 글자를 오른쪽에서 들여온 뒤 왼쪽으로 반복한다.
- * 칩은 칸보다 넓을 때만 흐른다.
- */
-function FlowLine({ flowKey, speed, viewport, onlyWhenOverflow, children }) {
-  const chunkRef = useRef(null);
-  const trackRef = useRef(null);
-  const [width, setWidth] = useState(0);
+function useSideMenuOpen() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => on(SIDE_MENU, (event) => {
+    setOpen(Boolean(event.detail?.open));
+  }), []);
+  return open;
+}
 
-  useLayoutEffect(() => {
-    // 왜: 한 묶음 폭을 재야 반복 거리와 시간을 정할 수 있다
-    setWidth(chunkRef.current?.offsetWidth || 0);
-  }, [flowKey]);
-
-  // 왜: 문장은 항상 흐르고, 칩은 칸을 넘칠 때만 흐른다
-  const moving = width > 0 && (!onlyWhenOverflow || width > viewport);
-
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(() => (
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ));
   useEffect(() => {
-    const track = trackRef.current;
-    if (!track || !moving) return undefined;
-    const enterMs = (viewport / speed) * 1000;
-    const loopMs = ((width + FLOW_GAP_PX) / speed) * 1000;
-    const enter = track.animate(
-      [{ transform: `translateX(${viewport}px)` }, { transform: 'translateX(0px)' }],
-      { duration: enterMs, easing: 'linear', fill: 'forwards' },
-    );
-    let loop = null;
-    const startLoop = () => {
-      // 왜: 들어온 뒤부터는 한 묶음과 간격만큼만 밀어 끊김 없이 반복한다
-      loop = track.animate(
-        [{ transform: 'translateX(0px)' }, { transform: `translateX(-${width + FLOW_GAP_PX}px)` }],
-        { duration: loopMs, easing: 'linear', iterations: Infinity },
-      );
-    };
-    enter.onfinish = startLoop;
-    return () => {
-      enter.cancel();
-      loop?.cancel();
-    };
-  }, [moving, speed, viewport, width, flowKey]);
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setReduced(media.matches);
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+  return reduced;
+}
 
-  return (
-    <div className="kw-track" ref={trackRef}>
-      <span className="kw-chunk" ref={chunkRef}>{children}</span>
-      {moving ? <span className="kw-gap" style={{ width: FLOW_GAP_PX }} /> : null}
-      {moving ? <span className="kw-chunk" aria-hidden="true">{children}</span> : null}
-    </div>
-  );
+function usePageHidden() {
+  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
+  useEffect(() => {
+    const sync = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', sync);
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, []);
+  return hidden;
+}
+
+function useKioskScreen() {
+  const [screen, setScreen] = useState(getScreenFromUrl);
+  useEffect(() => {
+    const sync = () => {
+      const next = getScreenFromUrl();
+      setScreen(next);
+      // 왜: 개인 정보 화면으로 넘어올 때 펼쳐져 있으면 바로 접는다
+      if (KEYWORD_LOCKED_SCREENS.includes(next)) collapse();
+    };
+    sync();
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
+  return screen;
 }
 
 function sentenceNodes(bar) {
@@ -107,18 +107,108 @@ function sentenceNodes(bar) {
     const text = bar.turn?.text || '';
     return splitByKeywords(text, bar.turn?.keywords).map((part, index) => (
       part.isKeyword
-        ? <span className="kw-word" key={`${part.index}-${index}`}>{part.text}</span>
+        ? (
+          <span className="kw-word" data-kw-index={part.index} key={`${part.index}-${index}`}>
+            {part.text}
+          </span>
+        )
         : <span key={`t-${index}`}>{part.text}</span>
     ));
   }
   return PHRASE[bar.phase] || PHRASE.empty;
 }
 
+/**
+ * 문장 줄을 오른쪽에서 들여온 뒤 같은 속도로 반복한다.
+ * 매 프레임의 translateX 를 칩 계산에 넘긴다.
+ */
+function SentenceTrack({ flowKey, active, reduced, children, onFrame }) {
+  const chunkRef = useRef(null);
+  const trackRef = useRef(null);
+  const frameRef = useRef(onFrame);
+  const widthRef = useRef(0);
+  const spansRef = useRef([]);
+  const [looping, setLooping] = useState(false);
+  frameRef.current = onFrame;
+
+  useLayoutEffect(() => {
+    const chunk = chunkRef.current;
+    const width = chunk?.offsetWidth || 0;
+    widthRef.current = width;
+    const spans = [];
+    chunk?.querySelectorAll('[data-kw-index]').forEach((node) => {
+      spans.push({
+        index: Number(node.getAttribute('data-kw-index')),
+        right: node.offsetLeft + node.offsetWidth,
+      });
+    });
+    spansRef.current = spans;
+    if (trackRef.current) {
+      // 왜: 움직임을 줄인 설정이면 문장을 왼쪽 정렬로 둔다
+      trackRef.current.style.transform = reduced || !active
+        ? 'translateX(0px)'
+        : `translateX(${SENTENCE_VIEW}px)`;
+    }
+    setLooping(Boolean(active && !reduced && width > 0));
+  }, [flowKey, active, reduced]);
+
+  useEffect(() => {
+    if (!looping) {
+      if (active && reduced) {
+        frameRef.current({ trackX: 0, firstPassDone: true, spans: spansRef.current });
+      }
+      return undefined;
+    }
+    const width = widthRef.current;
+    let raf = 0;
+    const start = performance.now();
+    const pxPerMs = SENTENCE_FLOW_PX_PER_SEC / 1000;
+    const loopDistance = width + FLOW_GAP_PX;
+    const tick = (now) => {
+      const traveled = (now - start) * pxPerMs;
+      let trackX = SENTENCE_VIEW;
+      let firstPassDone = false;
+      if (traveled < SENTENCE_VIEW) {
+        trackX = SENTENCE_VIEW - traveled;
+      } else {
+        const after = traveled - SENTENCE_VIEW;
+        trackX = -(after % loopDistance);
+        // 왜: 문장 한 묶음이 창 왼쪽 밖으로 다 나가면 첫 흐름이 끝난 것이다
+        firstPassDone = after >= width;
+      }
+      if (trackRef.current) {
+        trackRef.current.style.transform = `translateX(${trackX}px)`;
+      }
+      frameRef.current({ trackX, firstPassDone, spans: spansRef.current });
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [looping, flowKey, active, reduced]);
+
+  return (
+    <div className="kw-track" ref={trackRef}>
+      <span className="kw-chunk" ref={chunkRef}>{children}</span>
+      {looping ? <span className="kw-gap" style={{ width: FLOW_GAP_PX }} /> : null}
+      {looping ? <span className="kw-chunk" aria-hidden="true">{children}</span> : null}
+    </div>
+  );
+}
+
 export default function AiKeywordBar() {
   const bar = useKeywordBar();
   const dialogCovered = useDialogCovered();
+  const menuOpen = useSideMenuOpen();
+  const reduced = useReducedMotion();
+  const pageHidden = usePageHidden();
+  const screen = useKioskScreen();
   const [shown, setShown] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [revealedCount, setRevealedCount] = useState(0);
+  const [chipLayout, setChipLayout] = useState({ shift: 0, overflow: false, flags: [] });
+  const revealedRef = useRef(0);
+  const rowRef = useRef(null);
+  const locked = KEYWORD_LOCKED_SCREENS.includes(screen);
 
   useEffect(() => {
     if (bar.open) {
@@ -139,26 +229,94 @@ export default function AiKeywordBar() {
   const heard = bar.phase === 'confirm' || bar.phase === 'sent';
   const flowKey = `${bar.phase}:${bar.turn?.text || ''}:${chips.map((item) => chipLabel(item)).join('|')}`;
   const showYes = bar.phase === 'confirm' && bar.pending;
+  const sentenceActive = bar.open && !pageHidden;
+  const covered = dialogCovered || menuOpen;
+
+  useLayoutEffect(() => {
+    if (!sentenceActive) return;
+    // 왜: 문장·단계가 바뀌거나 다시 펼치면 칩을 처음부터 숨긴다
+    const target = reduced && heard ? chips.length : 0;
+    if (revealedRef.current !== target) {
+      revealedRef.current = target;
+      setRevealedCount(target);
+    }
+  }, [sentenceActive, reduced, heard, chips.length, flowKey]);
+
+  const onFrame = ({ trackX, firstPassDone, spans }) => {
+    const total = heard ? chips.length : 0;
+    // 왜: 반복할 때마다 칩이 사라졌다 나타나면 어르신이 혼란스럽다. 한 번 다 들은 뒤에는 결과를 그대로 보여 준다
+    const next = reduced || firstPassDone
+      ? total
+      : revealedCountAt({
+        trackX,
+        windowWidth: SENTENCE_VIEW,
+        spans,
+        total,
+      });
+    if (next === revealedRef.current) return;
+    revealedRef.current = next;
+    setRevealedCount(next);
+  };
+
+  const visibleChips = heard
+    ? chips.flatMap((keyword, index) => {
+      const tone = chipState(index, revealedCount);
+      if (tone === 'hidden') return [];
+      return [{ keyword, index, tone }];
+    })
+    : [];
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row || visibleChips.length === 0) {
+      setChipLayout((prev) => (
+        prev.shift === 0 && !prev.overflow && prev.flags.length === 0
+          ? prev
+          : { shift: 0, overflow: false, flags: [] }
+      ));
+      return;
+    }
+    const nodes = [...row.querySelectorAll('.kw-chip')];
+    const last = nodes[nodes.length - 1];
+    const width = last ? last.offsetLeft + last.offsetWidth : 0;
+    const overflow = width > CHIP_WINDOW_PX;
+    const shift = overflow ? CHIP_WINDOW_PX - width : 0;
+    const flags = nodes.map((node) => {
+      const left = node.offsetLeft + shift;
+      const right = left + node.offsetWidth;
+      // 왜: 창 가장자리에 걸려 일부만 보이는 칩만 흐리게 한다
+      return (left < -0.5 && right > 0.5) || (right > CHIP_WINDOW_PX + 0.5 && left < CHIP_WINDOW_PX - 0.5);
+    });
+    const key = `${shift}:${flags.map((flag) => (flag ? '1' : '0')).join('')}`;
+    setChipLayout((prev) => (prev.key === key ? prev : { shift, overflow, flags, key }));
+  }, [revealedCount, flowKey, heard, visibleChips.length]);
 
   return (
-    <div className={`kw-layer${dialogCovered ? ' is-covered' : ''}`} role="region" aria-live="polite" aria-label="말한 내용">
+    <div className={`kw-layer${covered ? ' is-covered' : ''}`} role="region" aria-live="polite" aria-label="말한 내용">
       {shown ? (
         <div className={`kw-panel${closing ? ' is-out' : ''}`}>
           <img className="kw-bubble" src={keywordBubble} alt="" />
-          <div className="kw-chips">
+          <div className={`kw-chips${chipLayout.overflow && visibleChips.length > 0 ? ' is-overflow' : ''}`}>
             {heard && chips.length === 0 ? (
               <p className="kw-heard">이렇게 들었어요</p>
-            ) : (
-              <FlowLine flowKey={`chips:${flowKey}`} speed={CHIP_FLOW_PX_PER_SEC} viewport={CHIP_VIEW} onlyWhenOverflow>
-                <span className="kw-chip-row">
-                  {chips.map((keyword, index) => (
-                    <span className={`kw-chip is-${chipTone(index)}`} key={`${keyword.word}-${index}`}>
-                      {chipLabel(keyword)}
-                    </span>
-                  ))}
-                </span>
-              </FlowLine>
-            )}
+            ) : null}
+            {visibleChips.length > 0 ? (
+              <div
+                className="kw-chip-row"
+                ref={rowRef}
+                style={{ transform: `translateX(${chipLayout.shift}px)` }}
+              >
+                {visibleChips.map((item, order) => (
+                  <span
+                    className={`kw-chip is-${item.tone}${chipLayout.flags[order] ? ' is-edge' : ''}`}
+                    style={chipLayout.flags[order] ? { opacity: CHIP_EDGE_OPACITY } : undefined}
+                    key={`${item.keyword.word}-${item.index}`}
+                  >
+                    {chipLabel(item.keyword)}
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </div>
           {showYes ? (
             <button type="button" className="kw-yes" data-voice-control onClick={() => confirmYes()}>
@@ -169,9 +327,9 @@ export default function AiKeywordBar() {
             접기
           </button>
           <div className="kw-sentence">
-            <FlowLine flowKey={`line:${flowKey}`} speed={SENTENCE_FLOW_PX_PER_SEC} viewport={SENTENCE_VIEW}>
+            <SentenceTrack flowKey={flowKey} active={sentenceActive} reduced={reduced} onFrame={onFrame}>
               {sentenceNodes(bar)}
-            </FlowLine>
+            </SentenceTrack>
           </div>
         </div>
       ) : (
@@ -180,7 +338,11 @@ export default function AiKeywordBar() {
           className="kw-fab"
           data-voice-control
           aria-label={bar.pending ? '확인할 말 보기' : '직전에 한 말 보기'}
-          onClick={() => expand()}
+          aria-disabled={locked || undefined}
+          onClick={() => {
+            // 왜: 잠긴 화면은 동그라미만 보이고 펼치지 않는다
+            if (!locked) expand();
+          }}
         >
           <img src={textIcon} alt="" />
           {bar.pending ? <span className="kw-dot" /> : null}

@@ -137,7 +137,8 @@ export const deleteFaceRegistration = (sessionId) =>
 /**
  * MVP-02 종료 — API-SES-05 · 화면 26 이용 종료 확인
  * 버튼을 누르면 end_reason은 'button'. 90초 무응답 경고 뒤 20초가 지나면 'no_touch'.
- * confirmed는 저장 안 된 것이 있을 때 재확인 결과(화면 27 이탈 경고).
+ * 카메라 앞을 비운 채 10초가 지나면 'leave'. 서버 명세에 leave 가 있는지는 BE 확인이 필요하다.
+ * confirmed는 저장 안 된 것이 있을 때 재확인 결과(화면 27 이탈 경고). 자리 비움은 묻지 않으므로 true.
  */
 export async function endSession(sessionId, { confirmed = false, reason = 'button' } = {}) {
   // confirmed 는 저장 안 된 내용을 버리겠다고 한 뒤에만 true 로 보낸다.

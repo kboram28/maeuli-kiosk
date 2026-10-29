@@ -19,7 +19,7 @@ alwaysApply: false
 - `message`는 읽지 않고, `error_code`는 화면에 보여 주지 않는다.
 - 주민에게 보여 줄 문장은 서버의 `user_sentences`를 우선 쓴다. 없을 때만 `fallbackText.js`(G-08·G-09)를 쓴다. 오류 문구를 새로 지어내지 않는다(매핑표 v6.6 기준).
 - 비밀번호 잠금은 `details.lock_level`로 안내를 나눈다(단말 5회 1분, 10회 30분, 합계 15회 계정 잠금). 남은 횟수는 `IDENTITY_FAILED`의 `details.remaining_attempts`. 잠김 문구는 서버가 준다.
-- `FACE_QUALITY_LOW`(422)는 「조금 더 앞으로 와 주세요」 안내 후 다시 시도한다. 얼굴 인식이 3번 실패하면 생년월일·비밀번호로 넘긴다.
+- 얼굴 품질 안내 문구는 `kiosk/face/faceMessages.js` 한 곳에서만 쓴다(예: TOO_FAR 「조금 더 가까이 와 주세요」). 얼굴 인식이 한 세션에서 3번 실패(`faceConfig.js` `FACE_MAX_FAILS`)하면 전화번호(A-02)·PIN 4자리(A-03)로 넘긴다.
 - `ALREADY_VERIFIED`는 화면을 그대로 두고 다음 단계로 간다.
 - 주민이 이어서 대답해야 하는 정상 흐름(초안 필수값 누락 등)은 오류가 아니다. 200 응답의 `complete=false` · `missing_fields` · `reprompt.sentences`로 온다.
 
@@ -39,12 +39,13 @@ alwaysApply: false
 ## 입력 방식 필드 (명세 1.6 · 최종)
 - 세션 시작(SES-01) `trigger`: `touch` · `seat_detected` · `face_detected`.
 - 대화 턴(SES-02) `input_channel`: 녹음이면 `VOICE`, 화면 입력이면 `TOUCH`(생략하면 `TOUCH`). 음성이 안 돼 터치로 바꿀 때 `fallback_reason`: `STT_FAILED` · `LOW_CONFIDENCE` · `NO_RESPONSE`.
-- 얼굴 인식 실패로 생년월일·비밀번호를 받을 때 `fallback_reason=FACE_FAILED`.
+- 얼굴 인식 실패로 전화번호·PIN을 받을 때 `fallback_reason=FACE_FAILED`.
 - 세션 종료(SES-05) `end_reason`: `button` · `speech` · `no_response` · `no_touch` · `leave`.
-- 얼굴 로그인(`identity_method=FACE`) API는 명세에 아직 없다. 백엔드가 모양을 정하기 전에는 함수와 필드를 지어내지 않는다.
+- 얼굴 API(BE 10/12): 확인 `POST /api/sessions/{id}/identity/verification/face` · 등록 `POST /api/sessions/{id}/identity/face-registration`(PIN으로 확인된 세션만) · 지우기 `DELETE /api/sessions/{id}/identity/face-registration`. `api/kiosk.js`의 함수(`verifyIdentityFace`·`registerFace`·얼굴 지우기)만 쓰고 필드를 새로 지어내지 않는다. 얼굴 숫자(embedding)는 저장·출력하지 않는다.
 
 ## 목록
-- 키오스크는 `limit=5`로 카드 5장과 [다음] 버튼(cursor 방식), 관리자는 `limit=20`.
+- 서버 목록 요청은 키오스크 `limit=5`(cursor 방식)가 기본이다. 예외: 내가 모집한 일 `limit=20`, 공동구매 상품 `limit=50`(분류별로 한 번에 받아 화면에서 쪽을 나눈다). 관리자는 `limit=20`.
+- 화면 한 쪽에 몇 장 보일지는 서버 limit과 따로 정한다(`25-kiosk-layout.mdc` 쪽 넘김).
 
 ## MSW 목 데이터
 - MSW는 `VITE_USE_MOCK=true`일 때만 켠다. 실서버에 붙었는지 목인지 헷갈리지 않게 기본은 꺼 둔다.

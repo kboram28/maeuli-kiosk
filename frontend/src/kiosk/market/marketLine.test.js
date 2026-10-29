@@ -5,7 +5,7 @@ vi.hoisted(() => {
   globalThis.window = { sessionStorage: storage, localStorage: storage };
 });
 
-import { canEditLine, lineAmount, pageWindow, stepDown, stepUp } from './marketLine';
+import { RECORD_DETAIL_PAGE_SIZE, canEditLine, lineAmount, pageWindow, stepDown, stepUp } from './marketLine';
 import { planHistoryQuantity } from './historyQty';
 import { cartLines, cartTotals } from '../../marketCart';
 
@@ -57,9 +57,10 @@ describe('신청내역 수량 나누기', () => {
     ]);
   });
 
-  it('다섯 줄을 넘기면 신청내역 상세는 2쪽이다', () => {
-    const rows = [1, 2, 3, 4, 5, 6].map((n) => ({ key: n }));
-    expect(pageWindow(rows, 0, 5).count).toBe(2);
-    expect(pageWindow(rows, 1, 5).items).toHaveLength(1);
+  it('상세 한 쪽(4줄)을 넘기면 2쪽이고 둘째 쪽은 1줄', () => {
+    const rows = [1, 2, 3, 4, 5].map((n) => ({ key: n }));
+    expect(RECORD_DETAIL_PAGE_SIZE).toBe(4);
+    expect(pageWindow(rows, 0, RECORD_DETAIL_PAGE_SIZE).count).toBe(2);
+    expect(pageWindow(rows, 1, RECORD_DETAIL_PAGE_SIZE).items).toHaveLength(1);
   });
 });

@@ -14,10 +14,17 @@ export const KEYWORD_WAIT_MS = 3000;
 
 // 흐르는 속도. 현장에서 맞춘다
 export const SENTENCE_FLOW_PX_PER_SEC = 90;
-export const CHIP_FLOW_PX_PER_SEC = 90;
 
 // 반복되는 문장 사이 간격
 export const FLOW_GAP_PX = 120;
 
+// 왜: 현장에서 칩 창 폭·흐림 정도를 맞출 때 여기 한 곳만 고치게
+export const CHIP_WINDOW_PX = 461;
+export const CHIP_GAP_PX = 12;
+export const CHIP_EDGE_OPACITY = 0.4;
+
 // 왜: 회원가입 칸은 확인창 없이 입력칸으로 바로 넣는다
 export const NO_CONFIRM_SCREENS = ['A-11', 'A-12'];
+
+// 왜: 개인 정보(전화번호·이름·내 신청 내용)가 말풍선에 크게 떠 옆 사람에게 보일 수 있는 화면. 동그라미만 보이고 펼치지 않는다(10/29 결정)
+export const KEYWORD_LOCKED_SCREENS = ['A-02', 'A-03', 'A-04', 'A-06', 'A-07', 'A-08', 'A-11', 'A-12', 'A-13', 'E-10', 'A-09'];

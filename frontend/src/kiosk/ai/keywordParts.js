@@ -54,8 +54,48 @@ export function chipLabel(keyword) {
   return keyword?.display || keyword?.word || '';
 }
 
-/** 칩 색. 0부터 세어 짝수는 라임, 홀수는 청록. */
-export function chipTone(index) {
-  // 왜: 시안은 나온 순서대로 라임·청록을 번갈아 쓴다
-  return index % 2 === 0 ? 'lime' : 'teal';
+/**
+ * 칩 상태. 아직 안 나온 것은 hidden, 가장 최근만 lime, 그 앞은 teal.
+ * @returns {'hidden'|'lime'|'teal'}
+ */
+export function chipState(index, revealedCount) {
+  // 왜: 지금 문장 창에 들어온 키워드만 라임으로 두고, 이미 지나간 말은 청록으로 남긴다
+  const shown = Number(revealedCount) || 0;
+  if (index >= shown) return 'hidden';
+  if (index === shown - 1) return 'lime';
+  return 'teal';
+}
+
+/**
+ * 지금 트랙 위치에서 문장 창 안으로 들어온 키워드 수.
+ * spans 는 문장에 있는 키워드만 [{ index, right }]. right 는 트랙 기준 오른쪽 끝(px).
+ */
+export function revealedCountAt({ trackX, windowWidth, spans, total }) {
+  const limit = Math.max(0, Number(total) || 0);
+  const x = Number(trackX) || 0;
+  const width = Number(windowWidth) || 0;
+  const byIndex = new Map();
+  (Array.isArray(spans) ? spans : []).forEach((span) => {
+    const index = Number(span?.index);
+    if (!Number.isInteger(index) || index < 0 || index >= limit) return;
+    byIndex.set(index, Number(span.right) || 0);
+  });
+
+  let count = 0;
+  for (let index = 0; index < limit; index += 1) {
+    if (byIndex.has(index)) {
+      // 왜: 키워드 글자의 오른쪽 끝이 문장 창 안에 들어와야 그 칩을 보여 준다
+      if (byIndex.get(index) + x > width) break;
+      count += 1;
+      continue;
+    }
+    // 왜: 문장에서 빠지고 칩에만 있는 키워드는 바로 앞 키워드가 나타날 때 같이 센다
+    if (index > 0 && count === index) {
+      count += 1;
+      continue;
+    }
+    // 왜: 앞에 키워드가 없으면 첫 흐름이 끝날 때까지 기다린다. 그 고정은 화면이 한다
+    break;
+  }
+  return Math.max(0, Math.min(limit, count));
 }
