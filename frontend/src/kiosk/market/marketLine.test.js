@@ -5,7 +5,16 @@ vi.hoisted(() => {
   globalThis.window = { sessionStorage: storage, localStorage: storage };
 });
 
-import { RECORD_DETAIL_PAGE_SIZE, canEditLine, lineAmount, pageWindow, stepDown, stepUp } from './marketLine';
+import {
+  HISTORY_LIST_HEIGHT,
+  RECORD_DETAIL_PAGE_SIZE,
+  canEditLine,
+  clipVisitRows,
+  lineAmount,
+  pageWindow,
+  stepDown,
+  stepUp,
+} from './marketLine';
 import { planHistoryQuantity } from './historyQty';
 import { cartLines, cartTotals } from '../../marketCart';
 
@@ -62,5 +71,18 @@ describe('신청내역 수량 나누기', () => {
     expect(RECORD_DETAIL_PAGE_SIZE).toBe(4);
     expect(pageWindow(rows, 0, RECORD_DETAIL_PAGE_SIZE).count).toBe(2);
     expect(pageWindow(rows, 1, RECORD_DETAIL_PAGE_SIZE).items).toHaveLength(1);
+  });
+
+  it('방문 카드가 칸보다 크면 보이는 줄만 두고 나머지는 외 n', () => {
+    const rows = Array.from({ length: 20 }, (_, index) => ({ key: index }));
+    const clipped = clipVisitRows(rows, HISTORY_LIST_HEIGHT);
+    expect(clipped.shown.length + clipped.more).toBe(20);
+    expect(clipped.more).toBeGreaterThan(0);
+    expect(clipped.shown.length).toBeGreaterThan(0);
+  });
+
+  it('짧은 방문은 모두 보인다', () => {
+    const rows = [{ key: 1 }, { key: 2 }];
+    expect(clipVisitRows(rows, HISTORY_LIST_HEIGHT)).toEqual({ shown: rows, more: 0 });
   });
 });

@@ -3761,9 +3761,12 @@ button.my-card-open {
 .tg-popup--status.is-pair .tg-status-actions { top: 600px; }
 .tg-popup--status.is-pair .tg-status-actions .tg-btn { height: 104px; font-size: 39px; }
 
-/* RUN092 겹침: 64,465 · 952×1100 · 라운드 54 */
-.tg-popup--conflict { left: 64px; top: 465px; width: 952px; height: 1100px; border-radius: 54px; }
-.tg-popup--conflict .tg-popup-title { left: 32px; top: 26px; width: 888px; font-size: 50px; font-weight: 700; line-height: 112px; }
+/* RUN092 겹침선택(1523:10491): 64,465 · 952×1100 · 라운드 54 */
+.tg-popup--conflict { left: 64px; top: 465px; width: 952px; height: 1100px; border-radius: 54px; box-shadow: 0 8px 7px rgba(0, 0, 0, 0.17); }
+.tg-popup--conflict .tg-popup-title {
+  left: 32px; top: 26px; width: 888px; height: 112px;
+  color: #1b3529; font-size: 50px; font-weight: 700; line-height: 112px; text-align: center;
+}
 .tg-popup--conflict .tg-popup-desc { left: 32px; top: 134px; width: 888px; font-size: 40px; line-height: 72px; }
 .tg-conflict-card {
   left: 32px; box-sizing: border-box; width: 888px; height: 272px;
@@ -5534,8 +5537,22 @@ button.my-card-open {
   flex-direction: column;
   gap: 20px;
   width: 856px;
-  height: 856px;
-  overflow-y: auto;
+  height: 716px;
+  overflow: hidden;
+}
+
+/* 왜: 카드(1149) 안에 쪽 넘김 128 자리를 내기 위해 목록 칸만 줄인다. 카드·[닫기] 위치는 그대로 */
+.idle-shell .market-record-list-pager {
+  position: absolute;
+  top: 881px;
+  left: 47px;
+  width: 856px;
+  height: 128px;
+  margin: 0;
+}
+
+.idle-shell .market-record-list-pager .photo-notice-page-label {
+  color: var(--maeuli-photo-teal);
 }
 
 .market-record-visit {
@@ -5631,6 +5648,16 @@ button.my-card-open {
 
 .market-record-badge.is-cancel {
   background: #fce0db;
+}
+
+.photo-shell .market-record-more {
+  display: block;
+  max-width: 760px;
+  margin-top: 8px;
+  color: var(--maeuli-photo-teal);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 40px;
 }
 
 .photo-shell .market-record-total {

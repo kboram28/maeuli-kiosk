@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import keywordBubble from '../assets/photo/keyword-bubble.svg';
 import textIcon from '../assets/photo/text.svg';
+import { coveringDialogOpen } from '../kiosk/dialogs';
 import { SIDE_MENU, on } from '../kiosk/events';
 import {
   CHIP_EDGE_OPACITY,
@@ -37,18 +38,18 @@ function useKeywordBar() {
 
 function useDialogCovered() {
   const [covered, setCovered] = useState(() => (
-    typeof document !== 'undefined' && Boolean(document.querySelector('[role="dialog"]'))
+    typeof document !== 'undefined' && coveringDialogOpen()
   ));
   useEffect(() => {
-    const sync = () => setCovered(Boolean(document.querySelector('[role="dialog"]')));
+    const sync = () => setCovered(coveringDialogOpen());
     sync();
-    // 왜: z-index 8 이라 P-01·F-02·공동구매 취소 팝업 가림판 위에 떠 버린다. 팝업 중에는 어차피 마이크도 안 듣는다
+    // 왜: 일반 팝업은 표시창을 가린다. 장바구니·신청내역(아이콘만)은 빼고, 속성이 바뀌거나 2겹이 뜨면 다시 판단한다
     const observer = new MutationObserver(sync);
     observer.observe(document.body, {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ['role'],
+      attributeFilter: ['role', 'data-voice-allowed', 'data-keyword-icon'],
     });
     return () => observer.disconnect();
   }, []);

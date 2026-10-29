@@ -20,6 +20,7 @@ import { markActivity, markBusy, setAiStatus } from '../events';
 import { announce } from '../speech/announce';
 import { stopSpeaking } from '../speech/speak';
 import { getScreenFromUrl } from '../../screenFlow';
+import { blockingDialogOpen } from '../dialogs';
 import { finishNow, recordOnce } from './micRecorder';
 import { startConversation } from './startConversation';
 import { getLastTouchAt, getTouchGen } from './touchGuard';
@@ -49,9 +50,10 @@ function touchOnly() {
   return TOUCH_ONLY_SCREENS.includes(getScreenFromUrl());
 }
 
-/** 응/아니요 팝업이 떠 있으면 듣지 않는다. 자막 창도 떠 있을 때만 잡힌다. */
+/** 듣기를 막을 팝업. 장바구니(data-voice-allowed)는 빼 둔다. */
 function dialogOpen() {
-  return Boolean(document.querySelector('[role="dialog"]'));
+  // 왜: canListen·다시 듣기·canMove 가 이 함수만 본다. 예외는 data-voice-allowed 한 곳으로 모은다
+  return blockingDialogOpen();
 }
 
 function clearResume() {

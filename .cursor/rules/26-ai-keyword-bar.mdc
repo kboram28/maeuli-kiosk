@@ -30,6 +30,9 @@ alwaysApply: false
   - 표시는 팝업 요소에 `data-voice-allowed`를 붙여서 한다. 「팝업이 떠 있나」를 보는 곳(voiceLoop `dialogOpen()`, AiKeywordBar 가림 판단)은 모두 `[role="dialog"]:not([data-voice-allowed])`로 센다.
   - 장바구니 위에 2겹째 팝업(「이 물건을 뺄까요?」 등)이 뜨면 그 팝업은 예외가 아니다 → 표시창을 숨기고 듣기를 멈춘다.
   - `data-voice-allowed`는 이 규칙 파일에 적힌 팝업에만 붙인다. 새로 붙이려면 먼저 묻는다.
+- 예외 — 공동구매 신청내역 팝업(D-06, `market-record-card`): 동그라미만 보이고(펼치지 않음) 마이크는 지금처럼 멈춘다(10/29 결정, Figma S-24 「열리지 않는 아이콘」).
+  - 표시는 `data-keyword-icon`. AiKeywordBar 가림 판단만 `[role="dialog"]:not([data-voice-allowed]):not([data-keyword-icon])`로 세고, 듣기(voiceLoop)는 `data-voice-allowed`만 뺀다.
+  - D-06은 `KEYWORD_LOCKED_SCREENS`에 넣는다. 신청내역 위 2겹째 팝업(주문 취소 확인·물건 빼기)은 예외가 아니다 → 숨김.
 - 그 밖의 화면은 열린다. 화면을 처음 열 때 펼쳐 둘지 접어 둘지는 Figma 07 각 화면 그대로 따른다.
 
 ## 4. 칩 (키워드) — 라임 = 지금 인식 중 (10/29 결정)
