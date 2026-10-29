@@ -5,8 +5,9 @@ scripts/structure_welfare_eligibility.py 가 지원대상·선정기준을 구�
 scripts/data/yeongam_benefits.structured.json 을 읽어 WelfareProgram 으로 들여온다.
 구조화 파일이 있으면 그쪽을 우선 쓴다(원본 필드는 그대로 두고 조건 8개만 추가된 상위
 호환 형식). (source, external_id)로 같은 사업인지 식별해 다시 돌려도 같은 결과
-(덮어쓰기)이며, 실제 자료가 들어오면 scripts/seed_welfare.py 가 넣어둔 가상
-(is_virtual=true) 자료는 더 이상 필요 없으므로 지운다.
+(덮어쓰기)이며, 실제 자료가 들어오면 개발 중에 넣어둔 가상(is_virtual=true) 자료는
+더 이상 필요 없으므로 지운다. [백엔드 수정] 261029 — 그 가상 자료를 만들던
+scripts/seed_welfare.py는 지웠다(공지의 WELFARE 분류가 실제로 안 쓰여서 같이 뺐다).
 
 eligibility_conditions(연령·거주·가구·소득·주거·농업·별도보호대상·타지원제외 8개 조건)는
 구조화 파일의 해당 필드 + 추출 근거(eligibility_extraction)를 그대로 JSONB 로 저장한다.
@@ -117,7 +118,7 @@ async def main(path: str) -> None:
         if virtual_still_present:
             from sqlalchemy import delete
             result = await s.execute(delete(WelfareProgram).where(WelfareProgram.is_virtual.is_(True)))
-            print(f"가상(seed_welfare) 자료 {result.rowcount}건 지움 — 실제 자료로 대체됨.")
+            print(f"가상(개발용) 자료 {result.rowcount}건 지움 — 실제 자료로 대체됨.")
 
         await s.commit()
         print(f"복지 정보 {len(records)}건을 들여왔습니다. "
