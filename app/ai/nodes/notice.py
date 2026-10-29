@@ -18,8 +18,8 @@ from app.ai.nodes.notice_query import (  # 검색 조건
     NoticeSearchQuery, classify_current_followup, parse_notice_query, parse_notice_rules
 )
 from app.ai.nodes.notice_search import (  # 공지 검색
-    describe_notice_query, has_search_filter, latest_first, resolve_notice_target, search_notices, show_limit,
-    step_notice,  # [AI 추가] 261011
+    describe_notice_query, has_search_filter, is_group_only, latest_first, resolve_notice_target, search_notices, show_limit,
+    step_notice,  # [AI 추가] 261011 [AI 수정] 261029
 )
 
 # 흐름 [AI 수정] 261011
@@ -81,6 +81,12 @@ def village_info_agent_node(state: AppState):
             "notice_context": {**notice_context, "query": query.model_dump(), "target": moved and moved["noticeId"],
                                "target_version": moved and moved.get("versionNo"), "nav_edge": edge},
         }
+
+    if query.intent != "BROWSE" and query.ordinal and query.source:  # [AI 추가] 261029
+        # "지자체 공지에서 첫 번째" — 화면(C-06·C-07)과 같이 최근 20건 중 그 출처를 마감 임박순으로 세운 목록에서 센다
+        # 터치로 화면을 열어 AI가 목록을 보여준 적이 없어도 같은 순서가 된다. 읽어 준 3건이 아니라 전체 순서라 2쪽 이후도 고를 수 있다
+        shown = search_notices(notice_list, NoticeSearchQuery(source=query.source))
+        notice_context = {**notice_context, "items": shown}  # 이어서 "두 번째 거" 도 같은 목록 기준
 
     if query.intent != "BROWSE":
         target, candidates = resolve_notice_target(query, shown, notice_list, current_notice_id,
@@ -159,7 +165,10 @@ def browse_notices_node(state: AppState):
     shown = notices
 
     found = None  # 조건 검색 결과 (조건이 없으면 None)
-    if has_search_filter(q):
+    if is_group_only(q):  # [AI 추가] 261029
+        # 지자체·이장처럼 묶음만 말하면 화면(C-06·C-07)처럼 받아 둔 최근 20건 안에서 고른다
+        found = search_notices(notices, q)
+    elif has_search_filter(q):
         # 최근 20건만이 아니라 게시 중인 공지 전체에서 찾는다
         try:
             all_notices = fetch_notice_list(state.get("session_id"), state.get("session_token"), fetch_all=True)
@@ -185,7 +194,8 @@ def browse_notices_node(state: AppState):
 
         shown = found[:show_limit(q)]
         if len(found) > len(shown):
-            lines = [f"{condition} 조건에 맞는 마을 소식이 {len(found)}개 있어요. 최근 {len(shown)}개를 보여드릴게요."]
+            order = "최근" if q.sort == "LATEST" else "마감이 가까운 순서로"  # [AI 추가] 261029 마감 임박순 정렬
+            lines = [f"{condition} 조건에 맞는 마을 소식이 {len(found)}개 있어요. {order} {len(shown)}개를 보여드릴게요."]
         else:
             lines = [f"{condition} 조건에 맞는 마을 소식이에요."]
     elif q.sort or q.requested_limit:

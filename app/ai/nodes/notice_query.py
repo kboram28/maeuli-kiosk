@@ -136,7 +136,20 @@ def _parse_ordinal(t: str) -> Optional[NoticeSearchQuery]:
         return NoticeSearchQuery(intent="REFERENCE", ordinal=ordinal)
     if field := match_notice_field(rest):  # "3번 언제까지야"
         return NoticeSearchQuery(intent="QUESTION", ordinal=ordinal, field=field)
-    return None
+    return _parse_group_ordinal(rest, ordinal)  # [AI 수정] 261029
+
+
+def _parse_group_ordinal(rest: str, ordinal: int) -> Optional[NoticeSearchQuery]:  # "지자체 공지에서 첫 번째 소식 보여줘" [AI 추가] 261029
+    # 있는 사전(묶음 이름·목록 말)만 쓴다. 그 밖의 말이 남으면 LLM 으로
+    groups = {NOTICE_GROUP_WORDS[m.group("w")] for m in GROUP_RE.finditer(rest)}
+    if len(groups) != 1:
+        return None
+    kind, value = groups.pop()
+    if kind != "source":  # 화면 목록과 같은 기준으로 셀 수 있는 지자체·이장 공지만 (복지는 화면 데이터가 달라 보류)
+        return None
+    if LIST_FILLER_RE.sub("", GROUP_RE.sub("", rest)):
+        return None
+    return NoticeSearchQuery(intent="REFERENCE", ordinal=ordinal, source=value)
 
 
 def _parse_current(t: str) -> Optional[NoticeSearchQuery]:  # 지금 보던 공지에 대한 말
@@ -385,13 +398,22 @@ def classify_current_followup(text: str, current_title: Optional[str]) -> Option
     return None  # 사용자가 보던 공지가 아닌 경우
 
 
+# 목록을 가리키는 말. 공지를 보던 중에 이 말 없이 "읽어줘", "보여줘" 만 하면 목록인지 보던 공지인지 규칙으로 정하지 않는다 [AI 추가] 261029
+LIST_NOUN_RE = re.compile(r"공지|소식|목록|전체|전부")
+
+def _parse_list_unless_bare(t: str, current_notice_id: Optional[str]) -> Optional[NoticeSearchQuery]:  # [AI 추가] 261029
+    q = _parse_list(t)
+    if current_notice_id and q == NoticeSearchQuery() and not LIST_NOUN_RE.search(t):
+        return None  # 보던 공지가 있고 조건·목록 말 없이 동사만 -> Jev 가 보던 공지인지 가른다
+    return q
+
 def parse_notice_rules(text: str, current_notice_id: Optional[str]) -> Optional[NoticeSearchQuery]:  # 현재 발화에 예측 가능한 용어가 들어갔을 때 현재 발화의 의도와 검색조건을 해석
     t = fast_text(text)
     return (
         _parse_nav(t)  # [AI 추가] 261011 "2번 뒤로" 가 번호 선택으로 읽히지 않게 먼저 본다
         or _parse_ordinal(t)
         or (_parse_current(t) if current_notice_id else None)
-        or _parse_list(t)
+        or _parse_list_unless_bare(t, current_notice_id)  # [AI 수정] 261029
         or _parse_exclusion(text)  # [AI 추가] 261011
         or _parse_reference_keywords(text)  # [AI 추가] 261011
         or _parse_keywords(text)  # [AI 추가] 261011
@@ -439,12 +461,14 @@ date_from, date_to: 날짜 조건. 반드시 YYYY-MM-DD.
 requested_limit: "3개", "다섯 건"처럼 개수를 말하면 그 수.
 sort: "최신순", "최근 순", "새로 올라온" -> LATEST
 ordinal: "두 번째 거", "3번" 처럼 보여준 목록의 번호를 말하면 그 번호.
+  출처와 번호를 함께 말하면 그 출처 목록의 번호를 고르는 것이다 -> REFERENCE, source, ordinal
+  "지자체 공지에서 첫 번째 소식 좀 보여달라고" -> intent REFERENCE, source LOCAL_GOV, ordinal 1
 previous: "저번 공지", "예전에 본 거"처럼 전에 봤던 공지를 가리키면 true. "그거", "이거"처럼 지금 보는 공지면 false.
 step: 지금 공지 기준 게시 순서로 이동할 때만. 먼저 올라온 쪽은 음수, 나중에 올라온 쪽은 양수. "이전 공지" -> -1, "두 개 뒤" -> 2
 field: QUESTION 에서 아래 항목 하나만 물을 때만 고른다. 뜻 설명·해석·자격 판단·부탁이면 null.
   applicationDeadline(신청 마감), eventDate(행사 날짜·일정), eventPlace(장소), targetConditions(대상),
   preparation(준비물·서류), cost(비용·금액), howToApply(신청 방법), contact(문의처)
-"""
+"""  # [AI 수정] 261029
 
 notice_query_model = model.with_structured_output(NoticeSearchQuery)
 

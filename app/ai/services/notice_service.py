@@ -98,6 +98,7 @@ def _to_model_notice_item(item: dict) -> dict:
         "publishStart": item.get("publish_start"),
         "asOf": item.get("as_of"),
         "eventDate": item.get("event_date"),  # 공지 원문에 명시된 일정 [AI 추가] 260929
+        "applicationDeadline": item.get("application_deadline"),  # 화면과 같은 마감 임박순 정렬용 [AI 추가] 261029
     }
 
 
@@ -126,12 +127,10 @@ def get_mock_notices():  # 모의 데이터 용
             "publishEnd": notice["publish_end"],
             "asOf": version["as_of"],
             "eventDate": version["event_date"],  # 공지 원문에 명시된 일정 [AI 추가] 260929
+            "applicationDeadline": version["application_deadline"],  # 화면과 같은 마감 임박순 정렬용 [AI 추가] 261029
         })
 
     return result
-
-# 공지 검색 때 끝까지 넘겨 볼 최대 쪽 수 (한 쪽 20건) [AI 추가] 260929
-NOTICE_MAX_PAGES = 10
 
 def fetch_notice_list(
     session_id: str | None = None,
@@ -147,10 +146,12 @@ def fetch_notice_list(
         return []
 
     # 백엔드 연동
-    items = []
-    cursor = None
+    items = []  # 불러올 공지를 모으는 리스트
+    cursor = None  # 다음에 요청할 쪽의 위치. 처음엔 None이라서 cursor 없이 첫 쪽을 요청하고, 그 뒤로는 응답의 next_cursor(예: "20", "40")로 바꿔 가며 다음 쪽을 요청
+    seen_cursors = set()  # [AI 추가] 261029  이미 요청한 cursor를 적어 두는 기록. 백엔드 오류로 같은 next_cursor가 다시 오면 같은 쪽을 끝없이 요청하게 되는 상황 방지 목적
 
-    for _ in range(NOTICE_MAX_PAGES if fetch_all else 1):  # [AI 수정] 260929
+    # [AI 수정] 261029 10쪽(200건) 상한을 없애고 다음 쪽이 없을 때까지 읽는다. 같은 쪽을 다시 주면 멈춘다
+    while True:
         response = requests.get(
             f"{settings.backend_base_url}/notices",
             # [백엔드 수정] 명세 v15: 세션은 Authorization 헤더만으로 확인한다(session_id 쿼리 불필요).
@@ -165,8 +166,9 @@ def fetch_notice_list(
         data = response.json()
         items.extend(_to_model_notice_item(i) for i in data.get("items", []))
         cursor = data.get("next_cursor")
-        if not cursor:
+        if not fetch_all or not cursor or cursor in seen_cursors:  # [AI 수정] 261029
             break
+        seen_cursors.add(cursor)  # [AI 추가] 261029
 
     return items
 
