@@ -15,7 +15,7 @@ from app.ai.nodes import notice as nt
 from app.ai.nodes import notice_query as nq
 from app.ai.nodes import supervisor as sv
 from app.ai.nodes.notice_query import NoticeSearchQuery as Q
-from app.ai.nodes.notice_search import notice_text
+from app.ai.nodes.notice_search import notice_text, search_notices  # [AI 수정] 261029
 from app.ai.services import notice_service as ns
 from app.ai.services.notice_service import get_mock_notice_versions, get_mock_notices
 
@@ -306,6 +306,47 @@ def test_bare_read_on_current_notice(kiosk):  # AI-032: 상세를 보다 "읽어
     out = kiosk.say("읽어줘", followup="current_notice")
     assert kiosk.followup.calls == ["followup"] and kiosk.parser.calls == 0 and kiosk.rag.calls == 0
     assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == first["noticeId"]
+
+
+# ── 출처 + 번호 ("지자체 공지에서 첫 번째") [AI 추가] 261029 ──
+@pytest.mark.parametrize("text, expected", [
+    ("지자체 공지에서 첫 번째 소식 보여줘", Q(intent="REFERENCE", ordinal=1, source="LOCAL_GOV")),
+    ("이장님 공지 두 번째 거", Q(intent="REFERENCE", ordinal=2, source="VILLAGE_HEAD")),
+])
+def test_group_ordinal_rules(text, expected):
+    assert nq.parse_notice_rules(text, current_notice_id=None) == expected
+
+
+@pytest.mark.parametrize("text", [
+    "지자체 공지에서 첫 번째 소식 좀 보여달라고",  # 사전에 없는 말 -> LLM
+    "복지 공지 첫 번째 거",                       # 복지는 화면 데이터가 달라 규칙으로 고르지 않는다
+    "군청이랑 이장님 공지 첫 번째",               # 출처가 둘
+])
+def test_group_ordinal_rules_leave_to_llm(text):
+    assert nq.parse_notice_rules(text, current_notice_id=None) is None
+
+
+def screen_order(source: str) -> list[dict]:  # 화면(C-06·C-07)과 같은 순서: 받아 둔 목록 중 그 출처를 마감 임박순
+    return search_notices(NOTICES, Q(source=source))
+
+
+def test_group_ordinal_counts_in_screen_order_without_list_shown(kiosk):  # 터치로 화면을 열어 AI가 목록을 보여준 적이 없다
+    out = kiosk.say("이장님 공지 두 번째 거")
+    assert kiosk.parser.calls == 0
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == screen_order("VILLAGE_HEAD")[1]["noticeId"]
+
+
+def test_group_ordinal_beyond_read_three(kiosk):  # 읽어 준 3건 밖(화면 2쪽)도 고른다
+    kiosk.say("이장님 공지 보여줘")
+    out = kiosk.say("이장님 공지 다섯 번째 거")
+    assert out["current_notice_id"] == screen_order("VILLAGE_HEAD")[4]["noticeId"]
+
+
+def test_group_ordinal_via_llm(kiosk):
+    out = kiosk.say("지자체 공지에서 첫 번째 소식 좀 보여달라고",
+                    parsed=Q(intent="REFERENCE", ordinal=1, source="LOCAL_GOV"))
+    assert kiosk.parser.calls == 1
+    assert out["current_notice_id"] == screen_order("LOCAL_GOV")[0]["noticeId"]
 
 
 # ── 숫자 (번호·개수) [AI 추가] 261011 ──

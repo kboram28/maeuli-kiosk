@@ -81,6 +81,12 @@ def village_info_agent_node(state: AppState):
                                "target_version": moved and moved.get("versionNo"), "nav_edge": edge},
         }
 
+    if query.intent != "BROWSE" and query.ordinal and query.source:  # [AI 추가] 261029
+        # "지자체 공지에서 첫 번째" — 화면(C-06·C-07)과 같이 최근 20건 중 그 출처를 마감 임박순으로 세운 목록에서 센다
+        # 터치로 화면을 열어 AI가 목록을 보여준 적이 없어도 같은 순서가 된다. 읽어 준 3건이 아니라 전체 순서라 2쪽 이후도 고를 수 있다
+        shown = search_notices(notice_list, NoticeSearchQuery(source=query.source))
+        notice_context = {**notice_context, "items": shown}  # 이어서 "두 번째 거" 도 같은 목록 기준
+
     if query.intent != "BROWSE":
         target, candidates = resolve_notice_target(query, shown, notice_list, current_notice_id,
                                                    notice_context.get("viewed", []))
