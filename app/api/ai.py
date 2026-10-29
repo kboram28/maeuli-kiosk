@@ -183,8 +183,7 @@ GRAPH_TO_SPEC_INTENT = {
 }
 
 
-def _spec_intent(selected_agent: str | None, pumasi_intent: str | None,
-                 market_intent: str | None, village_intent: str | None) -> str | None:
+def _spec_intent(selected_agent: str | None, pumasi_intent: str | None, market_intent: str | None, village_intent: str | None) -> str | None:
     if pumasi_intent in GRAPH_TO_SPEC_INTENT:
         return GRAPH_TO_SPEC_INTENT[pumasi_intent]
     if market_intent in GRAPH_TO_SPEC_INTENT:
