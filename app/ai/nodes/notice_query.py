@@ -385,13 +385,22 @@ def classify_current_followup(text: str, current_title: Optional[str]) -> Option
     return None  # 사용자가 보던 공지가 아닌 경우
 
 
+# 목록을 가리키는 말. 공지를 보던 중에 이 말 없이 "읽어줘", "보여줘" 만 하면 목록인지 보던 공지인지 규칙으로 정하지 않는다 [AI 추가] 261029
+LIST_NOUN_RE = re.compile(r"공지|소식|목록|전체|전부")
+
+def _parse_list_unless_bare(t: str, current_notice_id: Optional[str]) -> Optional[NoticeSearchQuery]:  # [AI 추가] 261029
+    q = _parse_list(t)
+    if current_notice_id and q == NoticeSearchQuery() and not LIST_NOUN_RE.search(t):
+        return None  # 보던 공지가 있고 조건·목록 말 없이 동사만 -> Jev 가 보던 공지인지 가른다
+    return q
+
 def parse_notice_rules(text: str, current_notice_id: Optional[str]) -> Optional[NoticeSearchQuery]:  # 현재 발화에 예측 가능한 용어가 들어갔을 때 현재 발화의 의도와 검색조건을 해석
     t = fast_text(text)
     return (
         _parse_nav(t)  # [AI 추가] 261011 "2번 뒤로" 가 번호 선택으로 읽히지 않게 먼저 본다
         or _parse_ordinal(t)
         or (_parse_current(t) if current_notice_id else None)
-        or _parse_list(t)
+        or _parse_list_unless_bare(t, current_notice_id)  # [AI 수정] 261029
         or _parse_exclusion(text)  # [AI 추가] 261011
         or _parse_reference_keywords(text)  # [AI 추가] 261011
         or _parse_keywords(text)  # [AI 추가] 261011

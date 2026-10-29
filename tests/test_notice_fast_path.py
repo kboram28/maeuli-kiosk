@@ -292,6 +292,22 @@ def test_field_rules_need_current_notice():
     assert nq.parse_notice_rules("언제까지야?", current_notice_id=None) is None
 
 
+@pytest.mark.parametrize("text", ["읽어줘", "다시 읽어줘.", "한 번 들려줘", "보여줘"])
+def test_bare_verb_on_current_notice(text):  # 보던 공지가 있으면 동사만 한 말은 목록으로 단정하지 않는다 [AI 추가] 261029
+    assert nq.parse_notice_rules(text, current_notice_id="n_009") is None
+
+def test_list_word_on_current_notice():  # [AI 추가] 261029
+    assert nq.parse_notice_rules("읽어줘", current_notice_id=None) == Q()  # 보던 공지가 없으면 예전처럼 목록
+    assert nq.parse_notice_rules("공지 읽어줘", current_notice_id="n_009") == Q()
+    assert nq.parse_notice_rules("이장님 공지", current_notice_id="n_009") == Q(source="VILLAGE_HEAD")
+
+def test_bare_read_on_current_notice(kiosk):  # AI-032: 상세를 보다 "읽어줘" [AI 추가] 261029
+    first = select_first_head_notice(kiosk)
+    out = kiosk.say("읽어줘", followup="current_notice")
+    assert kiosk.followup.calls == ["followup"] and kiosk.parser.calls == 0 and kiosk.rag.calls == 0
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == first["noticeId"]
+
+
 # ── 숫자 (번호·개수) [AI 추가] 261011 ──
 @pytest.mark.parametrize("text, ordinal", [
     ("첫 번째 거", 1), ("두 번째 거", 2), ("둘째 거", 2), ("스무 번째 거", 20), ("스물한 번째 거", 21),
