@@ -15,7 +15,7 @@ from app.ai.nodes import notice as nt
 from app.ai.nodes import notice_query as nq
 from app.ai.nodes import supervisor as sv
 from app.ai.nodes.notice_query import NoticeSearchQuery as Q
-from app.ai.nodes.notice_search import notice_text, search_notices  # [AI 수정] 261029
+from app.ai.nodes.notice_search import deadline_first, notice_text, search_notices  # [AI 수정] 261029, 261030
 from app.ai.services import notice_service as ns
 from app.ai.services.notice_service import get_mock_notice_versions, get_mock_notices
 
@@ -314,6 +314,7 @@ def test_bare_read_on_current_notice(kiosk):  # AI-032: 상세를 보다 "읽어
 @pytest.mark.parametrize("text, expected", [
     ("지자체 공지에서 첫 번째 소식 보여줘", Q(intent="REFERENCE", ordinal=1, source="LOCAL_GOV")),
     ("이장님 공지 두 번째 거", Q(intent="REFERENCE", ordinal=2, source="VILLAGE_HEAD")),
+    ("복지 공지 첫 번째 거", Q(intent="REFERENCE", ordinal=1, category="WELFARE")),  # [AI 수정] 261030 복지도 화면(W-01) 순서로
 ])
 def test_group_ordinal_rules(text, expected):
     assert nq.parse_notice_rules(text, current_notice_id=None) == expected
@@ -321,7 +322,7 @@ def test_group_ordinal_rules(text, expected):
 
 @pytest.mark.parametrize("text", [
     "지자체 공지에서 첫 번째 소식 좀 보여달라고",  # 사전에 없는 말 -> LLM
-    "복지 공지 첫 번째 거",                       # 복지는 화면 데이터가 달라 규칙으로 고르지 않는다
+    "버스 공지 첫 번째 거",                       # 화면 목록이 없는 분류
     "군청이랑 이장님 공지 첫 번째",               # 출처가 둘
 ])
 def test_group_ordinal_rules_leave_to_llm(text):
@@ -679,3 +680,46 @@ def test_notice_on_screen_only_for_notice_detail(screen_context):
 def test_notice_on_screen_reads_detail():
     assert ns.notice_on_screen({"screen_context": {"screen": "C-03", "record_id": "n_1", "version_no": 2}}) == {
         "current_notice_id": "n_1", "current_notice_version_no": 2}
+
+
+# ── 복지 번호 고르기 (복지 API, 화면 W-01 과 같은 마감 임박순) [AI 추가] 261030 ──
+@pytest.fixture
+def welfare(monkeypatch):  # 복지 API 대신 모의 복지 자료 (fetch_welfare_programs 의 모의 데이터 분기)
+    monkeypatch.setattr(ns.settings, "use_mock", True)
+    return [p["programId"] for p in deadline_first(ns.fetch_welfare_programs())]  # 화면 순서
+
+
+def test_welfare_list_in_screen_order(kiosk, welfare):  # 마감이 가까운 순, 마감 없는 사업은 맨 뒤
+    out = kiosk.say("복지 공지 보여줘")
+    assert [p["programId"] for p in out["notice_context"]["welfare_items"]] == welfare
+    assert welfare == ["wp_mock3", "wp_mock1", "wp_mock2"]
+
+
+def test_welfare_number_after_list(kiosk, welfare):  # 복지 목록 뒤 "1번 자세히"
+    kiosk.say("복지 공지 보여줘")
+    out = kiosk.say("1번 자세히")
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0
+    assert out["action"] == "SHOW_WELFARE_ANSWER" and out["current_welfare_program_id"] == welfare[0]
+    assert "군청 주민복지과에 신청합니다." in out["response"]  # 상세(신청 방법)까지 읽는다
+
+    out = kiosk.say("두 번째 거")  # 이어서 번호는 같은 복지 목록 기준
+    assert out["current_welfare_program_id"] == welfare[1]
+
+
+def test_welfare_number_without_list(kiosk, welfare):  # 터치로 W-01 을 열어 AI가 목록을 보여준 적이 없다
+    out = kiosk.say("복지 공지 첫 번째 거")
+    assert kiosk.parser.calls == 0
+    assert out["action"] == "SHOW_WELFARE_ANSWER" and out["current_welfare_program_id"] == welfare[0]
+
+
+def test_welfare_number_out_of_range(kiosk, welfare):
+    kiosk.say("복지 공지 보여줘")
+    out = kiosk.say("9번")
+    assert out["action"] == "OPEN_WELFARE_NOTICE_LIST" and out["response"] == nt.WELFARE_NOT_IN_LIST
+
+
+def test_notice_list_after_welfare_list_takes_numbers(kiosk, welfare):  # 복지 목록 뒤에 공지 목록을 보면 번호는 공지 기준
+    kiosk.say("복지 공지 보여줘")
+    items = shown(kiosk.say("이장님 공지 보여줘"))
+    out = kiosk.say("첫 번째 거")
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == items[0]["noticeId"]

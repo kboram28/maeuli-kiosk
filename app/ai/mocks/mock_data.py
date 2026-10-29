@@ -101,6 +101,9 @@ MOCK_NOTICE_LIST = sorted(
 # 공지사항별 상세정보
 MOCK_NOTICE_VERSIONS = {**_GOV_NOTICE_VERSIONS, **_VILLAGE_NOTICE_VERSIONS}
 
+# 복지 공지 [AI 추가] 261030
+MOCK_WELFARE_PROGRAMS = _load_mock_json("MOCK_WELFARE_PROGRAMS.json")  # 마감일·신청 방법 포함 (화면과 같은 마감 임박순 정렬·상세 확인용)
+
 # # 장터 # #
 # {
 #     "mart_id": "",  # 마트 식별자

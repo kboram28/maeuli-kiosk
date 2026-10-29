@@ -12,6 +12,7 @@ from app.ai.mocks.mock_data import (
     MOCK_NOTICE_VERSIONS,
     NOTICE_SOURCE_LOCAL_GOV,  # [AI 추가] 260929
     NOTICE_SOURCE_VILLAGE_HEAD,  # [AI 추가] 260929
+    MOCK_WELFARE_PROGRAMS  # [AI 추가] 261030
 )
 
 
@@ -189,33 +190,40 @@ def fetch_notice_list(
 # ============================================================
 WELFARE_LIST_ERROR = "복지 정보를 불러오는 중 문제가 생겼어요. 잠시 후 다시 이용해 주세요."
 
+# 복지 목록·상세 [AI 수정] 261030 program_id 가 없으면 목록, 있으면 그 사업의 상세 (번호로 고른 복지 사업을 읽어 줄 때)
+def get_mock_welfare_programs(program_id: str | None = None):  # 모의 데이터 용
+    if program_id is None:
+        return [dict(p) for p in MOCK_WELFARE_PROGRAMS]
+    p = next((p for p in MOCK_WELFARE_PROGRAMS if p["programId"] == program_id), None)
+    return p and {"programId": p["programId"], "title": p["title"],  # 백엔드 read_sentences 처럼 제목·대상·신청 방법
+                  "readSentences": [p["title"], p["summary"], p["howToApply"]]}
 
-def get_mock_welfare_programs():  # 모의 데이터 용
-    return [
-        {"programId": "wp_mock1", "title": "농촌 어르신 보청기 지원",
-         "summary": "청력에 어려움이 있는 어르신께 보청기 구입비를 지원합니다."},
-        {"programId": "wp_mock2", "title": "독거노인 안전확인 서비스",
-         "summary": "혼자 사시는 어르신 댁에 주기적으로 안부를 확인합니다."},
-    ]
-
-
-def fetch_welfare_programs(session_id: str | None = None, session_token: str | None = None) -> list[dict]:
+def fetch_welfare_programs(session_id: str | None = None, session_token: str | None = None, program_id: str | None = None):
     if settings.use_mock:
-        return get_mock_welfare_programs()
+        return get_mock_welfare_programs(program_id)
 
     if not session_id or not session_token:
-        return []
+        return None if program_id else []
 
+    # 목록: GET /welfare-programs (MVP-17), 상세: GET /welfare-programs/{id}
     response = requests.get(
-        f"{settings.backend_base_url}/welfare-programs",
-        params={"limit": 20},
+        f"{settings.backend_base_url}/welfare-programs" + (f"/{program_id}" if program_id else ""),
+        params=None if program_id else {"limit": 20},
         headers=_backend_notice_headers(session_token),
         timeout=settings.backend_timeout
     )
     check_response(response)
     data = response.json()
+
+    if program_id:  # read_sentences: 백엔드가 읽기용으로 만든 문장 (제목 + 대상 + 신청 방법)
+        return {"programId": data["program_id"], "title": data.get("title", ""), "readSentences": data.get("read_sentences") or []}
     return [
-        {"programId": p["program_id"], "title": p.get("title", ""), "summary": p.get("target_summary") or ""}
+        {
+            "programId": p["program_id"], 
+            "title": p.get("title", ""), 
+            "summary": p.get("target_summary") or "",
+            "applicationDeadline": p.get("application_end")
+        }  # 화면(W-01)과 같은 마감 임박순 정렬용 [AI 수정] 261030
         for p in data.get("items", [])
     ]
 

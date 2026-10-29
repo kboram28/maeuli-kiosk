@@ -47,6 +47,8 @@ class AppState(TypedDict, total=False):
     current_notice_version_no: Optional[int]  # 답한 공지의 버전. 백엔드가 공지 상세 화면으로 이동할 때 쓴다 [AI 추가] 260929
     question: Optional[str]
     notice_context: dict
+    current_welfare_program_id: Optional[str]  # 번호로 고른 복지 사업. 응답의 focus_record_id 로 나가 복지 상세(W-02)를 연다 [AI 추가] 261030
+    current_welfare_version_no: Optional[int]  # 답한 복지 공지의 버전. 백엔드가 공지 상세 화면으로 이동할 때 쓴다 [AI 추가] 261030
 
     # # 장터 # #
     market_intent: str  # MARKET_CANCEL: , MARKET_PURCHASE: , MARKET_CART, MARKET_VISIT: , MARKET_HISTORY: 
