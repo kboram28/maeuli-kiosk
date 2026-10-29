@@ -153,7 +153,8 @@ def browse_notices_node(state: AppState):
 
         shown = found[:show_limit(q)]
         if len(found) > len(shown):
-            lines = [f"{condition} 조건에 맞는 마을 소식이 {len(found)}개 있어요. 최근 {len(shown)}개를 보여드릴게요."]
+            order = "최근" if q.sort == "LATEST" else "마감이 가까운 순서로"  # [AI 수정] 261029 마감 임박순 정렬
+            lines = [f"{condition} 조건에 맞는 마을 소식이 {len(found)}개 있어요. {order} {len(shown)}개를 보여드릴게요."]
         else:
             lines = [f"{condition} 조건에 맞는 마을 소식이에요."]
     elif q.sort or q.requested_limit:
