@@ -102,20 +102,21 @@
   background: rgba(255, 255, 255, 0.12);
 }
 
-/* 792:1928 AI 상태. 모양만 새싹+글자. 옛 .idle-ai-status(106×72)보다 구체하게 덮는다. */
-/* 10/16 「말하는 중」처럼 긴 문구는 142칸에 안 들어가 새싹 위로 내려앉았다. 오른쪽 64에 붙이고 한 줄로 둔다. */
+/* HeaderStatus. 아이콘 x 를 635.8 에 고정하고, 긴 글자는 오른쪽으로만 늘어나게 한다. */
 .idle-ai-status.photo-ai {
   position: absolute;
-  right: 64px;
-  left: auto;
-  top: 49px; /* Figma Group 6 'AI 대기 중' y49 (머리 y23 기준, 10/22) */
+  left: 635.8px; /* HeaderStatus x635.8 — 아이콘 자리를 왼쪽에 고정한다 */
+  right: auto; /* 오른쪽에 붙이면 글자가 길 때 아이콘이 왼쪽으로 밀린다 */
+  top: 23px; /* HeaderStatus y23 — 머리글과 같은 줄 */
   z-index: 3;
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 16px;
+  flex: 0 0 auto; /* styles.css 의 .idle-ai-status 를 지운 뒤에도 버튼이 줄어들지 않게 */
+  align-items: center; /* 아이콘·글자 세로 가운데 */
+  justify-content: flex-start; /* 아이콘을 왼쪽 끝에 두고 글자를 뒤에 잇는다 */
+  gap: 12px; /* 아이콘–글자 간격 */
   width: auto;
-  height: 176px;
+  min-width: 380.2px; /* HeaderStatus W. 긴 글자는 이보다 오른쪽으로 늘어난다 */
+  height: 228.8px; /* HeaderStatus H */
   padding: 0;
   border: 0;
   background: transparent;
@@ -126,50 +127,31 @@
   white-space: nowrap;
 }
 
-.photo-ai img {
-  width: 100px;
-  height: 112px;
-}
-
-/* 792:1928 대기 중은 142칸. 더 긴 상태는 칸을 늘려 한 줄로 둔다. */
-.idle-ai-status.photo-ai span {
-  width: auto;
-  min-width: 142px; /* 시안 글 칸 142, 가운데 정렬 */
-  font-size: 40px;
-  font-weight: var(--fw-medium);
-  line-height: 56px;
-  text-align: center;
-  white-space: nowrap;
-}
-
-/* AI 상태 새싹 그림 크기. 자리(100×112)는 그대로 두고 그림만 크게 겹쳐 그린다 */
-.idle-ai-status.photo-ai { --ai-icon-size: 150px; }
-
-/* 지금 새싹과 같은 자리 → 글자·상자 위치가 바뀌지 않음 */
+/* 레이아웃 안에서 211.2 로 둔다. 10/22 처럼 작은 자리 위에 크게 겹치지 않는다. */
 .idle-ai-status.photo-ai .ai-status-icon-slot {
-  position: relative;
-  width: 100px; height: 112px;
-  min-width: 100px;    /* 글자 span 의 최소 142 가 그림 자리까지 넓히지 않게 */
+  width: 211.2px;
+  height: 211.2px;
+  min-width: 211.2px; /* 글자 span 규칙이 그림 칸을 늘리지 않게 */
   flex: 0 0 auto;
-  overflow: visible;   /* 그림이 자리보다 커도 잘리지 않게 */
 }
 
-/* 기존 .photo-ai img(100×112) 규칙보다 우선하도록 선택자를 길게 씀 */
 .idle-ai-status.photo-ai .ai-status-icon-slot .ai-status-icon-img {
-  position: absolute;
-  left: 50%; top: 50%;
-  width: var(--ai-icon-size); height: var(--ai-icon-size);   /* 1:1 유지 */
-  max-width: none; max-height: none;
-  transform: translate(-50%, -50%);
-  pointer-events: none;   /* 그림이 누르기를 가로채지 않게 */
-  z-index: 0;             /* 글자보다 뒤 */
   display: block;
+  width: 100%;
+  height: 100%; /* 칸과 같은 크기 */
+  pointer-events: none; /* 그림이 누르기를 가로채지 않게 */
 }
 
-/* 파동이 글자 뒤로 지나가게 글자를 그림보다 앞에 둔다 */
+/* 글자 span 과 그림 칸 span 이 같이 맞는다. 그림 칸은 위 규칙이 더 구체해서 크기는 211.2 로 남는다. */
 .idle-ai-status.photo-ai span {
   position: relative;
-  z-index: 1;
+  z-index: 1; /* 파동이 글자 뒤로 지나가게 */
+  font-family: 'Noto Sans KR', sans-serif; /* 상속 글꼴에 흔들리지 않게 HeaderStatus 글꼴을 명시 */
+  font-size: 40px;
+  font-weight: var(--fw-medium); /* Medium 500 */
+  line-height: 56px;
+  text-align: left; /* 아이콘 바로 뒤에서 시작해 오른쪽으로 늘어나게 */
+  white-space: nowrap; /* 한 줄 유지 */
 }
 
 /* 792:1944 인사 */
@@ -604,6 +586,12 @@
   width: 74px;
   height: 49px;
   pointer-events: none;
+}
+
+/* 240 칸의 번호 원(왼쪽 72) 안 20. 칸이 2 아래라 화면 304, 567 */
+.photo-id-card .photo-step-check {
+  top: -3px;
+  left: 92px;
 }
 
 .photo-step-arrow {
@@ -1830,6 +1818,427 @@ button.my-card-open {
   text-align: center;
 }
 
+/* S-35r 2212:18481 복지 관심. 줄은 신청 카드와 같은 글자, 버튼만 나란히 둔다. */
+.my-welfare-list {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  margin-top: 40px;
+  max-height: 980px;
+  overflow: auto;
+}
+
+.my-welfare-card {
+  width: 952px;
+  margin: 0;
+}
+
+.my-welfare-card .my-card-main {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.my-welfare-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 16px;
+  margin-left: auto;
+}
+
+.my-welfare-actions .photo-teal,
+.my-welfare-drop {
+  width: 160px;
+  height: 96px;
+  box-shadow: none;
+}
+
+.my-welfare-drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid var(--maeuli-photo-teal);
+  border-radius: 28px;
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-teal);
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+}
+
+.photo-shell .my-welfare-empty {
+  height: auto;
+  margin-top: 48px;
+}
+
+.my-welfare-error {
+  display: block;
+  margin: 12px 0 0;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 32px;
+  line-height: 44px;
+}
+
+.my-welfare-more {
+  width: 952px;
+  margin-top: 32px;
+}
+
+.my-profile-talk:disabled {
+  opacity: 0.45;
+}
+
+.my-profile-card {
+  display: flex;
+  flex-direction: column;
+  width: 952px;
+  margin-top: 32px;
+  padding: 8px 36px;
+  border-radius: 32px;
+  background: var(--maeuli-photo-white);
+}
+
+.my-profile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 112px;
+  border-bottom: 2px solid var(--maeuli-photo-row);
+}
+
+.my-profile-row:last-child {
+  border-bottom: 0;
+}
+
+.my-profile-row > span:not(.my-pill) {
+  color: var(--maeuli-photo-header-fg);
+  font-size: 40px;
+  line-height: 56px;
+}
+
+.my-profile-row > strong,
+.my-help-copy strong {
+  color: var(--maeuli-photo-header-fg);
+  font-size: 44px;
+  font-weight: var(--fw-bold);
+  line-height: 62px;
+  text-align: right;
+}
+
+.my-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 160px;
+  height: 64px;
+  margin: 0;
+  padding: 0 20px;
+  border-radius: 32px;
+  background: var(--maeuli-photo-card-label);
+  color: var(--maeuli-photo-forest);
+  font-size: 32px;
+  font-weight: var(--fw-bold);
+  line-height: 44px;
+}
+
+.photo-shell .my-profile-note {
+  display: block;
+  width: 952px;
+  margin: 20px 0 0;
+  padding: 28px 32px;
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--maeuli-photo-header-fg);
+  font-size: 36px;
+  line-height: 52px;
+}
+
+.my-help-counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  width: 952px;
+  margin-top: 36px;
+}
+
+.my-help-count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 180px;
+  border-radius: 28px;
+  background: var(--maeuli-photo-teal);
+  color: var(--maeuli-photo-white);
+}
+
+.my-help-count span,
+.my-help-count strong {
+  color: var(--maeuli-photo-white);
+  text-align: center;
+}
+
+.my-help-count span {
+  font-size: 36px;
+  line-height: 48px;
+}
+
+.my-help-count strong {
+  font-size: 56px;
+  font-weight: var(--fw-bold);
+  line-height: 72px;
+}
+
+.photo-shell .my-help-sentence,
+.photo-shell .my-help-recent {
+  display: block;
+  margin: 28px 0 0;
+  color: var(--maeuli-photo-header-fg);
+  font-size: 40px;
+  line-height: 56px;
+}
+
+.photo-shell .my-help-recent {
+  font-weight: var(--fw-bold);
+}
+
+.my-help-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.my-help-copy strong,
+.my-help-copy span {
+  text-align: left;
+}
+
+.my-help-copy span {
+  color: var(--maeuli-photo-header-fg);
+  font-size: 36px;
+  font-weight: var(--fw-regular);
+  line-height: 48px;
+}
+
+.my-help-all {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 952px;
+  height: 120px;
+  margin-top: 32px;
+  border: 3px solid var(--maeuli-photo-teal);
+  border-radius: 28px;
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-teal);
+  font-size: 40px;
+  font-weight: var(--fw-bold);
+}
+
+/* S-35h 1382:8418 신청 내역. 한 줄 112, 한 쪽에 4줄. 세로로 밀지 않는다.
+   흰 박스는 탭과 상관없이 화면 56,437 · 952×445 · 흰 94%. */
+.my-hist .my-next {
+  position: relative;
+  left: -8px;
+  box-sizing: border-box;
+  width: 952px;
+  height: 445px;
+  margin-top: 23px;
+  padding: 24px 32px;
+  overflow: hidden;
+  border-radius: 32px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(24px);
+}
+
+.photo-shell .my-next-kicker,
+.photo-shell .my-next-guide,
+.photo-shell .my-next-when {
+  display: block;
+  color: #1b2935;
+  font-size: 28px;
+  line-height: 42px;
+}
+
+.photo-shell .my-next-kicker {
+  font-size: 30px;
+  font-weight: var(--fw-bold);
+  line-height: 42px;
+}
+
+.photo-shell .my-next-guide {
+  margin-top: 10px;
+}
+
+.photo-shell .my-next-title {
+  display: block;
+  margin-top: 26px;
+  color: #1b2935;
+  font-size: 38px;
+  font-weight: var(--fw-bold);
+  line-height: 48px;
+}
+
+.photo-shell .my-next-when {
+  margin-top: 20px;
+}
+
+/* 공동구매 탭은 같은 박스에 방문일·총 예상 내역을 넣는다. */
+
+.photo-shell .my-next--market .my-next-when,
+.photo-shell .my-next--market .my-next-title,
+.photo-shell .my-next--market .my-next-guide,
+.photo-shell .my-next--market .my-next-note {
+  color: #1b2935;
+}
+
+.photo-shell .my-next--market .my-next-when {
+  margin-top: 0;
+  font-size: 38px;
+  font-weight: var(--fw-bold);
+  line-height: 48px;
+}
+
+.photo-shell .my-next--market .my-next-title {
+  margin-top: 16px;
+  font-size: 38px;
+  line-height: 48px;
+}
+
+.photo-shell .my-next--market .my-next-guide,
+.photo-shell .my-next--market .my-next-note {
+  margin-top: 12px;
+  font-size: 32px;
+  line-height: 44px;
+}
+
+.my-filter {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 12px;
+  border-radius: 24px;
+  background: #e4f1ea;
+}
+
+.my-filter button {
+  flex: 1 1 0;
+  height: 72px;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-teal);
+  font-size: 32px;
+  font-weight: var(--fw-bold);
+}
+
+.my-filter button.is-on {
+  background: var(--maeuli-photo-teal);
+  color: var(--maeuli-photo-white);
+}
+
+.my-hist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.my-hist-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 112px;
+  padding: 0 16px;
+  border-radius: 24px;
+  background: #e4f1ea;
+}
+
+.my-hist-kind,
+.my-hist-state {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  padding: 0 14px;
+  border-radius: 16px;
+  font-size: 28px;
+  font-weight: var(--fw-bold);
+  line-height: 36px;
+  white-space: nowrap;
+}
+
+.my-hist-kind {
+  background: var(--maeuli-photo-teal);
+  color: var(--maeuli-photo-white);
+}
+
+.my-hist-state {
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-teal);
+}
+
+.my-hist-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.photo-shell .my-hist-copy strong,
+.photo-shell .my-hist-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-shell .my-hist-copy strong {
+  color: var(--maeuli-photo-header-fg);
+  font-size: 36px;
+  font-weight: var(--fw-bold);
+  line-height: 48px;
+}
+
+.photo-shell .my-hist-copy span {
+  color: var(--maeuli-photo-header-fg);
+  font-size: 28px;
+  line-height: 36px;
+}
+
+.my-hist-detail {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  padding: 0 14px;
+  border: 2px solid var(--maeuli-photo-teal);
+  border-radius: 16px;
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-teal);
+  font-size: 28px;
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
+}
+
+.my-hist-detail:disabled {
+  opacity: 0.45;
+}
+
+.my-hist .photo-notice-pager {
+  height: 128px;
+  margin-top: 24px;
+}
+
+.my-hist .photo-notice-page-label {
+  color: var(--maeuli-photo-header-fg);
+}
+
 /* RUN045 등록됨 1349:17520 · RUN048 미등록 1349:17595 · RUN049 얼굴 로그인 1349:17610 */
 .my-face-card {
   display: flex;
@@ -1901,29 +2310,14 @@ button.my-card-open {
   width: 952px;
 }
 
-/* RUN074·075·077. 흰 카드 64,540 · 952×1056. 뒤 블러는 사방 32, 1016×1120, 라운드 72. */
+/* RUN074·075·077. 10/22 시안: 카드 y456 · 952×1120 · 흰 96% · 모서리 32. 뒤 블러 상자는 뺀다. */
 .photo-notice--recruit {
   top: 456px;
   height: 1120px;
   padding: 48px 32px;
-  border-radius: 40px;
-  background: #fff;
+  border-radius: 32px; /* 모서리 40 → 32 */
+  background: rgba(255, 255, 255, 0.96); /* 채우기 96 */
   box-shadow: none;
-}
-
-.photo-notice--recruit::before {
-  content: '';
-  position: absolute;
-  left: -32px;
-  top: -32px;
-  z-index: -1;
-  width: 1016px;
-  height: 1184px;
-  border-radius: 72px;
-  background: rgba(217, 217, 217, 0.1);
-  backdrop-filter: blur(48px);
-  filter: blur(16px);
-  pointer-events: none;
 }
 
 .photo-notice--board {
@@ -2094,8 +2488,8 @@ button.my-card-open {
 /* photo.css 가 styles.css 보다 먼저 읽히므로 이 블록은 .idle-shell 로 한 단계 세게 쓴다 */
 .idle-shell .photo-notice--recruit .recruit-form { padding: 0; }
 
-/* 카드 안 세로 배치: 단계 160 · 항목들 · 안내 · 다음 버튼. 사이 40, 버튼은 맨 아래 */
-/* 시안 카드는 '사이 고르게(space-between)'. 단계·항목·안내·버튼을 위아래 끝에 붙이고 사이를 똑같이 나눈다 */
+/* 카드 안 세로 배치. 1·2·3단계는 항목 이름을 1단계 실측 자리에 고정한다. */
+/* 칸 높이가 달라도 사이 간격으로 글자가 움직이지 않게 한다. 확인·완료는 아래 규칙 그대로. */
 .idle-shell .photo-notice--recruit .help-screen { height: 100%; gap: 0; }
 .idle-shell .photo-notice--recruit .help-screen > .recruit-form {
   flex: 1 1 auto;
@@ -2103,15 +2497,44 @@ button.my-card-open {
   gap: 0;
   height: 100%;
 }
+/* 카드 내용 시작 y504. 첫 항목 y779 → 275, 둘째 항목 y1089 → 585, 아래 버튼 y1400 → 896 */
+.idle-shell .photo-notice--recruit .help-screen > .recruit-form:not(.recruit-confirm):not(.recruit-done) {
+  position: relative;
+  justify-content: flex-start;
+}
+.idle-shell .photo-notice--recruit .help-screen > .recruit-form:not(.recruit-confirm):not(.recruit-done) > .recruit-field {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.idle-shell .photo-notice--recruit .help-screen > .recruit-form:not(.recruit-confirm):not(.recruit-done) > .recruit-field:nth-of-type(1) { top: 275px; }
+.idle-shell .photo-notice--recruit .help-screen > .recruit-form:not(.recruit-confirm):not(.recruit-done) > .recruit-field:nth-of-type(2) { top: 585px; }
+.idle-shell .photo-notice--recruit .help-screen > .recruit-form:not(.recruit-confirm):not(.recruit-done) > .recruit-next {
+  position: absolute;
+  top: 896px;
+}
+/* 빠진 칸 안내는 버튼 바로 위. 오류 한 줄은 단계 표시와 첫 항목 사이. 항목 자리는 그대로 둔다. */
+.idle-shell .photo-notice--recruit .help-screen > .recruit-form:not(.recruit-confirm):not(.recruit-done) > .recruit-note {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 832px;
+}
+.idle-shell .photo-notice--recruit .help-screen > .recruit-form:not(.recruit-confirm):not(.recruit-done) > .help-error {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 204px;
+}
 
-/* ── 단계 표시 888×160 : 칸240 · 화살표72 · 칸240 · 화살표72 · 칸240 ── */
+/* ── 단계 표시 888×192 : 칸240 · 화살표72 · 칸240 · 화살표72 · 칸240 (10/22 높이 160→192) ── */
 .idle-shell .photo-notice--recruit .recruit-steps {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   width: 888px;
-  height: 160px;
-  flex: 0 0 160px;
+  height: 192px; /* 단계표시 높이 */
+  flex: 0 0 192px;
 }
 .idle-shell .photo-notice--recruit .recruit-step {
   position: relative;
@@ -2279,10 +2702,10 @@ button.my-card-open {
 }
 .idle-shell .photo-notice--recruit .recruit-next { width: 888px; margin-top: 0; }
 
-/* ── 시간 3칸: 버튼 280×144 + 사이 8 + 범위 글 64 ── */
+/* 시간 4칸 204×144 · 사이 24. (S-11 1847:11861 · RUN075) */
 .idle-shell .photo-notice--recruit .recruit-times {
   display: grid;
-  grid-template-columns: repeat(3, 280px);
+  grid-template-columns: repeat(4, 204px);
   gap: 24px;
   margin: 0;
 }
@@ -2303,10 +2726,20 @@ button.my-card-open {
 .recruit-time-hint {
   height: 64px;
   color: #064b57;
-  font-size: 40px;
+  font-size: 30px;
   font-weight: 700;
-  line-height: 64px;
+  line-height: 42px;
   text-align: center;
+}
+/* 시간 정하기는 네 번째 칸. 두 줄 · 연두 글자. (S-11 1847:11901 · RUN075) */
+.idle-shell .photo-notice--recruit .recruit-times .recruit-chip {
+  width: 204px;
+  height: 144px;
+  flex: none;
+  font-size: 36px;
+  line-height: 48px;
+  white-space: pre-line;
+  color: #d0f52a;
 }
 
 /* ── 인원: − 144 · 값 552 · + 144, 높이 144 ── */
@@ -2343,20 +2776,152 @@ button.my-card-open {
 }
 
 /* ── 고르기 팝업 ── */
-/* 가림막 1080×1640 · #244f28 44% · 배경 블러 32. 아래 메뉴·뒤로(1640~)는 가리지 않는다 */
+/* 가림막 1080×1632 · rgba(5,36,38,.14) · 배경 블러 5. 단계가 비치고, 아래 메뉴·뒤로는 가리지 않는다. (S-10p 2041:12706 · RUN082) */
 .recruit-popup-scrim {
   position: absolute;
   left: 0;
   top: 0;
   z-index: 5;
   width: 1080px;
-  height: 1640px;
-  background: rgba(36, 79, 40, 0.44);
-  backdrop-filter: blur(32px);
+  height: 1632px;
+  background: rgba(5, 36, 38, 0.14);
+  backdrop-filter: blur(5px);
 }
 /* AI 상태(새싹·대기 중)는 가림막 위에 선명하게 */
 .idle-shell:has(.recruit-popup-scrim) .photo-ai { z-index: 6; }
 .idle-shell:has(.recruit-popup-scrim) .photo-brand { opacity: 0; }
+/* 할 일·날짜 팝업은 마을이 글자를 흐리게 남긴다. (S-10s 2041:12238 · S-10d 2041:12292 · RUN090) */
+.idle-shell:has(.recruit-popup.is-tiles) .photo-brand,
+.idle-shell:has(.recruit-popup--date) .photo-brand,
+.idle-shell:has(.recruit-popup--time) .photo-brand,
+.idle-shell:has(.recruit-popup.is-place) .photo-brand,
+.idle-shell:has(.recruit-popup.is-gear) .photo-brand { opacity: 1; }
+
+/* 할 일 6칸. 팝업 64,762 · 952×834 · 모서리 32. (S-10s 2041:12241 · RUN078) */
+.recruit-popup.is-tiles {
+  top: 762px;
+  height: 834px;
+  padding: 28px 30px 32px;
+  border: 2px solid #054d59;
+  border-radius: 32px;
+  box-shadow: 0 8px 20px rgba(5, 77, 89, 0.22);
+}
+.recruit-popup.is-tiles .recruit-popup-title {
+  height: 72px;
+  color: #054d59;
+  font-size: 48px;
+  line-height: 72px;
+}
+.recruit-popup.is-tiles .recruit-popup-note {
+  height: 44px;
+  margin-top: 0 !important;
+  color: #405957;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 44px;
+}
+.recruit-task-grid {
+  display: grid;
+  grid-template-columns: 280px 280px 280px;
+  gap: 16px 24px;
+  margin-top: 18px;
+}
+.recruit-task-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 280px;
+  height: 190px;
+  padding: 0;
+  border: 1px solid rgba(5, 77, 89, 0.2);
+  border-radius: 20px;
+  background: #054d59;
+  color: #fff;
+  box-shadow: 0 6px 5px rgba(3, 31, 38, 0.22);
+}
+.recruit-task-tile.is-selected { background: #c9ed33; color: #053338; }
+.recruit-task-name { font-size: 40px; font-weight: 700; line-height: 48px; }
+.recruit-task-hint { margin-top: 4px; font-size: 36px; font-weight: 400; line-height: 44px; }
+.recruit-popup.is-tiles .recruit-popup-actions { margin-top: auto; }
+.recruit-popup.is-tiles .recruit-popup-btn.is-light {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.recruit-keypad { width: 48px; height: 36px; flex: 0 0 48px; }
+
+/* 장소 세 칸. 팝업 64,762 · 952×834. 고른 칸은 연두. (S-11s 2041:12461 · RUN080) */
+.recruit-popup.is-place {
+  top: 762px;
+  height: 834px;
+  padding: 33px 29px 32px;
+  border: 3px solid #064b57;
+  border-radius: 40px;
+  box-shadow: 0 8px 20px rgba(6, 75, 87, 0.22);
+}
+.recruit-popup.is-place .recruit-popup-title {
+  height: 72px;
+  color: #064b57;
+  font-size: 48px;
+  line-height: 72px;
+}
+.recruit-popup.is-place .recruit-popup-note {
+  height: 44px;
+  margin-top: 4px !important;
+  color: #405957;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 44px;
+}
+.recruit-place-row { display: flex; gap: 24px; margin-top: 155px; }
+.recruit-place-tile {
+  width: 280px;
+  height: 190px;
+  padding: 0 12px;
+  border: 1px solid rgba(5, 77, 89, 0.2);
+  border-radius: 20px;
+  background: #054d59;
+  color: #fff;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 72px;
+  box-shadow: 0 6px 5px rgba(3, 31, 38, 0.22);
+}
+.recruit-place-tile.is-selected { background: #c9ed33; color: #053338; }
+.recruit-popup.is-place .recruit-popup-actions { margin-top: auto; }
+
+/* 준비물 여섯 칸. 팝업 64,762 · 952×834. 고른 칸은 연두. (S-10p 2041:12707 · RUN082) */
+.recruit-popup.is-gear {
+  top: 762px;
+  height: 834px;
+  padding: 33px 29px 32px;
+  border: 3px solid #064b57;
+  border-radius: 40px;
+  box-shadow: 0 8px 20px rgba(6, 75, 87, 0.22);
+}
+.recruit-popup.is-gear .recruit-popup-title {
+  height: 72px;
+  color: #064b57;
+  font-size: 48px;
+  line-height: 72px;
+}
+.recruit-popup.is-gear .recruit-popup-note {
+  height: 44px;
+  margin-top: 4px !important;
+  color: #405957;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 44px;
+}
+.recruit-gear-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 280px);
+  gap: 16px 24px;
+  margin-top: 20px;
+}
+.recruit-popup.is-gear .recruit-popup-actions { margin-top: auto; }
 
 /* 팝업 64,500 · 952×1096 */
 .recruit-popup {
@@ -2449,89 +3014,103 @@ button.my-card-open {
 .recruit-popup-btn.is-light { border: 2px solid #064b57; background: #edf5f0; color: #064b57; }
 .recruit-popup-btn:disabled { opacity: 0.45; }
 
-/* ── 시간 정하기 팝업 (RUN081) ── */
-.recruit-time-range {
-  box-sizing: border-box;
-  height: 112px;
-  margin-top: 48px !important;
-  border: 2px solid #064b57;
-  border-radius: 28px;
-  background: #edf5f0;
-  color: #064b57;
-  font-size: 52px;
-  font-weight: 700;
-  line-height: 108px;
-  text-align: center;
-  white-space: pre;
+/* 시간 팝업 64,762 · 952×834 · 모서리 40. (S-11t 2041:12574 · RUN081) */
+.recruit-popup--time {
+  top: 762px;
+  height: 834px;
+  padding: 17px 29px 32px;
+  border: 3px solid #064b57;
+  border-radius: 40px;
 }
-.recruit-time-range.is-error { border-color: #c44747; color: #c44747; }
-.recruit-time-boxes { display: flex; gap: 24px; margin-top: 24px; }
-.recruit-popup--time .recruit-popup-note { margin-top: 32px !important; }
+.recruit-popup--time .recruit-popup-title {
+  height: 80px;
+  color: #064b57;
+  font-size: 48px;
+  line-height: 80px;
+}
+.recruit-popup--time .recruit-popup-note {
+  height: 52px;
+  margin-top: 0 !important;
+  color: #064b57;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 52px;
+  text-align: center;
+}
+.recruit-popup--time .recruit-popup-note.is-error { color: #c44747; }
+.recruit-time-boxes { display: flex; gap: 24px; margin-top: 48px; }
 .recruit-time-box {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  align-items: center;
   width: 432px;
-  height: 520px;
-  padding: 20px 20px 0;
+  height: 392px;
+  padding: 10px 6px 0;
   border: 2px solid #064b57;
   border-radius: 32px;
   background: #fff;
 }
-.recruit-time-box-title { height: 72px; padding-left: 4px; color: #064b57; font-size: 48px; font-weight: 700; line-height: 72px; }
-.recruit-ampm { display: flex; gap: 12px; margin-top: 16px; }
-.recruit-ampm button {
-  width: 190px;
-  height: 80px;
-  border: 2px solid #064b57;
-  border-radius: 22px;
-  background: #fff;
-  color: #064b57;
-  font-size: 40px;
-  font-weight: 700;
-}
-.recruit-ampm button.is-on { background: #064b57; color: #fff; }
-.recruit-clock { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
-.recruit-spin { display: flex; flex-direction: column; width: 160px; }
+.recruit-time-box-title { width: 100%; height: 56px; color: #064b57; font-size: 48px; font-weight: 700; line-height: 56px; text-align: center; }
+.recruit-clock { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; margin-top: 40px; }
+.recruit-spin { display: flex; flex-direction: column; width: 156px; }
 .recruit-spin button {
-  height: 72px;
+  height: 48px;
   border: 0;
   border-radius: 18px;
   background: #edf5f0;
   color: #064b57;
-  font-size: 44px;
+  font-size: 36px;
   font-weight: 700;
 }
 .recruit-spin span {
   box-sizing: border-box;
-  height: 96px;
+  height: 64px;
   border: 2px solid #064b57;
   border-radius: 20px;
   color: #064b57;
-  font-size: 64px;
+  font-size: 56px;
   font-weight: 700;
-  line-height: 92px;
+  line-height: 60px;
   text-align: center;
 }
-.recruit-clock-colon { width: 40px; color: #064b57; font-size: 64px; font-weight: 700; text-align: center; }
-.recruit-time-box-note { height: 56px; margin-top: 16px !important; padding-left: 4px; color: #1b3529; font-size: 32px; font-weight: 700; line-height: 56px; }
+.recruit-clock-colon { width: 40px; color: #064b57; font-size: 64px; font-weight: 700; line-height: 72px; text-align: center; }
+.recruit-popup--time .recruit-popup-actions { margin-top: auto; }
 
-/* ── RUN076 모집 확인: 흰 카드 64,540 · 952×800 · 안쪽 32, 뒤 블러 1016×864 ── */
+/* ── RUN076 모집 확인 (S-12 1847:11976). 카드 위 문구는 화면 64,460. 카드 안은 30 간격 ── */
 .idle-shell .photo-notice--recruit.photo-notice--recruit-confirm { top: 540px; height: 976px; padding: 32px; }
-.recruit-almost {
+.idle-shell .recruit-almost {
   position: absolute;
-  left: 0;
-  top: -80px;
+  left: -32px; /* 카드 안쪽 여백을 빼서 화면 x64 */
+  top: -112px; /* 카드 내용 시작 572에서 화면 y460 */
+  width: 952px;
+  max-width: none; /* .accessible-text 의 100% 가 952 를 888 로 줄인다 */
+  height: 64px;
   margin: 0;
-  color: var(--maeuli-photo-header-fg);
-  font-size: 40px;
-  font-weight: 500;
+  color: #064b57;
+  font-size: 48px;
+  font-weight: 700;
   line-height: 64px;
+  text-align: center;
 }
-.recruit-who { margin: 0; color: #064b57; font-size: 44px; font-weight: 700; line-height: 62px; }
-.idle-shell .photo-notice--recruit-confirm::before { height: 864px; }
-.idle-shell .photo-notice--recruit .recruit-confirm { justify-content: flex-start; gap: 24px; }
-.recruit-summary { display: flex; flex-direction: column; gap: 24px; margin: 0; }
+.recruit-who {
+  display: flex;
+  align-items: center; /* 줄 80을 칸 88 가운데 */
+  height: 88px;
+  margin: 0;
+  color: #064b57;
+  font-size: 64px;
+  font-weight: 700;
+  line-height: 80px;
+}
+/* 위 규칙(간격 0·양끝 정렬)보다 세게. 시안은 이름·줄·안내·버튼 사이가 30 */
+.idle-shell .photo-notice--recruit .help-screen > .recruit-form.recruit-confirm {
+  flex: 0 0 auto;
+  justify-content: flex-start;
+  gap: 30px;
+  height: auto;
+}
+.recruit-summary { display: flex; flex-direction: column; gap: 30px; margin: 0; }
 .recruit-summary-row { display: grid; grid-template-columns: 160px 704px; gap: 24px; height: 56px; }
 .recruit-summary-row dt,
 .recruit-summary-row dd {
@@ -2544,48 +3123,109 @@ button.my-card-open {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.recruit-confirm-note { margin: 0; color: #064b57; font-size: 40px; font-weight: 700; line-height: 56px; white-space: pre-line; }
+.idle-shell .recruit-confirm-note {
+  height: 112px;
+  margin: 0;
+  color: #064b57;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 56px;
+  white-space: pre-line; /* .accessible-text 의 normal 이 줄바꿈을 지운다 */
+}
 .recruit-confirm-actions { display: grid; grid-template-columns: 432px 432px; gap: 24px; }
 .idle-shell .photo-notice--recruit .recruit-confirm-actions .recruit-next { width: 432px; height: 120px; min-height: 120px; }
 
-/* ── RUN079 날짜 고르기 팝업: 달 이동 줄 y676 · 요일 y772 · 날짜 5줄 y836~1340 ── */
+/* 날짜 팝업 64,762 · 952×834. 칸 112 · 모서리 22. (S-10d 2041:12336 · RUN090) */
 .recruit-popup-note.is-center { text-align: center; }
-.recruit-popup--date .help-month { display: flex; flex-direction: column; flex: 0 0 auto; margin-top: 56px; gap: 0; }
-/* ‹ 120 · 제목 600 · › 120, 높이 80 */
-.recruit-popup--date .help-month-bar { display: grid; grid-template-columns: 120px 600px 120px; justify-content: space-between; align-items: center; height: 80px; }
-.recruit-popup--date .help-month-nav {
-  width: 120px; height: 80px; padding: 0; border: 0; border-radius: 20px;
-  background: transparent; color: #064b57;
+.recruit-popup--date {
+  top: 762px;
+  height: 834px;
+  padding: 28px 32px 32px;
+  border: 0;
+  border-radius: 32px;
+  box-shadow: 0 8px 20px rgba(6, 75, 87, 0.22);
 }
-.recruit-popup--date .help-month-nav svg { width: 48px; height: 48px; stroke-width: 3; }
-.recruit-popup--date .help-month-title { color: #064b57; font-size: 40px; font-weight: 700; line-height: 80px; text-align: center; }
-/* 요일 120 칸 · 사이 8 */
-.recruit-popup--date .help-month-week { display: grid; grid-template-columns: repeat(7, 120px); gap: 8px; height: 48px; margin-top: 16px; }
-.recruit-popup--date .help-month-week span { color: #064b57 !important; font-size: 40px; font-weight: 700; line-height: 48px; text-align: center; }
-/* 날짜 칸 120×88 · 줄 사이 16. 6줄인 달은 같은 높이 504 안에 줄여 넣는다 */
+.recruit-popup--date .recruit-popup-title {
+  height: 88px;
+  color: #1b3529;
+  font-size: 54px;
+  line-height: 88px;
+}
+.recruit-popup--date .help-month { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin-top: 12px; gap: 0; }
+.recruit-popup--date .help-month-bar { display: grid; grid-template-columns: 80px 1fr 80px; align-items: center; height: 60px; }
+.recruit-popup--date .help-month-nav {
+  width: 80px; height: 60px; padding: 0; border: 0; border-radius: 0;
+  background: transparent; color: #1b3529; font-size: 46px; font-weight: 700; line-height: 60px;
+}
+.recruit-popup--date .help-month-nav:disabled { opacity: 0.35; }
+.recruit-popup--date .help-month-title { color: #1b3529; font-size: 46px; font-weight: 700; line-height: 60px; text-align: center; }
+.recruit-popup--date .help-month-week { display: grid; grid-template-columns: repeat(7, 112px); gap: 12px; height: 48px; margin-top: 12px; justify-content: center; }
+.recruit-popup--date .help-month-week span { color: #1b3529 !important; font-size: 36px; font-weight: 700; line-height: 48px; text-align: center; }
 .recruit-popup--date .help-month-grid {
   display: grid;
-  grid-template-columns: repeat(7, 120px);
-  grid-auto-rows: minmax(0, 1fr);
-  column-gap: 8px;
-  row-gap: 16px;
-  height: 504px;
-  margin-top: 16px;
+  grid-template-columns: repeat(7, 112px);
+  grid-template-rows: 112px 112px;
+  gap: 12px;
+  height: 236px;
+  margin-top: 12px;
+  justify-content: center;
+  overflow: hidden;
 }
 .recruit-popup--date .help-month-day {
-  width: 120px; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: 24px;
-  background: transparent; color: #064b57 !important;
-  font-size: 40px; font-weight: 700; line-height: 64px;
+  width: 112px; height: 112px; min-height: 112px; padding: 0;
+  border: 2px solid #667870; border-radius: 22px;
+  background: #fff; color: #1b3529 !important;
+  font-size: 42px; font-weight: 700; line-height: 108px;
 }
-.recruit-popup--date .help-month-day.is-selected { background: #064b57; color: #fff !important; }
-/* 지난 날·오늘은 고를 수 없음 (시안에 없는 상태 — 흐리게만) */
-.recruit-popup--date .help-month-day.is-past { opacity: 0.3; }
-.recruit-popup--date .recruit-popup-note { margin-top: 16px !important; }
+.recruit-popup--date .help-month-day.is-selected { border-color: #064b57; background: #064b57; color: #fff !important; opacity: 1; }
+.recruit-popup--date .help-month-day.is-past { background: #f7f4f1; opacity: 0.42; }
+.recruit-popup--date .recruit-popup-note {
+  height: 70px;
+  margin-top: 16px !important;
+  color: #064b57;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 70px;
+}
+.recruit-popup--date .recruit-popup-actions { margin-top: 0; }
+/* 쪽 표시는 고른 날짜와 아래 두 버튼 사이 가운데. 색은 날짜 팝업 버튼. (2111:37189 · RUN090) */
+.recruit-date-pages {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 48px;
+  min-height: 56px;
+}
+.recruit-date-page {
+  width: 200px;
+  height: 56px;
+  border: 2px solid #064b57;
+  border-radius: 18px;
+  background: #edf5f0;
+  color: #064b57;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 52px;
+  box-shadow: 0 4px 3px rgba(6, 75, 87, 0.22);
+}
+.recruit-date-page:disabled {
+  border-color: rgba(6, 75, 87, 0.22);
+  color: rgba(6, 75, 87, 0.4);
+  box-shadow: none;
+}
+.recruit-date-page-label {
+  min-width: 110px;
+  color: #064b57;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 56px;
+  text-align: center;
+}
 
 /* ── RUN083 모집 완료 카드 (64,540 · 952×800). 위치는 시안 y 값을 그대로 띄움으로 옮김 ── */
 .idle-shell .photo-notice--recruit .recruit-done { align-items: center; justify-content: flex-start; gap: 0; padding-top: 0; }
 .idle-shell .photo-notice--recruit-confirm:has(.recruit-done) { height: 800px; padding-top: 24px; }
-.idle-shell .photo-notice--recruit-confirm:has(.recruit-confirm)::before { height: 1040px; }
 .recruit-done p { margin: 0; text-align: center; }
 .recruit-done-icon { width: 176px; height: 176px; }                                   /* y564 */
 .recruit-done-title { margin-top: 4px !important; height: 96px; color: #1b3529; font-size: 56px; font-weight: 700; line-height: 96px; } /* y744 */
@@ -3099,3 +3739,892 @@ button.my-card-open {
 }
 .photo-notice-row.is-line .photo-notice-view { position: absolute; top: 47px; right: 32px; }
 .photo-notice--board.is-feed .photo-notice-pager { height: 128px; margin-top: 22px; }
+
+/* D-01 분류·상품 고르기. 좌표는 1080×1920 화면 기준이고, 판 안에서는 32, 464를 뺀 값이다. */
+.market-pick-host {
+  position: absolute;
+  inset: 0;
+}
+
+.market-pick-panel {
+  position: absolute;
+  left: 32px;
+  top: 464px;
+  width: 1016px;
+  height: 1149px;
+  box-sizing: border-box;
+  border: 1px solid rgba(27, 53, 41, 0.12);
+  border-radius: 56px;
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.market-pick-steps {
+  position: absolute;
+  top: 36px;
+  left: 0;
+  width: 1016px;
+  height: auto;
+  gap: 0;
+}
+
+.market-pick-steps .photo-step-arrow {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}
+
+.market-pick-steps .photo-step b {
+  font-size: 40px;
+  line-height: 52px;
+}
+
+.market-pick-steps .photo-step.is-now b {
+  font-weight: 700;
+}
+
+.market-pick-steps .photo-step.is-next b,
+.market-pick-steps .photo-step.is-done b {
+  font-weight: 500;
+}
+
+.market-pick-steps .photo-step.is-next .photo-step-ball,
+.market-pick-steps .photo-step.is-done .photo-step-ball {
+  border: 2px solid rgba(96, 117, 106, 0.55);
+  background: #fff;
+  color: #1b3529;
+  opacity: 1;
+  filter: none;
+}
+
+.market-pick-steps .photo-step-check {
+  display: none;
+}
+
+.market-pick-bag {
+  position: absolute;
+  left: 24px;
+  top: 221px;
+  display: flex;
+  flex-direction: column;
+  width: 968px;
+  height: 201px;
+  box-sizing: border-box;
+  padding: 28px 32px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 32px;
+  background: rgba(9, 61, 46, 0.78);
+  color: #fff;
+  backdrop-filter: blur(12px);
+}
+
+.market-pick-bag-top,
+.market-pick-bag-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.market-pick-bag-foot {
+  justify-content: flex-end;
+  margin-top: auto;
+}
+
+.market-pick-bag-title {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 40px;
+}
+
+.market-pick-bag-count,
+.market-pick-confirm,
+.market-pick-amount {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+}
+
+.market-pick-bag-count {
+  font-size: 24px;
+  font-weight: 500;
+}
+
+.market-pick-confirm,
+.market-pick-amount {
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.market-pick-bag-line {
+  margin: 18px 0 0;
+  overflow: hidden;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 34px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.market-pick-yellow {
+  position: absolute;
+  left: 24px;
+  top: 431px;
+  display: flex;
+  align-items: center;
+  width: 720px;
+  height: 72px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 24px;
+  overflow: hidden;
+  border-radius: 28px;
+  background: #e4f33f;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.28);
+  color: #1b3529;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 36px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.market-pick-yellow.is-member {
+  font-size: 30px;
+}
+
+.market-pick-grid {
+  position: absolute;
+  left: 24px;
+  top: 523px;
+  display: grid;
+  grid-template-columns: 312px 312px 312px;
+  gap: 16px;
+}
+
+.market-pick-grid.is-products {
+  top: 524px;
+}
+
+.market-pick-cat,
+.market-pick-card {
+  position: relative;
+  width: 312px;
+  height: 204px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border-radius: 22px;
+  text-align: left;
+}
+
+.market-pick-cat {
+  border: 1px solid rgba(27, 53, 41, 0.3);
+  background: #dbebe0;
+  box-shadow: 0 6px 0 rgba(27, 53, 41, 0.18);
+}
+
+.market-pick-cat.is-pressed {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 rgba(27, 53, 41, 0.18);
+}
+
+.market-pick-cat-name {
+  position: absolute;
+  top: 20px;
+  left: 24px;
+  color: #1b3529;
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 40px;
+}
+
+.market-pick-cat-sample {
+  position: absolute;
+  inset: 64px 12px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1b3529;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 48px;
+  white-space: pre-line;
+  text-align: center;
+}
+
+.market-pick-card {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 16px 12px;
+  border: 1px solid rgba(27, 53, 41, 0.16);
+  background: #f7f4f1;
+}
+
+.market-pick-name {
+  margin: 0;
+  color: #1b3529;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 40px;
+}
+
+.market-pick-price {
+  margin: 4px 0 0;
+  color: #1b3529;
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 32px;
+}
+
+.market-pick-qty {
+  margin-top: auto;
+  justify-content: space-between;
+}
+
+.market-pick-qty .market-step {
+  width: 72px;
+  min-width: 72px;
+  height: 72px;
+  border: 0;
+  border-radius: 18px;
+  background: #064b57;
+  box-shadow: 0 2px 0 rgba(27, 53, 41, 0.35);
+  color: #fff;
+}
+
+.market-pick-qty .market-step span {
+  color: #fff;
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 42px;
+}
+
+.market-pick-qty .market-step.is-pressed {
+  background: #043844;
+}
+
+/* 수량이 0이면 [−]만 흐리게. 담기면 양쪽 다 청록이다. */
+.market-pick-qty.is-zero .market-step:first-child {
+  background: #c8c2bb;
+  box-shadow: none;
+}
+
+.market-pick-qty .market-qty {
+  color: #1b3529;
+  font-size: 36px;
+  font-weight: 700;
+}
+
+.market-pick-hint,
+.market-pick-fail {
+  position: absolute;
+  left: 24px;
+  top: 980px;
+  width: 968px;
+  margin: 0;
+  color: #1b3529;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 36px;
+}
+
+.market-pick-pager {
+  position: absolute;
+  top: 965px;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  width: 1016px;
+}
+
+.market-pick-page,
+.market-pick-page-now {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 200px;
+  height: 56px;
+  box-sizing: border-box;
+  border-radius: 18px;
+  font-size: 26px;
+  font-weight: 500;
+}
+
+.market-pick-page {
+  border: 1px solid rgba(27, 53, 41, 0.35);
+  background: #f7f4f1;
+  color: #1b3529;
+}
+
+.market-pick-page:disabled {
+  opacity: 0.35;
+}
+
+.market-pick-page-now {
+  background: #064b57;
+  color: #fff;
+}
+
+.market-pick-actions {
+  position: absolute;
+  top: 1042px;
+  left: 24px;
+  display: flex;
+  gap: 24px;
+}
+
+.market-pick-action {
+  width: 472px;
+  height: 72px;
+  border: 1px solid #1b3529;
+  border-radius: 28px;
+  background: #f7f4f1;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+  color: #1b3529;
+  font-size: 34px;
+  font-weight: 500;
+}
+
+.market-pick-action span {
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 42px;
+}
+
+.market-pick-action:disabled {
+  opacity: 0.4;
+}
+
+.market-pick-empty {
+  position: absolute;
+  top: 523px;
+  left: 24px;
+  width: 968px;
+  min-height: 0;
+  height: 480px;
+  padding: 12px 24px;
+}
+
+/* 빈 분류는 칸을 남겨 두고, 오른쪽 위에만 없음을 적는다. */
+.market-pick-cat-empty {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  color: #60756a;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 32px;
+}
+
+/* 안내 카드가 떠 있으면 판 안은 보이기만 하고 눌리지 않는다. */
+.market-pick-panel .is-frozen {
+  pointer-events: none;
+}
+
+/* 가림은 흰 판 안만. [메뉴]·[뒤로]는 판 밖이라 그대로 눌린다. */
+.market-state-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: 56px;
+  background: rgb(154 160 165 / 55%);
+}
+
+.market-state-card {
+  position: absolute;
+  left: 32px;
+  top: 156px;
+  width: 952px;
+  height: 620px;
+  box-sizing: border-box;
+  border: 2px solid #bfd6c9;
+  border-radius: 28px;
+  background: rgba(247, 251, 245, 0.98);
+  box-shadow: 0 8px 28px var(--c-ink-a16);
+}
+
+.market-state-card .accessible-text.market-state-title {
+  position: absolute;
+  top: 52px;
+  left: 48px;
+  width: 856px;
+  max-width: 856px;
+  margin: 0;
+  color: #1b3529;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 78px;
+  white-space: nowrap;
+}
+
+.market-state-card .accessible-text.market-state-body {
+  position: absolute;
+  top: 151px;
+  left: 48px;
+  width: 856px;
+  max-width: 856px;
+  margin: 0;
+  color: #1b3529;
+  font-size: 32px;
+  font-weight: 700;
+  /* 줄간 1.2 는 글꼴 내림이 3px 잘린다. 40px 로 두고 아래 여백을 더한다. */
+  line-height: 40px;
+  padding-bottom: 4px;
+  white-space: pre-line;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.market-state-actions {
+  position: absolute;
+  top: 486px;
+  left: 0;
+  width: 952px;
+  height: 72px;
+}
+
+.market-state-btn {
+  position: absolute;
+  top: 0;
+  width: 408px;
+  height: 72px;
+  border: 2px solid #1b3529;
+  border-radius: 28px;
+  background: #f7f4f1;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+  color: #1b3529;
+  font-size: 34px;
+  font-weight: 500;
+}
+
+.market-state-actions.is-one .market-state-btn {
+  left: 272px;
+}
+
+.market-state-actions:not(.is-one) .market-state-btn:first-child {
+  left: 48px;
+}
+
+.market-state-actions:not(.is-one) .market-state-btn:last-child {
+  left: 496px;
+}
+
+.market-state-btn span {
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 42px;
+}
+
+.market-state-btn.is-pressed {
+  transform: translateY(4px);
+  box-shadow: 0 4px 0 rgba(27, 53, 41, 0.35);
+}
+
+/* 장바구니·신청내역은 흰 판 밖 팝업이라 화면 전체를 가린다. */
+.market-cart-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: rgb(154 160 165 / 55%);
+}
+
+.market-cart-popup {
+  position: absolute;
+  left: 64px;
+  top: 400px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 952px;
+  height: 1200px;
+  padding: 32px 48px 28px;
+  overflow: hidden;
+  border-radius: 28px;
+  background: #fff;
+  box-shadow: 0 8px 28px var(--c-ink-a16);
+}
+
+.market-cart-title {
+  margin: 0;
+  color: #1b3529;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 78px;
+}
+
+.market-cart-guide,
+.market-cart-edit,
+.market-cart-repeat {
+  margin: 0;
+  color: #1b3529;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 40px;
+}
+
+.market-cart-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.market-cart-line {
+  position: relative;
+  box-sizing: border-box;
+  width: 856px;
+  height: 120px;
+  border: 2px solid rgba(27, 53, 41, 0.16);
+  border-radius: 22px;
+  background: #fff;
+}
+
+.market-cart-line.is-cancelled .market-cart-name,
+.market-cart-line.is-cancelled .market-cart-amount,
+.market-cart-line.is-cancelled .market-cart-fixed {
+  color: #8a978f;
+}
+
+.market-cart-copy {
+  position: absolute;
+  top: 16px;
+  left: 20px;
+  width: 280px;
+}
+
+.market-cart-name {
+  margin: 0;
+  overflow: hidden;
+  color: #1b3529;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 44px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.market-cart-meta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.market-cart-unit {
+  color: #60756a;
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 36px;
+}
+
+.market-cart-status {
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: #e4f1ea;
+  color: #1b3529;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 28px;
+}
+
+.market-cart-qty {
+  position: absolute;
+  top: 28px;
+  left: 300px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.market-cart-step {
+  width: 64px;
+  height: 64px;
+  border: 0;
+  border-radius: 18px;
+  background: #064b57;
+  color: #fff;
+  font-size: 40px;
+  font-weight: 700;
+}
+
+.market-cart-step:disabled {
+  opacity: 0.35;
+}
+
+.market-cart-step.is-pressed {
+  transform: translateY(2px);
+}
+
+.market-cart-count,
+.market-cart-fixed {
+  width: 72px;
+  margin: 0;
+  color: #1b3529;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 44px;
+  text-align: center;
+}
+
+.market-cart-fixed {
+  position: absolute;
+  top: 36px;
+  left: 340px;
+  width: auto;
+  font-size: 32px;
+}
+
+.market-cart-amount {
+  position: absolute;
+  top: 40px;
+  right: 76px;
+  margin: 0;
+  color: #1b3529;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 44px;
+}
+
+.market-cart-x {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 56px;
+  height: 56px;
+  border: 2px solid rgba(27, 53, 41, 0.3);
+  border-radius: 28px;
+  background: #fff;
+  color: #60756a;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.market-cart-sum {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 16px;
+  padding: 16px 20px;
+  border-radius: 24px;
+  background: #e4f1ea;
+}
+
+.market-cart-sum-left,
+.market-cart-sum-label {
+  margin: 0;
+  color: #1b3529;
+  font-size: 30px;
+  font-weight: 500;
+}
+
+.market-cart-sum-label {
+  font-size: 28px;
+  text-align: right;
+}
+
+.market-cart-sum-won {
+  margin: 0;
+  color: #1b3529;
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 56px;
+  text-align: right;
+}
+
+.market-cart-sum-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #60756a;
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 34px;
+}
+
+.market-cart-pager {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+}
+
+.market-cart-page {
+  width: 160px;
+  height: 56px;
+  border: 2px solid #1b3529;
+  border-radius: 16px;
+  background: #f7f4f1;
+  color: #1b3529;
+  font-size: 28px;
+  font-weight: 500;
+}
+
+.market-cart-page:disabled {
+  opacity: 0.35;
+}
+
+.market-cart-page-now {
+  min-width: 140px;
+  color: #1b3529;
+  font-size: 28px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.market-cart-actions {
+  display: flex;
+  gap: 40px;
+  margin-top: auto;
+}
+
+.market-cart-back,
+.market-cart-next,
+.market-cart-empty-go {
+  width: 408px;
+  height: 72px;
+  border: 2px solid #1b3529;
+  border-radius: 28px;
+  background: #f7f4f1;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+  color: #1b3529;
+  font-size: 34px;
+  font-weight: 500;
+}
+
+.market-cart-next {
+  background: #064b57;
+  color: #fff;
+}
+
+.market-cart-next:disabled,
+.market-cart-back:disabled {
+  opacity: 0.4;
+}
+
+.market-cart-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  align-items: flex-start;
+  padding: 24px 0;
+}
+
+.market-cart-empty-title {
+  margin: 0;
+  color: #1b3529;
+  font-size: 40px;
+  font-weight: 700;
+}
+
+.market-cart-visit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  width: 856px;
+  min-height: 96px;
+  padding: 16px 20px;
+  border: 2px solid rgba(27, 53, 41, 0.16);
+  border-radius: 22px;
+  background: #fff;
+  text-align: left;
+}
+
+.market-cart-visit-title {
+  color: #1b3529;
+  font-size: 32px;
+  font-weight: 700;
+}
+
+.market-cart-visit-sum {
+  color: #60756a;
+  font-size: 26px;
+  font-weight: 500;
+}
+
+.market-cart-ask {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background: rgb(154 160 165 / 55%);
+}
+
+.market-cart-ask-card {
+  position: absolute;
+  left: 64px;
+  top: 620px;
+  box-sizing: border-box;
+  width: 952px;
+  height: 620px;
+  border: 2px solid #bfd6c9;
+  border-radius: 28px;
+  background: rgba(247, 251, 245, 0.98);
+  box-shadow: 0 8px 28px var(--c-ink-a16);
+}
+
+.market-cart-ask-title {
+  position: absolute;
+  top: 52px;
+  left: 48px;
+  margin: 0;
+  color: #1b3529;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 72px;
+}
+
+.market-cart-ask-name {
+  position: absolute;
+  top: 170px;
+  left: 48px;
+  width: 856px;
+  margin: 0;
+  color: #1b3529;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 52px;
+}
+
+.market-cart-ask-hint {
+  position: absolute;
+  top: 240px;
+  left: 48px;
+  width: 856px;
+  margin: 0;
+  color: #1b3529;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 36px;
+}
+
+.market-cart-ask-actions {
+  position: absolute;
+  top: 486px;
+  left: 0;
+  width: 952px;
+  height: 72px;
+}
+
+.market-cart-ask-no,
+.market-cart-ask-yes {
+  position: absolute;
+  top: 0;
+  width: 408px;
+  height: 72px;
+  border: 2px solid #1b3529;
+  border-radius: 28px;
+  background: #f7f4f1;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+  color: #1b3529;
+  font-size: 34px;
+  font-weight: 500;
+}
+
+.market-cart-ask-no {
+  left: 48px;
+}
+
+.market-cart-ask-yes {
+  left: 496px;
+}

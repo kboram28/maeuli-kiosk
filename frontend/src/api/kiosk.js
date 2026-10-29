@@ -346,7 +346,7 @@ export const getMarketProducts = (q = {}) =>
 export const getMarketCart = (visitId) =>
   api('/api/market/cart', { query: { visit_id: visitId } });
 
-/** 상품 또는 별도 물품을 서버 장바구니에 담는다. 별도 물품은 상품 번호 없이 이름만 보낸다. */
+/** 상품을 서버 장바구니에 담는다. requestedName 은 VITE_MARKET_EXTRA_ON=true 일 때만 씀. */
 export const addMarketCartItem = ({ visitId, productId, quantity, requestedName, freeText }) =>
   api('/api/market/cart/items', {
     method: 'POST',
@@ -401,10 +401,18 @@ export const getMyMarketRequests = (q = {}) =>
 
 /**
  * 내 신청 현황 한눈에 보기. GET /api/me/applications
- * 품앗이 지원·마트 주문·농기계 신청을 카테고리로 나눠 준다. 복지 관심은 이 화면에 그리지 않는다.
+ * 품앗이 지원·마트 주문·농기계 신청을 카테고리로 나눠 준다. 복지 관심은 신청 내역 탭에 섞지 않는다.
  */
 export const getMyApplications = () => api('/api/me/applications');
   // → { pumasi[], market[], equipment[], welfare[], total_count }
+
+/** API-MBR-10 내 정보. 생년월일·전화번호는 아직 없다. */
+export const getMyProfile = () => api('/api/me/profile');
+  // → { display_name, village_name, registration_status{code,label}, interests[], last_confirmed_at, sentences[] }
+
+/** API-HLP-04 내 품앗이 기록. 참여 완료만 센다. */
+export const getMyHelpBalance = (limit = 3) => api('/api/me/help-balance', { query: { limit } });
+  // → { received, given, to_give, recent[{ help_request_id, role, work_date, task, counterpart_display_name }], sentences[] }
 
 /** API-MKT-06 신청한 품목의 수량을 바꾸거나 그 줄만 취소한다. */
 export const patchMarketRequestItem = (itemId, { expectedVersion, action, quantity }) =>
@@ -443,3 +451,11 @@ export const getWelfarePrograms = (q = {}) =>
 /** MVP-17 복지 정보 내용 */
 export const getWelfareProgram = (programId) =>
   api(`/api/welfare-programs/${programId}`);
+
+/** 복지 관심 등록. 상세의 [소식 저장]이 쓴다. → { program_id, interested:true } */
+export const addWelfareInterest = (programId) =>
+  api(`/api/welfare-programs/${programId}/interest`, { method: 'POST' });
+
+/** 복지 관심 해제. → { program_id, interested:false } */
+export const removeWelfareInterest = (programId) =>
+  api(`/api/welfare-programs/${programId}/interest`, { method: 'DELETE' });

@@ -29,6 +29,9 @@ DEFAULTS: dict[str, str] = {
     "identity.face_fail_lock_window_minutes": "10",
     "identity.face_fail_lock_count": "10",
     "identity.face_fail_lock_minutes": "10",
+    # [백엔드 추가] 261027 — 프론트 VITE_MARKET_EXTRA_ON과 짝. PM 결정으로 지금은 공동구매
+    # 목록에 없는 물건(별도 물품) 요청을 막아 두되, 코드는 지우지 않고 값만 바꿔 다시 켤 수 있게 둔다.
+    "market.free_text_on": "true",
 }
 
 

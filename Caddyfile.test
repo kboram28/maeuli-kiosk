@@ -1,0 +1,12 @@
+# [백엔드 추가] 261027 — DA013 격리 시험환경 전용. 운영 Caddyfile과 같은 패턴
+# (api는 백엔드로, 나머지는 프론트 정적 파일로) — 포트 8002에서 화면과 API를 같은 주소로 묶어서 보여준다.
+:80 {
+    handle /api/* {
+        reverse_proxy api-test:8000
+    }
+    handle {
+        root * /srv/frontend
+        try_files {path} /index.html
+        file_server
+    }
+}

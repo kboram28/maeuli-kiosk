@@ -82,6 +82,29 @@ def _already_processed() -> AppError:
     return AppError("ALREADY_PROCESSED", 409, "수령 기록이 끝난 품목", "none", ["이미 처리된 품목이에요."])
 
 
+def _item_not_replied() -> AppError:
+    # [백엔드 추가] 261027 — 프론트 지적(FE→BE 7-3 Q1): 회신(READY·OUT_OF_STOCK)도 안 한
+    # 품목이 바로 수령 기록될 수 있던 문제. 회신된 품목만 수령 기록할 수 있게 막는다.
+    return AppError("ITEM_NOT_REPLIED", 409, "회신하지 않은 품목", "none", ["아직 회신하지 않은 품목이에요."])
+
+
+# [백엔드 추가] 261027 — 프론트 요청(FE→BE 7-3 Q5): openapi 오류 응답 예시.
+_FORBIDDEN_EXAMPLE = {"description": "역할·소속 마트/마을이 맞지 않음", "content": {"application/json": {"example": {
+    "error_code": "PERMISSION_DENIED", "message": "역할 또는 행위 권한이 없음", "next_action": "none"}}}}
+_REPLIES_RESPONSES = {
+    403: _FORBIDDEN_EXAMPLE,
+    409: {"description": "마감 전이거나 이미 처리된 품목", "content": {"application/json": {"example": {
+        "error_code": "VISIT_NOT_CLOSED", "message": "요청 마감 전이라 마트 회신·수령 기록 불가",
+        "next_action": "retry", "user_sentences": ["요청 마감 뒤에 할 수 있어요."]}}}},
+}
+_RECEIPTS_RESPONSES = {
+    403: _FORBIDDEN_EXAMPLE,
+    409: {"description": "마감 전 · 회신 안 한 품목 · Idempotency-Key 재사용", "content": {"application/json": {"example": {
+        "error_code": "ITEM_NOT_REPLIED", "message": "회신하지 않은 품목", "next_action": "none",
+        "user_sentences": ["아직 회신하지 않은 품목이에요."]}}}},
+}
+
+
 # ── 재주문: 다음 OPEN 방문 장바구니에 그대로 담는다 (원래 품목과 연결하지 않음) ──
 async def _reorder_to_next_visit(db: AsyncSession, member_id: str, village_id: str | None,
                                  product_id: str | None, requested_name: str | None,
@@ -261,7 +284,7 @@ async def _visit_item_status_counts(db: AsyncSession, visit_id: str) -> dict[str
 
 
 @router.post("/visits/{visit_id}/replies", response_model=RepliesOut,
-             summary="API-MKT-11 품목 회신 (준비 완료·품절)")
+             summary="API-MKT-11 품목 회신 (준비 완료·품절)", responses=_REPLIES_RESPONSES)
 async def reply_items(visit_id: str, data: RepliesIn,
                       account: AdminAccount = Depends(require_roles("MART_STAFF")),
                       db: AsyncSession = Depends(get_session)):
@@ -356,7 +379,7 @@ async def _idempotency_save(idempotency_key: str | None, payload: dict, response
 
 
 @router.post("/visits/{visit_id}/receipts", response_model=ReceiptsOut,
-             summary="API-MKT-12 수령 기록")
+             summary="API-MKT-12 수령 기록", responses=_RECEIPTS_RESPONSES)
 async def record_receipts(visit_id: str, data: ReceiptsIn,
                           idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
                           account: AdminAccount = Depends(require_roles("MART_STAFF")),
@@ -378,9 +401,13 @@ async def record_receipts(visit_id: str, data: ReceiptsIn,
         req = await db.get(MarketRequest, item.request_id) if item else None
         if item is None or req is None or req.visit_id != visit.visit_id:
             raise validation_failed([{"field": "item_id", "reason": "not_found_in_visit"}])
+        if item.item_status not in ("READY", "OUT_OF_STOCK"):
+            raise _item_not_replied()
 
         item.item_status = "RECEIVED" if rec.result == "received" else "NOT_RECEIVED"
-        note_parts = []
+        # [백엔드 수정] 261027 — 프론트 지적(FE→BE 7-3 Q2): 수령 기록이 회신 때 남긴 mart_note를
+        # 통째로 덮어써서 품절 안내 등이 사라지던 문제. 기존 메모 뒤에 덧붙인다.
+        note_parts = [item.mart_note] if item.mart_note else []
         if rec.received_quantity is not None:
             note_parts.append(f"수령 {rec.received_quantity}개")
         if rec.note:

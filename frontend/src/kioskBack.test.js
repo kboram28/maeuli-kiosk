@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kioskBackTarget } from './kioskBack';
+import { kioskBackTarget, marketCatalogBack } from './kioskBack';
 
 describe('kioskBackTarget', () => {
   it('대분류 하위 화면은 그 첫 화면으로 간다', () => {
@@ -15,6 +15,15 @@ describe('kioskBackTarget', () => {
     expect(kioskBackTarget('E-01')).toBe('A-05');
     expect(kioskBackTarget('D-00')).toBe('A-05');
     expect(kioskBackTarget('A-10')).toBe('A-05');
+  });
+
+  it('D-01 분류 고르기는 공동구매 첫 화면으로 간다', () => {
+    expect(marketCatalogBack('')).toBe('D-00');
+    expect(marketCatalogBack(null)).toBe('D-00');
+  });
+
+  it('D-01 상품 고르기는 화면을 옮기지 않는다', () => {
+    expect(marketCatalogBack('veg')).toBeNull();
   });
 
   it('대분류가 아닌 화면은 목적지를 정하지 않는다', () => {

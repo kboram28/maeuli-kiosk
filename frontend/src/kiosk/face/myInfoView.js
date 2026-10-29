@@ -12,3 +12,8 @@ export function myInfoView({ faceOn, method, registered }) {
   if (registered) return 'manage';
   return 'register';
 }
+
+// S-35n [얼굴 등록 관리]. 번호 로그인에 얼굴이 있을 때만 P-20 팝업. 나머지는 face 패널.
+export function faceManageEntry(view) {
+  return view === 'manage' ? 'popup' : 'face';
+}

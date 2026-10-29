@@ -1,12 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { getWelfareProgram, getWelfarePrograms } from '../api/kiosk';
+import { addWelfareInterest, getMyApplications, getWelfareProgram, getWelfarePrograms } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
+import { isMember, isSessionEnded, needsIdentity, openIdentityHere } from '../guestAccess';
 import { toKoreanDate } from '../helpFormat';
+import { welfareRowsFromApplications } from '../kiosk/face/myApplicationRows';
 import { WELFARE_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
-import { useSpokenLines } from '../kiosk/speech/announce';
+import { announce, useSpokenLines } from '../kiosk/speech/announce';
 import HelpPress from './HelpPress';
+import IconButton from './IconButton';
+import iconBookmark from '../assets/photo/icon-bookmark.svg';
 import NoticeShell from './NoticeShell';
 
 function kstToday() {
@@ -151,7 +155,11 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
 function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
   const [item, setItem] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const isSubmittingRef = useRef(false);
   useSpokenLines(failed, ['잠시 문제가 생겼어요', '지금은 복지 정보를 불러오지 못했어요.']);
+  useSpokenLines(saveError, ['저장하지 못했어요. 다시 눌러 주세요.']);
 
   useEffect(() => {
     const programId = window.sessionStorage.getItem(WELFARE_ID_KEY);
@@ -170,8 +178,46 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
         if (!alive) return;
         setFailed(true);
       });
+    if (isMember()) {
+      getMyApplications()
+        .then((data) => {
+          if (!alive) return;
+          const known = welfareRowsFromApplications(data).some((row) => row.programId === programId);
+          if (known) setSaved(true);
+        })
+        .catch(() => {
+          // 관심 목록을 못 읽어도 버튼은 「소식 저장」으로 둔다.
+        });
+    }
     return () => { alive = false; };
   }, []);
+
+  const saveInterest = async () => {
+    if (saved) return;
+    if (!isMember()) {
+      openIdentityHere();
+      return;
+    }
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+    setSaveError(false);
+    try {
+      const programId = window.sessionStorage.getItem(WELFARE_ID_KEY);
+      const res = await addWelfareInterest(programId);
+      if (res?.interested !== true) throw new Error('WELFARE_SAVE_FAILED');
+      setSaved(true);
+      announce(['저장했어요. 내 정보의 저장한 소식에서 다시 볼 수 있어요.'], { caption: false, listenAfter: false });
+    } catch (err) {
+      if (needsIdentity(err)) {
+        openIdentityHere();
+        return;
+      }
+      if (isSessionEnded(err)) return;
+      setSaveError(true);
+    } finally {
+      isSubmittingRef.current = false;
+    }
+  };
 
   return (
     <NoticeShell
@@ -201,6 +247,10 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
           <DetailRow label="쉽게 말하면" value={item.target_summary} />
           {item.as_of ? (
             <AccessibleText className="welfare-asof">{`기준 ${toKoreanDate(item.as_of)}`}</AccessibleText>
+          ) : null}
+          <IconButton icon={iconBookmark} label={saved ? '저장했어요' : '소식 저장'} onActivate={saveInterest} />
+          {saveError ? (
+            <AccessibleText className="welfare-save-error">저장하지 못했어요. 다시 눌러 주세요.</AccessibleText>
           ) : null}
           <HelpPress className="notice-ghost" label="목록으로" onActivate={() => goToScreen('W-01')} />
         </article>

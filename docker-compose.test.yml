@@ -1,0 +1,65 @@
+# [백엔드 추가] 261027 — DA013 격리 시험환경. 운영(docker-compose.yml)과 DB·Redis·포트를
+# 완전히 분리한 별도 스택이다. 코드(이미지)는 운영과 같은 Dockerfile을 쓰지만, 담는 데이터는
+# 전부 합성(SYNTHETIC_ONLY) 시험 자료다. STT·TTS는 상태가 없는(stateless) 모델 서버라 운영 것을
+# 그대로 같이 쓴다(mai_default 네트워크로 연결) — 회원 데이터를 안 건드리니 분리할 이유가 없다.
+#
+# 띄우기: docker compose -f docker-compose.test.yml --env-file .env.test up -d --build
+# 끄기:   docker compose -f docker-compose.test.yml down          (데이터까지 지우려면 -v 추가)
+services:
+  api-test:
+    build: .
+    env_file: .env.test
+    ports: ["8001:8000"]
+    depends_on:
+      db-test: { condition: service_healthy }
+      redis-test: { condition: service_started }
+    restart: unless-stopped
+    networks:
+      - default
+      - mai_default   # 운영 stt·tts 컨테이너에 접속하기 위해 운영 네트워크에도 들어간다
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  db-test:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      TZ: UTC
+    volumes:
+      - pgdata_test:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis-test:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata_test:/data]
+    restart: unless-stopped
+
+  # [백엔드 추가] 261027 — 화면까지 같이 테스트하고 싶을 때만 띄운다. 운영 Caddy와 같은 패턴으로
+  # 프론트 정적 파일(frontend-test/dist)을 서빙하고 /api는 api-test로 넘긴다. 8001(api-test
+  # 직접 접속, Swagger용)은 그대로 두고 8002를 추가로 연다 — 기존 접속에 영향 없음.
+  # 띄우기 전에 프론트를 frontend-test/dist 에 따로 빌드해 둬야 한다(README_da013_test_ui.md 참고).
+  caddy-test:
+    image: caddy:2
+    ports: ["8002:80"]
+    volumes:
+      - ./Caddyfile.test:/etc/caddy/Caddyfile:ro
+      - ./frontend-test/dist:/srv/frontend:ro
+    depends_on: [api-test]
+    restart: unless-stopped
+
+volumes:
+  pgdata_test: {}
+  redisdata_test: {}
+
+networks:
+  mai_default:
+    external: true   # 운영 docker-compose.yml(프로젝트명 mai)이 만든 기본 네트워크

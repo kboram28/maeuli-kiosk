@@ -36,6 +36,7 @@ export default function LeaveDraftScreen({ fontSizeMode, onToggleFontSize }) {
   );
 
   if (from.startsWith('D')) {
+    // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. D-03 으로 돌아가면 resolveScreen 이 D-01 로 보냄.
     const mode = from === 'D-02' ? 'cart' : from === 'D-03' ? 'memo' : from === 'D-04' ? 'confirm' : 'catalog';
     return (
       <MarketHomeScreen

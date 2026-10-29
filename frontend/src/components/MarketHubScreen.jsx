@@ -2,6 +2,7 @@ import basketIcon from '../assets/photo/tile-basket.svg';
 import clipboardIcon from '../assets/photo/tile-clipboard.svg';
 import AccessibleText from '../AccessibleText';
 import { goIfMember, isMember } from '../guestAccess';
+import { readMarketCart, saveMarketCart } from '../marketCart';
 import { goToScreen } from '../screenFlow';
 import { useSpokenLines } from '../kiosk/speech/announce';
 import usePressFeedback from '../usePressFeedback';
@@ -46,7 +47,12 @@ export default function MarketHubScreen({ fontSizeMode, onToggleFontSize }) {
       onToggleFontSize={onToggleFontSize}
     >
       <div className="photo-vrow photo-vrow--two">
-        <HubCard icon={basketIcon} label="물품 고르기" caption={'함께 살 물품을\n봐요'} onActivate={() => goToScreen('D-01')} />
+        <HubCard icon={basketIcon} label="물품 고르기" caption={'함께 살 물품을\n봐요'} onActivate={() => {
+          // 허브에서 들어오면 지난 분류를 비우고 분류 고르기부터 연다.
+          const cart = readMarketCart();
+          saveMarketCart({ ...cart, pickCategory: '' });
+          goToScreen('D-01');
+        }} />
         <HubCard icon={clipboardIcon} label="신청내역" caption={'내가 신청한\n물품을 봐요'} onActivate={() => goIfMember('D-06', { entry: 'market' })} />
       </div>
     </PhotoShell>

@@ -1,6 +1,9 @@
 // 지원 답에서 상세 화면으로 열 품앗이를 뽑는다.
 
-const APPLY_ACTIONS = ['PUMASI_APPLY_LIST', 'PUMASI_APPLY_SELECTED', 'pumasi_apply_confirm'];
+// 새 이름과 옛 이름을 같이 받는다. 별칭 표 없이 이 함수만 부르는 경우에도 목록을 알아보게.
+const APPLY_ACTIONS = ['pumasi_apply_selection', 'PUMASI_APPLY_LIST', 'PUMASI_APPLY_SELECTED', 'pumasi_apply_confirm'];
+// 지원할 품앗이를 고르는 목록 단계. 번호가 와도 상세로 바로 가지 않는다. (옛 이름은 별칭 표가 없어지면 지운다)
+const APPLY_SELECTION_ACTIONS = ['pumasi_apply_selection', 'PUMASI_APPLY_LIST'];
 const ITEM_LINE = /^(\d+)\.\s*(.+?)\s*\/\s*(\d{4}-\d{2}-\d{2})\b/;
 
 function linesOf(response) {
@@ -40,6 +43,6 @@ export function helpApplyFromChat(res) {
   const action = res?.action || '';
   if (!APPLY_ACTIONS.includes(action)) return null;
   const id = res?.help_request_id || res?.helpRequestId || '';
-  if (id && action !== 'PUMASI_APPLY_LIST') return { id, task: '', workDate: '' };
+  if (id && !APPLY_SELECTION_ACTIONS.includes(action)) return { id, task: '', workDate: '' }; // 목록 단계가 아니면 번호만으로 상세를 연다.
   return fromConfirm(res?.response) || fromList(res?.response);
 }

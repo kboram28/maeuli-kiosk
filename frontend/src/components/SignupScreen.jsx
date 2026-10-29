@@ -5,8 +5,7 @@ import { IdentityErrorLine, IdentityPad } from './IdentityCard';
 import lockIcon from '../assets/photo/lock.svg';
 import { ApiError } from '../api/client';
 import { applyVerified } from '../kiosk/identitySuccess';
-import stepArrow from '../assets/photo/step-arrow.svg';
-import stepCheck from '../assets/photo/step-check.svg';
+import { SignupSteps } from './PhotoSteps';
 import { ensureSession } from '../ensureSession';
 import { newRequestKey, registerMember, verifyIdentity } from '../api/kiosk';
 import { SESSION_ID_KEY } from '../kioskSession';
@@ -29,35 +28,6 @@ import { SIGNUP_TEST_NAME, isSignupTestName } from '../kiosk/signup/signupTestAc
 
 // 회원가입 S-36 · S-37 · S-38. 가운데 칸만 단계마다 바꾸고, 바깥 틀은 본인 확인과 같은 PhotoShell.
 // 같은 이름·생년월일(P-19)은 마지막 단계 위의 창이다. 별도 주소로 나누지 않는다.
-
-const STEP_LABELS = ['이름·생년월일', '성별·연락처', '비밀번호'];
-
-function StepMark({ n, label, state }) {
-  return (
-    <div className={`photo-step is-${state}`}>
-      <span className="photo-step-ball">{n}</span>
-      {state === 'done' ? <img className="photo-step-check" src={stepCheck} alt="" /> : null}
-      <b>{label}</b>
-    </div>
-  );
-}
-
-function SignupSteps({ step }) {
-  return (
-    <div className="photo-steps signup-steps" aria-label={`회원가입 ${step}단계`}>
-      {STEP_LABELS.map((label, index) => {
-        const n = index + 1;
-        const state = step > n ? 'done' : step === n ? 'now' : 'next';
-        return (
-          <span className="signup-step" key={label}>
-            {index > 0 ? <img className="photo-step-arrow" src={stepArrow} alt="" width="80" height="160" /> : null}
-            <StepMark n={String(n)} label={label} state={state} />
-          </span>
-        );
-      })}
-    </div>
-  );
-}
 
 function koreanBirth(digits) {
   if (digits.length < 8) return '';

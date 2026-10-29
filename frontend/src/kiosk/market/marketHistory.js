@@ -1,0 +1,131 @@
+// 신청내역에서 화면에 보이는 이름과 단위가 같은 물건은 한 줄로 합친다.
+// 서버 이름이 주문마다 달라도(봉지라면/신라면) 화면에서는 한 줄이어야 한다.
+
+import {
+  catalogTitle,
+  historyProductName,
+  historyUnitLabel,
+  productLabel,
+} from '../../marketCart';
+
+export function isCancelledHistoryItem(row) {
+  const code = String(row?.status?.code || '').toUpperCase();
+  const label = String(row?.status?.label || '');
+  return code === 'CANCELLED' || label === '취소';
+}
+
+function isExtraHistoryItem(row) {
+  return Boolean(row) && row.expected_unit_price == null && !row.product_id;
+}
+
+export { isExtraHistoryItem };
+
+function unitOf(row) {
+  // 별도 물품은 단위가 없어서, 화면에는 개로만 보여 준다.
+  if (isExtraHistoryItem(row) || row?.item_id === 'local-extra') return '개';
+  return historyUnitLabel(row);
+}
+
+export function historyMergeKey(row) {
+  // 별도 물품은 상품 이름과 겹쳐도 카탈로그 줄과 섞지 않는다.
+  if (isExtraHistoryItem(row) || row?.item_id === 'local-extra') {
+    return `extra:${row?.requested_name || row?.product_name || row?.item_id || ''}`;
+  }
+  const name = historyProductName(row);
+  const unit = historyUnitLabel(row);
+  if (name || unit) return `${name}|${unit}`;
+  return row?.requested_name || row?.item_id || '';
+}
+
+function sourceOf(row) {
+  const quantity = Number(row.quantity) || 0;
+  if (Array.isArray(row.sources) && row.sources.length) {
+    return row.sources.map((source) => ({ ...source, quantity: Number(source.quantity) || 0 }));
+  }
+  if (row.item_id && row.item_id !== 'local-extra') {
+    return [{ item_id: row.item_id, item_version: row.item_version, quantity }];
+  }
+  return [];
+}
+
+export function mergeHistoryRows(rows) {
+  const merged = new Map();
+  (rows || []).forEach((row) => {
+    const key = historyMergeKey(row);
+    const quantity = Number(row.quantity) || 0;
+    const prev = merged.get(key);
+    if (!prev) {
+      merged.set(key, {
+        ...row,
+        key,
+        quantity,
+        unit: unitOf(row),
+        sources: sourceOf(row),
+      });
+      return;
+    }
+    prev.quantity += quantity;
+    // 같은 물건인데 한쪽만 가격이 있으면 그 가격을 줄에 남긴다.
+    if (prev.expected_unit_price == null && row.expected_unit_price != null) {
+      prev.expected_unit_price = row.expected_unit_price;
+    }
+    // 서버가 나중에 보낸 줄의 상태를 화면에 쓴다.
+    prev.status = row.status;
+    prev.sources.push(...sourceOf(row));
+  });
+  return [...merged.values()];
+}
+
+export function splitVisitRows(visitGroup) {
+  const items = visitGroup?.items || [];
+  const active = mergeHistoryRows(items.filter((row) => !isCancelledHistoryItem(row)));
+  const cancelled = mergeHistoryRows(items.filter((row) => isCancelledHistoryItem(row))).map((row) => ({
+    ...row,
+    // 살아 있는 줄과 키가 겹치면 목록에서 한 칸으로 붙는다.
+    key: `cancel:${row.key}`,
+    cancelled: true,
+  }));
+  return { active, cancelled };
+}
+
+export function visitSummary(visitGroup) {
+  const { active } = splitVisitRows(visitGroup);
+  const count = active.reduce((sum, row) => sum + Number(row.quantity || 0), 0);
+  const total = active.reduce((sum, row) => {
+    if (row.expected_unit_price == null) return sum;
+    return sum + Number(row.expected_unit_price) * Number(row.quantity || 0);
+  }, 0);
+  return { kinds: active.length, count, total };
+}
+
+export function catalogProductForHistory(row, catalog) {
+  // 봉지라면과 신라면은 화면 이름이 같으므로 같은 카탈로그 상품에 담는다.
+  const name = historyProductName(row);
+  const list = catalog || [];
+  const byName = list.find((product) => productLabel(product)?.name === name);
+  if (byName) return byName;
+  if (row?.product_id) return list.find((product) => product.product_id === row.product_id) || null;
+  return null;
+}
+
+export function lastOrderNames(visitGroup, catalog) {
+  const { active } = splitVisitRows(visitGroup);
+  const names = [];
+  for (const row of active) {
+    const product = catalogProductForHistory(row, catalog);
+    if (!product) continue;
+    const name = catalogTitle(product);
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+export function historyListPhrase(rows) {
+  return (rows || []).map((row) => {
+    const name = historyProductName(row) || '이름 미상';
+    const unit = row.unit || historyUnitLabel(row);
+    const label = unit ? `${name} ${unit}` : name;
+    const qty = Number(row.quantity) || 0;
+    return qty ? `${label} ${qty}` : label;
+  }).join(' · ');
+}

@@ -1,3 +1,4 @@
+import { MARKET_EXTRA_ON } from './kiosk/market/marketConfig';
 import { stopSpeaking } from './kiosk/speech/speak';
 
 export const SCREEN_FLOW = ['A-01', 'A-02', 'A-03', 'A-04', 'A-06', 'A-07', 'A-08', 'A-09', 'A-05', 'A-10', 'A-11', 'A-12', 'A-13', 'C-01', 'C-02', 'C-03', 'C-04', 'C-05', 'C-06', 'C-07', 'E-01', 'E-02', 'E-03', 'E-03a', 'E-04', 'E-05', 'E-06', 'E-07', 'E-08', 'E-09', 'E-10', 'D-00', 'D-01', 'D-02', 'D-03', 'D-04', 'D-05', 'D-06', 'W-01', 'W-02', 'F-02', 'F-03'];
@@ -60,7 +61,7 @@ const FIGMA_TO_SCREEN = {
   'S-19': 'D-01',
   'S-19e': 'D-01', // 카탈로그 빈 상태
   'S-20': 'D-02',
-  'S-21': 'D-03',
+  'S-21': 'D-03', // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 실제 이동은 resolveScreen 이 D-01 로 보냄
   'S-22': 'D-04',
   'S-23': 'D-05',
   'S-24': 'D-06',
@@ -78,8 +79,10 @@ export function isValidScreen(screenCode) {
 export function resolveScreen(screenCode) {
   if (!screenCode) return 'A-01';
   const figma = FIGMA_TO_SCREEN[screenCode];
-  if (figma) return figma;
-  return isValidScreen(screenCode) ? screenCode : 'A-01';
+  const screen = figma || (isValidScreen(screenCode) ? screenCode : 'A-01');
+  // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 주소·AI·뒤로·본인 확인 복귀 모두 여기만 막는다.
+  if (!MARKET_EXTRA_ON && screen === 'D-03') return 'D-01';
+  return screen;
 }
 
 export function getScreenFromUrl(search = window.location.search) {

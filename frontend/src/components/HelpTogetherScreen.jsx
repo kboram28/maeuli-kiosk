@@ -854,7 +854,8 @@ export function TogetherDatePopup({ initial, onPick, onClose }) {
           ) : <span key={`blank-${index}`} />))}
         </div>
         <AccessibleText className="tg-date-picked">{picked ? `선택한 날짜 · ${dateWithWeekday(picked)}` : '날짜를 눌러 골라주세요'}</AccessibleText>
-        <HelpPress className="tg-btn tg-date-ok" label="이 날짜로 보기" disabled={!picked} onActivate={() => onPick(picked)} />
+        {/* S-10d와 같은 팝업. [선택 완료]면 열었던 함께하기 목록으로 돌아간다 */}
+        <HelpPress className="tg-btn tg-date-ok" label="선택 완료" disabled={!picked} onActivate={() => onPick(picked)} />
       </div>
     </div>
   );

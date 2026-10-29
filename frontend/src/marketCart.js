@@ -1,4 +1,5 @@
 import { newRequestKey } from './api/kiosk';
+import { MARKET_EXTRA_ON } from './kiosk/market/marketConfig';
 import { MARKET_CART_KEY } from './kioskSession';
 
 export const EMPTY_CART = {
@@ -11,6 +12,8 @@ export const EMPTY_CART = {
   memoItemId: '',
   memo: '',
   memoTouched: false,
+  // 본인 확인을 다녀와도 고른 분류로 돌아오게 장바구니에 같이 둔다.
+  pickCategory: '',
 };
 
 export function readMarketCart() {
@@ -38,6 +41,8 @@ export function withVisit(cart, visitId) {
     memoItemId: cart.visitId === visitId ? (cart.memoItemId || '') : '',
     memo: cart.visitId === visitId ? cart.memo : '',
     memoTouched: cart.visitId === visitId ? Boolean(cart.memoTouched) : false,
+    // 같은 방문이면 고른 분류를 유지하고, 방문이 바뀌면 분류 고르기부터 연다.
+    pickCategory: cart.visitId === visitId ? (cart.pickCategory || '') : '',
     // 주문 직후 장바구니를 비워도 접수 팝업(개수·금액·방문일)은 남긴다.
     receipt: cart.visitId === visitId ? (cart.receipt || null) : null,
   };
@@ -46,7 +51,7 @@ export function withVisit(cart, visitId) {
 }
 
 /** 서버 장바구니를 화면 수량으로 옮긴다. 별도 물품 이름도 서버 줄을 따른다. */
-export function applyServerCart(cart, data) {
+export function applyServerCart(cart, data, extraOn = MARKET_EXTRA_ON) {
   const qtys = {};
   const itemIds = {};
   let memoItemId = '';
@@ -54,6 +59,8 @@ export function applyServerCart(cart, data) {
   let memo = '';
   (data?.items || []).forEach((item) => {
     if (!item?.product_id) {
+      // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 상품 번호 없는 줄은 메모로 옮기지 않는다.
+      if (!extraOn) return;
       // 왜: 이 탭에 적어 둔 메모만 남기면, 서버에 없는 별도 물품이 장바구니에 있는 것처럼 보인다. 10/15
       if (item?.cart_item_id) memoItemId = item.cart_item_id;
       const label = String(item?.requested_name || '').trim();
@@ -69,13 +76,21 @@ export function applyServerCart(cart, data) {
     ...cart,
     visitId: data?.cart?.visit_id || cart.visitId || '',
     cartId: data?.cart?.cart_id || data?.cart_id || cart.cartId || '',
-    memoItemId,
-    memoName,
-    memo,
-    memoTouched: Boolean(memoName),
+    memoItemId: extraOn ? memoItemId : '',
+    memoName: extraOn ? memoName : '',
+    memo: extraOn ? memo : '',
+    memoTouched: extraOn ? Boolean(memoName) : false,
     qtys,
     itemIds,
   };
+}
+
+/** 화면에 안 보이는 예전 별도 물품 줄. 켜짐이면 지우지 않으므로 빈 목록. */
+export function hiddenCartItemIds(data, extraOn = MARKET_EXTRA_ON) {
+  if (extraOn) return [];
+  return (data?.items || [])
+    .filter((item) => item && !item.product_id && item.cart_item_id)
+    .map((item) => item.cart_item_id);
 }
 
 export function specLabel(product) {
@@ -165,8 +180,15 @@ export function isCatalogEmpty(products) {
 }
 
 export function cartLines(products, cart) {
+  const seen = new Set();
   return products
     .filter(isPricedProduct)
+    // 상품 목록에 같은 번호가 두 번 있어도 장바구니는 한 줄만 그린다.
+    .filter((product) => {
+      if (!product?.product_id || seen.has(product.product_id)) return false;
+      seen.add(product.product_id);
+      return true;
+    })
     .map((product) => {
       const quantity = Number(cart.qtys?.[product.product_id] || 0);
       if (quantity <= 0) return null;

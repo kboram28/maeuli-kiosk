@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.market import open_visit_for, product_out, weekday_label
+from app.core.app_config import get_config_bool
 from app.core.db import get_session
 from app.core.help_rules import help_deadline_for
 from app.core.drafts import expires_at, load_draft, new_draft_id, save_draft
@@ -202,6 +203,7 @@ async def match_market_items(db: AsyncSession, items: list[dict]) -> list[dict]:
     products = (await db.execute(
         select(MarketProduct).where(MarketProduct.is_active.is_(True))
         .order_by(MarketProduct.product_id))).scalars().all()
+    free_text_on = await get_config_bool(db, "market.free_text_on")
     lines = []
     for no, item in enumerate(items, start=1):
         base = {"line_no": no, "quantity": item["quantity"], "package_unit": item.get("package_unit"),
@@ -233,17 +235,24 @@ async def match_market_items(db: AsyncSession, items: list[dict]) -> list[dict]:
             lines.append({**base, "match": "ambiguous", "requested_name": spoken,
                           "options": [product_out(p).model_dump(mode="json") for p in candidates]})
         else:
-            match = "free_text" if item.get("accept_free_text") else "unconfirmed_free_text"
+            # [백엔드 수정] 261027 — market.free_text_on이 꺼져 있으면 accept_free_text를
+            # 보내도 free_text로 확정되지 않는다(목록에 없는 물건 요청 자체를 막음, PM 결정).
+            match = ("free_text" if free_text_on and item.get("accept_free_text")
+                     else "unconfirmed_free_text")
             lines.append({**base, "match": match, "requested_name": spoken})
     return lines
 
 
-def _market_reprompt(lines: list[dict]) -> str | None:
+def _market_reprompt(lines: list[dict], free_text_on: bool) -> str | None:
     for line in lines:
         if line["match"] == "ambiguous":
             names = " ".join(f"{i}번 {o['product_name']}," for i, o in enumerate(line["options"], 1))
             return f"{josa(line['requested_name'], '은', '는')} {names} 어느 것으로 할까요?"
         if line["match"] == "unconfirmed_free_text":
+            if not free_text_on:
+                # [백엔드 수정] 261027 — market.free_text_on이 꺼져 있을 때는 "그대로 요청할까요?"
+                # 처럼 확정할 수 있는 것처럼 안내하지 않는다(실제로는 끝내 확정되지 않음).
+                return f"{josa(line['requested_name'], '은', '는')} 목록에 없어요. 목록에 있는 물건으로 다시 말씀해 주세요."
             return f"{josa(line['requested_name'], '은', '는')} 목록에 없어요. 그대로 요청할까요?"
     return None
 
@@ -285,10 +294,11 @@ async def put_market_draft(session_id: uuid.UUID, body: MarketDraftIn,
         draft["memo"] = body.memo
     draft["version"] += 1
 
+    free_text_on = await get_config_bool(db, "market.free_text_on")
     lines = await match_market_items(db, draft["items"])
     complete = bool(lines) and all(l["match"] in ("matched", "free_text") for l in lines)
     missing = [] if lines else ["items"]
-    reprompt = _market_reprompt(lines) or ("어떤 물건이 필요하세요?" if not lines else None)
+    reprompt = _market_reprompt(lines, free_text_on) or ("어떤 물건이 필요하세요?" if not lines else None)
     ttl = _ttl(member)
     await save_draft(sid, draft, ttl)
 

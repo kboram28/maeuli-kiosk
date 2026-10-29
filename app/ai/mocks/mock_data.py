@@ -208,6 +208,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 8500,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "유제품",  # [백엔드 추가] 261027 — 프론트 요청(6분류): 채소·과일·고기·유제품·생선·그 밖에
     },
     {
         "product_id": "p_002",
@@ -220,6 +221,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 2000,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "그 밖에",
     },
     {
         "product_id": "p_003",
@@ -232,6 +234,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 3000,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "유제품",
     },
     {
         "product_id": "p_004",
@@ -244,6 +247,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 4500,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "그 밖에",
     },
     {
         "product_id": "p_005",
@@ -256,6 +260,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 16800,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "고기",
     },
     {
         "product_id": "p_006",
@@ -268,6 +273,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 33883,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "그 밖에",
     },
     {
         "product_id": "p_007",
@@ -280,6 +286,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 3403,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "생선",
     },
     {
         "product_id": "p_008",
@@ -292,6 +299,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 15000,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "그 밖에",
     },
     {
         "product_id": "p_009",
@@ -304,6 +312,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 16000,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "그 밖에",
     },
     {
         "product_id": "p_010",
@@ -316,6 +325,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 6000,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "그 밖에",
     },
     {
         "product_id": "p_011",
@@ -328,6 +338,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 1874,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "채소",
     },
     {
         "product_id": "p_012",
@@ -340,6 +351,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 2860,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "채소",
     },
     {
         "product_id": "p_013",
@@ -352,6 +364,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 8000,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "그 밖에",
     },
     {
         "product_id": "p_014",
@@ -364,6 +377,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 8000,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "그 밖에",
     },
     {
         "product_id": "p_015",
@@ -376,6 +390,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 11000,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "그 밖에",
     },
     {
         "product_id": "p_016",
@@ -388,6 +403,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 20000,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "그 밖에",
     },
     {
         "product_id": "p_017",
@@ -400,6 +416,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 13000,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "그 밖에",
     },
     {
         "product_id": "p_018",
@@ -412,6 +429,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 5000,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "그 밖에",
     },
     {
         "product_id": "p_019",
@@ -424,6 +442,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 8000,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "그 밖에",
     },
     {
         "product_id": "p_020",
@@ -436,6 +455,7 @@ MOCK_MARKET_PRODUCT_LIST = [
         "price_hint": 4500,
         "is_active": True,
         "updated_by_account_id": "admin_001",
+        "category": "그 밖에",
     },
 ]
 

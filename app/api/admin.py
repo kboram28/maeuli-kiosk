@@ -74,7 +74,23 @@ class VillagesOut(BaseModel):
     items: list[VillageOut]
 
 
-@router.post("/auth/sessions", response_model=AdminLoginOut, summary="API-ACC-01 관리자 로그인")
+# [백엔드 추가] 261027 — 프론트 요청(FE→BE 7-3 Q5): PM이 openapi를 보고 화면을 그리므로
+# 400·401·403 오류 응답 예시를 넣어 준다.
+_LOGIN_RESPONSES = {
+    400: {"description": "아이디·비밀번호 칸 누락", "content": {"application/json": {"example": {
+        "error_code": "VALIDATION_FAILED", "message": "아이디·비밀번호 누락", "next_action": "reprompt",
+        "user_sentences": ["입력한 내용을 다시 확인해 주세요."],
+        "field_errors": [{"field": "login_id", "reason": "missing"}]}}}},
+    401: {"description": "아이디·비밀번호 불일치", "content": {"application/json": {"example": {
+        "error_code": "ADMIN_AUTH_FAILED", "message": "관리자 아이디·비밀번호 불일치", "next_action": "reprompt",
+        "user_sentences": ["아이디나 비밀번호가 맞지 않아요."]}}}},
+    403: {"description": "폐기되었거나 권한이 회수된 계정", "content": {"application/json": {"example": {
+        "error_code": "ACCOUNT_DISABLED", "message": "폐기되었거나 권한이 회수된 계정", "next_action": "none"}}}},
+}
+
+
+@router.post("/auth/sessions", response_model=AdminLoginOut, summary="API-ACC-01 관리자 로그인",
+             responses=_LOGIN_RESPONSES)
 async def admin_login(body: AdminLoginIn, db: AsyncSession = Depends(get_session)):
     errors = [{"field": f, "reason": "missing"} for f in ("login_id", "password")
               if not getattr(body, f)]

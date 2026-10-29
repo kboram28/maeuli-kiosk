@@ -89,6 +89,20 @@ export function marketGroupsFromApplications(items) {
   return [...groups.values()];
 }
 
+/** GET /api/me/applications 의 welfare[]. 관심 등록 시각은 「10월 13일 관심 등록」. */
+export function welfareRowsFromApplications(data) {
+  return (data?.welfare || []).flatMap((item) => {
+    const programId = item?.item_id || '';
+    if (!programId) return [];
+    const day = toKoreanDate(item?.created_at);
+    return [{
+      programId,
+      title: item?.title || '',
+      savedAt: day ? `${day} 관심 등록` : '관심 등록',
+    }];
+  });
+}
+
 /** GET /api/me/applications 응답에서 이 화면 탭(품앗이·공동구매·농기계)만 고른다. 복지는 빠진다. */
 export function rowsFromApplications(data) {
   const rows = [];
@@ -141,4 +155,44 @@ export function applicationCounts(rows) {
     MARKET: rows.filter((row) => row.category === 'MARKET').length,
     EQUIPMENT: rows.filter((row) => row.category === 'EQUIPMENT').length,
   };
+}
+
+/** 공동구매 탭 흰 박스. 가까운 방문일 1건의 주문 수와 예상금액. 금액이 없으면 null. */
+export function marketVisitBox(rows, visits, today) {
+  const market = filterRows(rows, 'MARKET');
+  if (!market.length) return null;
+  const upcoming = nearestUpcoming(market, today);
+  const picked = upcoming || [...market].sort((a, b) => String(b.referenceDate).localeCompare(String(a.referenceDate)))[0];
+  const day = String(picked?.referenceDate || '').slice(0, 10);
+  const visit = (visits || []).find((item) => String(item?.visit_date || '').slice(0, 10) === day);
+  const fromVisit = (visit?.items || []).length;
+  const fromRow = (picked?.items || []).length;
+  const total = visit?.expected_total;
+  const rawAmount = total?.amount;
+  const amount = typeof rawAmount === 'number' && (rawAmount > 0 || !total?.excluded_item_count) ? rawAmount : null;
+  return {
+    when: visitTitle(day),
+    orderCount: fromVisit || fromRow,
+    amount,
+  };
+}
+
+export function formatWon(amount) {
+  return `${Number(amount).toLocaleString('ko-KR')}원`;
+}
+
+/** 지금 탭에서 오늘 이후로 날짜가 가장 가까운 신청 1건. 없으면 null. */
+export function nearestUpcoming(rows, today) {
+  const day = String(today || '').slice(0, 10);
+  let best = null;
+  let bestDay = '';
+  for (const row of rows || []) {
+    const ref = String(row?.referenceDate || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ref) || ref < day) continue;
+    if (!best || ref < bestDay) {
+      best = row;
+      bestDay = ref;
+    }
+  }
+  return best;
 }

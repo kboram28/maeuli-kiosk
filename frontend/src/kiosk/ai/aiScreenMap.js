@@ -28,7 +28,7 @@ export const KNOWN_AI_ACTIONS = [
   'IDENTITY_ALREADY_VERIFIED', // 이미 회원이라 화면은 그대로 두고 안내 문장만 읽음
   'PUMASI_APPLY_MEMBER_ONLY',
   'PUMASI_HELP_REQUEST_LIST',
-  'PUMASI_APPLY_LIST',
+  'pumasi_apply_selection', // 지원할 품앗이를 고르는 중. 소문자라 조종 창이 모르는 action으로 칠하지 않게 여기 둔다.
   'PUMASI_APPLY_SELECTED',
   'pumasi_apply_confirm',
   'PUMASI_APPLY_DUPLICATE',

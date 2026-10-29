@@ -21,3 +21,8 @@ export function kioskBackTarget(screen) {
   if (!root) return null;
   return screen === root ? HOME : root;
 }
+
+// D-01 뒤로. 상품을 고르는 중이면 화면을 옮기지 않고, 분류를 고르는 중이면 공동구매 첫 화면이다.
+export function marketCatalogBack(pickCategory) {
+  return pickCategory ? null : 'D-00';
+}
