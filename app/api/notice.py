@@ -34,10 +34,13 @@ router = APIRouter()
 
 CATEGORY_LABELS = {
     "BUS": "버스 시간",
-    "WELFARE": "복지 혜택",
     "NOTICE": "공지사항",
     "LOCAL": "지역별 소식",
 }
+# [백엔드 수정] 261029 — WELFARE은 뺐다. 화면(마을 공지 메뉴)의 "복지" 타일은 이 공지 API가
+# 아니라 /api/welfare-programs로만 채워져서, 공지의 WELFARE 분류는 실제로 쓰는 곳이 없었다
+# (scripts/seed_welfare.py가 개발 중 가짜 복지 자료를 만들 때만 썼던 것 — 지금은
+# scripts/import_welfare_yeongam.py로 실제 자료를 받는다). 팀 결정 2026-10-29.
 
 # [백엔드 추가] 260929 — 공지를 누가 올렸는지(화면의 "지자체 공지"/"마을이장 공지" 구분용).
 # category(주제 분류)와는 별개의 값이다. 지금은 전부 LOCAL_GOV.
@@ -193,7 +196,7 @@ async def _versions(db: AsyncSession, notice_id: uuid.UUID, version_no: int):
 @router.get("/notices", response_model=NoticeListOut,
             tags=["notice"], summary="API-NTC-01 유효 공지 목록 (MVP-03)")
 async def get_notices(
-    category: str | None = Query(default=None, description="BUS | WELFARE | NOTICE | LOCAL"),
+    category: str | None = Query(default=None, description="BUS | NOTICE | LOCAL"),
     date: str | None = Query(default=None, description="원문에 명시된 일정(event_date) 기준으로 거르기"),
     limit: int = Query(default=4, ge=1, le=20),
     cursor: str | None = Query(default=None),
