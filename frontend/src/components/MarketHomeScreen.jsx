@@ -1595,7 +1595,10 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                       <AccessibleText as="span">{formatWon(totals.amount)}</AccessibleText>
                     </div>
                   </div>
-                  <CartPager page={confirmView.page} count={confirmView.count} onPage={setConfirmPage} />
+                  {/* 10/29 쪽 넘김 자리 고정 — 한 쪽뿐이라 버튼이 없어도 자리는 비워 둔다. */}
+                  <div className="market-order-pager-slot">
+                    <CartPager page={confirmView.page} count={confirmView.count} onPage={setConfirmPage} />
+                  </div>
                 </div>
                 <AccessibleText className="market-order-note">가격은 조금 달라질 수 있어요 · 결제는 받을 때 마트에서 해요</AccessibleText>
                 {error ? <AccessibleText className="market-order-error">{error}</AccessibleText> : null}

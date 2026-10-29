@@ -19,8 +19,10 @@ import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import usePressFeedback from '../usePressFeedback';
 import HelpCalendar, { marksFromRequests } from './HelpCalendar';
 import { TogetherDatePopup } from './HelpTogetherScreen';
+import { pageWindow } from '../kiosk/market/marketLine';
 import HelpPress from './HelpPress';
 import HelpResultReport from './HelpResultReport';
+import ListPager from './ListPager';
 import NoticeShell from './NoticeShell';
 import SaveFailedPopup from './SaveFailedPopup';
 
@@ -212,8 +214,8 @@ function togetherCopy(item) {
   return { badge: item.status?.label || '확인 중', line: item.status?.label || '', meta, cancel: false };
 }
 
-// 왜: 시안 카드 4장(150)이 팝업 안에 들어가고, 함께할 일은 카드가 180이라 3장이다.
-const RECRUIT_PAGE_SIZE = 4;
+// 왜: Figma S-18c 한 쪽 3장(872×176). 함께할 일도 같은 장수·카드 크기다.
+const RECRUIT_PAGE_SIZE = 3;
 const TOGETHER_PAGE_SIZE = 3;
 
 let stagedMineHandoff = null;
@@ -431,13 +433,12 @@ function MinePopup() {
 
   const rows = tab === 'recruit' ? recruit : together;
   const pageSize = tab === 'recruit' ? RECRUIT_PAGE_SIZE : TOGETHER_PAGE_SIZE;
-  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
-  const safePage = Math.min(minePage, pageCount - 1);
-  const pageRows = rows.slice(safePage * pageSize, safePage * pageSize + pageSize);
+  const view = pageWindow(rows, minePage, pageSize);
+  const pageRows = view.items;
 
   return (
     <div className="help-scrim">
-      <div className="help-popup help-popup--mine" data-geometry-lock>
+      <div className="help-popup help-popup--mine" data-geometry-lock role="dialog" aria-modal="true" aria-label="내 품앗이">
         <AccessibleText className="help-modal-title">내 품앗이</AccessibleText>
         <div className="help-mine-tabs">
           <HelpPress
@@ -451,38 +452,39 @@ function MinePopup() {
             onActivate={() => { setTab('together'); setMinePage(0); }}
           />
         </div>
-        <div className={`help-mine-list${tab === 'together' ? ' is-together' : ''}`}>
-          {tab === 'recruit' ? pageRows.map((item) => {
-            const view = recruitView(item);
+        <div className="help-mine-list">
+          {tab === 'recruit' ? pageRows.map((item, index) => {
+            const card = recruitView(item);
+            // 왜: view.line(셋째 줄)은 계산만 두고 시안 두 줄 카드에는 그리지 않는다.
+            void card.line;
             return (
-              <article className="help-mine-card" key={item.help_request_id}>
+              <article className={`help-mine-card${card.until ? ' has-until' : ''}`} key={item.help_request_id} style={{ top: index * 192 }}>
                 <div className="help-mine-copy">
                   <AccessibleText className="help-mine-title">{item.task}</AccessibleText>
-                  <AccessibleText className="help-mine-meta">{view.meta}</AccessibleText>
-                  {view.line ? <AccessibleText className="help-mine-more">{view.line}</AccessibleText> : null}
+                  <AccessibleText className="help-mine-meta">{card.meta}</AccessibleText>
                 </div>
                 <div className="help-mine-side">
-                  {view.go ? (
+                  {card.go ? (
                     <HelpPress
                       className="help-mine-go"
-                      label={view.label}
-                      onActivate={() => setReportItem({ item, correcting: view.kind === 'correct' })}
+                      label={card.label}
+                      onActivate={() => setReportItem({ item, correcting: card.kind === 'correct' })}
                     />
                   ) : (
-                    <span className="help-mine-state">{view.label}</span>
+                    <span className="help-mine-state">{card.label}</span>
                   )}
-                  {view.until ? <AccessibleText className="help-mine-until">{view.until}</AccessibleText> : null}
+                  {card.until ? <AccessibleText className="help-mine-until">{card.until}</AccessibleText> : null}
                 </div>
               </article>
             );
-          }) : pageRows.map((item) => {
+          }) : pageRows.map((item, index) => {
             const copy = togetherCopy(item);
+            void copy.line;
             return (
-              <article className="help-mine-card is-tall" key={item.application_id || item.help_request_id}>
+              <article className={`help-mine-card${copy.until ? ' has-until' : ''}`} key={item.application_id || item.help_request_id} style={{ top: index * 192 }}>
                 <div className="help-mine-copy">
                   <AccessibleText className="help-mine-title">{item.task}</AccessibleText>
                   <AccessibleText className="help-mine-meta">{copy.meta}</AccessibleText>
-                  {copy.line ? <AccessibleText className="help-mine-more">{copy.line}</AccessibleText> : null}
                 </div>
                 <div className="help-mine-side">
                   {copy.cancel ? (
@@ -496,28 +498,29 @@ function MinePopup() {
             );
           })}
           {!failed && rows.length === 0 ? (
-            <AccessibleText className="notice-empty">
+            <AccessibleText className="notice-empty help-mine-empty">
               {tab === 'recruit' ? '아직 모집한 품앗이가 없어요' : '아직 함께할 품앗이가 없어요'}
             </AccessibleText>
           ) : null}
           {failed ? (
-            <AccessibleText className="notice-empty">품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
+            <AccessibleText className="notice-empty help-mine-empty">품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
           ) : null}
         </div>
+        <ListPager
+          page={view.page}
+          pageCount={view.count}
+          total={rows.length}
+          unit="건"
+          onPrev={() => setMinePage(view.page - 1)}
+          onNext={() => setMinePage(view.page + 1)}
+        />
         <AccessibleText className="help-hint">
           {tab === 'recruit'
-            ? '※ [결과 알리기]는 작업일이 지난 모집에만 · [고치기]는 알린 뒤 7일 안'
-            : '※ [신청 취소]는 작업일 전날 저녁 6시까지 · 그 뒤에는 이장님께 말씀해 주세요'}
+            ? ' · [결과 알리기]는 작업일이 지난 모집에만\n · [고치기]는 알린 뒤 7일 안'
+            : ' · [신청 취소]는 작업일 전날 저녁 6시까지\n · 그 뒤에는 이장님께 말씀해 주세요'}
         </AccessibleText>
-        {pageCount > 1 ? (
-          <div className="help-mine-pager">
-            <HelpPress className="help-mine-page" label="이전" disabled={safePage <= 0} onActivate={() => setMinePage(safePage - 1)} />
-            <AccessibleText className="help-mine-page-label">{`${safePage + 1} / ${pageCount}쪽`}</AccessibleText>
-            <HelpPress className="help-mine-page" label="다음" disabled={safePage >= pageCount - 1} onActivate={() => setMinePage(safePage + 1)} />
-          </div>
-        ) : null}
         <div className="help-mine-close">
-          <HelpPress className="notice-ghost" label="닫기" onActivate={() => goToScreen('E-01')} />
+          <HelpPress className="notice-ghost help-mine-close-btn" label="닫기" onActivate={() => goToScreen('E-01')} />
         </div>
       </div>
       {/* 저장 실패 팝업이 떠 있는 동안은 확인 팝업을 숨긴다. 대화창이 겹치면 무응답 시간을 세지 않는다. */}

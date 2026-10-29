@@ -2832,18 +2832,30 @@ button {
   margin: 0;
 }
 
-.help-result {
-  gap: 16px;
+/* Figma 결과 알리기 1·2쪽 · 고치기 — 팝업 안 절대 자리 */
+.help-popup.help-result {
+  gap: 0;
+  padding: 0;
 }
 
 .help-popup.help-result .help-modal-title {
+  position: absolute;
+  top: 32px;
+  left: 40px;
+  width: 872px;
+  margin: 0;
   color: var(--maeuli-photo-teal);
   font-size: 46px;
   font-weight: var(--fw-bold);
   line-height: 62px;
 }
 
-.help-popup.help-result .help-modal-note {
+.help-popup.help-result .help-result-guide {
+  position: absolute;
+  top: 105px; /* 10/29 Figma S-18-R 안내 글 y105 */
+  left: 40px;
+  width: 872px;
+  margin: 0;
   color: var(--maeuli-photo-forest);
   font-size: 32px;
   line-height: 42px;
@@ -2887,13 +2899,26 @@ button {
   line-height: 62px;
 }
 
-.help-popup.help-result-ask .help-modal-note {
+.help-popup.help-result-ask .help-modal-note,
+.help-popup.help-result-ask .help-result-confirm-body {
   margin-top: 39px;
   color: var(--maeuli-photo-forest);
   font-size: 36px;
   font-weight: var(--fw-regular);
   line-height: 48px;
-  white-space: pre-line;
+}
+
+.help-result-confirm-line {
+  margin: 0;
+}
+
+.help-result-confirm-line.is-counts {
+  font-weight: var(--fw-bold);
+}
+
+.help-result-confirm-line .is-no {
+  color: #b3540f;
+  font-weight: var(--fw-bold);
 }
 
 .help-popup.help-result-ask .help-modal-actions {
@@ -2933,30 +2958,63 @@ button {
   line-height: 42px;
 }
 
-.help-result-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+/* Figma Rv 빠진 분 — 952×320 · 무대 y775 */
+.help-popup.help-result-missing {
+  position: absolute;
+  top: 775px;
+  left: 64px;
+  z-index: 5;
+  align-items: stretch;
+  width: 952px;
+  height: 320px;
+  max-height: 320px;
+  margin: 0;
+  padding: 36px 40px 40px;
+  overflow: hidden;
+  border-radius: 48px;
+  background: var(--maeuli-photo-white);
+  box-shadow: 0 8px 7px rgba(0, 0, 0, 0.16);
+  gap: 0;
+  text-align: left;
 }
 
-.help-result-page {
-  display: flex;
-  flex: 0 0 132px;
-  align-items: center;
-  justify-content: center;
-  width: 132px;
-  height: 60px;
-  border-radius: 30px;
-  background: #e0ebfa;
-  color: var(--maeuli-photo-forest);
-  font-size: 28px;
+.help-popup.help-result-missing .help-modal-title {
+  color: var(--maeuli-photo-teal);
+  font-size: 46px;
   font-weight: var(--fw-bold);
-  text-align: center;
+  line-height: 62px;
+}
+
+.help-popup.help-result-missing .help-modal-note {
+  margin-top: 16px;
+  color: var(--maeuli-photo-forest);
+  font-size: 36px;
+  line-height: 48px;
+}
+
+.help-popup.help-result-missing .help-modal-actions {
+  margin-top: 28px;
+}
+
+.help-result-missing-ok,
+.notice-stage .help-result-missing-ok {
+  width: 872px;
+  min-width: 872px;
+  height: 108px;
+  min-height: 108px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--maeuli-photo-teal);
+  color: var(--maeuli-photo-white);
+  box-shadow: 0 8px 7px rgba(0, 0, 0, 0.16);
 }
 
 .help-result-summary {
+  position: absolute;
+  top: 168px;
+  left: 40px;
   box-sizing: border-box;
+  width: 872px;
   height: 126px;
   padding: 16px 22px;
   border: 2px solid #d1d6d1;
@@ -2983,28 +3041,33 @@ button {
   line-height: 46px;
 }
 
-.help-result-left {
-  color: #59665c;
-  font-size: 28px;
-  font-weight: var(--fw-medium);
-  line-height: 38px;
+.help-result-rows {
+  position: absolute;
+  top: 326px;
+  left: 40px;
+  width: 872px;
+  height: 494px;
+  overflow: hidden;
 }
 
 .help-result-row {
+  position: absolute;
+  left: 0;
   display: grid;
   grid-template-columns: 218px 294px 294px;
   gap: 14px;
   align-items: center;
   box-sizing: border-box;
-  height: 126px;
+  width: 872px;
+  height: 116px;
   padding: 10px;
   border: 2px solid #d1d6d1;
   border-radius: 20px;
   background: var(--maeuli-photo-white);
 }
 
-.help-result-row.is-missing .help-result-name {
-  box-shadow: inset 0 0 0 2px var(--c-orange-700);
+.help-result-row.is-missing {
+  border: 3px solid #b3241a;
 }
 
 .help-result-name,
@@ -3012,8 +3075,8 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 102px;
-  min-height: 102px;
+  height: 92px;
+  min-height: 92px;
   border-radius: 16px;
   font-size: 32px;
   font-weight: var(--fw-bold);
@@ -3033,7 +3096,7 @@ button {
 .help-result-note {
   font-size: 22px;
   font-weight: var(--fw-medium);
-  color: var(--c-orange-700);
+  color: #b3540f;
 }
 
 .help-result-choice {
@@ -3051,41 +3114,87 @@ button {
 }
 
 .help-result-choice--no.is-on {
-  border-color: var(--c-orange-700);
-  background: var(--c-orange-700);
+  border-color: #b3540f;
+  background: #b3540f;
   color: var(--maeuli-photo-white);
 }
 
+.help-popup.help-result .list-pager {
+  position: absolute;
+  top: 836px;
+  left: 40px;
+}
+
+.help-result-left {
+  position: absolute;
+  top: 958px;
+  left: 40px;
+  width: 872px;
+  font-size: 30px;
+  font-weight: var(--fw-bold);
+  line-height: 40px;
+  text-align: center;
+}
+
+.help-result-left.is-left,
+.help-result-left.is-missing {
+  color: #b3540f;
+}
+
+.help-result-left.is-ready {
+  color: #244f28;
+}
+
+.help-result-left.is-correct {
+  color: #064b57;
+}
+
+.help-result-load-error,
+.help-result-inline-error {
+  position: absolute;
+  top: 300px;
+  left: 40px;
+  width: 872px;
+}
+
 .help-result-actions {
-  display: grid;
-  grid-template-columns: 270px 264px 300px;
-  gap: 18px;
-  margin-top: auto;
+  position: absolute;
+  top: 1012px;
+  left: 40px;
+  display: flex;
+  gap: 16px;
+  width: 872px;
+  margin: 0;
 }
 
-.help-result-actions:has(> :nth-child(4)) {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.help-result-actions .notice-ghost,
-.help-result-actions .help-result-send,
-.help-result-actions .help-result-next {
-  width: 100%;
-  min-width: 0;
-  height: 104px;
-  min-height: 104px;
+.help-result-close,
+.notice-stage .help-result-actions .help-result-close {
+  width: 280px;
+  min-width: 280px;
+  height: 88px;
+  min-height: 88px;
+  border: 2px solid #d1d6d1;
   border-radius: 24px;
+  background: var(--maeuli-photo-white);
+  color: var(--maeuli-photo-forest);
   font-size: 32px;
   font-weight: var(--fw-medium);
+  box-shadow: 0 8px 7px rgba(0, 0, 0, 0.16);
 }
 
 .help-result-send,
-.help-result-next {
+.notice-stage .help-result-actions .help-result-send {
+  width: 576px;
+  min-width: 576px;
+  height: 88px;
+  min-height: 88px;
   border: 0;
   border-radius: 24px;
   background: var(--maeuli-photo-teal);
   color: #fff;
+  font-size: 32px;
   font-weight: var(--fw-bold);
+  box-shadow: 0 8px 7px rgba(0, 0, 0, 0.16);
 }
 
 .help-result-send:disabled {
@@ -3169,10 +3278,6 @@ button {
   gap: 0;
 }
 
-.help-popup.help-result {
-  gap: 16px;
-}
-
 .idle-shell:has(.help-popup--mine) .photo-brand,
 .idle-shell:has(.help-result) .photo-brand,
 .idle-shell:has(.help-popup--mine) .photo-ai,
@@ -3181,24 +3286,33 @@ button {
   opacity: 1;
 }
 
+/* Figma S-18c · S-18c2 · S-18d — 팝업 안 절대 자리 */
+.help-popup--mine {
+  width: 952px;
+  gap: 0;
+  padding: 0;
+}
+
 .help-popup--mine .help-modal-title {
+  position: absolute;
+  top: 32px;
+  left: 40px;
+  width: 872px;
+  margin: 0;
   color: var(--maeuli-photo-forest);
   font-size: 46px;
   font-weight: var(--fw-bold);
   line-height: 62px;
 }
 
-.help-popup--mine {
-  width: 952px;
-  gap: 0;
-  padding: 32px 40px 36px;
-}
-
 .help-mine-tabs {
+  position: absolute;
+  top: 124px;
+  left: 40px;
   display: grid;
   grid-template-columns: 424px 424px;
   gap: 24px;
-  margin-top: 30px;
+  margin: 0;
 }
 
 .help-mine-tab {
@@ -3222,73 +3336,84 @@ button {
 }
 
 .help-mine-list {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  height: 642px;
-  margin-top: 24px;
+  position: absolute;
+  top: 224px;
+  left: 0;
+  width: 952px;
+  height: 576px;
+  margin: 0;
   overflow: hidden;
+  pointer-events: none;
 }
 
-.help-mine-list.is-together {
-  height: 568px;
+.help-mine-list .help-mine-card,
+.help-mine-list .help-mine-empty {
+  pointer-events: auto;
+}
+
+.help-mine-empty {
+  position: absolute;
+  top: 96px;
+  left: 40px;
+  width: 872px;
 }
 
 .help-mine-card {
-  position: relative;
+  position: absolute;
+  left: 40px;
   box-sizing: border-box;
   width: 872px;
-  height: 150px;
-  min-height: 150px;
-  padding: 8px 290px 8px 18px;
+  height: 176px;
+  min-height: 176px;
+  padding: 0 290px 0 24px;
   border: 2px solid #d1d6d1;
   border-radius: 20px;
   background: #f6f5f0;
   color: var(--maeuli-photo-forest);
 }
 
-.help-mine-card.is-tall {
-  height: 180px;
-  min-height: 180px;
-}
-
 .help-mine-copy {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+  width: 552px;
   min-width: 0;
+  padding-top: 36px;
+}
+
+.help-mine-title,
+.help-mine-meta {
+  margin: 0;
+  width: 552px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .help-mine-title {
-  margin: 0;
   color: var(--maeuli-photo-forest);
-  font-size: 32px;
+  font-size: 40px;
   font-weight: var(--fw-bold);
-  line-height: 42px;
+  line-height: 52px;
 }
 
-.help-mine-meta,
-.help-mine-more {
-  margin: 0;
+.help-mine-meta {
   color: var(--maeuli-photo-forest);
-  font-size: 24px;
-  line-height: 32px;
-}
-
-.help-mine-more {
-  font-size: 23px;
-  line-height: 31px;
+  font-size: 30px;
+  font-weight: var(--fw-regular);
+  line-height: 40px;
 }
 
 .help-mine-side {
   position: absolute;
-  top: 26px;
+  top: 50%;
   right: 22px;
   display: flex;
   flex-direction: column;
   align-items: center;
   width: 260px;
-  gap: 8px;
+  gap: 6px;
+  transform: translateY(-50%);
 }
 
 .help-mine-go,
@@ -3334,47 +3459,112 @@ button {
   text-align: center;
 }
 
+.help-popup--mine .list-pager {
+  position: absolute;
+  top: 800px;
+  left: 40px;
+}
+
 .help-popup--mine .help-hint {
-  margin: 16px 0 0;
+  position: absolute;
+  top: 924px;
+  left: 40px;
+  width: 872px;
+  margin: 0;
   padding: 0;
   border-radius: 0;
   background: transparent;
   color: var(--maeuli-photo-forest);
   font-size: 26px;
+  font-weight: var(--fw-regular);
   line-height: 34px;
+  white-space: pre-line;
 }
 
-.help-mine-pager {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  height: 44px;
-  margin-top: 8px;
+.help-mine-close {
+  position: absolute;
+  top: 1004px;
+  left: 326px;
+  margin: 0;
 }
 
-.help-mine-page {
-  width: 96px;
-  height: 44px;
-  min-height: 44px;
-  padding: 0;
+.help-mine-close-btn,
+.notice-stage .help-mine-close .help-mine-close-btn {
+  width: 300px;
+  min-width: 300px;
+  height: 80px;
+  min-height: 80px;
   border: 2px solid #d1d6d1;
-  border-radius: 14px;
+  border-radius: 24px;
   background: var(--maeuli-photo-white);
   color: var(--maeuli-photo-forest);
-  font-size: 22px;
-  font-weight: var(--fw-medium);
+  box-shadow: 0 8px 7px rgba(0, 0, 0, 0.16);
 }
 
-.help-mine-page:disabled {
-  opacity: 0.45;
+/* 목록 이동 바 — Figma 「목록 이동 · n / N쪽」 872×112 */
+.list-pager {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 872px;
+  height: 112px;
+  padding: 0 12px;
+  overflow: hidden;
+  border: 3px solid #8cc287;
+  border-radius: 24px;
+  background: #f7fbf5;
 }
 
-.help-mine-page-label {
+.list-pager-btn {
+  box-sizing: border-box;
+  width: 260px;
+  min-width: 260px;
+  height: 88px;
+  min-height: 88px;
+  border: 3px solid #064b57;
+  border-radius: 20px;
+  background: #ffffff;
+  color: #064b57;
+  font-size: 32px;
+  font-weight: var(--fw-bold);
+  line-height: 42px;
+  box-shadow: none;
+}
+
+.list-pager-btn:disabled,
+.list-pager-btn[aria-disabled='true'] {
+  border: 2px solid #d1d6d1;
+  background: #f0f1f0;
+  color: #a1a6a1;
+  opacity: 1;
+}
+
+.list-pager-btn.is-pressed {
+  transform: translateY(3px);
+}
+
+.list-pager-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.list-pager-page {
   margin: 0;
-  color: var(--maeuli-photo-teal);
-  font-size: 22px;
-  line-height: 28px;
+  color: #064b57;
+  font-size: 34px;
+  font-weight: var(--fw-bold);
+  line-height: 44px;
+}
+
+.list-pager-total {
+  margin: 0;
+  color: #1b3529;
+  font-size: 26px;
+  font-weight: var(--fw-medium);
+  line-height: 34px;
 }
 
 .notice-audio-toast {
@@ -4235,10 +4425,11 @@ button {
 }
 
 .notice-stage .help-popup--mine .help-mine-close .notice-ghost {
-  width: 270px;
-  min-width: 270px;
-  min-height: 104px;
-  height: 104px;
+  /* 10/29 Figma S-18c [닫기] 300×80 — 예전 270×104 가 새 규칙을 덮고 있어서 여기서 맞춘다 */
+  width: 300px;
+  min-width: 300px;
+  min-height: 80px;
+  height: 80px;
 }
 
 .help-modal-actions .notice-primary,
