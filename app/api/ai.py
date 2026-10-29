@@ -400,7 +400,8 @@ async def chat(
         response_text = result.get("response", "")
         selected_agent = result.get("selected_agent")
         should_end = result.get("should_end", False)
-        action = result.get("action")  # [AI 추가] 260929
+        # [AI 수정] 261028 소리 조절 같은 이번 턴 명령이 있으면 그것을 보낸다. 저장된 action(진행 단계)은 상태에 그대로 남는다.
+        action = result.get("kiosk_command") or result.get("action")  # [AI 추가] 260929
         speech = result.get("speech") or None  # [AI 추가] 261016
         # [백엔드 수정] 대화 기록(thread)은 세션 내내 이어지는 하나의 상태라, 완료 시점에만 한 번
         # 채워진 값이 다음 턴들에도 그대로 남아있다. 지금 턴의 action이 실제로 그 완료일 때만 내보낸다.

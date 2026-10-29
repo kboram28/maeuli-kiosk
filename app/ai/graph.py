@@ -14,6 +14,7 @@ from app.ai.nodes.supervisor import (
     route_after_confirm_end_session,
 )
 from app.ai.nodes.login import login_node
+from app.ai.nodes.kiosk_control import kiosk_control_node  # [AI 추가] 261028
 from app.ai.nodes.signup import signup_node  # [AI 추가] 261021
 from app.ai.nodes.community import community_chat_node
 from app.ai.nodes.member_request import (  # [AI 추가] 261014
@@ -90,6 +91,10 @@ builder.add_node("signup", signup_node)
 
 # # 로그인 # #
 builder.add_node("login", login_node)
+
+
+# # 키오스크 조작 (소리 크기) # # [AI 추가] 261028
+builder.add_node("kiosk_control", kiosk_control_node)
 
 
 # # 회원 요청 # # [AI 추가] 261015
@@ -197,7 +202,8 @@ builder.add_conditional_edges(
     route_after_supervisor,
     {
         "signup": "signup", 
-        "login": "login", 
+        "login": "login",
+        "kiosk_control": "kiosk_control",  # [AI 추가] 261028
         "member_request": "member_request",
         "village_info": "village_info",
         "market": "market",
@@ -213,6 +219,10 @@ builder.add_edge("signup", END)
 
 # # 로그인 # #
 builder.add_edge("login", END)
+
+
+# # 키오스크 조작 (소리 크기) # # [AI 추가] 261028
+builder.add_edge("kiosk_control", END)
 
 
 # # 회원 요청 # #
@@ -329,7 +339,7 @@ builder.add_conditional_edges(  # 주문할 물건 정보 확인 (이름, 수량
     "check_market_purchase",  # [AI 수정] 261017
     check_order_required_fields,
     {
-        "enough": "confirm_market_purchase",  # 이름, 수량 정보가 모두 제공
+        "enough": END,  # [AI 수정] 261028 이름, 수량 정보가 모두 제공 -> 담은 내용만 알려 주고 다음 말을 기다린다 (확정은 '주문할게' 라고 할 때만)
         "missing": END  # 아직 수량을 말하지 않음
     }
 )
