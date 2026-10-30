@@ -40,7 +40,7 @@ from app.core.drafts import load_draft, save_draft
 from app.core.errors import AppError
 from app.core.kiosk import require_member
 from app.core.time import KST, now_kst, to_kst_iso
-from app.models.mvp import HelpApplication, HelpRequest, HelpRequestEvent
+from app.models.mvp import HelpApplication, HelpRequest, HelpRequestEvent, Member
 
 
 router = APIRouter()
@@ -309,6 +309,11 @@ async def _apply(db: AsyncSession, help_request_id: str, member_id: str,
                  request_version: int | None, note: str | None,
                  replace_application_id: str | None = None) -> HelpApplication:
     """지원 저장. 모집 행을 잠그고 상태·마감·버전·본인 모집·인원·겹침을 검사한다."""
+    # [백엔드 추가] 261030 — BE-058: 겹침 검사(_conflicts)는 "내가 지원한 다른 모집" 행을 읽기만
+    # 하고 잠그지 않는다. 같은 회원이 겹치는 시간대의 서로 다른 모집 두 곳에 동시에 지원하면
+    # 각 요청이 자기 모집 행만 잠가서 서로의 변경을 못 보고 둘 다 겹침 검사를 통과할 수 있다.
+    # 회원 행을 먼저 잠가서 같은 회원의 지원 요청을 전역으로 직렬화한다.
+    await db.get(Member, member_id, with_for_update=True)
     req = await db.get(HelpRequest, help_request_id, with_for_update=True)
     if req is None:
         raise _not_found("품앗이 모집")
