@@ -9,7 +9,7 @@ from langchain_typesafe import Choice, TypeSafeClassifier  # [AI 추가] 261008
 
 from app.ai.state import AppState
 from app.core.config import settings
-from app.core.time import KST, now_kst
+from app.core.time import now_kst
 from app.ai.llm import model
 # [백엔드 수정] 백엔드 오류(회원 전용 등)를 사용자 문장으로 안내하고, 단말 키(X-Kiosk-Key)를 함께 보내기 위한 도구
 from app.ai.services.backend_client import BackendUserError, auth_headers, check_response
@@ -1460,7 +1460,7 @@ def keep_pumasi_apply_conflict_node(state: AppState):  # 기존에 지원했던 
 
 
 # # 품앗이 요청 # #
-class PumasiRequestInfo(BaseModel):
+class PumasiRequestInfo(BaseModel):  # [AI 수정] 261030 마감일 제외
     time_slot_code: Optional[Literal["MORNING", "AFTERNOON", "ALL_DAY"]] = None
 
     time_slot_label: Optional[str] = None  # 오전, 오후, 하루종일 중 언제
@@ -1468,7 +1468,6 @@ class PumasiRequestInfo(BaseModel):
     task: Optional[str] = None  # 진행할 일
     equipment: Optional[str] = None  # 필요 장비
     headcount: Optional[int] = None  # 필요 인원수
-    apply_deadline_at: Optional[str] = None  # 모집 마감일
     work_date: Optional[str] = None  # 품앗이 진행일
     stop: bool = False  # 모집 등록을 그만두겠다는 뜻이면 True
 
@@ -1508,16 +1507,12 @@ PUMASI_REQUEST_INFO_SYSTEM = """
 - headcount:
   필요한 인원 수. 정수로 반환
 
-- apply_deadline_at:
-  지원자를 모집할 마감 일시
-  "9월 24일", "내일까지", "오늘 저녁 6시까지"처럼 사용자가 모집 마감 시점을 말하면 해당 값을 추출한다.
-  반드시 YYYY-MM-DDTHH:MM:SS+09:00 로 쓴다. ("오늘 저녁 6시까지" -> 오늘 날짜T18:00:00+09:00)
-
 - work_date:
   실제 품앗이를 진행할 날짜.
   "9월 25일", "내일", "이번 주 금요일"처럼 사용자가 작업 날짜를 말하면 추출한다.
   반드시 YYYY-MM-DD 로 쓴다. 이번 주·다음 주는 월요일부터 일요일까지로 본다.
   명절·장날·절기처럼 달력 정보가 있어야 알 수 있는 날("추석 전날", "다음 장날 전쯤")은 추측하지 말고 null로 둔다.
+  지원을 언제까지 받을지 말한 날("18일까지 받을게")은 작업 날짜가 아니다. 어느 항목에도 넣지 않는다.
 
 - stop:
   모집 등록 자체를 그만두겠다는 뜻이면 true. 이때 다른 항목은 모두 null로 둔다.
@@ -1529,7 +1524,7 @@ PUMASI_REQUEST_INFO_SYSTEM = """
 
 # [AI 수정] 261008 GPT PumasiRequestConfirmDecision -> Jev (모집 정보 추출 PumasiRequestInfo 는 GPT 유지)
 PUMASI_REQUEST_CONFIRM_CHOICE = Choice(
-    instructions="품앗이 모집 요청의 최종 내용을 보여주고 '다음 내용으로 모집할까요?'라고 물은 뒤의 사용자 응답을 분류한다.",
+    instructions="품앗이 모집 요청의 최종 내용을 화면에 보여주고 '모집 내용을 확인해 주세요. 잘못된 내용은 다시 고칠 수 있어요.'라고 안내한 뒤의 사용자 응답을 분류한다.",
     criteria={
         "confirm": "현재 내용 그대로 모집 요청을 등록한다. 예: 응, 그래, 그렇게 해, 등록해줘, 맞아",
         "reject": "모집 요청 자체를 하지 않는다. 예: 아니 됐어, 취소할래, 그만할게, 등록하지 말자",
@@ -1555,7 +1550,7 @@ PUMASI_REQUEST_PREDICATE_RE = re.compile(
 )
 
 def has_request_slot_cue(text: str) -> bool:
-    """모집 시작 발화에 날짜·장소·할 일·장비·인원·마감 후보가 될 말이 있으면 True."""
+    """모집 시작 발화에 날짜·장소·할 일·장비·인원 후보가 될 말이 있으면 True."""
     rest = PUMASI_REQUEST_GENERIC_RE.sub("", fast_text(text))
     if FILTER_CUE_RE.search(rest):  # 날짜·시간대·장소 표현이 서술어에 붙어 있는 경우 ("모집해줘내일")
         return True
@@ -1567,7 +1562,7 @@ def has_request_slot_cue(text: str) -> bool:
 # 값 말고 다른 말이 남거나(장소·할 일·부정·'쯤' 같은 애매한 말) 값이 둘 이상이면 None -> Jev/GPT 로 넘긴다.
 REQUEST_FIELD_LABELS = {  # 안내 문장용 (조사 포함)
     "work_date": "날짜가", "time_slot": "시간이", "place": "장소가", "task": "할 일이",
-    "equipment": "준비물이", "headcount": "모집 인원이", "apply_deadline_at": "모집 마감이",
+    "equipment": "준비물이", "headcount": "모집 인원이",
 }
 REQUEST_DEFER_VALUES = {"place": "미정"}  # 나중에 알려주겠다고 하면 이 값으로 두고 넘어가는 항목 (나머지는 지금 정해야 한다)
 
@@ -1581,10 +1576,6 @@ REQUEST_DATE_RE = re.compile(
     r"|(?P<sm>\d{1,2})/(?P<sd>\d{1,2})"
     r"|(?P<rel>" + "|".join(REQUEST_RELATIVE_DAYS) + r")"
     r"|(?P<week>이번주|다음주|담주)?(?P<wd>[월화수목금토일])요일"
-)
-# "오후 6시", "저녁 6시 30분", "18시", "18:00". 오전/오후 없이 12시 이하면 애매하므로 GPT 로 넘긴다
-REQUEST_TIME_RE = re.compile(
-    r"(?P<mer>오전|오후|아침|낮|저녁|밤)?(?P<h>\d{1,2})(?:시(?:(?P<mi>\d{1,2})분|(?P<half>반))?|:(?P<cm>\d{2}))"
 )
 KOREAN_COUNT_UNITS = {"한": 1, "하나": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "석": 3, "네": 4, "넷": 4,
                       "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9}
@@ -1671,21 +1662,6 @@ def take_request_date(t: str):
     said = f"{m.group('m')}월 {m.group('d')}일" if m.group("m") else m.group(0)  # 안내 문장용 ("2월 30일")
     return day, rest, said
 
-def take_request_time(t: str):  # (시, 분, 나머지) 또는 None
-    matches = list(REQUEST_TIME_RE.finditer(t))
-    if len(matches) != 1:
-        return None
-    m = matches[0]
-    hour = int(m.group("h"))
-    minute = int(m.group("mi") or m.group("cm") or (30 if m.group("half") else 0))
-    if m.group("mer") in ("오후", "저녁", "밤", "낮") and hour < 12:
-        hour = hour if (m.group("mer") == "낮" and hour >= 11) else hour + 12
-    elif not m.group("mer") and hour <= 12:
-        return None  # 오전/오후를 말하지 않은 "6시" 는 애매하다
-    if not (0 <= hour <= 23 and 0 <= minute <= 59):
-        return None
-    return hour, minute, t[:m.start()] + t[m.end():]
-
 def take_request_time_slot(t: str):  # ({"time_slot": ...}, 나머지) 또는 None
     matches = list(REQUEST_TIME_SLOT_RE.finditer(t))
     codes = {REQUEST_TIME_SLOTS[m.group(0)] for m in matches}
@@ -1725,7 +1701,7 @@ def parse_request_answer(text: str, expected_field: str) -> Optional[tuple[dict,
 
     values, notice = {}, None
 
-    if expected_field in ("work_date", "apply_deadline_at"):
+    if expected_field == "work_date":
         found = take_request_date(t)
         if found is None:
             return None
@@ -1733,16 +1709,8 @@ def parse_request_answer(text: str, expected_field: str) -> Optional[tuple[dict,
 
         if day is None:
             notice = f"{said}은 없는 날짜예요."
-        elif expected_field == "work_date":
-            values["work_date"] = day.isoformat()
         else:
-            time_found = take_request_time(t)
-            hour, minute = (23, 59) if time_found is None else time_found[:2]  # 시각을 말하지 않으면 그날 끝까지
-            if time_found is not None:
-                t = time_found[2]
-            elif REQUEST_TIME_RE.search(t):  # "6시" 처럼 오전/오후가 애매한 시각
-                return None
-            values["apply_deadline_at"] = datetime(day.year, day.month, day.day, hour, minute, tzinfo=KST).isoformat()
+            values["work_date"] = day.isoformat()
     elif expected_field == "time_slot":
         found = take_request_time_slot(t)
         if found is None:
@@ -1757,7 +1725,7 @@ def parse_request_answer(text: str, expected_field: str) -> Optional[tuple[dict,
         return None  # 장소·할 일은 자유로운 말이라 GPT 로 뽑는다
 
     # 함께 말한 시간대·인원 ("내일 오전", "10월 20일 두 명")
-    if expected_field not in ("time_slot", "apply_deadline_at") and (found := take_request_time_slot(t)):
+    if expected_field != "time_slot" and (found := take_request_time_slot(t)):
         values.update(found[0])
         t = found[1]
     if expected_field != "headcount" and (found := take_request_headcount(t, expected=False)):
@@ -1772,7 +1740,6 @@ def parse_request_answer(text: str, expected_field: str) -> Optional[tuple[dict,
 def check_request_values(request: dict) -> tuple[dict, Optional[str]]:
     """Python 이든 GPT 든 뽑은 값을 저장하기 전에 확인한다. 백엔드가 받지 않는 값은 비우고 이유를 알려 준다. [AI 수정] 261012
     - 작업 날짜: 실제 있는 날짜이고 내일 이후 (백엔드 규칙)
-    - 모집 마감: 날짜·시각으로 읽히고, 아직 지나지 않았고, 작업 날짜보다 늦지 않음
     - 모집 인원: 1명 이상"""
     request = dict(request)
     notices = []
@@ -1794,27 +1761,6 @@ def check_request_values(request: dict) -> tuple[dict, Optional[str]]:
         else:
             request["work_date"] = work_date
 
-    if request.get("apply_deadline_at"):
-        try:
-            deadline = datetime.fromisoformat(str(request["apply_deadline_at"]))
-        except ValueError:
-            deadline = None
-        if deadline is not None:
-            deadline = (deadline if deadline.tzinfo else deadline.replace(tzinfo=KST)).astimezone(KST)
-
-        if deadline is None:
-            request.pop("apply_deadline_at")
-            notices.append("모집 마감을 알아듣지 못했어요. 몇 월 며칠까지인지 말씀해 주세요.")
-        elif deadline <= now_kst():
-            request.pop("apply_deadline_at")
-            notices.append(f"{describe_deadline(deadline.isoformat())}는 이미 지난 때예요.")
-        elif request.get("work_date") and deadline.date().isoformat() > request["work_date"]:
-            request.pop("apply_deadline_at")
-            notices.append(
-                f"모집 마감({describe_deadline(deadline.isoformat())})이 작업 날짜({korean_day(request['work_date'])})보다 늦어요. "
-                "작업 날짜 전으로 정해 주세요."
-            )
-
     if "headcount" in request and not (isinstance(request["headcount"], int) and request["headcount"] >= 1):
         request.pop("headcount")
         notices.append("모집 인원은 1명 이상으로 말씀해 주세요.")
@@ -1826,7 +1772,7 @@ PUMASI_SLOT_ANSWER_CHOICE = Choice(
     instructions=(
         "품앗이 모집 글을 만드는 중에 키오스크가 expected_field 항목을 물었고, user_message 는 그에 대한 어르신의 답이다. "
         "항목: work_date=작업 날짜, time_slot=오전·오후·종일, place=장소, task=할 일, equipment=준비물, "
-        "headcount=모집 인원, apply_deadline_at=지원 마감. 답이 어떤 성격인지 하나만 고른다."
+        "headcount=모집 인원. 답이 어떤 성격인지 하나만 고른다."
     ),
     criteria={
         "VALUE": (
@@ -1946,7 +1892,7 @@ def pumasi_request_node(state: AppState):
     # 최종 확인에서 고치겠다고 함: "두 명으로 해줘", "모레로 바꿔줘" 처럼 새 값 하나가 명백하면 Python 으로 [AI 추가] 261012
     # ("세 명 말고 두 명", "장소를 마을회관으로" 처럼 부정·자유로운 값이 섞이면 아래 GPT)
     if modifying:
-        for field in ("work_date", "time_slot", "headcount", "apply_deadline_at"):
+        for field in ("work_date", "time_slot", "headcount"):
             if (fast := parse_request_answer(text, field)) is not None:
                 values, notice = fast
                 print(f"[품앗이] 최종 확인에서 고친 값을 규칙으로 반영: {field} -> {values}")  # [AI 수정] 261021 [pumasi-fastpath] modify
@@ -2008,14 +1954,8 @@ def pumasi_request_node(state: AppState):
     if extracted.headcount is not None:
         updated_request["headcount"] = extracted.headcount
 
-    if extracted.apply_deadline_at:
-        updated_request["apply_deadline_at"] = extracted.apply_deadline_at
-
     if extracted.work_date:
         updated_request["work_date"] = extracted.work_date
-
-    # [AI 수정] 261012 모집 마감을 못 뽑으면 발화를 그대로 저장하던 모의 보정은 뺐다 (백엔드가 받지 않는 값이 저장됐다).
-    # 마감은 Python 파서와 GPT 가 날짜·시각으로 정하고, 정하지 못하면 다시 묻는다.
 
     notice = None
 
@@ -2063,14 +2003,14 @@ def route_after_pumasi_request(state: AppState):
 def check_request_node(state: AppState):
     request = state.get("pumasi_request_state") or {}  # [AI 수정] 261024 None 으로 남아 있을 수 있다
 
+    # [AI 수정] 261030 지원 마감은 묻지 않는다 ("apply_deadline_at" 삭제). 초안(HelpSlots)과 화면에 칸이 없고, 백엔드가 작업일 전날 18:00 으로 정한다
     required_fields = [
-        "work_date",
-        "time_slot",
-        "place",
-        "task",
-        "equipment",
-        "headcount",
-        "apply_deadline_at"
+        "work_date",  # 진행일
+        "time_slot",  # 진행할 시간대: 오전/오후/종일
+        "place",  # 진행 장소
+        "task",  # 할 일
+        "equipment",  # 필요 장비
+        "headcount"  # 필요 인원 수
     ]
 
     missing_fields = [
@@ -2091,41 +2031,12 @@ def check_request_required_fields(state: AppState):  # 라우팅 함수: 정보�
 
     return "enough"
 
-def describe_deadline(value) -> str:  # "2026-10-01T18:00:00+09:00" -> "10월 1일 오후 6시까지" [AI 추가] 260930
-    try:
-        dt = datetime.fromisoformat(str(value))
-    except ValueError:
-        return str(value)  # 날짜로 읽히지 않으면(사용자 발화 그대로 저장된 경우) 그대로 보여 준다
-
-    dt = dt.astimezone(KST) if dt.tzinfo else dt
-    meridiem = "오전" if dt.hour < 12 else "오후"
-    hour = dt.hour % 12 or 12
-    minute = f" {dt.minute}분" if dt.minute else ""
-    return f"{dt.month}월 {dt.day}일 {meridiem} {hour}시{minute}까지"
+PUMASI_REQUEST_CONFIRM_GUIDE = "모집 내용을 확인해 주세요. 잘못된 내용은 다시 고칠 수 있어요."
 
 def confirm_pumasi_request_node(state: AppState):  # 사용자에게 품앗이 지원 최종 확정을 확인받는 노드
-    request = state.get("pumasi_request_state") or {}  # [AI 수정] 261024 None 으로 남아 있을 수 있다
-
-    work_date = request.get("work_date", "")
-    time_slot = request.get("time_slot", {})
-    time_label = time_slot.get("label", "")
-    place = request.get("place", "")
-    task = request.get("task", "")
-    equipment = request.get("equipment", "")
-    headcount = request.get("headcount", "")
-    deadline = describe_deadline(request.get("apply_deadline_at", ""))  # [AI 수정] 260930
-
-    response = (
-        (f"{notice}\n" if (notice := state.get("pumasi_request_notice")) else "") +  # [AI 추가] 261012
-        "다음 내용으로 품앗이 사람을 모집할까요?\n\n"
-        f"- 날짜: {work_date}\n"
-        f"- 시간: {time_label}\n"
-        f"- 장소: {place}\n"
-        f"- 할 일: {task}\n"
-        f"- 필요 도구: {equipment}\n"
-        f"- 모집 인원: {headcount}명\n"
-        f"- 모집 마감: {deadline}"
-    )
+    # [AI 수정] 261030 내용은 E-04 화면에 있다. 화면 안내와 같은 문장만 말한다 (공용 화면이라 내용·이름을 소리로 읽지 않는다)
+    notice = state.get("pumasi_request_notice")
+    response = f"{notice}\n{PUMASI_REQUEST_CONFIRM_GUIDE}" if notice else PUMASI_REQUEST_CONFIRM_GUIDE
 
     return {
         "response": response,
@@ -2165,9 +2076,8 @@ def pumasi_request_missing_node(state: AppState):
         "place": "품앗이를 어디에서 진행하실 건가요?",
         "task": "어떤 일을 도와줄 사람을 모집하시나요?",
         "equipment": "필요한 도구나 준비물이 있나요? 없으면 '없음'이라고 말씀해 주세요.",
-        "headcount": "몇 명을 모집하시나요?",
-        "apply_deadline_at": "품앗이 지원은 언제까지 받을까요?"
-    }
+        "headcount": "몇 명을 모집하시나요?"
+    }  # [AI 수정] 261030 "apply_deadline_at": "품앗이 지원은 언제까지 받을까요?" 제거
 
     question = question_map.get(
         field,

@@ -100,7 +100,7 @@ LangGraph 기반 그래프 워크플로우에서 사용하는 상태를 정리�
 
 ## 품앗이 신청
 - pumasi_request_state: Optional[dict]  # 지금까지 모은 품앗이 모집 내용
-    - {"work_date", "time_slot", "place", "task", "equipment", "headcount", "apply_deadline_at"}
+    - {"work_date", "time_slot", "place", "task", "equipment", "headcount"}
 - pumasi_missing_fields: Optional[list]  # 모집 내용 중 아직 수집되지 않은 항목 (맨 앞 항목을 다음에 묻는다)
     - ["work_date", "time_slot", ...] : 아래 순서대로 빠진 항목
         - work_date: 작업 날짜
@@ -109,9 +109,8 @@ LangGraph 기반 그래프 워크플로우에서 사용하는 상태를 정리�
         - task: 할 일
         - equipment: 준비물
         - headcount: 모집 인원
-        - apply_deadline_at: 지원 마감
     - [] : 모집 내용을 모두 받았다. (최종 확인 단계로 간다)
-- pumasi_confirm: Optional[str]  # "confirm" | "reject" | "modify"  "이 내용으로 모집할까요?" 질문에 대한 사용자의 답
+- pumasi_confirm: Optional[str]  # "confirm" | "reject" | "modify"  "모집 내용을 확인해 주세요" 안내에 대한 사용자의 답
     - confirm: 지금 내용 그대로 모집 등록
     - reject: 모집 등록 자체를 그만둘 것
     - modify: 내용 일부를 바꿀 것
