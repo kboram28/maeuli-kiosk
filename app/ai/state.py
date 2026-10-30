@@ -19,6 +19,9 @@ class AppState(TypedDict, total=False):
     # Backend API 인증용
     session_token: str
 
+    # 사용자가 지금 보고 있는 화면 (프론트가 요청에 실어 보냄) [AI 추가] 261029
+    screen_context: Optional[dict]  # {"screen": "C-02", "record_id": 화면에 띄운 대상 ID, "version_no": 버전}. 무슨 기록인지는 화면 코드를 보고 각 기능이 해석한다
+
     # # Supervisor # #
     selected_agent: str  # 멀티에이전트: exit_check, login, other, 
     active_flow: Optional[str]  # 현재 활성화된 기능. 특정 기능이 완전히 끝나거나 빠져나오면 None
@@ -44,6 +47,8 @@ class AppState(TypedDict, total=False):
     current_notice_version_no: Optional[int]  # 답한 공지의 버전. 백엔드가 공지 상세 화면으로 이동할 때 쓴다 [AI 추가] 260929
     question: Optional[str]
     notice_context: dict
+    current_welfare_program_id: Optional[str]  # 번호로 고른 복지 사업. 응답의 focus_record_id 로 나가 복지 상세(W-02)를 연다 [AI 추가] 261030
+    current_welfare_version_no: Optional[int]  # 답한 복지 공지의 버전. 백엔드가 공지 상세 화면으로 이동할 때 쓴다 [AI 추가] 261030
 
     # # 장터 # #
     market_intent: str  # MARKET_CANCEL: , MARKET_PURCHASE: , MARKET_CART, MARKET_VISIT: , MARKET_HISTORY: 

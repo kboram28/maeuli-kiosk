@@ -11,6 +11,7 @@ def chat_once(  # 텍스트/음성
     user_profile: dict | None = None,
     session_id: str | None = None,  # [백엔드 수정] 백엔드 공지 API 호출용 세션 ID 추가
     callbacks: list | None = None,  # [AI 추가] 261012 로컬 실행 기록(app/ai/local_trace.py) 등
+    screen_context: dict | None = None,  # [AI 추가] 261029 지금 보고 있는 화면 {screen, record_id, version_no}. 해석은 각 기능이 한다
 ):
     result = app.invoke(
         {
@@ -22,6 +23,7 @@ def chat_once(  # 텍스트/음성
             "user_profile": user_profile,
             "response": "",
             "speech": None,  # [AI 추가] 261016 대화 기록에 남은 앞 턴의 읽기 문장이 이번 답에 섞이지 않게 매 턴 비운다
+            "screen_context": screen_context,  # [AI 추가] 261029 이번 턴의 화면이라 매 턴 덮어쓴다 (안 보내면 None)
         },
         config={
             "configurable": {

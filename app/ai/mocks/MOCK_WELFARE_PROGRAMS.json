@@ -1,0 +1,20 @@
+[
+    {
+        "programId": "wp_mock1", "title": "농촌 어르신 보청기 지원",
+        "summary": "청력에 어려움이 있는 어르신께 보청기 구입비를 지원합니다.", 
+        "applicationDeadline": "2026-12-31",
+        "howToApply": "주소지 읍·면 행정복지센터에 신청서를 내면 됩니다."
+    },
+    {
+        "programId": "wp_mock2", "title": "독거노인 안전확인 서비스",
+        "summary": "혼자 사시는 어르신 댁에 주기적으로 안부를 확인합니다.", 
+        "applicationDeadline": null,
+        "howToApply": "읍·면 행정복지센터에 전화로 신청합니다."
+    },
+    {
+        "programId": "wp_mock3", "title": "겨울철 난방비 지원",
+        "summary": "저소득 어르신 가구에 난방비를 지원합니다.", 
+        "applicationDeadline": "2026-11-20",
+        "howToApply": "군청 주민복지과에 신청합니다."
+    }
+]

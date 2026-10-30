@@ -12,6 +12,7 @@ from app.ai.nodes.supervisor import (
     route_after_supervisor, 
     # [백엔드 수정] 아래 3개 라우팅 함수는 그래프에서 사용하지만 import 가 누락되어 NameError 발생 -> 추가
     route_after_confirm_end_session,
+    no_context_node,  # [AI 추가] 261029
 )
 from app.ai.nodes.login import login_node
 from app.ai.nodes.kiosk_control import kiosk_control_node  # [AI 추가] 261028
@@ -44,6 +45,7 @@ from app.ai.nodes.member_request import (  # [AI 추가] 261014
 )
 from app.ai.nodes.notice import ( 
     village_info_agent_node, route_village_info, browse_notices_node, question_notice_node,
+    welfare_detail_node,  # [AI 추가] 261030
 )
 from app.ai.nodes.market import (
     market_node, route_after_market,
@@ -84,6 +86,7 @@ builder = StateGraph(AppState)
 
 # # # 노드 생성 # # #
 builder.add_node("supervisor", supervisor_node)
+builder.add_node("no_context", no_context_node)  # 어느 기능에도 속하지 않은 화면의 후속 발화 [AI 추가] 261029
 
 # # 회원가입 # #
 builder.add_node("signup", signup_node)
@@ -126,6 +129,7 @@ builder.add_node("browse_notices", browse_notices_node)
 
 # 공지 관련 질문
 builder.add_node("question_notice", question_notice_node)
+builder.add_node("welfare_detail", welfare_detail_node)  # 복지 목록에서 번호로 고른 사업 [AI 추가] 261030
 
 
 # # 경로당 일상 대화 # #
@@ -209,9 +213,11 @@ builder.add_conditional_edges(
         "market": "market",
         "pumasi": "pumasi",
         "other": "community_chat",
+        "no_context": "no_context",  # [AI 추가] 261029
         "exit_check": "confirm_end_session",
     },
 )
+builder.add_edge("no_context", END)  # [AI 추가] 261029
 
 # # 회원가입 # #
 builder.add_edge("signup", END)
@@ -306,10 +312,12 @@ builder.add_conditional_edges(
     {
         "NOTICE_BROWSE": "browse_notices",
         "NOTICE_QUESTION": "question_notice",
+        "WELFARE_DETAIL": "welfare_detail",  # [AI 추가] 261030
     },
 )
 builder.add_edge("browse_notices", END)
 builder.add_edge("question_notice", END)
+builder.add_edge("welfare_detail", END)  # [AI 추가] 261030
 
 
 # # 장터 # #

@@ -15,7 +15,7 @@ from app.ai.nodes import notice as nt
 from app.ai.nodes import notice_query as nq
 from app.ai.nodes import supervisor as sv
 from app.ai.nodes.notice_query import NoticeSearchQuery as Q
-from app.ai.nodes.notice_search import notice_text
+from app.ai.nodes.notice_search import deadline_first, notice_text, search_notices  # [AI 수정] 261029, 261030
 from app.ai.services import notice_service as ns
 from app.ai.services.notice_service import get_mock_notice_versions, get_mock_notices
 
@@ -72,13 +72,13 @@ def kiosk(monkeypatch):
     monkeypatch.setattr(ns, "fetch_notice_list", fetch_list)
     monkeypatch.setattr(ns, "fetch_notice_detail", lambda notice_id, *a, **k: get_mock_notice_versions(notice_id))
 
-    def say(text, parsed=None, route="village_info", followup="other"):
+    def say(text, parsed=None, route="village_info", followup="other", screen_context=None):  # [AI 수정] 261029
         s.jev.answers["route"], s.followup.answers["followup"] = route, followup
         s.parser.results = [parsed] if parsed else []  # 규칙으로 처리되면 쓰이지 않고 버려진다
         s.parser.calls = s.rag.calls = 0
         s.followup.calls = []
         return graph.app.invoke(
-            {"input_mode": "TEXT", "user_message": text, "response": ""},
+            {"input_mode": "TEXT", "user_message": text, "response": "", "screen_context": screen_context},  # [AI 수정] 261029
             config={"configurable": {"thread_id": s.thread}},
         )
     s.say = say
@@ -292,6 +292,64 @@ def test_rules_leave_free_language_to_llm(text):
 
 def test_field_rules_need_current_notice():
     assert nq.parse_notice_rules("언제까지야?", current_notice_id=None) is None
+
+
+@pytest.mark.parametrize("text", ["읽어줘", "다시 읽어줘.", "한 번 들려줘", "보여줘"])
+def test_bare_verb_on_current_notice(text):  # 보던 공지가 있으면 동사만 한 말은 목록으로 단정하지 않는다 [AI 추가] 261029
+    assert nq.parse_notice_rules(text, current_notice_id="n_009") is None
+
+def test_list_word_on_current_notice():  # [AI 추가] 261029
+    assert nq.parse_notice_rules("읽어줘", current_notice_id=None) == Q()  # 보던 공지가 없으면 예전처럼 목록
+    assert nq.parse_notice_rules("공지 읽어줘", current_notice_id="n_009") == Q()
+    assert nq.parse_notice_rules("이장님 공지", current_notice_id="n_009") == Q(source="VILLAGE_HEAD")
+
+def test_bare_read_on_current_notice(kiosk):  # AI-032: 상세를 보다 "읽어줘" [AI 추가] 261029
+    first = select_first_head_notice(kiosk)
+    out = kiosk.say("읽어줘", followup="current_notice")
+    assert kiosk.followup.calls == ["followup"] and kiosk.parser.calls == 0 and kiosk.rag.calls == 0
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == first["noticeId"]
+
+
+# ── 출처 + 번호 ("지자체 공지에서 첫 번째") [AI 추가] 261029 ──
+@pytest.mark.parametrize("text, expected", [
+    ("지자체 공지에서 첫 번째 소식 보여줘", Q(intent="REFERENCE", ordinal=1, source="LOCAL_GOV")),
+    ("이장님 공지 두 번째 거", Q(intent="REFERENCE", ordinal=2, source="VILLAGE_HEAD")),
+    ("복지 공지 첫 번째 거", Q(intent="REFERENCE", ordinal=1, category="WELFARE")),  # [AI 수정] 261030 복지도 화면(W-01) 순서로
+])
+def test_group_ordinal_rules(text, expected):
+    assert nq.parse_notice_rules(text, current_notice_id=None) == expected
+
+
+@pytest.mark.parametrize("text", [
+    "지자체 공지에서 첫 번째 소식 좀 보여달라고",  # 사전에 없는 말 -> LLM
+    "버스 공지 첫 번째 거",                       # 화면 목록이 없는 분류
+    "군청이랑 이장님 공지 첫 번째",               # 출처가 둘
+])
+def test_group_ordinal_rules_leave_to_llm(text):
+    assert nq.parse_notice_rules(text, current_notice_id=None) is None
+
+
+def screen_order(source: str) -> list[dict]:  # 화면(C-06·C-07)과 같은 순서: 받아 둔 목록 중 그 출처를 마감 임박순
+    return search_notices(NOTICES, Q(source=source))
+
+
+def test_group_ordinal_counts_in_screen_order_without_list_shown(kiosk):  # 터치로 화면을 열어 AI가 목록을 보여준 적이 없다
+    out = kiosk.say("이장님 공지 두 번째 거")
+    assert kiosk.parser.calls == 0
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == screen_order("VILLAGE_HEAD")[1]["noticeId"]
+
+
+def test_group_ordinal_beyond_read_three(kiosk):  # 읽어 준 3건 밖(화면 2쪽)도 고른다
+    kiosk.say("이장님 공지 보여줘")
+    out = kiosk.say("이장님 공지 다섯 번째 거")
+    assert out["current_notice_id"] == screen_order("VILLAGE_HEAD")[4]["noticeId"]
+
+
+def test_group_ordinal_via_llm(kiosk):
+    out = kiosk.say("지자체 공지에서 첫 번째 소식 좀 보여달라고",
+                    parsed=Q(intent="REFERENCE", ordinal=1, source="LOCAL_GOV"))
+    assert kiosk.parser.calls == 1
+    assert out["current_notice_id"] == screen_order("LOCAL_GOV")[0]["noticeId"]
 
 
 # ── 숫자 (번호·개수) [AI 추가] 261011 ──
@@ -575,3 +633,93 @@ def test_unclear_keeps_state_and_asks_again(kiosk):
 
     out = kiosk.say("2번")  # 이어서 번호는 그 목록 기준
     assert out["current_notice_id"] == items[1]["noticeId"]
+
+
+# ── 화면에 띄운 공지 (프론트가 screen·focus_record_id 를 보냄) [AI 추가] 261029 ──
+def on_screen(notice: dict, screen: str = "C-02") -> dict:
+    return {"screen": screen, "record_id": notice["noticeId"], "version_no": notice["versionNo"]}
+
+
+@pytest.mark.parametrize("route", ["followup", "village_info"])  # followup: 후속 발화, village_info: 기능 전환 초기화를 거친다
+def test_touch_opened_notice_is_read(kiosk, route):  # AI-032: 터치로 연 상세에서 "이거 읽어줘"
+    notice = NOTICES[-1]
+    out = kiosk.say("이거 읽어줘", route=route, followup="current_notice", screen_context=on_screen(notice))
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == notice["noticeId"]
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0
+
+
+def test_screen_notice_overrides_voice_selected(kiosk):  # 음성으로 고른 뒤 터치로 다른 공지를 열면 화면 쪽
+    select_first_head_notice(kiosk)
+    other = NOTICES[-1]
+    out = kiosk.say("읽어줘", route="followup", followup="current_notice", screen_context=on_screen(other))
+    assert out["current_notice_id"] == other["noticeId"]
+
+
+def test_followup_outside_any_feature_changes_nothing(kiosk):  # 어느 기능에도 속하지 않은 화면에서 "첫 번째 거" [AI 추가] 261029
+    out = kiosk.say("첫 번째 거", route="followup")
+    assert out["response"] == "어떤 것을 말씀하시는지 먼저 메뉴를 골라 주세요." and out.get("action") is None
+    assert kiosk.chat.calls == 0 and kiosk.parser.calls == 0  # 일상대화 LLM 도, 공지 파서도 부르지 않는다
+
+
+def test_small_talk_on_notice_screen_stays_small_talk(kiosk):  # 공지 화면이어도 일상 대화는 일상 대화 [AI 추가] 261029
+    kiosk.chat.results.append(SimpleNamespace(content="네, 날씨가 좋네요."))
+    out = kiosk.say("오늘 날씨 좋네", route="other", screen_context=on_screen(NOTICES[-1]))
+    assert kiosk.chat.calls == 1 and out["response"] == "네, 날씨가 좋네요."
+
+
+@pytest.mark.parametrize("screen_context", [
+    None,                                             # 안 보냄
+    {"screen": "C-06", "record_id": None, "version_no": None},  # 목록 화면
+    {"screen": "E-07", "record_id": "help-1", "version_no": None},  # 다른 기능 화면
+    {"screen": "C-02", "record_id": None, "version_no": None},   # 공지 ID 없음
+])
+def test_notice_on_screen_only_for_notice_detail(screen_context):
+    assert ns.notice_on_screen({"screen_context": screen_context}) == {}
+
+
+def test_notice_on_screen_reads_detail():
+    assert ns.notice_on_screen({"screen_context": {"screen": "C-03", "record_id": "n_1", "version_no": 2}}) == {
+        "current_notice_id": "n_1", "current_notice_version_no": 2}
+
+
+# ── 복지 번호 고르기 (복지 API, 화면 W-01 과 같은 마감 임박순) [AI 추가] 261030 ──
+@pytest.fixture
+def welfare(monkeypatch):  # 복지 API 대신 모의 복지 자료 (fetch_welfare_programs 의 모의 데이터 분기)
+    monkeypatch.setattr(ns.settings, "use_mock", True)
+    return [p["programId"] for p in deadline_first(ns.fetch_welfare_programs())]  # 화면 순서
+
+
+def test_welfare_list_in_screen_order(kiosk, welfare):  # 마감이 가까운 순, 마감 없는 사업은 맨 뒤
+    out = kiosk.say("복지 공지 보여줘")
+    assert [p["programId"] for p in out["notice_context"]["welfare_items"]] == welfare
+    assert welfare == ["wp_mock3", "wp_mock1", "wp_mock2"]
+
+
+def test_welfare_number_after_list(kiosk, welfare):  # 복지 목록 뒤 "1번 자세히"
+    kiosk.say("복지 공지 보여줘")
+    out = kiosk.say("1번 자세히")
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0
+    assert out["action"] == "SHOW_WELFARE_ANSWER" and out["current_welfare_program_id"] == welfare[0]
+    assert "군청 주민복지과에 신청합니다." in out["response"]  # 상세(신청 방법)까지 읽는다
+
+    out = kiosk.say("두 번째 거")  # 이어서 번호는 같은 복지 목록 기준
+    assert out["current_welfare_program_id"] == welfare[1]
+
+
+def test_welfare_number_without_list(kiosk, welfare):  # 터치로 W-01 을 열어 AI가 목록을 보여준 적이 없다
+    out = kiosk.say("복지 공지 첫 번째 거")
+    assert kiosk.parser.calls == 0
+    assert out["action"] == "SHOW_WELFARE_ANSWER" and out["current_welfare_program_id"] == welfare[0]
+
+
+def test_welfare_number_out_of_range(kiosk, welfare):
+    kiosk.say("복지 공지 보여줘")
+    out = kiosk.say("9번")
+    assert out["action"] == "OPEN_WELFARE_NOTICE_LIST" and out["response"] == nt.WELFARE_NOT_IN_LIST
+
+
+def test_notice_list_after_welfare_list_takes_numbers(kiosk, welfare):  # 복지 목록 뒤에 공지 목록을 보면 번호는 공지 기준
+    kiosk.say("복지 공지 보여줘")
+    items = shown(kiosk.say("이장님 공지 보여줘"))
+    out = kiosk.say("첫 번째 거")
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == items[0]["noticeId"]

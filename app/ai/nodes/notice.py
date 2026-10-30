@@ -19,6 +19,7 @@ from app.ai.nodes.notice_query import (  # 검색 조건
 )
 from app.ai.nodes.notice_search import (  # 공지 검색
     describe_notice_query, has_search_filter, is_group_only, latest_first, resolve_notice_target, search_notices, show_limit,
+    deadline_first,  # [AI 추가] 261030 복지 목록도 화면(W-01)처럼 마감 임박순
     step_notice,  # [AI 추가] 261011 [AI 수정] 261029
 )
 
@@ -82,6 +83,16 @@ def village_info_agent_node(state: AppState):
                                "target_version": moved and moved.get("versionNo"), "nav_edge": edge},
         }
 
+    # 복지 번호 고르기 [AI 추가] 261030
+    # "복지 첫 번째 거" 처럼 복지를 말했거나, 마지막으로 보여준 목록이 복지 목록일 때(공지 목록은 items 를 채우고 복지 목록은 비운다)의 "1번 자세히"
+    welfare_shown = notice_context.get("welfare_items") and not notice_context.get("items")
+    if query.intent != "BROWSE" and query.ordinal and (query.category == "WELFARE" or (welfare_shown and not query.source)):
+        return {
+            **update,
+            "village_intent": "WELFARE_DETAIL",
+            "notice_context": {**notice_context, "query": query.model_dump()},
+        }
+
     if query.intent != "BROWSE" and query.ordinal and query.source:  # [AI 추가] 261029
         # "지자체 공지에서 첫 번째" — 화면(C-06·C-07)과 같이 최근 20건 중 그 출처를 마감 임박순으로 세운 목록에서 센다
         # 터치로 화면을 열어 AI가 목록을 보여준 적이 없어도 같은 순서가 된다. 읽어 준 3건이 아니라 전체 순서라 2쪽 이후도 고를 수 있다
@@ -133,6 +144,7 @@ def browse_welfare_programs(state: AppState, context: dict) -> dict:
     except requests.RequestException:
         return {"response": WELFARE_LIST_ERROR, "action": "NOTICE_API_ERROR"}
 
+    programs = deadline_first(programs)  # 화면(W-01)과 같은 순서: 신청 마감이 가까운 순, 마감이 없으면 뒤 [AI 추가] 261030
     heading = "현재 안내 중인 복지 사업이에요." if programs else "지금 안내 중인 복지 사업이 없어요."
     closing = "궁금한 복지 사업을 말씀해 주세요." if programs else "다른 소식을 보여드릴까요?"
     lines = [heading]
@@ -142,22 +154,59 @@ def browse_welfare_programs(state: AppState, context: dict) -> dict:
 
     return {
         "action": "OPEN_WELFARE_NOTICE_LIST",
-        # 복지 목록은 공지가 아니라서 "1번 보여줘" 처럼 번호로 이어 묻는 건 지금 지원하지 않는다.
-        # 화면(W-01)이 직접 목록을 불러와 보여주므로, 이어서 고르는 건 화면 터치로 한다.
+        # [AI 수정] 261030 "1번 자세히" 처럼 번호로 이어 묻도록 보여준 복지 목록(welfare_items)을 기억한다.
+        # 공지 목록(items)은 비워서 지금 보여준 것이 복지 목록임을 나타낸다.
         "notice_list": [],
-        "notice_context": {**context, "items": []},
+        "notice_context": {**context, "items": [], "welfare_items": programs},
         "response": "\n".join(lines),
         "speech": [heading, closing],
     }
 
 
-def browse_notices_node(state: AppState):
+# WELFARE_DETAIL : 복지 목록에서 번호로 고른 사업을 읽어 준다 ("1번 자세히", "복지 첫 번째 거") [AI 추가] 261030
+WELFARE_NOT_IN_LIST = "말씀하신 번호의 복지 사업이 목록에 없어요. 번호를 다시 말씀해 주세요."
+
+def welfare_detail_node(state: AppState):  # 복지 공지 상세 노드
+    notice_context = state.get("notice_context") or {}
+    q = NoticeSearchQuery(**notice_context["query"])
+    context = without_turn_keys(notice_context)
+    session_id, session_token = state.get("session_id"), state.get("session_token")
+
+    try:
+        programs = context.get("welfare_items")
+        if q.category == "WELFARE" or not programs:  # "복지 첫 번째 거" — 목록을 보여준 적이 없어도 화면(W-01)과 같은 순서로 센다
+            programs = deadline_first(fetch_welfare_programs(session_id, session_token))
+        context = {**context, "items": [], "welfare_items": programs}  # 이어서 "두 번째 거" 도 같은 목록 기준
+
+        i = q.ordinal - 1
+        if not 0 <= i < len(programs):
+            return {"action": "OPEN_WELFARE_NOTICE_LIST", "response": WELFARE_NOT_IN_LIST, "notice_context": context}
+
+        program = fetch_welfare_programs(session_id, session_token, program_id=programs[i]["programId"])
+    except BackendUserError as e:
+        return {"response": e.message, "action": "NOTICE_API_ERROR"}
+    except requests.RequestException:
+        return {"response": WELFARE_LIST_ERROR, "action": "NOTICE_API_ERROR"}
+
+    if program is None:
+        return {"action": "OPEN_WELFARE_NOTICE_LIST", "response": WELFARE_NOT_IN_LIST, "notice_context": context}
+
+    return {
+        "action": "SHOW_WELFARE_ANSWER",  # 화면은 복지 상세(W-02). 응답의 focus_record_id 로 어느 사업인지 보낸다
+        "response": "\n".join(program["readSentences"]) or program["title"],  # 백엔드가 읽기용으로 만든 문장 (제목·대상·신청 방법)
+        "current_welfare_program_id": program["programId"],
+        "notice_context": context,
+    }
+
+
+def browse_notices_node(state: AppState):  # 공지 검색 노드
     query_data = (state.get("notice_context") or {}).get("query")
     q = NoticeSearchQuery(**query_data) if query_data else NoticeSearchQuery()
     context = without_turn_keys(state.get("notice_context"))  # 최근에 본 공지(viewed)는 남긴다 [AI 수정] 261011
 
     if q.category == "WELFARE":
         return browse_welfare_programs(state, context)
+    context.pop("welfare_items", None)  # 공지 목록을 보여주면 그 전에 보여준 복지 목록은 번호 기준이 아니다 [AI 추가] 261030
 
     notices, error = load_notice_list(state)
     if error:
@@ -165,8 +214,8 @@ def browse_notices_node(state: AppState):
     shown = notices
 
     found = None  # 조건 검색 결과 (조건이 없으면 None)
-    if is_group_only(q):  # [AI 추가] 261029
-        # 지자체·이장처럼 묶음만 말하면 화면(C-06·C-07)처럼 받아 둔 최근 20건 안에서 고른다
+    if is_group_only(q):  # [AI 수정] 261029
+        # 지자체·이장·복지처럼 묶음만 말하면 화면(C-06·C-07)처럼 받아 둔 최근 20건 안에서 고른다
         found = search_notices(notices, q)
     elif has_search_filter(q):
         # 최근 20건만이 아니라 게시 중인 공지 전체에서 찾는다
@@ -194,7 +243,7 @@ def browse_notices_node(state: AppState):
 
         shown = found[:show_limit(q)]
         if len(found) > len(shown):
-            order = "최근" if q.sort == "LATEST" else "마감이 가까운 순서로"  # [AI 추가] 261029 마감 임박순 정렬
+            order = "최근" if q.sort == "LATEST" else "마감이 가까운 순서로"  # [AI 수정] 261029 마감 임박순 정렬
             lines = [f"{condition} 조건에 맞는 마을 소식이 {len(found)}개 있어요. {order} {len(shown)}개를 보여드릴게요."]
         else:
             lines = [f"{condition} 조건에 맞는 마을 소식이에요."]
@@ -383,6 +432,8 @@ def question_notice_node(state: AppState):
         (n.get("versionNo") for n in shown_notices(state) + state.get("notice_list", []) if n["noticeId"] == notice_id),
         None,
     )
+    if version_no is None and notice_id == state.get("current_notice_id"):  # 화면에서 연 공지가 받아 둔 목록 밖이면 화면이 보낸 버전 [AI 추가] 261029
+        version_no = state.get("current_notice_version_no")
 
     try:
         notice = fetch_notice_detail(notice_id, state.get("session_id"), state.get("session_token"), version_no)

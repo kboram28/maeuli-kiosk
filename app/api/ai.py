@@ -82,6 +82,7 @@ ACTION_SCREEN_MAP = {
     "OPEN_LOCAL_GOV_NOTICE_LIST": "C-06",  # [AI 추가] 261022 지자체 소식
     "OPEN_VILLAGE_HEAD_NOTICE_LIST": "C-07",  # [AI 추가] 261022 마을이장 공지
     "OPEN_WELFARE_NOTICE_LIST": "W-01",  # [AI 추가] 261022 복지 소식
+    "SHOW_WELFARE_ANSWER": "W-02",  # [AI 추가] 261030 번호로 고른 복지 사업 상세. 어느 사업인지는 focus_record_id
     
     # # 품앗이 # #
     # 품앗이 — 모집(등록)
@@ -184,13 +185,12 @@ GRAPH_TO_SPEC_INTENT = {
 }
 
 
-def _spec_intent(selected_agent: str | None, pumasi_intent: str | None,
-                 market_intent: str | None, village_intent: str | None) -> str | None:
+def _spec_intent(selected_agent: str | None, pumasi_intent: str | None, market_intent: str | None, village_intent: str | None) -> str | None:
     if pumasi_intent in GRAPH_TO_SPEC_INTENT:
         return GRAPH_TO_SPEC_INTENT[pumasi_intent]
     if market_intent in GRAPH_TO_SPEC_INTENT:
         return GRAPH_TO_SPEC_INTENT[market_intent]
-    if selected_agent == "village_info" and village_intent in ("NOTICE_BROWSE", "NOTICE_QUESTION"):
+    if selected_agent == "village_info" and village_intent in ("NOTICE_BROWSE", "NOTICE_QUESTION", "WELFARE_DETAIL"):  # [AI 수정] 261030
         return "info_query"
     if selected_agent == "other":
         return "chat"
@@ -207,11 +207,19 @@ class AIChatIn(BaseModel):
     # 세션 시작(SES-01)에서 받은 값. Authorization: Bearer 헤더로 보내도 된다.
     session_id: str | None = None
     session_token: str | None = None
-    # true 면 응답 문장을 음성으로 합성해 audio 로 함께 돌려줌
-    tts: bool = False
-    # [AI 추가] 261012 true 면 이 턴의 실행 기록(노드·분기·Jev·GPT·토큰·시간)을 debug_trace 로 함께 돌려줌.
+    
+    tts: bool = False  # True => 응답 문장을 음성으로 합성해 audio 로 함께 돌려줌
+
+    # [AI 추가] 261029 사용자가 지금 보고 있는 화면. 응답의 screen·focus_record_id 와 짝이다.
+    # 터치로 연 화면도 AI가 "이거 읽어줘" 의 대상으로 알게 한다. 무슨 기록인지는 화면 코드를 보고 각 기능이 해석한다
+    # (예: screen=C-02 이면 focus_record_id 는 공지 ID). 안 보내면(null) AI는 대화에서 마지막으로 다룬 것을 그대로 쓴다.
+    screen: str | None = None  # 화면 코드 (예: "C-02")
+    focus_record_id: str | None = None  # 그 화면에 띄운 대상 ID (공지·품앗이·장터 등)
+    focus_version_no: int | None = None  # 대상에 버전이 있으면 (공지)
+
+    # [AI 추가] 261012
     # LangSmith 없이 시나리오 결과에서 확인하기 위한 개발용. 서버 설정 ai_debug_trace=false 면 무시한다.
-    debug_trace: bool = False
+    debug_trace: bool = False  # True => 이 턴의 실행 기록(노드·분기·Jev·GPT·토큰·시간)을 debug_trace 로 함께 돌려줌.
 
 
 # [백엔드 추가] 260930 — 프론트가 품앗이 모집 입력 화면(E-02/E-03)에 음성으로 이미 답한 내용을
@@ -392,9 +400,12 @@ async def chat(
             session_token=state["token"] if state else None,
             user_profile={"is_member": member, "member_id": member_id},
             callbacks=[trace] if trace else None,
+            # [AI 추가] 261029 지금 보고 있는 화면 (해석은 각 기능이 한다)
+            screen_context={"screen": data.screen, "record_id": data.focus_record_id, "version_no": data.focus_version_no} if data.screen else None,
         )
 
     error = None  # [AI 추가] 261021 대화 기록 파일용
+    welfare_program_id = None  # [AI 추가] 261030 번호로 고른 복지 사업 (오류 응답에서는 그대로 None)
     try:
         result = await run_in_threadpool(run)
         response_text = result.get("response", "")
@@ -447,12 +458,15 @@ async def chat(
         # 실어 보내면, 지금 턴이 실제로 그 답변(SHOW_NOTICE_ANSWER)일 때만 내보낸다.
         notice_id = result.get("current_notice_id") if action == "SHOW_NOTICE_ANSWER" else None
         notice_version_no = result.get("current_notice_version_no") if action == "SHOW_NOTICE_ANSWER" else None
-        pumasi_request_state = _pumasi_draft(result.get("pumasi_request_state")) \
-            if action == "PUMASI_REQUEST_COLLECTING" else None
+        # [AI 추가] 261030 복지 상세(W-02)를 연 턴에만 그 사업 ID 를 보낸다
+        welfare_program_id = result.get("current_welfare_program_id") if action == "SHOW_WELFARE_ANSWER" else None
+
+        pumasi_request_state = _pumasi_draft(result.get("pumasi_request_state")) if action == "PUMASI_REQUEST_COLLECTING" else None
         # [백엔드 추가] 261014 — *_intent는 thread state에 남아 다음 턴까지 이어질 수 있어서
         # (help_request_id에서 겪은 것과 같은 문제, 모델 담당자 지적), 이번 턴에 그 도메인이
         # 실제로 선택됐을 때(selected_agent)만 믿는다.
         pumasi_intent = result.get("pumasi_intent") if selected_agent == "pumasi" else None
+        
         market_intent = result.get("market_intent") if selected_agent == "market" else None
         village_intent = result.get("village_intent") if selected_agent == "village_info" else None
         intent = _spec_intent(selected_agent, pumasi_intent, market_intent, village_intent)
@@ -504,7 +518,7 @@ async def chat(
     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
     # [백엔드 추가] 261013
     next_action = "end_confirm" if should_end else _next_action(action)
-    focus_record_id = help_request_id or market_request_id or notice_id
+    focus_record_id = help_request_id or market_request_id or notice_id or welfare_program_id  # [AI 수정] 261030 복지 사업
 
     t_tts = time.perf_counter()  # [AI 추가] 261006
 
