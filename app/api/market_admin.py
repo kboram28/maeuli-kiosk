@@ -84,6 +84,13 @@ def _already_processed() -> AppError:
     return AppError("ALREADY_PROCESSED", 409, "수령 기록이 끝난 품목", "none", ["이미 처리된 품목이에요."])
 
 
+def _cancelled_item_not_replyable() -> AppError:
+    # [백엔드 추가] 261030 — FE 요청: 주민이 취소한 품목은 화면에서 회신 대상으로 안 보내지만,
+    # 잘못된 요청이나 오래 열린 화면 대비로 서버에서도 막는다.
+    return AppError("CANCELLED_ITEM_NOT_REPLYABLE", 409, "주민이 취소한 품목", "none",
+                    ["주민이 취소한 품목이에요."])
+
+
 def _item_not_replied() -> AppError:
     # [백엔드 추가] 261027 — 프론트 지적(FE→BE 7-3 Q1): 회신(READY·OUT_OF_STOCK)도 안 한
     # 품목이 바로 수령 기록될 수 있던 문제. 회신된 품목만 수령 기록할 수 있게 막는다.
@@ -328,6 +335,8 @@ async def reply_items(visit_id: str, data: RepliesIn,
                 raise validation_failed([{"field": "item_ids", "reason": "not_found_in_visit"}])
             if item.item_status in ("RECEIVED", "NOT_RECEIVED"):
                 raise _already_processed()
+            if item.item_status == "CANCELLED":
+                raise _cancelled_item_not_replyable()
 
             item.item_status = reply.status
             if reply.mart_note:
