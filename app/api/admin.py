@@ -18,12 +18,14 @@ from app.core.admin_auth import (
     ROLE_MENUS,
     accessible_villages,
     issue_admin_token,
+    refresh_admin_token,
     require_admin,
     scope_of,
 )
 from app.core.audit import write_audit
 from app.core.db import get_session
 from app.core.errors import AppError, account_disabled, validation_failed
+from app.core.kiosk import authorization_scheme, parse_bearer
 from app.core.security import verify_secret
 from app.models.mvp import AdminAccount
 
@@ -48,6 +50,11 @@ class AdminLoginOut(BaseModel):
     role: str
     scope: ScopeOut
     display_name: str
+
+
+class AdminRefreshOut(BaseModel):
+    admin_token: str
+    expires_at: datetime
 
 
 class RoleOut(BaseModel):
@@ -118,6 +125,15 @@ async def admin_login(body: AdminLoginIn, db: AsyncSession = Depends(get_session
     return AdminLoginOut(admin_token=token, expires_at=expires_at, role=account.role,
                          scope=ScopeOut(**scope),
                          display_name=account.display_name or account.login_id)
+
+
+# [백엔드 추가] 261030 — FE 요청: 관리자 토큰 60분 만료 전에 연장할 수 있는 갱신 API.
+@router.post("/auth/sessions/refresh", response_model=AdminRefreshOut, summary="관리자 토큰 갱신")
+async def refresh_admin_session(authorization: str | None = Depends(authorization_scheme),
+                                account: AdminAccount = Depends(require_admin)):
+    token = parse_bearer(authorization)
+    expires_at = await refresh_admin_token(token)
+    return AdminRefreshOut(admin_token=token, expires_at=expires_at)
 
 
 @router.get("/me/permissions", response_model=PermissionsOut,
