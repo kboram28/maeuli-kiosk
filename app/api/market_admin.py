@@ -39,10 +39,12 @@ from app.core.crypto import decrypt_text  # [백엔드 추가] 261019
 from app.core.db import get_session
 from app.core.errors import AppError, permission_denied, validation_failed
 from app.core.redis_client import redis_client
+from app.core.time import to_kst_iso  # [백엔드 추가] 261030 — FE 요청: pickup-list에 주문 시각
 from app.models.mvp import (
     AdminAccount,
     MarketCart,
     MarketCartItem,
+    MarketProduct,  # [백엔드 추가] 261030 — FE 요청: items[]에 분류 추가
     MarketRequest,
     MarketRequestItem,
     MarketVisit,
@@ -171,7 +173,9 @@ async def admin_market_visits(
         rows = (await db.execute(
             select(MarketRequestItem.request_id, MarketRequest.visit_id)
             .join(MarketRequest, MarketRequest.request_id == MarketRequestItem.request_id)
-            .where(MarketRequest.visit_id.in_([v.visit_id for v in visits])))).all()
+            .where(MarketRequest.visit_id.in_([v.visit_id for v in visits]),
+                   # [백엔드 수정] 261030 — FE 요청: 취소된 품목은 처리할 게 남아있지 않으니 건수에서 뺀다
+                   MarketRequestItem.item_status != "CANCELLED"))).all()
         for _request_id, vid in rows:
             counts[vid] = counts.get(vid, 0) + 1
 
@@ -191,10 +195,19 @@ class PickupItemOut(BaseModel):
     package_unit: str | None
     status: StatusOut
     receipt_note: str | None
+    # [백엔드 추가] 261030 — FE 요청: 품목별 「분류 ▾」 필터용. 목록에 없는 품목(product_id 없음)은
+    # null — 화면이 「그 밖에」로 묶는다.
+    category: str | None
 
 
 class ResidentPickupOut(BaseModel):
-    pickup_label: str   # 이름 + 요청번호 끝 3자리
+    pickup_label: str   # 이름 + 요청번호 끝 3자리 (옛 화면 호환, 그대로 둠)
+    # [백엔드 추가] 261030 — FE 요청: 같은 사람의 여러 주문을 화면에서 묶어 보여주기 위한 필드들
+    request_id: str
+    submitted_at: str
+    member_id: str
+    member_name: str
+    birth_year: int
     items: list[PickupItemOut]
 
 
@@ -225,6 +238,9 @@ async def pickup_list(visit_id: str,
     members = {str(m.member_id): m for m in (await db.execute(
         select(Member).where(Member.member_id.in_(member_uuids or [uuid.uuid4()]))
     )).scalars().all()} if requests else {}
+    # [백엔드 추가] 261030 — FE 요청: 품목 분류(category) 표시용. product_id 없는 줄(말로 요청한
+    # 품목)은 못 찾아서 category가 그대로 None이 된다 — 화면이 「그 밖에」로 둔다.
+    products = {p.product_id: p for p in (await db.execute(select(MarketProduct))).scalars().all()}
 
     residents = []
     summary = {"ready": 0, "out_of_stock": 0, "received": 0, "not_received": 0}
@@ -234,7 +250,8 @@ async def pickup_list(visit_id: str,
             .order_by(MarketRequestItem.request_item_id))).scalars().all()
         if not items:
             continue
-        name = decrypt_text(members[req.member_id].name) if req.member_id in members else "이름 없음"
+        member = members.get(req.member_id)
+        name = decrypt_text(member.name) if member else "이름 없음"
         pickup_label = f"{name} ({req.request_id[-3:]})"
         out_items = []
         for i in items:
@@ -243,12 +260,17 @@ async def pickup_list(visit_id: str,
                 item_id=i.request_item_id, product_name=i.product_name,
                 requested_name=i.requested_name, quantity=i.quantity, package_unit=i.unit_note,
                 status=StatusOut(code=code, label=ITEM_STATUS_LABELS.get(code, code)),
-                receipt_note=i.mart_note))
+                receipt_note=i.mart_note,
+                category=products[i.product_id].category if i.product_id in products else None))
             key = {"READY": "ready", "OUT_OF_STOCK": "out_of_stock",
                    "RECEIVED": "received", "NOT_RECEIVED": "not_received"}.get(i.item_status)
             if key:
                 summary[key] += 1
-        residents.append(ResidentPickupOut(pickup_label=pickup_label, items=out_items))
+        residents.append(ResidentPickupOut(
+            pickup_label=pickup_label, request_id=req.request_id,
+            submitted_at=to_kst_iso(req.submitted_at), member_id=req.member_id,
+            member_name=name, birth_year=member.birth_date.year if member else 0,
+            items=out_items))
 
     return PickupListOut(residents=residents, summary=PickupSummaryOut(**summary))
 
