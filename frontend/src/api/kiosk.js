@@ -137,7 +137,8 @@ export const deleteFaceRegistration = (sessionId) =>
 /**
  * MVP-02 종료 — API-SES-05 · 화면 26 이용 종료 확인
  * 버튼을 누르면 end_reason은 'button'. 90초 무응답 경고 뒤 20초가 지나면 'no_touch'.
- * confirmed는 저장 안 된 것이 있을 때 재확인 결과(화면 27 이탈 경고).
+ * 카메라 앞을 비운 채 10초가 지나면 'leave'. 서버 명세에 leave 가 있는지는 BE 확인이 필요하다.
+ * confirmed는 저장 안 된 것이 있을 때 재확인 결과(화면 27 이탈 경고). 자리 비움은 묻지 않으므로 true.
  */
 export async function endSession(sessionId, { confirmed = false, reason = 'button' } = {}) {
   // confirmed 는 저장 안 된 내용을 버리겠다고 한 뒤에만 true 로 보낸다.
@@ -459,3 +460,27 @@ export const addWelfareInterest = (programId) =>
 /** 복지 관심 해제. → { program_id, interested:false } */
 export const removeWelfareInterest = (programId) =>
   api(`/api/welfare-programs/${programId}/interest`, { method: 'DELETE' });
+
+/**
+ * 맞춤 안내에 쓰는 값 하나 저장. PUT /api/me/category-values
+ * 가구는 category_code household, field_code lives_alone. 농업은 farming, is_farmer.
+ * value_status 가 KNOWN 이면 value 가 있어야 한다. 예는 "true", 아니오는 "false".
+ * 저장값을 다시 읽는 GET 은 없다.
+ * → { category_code, field_code, value, value_status, last_confirmed_at }
+ */
+export const saveCategoryValue = ({ categoryCode, fieldCode, value, valueStatus = 'KNOWN' }) =>
+  api('/api/me/category-values', {
+    method: 'PUT',
+    body: {
+      category_code: categoryCode,
+      field_code: fieldCode,
+      value,
+      value_status: valueStatus,
+    },
+  });
+
+/** 저장된 분류값을 칩 글자로 바꾼다. 없거나 KNOWN 이 아니면 모름. */
+export function categoryValueChip(row) {
+  if (!row || row.value_status !== 'KNOWN') return '모름';
+  return row.value === 'true' || row.value === 'True' || row.value === '1' ? '예' : '아니오';
+}

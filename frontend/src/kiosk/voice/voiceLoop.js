@@ -2,12 +2,25 @@
 // 상태: off 꺼짐 · paused 쉬는 중 · listening · processing · speaking
 // hold 는 터치 직후처럼 다시 들을 수 있는 틈이다. paused 로 두면 다시 듣기가 막힌다.
 import { getSessionToken } from '../../api/client';
+import { normalizeKeywords, postKeywords } from '../../api/keywords';
 import { postStt } from '../../api/speech';
+import { KEYWORD_CONFIRM_ON, KEYWORD_SOURCE, KEYWORD_WAIT_MS } from '../ai/keywordConfig';
+import { mockKeywords } from '../ai/mockKeywords';
+import {
+  askConfirm,
+  cancelListening,
+  collapse,
+  dropPending,
+  resetKeywordBar,
+  showListening,
+  showRecognizing,
+} from '../ai/keywordStore';
 import { runAiTurn } from '../ai/runAiTurn';
-import { markBusy, setAiStatus } from '../events';
+import { markActivity, markBusy, setAiStatus } from '../events';
 import { announce } from '../speech/announce';
 import { stopSpeaking } from '../speech/speak';
 import { getScreenFromUrl } from '../../screenFlow';
+import { blockingDialogOpen } from '../dialogs';
 import { finishNow, recordOnce } from './micRecorder';
 import { startConversation } from './startConversation';
 import { getLastTouchAt, getTouchGen } from './touchGuard';
@@ -37,9 +50,10 @@ function touchOnly() {
   return TOUCH_ONLY_SCREENS.includes(getScreenFromUrl());
 }
 
-/** 응/아니요 팝업이 떠 있으면 듣지 않는다. 자막 창도 떠 있을 때만 잡힌다. */
+/** 듣기를 막을 팝업. 장바구니(data-voice-allowed)는 빼 둔다. */
 function dialogOpen() {
-  return Boolean(document.querySelector('[role="dialog"]'));
+  // 왜: canListen·다시 듣기·canMove 가 이 함수만 본다. 예외는 data-voice-allowed 한 곳으로 모은다
+  return blockingDialogOpen();
 }
 
 function clearResume() {
@@ -75,7 +89,7 @@ export function armLoop() {
 function canListen() {
   if (!VOICE_ON || intent !== 'run') return false;
   if (!hasSession() || touchOnly() || speakingOn || dialogOpen()) return false;
-  if (phase === 'listening' || phase === 'processing') return false;
+  if (phase === 'listening' || phase === 'processing' || phase === 'confirming') return false;
   return true;
 }
 
@@ -84,7 +98,7 @@ function scheduleResume() {
   clearResume();
   resumeTimer = window.setTimeout(() => {
     resumeTimer = null;
-    if (intent !== 'run' || phase === 'paused' || phase === 'off' || !hasSession()) return;
+    if (intent !== 'run' || phase === 'paused' || phase === 'off' || phase === 'confirming' || !hasSession()) return;
     if (Date.now() - getLastTouchAt() < TOUCH_RESUME_MS - 50) {
       scheduleResume();
       return;
@@ -175,6 +189,8 @@ async function handleHeard(blob, my) {
     turnOpen = false;
     sttAbort = null;
     if (my !== listenGen) return;
+    // 왜: 글자 변환이 실패하면 「듣고 있어요」를 직전 상태로 되돌린다
+    cancelListening();
     await handleSttError(error, my);
     return;
   }
@@ -185,6 +201,7 @@ async function handleHeard(blob, my) {
   }
   if (!text) {
     turnOpen = false;
+    cancelListening();
     await handleSttError({
       code: 'SPEECH_RECOGNITION_FAILED',
       sentences: ['잘 못 들었어요. 다시 한번 말씀해 주세요.'],
@@ -201,15 +218,44 @@ async function handleHeard(blob, my) {
     await listen();
     return;
   }
-  let result = null;
-  try {
-    result = await runAiTurn(text, {
-      source: 'voice',
-      canMove: () => getTouchGen() === startGen && !dialogOpen(),
-    });
-  } finally {
-    turnOpen = false;
+  // 왜: false 로 끄면 확인창 없이 예전처럼 말하자마자 실행한다
+  if (!KEYWORD_CONFIRM_ON) {
+    cancelListening();
+    let result = null;
+    try {
+      result = await runAiTurn(text, {
+        source: 'voice',
+        canMove: () => getTouchGen() === startGen && !dialogOpen(),
+      });
+    } finally {
+      turnOpen = false;
+    }
+    await finishHeard(result, startGen, my);
+    return;
   }
+  await runConfirmedTurn(text, my, 'voice');
+}
+
+/** 키워드를 기다리다 늦거나 실패하면 문장만 남긴다. */
+async function loadKeywordTurn(text) {
+  const fallback = { text, intent: null, keywords: [] };
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), KEYWORD_WAIT_MS);
+  try {
+    // 왜: 주소가 정해지기 전에는 mock, 회신 뒤에는 api 만 고른다
+    const raw = KEYWORD_SOURCE === 'api'
+      ? await postKeywords(text, { signal: ctrl.signal })
+      : await mockKeywords(text, { signal: ctrl.signal });
+    return normalizeKeywords(raw, text);
+  } catch {
+    return fallback;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+/** 확인 뒤의 종료·다시 듣기. 맞아요를 누른 뒤와 확인을 끈 경로가 같이 쓴다. */
+async function finishHeard(result, startGen, my) {
   failStreak = 0;
   if (my !== listenGen || intent === 'off') return;
   if (result?.shouldEnd || result?.screen === 'F-03') {
@@ -229,6 +275,59 @@ async function handleHeard(blob, my) {
   await listen();
 }
 
+/**
+ * 키워드를 받아 맞아요를 기다린 뒤, 원문만 AI 에 보낸다.
+ * source 가 operator 이면 시험 호출이다. 듣기 고리의 나머지 처리는 같다.
+ */
+async function runConfirmedTurn(text, my, source) {
+  showRecognizing();
+  const turn = await loadKeywordTurn(text);
+  if (my !== listenGen) return;
+  phase = 'confirming';
+  turnOpen = false;
+  markBusy(false);
+  setAiStatus('idle');
+  clearResume();
+  // 왜: 콘솔 시험은 고리가 꺼져 있어도 확인창까지는 그대로 탄다
+  const loopWasOff = intent === 'off';
+  while (my === listenGen && (intent !== 'off' || loopWasOff)) {
+    const choice = await askConfirm(turn);
+    if (my !== listenGen) return;
+    // 왜: 화면 이동·상단 버튼으로 버린 문장은 실행하지 않고 듣지도 않는다. 접기는 확인을 유지한다
+    if (choice === 'dropped') {
+      phase = loopWasOff ? 'off' : 'hold';
+      return;
+    }
+    phase = 'processing';
+    turnOpen = true;
+    const startGen = getTouchGen();
+    let result = null;
+    try {
+      result = await runAiTurn(text, {
+        source,
+        canMove: () => getTouchGen() === startGen && !dialogOpen(),
+      });
+    } finally {
+      turnOpen = false;
+    }
+    if (my !== listenGen) return;
+    // 왜: 앞 답이 아직이면 확인을 지우지 않고 맞아요를 다시 누를 수 있게 연다
+    if (result?.busy) {
+      phase = 'confirming';
+      markBusy(false);
+      setAiStatus('idle');
+      continue;
+    }
+    // 왜: 고리가 꺼진 시험 호출은 답을 실행한 뒤 마이크를 열지 않는다
+    if (loopWasOff || intent === 'off') {
+      phase = intent === 'off' ? 'off' : 'hold';
+      return;
+    }
+    await finishHeard(result, startGen, my);
+    return;
+  }
+}
+
 /** 조건이 맞을 때만 녹음을 시작한다. */
 export async function listen() {
   if (!canListen()) return;
@@ -241,16 +340,26 @@ export async function listen() {
   recordAbort = ctrl;
   let result;
   try {
-    result = await recordOnce({ signal: ctrl.signal });
+    result = await recordOnce({
+      signal: ctrl.signal,
+      // 왜: 말소리가 시작된 순간에만 확인창을 올린다
+      onSpeechStart: () => {
+        showListening(getScreenFromUrl());
+        // 왜: 말소리가 시작되면 자리 비움 시간을 끊는다. 무응답 시간도 다시 센다
+        markActivity();
+      },
+    });
   } catch (error) {
     recordAbort = null;
     if (my !== listenGen) return;
+    cancelListening();
     await handleMicError(error);
     return;
   }
   recordAbort = null;
   if (my !== listenGen) return;
   if (result.reason === 'aborted' || !result.heardSpeech) {
+    cancelListening();
     if (result.reason === 'aborted') {
       if (!speakingOn && phase === 'listening') {
         phase = 'hold';
@@ -283,6 +392,11 @@ export function requestListen() {
 
 /** 스피커가 말하는 동안에는 녹음을 연 채로 두지 않는다. */
 export function noteSpeaking(on) {
+  // 왜: 확인 대기 중 화면 안내 소리가 나도 「확인 대기」가 「hold」로 풀려 마이크가 열리면 안 된다(정한 동작 10)
+  if (phase === 'confirming') {
+    speakingOn = on;
+    return;
+  }
   speakingOn = on;
   if (on) {
     if (phase === 'listening') dropRecording();
@@ -305,17 +419,28 @@ export function noteTouch() {
   if (intent === 'off') return;
   if (phase === 'listening') {
     dropRecording();
+    cancelListening();
     phase = 'hold';
     markBusy(false);
   }
+  // 왜: 확인을 기다리는 동안은 터치가 끝나도 마이크를 다시 열지 않는다
+  if (phase === 'confirming') return;
   if (intent === 'run' && phase !== 'processing') scheduleResume();
 }
 
 /** 전화번호·비밀번호에 들어가면 녹음을 버리고, 나오면 잠시 뒤 다시 듣는다. */
 export function noteScreen() {
+  if (touchOnly()) {
+    if (phase === 'listening') {
+      dropRecording();
+      cancelListening();
+    }
+    // 왜: 로그인처럼 터치만 쓰는 화면으로 가면 고리가 꺼져 있어도 기다리던 확인을 버리고 창을 접는다
+    dropPending();
+    collapse();
+  }
   if (intent !== 'run') return;
   if (touchOnly()) {
-    if (phase === 'listening') dropRecording();
     if (phase !== 'processing') {
       phase = 'hold';
       markBusy(false);
@@ -323,12 +448,20 @@ export function noteScreen() {
     clearResume();
     return;
   }
-  if (phase !== 'listening' && phase !== 'processing' && phase !== 'speaking') scheduleResume();
+  if (phase !== 'listening' && phase !== 'processing' && phase !== 'speaking' && phase !== 'confirming') scheduleResume();
 }
 
 /** 상단 AI 버튼. 세션이 없으면 인사를 시작하고, 듣는 중이면 바로 보낸다. */
 export function onVoiceToggle() {
   const screen = getScreenFromUrl();
+  // 왜: 상단 AI 버튼을 누르면 기다리던 문장을 버리고 바로 새로 듣는다
+  if (phase === 'confirming') {
+    dropPending();
+    phase = 'hold';
+    intent = 'run';
+    listen();
+    return;
+  }
   if (touchOnly() || phase === 'processing' || turnOpen) return;
   if (!hasSession() || screen === 'A-01') {
     startConversation({ trigger: 'touch' });
@@ -360,6 +493,13 @@ export function stop() {
   failStreak = 0;
   clearResume();
   dropAll();
+  // 왜: 세션이 끝나면 기다리던 문장과 직전 문장을 모두 지운다
+  resetKeywordBar();
   markBusy(false);
   setAiStatus('idle');
+}
+
+if (import.meta.env.DEV) {
+  // 왜: 마이크 없이 조종 창·콘솔에서 표시창 흐름을 시험하기 위해. 조종 창 기존 동작은 바꾸지 않는다
+  window.__maeuliKeywordTest = (text) => runConfirmedTurn(String(text || ''), listenGen, 'operator');
 }

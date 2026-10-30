@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getNotices, getWelfarePrograms } from '../api/kiosk';
 import { goIfMember, isMember } from '../guestAccess';
@@ -11,6 +11,7 @@ import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳�
 import { isVillageNotice } from '../kiosk/notice/noticeOrigin';
 import { toKoreanDate, weekdayShort } from '../helpFormat';
 import HelpPress from './HelpPress';
+import PackedRows from './PackedRows';
 // RUN007 마을소식 세 갈래 타일 아이콘 (224) · RUN053/054/064 분류 심볼 (154) · 목록 줄 문서 심볼 (88×96)
 import tileOffice from '../assets/photo/tile-office.svg';
 import tileVillage from '../assets/photo/tile-village.svg';
@@ -129,7 +130,8 @@ function NoticeRow({ title, meta, locked, onActivate }) {
   );
 }
 
-const PAGE_SIZE = 3; // 시안 한 쪽에 카드 3장. RUN050
+// 왜: 제목이 긴 공지가 있어도 스크롤 없이, 글자 손실 없이 모두 보이게. 3장은 한 쪽 최대다.
+const NOTICE_PAGE_MAX = 3;
 
 function NoticePager({ page, pages, onPrev, onNext }) {
   return (
@@ -216,6 +218,10 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [page, setPage] = useState(0);
+  const [feedLayout, setFeedLayout] = useState({ pages: 1, shown: NOTICE_PAGE_MAX });
+  const onFeedLayout = useCallback((layout) => {
+    setFeedLayout((prev) => (prev.pages === layout.pages && prev.shown === layout.shown ? prev : layout));
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -242,6 +248,7 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
 
   useEffect(() => {
     setPage(0); // 목록이 바뀌면 1쪽으로 돌아간다.
+    setFeedLayout({ pages: 1, shown: NOTICE_PAGE_MAX });
   }, [mode, items]);
 
   const member = isMember();
@@ -273,33 +280,39 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
 
   const paged = (rows) => {
     const ordered = [...rows].sort(byDeadline);
-    const pages = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE));
+    const pages = Math.max(1, feedLayout.pages);
     const safePage = Math.min(page, pages - 1);
-    const slice = ordered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+    const shownCount = feedLayout.shown || Math.min(ordered.length, NOTICE_PAGE_MAX);
     return (
       <div className="photo-notice-board">
         <section className="photo-notice-info" aria-label="이번 쪽 공지">
-          <AccessibleText className="photo-notice-info-title">{`이번 쪽 공지 ${slice.length}건`}</AccessibleText>
+          <AccessibleText className="photo-notice-info-title">{`이번 쪽 공지 ${shownCount}건`}</AccessibleText>
           <AccessibleText className="photo-notice-info-guide">마감이 가까운 순서로 보여 드려요.</AccessibleText>
           <AccessibleText className="photo-notice-info-asof">{`기준 ${toKoreanDate(kstToday())}`}</AccessibleText>
         </section>
-        <div className="photo-notice-rows">
-          {slice.map((item) => (
+        <PackedRows
+          items={ordered}
+          maxPerPage={NOTICE_PAGE_MAX}
+          page={safePage}
+          className="photo-notice-rows"
+          onLayout={onFeedLayout}
+          renderRow={(item) => (
             <NoticeRow
-              key={item.notice_id}
               title={item.title}
               meta={noticeMeta(item)}
               locked={locked(item)}
               onActivate={() => openNotice(item)}
             />
-          ))}
-        </div>
-        <NoticePager
-          page={safePage}
-          pages={pages}
-          onPrev={() => setPage((current) => Math.max(0, current - 1))}
-          onNext={() => setPage((current) => Math.min(pages - 1, current + 1))}
+          )}
         />
+        {pages > 1 ? (
+          <NoticePager
+            page={safePage}
+            pages={pages}
+            onPrev={() => setPage((current) => Math.max(0, current - 1))}
+            onNext={() => setPage((current) => Math.min(pages - 1, current + 1))}
+          />
+        ) : null}
       </div>
     );
   };

@@ -8,7 +8,7 @@ import fieldTime from '../assets/photo/field-time.svg';
 import stepDoneCheck from '../assets/photo/step-done-check.svg';
 import doneRoundCheck from '../assets/photo/done-round-check.svg';
 import AccessibleText from '../AccessibleText';
-import { createHelpRequest, getMyHelpRequest, getMyHelpRequests } from '../api/kiosk';
+import { cancelHelpRequest, createHelpRequest, getMyHelpRequest, getMyHelpRequests } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
@@ -373,6 +373,16 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
             ? '잘못된 내용은 다시 고칠 수 있어요.'
             : '';
 
+  // 왜: RUN092처럼 기존 모집·새 모집을 나란히 보여 고르게 한다.
+  const buildDuplicate = (existing) => ({
+    existing: existing || null,
+    next: {
+      task: draft.task,
+      work_date: draft.workDate,
+      time_slot: { code: draft.timeSlot },
+    },
+  });
+
   const guardDuplicate = async () => {
     await ensureSession();
     const mine = await getMyHelpRequests({ limit: 50 });
@@ -381,7 +391,7 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
       timeSlot: draft.timeSlot,
     });
     if (!overlap) return false;
-    setDuplicate(overlap);
+    setDuplicate(buildDuplicate(overlap));
     return true;
   };
 
@@ -403,7 +413,7 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
   };
 
   // 저장 실패 팝업을 빼고 남은 기존 오류 처리.
-  const showCreateError = (err) => {
+  const showCreateError = async (err) => {
     // 세션이 끝났으면 전역 팝업이 대기 화면으로 보냈다.
     if (isSessionEnded(err)) return;
     if (err?.code === 'INVALID_WORK_DATE') {
@@ -412,7 +422,17 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
       return;
     }
     if (err?.code === 'SLOT_DUPLICATE_REQUEST' || /겹|중복/.test((err?.sentences || []).join(' '))) {
-      setDuplicate({ task: draft.task, work_date: draft.workDate, time_slot: { code: draft.timeSlot } });
+      let existing = null;
+      try {
+        const mine = await getMyHelpRequests({ limit: 50 });
+        existing = findRecruitOverlap(mine?.items ?? mine?.requests ?? [], {
+          workDate: draft.workDate,
+          timeSlot: draft.timeSlot,
+        });
+      } catch {
+        existing = null;
+      }
+      setDuplicate(buildDuplicate(existing));
       return;
     }
     if (needsIdentity(err)) {
@@ -420,6 +440,48 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
       return;
     }
     setError(err?.sentences?.[0] || '모집을 올리지 못했어요. 본인 확인 뒤 다시 해 주세요.');
+  };
+
+  // 왜: 시안 「이걸로 바꿀래요」— 기존 모집을 취소한 뒤 새 모집을 올린다.
+  const replaceWithNew = async () => {
+    if (isSubmittingRef.current || !duplicate) return;
+    const existing = duplicate.existing;
+    if (!existing?.help_request_id) {
+      setDuplicate(null);
+      goToScreen('E-02');
+      return;
+    }
+    isSubmittingRef.current = true;
+    setSaving(true);
+    const payload = {
+      task: String(draft.task || '').trim(),
+      taskType: 'ETC',
+      workDate: draft.workDate,
+      timeSlot: draft.timeSlot,
+      place: String(draft.place || '').trim(),
+      headcount: draft.headcount,
+      equipment: draft.equipment,
+    };
+    let posted = false;
+    try {
+      await cancelHelpRequest(existing.help_request_id, {
+        expectedVersion: existing.request_version || existing.version || 1,
+      });
+      posted = true;
+      const created = await createHelpRequest(payload);
+      setDuplicate(null);
+      finishCreated(created?.help_request_id);
+    } catch (err) {
+      isSubmittingRef.current = false;
+      setSaving(false);
+      if (posted && isSaveUnknown(err)) {
+        pendingRef.current = payload;
+        setDuplicate(null);
+        setSaveFail({ checking: false });
+        return;
+      }
+      await showCreateError(err);
+    }
   };
 
   const submit = async () => {
@@ -511,8 +573,7 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
   useSpokenLines(step === 'confirm', ['모집 내용을 확인해주세요', '잘못된 내용은 다시 고칠 수 있습니다']);
   useSpokenLines(Boolean(duplicate), [
     '같은 시간에 모집한 일이 있어요',
-    '같은 날 같은 시간에는 모집을 한 번만 할 수 있어요',
-    duplicate ? [duplicate.task, dateWithWeekday(duplicate.work_date), slotLabel(duplicate.time_slot?.code)].filter(Boolean).join(' · ') : '',
+    '두 품앗이 중 하나를 골라주세요.',
   ]);
   const doneWhen = serverRecruit
     ? `${dateWithWeekday(serverRecruit.work_date)} ${slotLabel(serverRecruit.time_slot?.code || serverRecruit.time_slot)} · ${serverRecruit.place || ''}`
@@ -554,8 +615,12 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
                   caption={draft.workDate ? `선택한 날짜 · ${dateWithWeekday(draft.workDate)}` : '날짜를 눌러 골라주세요'}
                 />
                 <div className="recruit-popup-actions is-two">
-                  <button type="button" className="recruit-popup-btn is-light" onClick={() => { setDirect((d) => ({ ...d, date: true })); setDateOpen(false); }}>직접 입력하기</button>
-                  <button type="button" className="recruit-popup-btn" disabled={!dateOk} onClick={() => setDateOpen(false)}>선택 완료</button>
+                  <HelpPress
+                    className="recruit-popup-btn is-light"
+                    label="직접 입력하기"
+                    onActivate={() => { setDirect((d) => ({ ...d, date: true })); setDateOpen(false); }}
+                  />
+                  <HelpPress className="recruit-popup-btn" label="선택 완료" disabled={!dateOk} onActivate={() => setDateOpen(false)} />
                 </div>
               </div>
             </div>
@@ -608,6 +673,48 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
               onPick={(timeSlot) => { update({ timeSlot }); setPicker(''); }}
               onClose={() => setPicker('')}
             />
+          ) : null}
+          {/* RUN092 시간겹침선택(1523:10491). 모집은 신청 문구를 모집 문구로 바꾼다. */}
+          {duplicate ? (
+            <div className="recruit-popup-scrim tg-popup-scrim">
+              <div className="tg-popup tg-popup--conflict" data-geometry-lock role="dialog" aria-modal="true" aria-label="같은 시간에 모집한 일이 있어요">
+                <AccessibleText className="tg-popup-title">같은 시간에 모집한 일이 있어요</AccessibleText>
+                <AccessibleText className="tg-popup-desc">두 품앗이 중 하나를 골라주세요.</AccessibleText>
+                <article className="tg-conflict-card">
+                  <AccessibleText className="tg-conflict-label">지금 모집한 일</AccessibleText>
+                  <AccessibleText className="tg-conflict-task">{duplicate.existing?.task || '품앗이'}</AccessibleText>
+                  <AccessibleText className="tg-conflict-when">
+                    {[
+                      duplicate.existing?.work_date ? dateWithWeekday(duplicate.existing.work_date) : '',
+                      duplicate.existing?.time_slot?.code ? timeText(duplicate.existing.time_slot.code) : '',
+                    ].filter(Boolean).join(' · ')}
+                  </AccessibleText>
+                </article>
+                <article className="tg-conflict-card">
+                  <AccessibleText className="tg-conflict-label">새로 모집할 일</AccessibleText>
+                  <AccessibleText className="tg-conflict-task">{duplicate.next?.task || draft.task || '품앗이'}</AccessibleText>
+                  <AccessibleText className="tg-conflict-when">
+                    {[
+                      dateWithWeekday(duplicate.next?.work_date || draft.workDate),
+                      timeText(duplicate.next?.time_slot?.code || draft.timeSlot),
+                    ].filter(Boolean).join(' · ')}
+                  </AccessibleText>
+                </article>
+                <div className="tg-actions tg-actions--pair">
+                  <HelpPress
+                    className="tg-btn is-light"
+                    label="그대로 둘래요"
+                    onActivate={() => { setDuplicate(null); goToScreen('E-10'); }}
+                  />
+                  <HelpPress
+                    className="tg-btn"
+                    label="이걸로 바꿀래요"
+                    disabled={saving}
+                    onActivate={replaceWithNew}
+                  />
+                </div>
+              </div>
+            </div>
           ) : null}
           {extraOverlay}
         </>
@@ -760,21 +867,6 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
               <HelpPress className="recruit-next" label="모집 시작" disabled={saving} onActivate={submit} />
             </div>
           </section>
-        ) : null}
-
-        {duplicate ? (
-          <div className="help-scrim">
-            <div className="help-popup help-popup--center" data-geometry-lock role="dialog" aria-modal="true">
-              <AccessibleText className="help-modal-title">같은 시간에 모집한 일이 있어요</AccessibleText>
-              <AccessibleText className="help-modal-note">같은 날 같은 시간에는 모집을 한 번만 할 수 있어요</AccessibleText>
-              <AccessibleText className="help-modal-note">
-                {[duplicate.task, dateWithWeekday(duplicate.work_date), slotLabel(duplicate.time_slot?.code)].filter(Boolean).join(' · ')}
-              </AccessibleText>
-              <div className="help-modal-actions">
-                <HelpPress className="notice-primary" label="날짜 다시 고르기" onActivate={() => { setDuplicate(null); goToScreen('E-02'); }} />
-              </div>
-            </div>
-          </div>
         ) : null}
 
         {step === 'done' ? (

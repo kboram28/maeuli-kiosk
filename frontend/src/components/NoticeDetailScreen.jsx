@@ -17,6 +17,7 @@ import NoticeChangedPopup, { NoticeAlert } from './NoticeChangedPopup';
 import iconOriginal from '../assets/photo/icon-open-original.svg';
 import iconBookmark from '../assets/photo/icon-bookmark.svg';
 import NoticeShell from './NoticeShell';
+import PagedText from './PagedText';
 import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳에서
 import { isVillageNotice } from '../kiosk/notice/noticeOrigin';
 
@@ -274,7 +275,7 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
           {showSummary ? (
             <>
               <AccessibleText className="nt-label">내용 요약</AccessibleText>
-              <AccessibleText className="nt-text nt-summary">{notice.easy_description || '안내 없음'}</AccessibleText>
+              <PagedText text={notice.easy_description || '안내 없음'} />
             </>
           ) : (
             <dl className="nt-fields">

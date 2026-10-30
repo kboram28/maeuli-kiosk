@@ -3,6 +3,7 @@ import AccessibleText from '../AccessibleText';
 import { getScreenFromUrl } from '../screenFlow';
 import { endSession } from '../kiosk/session/endSession';
 import { useSpokenLines } from '../kiosk/speech/announce';
+import CommonUiLayer from './CommonUiLayer';
 import HelpPress from './HelpPress';
 
 // P-01 사용시간 끝남 (ST-7). 활성 세션에서 90초 무응답이면 안내하고,
@@ -107,9 +108,9 @@ export default function SessionTimeout() {
   if (left == null) return null;
 
   return (
-    <div className="home-modal-layer session-timeout-layer" role="presentation">
+    <CommonUiLayer portal className="session-timeout-layer">
       <div
-        className="home-modal"
+        className="home-modal common-ui-popup is-idle"
         data-geometry-lock
         data-session-timeout
         role="dialog"
@@ -119,10 +120,10 @@ export default function SessionTimeout() {
         <AccessibleText id="session-timeout-title" className="home-modal-title">사용 시간이 끝났어요</AccessibleText>
         <AccessibleText className="home-modal-guide">계속 쓰려면 화면을 눌러 주세요</AccessibleText>
         <AccessibleText className="home-modal-caption">{left}초 뒤에 처음 화면으로 돌아갑니다</AccessibleText>
-        <div className="common-modal-actions">
+        <div className="common-modal-actions is-single">
           <HelpPress className="notice-primary" label="계속 이용" onActivate={arm} />
         </div>
       </div>
-    </div>
+    </CommonUiLayer>
   );
 }

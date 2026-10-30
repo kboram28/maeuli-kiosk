@@ -11,16 +11,18 @@ import { ensureSession } from '../ensureSession';
 import { addCaption } from '../kiosk/ai/captions';
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { goIfMember, isMember } from '../guestAccess';
-import { canCancelHelp, canCancelRecruit, canCorrectHelpResult, helpCancelDeadline, isPastWorkDate, slotLabel, toKoreanDate, toKstMonthDay } from '../helpFormat';
-import { HELP_CREATED_KEY, HELP_DATE_KEY, HELP_ID_KEY } from '../kioskSession';
+import { canCancelHelp, canCorrectHelpResult, helpCancelDeadline, isPastWorkDate, slotLabel, toKoreanDate, toKstMonthDay } from '../helpFormat';
+import { HELP_CREATED_KEY, HELP_DATE_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import { useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import usePressFeedback from '../usePressFeedback';
 import HelpCalendar, { marksFromRequests } from './HelpCalendar';
 import { TogetherDatePopup } from './HelpTogetherScreen';
+import { pageWindow } from '../kiosk/market/marketLine';
 import HelpPress from './HelpPress';
 import HelpResultReport from './HelpResultReport';
+import ListPager from './ListPager';
 import NoticeShell from './NoticeShell';
 import SaveFailedPopup from './SaveFailedPopup';
 
@@ -130,10 +132,61 @@ function readCreatedIds() {
   }
 }
 
-function openDetail(requestId) {
-  if (!requestId) return;
-  window.sessionStorage.setItem(HELP_ID_KEY, requestId);
-  goToScreen('E-07');
+function supportCount(item) {
+  if (typeof item?.applied_count === 'number') return item.applied_count;
+  if (Array.isArray(item?.applicants)) return item.applicants.length;
+  return null;
+}
+
+function attendedCount(item) {
+  if (typeof item?.attended_count === 'number') return item.attended_count;
+  if (!Array.isArray(item?.applicants)) return null;
+  const known = item.applicants.filter((row) => row.attended === true);
+  return known.length ? known.length : null;
+}
+
+function cameLine(item) {
+  const came = attendedCount(item);
+  const day = toKstMonthDay(item?.reported_at || item?.completed_at || item?.result_reported_at);
+  const head = came == null ? '결과를 알렸어요' : `${came}분 오셨어요`;
+  return day ? `${head} (${day} 알림)` : head;
+}
+
+// 왜: 시안 S-18c 는 카드 오른쪽에 상태 버튼 하나만 둔다
+function recruitView(item) {
+  const slot = item.time_slot?.label || (item.time_slot?.code ? slotLabel(item.time_slot.code) : '');
+  const place = typeof item.place === 'string' ? item.place : '';
+  const meta = [toKoreanDate(item.work_date), slot, place].filter(Boolean).join(' · ');
+  const support = supportCount(item);
+  const supportLine = support == null ? '' : `지원 ${support}분`;
+  if (canCorrectHelpResult(item)) {
+    return {
+      meta,
+      line: cameLine(item),
+      label: '고치기',
+      go: true,
+      kind: 'correct',
+      until: toKstMonthDay(item.correctable_until) ? `${toKstMonthDay(item.correctable_until)}까지` : '',
+    };
+  }
+  if (item.status?.code === 'COMPLETED') {
+    return { meta, line: cameLine(item), label: '알림 완료', go: false };
+  }
+  if (isPastWorkDate(item.work_date)) {
+    return {
+      meta,
+      line: ['작업일이 지났어요', supportLine].filter(Boolean).join(' · '),
+      label: '결과 알리기',
+      go: true,
+      kind: 'report',
+    };
+  }
+  return {
+    meta,
+    line: [supportLine, '작업일 전'].filter(Boolean).join(' · '),
+    label: '모집 중',
+    go: false,
+  };
 }
 
 function togetherCopy(item) {
@@ -161,6 +214,10 @@ function togetherCopy(item) {
   return { badge: item.status?.label || '확인 중', line: item.status?.label || '', meta, cancel: false };
 }
 
+// 왜: Figma S-18c 한 쪽 3장(872×176). 함께할 일도 같은 장수·카드 크기다.
+const RECRUIT_PAGE_SIZE = 3;
+const TOGETHER_PAGE_SIZE = 3;
+
 let stagedMineHandoff = null;
 
 function readMineHandoff() {
@@ -177,6 +234,7 @@ function readMineHandoff() {
 function MinePopup() {
   // 음성으로 연 탭·결과 보고는 처음 한 번만 읽고 지운다.
   const [tab, setTab] = useState(() => (readMineHandoff()?.tab === 'together' ? 'together' : 'recruit'));
+  const [minePage, setMinePage] = useState(0);
   const [reportAsk, setReportAsk] = useState(() => {
     const handoff = readMineHandoff();
     if (!handoff || !Object.prototype.hasOwnProperty.call(handoff, 'openReport')) return null;
@@ -374,86 +432,95 @@ function MinePopup() {
   };
 
   const rows = tab === 'recruit' ? recruit : together;
+  const pageSize = tab === 'recruit' ? RECRUIT_PAGE_SIZE : TOGETHER_PAGE_SIZE;
+  const view = pageWindow(rows, minePage, pageSize);
+  const pageRows = view.items;
 
   return (
     <div className="help-scrim">
-      <div className="help-popup help-popup--mine" data-geometry-lock>
-        <div className="help-mine-head">
-          <AccessibleText className="help-modal-title">내 품앗이</AccessibleText>
-          <button type="button" className="help-mine-edit" disabled>수정</button>
-        </div>
+      <div className="help-popup help-popup--mine" data-geometry-lock role="dialog" aria-modal="true" aria-label="내 품앗이">
+        <AccessibleText className="help-modal-title">내 품앗이</AccessibleText>
         <div className="help-mine-tabs">
           <HelpPress
-            className={tab === 'recruit' ? 'notice-primary' : 'notice-ghost'}
+            className={tab === 'recruit' ? 'help-mine-tab is-on' : 'help-mine-tab'}
             label="내가 모집한 일"
-            onActivate={() => setTab('recruit')}
+            onActivate={() => { setTab('recruit'); setMinePage(0); }}
           />
           <HelpPress
-            className={tab === 'together' ? 'notice-primary' : 'notice-ghost'}
+            className={tab === 'together' ? 'help-mine-tab is-on' : 'help-mine-tab'}
             label="내가 함께할 일"
-            onActivate={() => setTab('together')}
+            onActivate={() => { setTab('together'); setMinePage(0); }}
           />
         </div>
         <div className="help-mine-list">
-          {tab === 'recruit' ? rows.map((item) => (
-            <article className="help-mine-card" key={item.help_request_id}>
-              <button type="button" className="help-mine-open" onClick={() => openDetail(item.help_request_id)}>
-                <AccessibleText className="help-mine-title">{item.task}</AccessibleText>
-                <span className={`help-status${item.status?.code === 'IN_PROGRESS' ? ' help-status--progress' : ''}`}>
-                  {item.status?.label || '확인 중'}
-                </span>
-                <AccessibleText className="help-mine-meta">
-                  {toKoreanDate(item.work_date)} {item.time_slot?.code ? slotLabel(item.time_slot.code) : ''}
-                </AccessibleText>
-                <AccessibleText className="help-mine-more">상세 내용을 눌러 확인</AccessibleText>
-              </button>
-              {canCancelRecruit(item) ? (
-                <div className="help-mine-cancel">
-                  <HelpPress className="notice-ghost" label="신청 취소" onActivate={() => setConfirmItem({ ...item, kind: 'recruit' })} />
-                  <AccessibleText className="help-mine-until">
-                    {`${toKoreanDate(helpCancelDeadline(item)?.date) || toKstMonthDay(item.apply_deadline_at) || ''} 저녁 6시까지`.trim()}
-                  </AccessibleText>
-                </div>
-              ) : null}
-              {isPastWorkDate(item.work_date) && item.status?.code !== 'COMPLETED' ? (
-                <HelpPress className="notice-primary help-mine-report" label="결과 알리기" onActivate={() => setReportItem({ item, correcting: false })} />
-              ) : null}
-              {canCorrectHelpResult(item) ? (
-                <HelpPress className="notice-ghost help-mine-report" label="고치기" onActivate={() => setReportItem({ item, correcting: true })} />
-              ) : null}
-              {canCorrectHelpResult(item) && toKstMonthDay(item.correctable_until) ? (
-                <AccessibleText className="help-mine-until">{toKstMonthDay(item.correctable_until)}까지</AccessibleText>
-              ) : null}
-            </article>
-          )) : rows.map((item) => {
-            const copy = togetherCopy(item);
+          {tab === 'recruit' ? pageRows.map((item, index) => {
+            const card = recruitView(item);
+            // 왜: view.line(셋째 줄)은 계산만 두고 시안 두 줄 카드에는 그리지 않는다.
+            void card.line;
             return (
-              <article className="help-mine-card" key={item.application_id || item.help_request_id}>
-                <AccessibleText className="help-mine-title">{item.task}</AccessibleText>
-                <span className="help-status">{copy.badge}</span>
-                <AccessibleText className="help-mine-meta">{copy.meta}</AccessibleText>
-                {copy.line ? <AccessibleText className="help-mine-more">{copy.line}</AccessibleText> : null}
-                {copy.cancel ? (
-                  <div className="help-mine-cancel">
-                    <HelpPress className="notice-ghost" label="신청 취소" onActivate={() => setConfirmItem({ ...item, kind: 'apply' })} />
-                    <AccessibleText className="help-mine-until">{copy.until}</AccessibleText>
-                  </div>
-                ) : null}
+              <article className={`help-mine-card${card.until ? ' has-until' : ''}`} key={item.help_request_id} style={{ top: index * 192 }}>
+                <div className="help-mine-copy">
+                  <AccessibleText className="help-mine-title">{item.task}</AccessibleText>
+                  <AccessibleText className="help-mine-meta">{card.meta}</AccessibleText>
+                </div>
+                <div className="help-mine-side">
+                  {card.go ? (
+                    <HelpPress
+                      className="help-mine-go"
+                      label={card.label}
+                      onActivate={() => setReportItem({ item, correcting: card.kind === 'correct' })}
+                    />
+                  ) : (
+                    <span className="help-mine-state">{card.label}</span>
+                  )}
+                  {card.until ? <AccessibleText className="help-mine-until">{card.until}</AccessibleText> : null}
+                </div>
+              </article>
+            );
+          }) : pageRows.map((item, index) => {
+            const copy = togetherCopy(item);
+            void copy.line;
+            return (
+              <article className={`help-mine-card${copy.until ? ' has-until' : ''}`} key={item.application_id || item.help_request_id} style={{ top: index * 192 }}>
+                <div className="help-mine-copy">
+                  <AccessibleText className="help-mine-title">{item.task}</AccessibleText>
+                  <AccessibleText className="help-mine-meta">{copy.meta}</AccessibleText>
+                </div>
+                <div className="help-mine-side">
+                  {copy.cancel ? (
+                    <HelpPress className="help-mine-go" label="신청 취소" onActivate={() => setConfirmItem({ ...item, kind: 'apply' })} />
+                  ) : (
+                    <span className="help-mine-state">{copy.badge}</span>
+                  )}
+                  {copy.until ? <AccessibleText className="help-mine-until">{copy.until}</AccessibleText> : null}
+                </div>
               </article>
             );
           })}
           {!failed && rows.length === 0 ? (
-            <AccessibleText className="notice-empty">
+            <AccessibleText className="notice-empty help-mine-empty">
               {tab === 'recruit' ? '아직 모집한 품앗이가 없어요' : '아직 함께할 품앗이가 없어요'}
             </AccessibleText>
           ) : null}
           {failed ? (
-            <AccessibleText className="notice-empty">품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
+            <AccessibleText className="notice-empty help-mine-empty">품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
           ) : null}
         </div>
-        <AccessibleText className="help-hint">※ [신청 취소]는 작업일 전날 저녁 6시까지 · 그 뒤에는 이장님께 말씀해 주세요</AccessibleText>
+        <ListPager
+          page={view.page}
+          pageCount={view.count}
+          total={rows.length}
+          unit="건"
+          onPrev={() => setMinePage(view.page - 1)}
+          onNext={() => setMinePage(view.page + 1)}
+        />
+        <AccessibleText className="help-hint">
+          {tab === 'recruit'
+            ? ' · [결과 알리기]는 작업일이 지난 모집에만\n · [고치기]는 알린 뒤 7일 안'
+            : ' · [신청 취소]는 작업일 전날 저녁 6시까지\n · 그 뒤에는 이장님께 말씀해 주세요'}
+        </AccessibleText>
         <div className="help-mine-close">
-          <HelpPress className="notice-ghost" label="닫기" onActivate={() => goToScreen('E-01')} />
+          <HelpPress className="notice-ghost help-mine-close-btn" label="닫기" onActivate={() => goToScreen('E-01')} />
         </div>
       </div>
       {/* 저장 실패 팝업이 떠 있는 동안은 확인 팝업을 숨긴다. 대화창이 겹치면 무응답 시간을 세지 않는다. */}

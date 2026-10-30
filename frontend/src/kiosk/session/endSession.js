@@ -10,7 +10,7 @@ import { resetKiosk } from './resetKiosk';
 
 let ending = false;
 let unsavedWait = null;
-// 무응답 종료(no_touch) 중이면 true. 이때 난 401 로는 P-01 팝업을 띄우지 않는다.
+// 무응답(no_touch)·이탈(leave) 종료 중이면 true. 이때 난 401 로는 P-01 팝업을 띄우지 않는다.
 let quietEnding = false;
 export const isQuietEnding = () => quietEnding;
 
@@ -52,12 +52,20 @@ async function runEnd({ reason, confirmed }) {
     if (sessionId && getSessionToken()) {
       await postSessionEnd(sessionId, { reason, confirmed });
     }
-    await farewell();
+    // 왜: 떠난 뒤에는 작별 소리를 틀 사람이 없다. no_touch 의 조용한 복귀와 같이 간다
+    if (reason !== 'leave') await farewell();
     resetKiosk();
     tellOperatorEnded();
     ending = false;
   } catch (error) {
     if (error?.code === 'CONFIRMATION_REQUIRED') {
+      // 왜: 이탈은 물어볼 사람이 없다. 저장 안 된 초안이 있어도 묻지 않고 끝낸다
+      if (reason === 'leave') {
+        resetKiosk();
+        tellOperatorEnded();
+        ending = false;
+        return;
+      }
       const leave = await askUnsaved();
       if (!leave) {
         ending = false;
@@ -68,7 +76,7 @@ async function runEnd({ reason, confirmed }) {
     }
     // 세션이 이미 끝나 있었다.
     if (error?.code === 'SESSION_INVALID') {
-      if (reason === 'no_touch') {
+      if (reason === 'no_touch' || reason === 'leave') {
         // 아무도 없는 키오스크다. 소리 없이 대기 화면으로만 간다 (10/12 결정 T-2).
         resetKiosk();
       }
@@ -90,13 +98,14 @@ async function runEnd({ reason, confirmed }) {
 }
 
 /**
- * reason: 'speech' | 'button' | 'no_touch'
- * confirmed 는 기본 false. 팝업에서 그만두겠다고 한 뒤에만 true.
+ * reason: 'speech' | 'button' | 'no_touch' | 'leave'
+ * confirmed 는 기본 false. 팝업에서 그만두겠다고 한 뒤, 또는 이탈(leave)에서만 true.
  */
 export async function endSession({ reason = 'button', confirmed = false } = {}) {
   if (ending) return;
   ending = true;
-  if (reason === 'no_touch') quietEnding = true;
+  // 왜: 무응답·이탈은 키오스크가 스스로 끝낸 것이다. P-01 을 띄우지 않는다
+  if (reason === 'no_touch' || reason === 'leave') quietEnding = true;
   try {
     await runEnd({ reason, confirmed });
   } finally {

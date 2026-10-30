@@ -3,6 +3,11 @@ export const AI_SCREEN_MAP = {
   'A-02': { to: 'S-06', member: false }, // 본인 확인
   'A-11': { to: 'S-36', member: false }, // 회원가입 1단계(이름·생년월일). AI action OPEN_SIGNUP → 백엔드가 A-11로 보냄
   'C-01': { to: 'S-04', member: false }, // 공지 목록
+  // 10/29 AI 공지 분류 화면 — 백엔드 ACTION_SCREEN_MAP(app/api/ai.py) 이 C-06·C-07·W-01 을 보낸다.
+  // 이 세 줄이 없으면 「표에 없는 화면」으로 보고 이동하지 않았다. 셋 다 비회원도 목록은 볼 수 있다.
+  'C-06': { to: 'S-04h', member: false }, // 지자체 공지 목록 (AI action OPEN_LOCAL_GOV_NOTICE_LIST)
+  'C-07': { to: 'S-04i', member: false }, // 이장 공지 목록 (AI action OPEN_VILLAGE_HEAD_NOTICE_LIST)
+  'W-01': { to: 'S-30', member: false }, // 복지소식 목록 (AI action OPEN_WELFARE_NOTICE_LIST)
   'E-02': { to: 'S-10', member: true }, // 품앗이 모집 입력 시작
   'E-03a': { to: 'S-10c', member: true }, // 인원·준비물. RUN077
   'E-06': { to: 'S-14', member: false }, // 품앗이 지원 목록
@@ -41,6 +46,12 @@ export const KNOWN_AI_ACTIONS = [
   'PUMASI_CANCEL_COMPLETED',
   'PUMASI_RESULT_REPORT',
   'SHOW_NOTICE_ANSWER',
+  // 10/29 공지 목록 열기 — 백엔드가 보내는 이름. 없으면 조종 창이 모르는 action 으로 주황색 칠을 했다.
+  'OPEN_NOTICE_LIST', // 공지 분류(C-01)
+  'ASK_NOTICE_SELECTION', // 어느 공지인지 되묻는 중(C-01)
+  'OPEN_LOCAL_GOV_NOTICE_LIST', // 지자체 공지 목록(C-06)
+  'OPEN_VILLAGE_HEAD_NOTICE_LIST', // 이장 공지 목록(C-07)
+  'OPEN_WELFARE_NOTICE_LIST', // 복지소식 목록(W-01)
   'market_cancel_selection', // 구매 취소할 물건을 고르는 중. 확인 단계와 같이 소문자로 알아본다.
   'market_cancel_confirm',
   'MARKET_CANCEL_KEPT',

@@ -51,7 +51,7 @@ export function finishNow() {
  * heardSpeech 가 false 면 말이 한 번도 없었다. 서버로 보내지 않는다.
  * reason: silence | no_speech | max | manual | aborted
  */
-export function recordOnce({ signal } = {}) {
+export function recordOnce({ signal, onSpeechStart } = {}) {
   if (typeof window === 'undefined' || !window.isSecureContext) {
     return Promise.reject(fail('INSECURE', 'mic needs https or localhost'));
   }
@@ -158,7 +158,11 @@ export function recordOnce({ signal } = {}) {
         if (!speechStarted) {
           if (loud) loudMs += TICK_MS;
           else loudMs = 0;
-          if (loudMs >= SPEECH_START_MS) speechStarted = true;
+          if (loudMs >= SPEECH_START_MS) {
+            speechStarted = true;
+            // 왜: 말소리가 시작된 순간 표시창을 올리기 위해. 녹음 판단 숫자는 바꾸지 않는다
+            onSpeechStart?.();
+          }
           else if (elapsed >= NO_SPEECH_MS) {
             settle('no_speech');
             return;

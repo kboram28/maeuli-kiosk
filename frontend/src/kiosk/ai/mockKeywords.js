@@ -1,0 +1,114 @@
+// AI 키워드 규칙을 흉내 낸 임시 데이터. 응답 모양은 postKeywords 와 같다.
+
+const NUM = { 한: '1', 두: '2', 세: '3', 네: '4', 다섯: '5' };
+
+const DOMAIN_VALUE = {
+  공지: 'NOTICE',
+  장터: 'MARKET',
+  장바구니: 'MARKET',
+  공동구매: 'MARKET',
+  품앗이: 'PUMASI',
+  일손: 'PUMASI',
+};
+
+const NOTICE_VALUE = {
+  이장님: 'VILLAGE_HEAD',
+  면사무소: 'LOCAL_GOV',
+  복지: 'WELFARE',
+  '버스 시간': 'BUS',
+};
+
+const INTENT_BY_DOMAIN = {
+  NOTICE: 'NOTICE_BROWSE',
+  MARKET: 'MARKET_PURCHASE',
+  PUMASI: 'PUMASI_LIST',
+};
+
+const FINDERS = [
+  { type: 'date_range', re: /이번 주|내일|\d{1,2}일|[월화수목금토일]요일/g },
+  { type: 'time', re: /하루 종일|오전|오후/g },
+  { type: 'place', re: /마을회관|감자밭/g },
+  { type: 'notice_category', re: /버스 시간|이장님|면사무소|복지/g },
+  { type: 'domain', re: /공동구매|장바구니|장터|품앗이|일손|공지/g },
+  { type: 'entity', re: /계란|라면|휴지/g },
+  // 왜: 「하나」는 단위가 없어 AI 도 수량으로 보지 않는다. 한·두·세·네·다섯 과 숫자만 잡는다
+  { type: 'quantity', re: /(한|두|세|네|다섯|\d+)\s*(판|봉지|명)/g },
+];
+
+function wait(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function valueOf(type, word, match) {
+  if (type === 'domain') return DOMAIN_VALUE[word] || null;
+  if (type === 'notice_category') return NOTICE_VALUE[word] || null;
+  if (type === 'quantity') {
+    const amount = NUM[match[1]] || match[1];
+    return `${amount}${match[2]}`;
+  }
+  return null;
+}
+
+function collect(text) {
+  const found = [];
+  FINDERS.forEach((finder) => {
+    const re = new RegExp(finder.re.source, 'g');
+    let match = re.exec(text);
+    while (match) {
+      const word = match[0];
+      found.push({
+        word,
+        type: finder.type,
+        value: valueOf(finder.type, word, match),
+        start: match.index,
+        end: match.index + word.length,
+      });
+      match = re.exec(text);
+    }
+  });
+  // 왜: 같은 자리에서 시작하면 긴 말 하나만 남긴다. 「버스 시간」이 짧은 말과 겹치지 않게 한다
+  found.sort((a, b) => a.start - b.start || b.end - a.end);
+  const kept = [];
+  found.forEach((item) => {
+    const overlaps = kept.some((prev) => item.start < prev.end && item.end > prev.start);
+    if (!overlaps) kept.push(item);
+  });
+  return kept;
+}
+
+/** 문장에서 임시 키워드를 만든다. 250ms 뒤에 돌려준다. */
+export async function mockKeywords(text, { signal } = {}) {
+  // 왜: 실제 왕복처럼 잠깐 기다린 뒤 확인창이 「알아듣는 중」을 거치게 한다
+  await wait(250, signal);
+  const spoken = String(text || '');
+  const keywords = collect(spoken);
+  return {
+    text: spoken,
+    intent: intentOf(spoken, keywords),
+    keywords,
+  };
+}
+
+function intentOf(spoken, keywords) {
+  const domain = keywords.find((item) => item.type === 'domain');
+  if (!domain) return null;
+  // 왜: 공지를 언제까지·어디서·신청 방법으로 물으면 목록이 아니라 그 공지 질문이다
+  if (domain.value === 'NOTICE' && /언제까지|어디서|신청 방법/.test(spoken)) return 'NOTICE_QUESTION';
+  // 왜: 품앗이 결과나 보고는 목록이 아니라 결과 보고다
+  if (domain.value === 'PUMASI' && /결과|보고/.test(spoken)) return 'PUMASI_RESULT_REPORT';
+  return INTENT_BY_DOMAIN[domain.value] || null;
+}
