@@ -30,9 +30,14 @@ alwaysApply: false
   - 표시는 팝업 요소에 `data-voice-allowed`를 붙여서 한다. 「팝업이 떠 있나」를 보는 곳(voiceLoop `dialogOpen()`, AiKeywordBar 가림 판단)은 모두 `[role="dialog"]:not([data-voice-allowed])`로 센다.
   - 장바구니 위에 2겹째 팝업(「이 물건을 뺄까요?」 등)이 뜨면 그 팝업은 예외가 아니다 → 표시창을 숨기고 듣기를 멈춘다.
   - `data-voice-allowed`는 이 규칙 파일에 적힌 팝업에만 붙인다. 새로 붙이려면 먼저 묻는다.
-- 예외 — 공동구매 신청내역 팝업(D-06, `market-record-card`): 동그라미만 보이고(펼치지 않음) 마이크는 지금처럼 멈춘다(10/29 결정, Figma S-24 「열리지 않는 아이콘」).
-  - 표시는 `data-keyword-icon`. AiKeywordBar 가림 판단만 `[role="dialog"]:not([data-voice-allowed]):not([data-keyword-icon])`로 세고, 듣기(voiceLoop)는 `data-voice-allowed`만 뺀다.
-  - D-06은 `KEYWORD_LOCKED_SCREENS`에 넣는다. 신청내역 위 2겹째 팝업(주문 취소 확인·물건 빼기)은 예외가 아니다 → 숨김.
+- 예외 — 공동구매 신청내역 팝업(D-06, `market-record-card`): 팝업이 떠 있어도 음성 명령을 허용한다(10/30 결정).
+  - D-06 팝업에는 `data-voice-allowed`를 붙이고, 듣기(voiceLoop)는 계속 연다. 취소 확인을 기다리는 동안만 7번의 공통 확인 대기 규칙에 따라 잠시 닫는다.
+  - 신청 내용 원문 전체는 펼치지 않는다. 개인정보 보호를 위해 동그라미 아이콘 또는 주민이 방금 지정한 방문 날짜·상품명 같은 최소 확인 정보만 표시하고, 이름·전화번호·전체 신청 목록·원문 발화는 표시하지 않는다.
+  - D-06은 펼침을 막는 화면으로 유지한다. `KEYWORD_LOCKED_SCREENS`에서는 빼지 않으며, 음성 허용 여부와 표시창 펼침 여부를 별도로 판단한다.
+  - 신청내역 위 2겹째 주문 취소 확인 팝업에서도 새 음성 명령은 받지 않는다. 확인 대상을 바꾸려면 확인 팝업을 닫고 D-06에서 다시 말하게 한다.
+  - 취소 후보를 고를 때는 `market_request_id`(신청 ID) + `item_id`(품목 줄 ID) + 상품명 + 방문 날짜를 한 묶음으로 고정한다. 상품명만 같거나 날짜만 같은 항목을 대신 고르지 않는다.
+  - 취소 확인 팝업 상태에는 위 네 값을 함께 보관한다. 팝업에 표시한 신청 ID·품목 줄 ID와 실제 `patchMarketRequestItem(item_id, ...)`에 전달할 대상이 하나라도 다르면 API를 호출하지 않고 신청내역을 다시 불러온다.
+  - 같은 날짜·같은 상품명이 여러 줄이거나 ID가 빠져 하나로 확정할 수 없으면 임의로 첫 항목을 고르지 않는다. 최소 후보만 보여 주고 주민에게 다시 선택하게 한다.
 - 그 밖의 화면은 열린다. 화면을 처음 열 때 펼쳐 둘지 접어 둘지는 Figma 07 각 화면 그대로 따른다.
 
 ## 4. 칩 (키워드) — 라임 = 지금 인식 중 (10/29 결정)
@@ -63,3 +68,8 @@ alwaysApply: false
 - 숫자·스위치는 `kiosk/ai/keywordConfig.js` 한 곳에만 둔다(`VITE_KEYWORD_SOURCE`, `VITE_KEYWORD_CONFIRM` 포함).
 - 확인을 기다리는 동안(펼침·접힘 모두) 마이크를 열지 않는다. 상단 AI 상태를 누르면 기다리던 문장을 버리고 새로 듣는다.
 - 세션이 끝나면 문장·확인을 모두 지운다.
+
+## 8. 변경 로그
+- 2026-10-30 — 공동구매 신청내역 D-06에서 음성 명령을 다시 허용했다. 원문 전체는 펼치지 않고 아이콘 또는 방문 날짜·상품명만 표시한다.
+- 2026-10-30 — 취소 대상을 `market_request_id` + `item_id` + 상품명 + 방문 날짜로 고정하고, 확인 팝업 대상과 실제 취소 API 대상이 다르면 호출하지 않도록 규칙을 추가했다.
+- 관련 시안: Figma `TIuhAYv1P28tlAB5Km1h1b` 노드 `2646:23020` — https://www.figma.com/design/TIuhAYv1P28tlAB5Km1h1b/M-AI-%EB%A7%88%EC%9D%84%EC%9D%B4-%E2%80%94-%EC%A3%BC%EB%AF%BC%EC%9A%A9-%ED%99%94%EB%A9%B4-v0.4--%EC%9B%90%EB%B3%B8PNG-%EC%9E%AC%EA%B5%AC%EC%84%B1-%C2%B7-1080%C3%971920-?node-id=2646-23020
