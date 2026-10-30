@@ -46,4 +46,17 @@ describe('blockingDialogOpen', () => {
     addDialog();
     expect(coveringDialogOpen()).toBe(true);
   });
+
+  it('D-06처럼 data-voice-allowed 인 dialog 하나 → 듣기 차단 안 함', () => {
+    addDialog({ voiceAllowed: true, keywordIcon: true });
+    expect(blockingDialogOpen()).toBe(false);
+    expect(coveringDialogOpen()).toBe(false);
+  });
+
+  it('D-06 + 일반 취소 확인 dialog → 듣기 차단', () => {
+    addDialog({ voiceAllowed: true, keywordIcon: true });
+    addDialog();
+    expect(blockingDialogOpen()).toBe(true);
+    expect(coveringDialogOpen()).toBe(true);
+  });
 });

@@ -50,7 +50,7 @@ function touchOnly() {
   return TOUCH_ONLY_SCREENS.includes(getScreenFromUrl());
 }
 
-/** 듣기를 막을 팝업. 장바구니(data-voice-allowed)는 빼 둔다. */
+/** 듣기를 막을 팝업. 장바구니·신청내역(data-voice-allowed)은 빼 둔다. */
 function dialogOpen() {
   // 왜: canListen·다시 듣기·canMove 가 이 함수만 본다. 예외는 data-voice-allowed 한 곳으로 모은다
   return blockingDialogOpen();

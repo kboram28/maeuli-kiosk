@@ -5551,18 +5551,21 @@ button.my-card-open {
   overflow: hidden;
 }
 
-/* 왜: 카드(1149) 안에 쪽 넘김 128 자리를 내기 위해 목록 칸만 줄인다. 카드·[닫기] 위치는 그대로 */
-.idle-shell .market-record-list-pager {
+/* 왜: 공지 큰 버튼 대신 장바구니와 같은 56px 쪽 넘김. 카드·[닫기] 위치는 그대로 */
+.market-record-list-pager {
   position: absolute;
-  top: 881px;
+  top: 905px;
   left: 47px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 856px;
-  height: 128px;
+  height: 56px;
   margin: 0;
 }
 
-.idle-shell .market-record-list-pager .photo-notice-page-label {
-  color: var(--maeuli-photo-teal);
+.market-record-list-pager .market-cart-pager {
+  width: 100%;
 }
 
 .market-record-visit {
@@ -5610,9 +5613,10 @@ button.my-card-open {
   background: #dee0e3;
 }
 
+/* 왜: Figma S-24 — 이름 316 · 단위 160(왼쪽) · 간격 · 배지 170 */
 .market-record-line {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 160px 170px;
+  grid-template-columns: 316px 160px minmax(0, 1fr) 170px;
   align-items: center;
   min-height: 72px;
 }
@@ -5629,18 +5633,24 @@ button.my-card-open {
   line-height: 40px;
 }
 
+.photo-shell .market-record-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .photo-shell .market-record-unit {
-  text-align: right;
+  text-align: left;
 }
 
 .photo-shell .market-record-badge {
   display: flex;
   align-items: center;
   justify-content: center;
+  grid-column: 4;
   width: 170px;
   height: 56px;
   max-width: 170px;
-  margin-left: auto;
   border-radius: 28px;
   color: #222;
   font-size: 28px;
@@ -5660,16 +5670,6 @@ button.my-card-open {
   background: #fce0db;
 }
 
-.photo-shell .market-record-more {
-  display: block;
-  max-width: 760px;
-  margin-top: 8px;
-  color: var(--maeuli-photo-teal);
-  font-size: 28px;
-  font-weight: 500;
-  line-height: 40px;
-}
-
 .photo-shell .market-record-total {
   max-width: 760px;
   margin-top: 8px;
@@ -5677,7 +5677,7 @@ button.my-card-open {
   font-size: 34px;
   font-weight: 500;
   line-height: 44px;
-  text-align: right;
+  text-align: left;
 }
 
 .market-record-close {
@@ -5730,14 +5730,15 @@ button.my-card-open {
   overflow: hidden;
 }
 
-.idle-shell .market-record-detail .photo-notice-pager {
-  flex: 0 0 128px;
-  height: 128px;
+.market-record-pager {
+  flex: 0 0 56px;
+  width: 100%;
+  height: 56px;
   margin-top: 12px;
 }
 
-.idle-shell .market-record-detail .photo-notice-page-label {
-  color: var(--maeuli-photo-teal);
+.market-record-pager .market-cart-pager {
+  width: 100%;
 }
 
 /* 공통 UI 팝업. Figma 2508:22018. 흐림은 1632까지, 새싹과 메뉴·뒤로·하단 안내는 선명하게. */

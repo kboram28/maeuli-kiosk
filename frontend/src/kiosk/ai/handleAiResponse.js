@@ -24,7 +24,14 @@ const LEGACY_ACTION_ALIAS = {
 const TOGETHER_ACTIONS = ['PUMASI_MY_APPLICATION_LIST', 'pumasi_cancel_selection', 'PUMASI_CANCEL_COMPLETED']; // 고르는 중에도 E-10 「내가 함께할 일」 탭
 const COLLECT_ACTIONS = ['PUMASI_REQUEST_COLLECTING', 'PUMASI_REQUEST_COLLECTED'];
 const CART_ACTIONS = ['market_confirm', 'OPEN_MARKET_CART'];
-const HISTORY_ACTIONS = ['market_cancel_selection', 'MARKET_CANCEL_COMPLETED', 'OPEN_MARKET_HISTORY']; // 고르는 중에도 D-06을 다시 읽는다
+// 왜: 완료·유지·실패 뒤에도 신청내역을 다시 읽어 확인 팝업과 목록을 맞춘다
+const HISTORY_ACTIONS = [
+  'market_cancel_selection',
+  'MARKET_CANCEL_COMPLETED',
+  'MARKET_CANCEL_KEPT',
+  'MARKET_CANCEL_FAILED',
+  'OPEN_MARKET_HISTORY',
+];
 
 // 클라이언트는 아직 snake_case 다. camelCase 가 오면 그것도 읽는다.
 function field(res, camel) {
