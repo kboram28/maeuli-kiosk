@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { useAdmin } from '../adminContext';
 import { getMember } from '../adminApi';
-import { formatOrderTime } from '../adminFormat';
+import { formatOrderTime, registrationStatus } from '../adminFormat';
 import { navigate } from '../adminRoutes';
 import { Badge, Button, Card, LoadState, useAsync } from '../AdminUi';
 import UnlockModal from './UnlockModal';
@@ -19,6 +19,8 @@ export default function MemberDetailScreen({ memberId, openUnlock }) {
   const detail = useAsync(() => getMember(memberId), [memberId]);
   const [modal, setModal] = useState(openUnlock);
   const m = detail.data;
+  // 회원 등록 상태 한글·색
+  const rs = registrationStatus(m?.registration_status);
 
   function closeModal() {
     setModal(false);
@@ -38,7 +40,7 @@ export default function MemberDetailScreen({ memberId, openUnlock }) {
           <div className="adm-hello">
             <h2>{m.name}</h2>
             {m.pin_status.locked ? <Badge tone="red">계정 잠김</Badge> : <Badge tone="green">정상</Badge>}
-            <Badge tone="blue">{m.registration_status}</Badge>
+            <Badge tone={rs.tone}>{rs.label}</Badge>
           </div>
           <div className="adm-two">
             <Card title="기본 정보">
@@ -47,7 +49,7 @@ export default function MemberDetailScreen({ memberId, openUnlock }) {
                 <dt>마을</dt><dd>{m.village_name}</dd>
                 <dt>생년월일</dt><dd>{m.birth_date}</dd>
                 <dt>성별</dt><dd>{GENDER[m.gender] ?? m.gender ?? '—'}</dd>
-                <dt>등록 상태</dt><dd><Badge tone="blue">{m.registration_status}</Badge></dd>
+                <dt>등록 상태</dt><dd><Badge tone={rs.tone}>{rs.label}</Badge></dd>
                 <dt>정보 버전</dt><dd>profile_version {m.profile_version}</dd>
                 <dt>회원 번호</dt><dd className="adm-muted">{m.member_id}</dd>
                 <dt>전화번호</dt><dd>{m.phone_masked ?? <ServerMissing />}</dd>

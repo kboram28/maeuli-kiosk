@@ -7,7 +7,7 @@
 import { useMemo, useState } from 'react';
 import { can, useAdmin } from '../adminContext';
 import { listAllMembers } from '../adminApi';
-import { filterMembers, groupMembersByVillage } from '../adminFormat';
+import { filterMembers, groupMembersByVillage, registrationStatus } from '../adminFormat';
 import { navigate } from '../adminRoutes';
 import { Badge, Button, Card, LoadState, useAsync } from '../AdminUi';
 
@@ -85,18 +85,22 @@ function MemberTable({ rows }) {
     <table className="adm-table">
       <thead><tr><th>이름</th><th>출생 연도</th><th>등록 상태</th><th>잠금</th><th aria-label="동작" /></tr></thead>
       <tbody>
-        {rows.map((m) => (
-          <tr key={m.member_id} className={m.locked ? 'is-danger' : ''}>
-            <td><strong>{m.name}</strong></td>
-            <td>{m.birth_year}</td>
-            <td><Badge tone="blue">{m.registration_status}</Badge></td>
-            <td>{m.locked ? <Badge tone="red">잠김</Badge> : <Badge tone="green">정상</Badge>}</td>
-            <td className="adm-right">
-              {m.locked && <Button tone="danger" small onClick={() => navigate(`/admin/members/${m.member_id}?unlock=1`)}>잠금 해제</Button>}
-              <Button tone="ghost" small onClick={() => navigate(`/admin/members/${m.member_id}`)}>상세</Button>
-            </td>
-          </tr>
-        ))}
+        {rows.map((m) => {
+          // 등록 상태 코드 → 한글·배지 색
+          const rs = registrationStatus(m.registration_status);
+          return (
+            <tr key={m.member_id} className={m.locked ? 'is-danger' : ''}>
+              <td><strong>{m.name}</strong></td>
+              <td>{m.birth_year}</td>
+              <td><Badge tone={rs.tone}>{rs.label}</Badge></td>
+              <td>{m.locked ? <Badge tone="red">잠김</Badge> : <Badge tone="green">정상</Badge>}</td>
+              <td className="adm-right">
+                {m.locked && <Button tone="danger" small onClick={() => navigate(`/admin/members/${m.member_id}?unlock=1`)}>잠금 해제</Button>}
+                <Button tone="ghost" small onClick={() => navigate(`/admin/members/${m.member_id}`)}>상세</Button>
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
