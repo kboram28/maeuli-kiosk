@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLeaveWatch } from './kiosk/face/useLeaveWatch';
 import { settleUnsavedEnd } from './kiosk/session/endSession';
 import { useSpokenLines } from './kiosk/speech/announce';
 import { useAiReply } from './kiosk/ai/useAiReply';
@@ -24,9 +25,11 @@ import HelpHomeScreen from './components/HelpHomeScreen';
 import HelpRecruitScreen from './components/HelpRecruitScreen';
 import HelpTogetherScreen from './components/HelpTogetherScreen';
 import MarketHomeScreen from './components/MarketHomeScreen';
+import CommonUiLayer from './components/CommonUiLayer';
 import LeaveDraftScreen from './components/LeaveDraftScreen';
 import HelpPress from './components/HelpPress';
 import SessionTimeout from './components/SessionTimeout';
+import AiKeywordBar from './components/AiKeywordBar';
 import AlreadyVerifiedToast from './components/AlreadyVerifiedToast';
 import SessionEndedPopup from './components/SessionEndedPopup';
 import WelfareScreen from './components/WelfareScreen';
@@ -266,22 +269,24 @@ function UnsavedEndDialog() {
   };
 
   return (
-    <div className="home-modal-layer" role="presentation">
-      <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="unsaved-end-title">
+    <CommonUiLayer portal>
+      <div className="home-modal common-ui-popup" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="unsaved-end-title">
         <p id="unsaved-end-title" className="home-modal-title">아직 저장하지 않은 내용이 있어요</p>
         <p className="home-modal-guide">그만하실까요?</p>
         <div className="common-modal-actions">
           <HelpPress className="notice-ghost common-outline" label="계속할래요" onActivate={() => choose(false)} />
-          <HelpPress className="notice-primary" label="그만할래요" onActivate={() => choose(true)} />
+          <HelpPress className="notice-primary is-stop" label="그만할래요" onActivate={() => choose(true)} />
         </div>
       </div>
-    </div>
+    </CommonUiLayer>
   );
 }
 
 export default function App({ DemoBridge = null }) {
   useVoiceLoop();
   useAiReply();
+  // 왜: 자리 비움 시간을 여기서 재고, 다 되면 로그아웃한다
+  useLeaveWatch();
   const FONT_SIZE_STORAGE_KEY = 'kiosk-font-size';
   const [scale, setScale] = useState(1);
   const [screen, setScreen] = useState(getScreenFromUrl());
@@ -344,6 +349,7 @@ export default function App({ DemoBridge = null }) {
           <AccessibilityContext.Provider value={fontSizeMode}>
             <CurrentScreen fontSizeMode={fontSizeMode} onToggleFontSize={toggleFontSize} />
             <SessionTimeout />
+            <AiKeywordBar />
             {/* 서버가 세션을 끝냈을 때 뜨는 P-01 */}
             <SessionEndedPopup />
             {/* 이미 확인된 세션이 도착 화면 위에 잠깐 뜨는 T-01. 1143:4429 */}

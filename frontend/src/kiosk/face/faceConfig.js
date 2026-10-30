@@ -9,6 +9,13 @@ export const FACE_AUTO_ON = FACE_ON && import.meta.env.VITE_FACE_AUTO_ON !== 'fa
 export const IDLE_LEAVE_MS = 2000;
 // 대기 화면에서 카메라가 꺼져 있으면 이 간격으로 조용히 다시 붙는다.
 export const IDLE_CAMERA_RETRY_MS = 30000;
+
+// 본인 확인된 세션에서 자리 비움을 지켜본다. FACE_ON 이 켜져 있고 이 값이 'false' 가 아니면 켠다.
+export const LEAVE_WATCH_ON = FACE_ON && import.meta.env.VITE_FACE_LEAVE_ON !== 'false';
+// 왜: 한 번 깜빡 NO_FACE 가 와도 바로 로그아웃으로 가지 않게 1.5초 기다린다(FE 임시값, 현장에서 맞춤)
+export const LEAVE_HIDE_MS = 1500;
+// 얼굴이 없는 상태가 이 시간 동안 이어지면 묻지 않고 로그아웃한다.
+export const LEAVE_END_MS = 10000;
 // 서버 오류 뒤 다시 지켜보기까지 쉬는 시간.
 export const IDLE_ERROR_PAUSE_MS = 5000;
 // 세션 종료 뒤 대기 화면으로 올 때 남기는 표시(sessionStorage 키).

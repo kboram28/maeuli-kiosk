@@ -3,7 +3,9 @@ description: M-AI(마을이) 프론트엔드 공통 규칙 — 스택, 경계, �
 globs: frontend/**
 alwaysApply: false
 ---
-# M-AI(마을이) 프론트엔드 공통 규칙 (기술스택 v4.4 · BE 명세 v15.3 기준)
+# M-AI(마을이) 프론트엔드 공통 규칙 (2026-10-29 `feature/frontend_ver2` 코드 기준 · 필드 이름은 데이터 사전 v15.3)
+
+> 화면 배치(머리글·메뉴·사이드바·스크롤 금지)는 `25-kiosk-layout.mdc`, AI 키워드 표시창은 `26-ai-keyword-bar.mdc`.
 
 ## 프로젝트
 - 32인치 세로 키오스크(1080×1920) 주민 화면과 사무실 PC 관리자 웹을 만든다.
@@ -19,10 +21,10 @@ alwaysApply: false
 - React + Vite, JavaScript(JSX)에 JSDoc으로 응답 모양만 적는다. TypeScript로 바꾸지 않는다.
 - 스타일: 순수 CSS + CSS 변수(`src/styles/tokens.css`). UI 키트는 쓰지 않는다.
 - 상태: 화면 안은 `useState`, 새로고침해도 이어야 하는 값(세션·장바구니·입력 중인 내용)은 이 탭의 `sessionStorage`, 화면끼리 알릴 일은 `kiosk/events.js` 신호로 한다. Context는 글씨 크기(`AccessibilityContext`)에만 쓴다. Redux·Zustand는 쓰지 않는다.
-- 서버 데이터: 화면이 `api/kiosk.js` 함수를 `useEffect`에서 부른다. HTTP 호출은 `src/api/client.js`의 fetch 래퍼 하나로만 한다. 키오스크에는 TanStack Query를 쓰지 않는다(관리자 웹은 `30-admin.mdc`).
+- 서버 데이터: 화면이 `api/kiosk.js` 함수를 `useEffect`에서 부른다. HTTP 호출은 `src/api/client.js`의 fetch 래퍼 하나로만 한다. 키오스크와 관리자 웹 모두 TanStack Query를 쓰지 않는다(설치돼 있지 않음).
 - 날짜 표시: `Intl.DateTimeFormat('ko-KR')`. 날짜 라이브러리는 쓰지 않는다.
 - 가짜 서버: MSW 2.x(HTTP만). 목 데이터도 명세 v15.3 필드명을 쓴다.
-- 화면 전환: 키오스크는 `screenFlow.js`의 화면 ID(`?screen=A-01`)로 하고 라우터를 쓰지 않는다. 관리자 웹(`/admin/*`, 아직 없음)을 만들 때만 React Router를 쓴다.
+- 화면 전환: 키오스크는 `screenFlow.js`의 화면 ID(`?screen=A-01`)로 하고 라우터를 쓰지 않는다. 관리자 웹(`/admin/*`)은 라우터 라이브러리 없이 `admin/adminRoutes.js`의 history API로 나눈다.
 
 ## 이름 규칙
 - 서버와 주고받는 JSON은 snake_case로 명세 이름 그대로 쓴다. 필드 이름을 바꾸거나 새로 지어내지 않는다.
@@ -43,6 +45,6 @@ alwaysApply: false
 
 ## 보안·개인정보
 - 세션 토큰·세션 번호·회원 이름·입력 중인 내용은 이 탭의 `sessionStorage`에 둔다. 새로고침해도 같은 세션으로 이어지게 하기 위해서다. 이용을 끝내면 `resetKiosk()`가 모두 지운다.
-- 생년월일·비밀번호는 저장소에 넣지 않고 메모리(`kiosk/identityDraft.js`)에만 둔다.
+- 본인 확인 전화번호·PIN 4자리와 회원가입 생년월일·PIN은 저장소에 넣지 않고 메모리(`kiosk/identityDraft.js`)에만 둔다.
 - localStorage에는 글씨 크기 설정만 둔다. 세션 토큰과 개인정보는 넣지 않는다.
 - 자격 정보(소득·장애 등)를 그리는 컴포넌트는 만들지 않는다.

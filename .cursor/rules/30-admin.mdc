@@ -6,8 +6,8 @@ alwaysApply: false
 # 관리자 웹 규칙
 
 - 로그인은 SC-00에서 하고, 로그인 응답의 `menus[]`로 메뉴를 그린다. 역할 이름으로 분기하지 않는다(역할 수가 아직 확정되지 않음).
-- 화면은 React Router로 `/admin/*` 아래에 나눈다(SC-08·09·10·12·13·14·15).
-- 목록 새로고침: TanStack Query `refetchInterval: 10000`에 `updated_since`를 붙인다. 탭이 보이지 않으면 멈춘다.
+- 화면은 라우터 라이브러리 없이 `admin/adminRoutes.js`(history API)로 `/admin/*` 아래에 나눈다. 주소·메뉴 표는 그 파일 맨 위 주석이 기준이다.
+- 목록 새로고침: 지금은 자동 새로고침이 없다(화면에 들어올 때·저장한 뒤 다시 부른다). 자동 새로고침을 넣을 때는 TanStack Query 없이 `setInterval` 10초 + `updated_since`로 하고, 탭이 보이지 않으면 멈춘다.
 - 목록은 `limit=20`, cursor 방식이다.
 - 수정 요청에는 `withVersion()`으로 `expected_version`을 붙인다. `VERSION_CONFLICT`가 오면 최신 데이터를 다시 불러와 보여 준 뒤 사람이 다시 저장한다.
 - 자격 정보(소득·장애 등) 필드는 화면에 표시하지 않는다.

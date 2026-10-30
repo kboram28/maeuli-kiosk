@@ -2,6 +2,7 @@ import AccessibleText from '../AccessibleText';
 import { useSpokenLines } from '../kiosk/speech/announce';
 import { discardUnsaved, readLeaveFrom } from '../draftGuard';
 import { goToScreen } from '../screenFlow';
+import CommonUiLayer from './CommonUiLayer';
 import HelpPress from './HelpPress';
 import HelpRecruitScreen from './HelpRecruitScreen';
 import MarketHomeScreen from './MarketHomeScreen';
@@ -10,16 +11,16 @@ function LeaveOverlay({ onStay, onLeave }) {
   // 이 화면은 팝업 자체가 본문이다. 열릴 때 제목과 안내만 읽는다.
   useSpokenLines(true, ['작성 중인 내용이 있습니다', '지금 나가면 입력한 내용이 사라집니다']);
   return (
-    <div className="home-modal-layer" role="presentation">
-      <div className="home-modal" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="leave-title">
+    <CommonUiLayer>
+      <div className="home-modal common-ui-popup" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="leave-title">
         <AccessibleText id="leave-title" className="home-modal-title">작성 중인 내용이 있습니다</AccessibleText>
         <AccessibleText className="home-modal-guide">지금 나가면 입력한 내용이 사라집니다</AccessibleText>
         <div className="common-modal-actions">
           <HelpPress className="notice-ghost common-outline" label="계속 작성" onActivate={onStay} />
-          <HelpPress className="notice-primary common-warn" label="나가기" onActivate={onLeave} />
+          <HelpPress className="notice-primary is-stop" label="나가기" onActivate={onLeave} />
         </div>
       </div>
-    </div>
+    </CommonUiLayer>
   );
 }
 

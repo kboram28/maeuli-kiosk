@@ -20,6 +20,8 @@ export const AI_REPLY = 'kiosk-ai-reply';
 export const HELP_APPLY_DETAIL = 'kiosk-help-apply-detail';
 // 이미 지원한 품앗이. 함께하기 화면이 '이미 신청한 내용이에요' 팝업을 연다.
 export const HELP_APPLY_ALREADY = 'kiosk-help-apply-already';
+// 사이드바 열림. 열려 있는 동안 키워드 표시창을 숨긴다.
+export const SIDE_MENU = 'kiosk-side-menu';
 
 /** 상세가 없으면 이름만 보내고, 있으면 detail 을 붙인다. */
 export function emit(name, detail) {
