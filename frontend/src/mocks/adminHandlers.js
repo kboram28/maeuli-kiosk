@@ -89,7 +89,7 @@ const mk = (name, vid, birth, gender, extra = {}) => {
   seq += 1;
   return { member_id: `00000000-0000-4000-8000-${String(seq).padStart(12, '0')}`, name, village_id: vid, birth_date: birth,
     gender, registration_status: 'REGISTERED', profile_version: 1, pin: '3947', pin_failed_total: 0, account_locked_at: null,
-    phone_masked: `010-****-${String(1000 + seq * 37).slice(-4)}`, face_registered: seq % 3 === 0, ...extra };
+    phone: `010${String(20000000 + seq * 1234567).slice(-8)}`, face_registered: seq % 3 === 0, ...extra };   // 서버처럼 전체 번호(BE 261030)
 };
 const members = [
   mk('김영수', V1, '1952-05-08', 'M'), mk('박순자', V1, '1946-03-12', 'F', { pin_failed_total: 15, account_locked_at: at(-4, '14:12:00') }),
@@ -102,6 +102,12 @@ const vname = (id) => villages.find((v) => v.village_id === id)?.village_name ??
 const BLOCKED = new Set(['0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999', '1234', '4321', '1212', '0123']);
 
 // ── 잠금 해제 요청 (🆕) — 잠긴 회원마다 SYSTEM 이 자동 접수한 것처럼 + 처리 완료 1건 ─────────────
+// 키오스크 단말 (BE 261030 kiosk-devices) — 첫 단말은 얼굴 인식 잠금 7분 남음
+const kioskDevices = [
+  { device_id: '10000000-0000-4000-8000-000000000001', village_id: V1, device_status: 'ACTIVE', face_locked_until: Date.now() + 7 * 60e3 },
+  { device_id: '10000000-0000-4000-8000-000000000002', village_id: V1, device_status: 'ACTIVE', face_locked_until: null },
+];
+
 const unlockRequests = [
   ...members.filter((m) => m.account_locked_at).map((m, i) => ({
     info_change_request_id: `icr-${i + 1}`, member_id: m.member_id, request_type: 'account_unlock', created_by_type: 'SYSTEM',
@@ -209,6 +215,34 @@ export const adminHandlers = [
       role: acc.role, scope: scopeOf(acc), display_name: acc.display_name ?? acc.login_id });
   }),
 
+  // 관리자 토큰 갱신 (BE 261030) — 토큰은 그대로, 만료 시각만 60분 뒤로
+  http.post(`${A}/auth/sessions/refresh`, ({ request }) => {
+    const { err } = auth(request); if (err) return err;
+    const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/, '');
+    return HttpResponse.json({ admin_token: token, expires_at: new Date(Date.now() + 3600e3).toISOString() });
+  }),
+
+  // 단말 목록 + 얼굴 잠금 상태 (BE 261030, 지자체 담당자)
+  http.get(`${A}/kiosk-devices`, ({ request }) => {
+    const { acc, err } = auth(request, ['LOCAL_GOV', 'DEVELOPER']); if (err) return err;
+    const allowed = villagesOf(acc).map((v) => v.village_id);
+    const items = kioskDevices.filter((d) => allowed.includes(d.village_id)).map((d) => {
+      const left = d.face_locked_until ? Math.round((d.face_locked_until - Date.now()) / 1000) : 0;
+      return { device_id: d.device_id, village_id: d.village_id, village_name: vname(d.village_id), device_status: d.device_status,
+        face_locked: left > 0, face_locked_seconds_left: left > 0 ? left : null };
+    });
+    return HttpResponse.json({ items });
+  }),
+  // 단말 얼굴 잠금 수동 해제 (BE 261030)
+  http.delete(`${A}/kiosk-devices/:id/face-lock`, ({ request, params }) => {
+    const { acc, err } = auth(request, ['LOCAL_GOV', 'DEVELOPER']); if (err) return err;
+    const d = kioskDevices.find((x) => x.device_id === params.id);
+    if (!d) return fail(404, 'RESOURCE_NOT_FOUND', ['찾는 단말이 없어요.']);
+    if (!villagesOf(acc).some((v) => v.village_id === d.village_id)) return fail(403, 'SCOPE_DENIED', ['담당 지역이 아니에요.']);
+    d.face_locked_until = null;
+    return HttpResponse.json({ device_id: d.device_id, unlocked: true });
+  }),
+
   // API-ACC-02 메뉴·동작
   http.get(`${A}/me/permissions`, ({ request }) => {
     const { acc, err } = auth(request); if (err) return err;
@@ -239,7 +273,21 @@ export const adminHandlers = [
     return HttpResponse.json({ items: page, next_cursor: start + limit < rows.length ? String(start + limit) : null });
   }),
 
-  // API-MBR-03 회원 상세 (+🆕 phone_masked · face_registered)
+  // 잠금 해제 요청 목록 (BE 261030) — 열린 요청(RECEIVED·IN_REVIEW)만, 쪽 나눔 없음
+  http.get(`${A}/members/account-unlock-requests`, ({ request }) => {
+    const { acc, err } = auth(request, ['LOCAL_GOV', 'DEVELOPER']); if (err) return err;
+    const allowed = villagesOf(acc).map((v) => v.village_id);
+    const items = unlockRequests
+      .filter((r) => r.request_status === 'RECEIVED' || r.request_status === 'IN_REVIEW')
+      .map((r) => ({ r, m: members.find((x) => x.member_id === r.member_id) }))
+      .filter(({ m }) => m && allowed.includes(m.village_id))
+      .sort((a, b) => a.r.created_at.localeCompare(b.r.created_at))
+      .map(({ r, m }) => ({ info_change_request_id: r.info_change_request_id, member_id: m.member_id, member_name: m.name,
+        village_name: vname(m.village_id), summary_text: r.summary_text, created_at: r.created_at }));
+    return HttpResponse.json({ items });
+  }),
+
+  // API-MBR-03 회원 상세 (+ phone 전체 번호 · face_registered, BE 261030)
   http.get(`${A}/members/:id`, ({ request, params }) => {
     const { acc, err } = auth(request, ['LOCAL_GOV', 'DEVELOPER']); if (err) return err;
     const m = members.find((x) => x.member_id === params.id);
@@ -247,7 +295,7 @@ export const adminHandlers = [
     if (!villagesOf(acc).some((v) => v.village_id === m.village_id)) return fail(403, 'SCOPE_DENIED', ['담당 지역이 아니에요.']);
     return HttpResponse.json({ member_id: m.member_id, name: m.name, village_id: m.village_id, village_name: vname(m.village_id),
       birth_date: m.birth_date, gender: m.gender, registration_status: m.registration_status, profile_version: m.profile_version,
-      phone_masked: m.phone_masked, face_registered: m.face_registered,
+      phone: m.phone ?? null, face_registered: m.face_registered,
       pin_status: { locked: Boolean(m.account_locked_at), pin_failed_total: m.pin_failed_total, account_locked_at: m.account_locked_at } });
   }),
 
@@ -255,6 +303,12 @@ export const adminHandlers = [
   http.post(`${A}/members`, async ({ request }) => {
     const { acc, err } = auth(request, ['LOCAL_GOV', 'DEVELOPER']); if (err) return err;
     const b = await request.json();
+    // 서버 MemberRegisterIn.phone = 필수 · 9~20자 → 아니면 400 VALIDATION_FAILED + field_errors
+    const phone = String(b.phone ?? '');
+    if (phone.length < 9 || phone.length > 20) {
+      return HttpResponse.json({ error_code: 'VALIDATION_FAILED', message: '입력값 형식 오류', next_action: 'reprompt',
+        field_errors: [{ field: 'phone', reason: phone ? 'string_too_short' : 'missing' }] }, { status: 400 });
+    }
     if (!villagesOf(acc).some((v) => v.village_id === b.village_id)) return fail(403, 'SCOPE_DENIED', ['담당 지역이 아니에요.']);
     const same = members.find((m) => m.village_id === b.village_id && m.birth_date === b.birth_date && m.name === b.name);
     if (same && !b.confirmed) {
@@ -263,7 +317,7 @@ export const adminHandlers = [
     if (BLOCKED.has(b.pin) || members.some((m) => m.village_id === b.village_id && m.birth_date === b.birth_date && m.pin === b.pin)) {
       return fail(422, 'PIN_NOT_ALLOWED', ['그 번호는 쓸 수 없어요.', '다른 번호로 다시 입력해 주세요.']);
     }
-    const m = mk(b.name, b.village_id, b.birth_date, b.gender, { pin: b.pin, phone_masked: b.phone ? `${b.phone.slice(0, 3)}-****-${b.phone.slice(-4)}` : null, face_registered: false });
+    const m = mk(b.name, b.village_id, b.birth_date, b.gender, { pin: b.pin, phone: b.phone.replace(/\D/g, ''), face_registered: false });
     members.push(m);
     return HttpResponse.json({ member_id: m.member_id, profile_version: 1, registration_status: 'REGISTERED' }, { status: 201 });
   }),
@@ -279,19 +333,6 @@ export const adminHandlers = [
     unlockRequests.filter((r) => r.member_id === m.member_id && r.request_status === 'RECEIVED')
       .forEach((r) => Object.assign(r, { request_status: 'RESOLVED', processed_at: new Date().toISOString(), processed_by: acc.account_id }));
     return HttpResponse.json({ member_id: m.member_id, unlocked: true });
-  }),
-
-  // 🆕 잠금 해제 요청 목록
-  http.get(`${A}/info-change-requests`, ({ request }) => {
-    const { acc, err } = auth(request, ['LOCAL_GOV', 'DEVELOPER']); if (err) return err;
-    const u = new URL(request.url);
-    const status = u.searchParams.get('request_status');
-    const allowed = villagesOf(acc).map((v) => v.village_id);
-    const items = unlockRequests
-      .map((r) => ({ r, m: members.find((x) => x.member_id === r.member_id) }))
-      .filter(({ r, m }) => m && allowed.includes(m.village_id) && (!status || r.request_status === status))
-      .map(({ r, m }) => ({ ...r, member_name: m.name, village_id: m.village_id, village_name: vname(m.village_id), processed_by_name: null }));
-    return HttpResponse.json({ items, next_cursor: null });
   }),
 
   // 🆕 계정·권한

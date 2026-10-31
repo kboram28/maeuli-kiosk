@@ -418,6 +418,32 @@ export function filterMembers(members = [], { q = '', lockedOnly = false } = {})
   return members.filter((m) => (!key || m.name.includes(key)) && (!lockedOnly || m.locked));
 }
 
+// ── 전화번호 ─────────────────────────────────────────────────────────────────
+// 서버(API-MBR-03)는 전화번호를 가리지 않은 전체 번호(phone)로 준다(BE 261030).
+// 관리자 화면은 발표·공용 PC에서 그대로 보일 수 있으므로 화면에서 가운데를 가린다.
+
+/** 010-1234-5678 → 010-****-5678 · 0311234567 → 031-***-4567 · 값 없음 → '' */
+export function maskPhone(phone) {
+  const d = String(phone ?? '').replace(/\D/g, '');   // 숫자만 남긴다 (하이픈·공백 무시)
+  if (!d) return '';
+  if (d.length === 11) return `${d.slice(0, 3)}-****-${d.slice(7)}`;   // 휴대전화 11자리
+  if (d.length === 10) return `${d.slice(0, 3)}-***-${d.slice(6)}`;    // 옛 번호·지역번호 10자리
+  return `${'*'.repeat(Math.max(d.length - 4, 0))}${d.slice(-4)}`;     // 그 밖: 끝 4자리만 보인다
+}
+
+/**
+ * 회원 등록 전 전화번호 1차 검사. 통과면 null, 아니면 안내 문구.
+ * 서버 MemberRegisterIn.phone = 필수 · 글자 수 9~20 (최종 판정은 서버).
+ */
+export function phoneProblem(phone) {
+  const raw = String(phone ?? '').trim();
+  if (!raw) return '전화번호를 넣어 주세요. 키오스크 로그인에 써요.';
+  const digits = raw.replace(/\D/g, '');
+  if (raw.length < 9 || raw.length > 20 || digits.length < 9) return '전화번호를 다시 확인해 주세요. (예: 010-1234-5678)';
+  if (/[^\d\s-]/.test(raw)) return '숫자와 하이픈(-)만 넣어 주세요.';
+  return null;
+}
+
 // ── 비밀번호 4자리 ───────────────────────────────────────────────────────────
 /** 서버 member_rules.BLOCKED_PINS 와 같은 목록 — 보내기 전에 미리 알려 준다(최종 판정은 서버). */
 export const BLOCKED_PINS = new Set(['0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777',

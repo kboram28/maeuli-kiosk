@@ -3,6 +3,7 @@
 // 관리자 화면이 부르는 API 목록 — 함수 하나 = 서버 API 하나.
 //
 //   ✅ 서버에 이미 있음 (app/api/admin.py · member_admin.py · market_admin.py)
+//   토큰 갱신(POST /api/admin/auth/sessions/refresh)은 토큰을 다루므로 adminClient.js 에 있다.
 //   🆕 백엔드에 요청한 새 API (요청서: MVP이후_2610/261023_FE→BE_관리자대시보드_API요청_...md)
 //      → 서버에 아직 없으면 404/405 가 오고, 화면은 err.notReady 로 대체 표시를 한다.
 //
@@ -42,12 +43,16 @@ export async function listAllMembers({ village_id, q } = {}) {
   return all;
 }
 
-/** ✅ API-MBR-03 회원 상세 → { ..., pin_status{ locked, pin_failed_total, account_locked_at } } */
+/**
+ * ✅ API-MBR-03 회원 상세 → { ..., pin_status{ locked, pin_failed_total, account_locked_at },
+ *                              phone(전체 번호 · 없으면 null), face_registered }
+ *   phone·face_registered = BE 261030 추가. 화면은 maskPhone 으로 가려서 보여 준다.
+ */
 export const getMember = (memberId) => adminApi(`/api/admin/members/${memberId}`);
 
 /**
  * ✅ API-MBR-01 회원 등록. 같은 내용 재전송은 Idempotency-Key 로 막는다.
- * phone 은 🆕 요청 중 — 지금 서버는 모르는 필드를 무시하므로 보내도 안전하다.
+ * phone 은 필수(BE 261030, 글자 수 9~20). 빠지면 서버가 422 로 거절한다.
  */
 export const registerMember = (body, idempotencyKey = newIdempotencyKey()) =>
   adminApi('/api/admin/members', { method: 'POST', body, headers: { 'Idempotency-Key': idempotencyKey } });
@@ -58,12 +63,38 @@ export const resetPin = (memberId, new_pin) =>
 
 // ── 잠금 해제 요청 ───────────────────────────────────────────────────────────
 /**
- * 🆕 GET /api/admin/info-change-requests — 계정 잠금 때 서버가 자동으로 만든 「잠금 해제 요청」 목록.
- * → { items[]{ info_change_request_id, member_id, member_name, village_name, request_type,
- *              created_by_type, summary_text, request_status, created_at, processed_at }, next_cursor }
+ * ✅ GET /api/admin/members/account-unlock-requests (BE 261030, 지자체 담당자 전용)
+ *   계정이 잠기면 서버가 자동으로 만든 「잠금 해제 요청」 중 아직 열린 것(RECEIVED·IN_REVIEW)만 준다.
+ *   → { items[]{ info_change_request_id, member_id, member_name, village_name, summary_text, created_at } }
+ *   · 쪽 나눔(next_cursor) 없음 — 한 번에 다 온다.
+ *   · 응답에 상태·처리 시각·접수 경로가 없다 → 열린 요청 = 「접수됨」, 접수 경로 = 자동(계정 잠금)으로 채운다.
  */
-export const listUnlockRequests = (query = {}) =>
-  adminApi('/api/admin/info-change-requests', { query: { request_type: 'account_unlock', ...query } });
+export async function listUnlockRequests() {
+  const res = await adminApi('/api/admin/members/account-unlock-requests');
+  return {
+    items: (res?.items ?? []).map((r) => ({
+      ...r,
+      request_status: r.request_status ?? 'RECEIVED',   // 서버는 열린 요청만 주므로 기본값 = 접수됨
+      created_by_type: r.created_by_type ?? 'SYSTEM',   // 비밀번호 15회 실패 때 서버가 자동 생성
+    })),
+  };
+}
+
+// ── 키오스크 단말 얼굴 잠금 (지자체 담당자) ──────────────────────────────────
+// 얼굴 인식 10분에 10회 실패 → 그 키오스크의 얼굴 인식만 10분 정지(계정 잠금과 별개).
+// 화면(단말 관리)은 Figma 「관리자 대시보드 [최종demo]」 자리 정한 뒤 만든다 — API 함수만 먼저 둔다.
+
+/**
+ * ✅ GET /api/admin/kiosk-devices (BE 261030) — 담당 마을 단말 목록 + 얼굴 잠금 상태
+ * → { items[]{ device_id, village_id, village_name, device_status, face_locked, face_locked_seconds_left } }
+ *   face_locked_seconds_left = 잠금이 풀리기까지 남은 초 (잠기지 않았으면 null)
+ */
+export const listKioskDevices = (village_id) =>
+  adminApi('/api/admin/kiosk-devices', { query: { village_id } });
+
+/** ✅ DELETE /api/admin/kiosk-devices/{deviceId}/face-lock (BE 261030) — 얼굴 잠금 수동 해제 → { device_id, unlocked } */
+export const unlockKioskFace = (deviceId) =>
+  adminApi(`/api/admin/kiosk-devices/${deviceId}/face-lock`, { method: 'DELETE' });
 
 // ── 계정·권한 (제작자 전용) ──────────────────────────────────────────────────
 /** 🆕 GET /api/admin/accounts → { items[]{ account_id, login_id, display_name, role, region_code, village_ids[], mart_id, equipment_site_id, is_active, created_at } } */

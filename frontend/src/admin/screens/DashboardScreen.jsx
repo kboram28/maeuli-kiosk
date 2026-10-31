@@ -34,8 +34,8 @@ export default function DashboardScreen() {
 /** 회원·잠금 숫자 + 잠긴 회원 표 */
 function MemberSummary({ villageCount }) {
   const members = useAsync(() => listAllMembers(), []);
-  // 잠금 해제 요청: 새 API 가 없으면(notReady) null → 잠긴 회원 수로 대신 보여 준다
-  const requests = useAsync(() => listUnlockRequests({ request_status: 'RECEIVED' })
+  // 잠금 해제 요청(BE 261030, 열린 요청만 옴): 옛 서버라 API 가 없으면(notReady) null → 잠긴 회원 수로 대신 보여 준다
+  const requests = useAsync(() => listUnlockRequests()
     .catch((err) => { if (err.notReady) return null; throw err; }), []);
 
   const list = members.data ?? [];
@@ -51,7 +51,7 @@ function MemberSummary({ villageCount }) {
         <Kpi
           label="잠금 해제 요청"
           value={requests.loading ? '…' : `${reqCount ?? locked.length}건`}
-          sub={reqCount === null ? '요청 API 준비 전 — 잠긴 회원 수로 표시' : '접수됨(RECEIVED)'}
+          sub={reqCount === null ? '요청 API 없음 — 잠긴 회원 수로 표시' : '처리할 요청'}
           onClick={() => navigate('/admin/unlock-requests')}
         />
       </div>

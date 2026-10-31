@@ -13,7 +13,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AdminContext } from './adminContext';
-import { clearAdminLogin, getAdminToken, loadAdminProfile } from './adminClient';
+import { clearAdminLogin, getAdminToken, loadAdminProfile, startAdminSessionKeeper } from './adminClient';
 import { getPermissions, listVillages } from './adminApi';
 import {
   activeMenuKey, canOpenRoute, hasDashboard, homePathFor, menuItems, navigate, parseRoute,
@@ -91,6 +91,9 @@ export default function AdminApp() {
     }
   }, []);
   useEffect(() => { if (authed) loadBoot(); }, [authed, loadBoot]);
+
+  // 로그인해 있는 동안 만료 5분 전 자동 연장 (최근 30분 조작이 없으면 연장 안 함)
+  useEffect(() => (authed ? startAdminSessionKeeper() : undefined), [authed]);
 
   // 로그인 안 했으면 08a, 로그인했는데 08a 주소면 첫 화면으로.
   // 첫 화면(/admin)에 요약이 없는 역할(마트 담당자)은 첫 메뉴(마트 방문 목록)로 보낸다.

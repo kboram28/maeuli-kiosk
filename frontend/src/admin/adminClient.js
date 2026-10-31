@@ -121,6 +121,68 @@ export async function adminApi(path, { method = 'GET', body, query, headers = {}
   return res.json();
 }
 
+// ── 로그인 시간 자동 연장 (BE 261030 POST /api/admin/auth/sessions/refresh) ──
+// 관리자 토큰은 60분 뒤 끝난다. 화면을 쓰는 중에 갑자기 로그인 화면으로 튕기지 않게,
+// 끝나기 5분 전에 연장 API 를 부른다. 토큰 글자는 그대로이고 만료 시각(expires_at)만 늘어난다.
+// ★ 공용 PC 대비: 최근 30분 동안 아무 조작이 없으면 연장하지 않고 그대로 끝나게 둔다.
+
+const REFRESH_BEFORE_MS = 5 * 60 * 1000;   // 만료 5분 전에 연장
+const IDLE_LIMIT_MS = 30 * 60 * 1000;      // 이 시간 동안 조작이 없으면 연장 안 함
+const RETRY_MS = 60 * 1000;                // 연장 실패(네트워크 등) 때 1분 뒤 한 번 더
+
+/** 만료 시각까지 남은 시간(ms) 중 「언제 연장할지」를 계산한다. 값이 이상하면 null. */
+export function refreshDelayMs(expiresAt, now = Date.now()) {
+  const end = new Date(expiresAt ?? '').getTime();
+  if (!Number.isFinite(end)) return null;
+  return Math.max(end - now - REFRESH_BEFORE_MS, 0);
+}
+
+/** 연장 API 한 번 부르기 → 저장된 프로필의 만료 시각을 새 값으로 바꾼다. */
+export async function refreshAdminSession() {
+  const out = await adminApi('/api/admin/auth/sessions/refresh', { method: 'POST' });
+  if (out?.admin_token && out.admin_token !== adminToken) {   // 서버가 새 토큰을 주면 바꿔 끼운다(지금은 같은 토큰)
+    adminToken = out.admin_token;
+    safeSet(TOKEN_KEY, adminToken);
+  }
+  const profile = loadAdminProfile();
+  if (profile && out?.expires_at) safeSet(PROFILE_KEY, JSON.stringify({ ...profile, expires_at: out.expires_at }));
+  return out;
+}
+
+/**
+ * 로그인해 있는 동안 자동 연장을 돌린다. 멈추는 함수를 돌려준다 (AdminApp 이 로그인 상태일 때 부름).
+ * 연장이 401(만료)로 실패하면 adminApi 가 'admin-auth-lost' 를 보내 로그인 화면으로 간다.
+ */
+export function startAdminSessionKeeper() {
+  let timer = null;
+  let lastActive = Date.now();
+  const markActive = () => { lastActive = Date.now(); };
+  const events = ['pointerdown', 'keydown'];
+  events.forEach((name) => window.addEventListener(name, markActive, { passive: true }));
+
+  const schedule = (delay) => {
+    clearTimeout(timer);
+    if (delay == null) return;          // 만료 시각을 모르면 연장하지 않는다(만료되면 다시 로그인)
+    timer = setTimeout(tick, delay);
+  };
+  async function tick() {
+    if (!adminToken) return;                                   // 이미 로그아웃
+    if (Date.now() - lastActive > IDLE_LIMIT_MS) return;       // 오래 쉬었으면 그대로 끝나게 둔다
+    try {
+      const out = await refreshAdminSession();
+      schedule(refreshDelayMs(out?.expires_at));
+    } catch (err) {
+      if (err?.status === 0) schedule(RETRY_MS);               // 네트워크 문제면 1분 뒤 다시
+    }
+  }
+
+  schedule(refreshDelayMs(loadAdminProfile()?.expires_at));
+  return () => {
+    clearTimeout(timer);
+    events.forEach((name) => window.removeEventListener(name, markActive));
+  };
+}
+
 /** 같은 내용을 두 번 보내도 한 번만 처리되게 하는 키 (회원 등록 API-MBR-01). */
 export function newIdempotencyKey() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();

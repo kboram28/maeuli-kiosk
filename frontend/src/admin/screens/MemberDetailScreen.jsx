@@ -1,13 +1,13 @@
 // src/admin/screens/MemberDetailScreen.jsx
 // ADM-05 회원 상세 · ADM-07 잠금 해제 완료
 //   API-MBR-03 GET /api/admin/members/{id}
-//   · 왼쪽: 기본 정보 (phone_masked · face_registered 는 백엔드에 추가 요청 — 없으면 「서버 값 없음」)
+//   · 왼쪽: 기본 정보 — phone(전체 번호)은 maskPhone 으로 가운데를 가려 보여 준다 (BE 261030 phone·face_registered)
 //   · 오른쪽: 본인 확인 상태(pin_status) + [잠금 해제] 또는 [비밀번호 초기화]
 //   · 주소에 ?unlock=1 이 있으면 잠금 해제 팝업을 바로 연다 (대시보드·목록의 [잠금 해제] 버튼)
 import { useState } from 'react';
 import { useAdmin } from '../adminContext';
 import { getMember } from '../adminApi';
-import { formatOrderTime, registrationStatus } from '../adminFormat';
+import { formatOrderTime, maskPhone, registrationStatus } from '../adminFormat';
 import { navigate } from '../adminRoutes';
 import { Badge, Button, Card, LoadState, useAsync } from '../AdminUi';
 import UnlockModal from './UnlockModal';
@@ -52,7 +52,9 @@ export default function MemberDetailScreen({ memberId, openUnlock }) {
                 <dt>등록 상태</dt><dd><Badge tone={rs.tone}>{rs.label}</Badge></dd>
                 <dt>정보 버전</dt><dd>profile_version {m.profile_version}</dd>
                 <dt>회원 번호</dt><dd className="adm-muted">{m.member_id}</dd>
-                <dt>전화번호</dt><dd>{m.phone_masked ?? <ServerMissing />}</dd>
+                <dt>전화번호</dt>
+                {/* 서버가 phone 을 안 주면(옛 서버) 「서버 값 없음」, null 이면 등록 안 됨, 있으면 가려서 */}
+                <dd>{m.phone === undefined ? <ServerMissing /> : (maskPhone(m.phone) || '등록 안 됨')}</dd>
                 <dt>얼굴 등록</dt>
                 <dd>{m.face_registered === undefined ? <ServerMissing /> : (m.face_registered ? '등록됨' : '등록 안 함')}</dd>
               </dl>

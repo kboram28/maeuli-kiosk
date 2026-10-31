@@ -3,10 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildReceiptRecords, buildReplies, categoriesOf, countCancelled, filterMemberOrders, filterMembers,
   filterProductRows, formatOrderTime, formatVisitShort, groupItemsByProduct, groupMembersByVillage,
-  groupOrdersByMember, hasLooseItems, isReceiptDone, isReceiptTarget, itemStatusText, matchStatus,
-  pinProblem, receiptDefaults, registrationStatus, splitVisitSections, todaySeoul,
+  groupOrdersByMember, hasLooseItems, isReceiptDone, isReceiptTarget, itemStatusText, maskPhone, matchStatus,
+  phoneProblem, pinProblem, receiptDefaults, registrationStatus, splitVisitSections, todaySeoul,
 } from './adminFormat';
 import { activeMenuKey, canOpenRoute, homePathFor, menuItems, parseRoute } from './adminRoutes';
+import { refreshDelayMs } from './adminClient';
 
 // pickup-list 응답 예시 (서버 market_admin.pickup_list 모양 그대로)
 const S = (code, label) => ({ code, label });
@@ -269,5 +270,42 @@ describe('08b 메뉴 = menus[] 순서 · 화면 없는 값은 G4 이후', () => 
   });
   it('모르는 메뉴 값도 이름 그대로 흐리게', () => {
     expect(menuItems({ menus: ['new_thing'] })).toEqual([expect.objectContaining({ label: 'new_thing', ready: false })]);
+  });
+});
+
+// BE 261030 — 회원 상세 phone(전체 번호) · 회원 등록 phone 필수 · 토큰 갱신
+describe('전화번호 가리기·검사 (회원 상세·등록)', () => {
+  it('11자리 휴대전화는 가운데 4자리를 가린다 (하이픈 있어도 같음)', () => {
+    expect(maskPhone('01012345678')).toBe('010-****-5678');
+    expect(maskPhone('010-1234-5678')).toBe('010-****-5678');
+  });
+  it('10자리는 가운데 3자리, 그 밖은 끝 4자리만', () => {
+    expect(maskPhone('0311234567')).toBe('031-***-4567');
+    expect(maskPhone('123456789')).toBe('*****6789');
+  });
+  it('값이 없으면 빈 글자 (화면은 「등록 안 됨」)', () => {
+    expect(maskPhone(null)).toBe('');
+    expect(maskPhone(undefined)).toBe('');
+  });
+  it('등록: 빈칸·너무 짧음·글자 섞임은 막고, 정상 번호는 통과', () => {
+    expect(phoneProblem('')).toMatch(/넣어 주세요/);
+    expect(phoneProblem('010-123')).toMatch(/다시 확인/);
+    expect(phoneProblem('010-1234-567a')).toMatch(/숫자와 하이픈/);
+    expect(phoneProblem('010-1234-5678')).toBeNull();
+    expect(phoneProblem('01012345678')).toBeNull();
+  });
+});
+
+describe('관리자 로그인 자동 연장 시점', () => {
+  const now = Date.parse('2026-10-31T09:00:00Z');
+  it('만료 5분 전에 연장한다', () => {
+    expect(refreshDelayMs('2026-10-31T10:00:00Z', now)).toBe(55 * 60 * 1000);
+  });
+  it('5분도 안 남았으면 바로 연장', () => {
+    expect(refreshDelayMs('2026-10-31T09:03:00Z', now)).toBe(0);
+  });
+  it('만료 시각을 모르면 연장하지 않는다(null)', () => {
+    expect(refreshDelayMs(undefined, now)).toBeNull();
+    expect(refreshDelayMs('엉뚱한 값', now)).toBeNull();
   });
 });

@@ -1,20 +1,20 @@
 // src/admin/screens/MemberRegisterScreen.jsx
 // ADM-08 회원 등록 · ADM-09 동명이인 확인
-//   API-MBR-01 POST /api/admin/members { name, village_id, birth_date, gender?, pin, confirmed } + Idempotency-Key
+//   API-MBR-01 POST /api/admin/members { name, village_id, birth_date, gender?, phone, pin, confirmed } + Idempotency-Key
 //   · 201 → 토스트 후 회원 상세로
 //   · 409 DUPLICATE_REQUEST → 「이미 같은 분이 있어요」 팝업 (details.existing_id)
 //       [다른 분이 맞아요, 등록] → confirmed:true 로 다시 보냄. 내용이 바뀌었으니 Idempotency-Key 도 새로 만든다
 //   · 422 PIN_NOT_ALLOWED → 비밀번호 칸 오류
-//   · phone: 백엔드에 추가 요청 중. 지금 서버는 모르는 필드를 무시하므로 함께 보내 둔다
+//   · phone: 필수(BE 261030, 글자 수 9~20). 빈칸이면 보내기 전에 막고, 서버가 phone 칸 오류를 주면 그 칸에 띄운다
 //
 // ★ 10/20 팀 결정: 신규 회원은 키오스크 셀프 가입이 기본. 이 화면은 대신 등록할 때만 쓴다.
 import { useState } from 'react';
 import { useAdmin } from '../adminContext';
 import { getMember, registerMember } from '../adminApi';
 import { newIdempotencyKey } from '../adminClient';
-import { pinProblem } from '../adminFormat';
+import { phoneProblem, pinProblem } from '../adminFormat';
 import { navigate } from '../adminRoutes';
-import { Badge, Banner, Button, Card, Field, Modal, PinInput } from '../AdminUi';
+import { Banner, Button, Card, Field, Modal, PinInput } from '../AdminUi';
 
 const EMPTY = { name: '', village_id: '', birth_date: '', gender: '', phone: '', pin: '' };
 
@@ -34,6 +34,7 @@ export default function MemberRegisterScreen() {
     if (!form.name.trim()) e.name = '이름을 넣어 주세요.';
     if (!form.village_id) e.village_id = '마을을 골라 주세요.';
     if (!form.birth_date) e.birth_date = '생년월일을 넣어 주세요.';
+    const ph = phoneProblem(form.phone); if (ph) e.phone = ph;   // 전화번호 필수 (키오스크 로그인 = 전화번호 + 비밀번호)
     const p = pinProblem(form.pin); if (p) e.pin = p;
     setErrors(e);
     return !Object.keys(e).length;
@@ -45,8 +46,7 @@ export default function MemberRegisterScreen() {
     try {
       const body = {
         name: form.name.trim(), village_id: form.village_id, birth_date: form.birth_date,
-        gender: form.gender || null, pin: form.pin, confirmed,
-        ...(form.phone.trim() ? { phone: form.phone.trim() } : {}),
+        gender: form.gender || null, phone: form.phone.trim(), pin: form.pin, confirmed,
       };
       const out = await registerMember(body, useKey);
       notify(`${body.name} 님을 등록했어요`);
@@ -59,6 +59,9 @@ export default function MemberRegisterScreen() {
         setDup({ existingId: err.details?.existing_id, existing });
       } else if (err.code === 'PIN_NOT_ALLOWED') {
         setErrors((x) => ({ ...x, pin: err.text })); setForm((f) => ({ ...f, pin: '' }));
+      } else if (err.fieldErrors.some((f) => f.field === 'phone')) {
+        // 서버 형식 검사(422)에서 전화번호가 걸리면 그 칸에 안내
+        setErrors((x) => ({ ...x, phone: '전화번호를 다시 확인해 주세요. (예: 010-1234-5678)' }));
       } else if (err.code === 'SCOPE_DENIED') {
         setErrors((x) => ({ ...x, village_id: err.text }));
       } else {
@@ -100,8 +103,8 @@ export default function MemberRegisterScreen() {
               </select>
             </Field>
           </div>
-          <Field label="전화번호" extra={<Badge tone="cream">BE 확인 필요</Badge>}
-            help="키오스크 로그인은 전화번호 + 비밀번호예요. 지금 관리자 등록 API 는 전화번호를 저장하지 않아요(백엔드에 추가 요청 중).">
+          <Field label="전화번호" required error={errors.phone}
+            help="키오스크 로그인은 전화번호 + 비밀번호예요. 회원께 꼭 확인해 주세요.">
             <input className="adm-input" inputMode="tel" placeholder="010-0000-0000" value={form.phone} onChange={set('phone')} />
           </Field>
           <Field label="비밀번호 4자리" required error={errors.pin} help="1111·1234 같은 쉬운 번호는 쓸 수 없어요. 회원께 꼭 알려 드리세요.">
