@@ -82,6 +82,15 @@ async def issue_admin_token(account: AdminAccount) -> tuple[str, datetime]:
     return token, datetime.now(timezone.utc) + timedelta(seconds=ttl)
 
 
+# [백엔드 추가] 261030 — FE 요청: 토큰 만료(60분)되면 바로 로그인 화면으로 돌아가는 것만
+# 있고 갱신 API가 없었다. 토큰 값은 그대로 두고 Redis TTL만 다시 60분으로 늘린다
+# (만료 전에만 호출 가능 — 이미 만료됐으면 require_admin에서 먼저 401로 막힌다).
+async def refresh_admin_token(token: str) -> datetime:
+    ttl = ADMIN_TOKEN_MINUTES * 60
+    await redis_client.expire(_token_key(token), ttl)
+    return datetime.now(timezone.utc) + timedelta(seconds=ttl)
+
+
 async def require_admin(
     authorization: str | None = Depends(authorization_scheme),
     db: AsyncSession = Depends(get_session),
