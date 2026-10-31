@@ -1455,6 +1455,7 @@ def select_market_cancel_target(text: str, cancel_list: list[dict], selecting: b
     return decision, []
 
 MARKET_CANCEL_SEVERAL = "취소하실 수 있는 주문이 여러 개 있어요."  # [AI 추가] 261028
+MARKET_CANCEL_SPEAK_MAX = 3  # [AI 추가] 261031 후보가 이만큼 이하면 ("생수" 가 두 방문일에) 소리로도 목록을 읽는다
 
 def ask_market_cancel_target(cancel_list: list[dict], heading: str) -> dict:  # 취소할 물건을 번호를 붙여 묻는다 [AI 추가] 261028
     lines = [heading]
@@ -1462,12 +1463,15 @@ def ask_market_cancel_target(cancel_list: list[dict], heading: str) -> dict:  # 
         f"{i}. {_cancel_item_text(item)}"
         for i, item in enumerate(cancel_list, start=1)
     )
-    lines.append("어떤 물건을 취소하시겠어요? 한 번에 하나씩 취소할 수 있어요.")
+    closing = "어떤 물건을 취소하시겠어요? 한 번에 하나씩 취소할 수 있어요."  # [AI 수정] 261031 소리로도 읽어야 해서 따로 둔다
+    lines.append(closing)
 
     return {
         "market_cancel_list": cancel_list,  # 다음 턴의 "1번" 은 이 목록의 1번이다
         "selected_market_cancel": None,
-        "response": "\n".join(lines),
+        "response": "\n".join(lines),  # 화면·자막에는 목록까지 전부 보여준다
+        # [AI 추가] 261031 목록이 길면 소리로는 첫 문장과 마지막 질문만 읽는다 (주문 목록은 D-06 화면에 보인다)
+        "speech": [heading, closing],
         "action": "market_cancel_selection"  # [AI 수정] 261019
     }
 
