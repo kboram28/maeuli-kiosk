@@ -787,6 +787,10 @@ MARKET_CONFIRM_CHOICE = Choice(
     },
 )
 
+def mentions_market_product(text: str, products: list[dict]) -> bool:  # [AI 추가] 261031 주문 확정 단계용: 발화에 상품 이름이 언급되어있는지
+    text = compact(text)
+    return any((name := compact(p.get("product_name"))) and name in text for p in products)
+
 # 구매 확정 노드
 def confirm_market_purchase_node(state: AppState):  # [AI 수정] 260929
     phase = state.get("market_order_phase")
@@ -853,6 +857,14 @@ def confirm_market_purchase_node(state: AppState):  # [AI 수정] 260929
     text = state.get("user_message", "").strip()
 
     decision = classify_market_choice("confirm", MARKET_CONFIRM_CHOICE, {"user_message": text})  # [AI 수정] 261007
+
+    # [AI 추가] 261031 주문 확정 단계용: 발화에 파는 상품 이름이 들어 있는지 (확정하는 말이 아니라 물건 이야기인지 가르는 데 쓴다)
+    # (서버 테스트에서 분류기가 이 말을 confirm 으로 골라, 담지 않고 바로 주문을 확정하려 했다)
+    if decision == "confirm":  # 사용자가 주문을 확정하겠다고 말한 상태
+        products = fetch_market_product_list(session_token)
+        if isinstance(products, list) and mentions_market_product(text, products):  # 확정 대답이 아닌 물건 이름이 들어간 대답이면
+            print("[market-confirm] 장바구니에 물건이 들어`있는 상태에서 주문 확정을 지으려는 단계에서 물건을 또 추가: confirm -> modify")
+            decision = "modify"  # 장바구니 내용을 변경하는 것이기 때문
 
     # 확인 질문 중에 상품을 찾으면 주문은 확정하지 않고, 담아 둔 품목은 둔 채 추린 목록을 보여준다 [AI 추가] 260929
     if decision == "search":
