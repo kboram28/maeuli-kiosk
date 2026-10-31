@@ -181,6 +181,7 @@ class MarketOrderInfo(BaseModel):
     items: list[MarketOrderItem] = Field(default_factory=list)
     wants_search: bool = False  # [AI 추가] 260929 True: 주문이 아니라 상품을 찾거나 목록을 추려 달라는 말
     wants_checkout: bool = False  # [AI 추가] 261028 True: 상품을 말하지 않고 담은 것을 주문·확정하겠다는 말 ("주문할게"); LLM 판단
+    missing_product_quantity: Optional[str] = None  # [AI 추가] 261031 상품 없이 수량만 말했을 때 들은 수량 ("한 묶음 주문해줘" -> "한 묶음")
 
 market_order_model = model.with_structured_output(MarketOrderInfo)
 
@@ -222,6 +223,14 @@ quantity 는 사용자가 말한 수량 그대로 쓴다. 장바구니 수량과
 사용자가 주문하려는 게 아니라 상품을 찾거나 목록을 추려 보고 싶어 하면
 ("세제만 보여줘", "라면 종류 뭐 있어?", "마실 거 있나?")
 items 는 비우고 wants_search=true 로 한다.
+
+사용자가 상품 이름도 번호도 말하지 않고 수량(단위 포함)만 말하면
+("한 묶음 주문해줘", "두 개 줘", "하나 더")
+'주문해줘' 로 끝나도 주문 확정이 아니다. items 는 비우고 wants_checkout=false 로 하고,
+missing_product_quantity 에 들은 수량을 그대로 넣는다 ("한 묶음", "두 개", "하나").
+'수량을 아직 말하지 않은 상품' 에 quantity_without_product 가 있으면 앞에서 수량만 먼저 들은 것이다.
+이번에 상품만 말하면 ("생수") 그 수량을 숫자로 바꿔 quantity 로 쓴다.
+- quantity_without_product 가 "한 묶음" 일 때 "생수" -> {"product": "생수", "quantity": 1}
 
 사용자가 상품을 말하지 않고 장바구니에 담은 것을 주문·확정하겠다고 하면
 ("주문할게", "이대로 주문해줘", "담은 거 주문 확정해줘", "다 골랐어 주문해", "이걸로 할게")
@@ -547,6 +556,18 @@ def collect_market_order(state: AppState, products: list[dict], text: str, shown
             "active_flow": "market",
             "market_items_on_hold": current_order,
             "market_order_phase": "checkout_requested",
+        }
+
+    # [AI 추가] 261031 상품 없이 수량만 말하면 ("한 묶음 주문해줘", STT 가 앞의 "생수" 를 놓친 경우) 짐작하지 않고 물건을 묻는다
+    # (전에는 이 말을 "주문할게" 로 보고 확정 질문이나 "장바구니가 비어 있어요" 로 넘어가는 문제 해결)
+    if result.missing_product_quantity and not result.items and not result.wants_search:
+        return {
+            **({"active_flow": "market", "market_product_list": shown} if first_turn else {}),
+            # 다음 말이(수량만 말하고 나서) "생수" 뿐이어도 들은 수량으로 담도록 넘긴다 (다음 턴에 {"items": ...} 로 덮여 사라진다)
+            "market_items_on_hold": {**current_order, "quantity_without_product": result.missing_product_quantity.strip()},
+            "market_order_phase": "awaiting_product",  # 다음 말에서 물건을 받아 담는다
+            "action": "market_order_missing_info",
+            "response": f"어떤 물건을 {result.missing_product_quantity.strip()} 주문하시겠어요?",
         }
 
     if first_turn:
