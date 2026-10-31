@@ -1,10 +1,10 @@
 // src/admin/screens/marketParts.jsx
 // 마트 화면(09a·09b·09c)이 함께 쓰는 작은 부품.
-//   · 상태 배지: 글자는 서버 status.label 그대로, 색만 code 로 고른다
+//   · 상태 배지: 글자는 관리자용 itemStatusText(code), 색은 code
 //   · 방문 머리줄: 「11/04(수) 가상마트(MART-001)」 + 상태 + 오른쪽 버튼
 //   · 선택 버튼: [준비됨]/[품절] · [받음]/[못 받음] (Figma G4/Choice)
 //   · summary 4칸
-import { formatVisitShort } from '../adminFormat';
+import { formatVisitShort, itemStatusText } from '../adminFormat';
 import { Badge } from '../AdminUi';
 
 // 방문 상태 code → 배지 색 (OPEN 요청 받는 중 · CLOSED 요청 마감 · DONE 방문 완료 · CANCELLED 방문 취소)
@@ -19,7 +19,7 @@ export const VisitStatusBadge = ({ status }) => (
   <Badge tone={VISIT_TONE[status?.code] ?? 'gray'}>{status?.label ?? status?.code ?? '—'}</Badge>
 );
 export const ItemStatusBadge = ({ status }) => (
-  <Badge tone={ITEM_TONE[status?.code] ?? 'gray'}>{status?.label ?? status?.code ?? '—'}</Badge>
+  <Badge tone={ITEM_TONE[status?.code] ?? 'gray'}>{itemStatusText(status)}</Badge>
 );
 
 /** 09b·09c 위 제목 줄 */
@@ -40,10 +40,12 @@ export function VisitHeader({ visit, suffix, children }) {
  * 선택 버튼. on 이면 초록(또는 red=true 면 빨강) 테두리.
  * 같은 버튼을 다시 누르면 선택이 풀리도록 onClick 쪽에서 처리한다.
  */
-export function Choice({ on, red = false, disabled, onClick, children }) {
+export function Choice({ on, red = false, warn = false, disabled, onClick, children }) {
+  // warn = 주민 취소 칩(주황 테두리). red = 품절 선택
+  const onCls = on ? (red ? ' is-on-red' : warn ? ' is-on' : ' is-on') : '';
   return (
     <button type="button" aria-pressed={on} disabled={disabled}
-      className={`adm-choice${on ? (red ? ' is-on-red' : ' is-on') : ''}`} onClick={onClick}>
+      className={`adm-choice${warn ? ' adm-choice--warn' : ''}${onCls}`} onClick={onClick}>
       {children}
     </button>
   );

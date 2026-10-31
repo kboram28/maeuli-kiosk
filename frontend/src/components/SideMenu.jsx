@@ -8,6 +8,7 @@ import textIcon from '../assets/photo/text.svg';
 import userIcon from '../assets/photo/user.svg';
 import userPlusIcon from '../assets/photo/userplus.svg';
 import uturnIcon from '../assets/photo/uturn.svg';
+import { SIDE_MENU, emit } from '../kiosk/events';
 import { sideMenuItems } from '../kiosk/menu/sideMenu';
 import { announce } from '../kiosk/speech/announce';
 import { changeVolume, getVolumeLevel, resumeVolumeContext } from '../kiosk/speech/volume';
@@ -122,6 +123,8 @@ export default function SideMenu({
 
   // 열려 있는 동안만 표시한다. 닫히면 지운다.
   useEffect(() => {
+    // 왜: 메뉴가 열린 화면에는 키워드 동그라미가 없다(Figma 07 S-00m·S-00n)
+    emit(SIDE_MENU, { open });
     if (!open) return undefined;
     document.body.setAttribute('data-side-open', '');
     return () => document.body.removeAttribute('data-side-open');

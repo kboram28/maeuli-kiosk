@@ -1,9 +1,10 @@
 // src/admin/adminFormat.test.js — 관리자 화면 계산 함수·주소·메뉴 확인 (npm test)
 import { describe, expect, it } from 'vitest';
 import {
-  buildReceiptRecords, buildReplies, filterMembers, formatOrderTime, formatVisitShort, groupItemsByProduct,
-  groupMembersByVillage, hasLooseItems, isReceiptDone, isReceiptTarget, pinProblem, receiptDefaults,
-  splitVisitSections, todaySeoul,
+  buildReceiptRecords, buildReplies, categoriesOf, countCancelled, filterMemberOrders, filterMembers,
+  filterProductRows, formatOrderTime, formatVisitShort, groupItemsByProduct, groupMembersByVillage,
+  groupOrdersByMember, hasLooseItems, isReceiptDone, isReceiptTarget, itemStatusText, matchStatus,
+  pinProblem, receiptDefaults, registrationStatus, splitVisitSections, todaySeoul,
 } from './adminFormat';
 import { activeMenuKey, canOpenRoute, homePathFor, menuItems, parseRoute } from './adminRoutes';
 
@@ -11,13 +12,13 @@ import { activeMenuKey, canOpenRoute, homePathFor, menuItems, parseRoute } from 
 const S = (code, label) => ({ code, label });
 const residents = [
   { pickup_label: '김영수 (3fa)', items: [
-    { item_id: 'i1', product_name: '계란 15구', requested_name: null, quantity: 1, package_unit: '판', status: S('SENT', '마트 전달'), receipt_note: null },
-    { item_id: 'i2', product_name: '쌀 10kg', requested_name: null, quantity: 1, package_unit: '포대', status: S('READY', '준비 완료'), receipt_note: null },
+    { item_id: 'i1', product_name: '계란 15구', requested_name: null, quantity: 1, package_unit: '판', status: S('SENT', '마트 전달'), receipt_note: null, category: '그 밖에' },
+    { item_id: 'i2', product_name: '쌀 10kg', requested_name: null, quantity: 1, package_unit: '포대', status: S('READY', '준비 완료'), receipt_note: null, category: '그 밖에' },
   ] },
   { pickup_label: '이말순 (c07)', items: [
-    { item_id: 'i3', product_name: '계란 15구', requested_name: null, quantity: 2, package_unit: '판', status: S('SENT', '마트 전달'), receipt_note: null },
-    { item_id: 'i4', product_name: null, requested_name: '대파 1단', quantity: 1, package_unit: null, status: S('OUT_OF_STOCK', '품절 — 요청 취소'), receipt_note: '재고 없음' },
-    { item_id: 'i5', product_name: '두부 1모', requested_name: null, quantity: 1, package_unit: '모', status: S('RECEIVED', '수령 완료'), receipt_note: '수령 1개' },
+    { item_id: 'i3', product_name: '계란 15구', requested_name: null, quantity: 2, package_unit: '판', status: S('SENT', '마트 전달'), receipt_note: null, category: '그 밖에' },
+    { item_id: 'i4', product_name: null, requested_name: '대파 1단', quantity: 1, package_unit: null, status: S('OUT_OF_STOCK', '품절 — 요청 취소'), receipt_note: '재고 없음', category: '채소' },
+    { item_id: 'i5', product_name: '두부 1모', requested_name: null, quantity: 1, package_unit: '모', status: S('RECEIVED', '수령 완료'), receipt_note: '수령 1개', category: '그 밖에' },
   ] },
 ];
 
@@ -59,6 +60,152 @@ describe('09b 품목별 묶기·회신', () => {
       { item_ids: ['i4'], status: 'OUT_OF_STOCK', mart_note: '다음 방문에', reorder: false },
     ]);
     expect(buildReplies({})).toEqual([]);
+  });
+});
+
+// ── 10/30 G4-05 주민→주문 묶기 · 취소 · 필터 · 상태 글자 ─────────────────────
+const orderResidents = [
+  {
+    pickup_label: '김영수 (3fa)', request_id: 'r1', submitted_at: '2026-10-30T14:05:00+09:00',
+    member_id: 'm-kys', member_name: '김영수', birth_year: 1952,
+    items: [
+      { item_id: 'a1', product_name: '계란 15구', quantity: 1, status: S('SENT', '마트 전달'), category: '그 밖에' },
+      { item_id: 'a2', product_name: '쌀 10kg', quantity: 1, status: S('CANCELLED', '취소'), category: '그 밖에' },
+    ],
+  },
+  {
+    pickup_label: '김영수 (3fb)', request_id: 'r2', submitted_at: '2026-10-31T09:12:00+09:00',
+    member_id: 'm-kys', member_name: '김영수', birth_year: 1952,
+    items: [
+      { item_id: 'a3', product_name: '계란 15구', quantity: 1, status: S('SENT', '마트 전달'), category: '그 밖에' },
+      { item_id: 'a4', product_name: '우유 1L 팩', quantity: 2, status: S('SENT', '마트 전달'), category: '유제품' },
+    ],
+  },
+  {
+    pickup_label: '박순자 (b21)', request_id: 'r3', submitted_at: '2026-10-30T16:40:00+09:00',
+    member_id: 'm-psj', member_name: '박순자', birth_year: 1946,
+    items: [
+      { item_id: 'b1', product_name: '생수 2L', quantity: 3, status: S('READY', '준비 완료'), category: '그 밖에' },
+      { item_id: 'b2', product_name: null, requested_name: '대파 1단', quantity: 1, status: S('CANCELLED', '취소'), category: '채소' },
+    ],
+  },
+];
+
+describe('09b 주민→주문 묶기', () => {
+  it('같은 member_id 주문 2건 → 주민 1명 · orders 2건 · submitted_at 순서', () => {
+    const g = groupOrdersByMember(orderResidents);
+    expect(g).toHaveLength(2);
+    const kys = g.find((x) => x.key === 'm-kys');
+    expect(kys.orders.map((o) => o.requestId)).toEqual(['r1', 'r2']);
+    expect(kys.orders[0].timeText).toBe('10월 30일 14시 05분');
+  });
+  it('같은 물건(계란)이 두 주문에 따로 남는다', () => {
+    const kys = groupOrdersByMember(orderResidents).find((x) => x.key === 'm-kys');
+    const eggs = kys.orders.flatMap((o) => o.items.filter((i) => i.product_name === '계란 15구'));
+    expect(eggs.map((i) => i.item_id)).toEqual(['a1', 'a3']);
+  });
+  it('동명이인(이름 같고 member_id 다름) → 주민 2명, label 에 출생 연도 / 없으면 안 붙음', () => {
+    const twin = [
+      { pickup_label: '김영수 (aaa)', request_id: 't1', submitted_at: '2026-10-30T10:00:00+09:00',
+        member_id: 'm1', member_name: '김영수', birth_year: 1952, items: [{ item_id: 'x1', product_name: '쌀 10kg', quantity: 1, status: S('SENT') }] },
+      { pickup_label: '김영수 (bbb)', request_id: 't2', submitted_at: '2026-10-30T11:00:00+09:00',
+        member_id: 'm2', member_name: '김영수', birth_year: 1948, items: [{ item_id: 'x2', product_name: '쌀 10kg', quantity: 1, status: S('SENT') }] },
+    ];
+    const g = groupOrdersByMember(twin);
+    expect(g).toHaveLength(2);
+    expect(g.map((x) => x.label).sort()).toEqual(['김영수 (1948)', '김영수 (1952)']);
+    // 동명이인 없으면 출생 연도 안 붙음
+    const one = groupOrdersByMember([twin[0]]);
+    expect(one[0].label).toBe('김영수');
+  });
+  it('member_id·submitted_at 없으면 pickup_label 로 주문마다 따로 + timeText 주문 시각 준비 중', () => {
+    const legacy = [
+      { pickup_label: '김영수 (3fa)', items: [{ item_id: 'l1', product_name: '계란 15구', quantity: 1, status: S('SENT') }] },
+      { pickup_label: '김영수 (3fb)', items: [{ item_id: 'l2', product_name: '우유 1L 팩', quantity: 1, status: S('SENT') }] },
+    ];
+    const g = groupOrdersByMember(legacy);
+    expect(g).toHaveLength(2);
+    expect(g.every((x) => x.legacy && x.orders[0].timeText === '주문 시각 준비 중')).toBe(true);
+    expect(g.map((x) => x.label)).toEqual(['김영수 (3fa)', '김영수 (3fb)']);
+  });
+  it('itemCount 는 취소 제외 · cancelledCount 는 취소 수', () => {
+    const kys = groupOrdersByMember(orderResidents).find((x) => x.key === 'm-kys');
+    expect(kys.orders[0]).toMatchObject({ itemCount: 1, cancelledCount: 1 });
+    expect(kys.orders[1]).toMatchObject({ itemCount: 2, cancelledCount: 0 });
+  });
+});
+
+describe('09b 주민 취소', () => {
+  it("matchStatus('ALL') 은 취소 품목 false · matchStatus('CANCELLED') 은 취소만", () => {
+    const cancelled = { status: S('CANCELLED') };
+    const sent = { status: S('SENT') };
+    expect(matchStatus(cancelled, 'ALL')).toBe(false);
+    expect(matchStatus(sent, 'ALL')).toBe(true);
+    expect(matchStatus(cancelled, 'CANCELLED')).toBe(true);
+    expect(matchStatus(sent, 'CANCELLED')).toBe(false);
+  });
+  it('groupItemsByProduct 합계·주민 수에 취소 품목 안 들어감', () => {
+    const rows = groupItemsByProduct(orderResidents);
+    const rice = rows.find((r) => r.name === '쌀 10kg');
+    expect(rice.items).toHaveLength(0);
+    expect(rice.cancelledItems).toHaveLength(1);
+    expect(rice.totalQuantity).toBe(0);
+    expect(rice.residentCount).toBe(0);
+    const egg = rows.find((r) => r.name === '계란 15구');
+    expect(egg.totalQuantity).toBe(2);
+    expect(egg.itemIds).toEqual(['a1', 'a3']);
+  });
+  it('buildReplies 는 취소 품목 id 를 보내지 않음 · countCancelled', () => {
+    const byId = { a1: orderResidents[0].items[0], a2: orderResidents[0].items[1] };
+    expect(buildReplies({ a1: 'READY', a2: 'OUT_OF_STOCK' }, {}, byId)).toEqual([
+      { item_ids: ['a1'], status: 'READY', mart_note: null, reorder: false },
+    ]);
+    expect(countCancelled(orderResidents)).toBe(2);
+  });
+});
+
+describe('09b 필터', () => {
+  it('「계란15」 → 「계란 15구」 · category+status 함께 · 결과 0', () => {
+    const rows = groupItemsByProduct(orderResidents);
+    expect(filterProductRows(rows, { q: '계란15' }).map((r) => r.name)).toEqual(['계란 15구']);
+    expect(filterProductRows(rows, { q: '계란', category: '유제품', status: 'ALL' })).toEqual([]);
+    expect(filterProductRows(rows, { category: '유제품', status: 'PENDING' }).map((r) => r.name)).toEqual(['우유 1L 팩']);
+    expect(filterProductRows(rows, { q: '없는물건' })).toEqual([]);
+  });
+  it('「김영」 → 김영수 · categoriesOf · ALL 필터 뒤에도 cancelledCount 유지', () => {
+    const groups = groupOrdersByMember(orderResidents);
+    const hit = filterMemberOrders(groups, { q: '김영' });
+    expect(hit).toHaveLength(1);
+    expect(hit[0].name).toBe('김영수');
+    expect(hit[0].orders).toHaveLength(2);
+    // 취소 품목은 목록에서 빠져도 주문 줄 「주민 취소 n개 뺌」용 수는 남긴다
+    expect(hit[0].orders[0].cancelledCount).toBe(1);
+    expect(hit[0].orders[0].items.every((i) => i.status.code !== 'CANCELLED')).toBe(true);
+    // 두 김영수 동명이인 시나리오는 묶기 테스트에서 확인. 여기는 이름 필터
+    const twinGroups = groupOrdersByMember([
+      { pickup_label: '김영수 (a)', request_id: '1', submitted_at: '2026-10-30T10:00:00+09:00',
+        member_id: 'm1', member_name: '김영수', birth_year: 1952, items: [{ item_id: 'x1', product_name: '쌀', quantity: 1, status: S('SENT') }] },
+      { pickup_label: '김영수 (b)', request_id: '2', submitted_at: '2026-10-30T11:00:00+09:00',
+        member_id: 'm2', member_name: '김영수', birth_year: 1948, items: [{ item_id: 'x2', product_name: '쌀', quantity: 1, status: S('SENT') }] },
+    ]);
+    expect(filterMemberOrders(twinGroups, { q: '김영' })).toHaveLength(2);
+    expect(categoriesOf(groupItemsByProduct(orderResidents))).toEqual(['채소', '유제품', '그 밖에']);
+    expect(categoriesOf([])).toEqual([]);
+  });
+});
+
+describe('상태 글자', () => {
+  it("itemStatusText: SENT→'회신 전' · OUT_OF_STOCK→'품절' · 모르는 code 는 label", () => {
+    expect(itemStatusText(S('SENT', '마트 전달'))).toBe('회신 전');
+    expect(itemStatusText(S('OUT_OF_STOCK', '품절 — 요청 취소'))).toBe('품절');
+    expect(itemStatusText({ code: 'X', label: 'Y' })).toBe('Y');
+  });
+});
+
+describe('회원 등록 상태', () => {
+  it("REGISTERED → '등록 완료' / 모르는 코드 'X' → 'X'", () => {
+    expect(registrationStatus('REGISTERED')).toEqual({ label: '등록 완료', tone: 'blue' });
+    expect(registrationStatus('X')).toEqual({ label: 'X', tone: 'gray' });
   });
 });
 

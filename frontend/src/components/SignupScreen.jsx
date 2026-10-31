@@ -5,6 +5,7 @@ import { IdentityErrorLine, IdentityPad } from './IdentityCard';
 import lockIcon from '../assets/photo/lock.svg';
 import { ApiError } from '../api/client';
 import { applyVerified } from '../kiosk/identitySuccess';
+import HelpPress from './HelpPress';
 import { SignupSteps } from './PhotoSteps';
 import { ensureSession } from '../ensureSession';
 import { newRequestKey, registerMember, verifyIdentity } from '../api/kiosk';
@@ -275,18 +276,15 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
     >
       {body}
       {dialog ? (
-        <div className="signup-dim" role="dialog" aria-label="같은 이름과 생년월일 확인">
+        <div className="signup-dim" role="dialog" aria-modal="true" aria-label="같은 이름과 생년월일 확인">
           <div className="signup-dialog">
             <AccessibleText as="p" className="signup-dialog-title">같은 이름과 생년월일로 가입한 분이 있어요</AccessibleText>
             <AccessibleText as="p" className="signup-dialog-who">{draft.name} · {koreanBirth(draft.birthDigits)}</AccessibleText>
             <AccessibleText as="p" className="signup-hint">다른 분이 맞으면 [네, 가입할게요]를 눌러 주세요.</AccessibleText>
             <div className="signup-dialog-actions">
-              <button type="button" className="signup-side" onClick={() => setDialog(false)}>
-                <AccessibleText as="span">아니요</AccessibleText>
-              </button>
-              <button type="button" className="signup-next" disabled={busy} onClick={() => finish(true)}>
-                <AccessibleText as="span">{busy ? '가입 중' : '네, 가입할게요'}</AccessibleText>
-              </button>
+              <HelpPress className="signup-side" label="아니요" onActivate={() => setDialog(false)} />
+              {/* 왜: busy 가 켜지기 전 0.1초 사이에 두 번 눌러도 가입 요청이 한 번만 가게(눌림 잠금) */}
+              <HelpPress className="signup-next" label={busy ? '가입 중' : '네, 가입할게요'} disabled={busy} onActivate={() => finish(true)} />
             </div>
           </div>
         </div>

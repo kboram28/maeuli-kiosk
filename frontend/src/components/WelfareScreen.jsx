@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { addWelfareInterest, getMyApplications, getWelfareProgram, getWelfarePrograms } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
@@ -11,7 +11,13 @@ import { announce, useSpokenLines } from '../kiosk/speech/announce';
 import HelpPress from './HelpPress';
 import IconButton from './IconButton';
 import iconBookmark from '../assets/photo/icon-bookmark.svg';
+import iconOriginal from '../assets/photo/icon-open-original.svg';
 import NoticeShell from './NoticeShell';
+import PackedRows from './PackedRows';
+import PagedText from './PagedText';
+
+// 왜: 제목이 긴 소식이 있어도 스크롤 없이, 글자 손실 없이 모두 보이게. 2장은 한 쪽 최대다.
+const WELFARE_PAGE_MAX = 2;
 
 function kstToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
@@ -56,6 +62,10 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
   useSpokenLines(failed, ['잠시 문제가 생겼어요', '지금은 복지 정보를 불러오지 못했어요.']);
   const [reloadKey, setReloadKey] = useState(0);
   const [page, setPage] = useState(0);
+  const [feedLayout, setFeedLayout] = useState({ pages: 1, shown: WELFARE_PAGE_MAX });
+  const onFeedLayout = useCallback((layout) => {
+    setFeedLayout((prev) => (prev.pages === layout.pages && prev.shown === layout.shown ? prev : layout));
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -74,6 +84,11 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
     return () => { alive = false; };
   }, [reloadKey]);
 
+  useEffect(() => {
+    setPage(0);
+    setFeedLayout({ pages: 1, shown: WELFARE_PAGE_MAX });
+  }, [items]);
+
   const openProgram = (item) => {
     window.sessionStorage.setItem(WELFARE_ID_KEY, item.program_id);
     goToScreen('W-02');
@@ -81,10 +96,9 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
 
   const empty = !failed && items && items.length === 0;
   const rows = [...(items || [])].sort((a, b) => (isoDay(a.application_end) || '9999-99-99').localeCompare(isoDay(b.application_end) || '9999-99-99'));
-  const pageSize = 2;
-  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const pages = Math.max(1, feedLayout.pages);
   const safePage = Math.min(page, pages - 1);
-  const slice = rows.slice(safePage * pageSize, safePage * pageSize + pageSize);
+  const shownCount = feedLayout.shown || Math.min(rows.length, WELFARE_PAGE_MAX);
   const todayLabel = (() => {
     const day = kstToday();
     const [, month, date] = day.split('-');
@@ -121,16 +135,20 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
       {rows.length ? (
         <div className="photo-notice-board">
           <section className="photo-notice-info" aria-label="복지 소식">
-            <AccessibleText className="photo-notice-info-title">{`복지 소식 ${slice.length}건`}</AccessibleText>
+            <AccessibleText className="photo-notice-info-title">{`복지 소식 ${shownCount}건`}</AccessibleText>
             <AccessibleText className="photo-notice-info-body">시행 날짜와 마감이 가까운 순서로 보여 드려요.</AccessibleText>
             <AccessibleText className="photo-notice-info-asof">{`기준 ${todayLabel}`}</AccessibleText>
           </section>
-          <div className="photo-notice-rows">
-            {slice.map((item) => (
+          <PackedRows
+            items={rows}
+            maxPerPage={WELFARE_PAGE_MAX}
+            page={safePage}
+            className="photo-notice-rows"
+            onLayout={onFeedLayout}
+            renderRow={(item) => (
               <button
                 type="button"
                 className="photo-notice-row is-line"
-                key={item.program_id}
                 onClick={() => openProgram(item)}
               >
                 <span className="photo-notice-copy">
@@ -139,13 +157,15 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
                 </span>
                 <span className="photo-notice-view">보기</span>
               </button>
-            ))}
-          </div>
-          <div className="photo-notice-pager">
-            <HelpPress className="photo-notice-page" label="이전" disabled={safePage <= 0} onActivate={() => setPage((current) => Math.max(0, current - 1))} />
-            <AccessibleText className="photo-notice-page-label">{`${safePage + 1} / ${pages}쪽`}</AccessibleText>
-            <HelpPress className="photo-notice-page" label="다음" disabled={safePage >= pages - 1} onActivate={() => setPage((current) => Math.min(pages - 1, current + 1))} />
-          </div>
+            )}
+          />
+          {pages > 1 ? (
+            <div className="photo-notice-pager">
+              <HelpPress className="photo-notice-page" label="이전" disabled={safePage <= 0} onActivate={() => setPage((current) => Math.max(0, current - 1))} />
+              <AccessibleText className="photo-notice-page-label">{`${safePage + 1} / ${pages}쪽`}</AccessibleText>
+              <HelpPress className="photo-notice-page" label="다음" disabled={safePage >= pages - 1} onActivate={() => setPage((current) => Math.min(pages - 1, current + 1))} />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </NoticeShell>
@@ -157,6 +177,8 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
   const [failed, setFailed] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  // 처음에는 신청 기간·방법 항목. 「요약 보기」를 누르면 쉬운 말로 바꾼다. 공지 상세와 같다.
+  const [showSummary, setShowSummary] = useState(false);
   const isSubmittingRef = useRef(false);
   useSpokenLines(failed, ['잠시 문제가 생겼어요', '지금은 복지 정보를 불러오지 못했어요.']);
   useSpokenLines(saveError, ['저장하지 못했어요. 다시 눌러 주세요.']);
@@ -226,7 +248,7 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
       onToggleFontSize={onToggleFontSize}
       title="복지소식"
       guide="도움받을 수 있는 소식을 확인해요."
-      tone="paper"
+      tone="sheet"
     >
       {failed ? (
         <div className="welfare-state">
@@ -239,20 +261,32 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
         <article className="welfare-detail">
           <AccessibleText className="welfare-heading">{item.title}</AccessibleText>
           <AccessibleText className="welfare-kicker">지원 사업</AccessibleText>
-          <DetailRow label="신청 기간" value={periodText(item.application_start, item.application_end)} />
-          <DetailRow label="신청 방법" value={item.how_to_apply} />
-          <DetailRow label="문의 기관" value={item.contact_org} />
-          <DetailRow label="전화" value={item.contact_phone} />
-          <DetailRow label="장소" value={item.contact_place} />
-          <DetailRow label="쉽게 말하면" value={item.target_summary} />
+          {showSummary ? (
+            <>
+              <AccessibleText className="nt-label">내용 요약</AccessibleText>
+              <PagedText text={item.target_summary || '안내 없음'} />
+            </>
+          ) : (
+            <>
+              <DetailRow label="신청 기간" value={periodText(item.application_start, item.application_end)} />
+              <DetailRow label="신청 방법" value={item.how_to_apply} />
+              <DetailRow label="문의 기관" value={item.contact_org} />
+              <DetailRow label="전화" value={item.contact_phone} />
+              <DetailRow label="장소" value={item.contact_place} />
+              <DetailRow label="쉽게 말하면" value={item.target_summary} />
+            </>
+          )}
           {item.as_of ? (
             <AccessibleText className="welfare-asof">{`기준 ${toKoreanDate(item.as_of)}`}</AccessibleText>
           ) : null}
-          <IconButton icon={iconBookmark} label={saved ? '저장했어요' : '소식 저장'} onActivate={saveInterest} />
           {saveError ? (
             <AccessibleText className="welfare-save-error">저장하지 못했어요. 다시 눌러 주세요.</AccessibleText>
           ) : null}
-          <HelpPress className="notice-ghost" label="목록으로" onActivate={() => goToScreen('W-01')} />
+          {/* S-31 764:13049. 카드 안 40,920 · 888×128. 요약 보기·소식 저장 각 432×128, 사이 24. */}
+          <div className="nt-actions">
+            <IconButton icon={iconOriginal} label={showSummary ? '요약 닫기' : '요약 보기'} onActivate={() => setShowSummary((open) => !open)} />
+            <IconButton icon={iconBookmark} label={saved ? '저장했어요' : '소식 저장'} onActivate={saveInterest} />
+          </div>
         </article>
       ) : null}
     </NoticeShell>

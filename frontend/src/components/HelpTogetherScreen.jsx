@@ -9,7 +9,7 @@ import { isSessionEnded, needsIdentity, reopenIdentity } from '../guestAccess';
 import { dateWithWeekday, isoPlus, slotLabel } from '../helpFormat';
 import { HELP_APPLY_KEY, HELP_DATE_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
-import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
+import { announce, useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
@@ -328,6 +328,10 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
         setBlock('self');
         return;
       }
+      if (err?.code === 'HELP_DEADLINE_PASSED') {
+        setBlock('deadline');
+        return;
+      }
       if (err?.code === 'HELP_FULL') {
         setBlock('full');
         return;
@@ -460,6 +464,10 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
       setBlock('self');
       return;
     }
+    if (err?.code === 'HELP_DEADLINE_PASSED') {
+      setBlock('deadline');
+      return;
+    }
     if (err?.code === 'HELP_FULL' && (replaceApplicationId || preview?.checks?.slot_duplicate)) {
       setBlock('replace');
       return;
@@ -488,14 +496,16 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
   // 음성으로 연 '이미 신청' 팝업은 모양은 같고, AI가 이미 읽어서 다시 읽지 않는다.
   const blockKind = block === 'alreadyAi' ? 'already' : block;
   useSpokenLines(Boolean(block) && block !== 'alreadyAi', [
-    block === 'already' ? '이미 신청한 내용이에요' : block === 'self' ? '본인이 올린 모집이에요' : block === 'replace' ? '기존 신청은 그대로예요' : '모집 인원이 다 찼어요',
+    block === 'already' ? '이미 신청한 내용이에요' : block === 'self' ? '본인이 올린 모집이에요' : block === 'deadline' ? '신청 시간이 지났어요' : block === 'replace' ? '기존 신청은 그대로예요' : '모집 인원이 다 찼어요',
     block === 'already'
       ? '같은 내용이 이미 접수되어 있어요. 기존 내용을 보여드릴게요.'
       : block === 'self'
         ? '자신이 모집한 품앗이에는 참여 신청을 할 수 없어요.'
-        : block === 'replace'
-          ? '바꾸는 사이에 자리가 다 찼어요. 처음 신청은 그대로 남아 있어요.'
-          : '참여할 수 있는 인원이 모두 찼어요. 다른 품앗이를 볼까요?',
+        : block === 'deadline'
+          ? '신청하거나 취소할 수 있는 시간이 지났어요. 이장님께 말씀해 주세요.'
+          : block === 'replace'
+            ? '바꾸는 사이에 자리가 다 찼어요. 처음 신청은 그대로 남아 있어요.'
+            : '참여할 수 있는 인원이 모두 찼어요. 다른 품앗이를 볼까요?',
   ]);
   useSpokenLines(failed, ['품앗이를 불러오지 못했어요. 목록에서 다시 골라 주세요.']);
 
@@ -543,7 +553,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
 
           {/* RUN092 같은 시간 겹침 — 확인 카드 위에 뜬다 */}
           {mode === 'confirm' && conflict && !block ? (
-            <div className="recruit-popup-scrim">
+            <div className="recruit-popup-scrim tg-popup-scrim">
               <div className="tg-popup tg-popup--conflict" data-geometry-lock role="dialog" aria-modal="true" aria-label="같은 시간에 신청한 일이 있어요">
                 <AccessibleText className="tg-popup-title">같은 시간에 신청한 일이 있어요</AccessibleText>
                 <AccessibleText className="tg-popup-desc">두 품앗이 중 하나를 골라주세요.</AccessibleText>
@@ -557,8 +567,40 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
             </div>
           ) : null}
 
-          {/* RUN091 인원 다 참 · RUN093 교체 실패 · 본인 모집 · 이미 신청 */}
-          {block ? (
+          {/* P-08·P-09·P-10 은 느낌표 없는 흰 팝업. 인원·교체 실패는 기존 상태 팝업 */}
+          {block === 'deadline' || block === 'self' || blockKind === 'already' ? (
+            <PlainPopup
+              single={block === 'self'}
+              title={block === 'deadline' ? '신청 시간이 지났어요' : block === 'self' ? '본인이 올린 모집이에요' : '이미 신청한 내용이에요'}
+              desc={block === 'deadline'
+                ? '신청하거나 취소할 수 있는 시간이 지났어요.\n이장님께 말씀해 주세요.'
+                : block === 'self'
+                  ? '자신이 모집한 품앗이에는\n참여 신청을 할 수 없어요.'
+                  : '같은 내용이 이미 접수되어 있어요.\n기존 내용을 보여드릴게요.'}
+              actions={block === 'deadline'
+                ? [
+                  { label: '목록으로', light: true, onActivate: () => { setBlock(''); goToScreen('E-06'); } },
+                  { label: '담당자 안내', onActivate: () => announce(['신청하거나 취소할 수 있는 시간이 지났어요.', '이장님께 말씀해 주세요.']) },
+                ]
+                : block === 'self'
+                  ? [{
+                    label: '다른 모집 보기',
+                    onActivate: () => {
+                      const date = isoDay(detail?.work_date);
+                      if (date) window.sessionStorage.setItem(HELP_DATE_KEY, date);
+                      setBlock('');
+                      goToScreen('E-06');
+                    },
+                  }]
+                  : [
+                    { label: '처음으로', light: true, onActivate: () => { setBlock(''); goToScreen('A-05'); } },
+                    { label: '기존 내용 보기', onActivate: () => { setBlock(''); writeAiHandoff({ tab: 'together' }); goToScreen('E-10'); } },
+                  ]}
+            />
+          ) : null}
+
+          {/* RUN091 인원 다 참 · RUN093 교체 실패 */}
+          {block && block !== 'deadline' && block !== 'self' && blockKind !== 'already' ? (
             <StatusPopup
               title={blockKind === 'already' ? '이미 신청한 내용이에요' : block === 'self' ? '본인이 올린 모집이에요' : block === 'replace' ? '기존 신청은 그대로예요' : '모집 인원이 다 찼어요'}
               desc={blockKind === 'already'
@@ -769,10 +811,32 @@ function InfoRows({ rows }) {
   );
 }
 
+// 왜: 신청 시간·본인 모집·이미 신청은 느낌표 없이 제목과 버튼만 있는 흰 팝업이다.
+function PlainPopup({ title, desc, actions, single }) {
+  return (
+    <div className="recruit-popup-scrim tg-popup-scrim">
+      <div className={`tg-popup tg-popup--plain${single ? ' is-single' : ''}`} data-geometry-lock role="dialog" aria-modal="true" aria-label={title}>
+        <AccessibleText className="tg-plain-title">{title}</AccessibleText>
+        <AccessibleText className="tg-plain-desc">{desc}</AccessibleText>
+        <div className="tg-plain-actions">
+          {actions.map((action) => (
+            <HelpPress
+              key={action.label}
+              className={`tg-plain-btn${action.light ? ' is-light' : ''}`}
+              label={action.label}
+              onActivate={action.onActivate}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // 가운데 알림 팝업 (RUN091·093·094·095) — 880 너비, 「!」 원 180, 제목 53, 설명 40, 버튼 1~2개
 function StatusPopup({ title, desc, actions }) {
   return (
-    <div className="recruit-popup-scrim">
+    <div className="recruit-popup-scrim tg-popup-scrim">
       <div className={`tg-popup tg-popup--status${actions.length > 1 ? ' is-pair' : ''}`} data-geometry-lock role="dialog" aria-modal="true" aria-label={title}>
         <span className="tg-status-mark" aria-hidden="true">!</span>
         <AccessibleText className="tg-status-title">{title}</AccessibleText>
@@ -827,7 +891,7 @@ export function TogetherDatePopup({ initial, onPick, onClose }) {
   const rows = Math.ceil(cells.length / 7);
   const [y, m] = month.split('-').map(Number);
   return (
-    <div className="recruit-popup-scrim" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="recruit-popup-scrim tg-popup-scrim" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="tg-popup tg-popup--date" data-geometry-lock role="dialog" aria-modal="true" aria-label="날짜를 골라주세요">
         <AccessibleText className="tg-date-title">날짜를 골라주세요</AccessibleText>
         <div className="tg-date-month">

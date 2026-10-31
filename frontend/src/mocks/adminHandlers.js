@@ -131,29 +131,62 @@ const visits = [
   { visit_id: 'VS-610', mart_id: 'MART-002', mart_name: '가상마트(MART-002)', village_id: V2, visit_date: day(2),  order_deadline_at: at(1, '18:00:00'),  visit_status: 'OPEN' },
 ];
 let itemSeq = 0;
-const it = (name, quantity, unit, code = 'SENT', note = null, requested = false) => {
+/** 품목 한 줄. category 는 BE 배포 전이라 목에서만 채운다(없으면 화면 분류 칸 숨김). */
+const it = (name, quantity, unit, code = 'SENT', note = null, requested = false, category = null) => {
   itemSeq += 1;
   return { item_id: `ri-${itemSeq}`, product_name: requested ? null : name, requested_name: requested ? name : null,
-    quantity, package_unit: unit, status: S(code), receipt_note: note };
+    quantity, package_unit: unit, status: S(code), receipt_note: note, category };
 };
-// 방문별 주문: 한 덩어리 = 한 주문(request). pickup_label 만 화면에 나간다.
+/** 주문 한 건(residents[] 한 칸). 새 칸은 VITE_MOCK_PICKUP_LEGACY=true 이면 응답에서 뺀다. */
+const ord = (pickup_label, member, submitted_at, request_id, items) => ({
+  pickup_label, request_id, submitted_at,
+  member_id: member.member_id, member_name: member.name, birth_year: Number(member.birth_date.slice(0, 4)),
+  items,
+});
+// 방문별 주문: 한 덩어리 = 한 주문(request). Figma G4-05 예시(김영수 2건·박순자 1건) + 기타
 const orders = {
-  'VS-500': [   // 오늘 방문 — 마감 지남(회신·수령 가능). 주민 요청 품목(대파)이 섞여 있어 주민별이 기본 보기
-    { pickup_label: '김영수 (3fa)', items: [it('계란 15구', 1, '판'), it('쌀 10kg', 1, '포대', 'READY')] },
-    { pickup_label: '박순자 (b21)', items: [it('두부 1모', 1, '모'), it('생수 2L', 3, '병', 'READY'), it('대파 1단', 1, '단', 'SENT', null, true)] },
-    { pickup_label: '이말순 (c07)', items: [it('계란 15구', 2, '판'), it('우유 1L 팩', 2, '팩')] },
-    { pickup_label: '최복례 (d44)', items: [it('화장지 24롤', 1, '팩', 'OUT_OF_STOCK', '재고 소진'), it('식용유 1.8L', 1, '병')] },
+  'VS-500': [   // 오늘 방문 — 마감 지남(회신·수령 가능). 김영수 주문 2건·박순자 취소 품목 포함
+    ord('김영수 (3fa)', members[0], at(-1, '14:05:00'), 'req-kys-1', [
+      it('계란 15구', 1, '판', 'SENT', null, false, '그 밖에'),
+      it('쌀 10kg', 1, '포대', 'CANCELLED', null, false, '그 밖에'),
+    ]),
+    ord('김영수 (3fb)', members[0], at(0, '09:12:00'), 'req-kys-2', [
+      it('계란 15구', 1, '판', 'SENT', null, false, '그 밖에'),
+      it('우유 1L 팩', 2, '팩', 'SENT', null, false, '유제품'),
+    ]),
+    ord('박순자 (b21)', members[1], at(-1, '16:40:00'), 'req-psj-1', [
+      it('생수 2L', 3, '병', 'READY', null, false, '그 밖에'),
+      it('대파 1단', 1, '단', 'CANCELLED', null, true, '채소'),
+    ]),
+    ord('이말순 (c07)', members[2], at(-1, '17:10:00'), 'req-ims-1', [
+      it('계란 15구', 2, '판', 'SENT', null, false, '그 밖에'),
+      it('우유 1L 팩', 2, '팩', 'SENT', null, false, '유제품'),
+    ]),
+    ord('최복례 (d44)', members[3], at(-1, '18:05:00'), 'req-cbl-1', [
+      it('화장지 24롤', 1, '팩', 'OUT_OF_STOCK', '재고 소진', false, '그 밖에'),
+      it('식용유 1.8L', 1, '병', 'SENT', null, false, '그 밖에'),
+    ]),
   ],
-  'VS-501': [   // 다가오는 방문 — 아직 주문 받는 중(회신하면 409 VISIT_NOT_CLOSED)
-    { pickup_label: '강덕수 (e10)', items: [it('계란 15구', 1, '판', 'REQUESTED'), it('두부 1모', 2, '모', 'REQUESTED')] },
-    { pickup_label: '김영수 (f02)', items: [it('우유 1L 팩', 1, '팩', 'REQUESTED')] },
+  'VS-501': [   // 다가오는 방문 — OPEN(요청 받는 중, G4-05e). 회신하면 409 VISIT_NOT_CLOSED
+    ord('강덕수 (e10)', members[6], at(1, '10:00:00'), 'req-gds-1', [
+      it('계란 15구', 1, '판', 'REQUESTED', null, false, '그 밖에'),
+      it('두부 1모', 2, '모', 'REQUESTED', null, false, '그 밖에'),
+    ]),
+    ord('김영수 (f02)', members[0], at(1, '11:30:00'), 'req-kys-3', [
+      it('우유 1L 팩', 1, '팩', 'REQUESTED', null, false, '유제품'),
+    ]),
   ],
   'VS-502': [],
   'VS-498': [   // 지난 방문 — 수령 기록까지 끝남
-    { pickup_label: '김영수 (a11)', items: [it('쌀 10kg', 1, '포대', 'RECEIVED', '수령 1개'), it('식용유 1.8L', 1, '병', 'NOT_RECEIVED', '품절')] },
-    { pickup_label: '이말순 (a12)', items: [it('계란 15구', 1, '판', 'RECEIVED', '수령 1개')] },
+    ord('김영수 (a11)', members[0], at(-8, '14:00:00'), 'req-kys-old', [
+      it('쌀 10kg', 1, '포대', 'RECEIVED', '수령 1개', false, '그 밖에'),
+      it('식용유 1.8L', 1, '병', 'NOT_RECEIVED', '품절', false, '그 밖에'),
+    ]),
+    ord('이말순 (a12)', members[2], at(-8, '15:00:00'), 'req-ims-old', [
+      it('계란 15구', 1, '판', 'RECEIVED', '수령 1개', false, '그 밖에'),
+    ]),
   ],
-  'VS-610': [{ pickup_label: '김옥자 (g01)', items: [it('쌀 10kg', 1, '포대')] }],
+  'VS-610': [ord('김옥자 (g01)', members[7], at(1, '09:00:00'), 'req-koj-1', [it('쌀 10kg', 1, '포대', 'SENT', null, false, '그 밖에')])],
 };
 const visitItems = (vid) => (orders[vid] ?? []).flatMap((o) => o.items);
 /** 서버 _check_visit_access: 마트 담당자=자기 마트 · 이장님=자기 마을 · (🆕 제작자=전체) */
@@ -298,6 +331,7 @@ export const adminHandlers = [
   }),
 
   // API-MKT-10 주민별 수령 목록 (pickup_label · items · summary)
+  // VITE_MOCK_PICKUP_LEGACY=true 이면 새 칸(request_id·submitted_at·member_*·category)을 빼 대비 화면(G4-05d)을 본다
   http.get(`${A}/market/visits/:id/pickup-list`, ({ request, params }) => {
     const { acc, err } = auth(request, ['MART_STAFF', 'VILLAGE_HEAD', 'DEVELOPER']); if (err) return err;
     const v = visits.find((x) => x.visit_id === params.id);
@@ -305,10 +339,22 @@ export const adminHandlers = [
     if (!canSeeVisit(acc, v)) return fail(403, 'PERMISSION_DENIED');
     const all = visitItems(v.visit_id);
     const count = (c) => all.filter((i) => i.status.code === c).length;
+    const legacy = import.meta.env.VITE_MOCK_PICKUP_LEGACY === 'true';
     return HttpResponse.json({
       // 서버 pickup_list 는 REQUESTED 를 언제나 SENT(마트 전달)로 보여 준다
-      residents: (orders[v.visit_id] ?? []).filter((o) => o.items.length).map((o) => ({ pickup_label: o.pickup_label,
-        items: o.items.map((i) => (i.status.code === 'REQUESTED' ? { ...i, status: S('SENT') } : i)) })),
+      residents: (orders[v.visit_id] ?? []).filter((o) => o.items.length).map((o) => {
+        const items = o.items.map((i) => {
+          const base = i.status.code === 'REQUESTED' ? { ...i, status: S('SENT') } : { ...i };
+          // 대비 화면: category 도 새 칸이라 뺀다
+          if (legacy) { const { category, ...rest } = base; return rest; }
+          return base;
+        });
+        if (legacy) return { pickup_label: o.pickup_label, items };
+        return {
+          pickup_label: o.pickup_label, request_id: o.request_id, submitted_at: o.submitted_at,
+          member_id: o.member_id, member_name: o.member_name, birth_year: o.birth_year, items,
+        };
+      }),
       summary: { ready: count('READY'), out_of_stock: count('OUT_OF_STOCK'), received: count('RECEIVED'), not_received: count('NOT_RECEIVED') },
     });
   }),

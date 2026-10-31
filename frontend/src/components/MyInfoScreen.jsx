@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { ApiError } from '../api/client';
-import { deleteFaceRegistration, getMyHelpBalance, getMyMarketRequests, getMyProfile, removeWelfareInterest } from '../api/kiosk';
+import { categoryValueChip, deleteFaceRegistration, getMyHelpBalance, getMyMarketRequests, getMyProfile, removeWelfareInterest } from '../api/kiosk';
 import { reopenIdentity } from '../guestAccess';
 import { toKoreanDate, weekdayShort } from '../helpFormat';
 import { FACE_ON } from '../kiosk/face/faceConfig';
@@ -10,6 +10,7 @@ import { applicationCounts, filterRows, formatWon, marketVisitBox, nearestUpcomi
 import { myInfoBackTarget, setMyInfoBackHandler, setMyInfoInner } from '../kiosk/face/myInfoNav';
 import { faceManageEntry, myInfoView } from '../kiosk/face/myInfoView';
 import { helpBalanceFromApi, profileFromApi } from '../kiosk/face/myInfoFacts';
+import { pageWindow } from '../kiosk/market/marketLine';
 import { planPinRequired } from '../kiosk/face/pinRequired';
 import { announce, useSpokenLines } from '../kiosk/speech/announce';
 import { AFTER_LOGIN_KEY, FACE_REGISTERED_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_KEY, SESSION_ID_KEY, WELFARE_ID_KEY } from '../kioskSession';
@@ -34,6 +35,15 @@ const TABS = [
 ];
 
 const HISTORY_PAGE = 4;
+const WELFARE_PAGE = 2;
+// 왜: 방문 본문 1136에서 위아래 32를 빼면 1072. 품목 카드 178에 간격 32를 더하면 210, 쪽 넘김 128. 4장=968이라 들어가고 5장=1178이라 넘친다.
+const VISIT_PAGE_SIZE = 4;
+
+// S-35r 맞춤 안내. 가구·농업만 비교한다. 조회 API 가 없어 칩은 저장값을 읽지 못한다.
+const WELFARE_FACTS = [
+  { categoryCode: 'household', fieldCode: 'lives_alone', label: '혼자 사세요?' },
+  { categoryCode: 'farming', fieldCode: 'is_farmer', label: '농사를 지으세요?' },
+];
 
 const CHIP = { PUMASI: '품앗이', MARKET: '공동구매', EQUIPMENT: '농기계' };
 
@@ -93,6 +103,13 @@ function BookmarkMark() {
   );
 }
 
+function interestSavedLabel(savedAt) {
+  const text = String(savedAt || '');
+  const day = text.replace(/ 관심 등록$/, '');
+  if (day && day !== text) return `관심 등록 ${day}`;
+  return text || '관심 등록';
+}
+
 function lineAmount(line) {
   const qty = line.quantity != null ? `${line.quantity}개` : '';
   return [line.unit, qty].filter(Boolean).join(' · ');
@@ -142,9 +159,11 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   const [rows, setRows] = useState(null);
   const [listError, setListError] = useState(false);
   const [welfareRows, setWelfareRows] = useState(null);
+  const [welfarePage, setWelfarePage] = useState(0);
   const [welfareError, setWelfareError] = useState(false);
   const [removeErrorId, setRemoveErrorId] = useState('');
   const [visit, setVisit] = useState(null);
+  const [visitPage, setVisitPage] = useState(0);
   const [marketVisits, setMarketVisits] = useState(null);
   const [profile, setProfile] = useState(null);
   const [profileError, setProfileError] = useState(false);
@@ -167,6 +186,11 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   const pageCount = Math.max(1, Math.ceil(shown.length / HISTORY_PAGE));
   const safePage = Math.min(histPage, pageCount - 1);
   const pageRows = shown.slice(safePage * HISTORY_PAGE, safePage * HISTORY_PAGE + HISTORY_PAGE);
+  const welfareCount = Math.max(1, Math.ceil((welfareRows || []).length / WELFARE_PAGE));
+  const welfareSafe = Math.min(welfarePage, welfareCount - 1);
+  const welfareShown = (welfareRows || []).slice(welfareSafe * WELFARE_PAGE, welfareSafe * WELFARE_PAGE + WELFARE_PAGE);
+  const welfarePaged = !welfareError && (welfareRows || []).length > WELFARE_PAGE;
+  const visitView = pageWindow(visit?.items || [], visitPage, VISIT_PAGE_SIZE);
 
   useEffect(() => {
     if (!window.sessionStorage.getItem(MEMBER_NAME_KEY)) reopenIdentity('A-09');
@@ -181,12 +205,13 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   };
 
   useEffect(() => {
-    // 패널이 바뀌면 긴 목록에 남아 있던 스크롤을 맨 위로 올린다.
+    // 왜: 패널이 바뀌면 방문 상세는 1쪽부터 다시 보여 준다.
     window.scrollTo(0, 0);
     document.scrollingElement?.scrollTo(0, 0);
-    document.querySelectorAll('.kiosk-frame, .photo-shell, .my-file-scroll').forEach((el) => {
+    document.querySelectorAll('.kiosk-frame, .photo-shell').forEach((el) => {
       el.scrollTop = 0;
     });
+    setVisitPage(0);
     setMyInfoInner(panel !== 'hub');
     return setMyInfoBackHandler(() => {
       const parent = myInfoBackTarget(panelRef.current, historyFrom.current);
@@ -272,9 +297,9 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
 
   const hello = name ? `${name}님, 안녕하세요!` : '안녕하세요!';
   const faceCopy = facePanelCopy(view);
-  useSpokenLines(panel === 'hub', [hello, '내 정보를 고치고 신청한 내역과 저장한 소식을 확인하는 곳이에요.']);
-  useSpokenLines(panel === 'edit', ['내 정보 수정', '얼굴등록 관리, 내 정보 수정']);
-  useSpokenLines(panel === 'editList', ['내 정보 수정 목록', '고칠 항목을 골라 주세요.']);
+  useSpokenLines(panel === 'hub', [hello, '얼굴 등록을 관리하고', '신청한 내역을 확인하는 곳이에요.']);
+  useSpokenLines(panel === 'edit', ['내 정보 수정', '무엇을 할지 골라 주세요.']);
+  useSpokenLines(panel === 'editList', ['내 정보 수정하기', '보거나 고칠 곳을 눌러 주세요.']);
   useSpokenLines(panel === 'profile', [
     '기본 프로필',
     '등록된 내 정보를 확인해요.',
@@ -297,6 +322,8 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     '복지 관심',
     '관심 등록한 복지를 다시 보거나 뺄 수 있어요.',
     ...(welfareRows && welfareRows.length === 0 && !welfareError ? ['아직 관심 등록한 복지가 없어요.'] : []),
+    '맞춤 안내에 쓰는 정보',
+    ...WELFARE_FACTS.map((fact) => fact.label),
   ]);
   useSpokenLines(panel === 'history', [
     '내 신청 내역',
@@ -407,7 +434,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
       {panel === 'hub' ? (
         <div className="my-hub">
           <AccessibleText className="my-hub-hello">{hello}</AccessibleText>
-          <AccessibleText className="my-hub-guide">내 정보를 고치고 신청한 내역과 저장한 소식을 확인하는 곳이에요.</AccessibleText>
+          <AccessibleText className="my-hub-guide">{'얼굴 등록을 관리하고\n신청한 내역을 확인하는 곳이에요.'}</AccessibleText>
           <div className="my-hub-list">
             <HubRow icon={<FaceMark />} title="내 정보 수정" guide="얼굴등록 관리, 내 정보 수정" onActivate={() => setPanel('edit')} />
             <HubRow icon={<ListMark />} title="내 신청 내역" guide="신청한 내용과 진행 상태를 봐요" onActivate={() => openHistory('hub')} />
@@ -418,9 +445,9 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
 
       {panel === 'edit' ? (
         // S-35n. 얼굴 관리는 허브에서 빠지고 여기서 연다.
-        <div className="my-hub">
+        <div className="my-hub my-edit-pick">
           <AccessibleText className="my-hist-title">내 정보 수정</AccessibleText>
-          <AccessibleText className="my-hub-guide">얼굴등록 관리, 내 정보 수정</AccessibleText>
+          <AccessibleText className="my-hub-guide">무엇을 할지 골라 주세요.</AccessibleText>
           <div className="my-hub-list">
             <HubRow icon={<FaceMark />} title="얼굴 등록 관리" guide="등록한 얼굴을 확인하고 바꿔요" onActivate={openFaceManage} />
             <HubRow icon={<PencilMark />} title="내 정보 수정하기" guide="수정할 항목을 골라요" onActivate={() => setPanel('editList')} />
@@ -429,11 +456,12 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
       ) : null}
 
       {panel === 'editList' ? (
-        // S-35p. 후기·동의는 목록 API와 기획이 없어 누르지 않는다. 복지 관심은 저장한 소식으로 빠졌다.
-        <div className="my-hub">
-          <AccessibleText className="my-hist-title">내 정보 수정 목록</AccessibleText>
-          <AccessibleText className="my-hub-guide">고칠 항목을 골라 주세요.</AccessibleText>
-          <div className="my-hub-list">
+        // S-35p 2211:18414. 제목 64,260 · 952×78. 목록 박스 64,540 · 952×776. 줄 952×176, 사이 24.
+        // 후기·동의는 목록 API와 기획이 없어 누르지 않는다. 복지 관심은 저장한 소식으로 빠졌다.
+        <div className="my-edit">
+          <AccessibleText as="h1" className="my-hist-title">내 정보 수정하기</AccessibleText>
+          <AccessibleText className="my-hub-guide">보거나 고칠 곳을 눌러 주세요.</AccessibleText>
+          <div className="my-edit-box">
             <HubRow icon={<PencilMark />} title="기본 프로필" guide="이름·마을·가입 상태" onActivate={() => setPanel('profile')} />
             <HubRow icon={<ListMark />} title="품앗이 이용 후기" guide="준비 중" disabled />
             <HubRow icon={<ListMark />} title="도움 기록" guide="도와준 일 · 도움 받은 일" onActivate={() => setPanel('help')} />
@@ -511,36 +539,56 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
         </section>
       ) : null}
       {panel === 'welfare' ? (
-        // S-35r 2212:18481. 맞춤 안내 카드는 동의 절차가 정해진 뒤에 넣는다.
-        <section className="my-hist" aria-label="복지 관심">
+        // S-35r 2212:18481. 목록 이동은 관심 목록만. 맞춤 안내와 더 보기는 아래에 둔다.
+        <section className={`my-welfare${welfarePaged ? ' is-paged' : ''}`} aria-label="복지 관심">
           <AccessibleText as="h1" className="my-hist-title">복지 관심</AccessibleText>
           <AccessibleText className="my-hist-guide">관심 등록한 복지를 다시 보거나 뺄 수 있어요.</AccessibleText>
-          {welfareError ? (
-            <AccessibleText className="my-empty my-welfare-empty">복지 관심을 불러오지 못했어요.</AccessibleText>
-          ) : null}
-          {!welfareError && welfareRows && welfareRows.length === 0 ? (
-            <AccessibleText className="my-empty my-welfare-empty">아직 관심 등록한 복지가 없어요.</AccessibleText>
-          ) : null}
           <div className="my-welfare-list">
-            {(welfareRows || []).map((row) => (
-              <article className="my-card my-welfare-card" key={row.programId}>
-                <div className="my-card-body is-plain">
-                  <div className="my-card-main">
-                    <AccessibleText as="strong">{row.title}</AccessibleText>
-                    <AccessibleText as="span">{row.savedAt}</AccessibleText>
-                  </div>
-                  <div className="my-welfare-actions">
-                    <HelpPress className="photo-teal" label="보기" onActivate={() => openSavedWelfare(row.programId)} />
-                    <HelpPress className="my-welfare-drop" label="빼기" onActivate={() => removeSavedWelfare(row.programId)} />
-                  </div>
+            {welfareError ? (
+              <AccessibleText className="my-empty my-welfare-empty">복지 관심을 불러오지 못했어요.</AccessibleText>
+            ) : null}
+            {!welfareError && welfareRows && welfareRows.length === 0 ? (
+              <AccessibleText className="my-empty my-welfare-empty">아직 관심 등록한 복지가 없어요.</AccessibleText>
+            ) : null}
+            {!welfareError && welfareShown.map((row) => (
+              <article className="my-welfare-card" key={row.programId}>
+                <div className="my-welfare-copy">
+                  <AccessibleText as="strong">{row.title}</AccessibleText>
+                  <AccessibleText as="span">{interestSavedLabel(row.savedAt)}</AccessibleText>
+                  {removeErrorId === row.programId ? (
+                    <AccessibleText className="my-welfare-error">빼지 못했어요. 다시 눌러 주세요.</AccessibleText>
+                  ) : null}
                 </div>
-                {removeErrorId === row.programId ? (
-                  <AccessibleText className="my-welfare-error">빼지 못했어요. 다시 눌러 주세요.</AccessibleText>
-                ) : null}
+                <div className="my-welfare-actions">
+                  <HelpPress className="photo-teal" label="보기" onActivate={() => openSavedWelfare(row.programId)} />
+                  <HelpPress className="my-welfare-drop" label="빼기" onActivate={() => removeSavedWelfare(row.programId)} />
+                </div>
               </article>
             ))}
           </div>
-          <HelpPress className="photo-teal my-welfare-more" label="복지 혜택 더 보기" onActivate={() => goToScreen('W-01')} />
+          {welfarePaged ? (
+            <div className="my-welfare-pager">
+              <HelpPress className="photo-notice-page" label="이전" disabled={welfareSafe <= 0} onActivate={() => setWelfarePage(welfareSafe - 1)} />
+              <AccessibleText className="photo-notice-page-label">{`${welfareSafe + 1} / ${welfareCount}쪽`}</AccessibleText>
+              <HelpPress className="photo-notice-page" label="다음" disabled={welfareSafe >= welfareCount - 1} onActivate={() => setWelfarePage(welfareSafe + 1)} />
+            </div>
+          ) : null}
+          <div className="my-welfare-tail">
+            <AccessibleText as="h2" className="my-welfare-facts-title">맞춤 안내에 쓰는 정보</AccessibleText>
+            <div className="my-welfare-facts">
+              {WELFARE_FACTS.map((fact) => {
+                const chip = categoryValueChip(null);
+                return (
+                  <div className="my-welfare-fact" key={fact.fieldCode}>
+                    <AccessibleText as="span" className="my-welfare-fact-label">{fact.label}</AccessibleText>
+                    <AccessibleText as="span" className={`my-welfare-chip${chip === '예' ? ' is-yes' : ' is-unknown'}`}>{chip}</AccessibleText>
+                    <HelpPress className="my-welfare-change" label="바꾸기" />
+                  </div>
+                );
+              })}
+            </div>
+            <HelpPress className="photo-teal my-welfare-more" label="복지 혜택 더 보기" onActivate={() => goToScreen('W-01')} />
+          </div>
         </section>
       ) : null}
 
@@ -590,19 +638,19 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
               ))}
             </div>
           ) : null}
-          {listError ? (
-            <AccessibleText className="my-empty my-welfare-empty">신청 내역을 불러오지 못했어요.</AccessibleText>
-          ) : null}
-          {!listError && rows && shown.length === 0 ? (
-            <AccessibleText className="my-empty my-welfare-empty">아직 신청한 내역이 없어요.</AccessibleText>
-          ) : null}
-          {!listError && pageRows.length ? (
+          {rows || listError ? (
             <div className="my-hist-list">
-              {pageRows.map((row, index) => (
+              {listError ? (
+                <AccessibleText className="my-empty">신청 내역을 불러오지 못했어요.</AccessibleText>
+              ) : null}
+              {!listError && shown.length === 0 ? (
+                <AccessibleText className="my-empty">아직 신청한 내역이 없어요.</AccessibleText>
+              ) : null}
+              {!listError && pageRows.map((row, index) => (
                 <HistoryRow
                   key={`${row.category}-${row.id || index}-${index}`}
                   row={row}
-                  onOpen={row.category === 'MARKET' ? () => { setVisit(row); setPanel('visit'); } : null}
+                  onOpen={row.category === 'MARKET' ? () => { setVisit(row); setVisitPage(0); setPanel('visit'); } : null}
                 />
               ))}
             </div>
@@ -622,10 +670,10 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
           <AccessibleText className="my-hist-title">{visit.title}</AccessibleText>
           <AccessibleText className="my-hist-guide">이날 주문한 장바구니예요.</AccessibleText>
           <div className="my-visit-body">
-            <div className="my-file-scroll">
+            <div className="my-file-page">
               {(visit.items || []).length === 0 ? (
                 <AccessibleText className="my-empty">이날 주문한 품목이 없어요.</AccessibleText>
-              ) : (visit.items || []).map((line, index) => (
+              ) : visitView.items.map((line, index) => (
                 <article key={`${line.id || line.name}-${index}`} className="my-card">
                   <div className="my-card-body is-plain">
                     <div className="my-card-main">
@@ -636,6 +684,13 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
                   </div>
                 </article>
               ))}
+              {visitView.count > 1 ? (
+                <div className="photo-notice-pager">
+                  <HelpPress className="photo-notice-page" label="이전" disabled={visitView.page <= 0} onActivate={() => setVisitPage(visitView.page - 1)} />
+                  <AccessibleText className="photo-notice-page-label">{`${visitView.page + 1} / ${visitView.count}쪽`}</AccessibleText>
+                  <HelpPress className="photo-notice-page" label="다음" disabled={visitView.page >= visitView.count - 1} onActivate={() => setVisitPage(visitView.page + 1)} />
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
