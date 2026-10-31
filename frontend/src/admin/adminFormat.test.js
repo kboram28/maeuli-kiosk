@@ -8,6 +8,7 @@ import {
 } from './adminFormat';
 import { activeMenuKey, canOpenRoute, homePathFor, menuItems, parseRoute } from './adminRoutes';
 import { refreshDelayMs } from './adminClient';
+import { deviceLabel, faceLockLeftText } from './screens/FaceLockCard';
 
 // pickup-list 응답 예시 (서버 market_admin.pickup_list 모양 그대로)
 const S = (code, label) => ({ code, label });
@@ -307,5 +308,18 @@ describe('관리자 로그인 자동 연장 시점', () => {
   it('만료 시각을 모르면 연장하지 않는다(null)', () => {
     expect(refreshDelayMs(undefined, now)).toBeNull();
     expect(refreshDelayMs('엉뚱한 값', now)).toBeNull();
+  });
+});
+
+describe('단말 얼굴 잠금 카드 (ADM-10 아래)', () => {
+  it('단말 이름 = 마을 + 키오스크 + 번호 끝 4자리', () => {
+    expect(deviceLabel({ device_id: '10000000-0000-4000-8000-000000000001', village_name: '가상마을' })).toBe('가상마을 키오스크 ·0001');
+    expect(deviceLabel({ device_id: '', village_name: '' })).toBe('마을 미상 키오스크');
+  });
+  it('남은 시간 글자', () => {
+    expect(faceLockLeftText(420)).toBe('약 7분 남음');
+    expect(faceLockLeftText(61)).toBe('약 2분 남음');
+    expect(faceLockLeftText(30)).toBe('1분 안에 풀려요');
+    expect(faceLockLeftText(null)).toBe('');
   });
 });

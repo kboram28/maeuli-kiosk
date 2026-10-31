@@ -7,6 +7,7 @@
 //   · 서버는 처리 완료된 요청을 주지 않는다 → 「처리할 요청」 하나만 보여 준다(처리 완료·전체 탭 없음)
 //   · 응답에 처리 시각·접수 경로가 없다 → 그 칸은 빼고, 대신 서버 요약(summary_text)을 보여 준다
 //   · API 가 없는 옛 서버(404/405)면: 안내 띠 + 잠긴 회원(MBR-02 locked=true)으로 대신 보여 준다
+//   · 아래 카드(FaceLockCard) = 잠금 규칙 + 단말 얼굴 잠금 목록·[얼굴 잠금 풀기] (10/31)
 //   · [잠금 해제] = API-MBR-05. 서버가 열린 요청을 RESOLVED 로 닫으므로 다시 불러오면 목록에서 빠진다
 import { useState } from 'react';
 import { useAdmin } from '../adminContext';
@@ -14,6 +15,7 @@ import { listAllMembers, listUnlockRequests } from '../adminApi';
 import { formatOrderTime } from '../adminFormat';
 import { navigate } from '../adminRoutes';
 import { Badge, Banner, Button, Card, LoadState, useAsync } from '../AdminUi';
+import FaceLockCard from './FaceLockCard';
 import UnlockModal from './UnlockModal';
 
 // 서버가 주는 열린 요청의 상태 두 가지 (그 밖의 값이 오면 글자 그대로 회색)
@@ -82,6 +84,8 @@ export default function UnlockRequestsScreen() {
           </table>
         )}
       </Card>
+      {/* 아래 카드: 잠금 규칙 + 단말 얼굴 잠금 목록·풀기 (BE 261030 kiosk-devices) */}
+      <FaceLockCard />
       {target && (
         <UnlockModal
           memberId={target.memberId}

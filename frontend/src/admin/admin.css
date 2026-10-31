@@ -291,3 +291,18 @@ button.adm-kpi:hover { border-color: var(--adm-point); }
   .adm-row2 { flex-direction: column; }
   .adm-table { display: block; overflow-x: auto; }
 }
+
+/* ADM-10 아래 카드 — 잠금 규칙 3단계 + 단말 얼굴 잠금 (10/31) */
+.adm-lock-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; list-style: none; padding: 0; margin: 12px 0 16px; }
+.adm-lock-steps li { background: var(--adm-bg); border: 1px solid #e3e5e7; border-radius: 10px; padding: 12px 14px; font-size: 13px; color: var(--adm-sub); }
+.adm-lock-steps li strong { display: block; font-size: 15px; color: #222; margin-bottom: 4px; }
+.adm-lock-steps li.is-red { background: var(--adm-red-soft); border-color: #f2c4c4; }
+.adm-lock-steps li.is-red strong { color: #c62828; }
+.adm-facelock { background: #eef5ff; border: 1px solid #cfe0f7; border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; }
+.adm-facelock__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.adm-facelock__head > strong { font-size: 16px; color: #0d47a1; }
+.adm-facelock__head > .adm-btn { margin-left: auto; }
+.adm-facelock .adm-table td { background: #fff; }
+.adm-facelock .adm-table tr.is-danger td { background: var(--adm-red-soft); }
+.adm-small { font-size: 12px; margin-top: 10px; }
+@media (max-width: 900px) { .adm-lock-steps { grid-template-columns: 1fr; } }
