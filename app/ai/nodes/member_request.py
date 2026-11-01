@@ -545,7 +545,7 @@ def route_after_feedback_service(state: AppState):  # (라우팅 함수) categor
     return state.get("feedback_next") or "wait"
 
 
-def wait_for_answer(question: str, action: str = "FEEDBACK_DETAIL") -> dict:  # [AI 추가] 261031
+def wait_for_answer(feedback: dict, question: str, action: str = "FEEDBACK_DETAIL") -> dict:  # [AI 추가] 261031 [백엔드 수정] 261102 — feedback은 호출부(feedback_category_node) 지역변수라 전역에서 못 보여서 NameError 나던 것을 인자로 받게 수정
     return {"response": question, "action": action, "feedback_state": feedback, "feedback_next": "wait"}
 
 def feedback_category_node(state: AppState):  # [AI 수정] 261031 평가(sentiment)와 문제 종류(category)를 함께 분류해 다음 질문을 정한다
@@ -567,9 +567,9 @@ def feedback_category_node(state: AppState):  # [AI 수정] 261031 평가(sentim
     # 평가도 문제도 드러나지 않은 말("후기 남길래요")은 후기 내용이 아니므로 저장하지 않고 중립적으로 묻는다
     if sentiment == "UNKNOWN" and category == "UNKNOWN":  # [AI 수정] 261031
         if not asked:
-            return wait_for_answer(FEEDBACK_NEUTRAL_QUESTION, "FEEDBACK_CATEGORY")
+            return wait_for_answer(feedback, FEEDBACK_NEUTRAL_QUESTION, "FEEDBACK_CATEGORY")
         feedback["category"] = "other"  # 물어봤는데도 모르면 기타로 받고 내용을 듣는다 (이장님이 내용을 보고 판단한다)
-        return wait_for_answer(FEEDBACK_OPEN_QUESTION)
+        return wait_for_answer(feedback, FEEDBACK_OPEN_QUESTION)
 
     # 평가나 문제가 드러난 말은 그 자체로 내용이므로 요약에 함께 쓴다
     feedback["details"] = [*feedback.get("details", []), *messages]
@@ -577,12 +577,12 @@ def feedback_category_node(state: AppState):  # [AI 수정] 261031 평가(sentim
     feedback["category"] = category if category in FEEDBACK_PROBLEM_CATEGORIES else "other"
 
     if category in FEEDBACK_PROBLEM_CATEGORIES:
-        return wait_for_answer(FEEDBACK_DETAIL_QUESTION)
+        return wait_for_answer(feedback, FEEDBACK_DETAIL_QUESTION)
     if sentiment in ("positive", "neutral"):  # 문제 정보를 요구하지 않는다. 내용이 부족하면 요약 노드가 평가에 맞춰 묻는다
         return {"feedback_state": feedback, "feedback_next": "summary"}
     if sentiment == "negative":
-        return wait_for_answer(FEEDBACK_SENTIMENT_QUESTIONS["negative"])
-    return wait_for_answer(FEEDBACK_DETAIL_QUESTION)  # 혼합, 평가 없는 건의
+        return wait_for_answer(feedback, FEEDBACK_SENTIMENT_QUESTIONS["negative"])
+    return wait_for_answer(feedback, FEEDBACK_DETAIL_QUESTION)  # 혼합, 평가 없는 건의
 
 def route_after_feedback_category(state: AppState):  # (라우팅 함수) summary, wait [AI 추가] 261031
     return state.get("feedback_next") or "wait"
