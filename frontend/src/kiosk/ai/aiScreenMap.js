@@ -8,6 +8,7 @@ export const AI_SCREEN_MAP = {
   'C-06': { to: 'S-04h', member: false }, // 지자체 공지 목록 (AI action OPEN_LOCAL_GOV_NOTICE_LIST)
   'C-07': { to: 'S-04i', member: false }, // 이장 공지 목록 (AI action OPEN_VILLAGE_HEAD_NOTICE_LIST)
   'W-01': { to: 'S-30', member: false }, // 복지소식 목록 (AI action OPEN_WELFARE_NOTICE_LIST)
+  'W-02': { to: 'S-31', member: false }, // 복지 상세 (AI action SHOW_WELFARE_ANSWER). 어느 사업인지는 focus_record_id
   'E-02': { to: 'S-10', member: true }, // 품앗이 모집 입력 시작
   'E-03a': { to: 'S-10c', member: true }, // 인원·준비물. RUN077
   'E-06': { to: 'S-14', member: false }, // 품앗이 지원 목록
@@ -52,6 +53,7 @@ export const KNOWN_AI_ACTIONS = [
   'OPEN_LOCAL_GOV_NOTICE_LIST', // 지자체 공지 목록(C-06)
   'OPEN_VILLAGE_HEAD_NOTICE_LIST', // 이장 공지 목록(C-07)
   'OPEN_WELFARE_NOTICE_LIST', // 복지소식 목록(W-01)
+  'SHOW_WELFARE_ANSWER', // 복지 상세(W-02) — 번호로 고른 사업
   'market_cancel_selection', // 구매 취소할 물건을 고르는 중. 확인 단계와 같이 소문자로 알아본다.
   'market_cancel_confirm',
   'MARKET_CANCEL_KEPT',

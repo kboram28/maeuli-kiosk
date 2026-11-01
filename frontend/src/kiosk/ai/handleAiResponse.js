@@ -1,15 +1,15 @@
 // AI 응답으로 화면만 옮긴다. 모집·지원·주문 저장은 여기서 다시 부르지 않는다.
 // 듣기(voice)와 화면 컴포넌트는 가져오지 않는다. 이동에 필요한 흐름만 쓴다.
 import { goIfMember, isMember, openIdentityHere } from '../../guestAccess';
-import { HELP_DRAFT_KEY, HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_VERSION_KEY } from '../../kioskSession';
+import { HELP_DRAFT_KEY, HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSession';
 import { goToScreen, getScreenFromUrl, resolveScreen } from '../../screenFlow';
 import { endSession } from '../session/endSession';
 import { AI_RECORD_FALLBACK, AI_SCREEN_MAP, HELP_RESULT_ACTIONS, KNOWN_AI_ACTIONS } from './aiScreenMap';
 import { clearAiHandoff, readAiHandoff, writeAiHandoff } from './aiHandoff';
 import { helpDraftFromAi } from './helpDraftFromAi';
 import { helpAlreadyFromChat, helpApplyFromChat } from './helpApply';
-import { marketCancelFromChat } from './marketCancel';
-import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, emit } from '../events';
+import { marketCancelCandidatesFromChat, marketCancelFromChat } from './marketCancel';
+import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, emit } from '../events';
 import { clearSignupDraft } from '../signup/signupDraft'; // 회원가입 입력 지우기 (메뉴 [회원가입] 버튼과 같은 함수)
 import { readMarketCart, saveMarketCart } from '../../marketCart';
 let endStarted = false;
@@ -86,6 +86,13 @@ function closeMarketCancel() {
   const saved = readAiHandoff();
   if (saved?.load === 'marketCancel') clearAiHandoff();
   emit(MARKET_CANCEL_CLOSE);
+}
+
+// 왜: 다른 답으로 넘어가면 번호 목록이 남아 확인 팝업과 겹치면 안 된다.
+function closeMarketCancelPick() {
+  const saved = readAiHandoff();
+  if (saved?.load === 'marketCancelPick') clearAiHandoff();
+  emit(MARKET_CANCEL_PICK_CLOSE);
 }
 
 function openHelpDetail(res, audio) {
@@ -187,9 +194,30 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
   // AI가 연 화면에서는 답을 이어서 읽게 한다.
   const audio = fromAi ? { keepAudio: true } : {};
 
-  // 취소 확인이면 신청내역 위에 팝업을 연다. 다른 답이면 그 팝업을 닫는다.
-  if (action === 'market_cancel_confirm') return openMarketCancel(res, audio);
+  // 취소 확인이면 후보 목록을 닫고 신청내역 위에 확인 팝업을 연다.
+  if (action === 'market_cancel_confirm') {
+    closeMarketCancelPick();
+    return openMarketCancel(res, audio);
+  }
+
+  // 후보가 여러 개면 번호 목록을 연다. 연달아 오면 닫지 않고 새 후보로 바꿔 그린다.
+  if (action === 'market_cancel_selection') {
+    const candidates = marketCancelCandidatesFromChat(res);
+    if (candidates.length) {
+      closeMarketCancel();
+      writeAiHandoff({ load: 'marketCancelPick', candidates });
+      emit(MARKET_CANCEL_PICK, candidates);
+      if (isMember() && getScreenFromUrl() === 'D-06') {
+        window.dispatchEvent(new Event('kiosk-market-refresh'));
+        return 'D-06';
+      }
+      return goMemberScreen('D-06', audio);
+    }
+  }
+
+  // 다른 답이면 확인 팝업과 후보 목록을 닫는다. 후보가 0개면 목록만 다시 읽는다.
   closeMarketCancel();
+  closeMarketCancelPick();
 
   // 지원할 품앗이가 정해지면 함께하기 상세로 연다.
   const helpDetail = openHelpDetail(res, audio);
@@ -242,6 +270,19 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
       window.sessionStorage.setItem(NOTICE_ID_KEY, String(noticeId));
       window.sessionStorage.setItem(NOTICE_VERSION_KEY, String(versionNo));
       target = 'C-02';
+    }
+  }
+  // 복지 사업 ID 가 오면 그 사업 상세(W-02)를 연다. 공지 상세가 NOTICE_ID_KEY 를 쓰는 것과 같다.
+  if (target === 'W-02') {
+    const programId = field(res, 'focusRecordId');
+    if (!programId) {
+      goToScreen('W-01', audio);
+      return getScreenFromUrl();
+    }
+    window.sessionStorage.setItem(WELFARE_ID_KEY, String(programId));
+    if (getScreenFromUrl() === 'W-02') {
+      window.dispatchEvent(new Event('kiosk-welfare-refresh'));
+      return 'W-02';
     }
   }
 

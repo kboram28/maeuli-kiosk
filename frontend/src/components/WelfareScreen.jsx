@@ -179,11 +179,24 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
   const [saveError, setSaveError] = useState(false);
   // 처음에는 신청 기간·방법 항목. 「요약 보기」를 누르면 쉬운 말로 바꾼다. 공지 상세와 같다.
   const [showSummary, setShowSummary] = useState(false);
+  // 왜: 상세를 보는 중에 다른 번호를 말하면 같은 화면에서 그 사업을 다시 읽는다.
+  const [reloadKey, setReloadKey] = useState(0);
   const isSubmittingRef = useRef(false);
   useSpokenLines(failed, ['잠시 문제가 생겼어요', '지금은 복지 정보를 불러오지 못했어요.']);
   useSpokenLines(saveError, ['저장하지 못했어요. 다시 눌러 주세요.']);
 
   useEffect(() => {
+    const onRefresh = () => setReloadKey((key) => key + 1);
+    window.addEventListener('kiosk-welfare-refresh', onRefresh);
+    return () => window.removeEventListener('kiosk-welfare-refresh', onRefresh);
+  }, []);
+
+  useEffect(() => {
+    // 왜: 다른 사업으로 바꿀 때 이전 요약·저장 표시가 남지 않게 처음 상태로 되돌린다.
+    setItem(null);
+    setFailed(false);
+    setSaved(false);
+    setShowSummary(false);
     const programId = window.sessionStorage.getItem(WELFARE_ID_KEY);
     if (!programId) {
       setFailed(true);
@@ -212,7 +225,7 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
         });
     }
     return () => { alive = false; };
-  }, []);
+  }, [reloadKey]);
 
   const saveInterest = async () => {
     if (saved) return;

@@ -1,4 +1,5 @@
 // 취소 확인 문장·응답에서 팝업에 넣을 방문일, 품목, 예상금액·ID를 뽑는다.
+import { toKoreanDate, weekdayShort } from '../../helpFormat';
 
 const ASK = '이 주문을 정말 취소할까요?';
 
@@ -79,4 +80,63 @@ export function marketCancelFromChat(res) {
     };
   }
   return marketCancelFromResponse(res?.response);
+}
+
+function candidateAmountLabel(amount) {
+  if (amount == null || amount === '' || Number.isNaN(Number(amount))) return '';
+  return `${Number(amount).toLocaleString('ko-KR')}원`;
+}
+
+// 왜: 「신라면 1묶음」처럼 이름과 수량·단위를 붙여야 같은 상품의 다른 방문일과 구분된다.
+function candidateItemLabel(productName, quantity, unit) {
+  const name = String(productName || '').trim();
+  const qty = quantity == null || quantity === '' ? '' : String(quantity).trim();
+  const unitText = unit == null || unit === '' ? '' : String(unit).trim();
+  return [name, `${qty}${unitText}`].filter(Boolean).join(' ');
+}
+
+// 왜: 같은 물건이 여러 방문일에 있으면 짧은 요일로 구분한다. 날짜 글자는 helpFormat과 같다.
+function candidateVisitLabel(isoDate) {
+  const day = String(isoDate || '').slice(0, 10);
+  const text = toKoreanDate(day);
+  const week = weekdayShort(day);
+  if (!text) return '';
+  return week ? `${text} (${week}) 방문` : `${text} 방문`;
+}
+
+/**
+ * market_cancel_selection 응답의 market_cancel_candidates → 화면용 후보 목록.
+ * BE 모양: [{ no, item_ids, visit_id, visit_date, product_name, quantity, unit, expected_amount }]
+ * no 는 AI가 말한 번호 그대로 쓴다. 없는 줄은 버리고 no 순으로 정렬한다.
+ * 후보가 없거나 배열이 아니면 [] — 화면은 팝업을 열지 않는다.
+ */
+export function marketCancelCandidatesFromChat(res) {
+  const raw = res?.market_cancel_candidates ?? res?.marketCancelCandidates;
+  if (!Array.isArray(raw)) return [];
+  const rows = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    if (item.no == null || item.no === '') continue;
+    const visitDate = String(item.visit_date ?? item.visitDate ?? '').slice(0, 10);
+    const productName = String(item.product_name ?? item.productName ?? '').trim();
+    const quantity = item.quantity ?? null;
+    const unit = item.unit ?? '';
+    const expectedAmount = item.expected_amount ?? item.expectedAmount ?? null;
+    rows.push({
+      no: item.no,
+      itemIds: normalizeCancelItemIds(item.item_ids ?? item.itemIds),
+      visitId: String(item.visit_id ?? item.visitId ?? '').trim(),
+      visitDate,
+      productName,
+      quantity,
+      unit,
+      expectedAmount,
+      visitLabel: candidateVisitLabel(visitDate),
+      itemLabel: candidateItemLabel(productName, quantity, unit),
+      amountLabel: candidateAmountLabel(expectedAmount),
+    });
+  }
+  // 왜: 다시 번호를 매기면 주민이 말한 번호와 화면 번호가 어긋난다.
+  rows.sort((a, b) => Number(a.no) - Number(b.no));
+  return rows;
 }

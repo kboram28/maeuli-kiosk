@@ -5170,6 +5170,55 @@ button {
   margin: 0;
 }
 
+.market-cancel-pick-list {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  margin-top: 28px;
+}
+
+.market-cancel-pick-row {
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 88px;
+  padding: 0 20px;
+  border: 2px solid #d5d8db;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--color-text);
+  font-size: 36px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.market-cancel-pick-no {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #1b6e4f;
+  color: #fff;
+  font-size: 28px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.market-cancel-pick-text,
+.market-cancel-pick-amount {
+  font-size: 36px;
+  line-height: 1.35;
+}
+
+.market-cancel-pick-amount {
+  text-align: right;
+}
+
+.market-cancel-pick-row:disabled {
+  opacity: 0.5;
+}
+
 .notice-stage .market-cancel-actions .notice-ghost,
 .notice-stage .market-cancel-actions .notice-primary {
   width: auto;

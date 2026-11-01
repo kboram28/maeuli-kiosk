@@ -55,7 +55,7 @@ import {
   pageWindow,
 } from '../kiosk/market/marketLine';
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
-import { AI_REPLY, MARKET_CANCEL, MARKET_CANCEL_CLOSE, emit, on } from '../kiosk/events';
+import { AI_REPLY, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, emit, on } from '../kiosk/events';
 import { goToScreen } from '../screenFlow';
 import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
@@ -524,6 +524,48 @@ function editUntilText(item, visitList) {
   return `${num('day')}일 (${kstWeek(due)}) ${hourPhrase(num('hour'))}까지 고칠 수 있어요`;
 }
 
+// 왜: 후보 팝업은 스크롤 없이 한 쪽에 4줄만 보여 준다.
+const CANCEL_PICK_PAGE_SIZE = 4;
+
+function CancelPickModal({ rows, page, busy, onPage, onPick, onClose }) {
+  const view = pageWindow(rows, page, CANCEL_PICK_PAGE_SIZE);
+  return (
+    <div className="home-modal-layer" role="presentation">
+      {/* 왜: 번호를 말해야 하므로 이 팝업이 떠 있어도 마이크는 계속 듣는다 */}
+      <div
+        className="home-modal market-cancel-modal"
+        data-voice-allowed
+        data-geometry-lock
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="market-cancel-pick-title"
+      >
+        <AccessibleText id="market-cancel-pick-title" className="home-modal-title">어느 물건을 취소할까요?</AccessibleText>
+        <AccessibleText className="home-modal-caption">번호를 말하거나 눌러 주세요</AccessibleText>
+        <div className="market-cancel-pick-list">
+          {view.items.map((row) => (
+            <button
+              key={`${row.no}-${row.visitId}-${row.itemIds.join(',')}`}
+              type="button"
+              className="market-cancel-pick-row"
+              disabled={busy}
+              onClick={() => onPick(row.no)}
+            >
+              <span className="market-cancel-pick-no">{row.no}</span>
+              <AccessibleText as="span" className="market-cancel-pick-text">{`${row.visitLabel} · ${row.itemLabel}`}</AccessibleText>
+              <AccessibleText as="span" className="market-cancel-pick-amount">{row.amountLabel}</AccessibleText>
+            </button>
+          ))}
+        </div>
+        <CartPager page={view.page} count={view.count} onPage={onPage} />
+        <div className="common-modal-actions market-cancel-actions">
+          <HelpPress className="notice-ghost" label="닫기" disabled={busy} onActivate={onClose} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CartPager({ page, count, onPage }) {
   // 한 쪽에 다 들어가면 쪽 넘김을 그리지 않는다. 0쪽 표시를 막는다.
   if (count < 2) return null;
@@ -636,6 +678,11 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   // AI가 "이 주문을 정말 취소할까요?"라고 하면 검증된 방문·품목 ID로 연다.
   const [aiCancel, setAiCancel] = useState(null);
   const [aiCancelBusy, setAiCancelBusy] = useState(false);
+  // 취소 후보가 여러 개일 때의 번호 목록. null 이면 팝업을 열지 않는다.
+  const [cancelPick, setCancelPick] = useState(null);
+  const [cancelPickPage, setCancelPickPage] = useState(0);
+  const [cancelPickBusy, setCancelPickBusy] = useState(false);
+  const cancelPickLockRef = useRef(false);
   // 왜: 터치·음성이 겹쳐도 「네, 취소할래요」가 한 번만 나가게 잠근다
   const aiCancelLockRef = useRef(false);
   // 왜: 목록을 아직 못 읽었을 때 AI 취소 detail을 잠깐 들고 있는다
@@ -752,6 +799,41 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       offClose();
     };
   }, [mode, historyReady, requests, tryOpenAiCancel, unlockAiCancel]);
+
+  useEffect(() => {
+    // 왜: 확인 팝업이 열리면 번호 목록과 겹치지 않게 닫는다.
+    if (aiCancel) setCancelPick(null);
+  }, [aiCancel]);
+
+  useEffect(() => {
+    // 비회원이거나 신청내역을 떠나면 번호 목록만 숨긴다. 아직 안 연 D-06이 읽도록 저장값은 둔다.
+    if (mode !== 'history' || !member) {
+      setCancelPick(null);
+      return undefined;
+    }
+    const openPick = (list) => {
+      if (!Array.isArray(list) || !list.length) {
+        setCancelPick(null);
+        return;
+      }
+      cancelPickLockRef.current = false;
+      setCancelPickBusy(false);
+      setCancelPickPage(0);
+      setCancelPick(list);
+    };
+    const saved = readAiHandoff();
+    if (saved?.load === 'marketCancelPick') openPick(saved.candidates);
+    const offOpen = on(MARKET_CANCEL_PICK, (event) => openPick(event.detail));
+    const offClose = on(MARKET_CANCEL_PICK_CLOSE, () => {
+      cancelPickLockRef.current = false;
+      setCancelPickBusy(false);
+      setCancelPick(null);
+    });
+    return () => {
+      offOpen();
+      offClose();
+    };
+  }, [mode, member]);
 
   // AI가 이미 넣은 주문이면 장바구니에 남은 값이 아니라 내 주문에서 그 번호를 찾는다.
   useEffect(() => {
@@ -1714,6 +1796,28 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 onRemove={setDropTarget}
                 onClose={() => goToScreen('D-01')}
               />
+              {cancelPick?.length && !aiCancel ? (
+                <CancelPickModal
+                  rows={cancelPick}
+                  page={cancelPickPage}
+                  busy={cancelPickBusy}
+                  onPage={setCancelPickPage}
+                  onPick={(no) => {
+                    if (cancelPickLockRef.current || cancelPickBusy) return;
+                    cancelPickLockRef.current = true;
+                    setCancelPickBusy(true);
+                    emit(AI_REPLY, { text: `${no}번` });
+                  }}
+                  onClose={() => {
+                    if (cancelPickLockRef.current || cancelPickBusy) return;
+                    cancelPickLockRef.current = true;
+                    setCancelPickBusy(true);
+                    clearAiHandoff();
+                    setCancelPick(null);
+                    emit(AI_REPLY, { text: '아니요' });
+                  }}
+                />
+              ) : null}
               {aiCancel ? (
                 <div className="home-modal-layer" role="presentation">
                   {/* 왜: 확인 팝업은 음성 예외가 아니다 — data-voice-allowed를 붙이지 않아 마이크를 멈춘다 */}

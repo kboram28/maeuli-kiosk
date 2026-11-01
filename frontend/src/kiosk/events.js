@@ -14,6 +14,9 @@ export const SESSION_ENDED = 'kiosk-session-ended';
 // 주문 취소 확인 팝업. 화면은 이 신호로만 열고 닫는다.
 export const MARKET_CANCEL = 'kiosk-market-cancel';
 export const MARKET_CANCEL_CLOSE = 'kiosk-market-cancel-close';
+// 취소 후보가 여러 개일 때 D-06 위에 번호 목록을 연다. TTS가 목록을 읽지 않아 화면이 유일한 안내다.
+export const MARKET_CANCEL_PICK = 'kiosk-market-cancel-pick';
+export const MARKET_CANCEL_PICK_CLOSE = 'kiosk-market-cancel-pick-close';
 // 팝업 버튼이 고른 말. 듣기 없이 같은 대화로 보낸다.
 export const AI_REPLY = 'kiosk-ai-reply';
 // 지원할 품앗이 상세. 목록이 번호를 찾은 뒤 함께하기 상세로 연다.
