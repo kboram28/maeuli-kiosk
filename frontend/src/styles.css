@@ -5170,53 +5170,147 @@ button {
   margin: 0;
 }
 
+.market-cancel-pick-card {
+  position: absolute; /* Figma S-24p */
+  left: 64px; /* Figma S-24p */
+  top: 217px; /* Figma S-24p */
+  box-sizing: border-box; /* Figma S-24p */
+  width: 952px; /* Figma S-24p */
+  height: 936px; /* Figma S-24p */
+  overflow: hidden; /* Figma S-24p */
+  border: 1px solid #bfd6c9; /* Figma S-24p */
+  border-radius: 28px; /* Figma S-24p */
+  background: rgba(247, 251, 245, 0.98); /* Figma S-24p */
+}
+
+.market-cancel-pick-title {
+  position: absolute; /* Figma S-24p */
+  top: 48px; /* Figma S-24p */
+  left: 48px; /* Figma S-24p */
+  width: 856px; /* Figma S-24p */
+  margin: 0; /* Figma S-24p */
+  color: #1b3529; /* Figma S-24p */
+  font-size: 56px; /* Figma S-24p */
+  font-weight: 700; /* Figma S-24p */
+  line-height: 78px; /* Figma S-24p */
+  text-align: center; /* Figma S-24p */
+}
+
+.market-cancel-pick-guide {
+  position: absolute; /* Figma S-24p */
+  top: 142px; /* Figma S-24p */
+  left: 48px; /* Figma S-24p */
+  width: 856px; /* Figma S-24p */
+  margin: 0; /* Figma S-24p */
+  color: #1b3529; /* Figma S-24p */
+  font-size: 32px; /* Figma S-24p */
+  font-weight: 700; /* Figma S-24p */
+  line-height: 32px; /* Figma S-24p */
+  text-align: center; /* Figma S-24p */
+}
+
 .market-cancel-pick-list {
-  display: grid;
-  gap: 12px;
-  width: 100%;
-  margin-top: 28px;
+  position: absolute; /* Figma S-24p */
+  top: 198px; /* Figma S-24p */
+  left: 48px; /* Figma S-24p */
+  width: 856px; /* Figma S-24p */
+  height: 496px; /* Figma S-24p */
+  display: grid; /* Figma S-24p */
+  grid-template-rows: repeat(4, 112px); /* Figma S-24p */
+  gap: 16px; /* Figma S-24p */
 }
 
 .market-cancel-pick-row {
-  display: grid;
-  grid-template-columns: 56px 1fr auto;
-  align-items: center;
-  gap: 16px;
-  min-height: 88px;
-  padding: 0 20px;
-  border: 2px solid #d5d8db;
-  border-radius: 16px;
-  background: #fff;
-  color: var(--color-text);
-  font-size: 36px;
-  line-height: 1.35;
-  text-align: left;
+  display: grid; /* Figma S-24p */
+  grid-template-columns: 72px 1fr auto; /* Figma S-24p */
+  align-items: center; /* Figma S-24p */
+  column-gap: 24px; /* Figma S-24p */
+  box-sizing: border-box; /* Figma S-24p */
+  width: 856px; /* Figma S-24p */
+  height: 112px; /* Figma S-24p */
+  margin: 0; /* Figma S-24p */
+  padding: 0 24px; /* Figma S-24p */
+  border: 2px solid #BFD6C9; /* Figma S-24p */
+  border-radius: 20px; /* Figma S-24p */
+  background: #fff; /* Figma S-24p */
+  text-align: left; /* Figma S-24p */
+  cursor: pointer; /* Figma S-24p */
+  font: inherit; /* Figma S-24p */
 }
 
 .market-cancel-pick-no {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: #1b6e4f;
-  color: #fff;
-  font-size: 28px;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
+  width: 72px; /* Figma S-24p */
+  height: 72px; /* Figma S-24p */
+  border-radius: 50%; /* Figma S-24p */
+  background: #064B57; /* Figma S-24p */
+  color: #fff; /* Figma S-24p */
+  font-size: 40px; /* Figma S-24p */
+  font-weight: 700; /* Figma S-24p */
+  line-height: 72px; /* Figma S-24p */
+  display: grid; /* Figma S-24p */
+  place-items: center; /* Figma S-24p */
 }
 
-.market-cancel-pick-text,
-.market-cancel-pick-amount {
-  font-size: 36px;
-  line-height: 1.35;
+.market-cancel-pick-copy {
+  display: flex; /* Figma S-24p */
+  flex-direction: column; /* Figma S-24p */
+  justify-content: center; /* Figma S-24p */
+  gap: 6px; /* Figma S-24p */
+  min-width: 0; /* Figma S-24p */
+}
+
+.market-cancel-pick-visit {
+  font-size: 28px; /* Figma S-24p */
+  font-weight: 500; /* Figma S-24p */
+  line-height: 28px; /* Figma S-24p */
+  color: #60756A; /* Figma S-24p */
+}
+
+.market-cancel-pick-item {
+  font-size: 38px; /* Figma S-24p */
+  font-weight: 700; /* Figma S-24p */
+  line-height: 38px; /* Figma S-24p */
+  color: #1B3529; /* Figma S-24p */
 }
 
 .market-cancel-pick-amount {
-  text-align: right;
+  font-size: 36px; /* Figma S-24p */
+  font-weight: 400; /* Figma S-24p */
+  line-height: 36px; /* Figma S-24p */
+  color: #1B3529; /* Figma S-24p */
+  text-align: right; /* Figma S-24p */
 }
 
 .market-cancel-pick-row:disabled {
-  opacity: 0.5;
+  opacity: .5; /* Figma S-24p */
+}
+
+.market-cancel-pick-pager {
+  position: absolute; /* Figma S-24p */
+  top: 718px; /* Figma S-24p */
+  left: 0; /* Figma S-24p */
+  display: flex; /* Figma S-24p */
+  align-items: center; /* Figma S-24p */
+  justify-content: center; /* Figma S-24p */
+  width: 952px; /* Figma S-24p */
+  height: 56px; /* Figma S-24p */
+}
+
+.market-cancel-pick-actions {
+  position: absolute; /* Figma S-24p */
+  top: 811px; /* Figma S-24p */
+  left: 0; /* Figma S-24p */
+  display: flex; /* Figma S-24p */
+  justify-content: center; /* Figma S-24p */
+  width: 952px; /* Figma S-24p */
+  height: 72px; /* Figma S-24p */
+}
+
+.market-cancel-pick-close.notice-ghost {
+  width: 408px; /* Figma S-24p */
+  height: 72px; /* Figma S-24p */
+  min-height: 72px; /* Figma S-24p */
+  padding: 0; /* Figma S-24p */
 }
 
 .notice-stage .market-cancel-actions .notice-ghost,

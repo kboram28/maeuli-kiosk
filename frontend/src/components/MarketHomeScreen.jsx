@@ -530,18 +530,19 @@ const CANCEL_PICK_PAGE_SIZE = 4;
 function CancelPickModal({ rows, page, busy, onPage, onPick, onClose }) {
   const view = pageWindow(rows, page, CANCEL_PICK_PAGE_SIZE);
   return (
-    <div className="home-modal-layer" role="presentation">
-      {/* 왜: 번호를 말해야 하므로 이 팝업이 떠 있어도 마이크는 계속 듣는다 */}
+    <div className="market-order-layer">
+      {/* 왜: 번호를 말해야 하므로 이 팝업이 떠 있어도 마이크는 계속 듣는다.
+          자리는 D-04 신청 확인 카드와 같다. 목록은 4줄이 안 되어도 높이를 유지해 쪽 이동·닫기가 움직이지 않는다. */}
       <div
-        className="home-modal market-cancel-modal"
+        className="market-cancel-pick-card"
         data-voice-allowed
         data-geometry-lock
         role="dialog"
         aria-modal="true"
         aria-labelledby="market-cancel-pick-title"
       >
-        <AccessibleText id="market-cancel-pick-title" className="home-modal-title">어느 물건을 취소할까요?</AccessibleText>
-        <AccessibleText className="home-modal-caption">번호를 말하거나 눌러 주세요</AccessibleText>
+        <AccessibleText id="market-cancel-pick-title" className="market-cancel-pick-title">어느 물건을 취소할까요?</AccessibleText>
+        <AccessibleText className="market-cancel-pick-guide">번호를 말하거나 눌러 주세요</AccessibleText>
         <div className="market-cancel-pick-list">
           {view.items.map((row) => (
             <button
@@ -552,23 +553,30 @@ function CancelPickModal({ rows, page, busy, onPage, onPick, onClose }) {
               onClick={() => onPick(row.no)}
             >
               <span className="market-cancel-pick-no">{row.no}</span>
-              <AccessibleText as="span" className="market-cancel-pick-text">{`${row.visitLabel} · ${row.itemLabel}`}</AccessibleText>
+              <span className="market-cancel-pick-copy">
+                <AccessibleText as="span" className="market-cancel-pick-visit">{row.visitLabel}</AccessibleText>
+                <AccessibleText as="span" className="market-cancel-pick-item">{row.itemLabel}</AccessibleText>
+              </span>
               <AccessibleText as="span" className="market-cancel-pick-amount">{row.amountLabel}</AccessibleText>
             </button>
           ))}
         </div>
-        <CartPager page={view.page} count={view.count} onPage={onPage} />
-        <div className="common-modal-actions market-cancel-actions">
-          <HelpPress className="notice-ghost" label="닫기" disabled={busy} onActivate={onClose} />
+        <div className="market-cancel-pick-pager">
+          <CartPager page={view.page} count={view.count} onPage={onPage} keepSingle />
+        </div>
+        <div className="market-cancel-pick-actions">
+          <HelpPress className="notice-ghost market-cancel-pick-close" label="닫기" disabled={busy} onActivate={onClose} />
         </div>
       </div>
     </div>
   );
 }
 
-function CartPager({ page, count, onPage }) {
+function CartPager({ page, count, onPage, keepSingle = false }) {
   // 한 쪽에 다 들어가면 쪽 넘김을 그리지 않는다. 0쪽 표시를 막는다.
-  if (count < 2) return null;
+  // 왜: 취소 후보만 1쪽일 때도 「1 / 1쪽」을 보여 자리를 지킨다. 장바구니·신청 확인은 그대로 숨긴다.
+  if (count < 1) return null;
+  if (count < 2 && !keepSingle) return null;
   return (
     <div className="market-cart-pager">
       <button type="button" className="market-cart-page" disabled={page <= 0} onClick={() => onPage(page - 1)}>이전</button>
