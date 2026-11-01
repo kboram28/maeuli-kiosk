@@ -36,7 +36,7 @@ class AppState(TypedDict, total=False):
     # 이용 후기·건의 [백엔드 추가] 261015 — member_request.py·graph.py는 썼는데 여기 선언이
     # 빠져 있어서 LangGraph가 이 두 값을 상태에 반영하지 않고 버렸다(선언 안 된 키는 채널이 없어
     # 다음 노드로 안 넘어감). 그래서 "건의할 게 있어요" 첫 턴이 빈 응답으로 끝나던 버그였음.
-    feedback_state: Optional[dict]  # service_type, category, details, summary_text, help_request_id, market_visit_id, confirmed
+    feedback_state: Optional[dict]  # service_type, category, sentiment, details, pending_messages, summary_text, help_request_id, market_visit_id, confirmed
     feedback_next: Optional[str]  # 이번 턴에 갈 단계 (service, category, detail, confirm, submit, summary, wait, end)
 
     # # 마을 정보 # #
