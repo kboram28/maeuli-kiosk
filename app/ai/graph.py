@@ -37,6 +37,7 @@ from app.ai.nodes.member_request import (  # [AI 추가] 261014
     feedback_service_type_check_node,
     route_after_feedback_service,
     feedback_category_node,
+    route_after_feedback_category,  # [AI 추가] 261031
     feedback_detail_node,
     feedback_summary_node,
     feedback_confirm_node,
@@ -106,7 +107,7 @@ builder.add_node("member_request", member_request_node)
 # 이용 후기·건의 
 builder.add_node("member_feedback", member_feedback_node)  # 진입점: 새로 시작 / 어느 단계의 답인지
 builder.add_node("feedback_service_type_check", feedback_service_type_check_node)  # 품앗이 / 공동구매
-builder.add_node("feedback_category", feedback_category_node)  # 안 옴 / 늦음 / 도구 파손 / 기타
+builder.add_node("feedback_category", feedback_category_node)  # 평가(긍정 / 부정 / 중립 / 혼합) + 문제 종류(안 옴 / 늦음 / 도구 파손 / 기타)
 builder.add_node("feedback_detail", feedback_detail_node)  # 있었던 일 받기
 builder.add_node("feedback_summary", feedback_summary_node)  # 한 문장 요약 + preview(1번째 호출)
 builder.add_node("feedback_confirm", feedback_confirm_node)  # 요약 확인 답
@@ -257,11 +258,18 @@ builder.add_conditional_edges(
     "feedback_service_type_check",
     route_after_feedback_service,
     {
-        "category": "feedback_category",  # 서비스가 정해지면 같은 턴에 문제 종류로
+        "category": "feedback_category",  # 서비스가 정해지면 같은 턴에 평가·문제 종류로
         "wait": END,  # "품앗이인가요, 공동구매인가요?"의 답을 기다린다
     },
 )
-builder.add_edge("feedback_category", END)  # 문제 종류 또는 자세한 내용을 묻고 답을 기다린다
+builder.add_conditional_edges(  # [AI 수정] 261031
+    "feedback_category",
+    route_after_feedback_category,
+    {
+        "summary": "feedback_summary",  # 칭찬·보통 평가: 문제를 묻지 않고 같은 턴에 요약
+        "wait": END,  # 평가나 자세한 내용을 묻고 답을 기다린다
+    },
+)
 builder.add_edge("feedback_detail", "feedback_summary")
 builder.add_edge("feedback_summary", END)  # 요약 + "이 내용으로 전달할까요?"의 답을 기다린다
 builder.add_conditional_edges(

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime, timedelta
 import requests
 
 from app.ai.state import AppState
@@ -258,7 +258,8 @@ def create_pumasi_request(
                 "code": "RECRUITING",
                 "label": "모집 중"
             },
-            "apply_deadline_at": request["apply_deadline_at"]
+            # [AI 수정] 261030 지원 마감은 묻지 않는다. 백엔드와 같은 규칙(작업일 전날 18:00)
+            "apply_deadline_at": f"{date.fromisoformat(request['work_date']) - timedelta(days=1)}T18:00:00+09:00"
         }
 
         MOCK_PUMASI_HELP_REQUEST_LIST.append(new_request)
@@ -284,8 +285,7 @@ def create_pumasi_request(
             "task": request["task"],
             "equipment": request["equipment"],
             "headcount": request["headcount"],
-            "apply_deadline_at": request["apply_deadline_at"],
-        },
+        },  # [AI 수정] 261030 apply_deadline_at 보내지 않기로 (백엔드가 작업일 전날 18:00 으로 정한다)
         headers=headers,
         timeout=settings.backend_timeout
     )

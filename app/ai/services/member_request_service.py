@@ -90,7 +90,9 @@ def create_info_change_request(request: dict) -> dict:
 # # 이용 후기·건의 # # [AI 추가] 261015
 FEEDBACK_SERVICE_LABELS = {"help": "품앗이", "market": "공동구매"}
 FEEDBACK_CATEGORY_LABELS = {"no_show": "안 옴", "late": "늦음", "tool_damage": "도구 파손", "other": "기타"}
+FEEDBACK_SENTIMENT_LABELS = {"positive": "좋았음", "negative": "불편함", "neutral": "보통", "mixed": "좋은 점과 불편한 점이 함께 있음"}  # [AI 추가] 261031
 FEEDBACK_DONE = "이장님께 전해 드릴게요. 마을에서 함께 살펴볼게요."
+FEEDBACK_DONE_POSITIVE = "좋은 말씀 고맙습니다. 이장님께 전해 드릴게요."  # [AI 추가] 261031 살펴볼 문제가 없는 후기용. 저장에 성공했을 때만 쓴다
 FEEDBACK_PREVIEW_QUESTION = "이 내용으로 전달할까요?"
 
 def feedback_end(response: str, action: str) -> dict:  # 이용 후기·건의를 마치고 기능에서 빠져나온다

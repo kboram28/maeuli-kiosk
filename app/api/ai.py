@@ -156,9 +156,14 @@ ACTION_NEXT_ACTION_MAP = {
     "OPEN_IDENTITY": "verify_identity",
     "PUMASI_REQUEST_COLLECTING": "update_draft",
     "market_confirm": "confirm_draft",
+    "pumasi_request_confirm": "confirm_draft",  # [AI 추가] 261030
     "END_SESSION": "end_confirm",
 }
 
+
+# [AI 추가] 261030 그래프의 진행 단계 이름과 프론트가 아는 이름이 다른 경우. 프론트는 PUMASI_REQUEST_COLLECTED 를 받아야
+# 마지막 답까지 초안에 합치고 E-04 로 간다 (frontend/src/kiosk/ai/handleAiResponse.js COLLECT_ACTIONS).
+CLIENT_ACTION_ALIAS = {"pumasi_request_confirm": "PUMASI_REQUEST_COLLECTED"}  # PUMASI_REQUEST_COLLECTED -> pumasi_request_confirm 교체 제안
 
 # [AI 추가] 261027 처리 못 한 오류 뒤 안내: "조금 뒤 다시"가 아니라 지금 할 수 있는 행동을 알려 준다
 ERROR_RECOVERY_MESSAGES = {
@@ -287,7 +292,7 @@ class AIChatOut(BaseModel):
     # 자막은 그대로 response_sentences 를 쓴다. null 이면 지금처럼 response_sentences 를 읽는다.
     # 예) 상품 목록: 자막은 상품 20개까지 전부, 소리는 "현재 주문 가능한 상품이에요." + "어떤 상품을 주문하시겠어요?"
     speech_sentences: list[str] | None = None
-    # [백엔드 추가] 260930 — 품앗이 모집 입력 중(PUMASI_REQUEST_COLLECTING)일 때만 채워진다.
+    # [백엔드 추가] 260930 — 품앗이 모집 입력 중(PUMASI_REQUEST_COLLECTING)과 최종 확인(PUMASI_REQUEST_COLLECTED)일 때만 채워진다.
     # task/work_date/time_slot/place/headcount/equipment 중 음성으로 이미 답한 값만 담긴다.
     pumasi_request_state: dict | None = None
     # [백엔드 추가] 261008 — action이 market_cancel_confirm일 때만 채워진다. 취소 확인 팝업에
@@ -461,7 +466,7 @@ async def chat(
         # [AI 추가] 261030 복지 상세(W-02)를 연 턴에만 그 사업 ID 를 보낸다
         welfare_program_id = result.get("current_welfare_program_id") if action == "SHOW_WELFARE_ANSWER" else None
 
-        pumasi_request_state = _pumasi_draft(result.get("pumasi_request_state")) if action == "PUMASI_REQUEST_COLLECTING" else None
+        pumasi_request_state = _pumasi_draft(result.get("pumasi_request_state")) if action in ("PUMASI_REQUEST_COLLECTING", "pumasi_request_confirm") else None  # [AI 수정] 261030 최종 확인도: 마지막 답·고친 값을 화면에 반영
         # [백엔드 추가] 261014 — *_intent는 thread state에 남아 다음 턴까지 이어질 수 있어서
         # (help_request_id에서 겪은 것과 같은 문제, 모델 담당자 지적), 이번 턴에 그 도메인이
         # 실제로 선택됐을 때(selected_agent)만 믿는다.
@@ -591,7 +596,7 @@ async def chat(
         response=response_text,
         selected_agent=selected_agent,
         should_end=should_end,
-        action=action,  # [AI 추가] 260929
+        action=CLIENT_ACTION_ALIAS.get(action, action),  # [AI 추가] 260929  [AI 수정] 261030 # pumasi_request_confirm로 교체 제안
         next_action=next_action,  # [백엔드 추가] 261013
         is_member=member,
         audio=audio,

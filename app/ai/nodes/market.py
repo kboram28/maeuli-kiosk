@@ -181,6 +181,7 @@ class MarketOrderInfo(BaseModel):
     items: list[MarketOrderItem] = Field(default_factory=list)
     wants_search: bool = False  # [AI 추가] 260929 True: 주문이 아니라 상품을 찾거나 목록을 추려 달라는 말
     wants_checkout: bool = False  # [AI 추가] 261028 True: 상품을 말하지 않고 담은 것을 주문·확정하겠다는 말 ("주문할게"); LLM 판단
+    missing_product_quantity: Optional[str] = None  # [AI 추가] 261031 상품 없이 수량만 말했을 때 들은 수량 ("한 묶음 주문해줘" -> "한 묶음")
 
 market_order_model = model.with_structured_output(MarketOrderInfo)
 
@@ -222,6 +223,14 @@ quantity 는 사용자가 말한 수량 그대로 쓴다. 장바구니 수량과
 사용자가 주문하려는 게 아니라 상품을 찾거나 목록을 추려 보고 싶어 하면
 ("세제만 보여줘", "라면 종류 뭐 있어?", "마실 거 있나?")
 items 는 비우고 wants_search=true 로 한다.
+
+사용자가 상품 이름도 번호도 말하지 않고 수량(단위 포함)만 말하면
+("한 묶음 주문해줘", "두 개 줘", "하나 더")
+'주문해줘' 로 끝나도 주문 확정이 아니다. items 는 비우고 wants_checkout=false 로 하고,
+missing_product_quantity 에 들은 수량을 그대로 넣는다 ("한 묶음", "두 개", "하나").
+'수량을 아직 말하지 않은 상품' 에 quantity_without_product 가 있으면 앞에서 수량만 먼저 들은 것이다.
+이번에 상품만 말하면 ("생수") 그 수량을 숫자로 바꿔 quantity 로 쓴다.
+- quantity_without_product 가 "한 묶음" 일 때 "생수" -> {"product": "생수", "quantity": 1}
 
 사용자가 상품을 말하지 않고 장바구니에 담은 것을 주문·확정하겠다고 하면
 ("주문할게", "이대로 주문해줘", "담은 거 주문 확정해줘", "다 골랐어 주문해", "이걸로 할게")
@@ -549,6 +558,18 @@ def collect_market_order(state: AppState, products: list[dict], text: str, shown
             "market_order_phase": "checkout_requested",
         }
 
+    # [AI 추가] 261031 상품 없이 수량만 말하면 ("한 묶음 주문해줘", STT 가 앞의 "생수" 를 놓친 경우) 짐작하지 않고 물건을 묻는다
+    # (전에는 이 말을 "주문할게" 로 보고 확정 질문이나 "장바구니가 비어 있어요" 로 넘어가는 문제 해결)
+    if result.missing_product_quantity and not result.items and not result.wants_search:
+        return {
+            **({"active_flow": "market", "market_product_list": shown} if first_turn else {}),
+            # 다음 말이(수량만 말하고 나서) "생수" 뿐이어도 들은 수량으로 담도록 넘긴다 (다음 턴에 {"items": ...} 로 덮여 사라진다)
+            "market_items_on_hold": {**current_order, "quantity_without_product": result.missing_product_quantity.strip()},
+            "market_order_phase": "awaiting_product",  # 다음 말에서 물건을 받아 담는다
+            "action": "market_order_missing_info",
+            "response": f"어떤 물건을 {result.missing_product_quantity.strip()} 주문하시겠어요?",
+        }
+
     if first_turn:
         # 상품을 하나도 말하지 않았으면 ("장보고 싶어") 목록부터 보여준다.
         # [AI 수정] 261007 "계란 살래" 처럼 상품만 말했으면 수량을 추측하지 않고 check_order 에서 몇 개인지 묻는다
@@ -787,6 +808,10 @@ MARKET_CONFIRM_CHOICE = Choice(
     },
 )
 
+def mentions_market_product(text: str, products: list[dict]) -> bool:  # [AI 추가] 261031 주문 확정 단계용: 발화에 상품 이름이 언급되어있는지
+    text = compact(text)
+    return any((name := compact(p.get("product_name"))) and name in text for p in products)
+
 # 구매 확정 노드
 def confirm_market_purchase_node(state: AppState):  # [AI 수정] 260929
     phase = state.get("market_order_phase")
@@ -853,6 +878,14 @@ def confirm_market_purchase_node(state: AppState):  # [AI 수정] 260929
     text = state.get("user_message", "").strip()
 
     decision = classify_market_choice("confirm", MARKET_CONFIRM_CHOICE, {"user_message": text})  # [AI 수정] 261007
+
+    # [AI 추가] 261031 주문 확정 단계용: 발화에 파는 상품 이름이 들어 있는지 (확정하는 말이 아니라 물건 이야기인지 가르는 데 쓴다)
+    # (서버 테스트에서 분류기가 이 말을 confirm 으로 골라, 담지 않고 바로 주문을 확정하려 했다)
+    if decision == "confirm":  # 사용자가 주문을 확정하겠다고 말한 상태
+        products = fetch_market_product_list(session_token)
+        if isinstance(products, list) and mentions_market_product(text, products):  # 확정 대답이 아닌 물건 이름이 들어간 대답이면
+            print("[market-confirm] 장바구니에 물건이 들어`있는 상태에서 주문 확정을 지으려는 단계에서 물건을 또 추가: confirm -> modify")
+            decision = "modify"  # 장바구니 내용을 변경하는 것이기 때문
 
     # 확인 질문 중에 상품을 찾으면 주문은 확정하지 않고, 담아 둔 품목은 둔 채 추린 목록을 보여준다 [AI 추가] 260929
     if decision == "search":
@@ -1228,6 +1261,7 @@ def market_history_node(state: AppState):  # 주문 내역 확인 노드
 class MarketCancelSelectDecision(BaseModel):
     item_id: Optional[str] = None  # 목록에서 지목한 주문 품목의 ID. 못 찾으면 None
     no_cancel: bool = False  # 취소를 그만두겠다는 뜻이면 True
+    not_found: bool = False  # [AI 추가] 261031 물건을 말했는데 목록에 맞는 항목이 없으면 True (예: "라면"이 이미 취소되었거나 원래 없는데 "라면 취소할래"하고 말할 경우)
 
 market_cancel_select_model = model.with_structured_output(MarketCancelSelectDecision)
 
@@ -1318,8 +1352,8 @@ def my_cancelable_market_items(session_token: str | None) -> dict:  # 취소할 
     return {"success": True, "data": list(merged.values()), "sent_count": sent_count}
 
 # [AI 추가] 261028
-class CancelMentions(NamedTuple):  # 취소 발화에서 읽은 것
-    core: str  # 날짜·수량·아는 말을 지우고 붙여 쓴 남은 말 ("샴푸취소" 처럼 STT 가 붙여 쓴 경우용)
+class CancelMentions(NamedTuple):  # 취소 발화에서 추출한 정보
+    core: str  # 날짜·수량·아는 말을 지우고 붙여 쓴 남은 취소할 물건 이름으로 보이는 핵심 ("샴푸취소" 처럼 STT 가 붙여 쓴 경우용). 단, 아는 말만 지우고 남은거라 "방문한"처럼 이름이 아닌 말이 섞일 수도
     words: list  # 날짜·수량을 뗀 뒤 띄어쓰기로 나눈 낱말 (끝의 조사를 뗀 것, 2글자 이상)
     dates: list  # 말한 방문일 [(월 또는 None, 일 또는 None)]
     counts: list  # 말한 수량 [int]
@@ -1348,7 +1382,8 @@ def read_cancel_mentions(text: str) -> CancelMentions:  # 날짜·수량을 먼�
 
 def _cancel_name_matches(name: str, mentions: CancelMentions) -> bool:  # 말한 낱말이 이름에 들어가거나, 붙여 쓴 말과 이름이 겹친다
     core = mentions.core
-    return any(word in name for word in mentions.words) or (len(core) >= 2 and (core in name or name in core))
+    # [AI 수정] 261101 이름과 똑같으면 한 글자여도 맞다 ("쌀")
+    return any(word in name for word in mentions.words) or core == name or (len(core) >= 2 and (core in name or name in core))
 
 def _same_visit_date(item: dict, month: Optional[int], day: Optional[int]) -> bool:
     try:
@@ -1365,7 +1400,7 @@ def narrow_cancel_items(items: list[dict], mentions: CancelMentions) -> list[dic
         items = [i for i in items if i.get("quantity") in mentions.counts] or items
     return items
 
-def find_cancel_candidates(mentions: CancelMentions, cancel_list: list[dict]) -> list[dict]:  # 맞는 항목을 모두 돌려준다.
+def find_cancel_candidates(mentions: CancelMentions, cancel_list: list[dict]) -> list[dict]:  # 주문한 물건 취소를 위해 맞는 항목을 모두 돌려준다.
     # 이름이 맞는 항목 (같은 물건의 여러 방문일, "샴푸" 에 맞는 A샴푸·B샴푸) 을 모으고, 말한 날짜·수량으로 줄인다.
     # 이름과 똑같이 말했으면 ("A샴푸") 그 상품만 남긴다. 이름 없이 날짜·수량만 말했으면 전체 목록에서 줄인다.
     matches = [
@@ -1375,6 +1410,8 @@ def find_cancel_candidates(mentions: CancelMentions, cancel_list: list[dict]) ->
     if matches:
         exact = [item for item in matches if compact(item.get("name")) in (*mentions.words, mentions.core)]
         matches = exact or matches
+    elif mentions.core:  # [AI 추가] 261031 물건을 말했는데 맞는 게 없으면 날짜만으로 다른 물건을 고르지 않는다 (LLM이 확인) [AI 수정] 261101 한 글자 물건도 이름으로 본다 ("11월 7일 떡")
+        return []   # 엉뚱한 물건이 선택되지 않도록 빈 리스트 반환 (예: "11월 2일자 신라면" 에 신라면이 없어 11월 2일 생수가 골라지는 등)
     elif mentions.dates or mentions.counts:
         matches = cancel_list
     else:
@@ -1433,12 +1470,14 @@ def select_market_cancel_target(text: str, cancel_list: list[dict], selecting: b
 {item_list}
 
 판단:
-1. 사용자가 번호("첫 번째", "2번")나 물건 이름·방문 날짜로 목록의 항목 하나를 지목하면
-   그 항목의 item_id 를 반환한다.
+1. 사용자가 번호("첫 번째", "2번")나 물건 이름·방문 날짜로 목록의 항목 하나를 지목하면 그 항목의 item_id 를 반환한다.
 2. 같은 물건이 여러 날짜에 있어서 어느 것인지 알 수 없거나, 어느 항목인지 알 수 없으면 item_id=null.
 3. 물건 이름 없이 "주문 취소할래"처럼 취소 의사만 밝힌 경우도 item_id=null.
 4. 취소를 그만두겠다는 뜻("됐어", "그냥 둘래", "안 취소할래")이면 no_cancel=true.
-"""
+5. 물건 이름을 말했는데 목록에 그 물건이 없으면 item_id=null, not_found=true.
+   물건 이름과 날짜를 함께 말했으면 둘 다 맞는 항목만 고른다. 그 날짜에 그 물건이 없으면 다른 물건을 고르지 말고 not_found=true.
+   물건 이름 없이 취소 의사만 밝혔거나 번호만 말한 경우는 not_found=false.
+"""  # [AI 수정] 261031
     print("[market-llm] 취소할 주문 물건 선택 (규칙으로 못 골라 LLM 사용)")  # [AI 추가] 261007 [AI 추가] 261021 cancel target selection
 
     decision = market_cancel_select_model.invoke(prompt)
@@ -1455,6 +1494,7 @@ def select_market_cancel_target(text: str, cancel_list: list[dict], selecting: b
     return decision, []
 
 MARKET_CANCEL_SEVERAL = "취소하실 수 있는 주문이 여러 개 있어요."  # [AI 추가] 261028
+MARKET_CANCEL_SPEAK_MAX = 3  # [AI 추가] 261031 후보가 이만큼 이하면 ("생수" 가 두 방문일에) 소리로도 목록을 읽는다
 
 def ask_market_cancel_target(cancel_list: list[dict], heading: str) -> dict:  # 취소할 물건을 번호를 붙여 묻는다 [AI 추가] 261028
     lines = [heading]
@@ -1462,12 +1502,15 @@ def ask_market_cancel_target(cancel_list: list[dict], heading: str) -> dict:  # 
         f"{i}. {_cancel_item_text(item)}"
         for i, item in enumerate(cancel_list, start=1)
     )
-    lines.append("어떤 물건을 취소하시겠어요? 한 번에 하나씩 취소할 수 있어요.")
+    closing = "어떤 물건을 취소하시겠어요? 한 번에 하나씩 취소할 수 있어요."  # [AI 수정] 261031 소리로도 읽어야 해서 따로 둔다
+    lines.append(closing)
 
     return {
         "market_cancel_list": cancel_list,  # 다음 턴의 "1번" 은 이 목록의 1번이다
         "selected_market_cancel": None,
-        "response": "\n".join(lines),
+        "response": "\n".join(lines),  # 화면·자막에는 목록까지 전부 보여준다
+        # [AI 추가] 261031 목록이 길면 소리로는 첫 문장과 마지막 질문만 읽는다 (주문 목록은 D-06 화면에 보인다)
+        "speech": [heading, closing],
         "action": "market_cancel_selection"  # [AI 수정] 261019
     }
 
@@ -1503,20 +1546,22 @@ def market_cancel_node(state: AppState):  # 구매 취소 노드
         if candidates:
             return ask_market_cancel_target(candidates, MARKET_CANCEL_SEVERAL)
 
-        selected = next(
-            (item for item in cancel_list if item["item_id"] == decision.item_id),
-            None
-        )
-        if selected is None:
-            return {
-                "response": "어떤 물건을 취소할지 잘 모르겠어요. 목록에서 번호나 물건 이름으로 말씀해 주세요.",
-                "action": "market_cancel_selection"  # [AI 수정] 261019
-            }
+        # [AI 수정] 261031 고르던 목록에 없는 물건을 말하면 ("생수" 후보를 띄운 뒤 화면에서 신라면을 주문하고 "신라면 취소할래") 예전 목록이 아니라 지금 주문 내역을 다시 불러와 아래 1턴처럼 처음부터 찾는다
+        if not decision.not_found:
+            selected = next(
+                (item for item in cancel_list if item["item_id"] == decision.item_id),
+                None
+            )
+            if selected is None:
+                return {
+                    "response": "어떤 물건을 취소할지 잘 모르겠어요. 목록에서 번호나 물건 이름으로 말씀해 주세요.",
+                    "action": "market_cancel_selection"  # [AI 수정] 261019
+                }
 
-        return {
-            "selected_market_cancel": selected,
-            "action": "MARKET_CANCEL_SELECTED"
-        }
+            return {
+                "selected_market_cancel": selected,
+                "action": "MARKET_CANCEL_SELECTED"
+            }
 
     # 1턴: 취소 의사를 밝힌 경우 -> 취소할 수 있는 주문 품목 목록
     result = my_cancelable_market_items(session_token)
@@ -1557,6 +1602,18 @@ def market_cancel_node(state: AppState):  # 구매 취소 노드
             "market_cancel_list": cancel_list,
             "selected_market_cancel": selected,
             "action": "MARKET_CANCEL_SELECTED"
+        }
+
+    # [AI 추가] 261031 말한 물건이 취소할 수 있는 주문에 없으면 전체 목록 대신 그렇다고 알리고 다시 묻는다
+    if decision.not_found:
+        return {
+            "market_cancel_list": cancel_list,  # 다음 말도 지금 주문 내역에서 찾는다
+            "selected_market_cancel": None,
+            "response": (
+                "말씀하신 물건은 지금 취소할 수 있는 주문에 없어요. 이미 취소했거나 요청 마감이 지났을 수 있어요.\n"
+                "취소하실 물건을 다시 말씀해 주세요."
+            ),
+            "action": "market_cancel_selection"
         }
 
     return ask_market_cancel_target(cancel_list, "주문하신 물건이에요.")
