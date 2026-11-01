@@ -1382,7 +1382,8 @@ def read_cancel_mentions(text: str) -> CancelMentions:  # 날짜·수량을 먼�
 
 def _cancel_name_matches(name: str, mentions: CancelMentions) -> bool:  # 말한 낱말이 이름에 들어가거나, 붙여 쓴 말과 이름이 겹친다
     core = mentions.core
-    return any(word in name for word in mentions.words) or (len(core) >= 2 and (core in name or name in core))
+    # [AI 수정] 261101 이름과 똑같으면 한 글자여도 맞다 ("쌀")
+    return any(word in name for word in mentions.words) or core == name or (len(core) >= 2 and (core in name or name in core))
 
 def _same_visit_date(item: dict, month: Optional[int], day: Optional[int]) -> bool:
     try:
@@ -1409,7 +1410,7 @@ def find_cancel_candidates(mentions: CancelMentions, cancel_list: list[dict]) ->
     if matches:
         exact = [item for item in matches if compact(item.get("name")) in (*mentions.words, mentions.core)]
         matches = exact or matches
-    elif len(mentions.core) >= 2:  # [AI 추가] 261031 물건을 말했는데 맞는 게 없으면 날짜만으로 다른 물건을 고르지 않는다 (LLM이 확인)
+    elif mentions.core:  # [AI 추가] 261031 물건을 말했는데 맞는 게 없으면 날짜만으로 다른 물건을 고르지 않는다 (LLM이 확인) [AI 수정] 261101 한 글자 물건도 이름으로 본다 ("11월 7일 떡")
         return []   # 엉뚱한 물건이 선택되지 않도록 빈 리스트 반환 (예: "11월 2일자 신라면" 에 신라면이 없어 11월 2일 생수가 골라지는 등)
     elif mentions.dates or mentions.counts:
         matches = cancel_list
