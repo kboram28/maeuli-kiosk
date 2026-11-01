@@ -5293,7 +5293,7 @@ button {
   align-items: center; /* Figma S-24p */
   justify-content: center; /* Figma S-24p */
   width: 952px; /* Figma S-24p */
-  height: 56px; /* Figma S-24p */
+  height: 56px; /* Figma S-24p1 — 한 쪽이면 비워 두고, 위(24px)·아래 간격과 함께 [닫기] 자리를 지킨다 */
 }
 
 .market-cancel-pick-actions {

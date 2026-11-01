@@ -55,7 +55,7 @@ import {
   pageWindow,
 } from '../kiosk/market/marketLine';
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
-import { AI_REPLY, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, emit, on } from '../kiosk/events';
+import { AI_REPLY, BUSY, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, emit, on } from '../kiosk/events';
 import { goToScreen } from '../screenFlow';
 import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
@@ -561,8 +561,9 @@ function CancelPickModal({ rows, page, busy, onPage, onPick, onClose }) {
             </button>
           ))}
         </div>
+        {/* 왜: 한 쪽뿐이면 CartPager는 안 그린다. 56px 자리는 비워 두어 [닫기]가 여러 쪽일 때와 같은 자리에 있게 한다. */}
         <div className="market-cancel-pick-pager">
-          <CartPager page={view.page} count={view.count} onPage={onPage} keepSingle />
+          <CartPager page={view.page} count={view.count} onPage={onPage} />
         </div>
         <div className="market-cancel-pick-actions">
           <HelpPress className="notice-ghost market-cancel-pick-close" label="닫기" disabled={busy} onActivate={onClose} />
@@ -572,11 +573,9 @@ function CancelPickModal({ rows, page, busy, onPage, onPick, onClose }) {
   );
 }
 
-function CartPager({ page, count, onPage, keepSingle = false }) {
+function CartPager({ page, count, onPage }) {
   // 한 쪽에 다 들어가면 쪽 넘김을 그리지 않는다. 0쪽 표시를 막는다.
-  // 왜: 취소 후보만 1쪽일 때도 「1 / 1쪽」을 보여 자리를 지킨다. 장바구니·신청 확인은 그대로 숨긴다.
-  if (count < 1) return null;
-  if (count < 2 && !keepSingle) return null;
+  if (count < 2) return null;
   return (
     <div className="market-cart-pager">
       <button type="button" className="market-cart-page" disabled={page <= 0} onClick={() => onPage(page - 1)}>이전</button>
@@ -691,6 +690,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const [cancelPickPage, setCancelPickPage] = useState(0);
   const [cancelPickBusy, setCancelPickBusy] = useState(false);
   const cancelPickLockRef = useRef(false);
+  // 왜: 후보 줄을 누른 차례가 목록·확인·닫기 없이 끝나면 잠금을 풀기 위해 그 차례만 표시해 둔다.
+  const cancelPickWaitRef = useRef(null);
   // 왜: 터치·음성이 겹쳐도 「네, 취소할래요」가 한 번만 나가게 잠근다
   const aiCancelLockRef = useRef(false);
   // 왜: 목록을 아직 못 읽었을 때 AI 취소 detail을 잠깐 들고 있는다
@@ -842,6 +843,36 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       offClose();
     };
   }, [mode, member]);
+
+  useEffect(() => {
+    // 왜: 줄을 누른 뒤 AI 답이 실패하거나 시간을 넘기면 줄과 [닫기]를 다시 누를 수 있게 한다.
+    const markAnswer = () => {
+      if (cancelPickWaitRef.current) cancelPickWaitRef.current.got = true;
+    };
+    const offPick = on(MARKET_CANCEL_PICK, markAnswer);
+    const offPickClose = on(MARKET_CANCEL_PICK_CLOSE, markAnswer);
+    const offCancel = on(MARKET_CANCEL, markAnswer);
+    const offBusy = on(BUSY, (event) => {
+      const wait = cancelPickWaitRef.current;
+      if (!wait) return;
+      if (event.detail?.busy) {
+        wait.saw = true;
+        return;
+      }
+      // 이번 「N번」 차례가 시작하기 전의 잠금 해제는 지나간다.
+      if (!wait.saw) return;
+      cancelPickWaitRef.current = null;
+      if (wait.got) return;
+      cancelPickLockRef.current = false;
+      setCancelPickBusy(false);
+    });
+    return () => {
+      offPick();
+      offPickClose();
+      offCancel();
+      offBusy();
+    };
+  }, []);
 
   // AI가 이미 넣은 주문이면 장바구니에 남은 값이 아니라 내 주문에서 그 번호를 찾는다.
   useEffect(() => {
@@ -1814,6 +1845,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                     if (cancelPickLockRef.current || cancelPickBusy) return;
                     cancelPickLockRef.current = true;
                     setCancelPickBusy(true);
+                    cancelPickWaitRef.current = { saw: false, got: false };
                     emit(AI_REPLY, { text: `${no}번` });
                   }}
                   onClose={() => {
