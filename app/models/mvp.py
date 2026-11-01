@@ -38,6 +38,8 @@ class KioskDevice(Base):
     device_status: Mapped[str] = mapped_column(String(30), default="ACTIVE")
     issued_at: Mapped[datetime] = ts_column(default=utcnow)
     revoked_at: Mapped[datetime | None] = ts_column(nullable=True)
+    # [백엔드 추가] 261102 — FE 요청: 단말 목록 화면에 이름·설치 장소 표시용 (지금까지 DB에 칸이 없었다)
+    install_location: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
 
 class AdminAccount(Base):

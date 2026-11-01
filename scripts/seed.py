@@ -68,7 +68,7 @@ async def main() -> None:
         # 3) 단말 · 관리자 · 설정값
         s.add(KioskDevice(device_id=DEV_DEVICE_ID, village_id=DEV_VILLAGE_ID,
                           device_key_hash=hash_device_key(DEV_DEVICE_KEY),
-                          device_status="ACTIVE"))
+                          device_status="ACTIVE", install_location="가상마을 경로당"))  # [백엔드 추가] 261102
         s.add(AdminAccount(account_id=uuid.uuid4(), login_id="admin",
                            password_hash=hash_secret("admin1234"),
                            role="LOCAL_GOV", region_code="00000"))

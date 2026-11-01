@@ -30,6 +30,7 @@ class KioskDeviceOut(BaseModel):
     device_id: uuid.UUID
     village_id: uuid.UUID
     village_name: str
+    install_location: str | None  # [백엔드 추가] 261102 — FE 요청: 단말 이름·설치 장소 표시용
     device_status: str
     face_locked: bool
     face_locked_seconds_left: int | None
@@ -70,7 +71,8 @@ async def list_kiosk_devices(village_id: uuid.UUID | None = None,
         ttl = await redis_client.ttl(_face_lock_key(d.device_id))
         items.append(KioskDeviceOut(
             device_id=d.device_id, village_id=d.village_id,
-            village_name=village_names.get(d.village_id, ""), device_status=d.device_status,
+            village_name=village_names.get(d.village_id, ""), install_location=d.install_location,
+            device_status=d.device_status,
             face_locked=ttl > 0, face_locked_seconds_left=ttl if ttl > 0 else None))
     return KioskDevicesOut(items=items)
 
