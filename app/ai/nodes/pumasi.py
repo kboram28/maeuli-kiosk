@@ -2065,7 +2065,7 @@ def pumasi_request_missing_node(state: AppState):
     if not missing_fields:
         return {
             "response": "필요한 품앗이 모집 정보가 모두 확인되었습니다.",
-            "action": "PUMASI_REQUEST_COLLECTED"
+            "action": "PUMASI_REQUEST_COLLECTED"  # PUMASI_REQUEST_COLLECTED -> pumasi_request_confirm 교체 제안
         }
 
     field = missing_fields[0]
