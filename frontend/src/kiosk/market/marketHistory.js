@@ -14,6 +14,10 @@ export function isCancelledHistoryItem(row) {
   return code === 'CANCELLED' || label === '취소';
 }
 
+export function isSoldOutHistoryItem(row) {
+  return String(row?.status?.code || '').toUpperCase() === 'OUT_OF_STOCK';
+}
+
 function isExtraHistoryItem(row) {
   return Boolean(row) && row.expected_unit_price == null && !row.product_id;
 }
@@ -78,24 +82,42 @@ export function mergeHistoryRows(rows) {
 
 export function splitVisitRows(visitGroup) {
   const items = visitGroup?.items || [];
-  const active = mergeHistoryRows(items.filter((row) => !isCancelledHistoryItem(row)));
+  const active = mergeHistoryRows(items.filter((row) => !isCancelledHistoryItem(row) && !isSoldOutHistoryItem(row)));
+  // 왜: 같은 물건이라도 한 주문은 준비되고 다른 주문은 품절이면 줄이 하나면 안 된다.
+  const soldOut = mergeHistoryRows(items.filter((row) => !isCancelledHistoryItem(row) && isSoldOutHistoryItem(row))).map((row) => ({
+    ...row,
+    key: `soldout:${row.key}`,
+    soldOut: true,
+  }));
   const cancelled = mergeHistoryRows(items.filter((row) => isCancelledHistoryItem(row))).map((row) => ({
     ...row,
     // 살아 있는 줄과 키가 겹치면 목록에서 한 칸으로 붙는다.
     key: `cancel:${row.key}`,
     cancelled: true,
   }));
-  return { active, cancelled };
+  return { active, soldOut, cancelled };
+}
+
+// 방문 카드 한 장에 담을 줄. 줄이 없으면 빈 카드 한 장으로 남겨 모두 취소됨을 보여 준다.
+export function splitVisitParts(rows, size) {
+  const list = rows || [];
+  if (!list.length || size < 1) return [{ rows: [], part: 1, parts: 1 }];
+  const parts = Math.ceil(list.length / size);
+  return Array.from({ length: parts }, (_, index) => ({
+    rows: list.slice(index * size, (index + 1) * size),
+    part: index + 1,
+    parts,
+  }));
 }
 
 export function visitSummary(visitGroup) {
-  const { active } = splitVisitRows(visitGroup);
+  const { active, soldOut } = splitVisitRows(visitGroup);
   const count = active.reduce((sum, row) => sum + Number(row.quantity || 0), 0);
   const total = active.reduce((sum, row) => {
     if (row.expected_unit_price == null) return sum;
     return sum + Number(row.expected_unit_price) * Number(row.quantity || 0);
   }, 0);
-  return { kinds: active.length, count, total };
+  return { kinds: active.length, count, total, soldOutKinds: soldOut.length };
 }
 
 export function catalogProductForHistory(row, catalog) {
@@ -109,9 +131,10 @@ export function catalogProductForHistory(row, catalog) {
 }
 
 export function lastOrderNames(visitGroup, catalog) {
-  const { active } = splitVisitRows(visitGroup);
+  const { active, soldOut } = splitVisitRows(visitGroup);
   const names = [];
-  for (const row of active) {
+  // 품절도 주민이 고른 물건이라 지난번 안내에 넣는다. 취소한 물건은 넣지 않는다.
+  for (const row of [...active, ...soldOut]) {
     const product = catalogProductForHistory(row, catalog);
     if (!product) continue;
     const name = catalogTitle(product);

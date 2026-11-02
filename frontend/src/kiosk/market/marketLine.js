@@ -1,6 +1,8 @@
 // 장바구니·신청내역이 같이 쓰는 수량·쪽 계산. 화면은 이 결과만 그린다.
 
 export const CART_PAGE_SIZE = 4;
+// 왜: 신청내역 방문 카드 한 장에 들어가는 물건 줄. 칸 716 높이에 맞춘 수.
+export const HISTORY_CARD_LINES = 7;
 // 왜: 방문 목록 칸 716에 높이로 묶을 때 한 쪽 최대 장수. 칸보다 큰 방문은 혼자 한 쪽.
 export const HISTORY_PAGE_SIZE = 5;
 export const HISTORY_LIST_GAP = 20;

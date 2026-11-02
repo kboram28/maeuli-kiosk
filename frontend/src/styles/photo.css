@@ -4761,6 +4761,11 @@ button.my-card-open {
   color: #8a978f;
 }
 
+.market-cart-line.is-soldout .market-cart-name,
+.market-cart-line.is-soldout .market-cart-amount {
+  color: #8a8a8a;
+}
+
 .market-cart-copy {
   position: absolute;
   top: 16px;
@@ -5668,6 +5673,11 @@ button.my-card-open {
 
 .market-record-badge.is-cancel {
   background: #fce0db;
+}
+
+.market-record-badge.is-soldout {
+  background: #fff1c7;
+  color: #7a4b00;
 }
 
 .photo-shell .market-record-total {

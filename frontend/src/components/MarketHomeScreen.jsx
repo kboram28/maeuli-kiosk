@@ -4,6 +4,7 @@ import doneMark from '../assets/photo/market-done-check.svg';
 import {
   addMarketCartItem,
   deleteMarketCartItem,
+  clearMarketCart,
   getMarketCart,
   getMarketProducts,
   getMarketVisits,
@@ -17,6 +18,7 @@ import { goIfMember, isMember, isSessionEnded, needsIdentity, reopenIdentity } f
 import { dateWithWeekday, toKoreanDate } from '../helpFormat';
 import {
   applyServerCart,
+  cartAfterOrder,
   cartLines,
   cartTotals,
   formatWon,
@@ -39,7 +41,9 @@ import { planHistoryQuantity } from '../kiosk/market/historyQty';
 import {
   isCancelledHistoryItem,
   isExtraHistoryItem,
+  isSoldOutHistoryItem,
   lastOrderNames,
+  splitVisitParts,
   splitVisitRows,
   visitSummary,
 } from '../kiosk/market/marketHistory';
@@ -49,6 +53,7 @@ import {
 } from '../kiosk/market/marketCancelTarget';
 import {
   CART_PAGE_SIZE,
+  HISTORY_CARD_LINES,
   HISTORY_LIST_GAP,
   HISTORY_PAGE_SIZE,
   RECORD_DETAIL_PAGE_SIZE,
@@ -260,9 +265,35 @@ async function syncHistoryQuantity(row, nextQty) {
 }
 
 function historyBadgeKind(row, past) {
+  if (row?.soldOut || isSoldOutHistoryItem(row)) return 'soldout';
   if (row?.cancelled || isCancelledHistoryItem(row)) return 'cancel';
   if (past) return 'past';
   return 'open';
+}
+
+function visitCardData(requests, item) {
+  const source = visitWithLocalExtra(requests, item);
+  const { soldOut } = splitVisitRows(source);
+  const summary = visitSummary(source);
+  return {
+    rows: [...historyRows(requests, item), ...soldOut],
+    summary,
+    totalAmount: item?.expected_total?.amount ?? summary.total,
+  };
+}
+
+function historyCards(requests, visits) {
+  return visits.flatMap((item) => {
+    const data = visitCardData(requests, item);
+    return splitVisitParts(data.rows, HISTORY_CARD_LINES).map((part) => ({
+      item,
+      summary: data.summary,
+      totalAmount: data.totalAmount,
+      rows: part.rows,
+      part: part.part,
+      parts: part.parts,
+    }));
+  });
 }
 
 function historyDeadlineLine(item, visitList) {
@@ -272,18 +303,21 @@ function historyDeadlineLine(item, visitList) {
   return label ? `${label} 신청 마감 · 받는 날 마트에서 결제` : '받는 날 마트에서 결제';
 }
 
-function HistoryVisitCard({ item, requests, today, visitList, onFocus }) {
+function HistoryVisitCard({ card, today, visitList, onFocus }) {
+  const item = card.item;
   const day = String(item.visit_date || '').slice(0, 10);
   const past = (Boolean(day) && day < today) || deadlineClosed(item, visitList);
   const key = item.visit_id || day;
-  const source = visitWithLocalExtra(requests, item);
-  const summary = visitSummary(source);
-  const { cancelled } = splitVisitRows(source);
-  const rows = [...historyRows(requests, item), ...cancelled];
+  const rows = card.rows;
+  const last = card.part === card.parts;
+  const soldNote = card.summary.soldOutKinds ? ` · 품절 ${card.summary.soldOutKinds}가지는 뺐어요` : '';
+  const title = `${dateWithWeekday(item.visit_date)} 방문`;
   // 왜: 외 n·상세 안내 문구 대신 쪽 넘김(PackedRows)으로 방문 카드를 나눈다
   return (
     <button type="button" className="market-record-visit" onClick={() => onFocus(key)}>
-      <AccessibleText as="span" className="market-record-when">{`${dateWithWeekday(item.visit_date)} 방문`}</AccessibleText>
+      <AccessibleText as="span" className="market-record-when">
+        {card.parts > 1 ? `${title} (${card.part}/${card.parts})` : title}
+      </AccessibleText>
       <AccessibleText as="span" className="market-record-sub">
         {past ? '지난 방문' : historyDeadlineLine(item, visitList)}
       </AccessibleText>
@@ -296,12 +330,14 @@ function HistoryVisitCard({ item, requests, today, visitList, onFocus }) {
             <AccessibleText as="span" className="market-record-name">{historyItemName(row)}</AccessibleText>
             <AccessibleText as="span" className="market-record-unit">{row.unit || historyUnitLabel(row)}</AccessibleText>
             <AccessibleText as="span" className={`market-record-badge is-${historyBadgeKind(row, past)}`}>
-              {row.status?.label || '요청 접수'}
+              {row.soldOut ? '품절' : (row.status?.label || '요청 접수')}
             </AccessibleText>
           </span>
         ))
       )}
-      <AccessibleText as="span" className="market-record-total">{`총 예상금액  ${formatWon(summary.total)}`}</AccessibleText>
+      <AccessibleText as="span" className="market-record-total">
+        {last ? `총 예상금액  ${formatWon(card.totalAmount)}${soldNote}` : '다음 쪽에 이어져요'}
+      </AccessibleText>
     </button>
   );
 }
@@ -311,6 +347,7 @@ function HistoryPanel({
   focus, listPage, detailPage, onFocus, onBack, onListPage, onDetailPage, onChange, onRemove, onClose,
 }) {
   const visits = orderedHistory(requests, today, visitList);
+  const cards = historyCards(requests, visits);
   const focused = visits.find((item) => (item.visit_id || String(item.visit_date || '').slice(0, 10)) === focus) || null;
   const [listPages, setListPages] = useState(1);
   const onListLayout = useCallback((layout) => {
@@ -353,16 +390,15 @@ function HistoryPanel({
           <>
             {visits.length ? (
               <PackedRows
-                items={visits}
+                items={cards}
                 maxPerPage={HISTORY_PAGE_SIZE}
                 gap={HISTORY_LIST_GAP}
                 page={safeListPage}
                 className="market-record-list"
                 onLayout={onListLayout}
-                renderRow={(item) => (
+                renderRow={(card) => (
                   <HistoryVisitCard
-                    item={item}
-                    requests={requests}
+                    card={card}
                     today={today}
                     visitList={visitList}
                     onFocus={onFocus}
@@ -393,9 +429,8 @@ function HistoryDetail({ item, requests, today, visitList, page, busy, onPage, o
   const locked = (Boolean(day) && day < today) || deadlineClosed(item, visitList);
   const source = visitWithLocalExtra(requests, item);
   const active = historyRows(requests, item);
-  const { cancelled } = splitVisitRows(source);
-  // 살아 있는 줄이 없으면 취소 줄만 늘어놓지 않고 빈 안내를 보여 준다.
-  const shown = active.length ? [...active, ...cancelled] : [];
+  const { soldOut } = splitVisitRows(source);
+  const shown = [...active, ...soldOut];
   const view = pageWindow(shown, page, RECORD_DETAIL_PAGE_SIZE);
   const summary = visitSummary(source);
   // 왜: 합계는 줄마다 더한 값이 아니라 서버가 준 expected_total 을 그대로 보여 준다.
@@ -420,9 +455,10 @@ function HistoryDetail({ item, requests, today, visitList, page, busy, onPage, o
                 unit={row.unit || ''}
                 unitPrice={row.expected_unit_price}
                 quantity={Number(row.quantity) || 0}
-                statusLabel={locked ? '마트 요청' : (row.status?.label || '')}
-                editable
+                statusLabel={row.soldOut ? '품절' : (locked ? '마트 요청' : (row.status?.label || ''))}
+                editable={!row.soldOut}
                 locked={locked}
+                soldOut={Boolean(row.soldOut)}
                 cancelled={Boolean(row.cancelled)}
                 extra={MARKET_EXTRA_ON && isExtraHistoryItem(row)}
                 busy={busy}
@@ -435,6 +471,9 @@ function HistoryDetail({ item, requests, today, visitList, page, busy, onPage, o
             <CartPager page={view.page} count={view.count} onPage={onPage} />
           </div>
           <AccessibleText className="market-cart-edit">{`물건 ${summary.kinds}가지 · 총 ${summary.count}개 / 총 예상금액 ${formatWon(totalAmount)}`}</AccessibleText>
+          {summary.soldOutKinds ? (
+            <AccessibleText className="market-cart-edit">{`품절 ${summary.soldOutKinds}가지는 금액에서 뺐어요`}</AccessibleText>
+          ) : null}
           <AccessibleText className="market-cart-edit">가격은 조금 달라질 수 있어요</AccessibleText>
           <div className="market-cart-actions">
             <HelpPress className="market-cart-back" label="목록으로" onActivate={onBack} />
@@ -659,6 +698,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const [busy, setBusy] = useState(false);
   // setState 는 비동기라 연타가 busy 보다 먼저 들어온다. 본인 확인과 같이 동기 잠금으로 막는다.
   const isSubmittingRef = useRef(false);
+  // 주문이 저장된 뒤 서버 장바구니를 비우는 동안에는 수량을 받지 않는다.
+  const freshHoldRef = useRef(false);
   const qtyChainRef = useRef({});
   // 수량 반영이 거절되면 장바구니·확인으로 넘어가지 않는다.
   const qtyErrorRef = useRef('');
@@ -939,7 +980,19 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   };
 
   useEffect(() => {
+    // 음성 주문은 완료 화면만 연다. 터치 주문과 같이 고른 물건을 지우고, 다음 화면이 서버 줄을 다시 담지 않게 한다.
+    if (mode !== 'done') return;
+    const saved = readMarketCart();
+    if (saved.orderedFresh) return;
+    const next = cartAfterOrder(saved, saved.receipt || null);
+    setCart(next);
+    saveMarketCart(next);
+  }, [mode]);
+
+  useEffect(() => {
     let alive = true;
+    const startFresh = Boolean(readMarketCart().orderedFresh);
+    freshHoldRef.current = startFresh;
     setLoaded(false);
     ensureSession()
       .then(() => getMarketVisits({ limit: 5 }))
@@ -958,8 +1011,28 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
         setVisit(open);
         setVisitList(visits);
         setProducts(all);
-        setLoaded(true);
+        if (!startFresh) setLoaded(true);
         let base = open?.visit_id ? withVisit(readMarketCart(), open.visit_id) : readMarketCart();
+        // 왜: 주문 뒤에도 서버 장바구니에 줄이 남아 있으면, 상품 화면이 그 수량을 다시 그린다.
+        if (startFresh) {
+          const visitId = base.visitId || open?.visit_id;
+          if (isMember() && visitId) {
+            try {
+              await clearMarketCart(visitId);
+            } catch (err) {
+              if (!alive || isSessionEnded(err)) return;
+              console.warn('주문 뒤 장바구니를 비우지 못했어요.', err);
+            }
+          }
+          if (!alive) return;
+          base = { ...cartAfterOrder(base, base.receipt || null), orderedFresh: false };
+          saveMarketCart(base);
+          setCart(base);
+          setLoaded(true);
+          setFailed(false);
+          freshHoldRef.current = false;
+          return;
+        }
         if (isMember() && open?.visit_id) {
           try {
             const remote = await getMarketCart(open.visit_id);
@@ -989,7 +1062,10 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
         if (!alive) return;
         setFailed(true);
       });
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+      freshHoldRef.current = false;
+    };
   }, [reloadKey]);
 
   useEffect(() => {
@@ -1075,12 +1151,14 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   };
 
   const chooseCategory = (key) => {
+    if (freshHoldRef.current) return;
     // 분류를 바꾸면 그 분류의 첫 쪽으로 연다.
     updateCart({ pickCategory: key });
     setPage(0);
   };
 
   const setQty = (productId, quantity) => {
+    if (freshHoldRef.current) return;
     const prevQty = Number(readMarketCart().qtys?.[productId] || 0);
     const nextQty = Math.max(0, quantity);
     updateCart({ qtys: { ...readMarketCart().qtys, [productId]: nextQty } });
@@ -1171,7 +1249,9 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       amount: totals.amount,
       visitDate: visit.visit_date,
     };
-    updateCart({ qtys: {}, itemIds: {}, cartId: '', memoName: '', memoItemId: '', memo: '', requestKey: '', receipt });
+    const next = cartAfterOrder(saved, receipt);
+    setCart(next);
+    saveMarketCart(next);
     goToScreen('D-05');
   };
 

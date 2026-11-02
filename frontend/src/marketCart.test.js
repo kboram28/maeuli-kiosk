@@ -10,7 +10,7 @@ vi.hoisted(() => {
   globalThis.window = { sessionStorage: storage, localStorage: storage };
 });
 
-import { applyServerCart, hiddenCartItemIds, isCatalogEmpty } from './marketCart';
+import { applyServerCart, cartAfterOrder, hiddenCartItemIds, isCatalogEmpty } from './marketCart';
 
 describe('isCatalogEmpty', () => {
   it('빈 배열은 비어 있다', () => {
@@ -26,6 +26,32 @@ describe('isCatalogEmpty', () => {
       { product_id: 'P-1', expected_unit_price: null },
       { product_id: 'P-2', expected_unit_price: 1000 },
     ])).toBe(false);
+  });
+});
+
+describe('cartAfterOrder', () => {
+  it('고른 수량·분류는 지우고 방문과 접수 내용만 남긴다', () => {
+    const next = cartAfterOrder({
+      visitId: 'V-1',
+      cartId: 'C-1',
+      requestKey: 'rk-1',
+      qtys: { 'P-1': 2 },
+      itemIds: { 'P-1': 'CI-1' },
+      memoName: '장갑',
+      memoItemId: 'CI-9',
+      memo: '1개',
+      memoTouched: true,
+      pickCategory: 'grain',
+      orderedFresh: false,
+    }, { count: 2, amount: 1000, visitDate: '2026-11-10', extra: false });
+    expect(next.visitId).toBe('V-1');
+    expect(next.qtys).toEqual({});
+    expect(next.itemIds).toEqual({});
+    expect(next.cartId).toBe('');
+    expect(next.pickCategory).toBe('');
+    expect(next.memoName).toBe('');
+    expect(next.orderedFresh).toBe(true);
+    expect(next.receipt).toEqual({ count: 2, amount: 1000, visitDate: '2026-11-10', extra: false });
   });
 });
 

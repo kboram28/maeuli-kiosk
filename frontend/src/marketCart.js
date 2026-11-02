@@ -14,6 +14,8 @@ export const EMPTY_CART = {
   memoTouched: false,
   // 본인 확인을 다녀와도 고른 분류로 돌아오게 장바구니에 같이 둔다.
   pickCategory: '',
+  // 주문이 저장된 뒤 다음 상품 화면은 서버 장바구니를 다시 덮어쓰지 않고 비운다.
+  orderedFresh: false,
 };
 
 export function readMarketCart() {
@@ -45,9 +47,21 @@ export function withVisit(cart, visitId) {
     pickCategory: cart.visitId === visitId ? (cart.pickCategory || '') : '',
     // 주문 직후 장바구니를 비워도 접수 팝업(개수·금액·방문일)은 남긴다.
     receipt: cart.visitId === visitId ? (cart.receipt || null) : null,
+    // 같은 방문이면 방금 주문했다는 표시를 유지한다. 방문이 바뀌면 새 주문이다.
+    orderedFresh: cart.visitId === visitId ? Boolean(cart.orderedFresh) : false,
   };
   saveMarketCart(next);
   return next;
+}
+
+/** 주문이 저장된 뒤의 장바구니. 고른 물건·분류는 지우고, 완료 화면에 쓸 접수 내용만 남긴다. */
+export function cartAfterOrder(cart, receipt) {
+  return {
+    ...EMPTY_CART,
+    visitId: cart?.visitId || '',
+    receipt: receipt ?? null,
+    orderedFresh: true,
+  };
 }
 
 /** 서버 장바구니를 화면 수량으로 옮긴다. 별도 물품 이름도 서버 줄을 따른다. */
