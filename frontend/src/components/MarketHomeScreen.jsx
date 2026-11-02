@@ -380,6 +380,7 @@ function HistoryPanel({
               visitList={visitList}
               page={detailPage}
               busyKeys={busyKeys}
+              error={error}
               onPage={onDetailPage}
               onBack={onBack}
               onChange={onChange}
@@ -424,7 +425,7 @@ function HistoryPanel({
   );
 }
 
-function HistoryDetail({ item, requests, today, visitList, page, busyKeys, onPage, onBack, onChange, onRemove }) {
+function HistoryDetail({ item, requests, today, visitList, page, busyKeys, error, onPage, onBack, onChange, onRemove }) {
   const day = String(item.visit_date || '').slice(0, 10);
   const locked = (Boolean(day) && day < today) || deadlineClosed(item, visitList);
   const source = visitWithLocalExtra(requests, item);
@@ -475,6 +476,8 @@ function HistoryDetail({ item, requests, today, visitList, page, busyKeys, onPag
             <AccessibleText className="market-cart-edit">{`품절 ${summary.soldOutKinds}가지는 금액에서 뺐어요`}</AccessibleText>
           ) : null}
           <AccessibleText className="market-cart-edit">가격은 조금 달라질 수 있어요</AccessibleText>
+          {/* 왜: 상세에는 오류 자리가 없어, 서버가 거절해도 숫자가 도로 올라온 이유만 안 보였다. */}
+          {error ? <AccessibleText className="market-record-error">{error}</AccessibleText> : null}
           <div className="market-cart-actions">
             <HelpPress className="market-cart-back" label="목록으로" onActivate={onBack} />
           </div>
@@ -1394,6 +1397,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     if (historyBusyRef.current.has(row.key)) return;
     const next = Math.max(0, Math.min(20, nextQty));
     if (next <= 0) {
+      setError('');
       setDropTarget(row);
       return;
     }
@@ -1941,7 +1945,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 onListPage={setHistoryListPage}
                 onDetailPage={setHistoryPage}
                 onChange={changeHistoryQty}
-                onRemove={setDropTarget}
+                onRemove={(row) => { setError(''); setDropTarget(row); }}
                 onClose={() => goToScreen('D-01')}
               />
               {cancelPick?.length && !aiCancel ? (
@@ -2035,7 +2039,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 <MarketRemoveConfirm
                   name={`${historyItemName(dropTarget)}${dropTarget.unit ? ` ${dropTarget.unit}` : ''}`}
                   quantity={Number(dropTarget.quantity) || 0}
-                  hint="신청에서 빠지고 총 예상금액이 줄어요"
+                  hint={error || '신청에서 빠지고 총 예상금액이 줄어요'}
                   busy={dropBusy}
                   onCancel={() => { if (!dropBusy) setDropTarget(null); }}
                   onConfirm={confirmDrop}
