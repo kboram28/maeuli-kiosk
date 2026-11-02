@@ -34,6 +34,9 @@ jobs:
       OPENAI_API_KEY: ci-dummy-key
       DATA_GO_KR_SERVICE_KEY: ci-dummy-key
       CLOVA_SPEECH_SECRET: ci-dummy-key
+      # [백엔드 추가] 261102 — .env.example엔 없지만(앱 설정이 아니라 langchain_typesafe 라이브러리가
+      # import 시점에 직접 os.environ에서 읽음) 없으면 TypeSafeClassifier() 생성 자체가 터진다.
+      TYPESAFE_API_KEY: ci-dummy-key
       AI_TURN_LOG: "false"
       AI_TURN_LOG_KEY: ""
     steps:
