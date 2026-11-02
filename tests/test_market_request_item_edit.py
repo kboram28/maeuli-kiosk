@@ -1,9 +1,14 @@
 """API-MKT-06 PUT 품목 수정 — READY(마트가 마감 전 미리 준비 완료 처리)도 마감 전이면 계속 고칠 수 있어야 한다.
 [백엔드 수정] 261102 — 프론트 요청(frontend_ver2 5850f49): item_status != REQUESTED면 전부 막던 걸,
 진짜 끝난 상태(CANCELLED·OUT_OF_STOCK·RECEIVED·NOT_RECEIVED)만 막도록 고침.
+[백엔드 수정] 261102 — AI-T-015 시험 중 감사 로그 공백 발견: 이 PATCH가 audit_log를 전혀 안 남겼음. 추가.
 """
-from app.models.mvp import MarketRequestItem
-from tests.conftest import PARK, db_run
+import uuid
+
+from sqlalchemy import select
+
+from app.models.mvp import AuditLog, MarketRequestItem
+from tests.conftest import PARK, db_run, member_id
 
 
 def _visit_and_product(k):
@@ -66,3 +71,23 @@ def test_received_item_is_already_processed(kiosk):
     _set_status(item_id, "RECEIVED")
     r = _cancel(k, item_id, version=1)
     assert r.status_code == 409 and r.json()["error_code"] == "ALREADY_PROCESSED"
+
+
+def test_cancel_is_audited_with_before_after_detail(kiosk):
+    mid = member_id(PARK)
+    k = kiosk(PARK)
+    item_id = _order_one_item(k)
+    r = _cancel(k, item_id, version=1)
+    assert r.status_code == 200, r.text
+
+    async def last_audit(s):
+        rows = (await s.execute(
+            select(AuditLog).where(AuditLog.target_type == "market_request_item",
+                                   AuditLog.target_id == item_id,
+                                   AuditLog.member_id == uuid.UUID(mid))
+            .order_by(AuditLog.occurred_at.desc()))).scalars().all()
+        return rows[0] if rows else None
+
+    row = db_run(last_audit)
+    assert row is not None and row.result == "SUCCESS"
+    assert "REQUESTED" in row.detail and "CANCELLED" in row.detail
