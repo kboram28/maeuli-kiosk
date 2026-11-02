@@ -11,6 +11,7 @@ import {
   historyListPhrase,
   lastOrderNames,
   mergeHistoryRows,
+  splitVisitParts,
   splitVisitRows,
   visitSummary,
 } from './marketHistory';
@@ -81,7 +82,52 @@ describe('신청내역 같은 물건 한 줄', () => {
     expect(cancelled).toHaveLength(1);
     expect(cancelled[0].quantity).toBe(5);
     expect(cancelled[0].cancelled).toBe(true);
-    expect(visitSummary(visit)).toEqual({ kinds: 1, count: 2, total: 3000 });
+    expect(visitSummary(visit)).toEqual({ kinds: 1, count: 2, total: 3000, soldOutKinds: 0 });
+  });
+
+  it('같은 물건이 준비 완료와 품절이면 두 줄로 나뉜다', () => {
+    const visit = {
+      items: [
+        row({ item_id: 'a', product_name: '신라면', quantity: 2, status: { code: 'READY', label: '준비 완료' } }),
+        row({ item_id: 'b', product_name: '신라면', quantity: 4, status: { code: 'OUT_OF_STOCK', label: '품절 — 요청 취소' } }),
+      ],
+    };
+    const { active, soldOut } = splitVisitRows(visit);
+    expect(active).toHaveLength(1);
+    expect(soldOut).toHaveLength(1);
+    expect(active[0].quantity).toBe(2);
+    expect(soldOut[0].quantity).toBe(4);
+    expect(soldOut[0].soldOut).toBe(true);
+    expect(soldOut[0].key).toBe(`soldout:${active[0].key}`);
+  });
+
+  it('개수와 금액에서 품절과 취소를 뺀다', () => {
+    const visit = {
+      items: [
+        row({ item_id: 'a', product_name: '계란', quantity: 2, price: 1500 }),
+        row({ item_id: 'b', product_name: '두부', quantity: 3, price: 2000, status: { code: 'OUT_OF_STOCK', label: '품절' } }),
+        row({ item_id: 'c', product_name: '우유', quantity: 1, price: 3000, status: { code: 'CANCELLED', label: '취소' } }),
+      ],
+    };
+    expect(visitSummary(visit)).toEqual({ kinds: 1, count: 2, total: 3000, soldOutKinds: 1 });
+    const { active, soldOut, cancelled } = splitVisitRows(visit);
+    expect(active.map((line) => line.product_name)).toEqual(['계란']);
+    expect(soldOut).toHaveLength(1);
+    expect(cancelled).toHaveLength(1);
+  });
+
+  it('품절·취소 줄의 키는 살아 있는 줄과 겹치지 않는다', () => {
+    const { active, soldOut, cancelled } = splitVisitRows({
+      items: [
+        row({ item_id: 'a', product_name: '신라면', quantity: 1, status: { code: 'READY', label: '준비 완료' } }),
+        row({ item_id: 'b', product_name: '신라면', quantity: 2, status: { code: 'OUT_OF_STOCK', label: '품절' } }),
+        row({ item_id: 'c', product_name: '신라면', quantity: 3, status: { code: 'CANCELLED', label: '취소' } }),
+      ],
+    });
+    const keys = [active[0].key, soldOut[0].key, cancelled[0].key];
+    expect(new Set(keys).size).toBe(3);
+    expect(soldOut[0].key.startsWith('soldout:')).toBe(true);
+    expect(cancelled[0].key.startsWith('cancel:')).toBe(true);
   });
 
   it('가격이 없는 줄은 같은 물건의 가격을 채운다', () => {
@@ -126,6 +172,32 @@ describe('신청내역 같은 물건 한 줄', () => {
       { product_id: 'ramen', product_name: '봉지라면', expected_unit_price: 4500 },
     ]);
     expect(names).toEqual(['신라면']);
+  });
+});
+
+describe('방문 카드 쪽 나누기', () => {
+  function lines(count) {
+    return Array.from({ length: count }, (_, index) => row({
+      item_id: `i${index}`,
+      product_name: `물건${index}`,
+      quantity: 1,
+    }));
+  }
+
+  it('13줄은 7줄과 6줄 두 장이다', () => {
+    const parts = splitVisitParts(lines(13), 7);
+    expect(parts.map((part) => part.rows.length)).toEqual([7, 6]);
+    expect(parts.map((part) => [part.part, part.parts])).toEqual([[1, 2], [2, 2]]);
+  });
+
+  it('7줄 이하는 한 장이다', () => {
+    expect(splitVisitParts(lines(7), 7)).toHaveLength(1);
+    expect(splitVisitParts(lines(3), 7)[0]).toMatchObject({ part: 1, parts: 1 });
+    expect(splitVisitParts(lines(3), 7)[0].rows).toHaveLength(3);
+  });
+
+  it('줄이 없으면 빈 카드 한 장이다', () => {
+    expect(splitVisitParts([], 7)).toEqual([{ rows: [], part: 1, parts: 1 }]);
   });
 });
 

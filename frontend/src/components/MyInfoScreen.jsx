@@ -729,6 +729,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
         body={faceNotice ? '필요 없으시면 다음에 언제든 지울 수 있어요.' : undefined}
         cancelLabel={faceNotice ? '확인' : undefined}
         confirmLabel={faceNotice ? '지금 지우기' : undefined}
+        icon={faceNotice ? <FaceMark /> : null} /* P-20 은 얼굴 아이콘 카드(2206:53384), P-17 은 공통 팝업 */
         onCancel={() => { if (!busy) setDeleteOpen(false); }}
         onConfirm={confirmDelete}
       />

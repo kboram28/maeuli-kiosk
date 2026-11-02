@@ -37,6 +37,7 @@ export default function MarketLineCard({
   editable = true,
   locked = false,
   cancelled = false,
+  soldOut = false,
   extra = false,
   busy = false,
   max = 20,
@@ -44,7 +45,7 @@ export default function MarketLineCard({
   onRemove,
 }) {
   const title = `${name}${unit ? ` ${unit}` : ''}`;
-  const shown = canEditLine({ editable, locked, cancelled, extra });
+  const shown = !soldOut && canEditLine({ editable, locked, cancelled, extra });
   const amount = lineAmount(unitPrice, quantity);
   const down = () => {
     const next = stepDown(quantity);
@@ -53,7 +54,7 @@ export default function MarketLineCard({
     else onChange(next.next);
   };
   return (
-    <article className={`market-cart-line${cancelled ? ' is-cancelled' : ''}`} data-geometry-lock>
+    <article className={`market-cart-line${cancelled ? ' is-cancelled' : ''}${soldOut ? ' is-soldout' : ''}`} data-geometry-lock>
       <div className="market-cart-copy">
         <AccessibleText className="market-cart-name">{cancelled ? `${name} (취소)${unit ? ` ${unit}` : ''}` : title}</AccessibleText>
         <div className="market-cart-meta">
@@ -72,7 +73,7 @@ export default function MarketLineCard({
       ) : (
         <AccessibleText className="market-cart-fixed">{`${quantity}개`}</AccessibleText>
       )}
-      <AccessibleText className="market-cart-amount">{amount == null ? '—' : formatWon(amount)}</AccessibleText>
+      <AccessibleText className="market-cart-amount">{soldOut ? '품절' : (amount == null ? '—' : formatWon(amount))}</AccessibleText>
       {shown ? <RemoveMark label={`${title} 빼기`} disabled={busy} onActivate={onRemove} /> : null}
     </article>
   );
