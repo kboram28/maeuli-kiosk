@@ -124,7 +124,19 @@ def market_node(state: AppState):
         }
 
     if state.get("action") == "market_cancel_confirm":  # 정말 취소할 것인지 확인받기 [AI 추가] 260929
-        decision = classify_market_choice("cancel_confirm", MARKET_CANCEL_CONFIRM_CHOICE, {"user_message": text})  # [AI 수정] 261007
+        selected = state.get("selected_market_cancel") or {}  # [AI 추가] 261102 확인 중인 물건
+        decision = classify_market_choice("cancel_confirm", MARKET_CANCEL_CONFIRM_CHOICE, {  # [AI 수정] 261007
+            "user_message": text,
+            "cancel_target": _cancel_item_text(selected) if selected else "없음",  # [AI 추가] 261102 다른 물건을 말했는지 알 수 있게
+        })
+
+        # [AI 추가] 261102 동의로 분류돼도 취소 목록의 다른 물건을 말했으면 대상을 바꾸는 말이다 ("아니, 11월 7일 계란 취소해줘", "우유 말고 계란")
+        # (확인 중인 물건만 다시 말했거나 물건 이름이 없으면 그대로 동의로 둔다. 다시 찾을 때 여러 개면 다시 묻는다)
+        if decision == "confirm" and selected:
+            mentioned = find_cancel_candidates(read_cancel_mentions(text), state.get("market_cancel_list") or [])
+            if any(item["item_id"] != selected.get("item_id") for item in mentioned):
+                print("[market-cancel] 확인 중에 다른 물건을 말함: confirm -> modify")
+                decision = "modify"
 
         return {
             "market_intent": "MARKET_CANCEL",
@@ -1272,10 +1284,20 @@ market_cancel_select_model = model.with_structured_output(MarketCancelSelectDeci
 # 1턴에서 이미 물건을 말했으면 ("계란 주문한 거 취소해줘") 목록 없이 바로 확인 질문으로 간다.
 
 MARKET_CANCEL_CONFIRM_CHOICE = Choice(  # [AI 수정] 261007 GPT MarketCancelConfirmDecision -> Jev
-    instructions="'이 물건 주문을 정말 취소할까요?'라는 질문에 대한 사용자 응답을 분류한다.",
+    instructions=(
+        "'이 물건 주문을 정말 취소할까요?'라는 질문에 대한 사용자 응답을 분류한다. "
+        "지금 확인 중인 물건(cancel_target)과 다른 물건이나 날짜를 말했으면 confirm 이 아니다."  # [AI 추가] 261102
+    ),
     criteria={
-        "confirm": "주문 취소에 동의한다. 예: 응, 그래, 취소해, 빼줘, 안 살래",
+        "confirm": "확인 중인 물건의 취소에 동의한다. 예: 응, 그래, 취소해, 빼줘, 안 살래, (확인 중인 물건을 다시 말하며) 우유 취소해줘",
         "reject": "취소하지 않고 주문을 그대로 둔다. 예: 아니, 그냥 둬, 살게, 안 취소해, 됐어",
+        # [AI 추가] 261102 확인 중에 대상을 바꾸는 말 (전에는 "아니, 계란 취소해줘" 가 confirm 이 되어 확인 중이던 우유가 취소됐다)
+        "modify": (
+            "확인 중인 물건 대신 다른 물건이나 다른 날짜의 주문을 취소하겠다는 말. "
+            "예: 아니 계란 취소해줘, 우유 말고 계란, 계란 취소하는 게 낫겠다, 11월 5일 거 취소할래"
+        ),
+        # [AI 추가] 261102 확인 중인 물건에 더해 다른 물건도 취소하겠다는 말 (지금은 한 번에 하나만 취소한다)
+        "add": "확인 중인 물건과 함께 다른 물건도 취소하겠다는 말. 예: 계란도 취소할래, 추가로 두부도 빼줘",
     },
 )
 
@@ -1636,7 +1658,9 @@ def check_market_cancel_node(state: AppState):  # 다시한번 해당 제품을 
 
     # 3턴: 확인 질문에 대한 답
     if state.get("action") == "market_cancel_confirm":
-        if state.get("market_cancel_confirm") == "reject":
+        decision = state.get("market_cancel_confirm")  # [AI 추가] 261102
+
+        if decision == "reject":  # [AI 수정] 261102 거절
             return {
                 "response": f"알겠어요. {selected['name']} 주문은 그대로 둘게요.",
                 "action": "MARKET_CANCEL_KEPT",
@@ -1644,13 +1668,29 @@ def check_market_cancel_node(state: AppState):  # 다시한번 해당 제품을 
                 "selected_market_cancel": None
             }
 
+        # [AI 추가] 261102 다른 물건을 말하면 확인 중이던 물건은 두고, market_cancel 에서 그 말로 다시 찾아 다시 확인한다
+        if decision == "modify":
+            return {
+                "action": "market_cancel_change",  # route_confirm_market_cancel -> modify -> market_cancel (1턴처럼 새로 찾는다)
+                "selected_market_cancel": None,
+                "market_cancel_confirm": None
+            }
+
+        # [AI 추가] 261102 "계란도 취소할래": 지금은 한 번에 하나만 취소하므로 확인 중인 물건부터 다시 묻는다
+        if decision == "add":
+            return ask_market_cancel_confirm(selected, "한 번에 하나씩 취소할 수 있어요. 이 주문부터 정리할게요.")
+
         return {}  # confirm -> connect_backend_market_cancel
 
     # 2턴: 확인 질문
-    lines = [f"{_cancel_item_text(selected)}"]
+    return ask_market_cancel_confirm(selected)
+
+def ask_market_cancel_confirm(selected: dict, heading: str | None = None) -> dict:  # 고른 물건을 정말 취소할지 묻는다 [AI 추가] 261102
+    lines = [heading] if heading else []
+    lines.append(f"{_cancel_item_text(selected)}")
     if selected.get("expected_amount"):
         lines.append(f"(약 {selected['expected_amount']:,}원)")
-    lines.append("이 주문을 정말 취소할까요?")
+    lines.append("이 주문을 정말 취소할까요?")  # 프론트가 이 문장으로 확인 팝업을 알아보기도 한다 (marketCancel.js)
 
     return {
         "response": "\n".join(lines),
@@ -1664,6 +1704,9 @@ def route_confirm_market_cancel(state: AppState):  # (라우팅 함수) 취소 �
 
     if state.get("action") == "MARKET_CANCEL_KEPT":
         return "reject"
+    
+    if state.get("action") == "market_cancel_change":
+        return "modify"
 
     return "wait"  # 확인 질문을 막 한 경우 -> 사용자 답을 기다린다
 
