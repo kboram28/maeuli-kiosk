@@ -18,9 +18,10 @@ def write_audit(
     target_type: str | None = None,
     target_id: str | None = None,
     error_code: str | None = None,
+    detail: str | None = None,
 ) -> None:
     db.add(AuditLog(
         audit_log_id=uuid.uuid4(), stage=stage, actor_type=actor_type, result=result,
         session_id=session_id, member_id=member_id, account_id=account_id,
-        target_type=target_type, target_id=target_id, error_code=error_code,
+        target_type=target_type, target_id=target_id, error_code=error_code, detail=detail,
     ))

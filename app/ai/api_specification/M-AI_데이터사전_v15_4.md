@@ -68,7 +68,7 @@
 | APP_CONFIG | 설정값 | 조직·기준 | 참조 |  | 코드 수정 없이 바꾸는 운영값(지원 마감 시각, 요청 마감 규칙, 목록 기본 개수 등). | v6 9.1 app_config / API-SES-01·04, API-HLP-01, API-MKT-07 | config_key | v6 9.1 app_config |
 | MEMBER | 회원 | 회원 | 핵심 |  | 주민의 기본 신원과 본인 확인 정보. 품앗이·공동구매·정보 수정 요청의 주체. | v6 9.1 member / API-MBR-01·04·05·10, API-ACC-03 · **[v15.4]** API-INF-08 관심 등록 주체 | member_id | v6 9.1 member |
 | MEMBER_CONTACT | 회원 연락처 | 회원 | 핵심 |  | 문자 발송용 전화번호. 역할에 따라 원본·가린 값이 달라 따로 둔다. | v6 9.1 member_contact / API-MBR-01·03·04, API-NTF-01 | member_id | v6 9.1 member_contact |
-| MEMBER_CATEGORY_VALUE | 회원 정보 값 | 회원 | 핵심 |  | 11개 분류의 항목별 값과 값 상태·출처·확인일. 맞춤 안내 조건 비교의 입력. | v6 9.1 member_category_value / 회원 정보 데이터 구조(11분류), API-MBR-01·03·04·10, API-INF-01 | member_id + category_code + field_code | v6 9.1 member_category_value |
+| MEMBER_CATEGORY_VALUE | 회원 정보 값 | 회원 | 핵심 |  | 11개 분류의 항목별 값과 값 상태·출처·확인일. 맞춤 안내 조건 비교의 입력. | v6 9.1 member_category_value / 회원 정보 데이터 구조(11분류), API-MBR-01·03·04·10, API-INF-01 · **[추가]** API-INF-10(읽기·채우기) | member_id + category_code + field_code | v6 9.1 member_category_value |
 | MEMBER_HISTORY | 회원 정보 변경 이력 | 회원 | 이력 |  | 어떤 항목이 언제, 누구에 의해, 왜 바뀌었는지. | v6 9.1 member_history / API-MBR-04·05·06 | history_id | v6 9.1 member_history |
 | MEMBER_REGISTRATION | 현장 등록 신청 | 회원 | 핵심 |  | 어르신이 키오스크에서 직접 낸 회원 신청. 담당자가 확인해 회원으로 만든다. 얼굴은 특징값만 보관. | v6 9.1 member_registration / API-MBR-11·12, 3.9 상태 | registration_id | v6 9.1 member_registration |
 | CONSENT | 목적별 동의 | 회원 | 핵심 |  | 맞춤 안내·문자 수신·별도 보호 정보·얼굴 특징값에 대한 동의와 철회 시각. | v6 9.1 consent / API-MBR-01·11, API-CNS-01·03, API-INF-01, 문자 발송 판단 | consent_id | v6 9.1 consent |
@@ -357,7 +357,7 @@
 | 10 | started_at | datetime |  | N | 시작 시각 | API-SES-01 |
 | 11 | ended_at | datetime |  | Y | 종료 시각 | API-SES-05 |
 | 12 | end_reason | code |  | Y | button(종료 버튼)·speech(종료 발화)·no_response(대답 없음)·no_touch(터치 없음)·leave(이탈 — 음성·얼굴 모두 없음) | v15 API-SES-05 · 5.2.3 |
-| 13 | last_activity_at | datetime |  | N | 마지막 요청 시각(시작 때 started_at과 같음). 만료 = 이 값 + session.server_idle_minutes. 30초 안의 반복 호출은 갱신 생략 | v15 1장 세션 만료 · 5.2.3 ④ |
+| 13 | ~~last_activity_at~~ | ~~datetime~~ |  |  | [백엔드 수정] 261102 — 실제 코드에는 이 컬럼이 없음. 마지막 요청 시각·만료는 DB가 아니라 Redis 세션 키의 TTL(session.server_idle_minutes, 슬라이딩)로 관리하고, 1분마다 session_reaper가 만료된 세션만 찾아 ended_at·end_reason을 채운다(app/core/kiosk.py·app/core/session_reaper.py). 1.1절 「세션 만료」도 같이 수정함 | v15 1장 세션 만료 · 5.2.3 ④ |
 
 ### SESSION_TURN — 대화 턴
 
@@ -813,7 +813,8 @@
 | 10 | target_id | string |  | Y | 대상 식별자 | API-LOG-01 |
 | 11 | result | code |  | N | 성공·실패 | API-LOG-01 |
 | 12 | error_code | code |  | Y | 오류 코드 | 2장 오류 코드 |
-| 13 | occurred_at | datetime |  | N | 시각 | API-LOG-01 |
+| 13 | detail | string |  | Y | [백엔드 추가] 261102 — PM 결정(변경 이력): 주민이 스스로 고친 값의 "이전 값 → 새 값" 등 자유 서술. 바뀐 값이 있을 때만 채움 | API-INF-10 PUT 변경 이력 |
+| 14 | occurred_at | datetime |  | N | 시각 | API-LOG-01 |
 
 ---
 
@@ -1093,7 +1094,7 @@ APP_CONFIG에 넣을 운영값 · 한 행 = config_key 하나 · 값은 코드 �
 | 무응답·이탈 종료 기준값 | v15 5.2.3 신규 | KIOSK_SESSION.end_reason(no_response·no_touch·leave) 판정 기준 | 확정(2026-09-24): 질문 뒤 90초 → 「계속 이용하시겠어요?」 → 20초 이상 대기, 얼굴 사라짐 10초, 서버 안전망 10분 |  |
 | 이장님 공지 검토를 게시 조건으로 둘지 | v15 7장 — 임시안: 선택 | NOTICE_VERSION.review_status·reviewed_by_account_id 게시 조건이 달라집니다 |  |  |
 | MARKET_REQUEST.request_key | v15 — cart_id 방식으로 쓰지 않게 됨 | 삭제하면 속성 수는 그대로(KIOSK_SESSION.last_activity_at 추가와 상쇄) | 삭제(2026-09-24). 터치 주문 중복 방지는 MARKET_CART.submitted_request_id(UK), 음성 주문은 DRAFT.submitted_ref가 맡음 |  |
-| 세션 만료 시각 저장 위치 | v15 1장 세션 만료 — 마지막 호출 + 10분 | KIOSK_SESSION에 속성 추가 여부 | DB에 둠(2026-09-24). KIOSK_SESSION.last_activity_at 추가, 만료 시각은 저장하지 않고 계산. 세션 만료용 Redis는 두지 않음 — Redis는 비동기 작업(ARQ) 큐 용도로만 사용(2026-09-16 스택 결정 · v15.2 문구 정리) |  |
+| 세션 만료 시각 저장 위치 | v15 1장 세션 만료 — 마지막 호출 + 10분 | KIOSK_SESSION에 속성 추가 여부 | DB에 둠(2026-09-24) 결정이었으나, [백엔드 수정] 261102 — 실제 구현은 Redis 세션 키 TTL(슬라이딩)로 바뀜. KIOSK_SESSION.last_activity_at 컬럼은 추가되지 않았고, 1분마다 도는 session_reaper가 Redis 키가 사라진 세션만 DB에서 정리한다. 이 결정의 "세션 만료용 Redis는 두지 않음"은 더 이상 유효하지 않음 — 1장·3.3절도 코드에 맞춰 함께 고침 |  |
 | MARKET_CART 유일 제약 | v15 — 제출 뒤 새 장바구니 생성 | 주민·방문일 유일 제약을 없애고 「제출 전 장바구니는 하나」를 규칙으로 관리 | 확정(2026-09-24): uk(member_id, visit_id) 삭제. 물리 설계(PostgreSQL)는 부분 유일 인덱스 (member_id, visit_id) WHERE submitted_request_id IS NULL로 강제(v15.2 — open_flag 생성 컬럼 대신) |  |
 | 지원 취소 마감 | v15 — API-HLP-07 설명(마감 뒤 취소는 문자 알림)과 오류표(마감 이후 409)가 서로 다름 | HELP_APPLICATION 취소 판정 · HELP_APPLICATION_EVENT(취소) | 확정(2026-09-27, 팀 결정 2026-09-24 재확인): 지원 마감(HELP_REQUEST.apply_deadline_at, 정각 포함) 뒤 취소 불가 — HELP_DEADLINE_PASSED, next_action none. 다시 허용할지는 10/1 이후 검토 |  |
 | 결과 보고 정정 기한 표시 | v15 — correctable_until이 결과 보고 응답에만 있음 | 내 기록 목록(MVP-19)·상세(API-HLP-06) 응답 | 확정(2026-09-27): 속성 추가 없이 계산 — HELP_REQUEST_EVENT(change_type=결과 보고)의 가장 이른 occurred_at + help.result_correction_days. MVP-16·MVP-19·API-HLP-06 공통 |  |

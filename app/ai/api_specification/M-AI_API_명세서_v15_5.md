@@ -553,7 +553,7 @@ API마다 요청·응답·오류를 한 표로 적었습니다. 필드 이름은
 | **오류 응답** | 형식과 코드는 2장을 따릅니다. 저장에 실패하면 성공 문구를 보내지 않습니다. |
 | **필드 이름** | 요청·응답 필드 이름은 데이터 사전 v14의 속성 이름을 그대로 씁니다. 예외는 1.7에 모았습니다. |
 | **단말 인증** | 키오스크는 API-SES-01을 포함한 모든 키오스크 API 호출에 X-Kiosk-Key 헤더로 단말 키를 보냅니다. 세션은 발급한 단말(device_id)과 마을(village_id)에 묶이고, 이후 호출의 단말 키가 가리키는 단말·마을이 세션과 다르면 SESSION_INVALID(401)로 거절하고 audit_log에 권한 거부로 남깁니다. 서버는 키를 해시로만 저장하고, 키로 village_id를 정합니다. 키가 없거나 폐기되었으면 401 DEVICE_UNAUTHORIZED로 세션을 만들지 않습니다. 키 분실 시 관리자가 폐기 후 재발급합니다. G3는 단말이 1대라 시드 데이터에 키 1개만 넣습니다. |
-| **세션 만료** | 주민 세션은 시작 시각 기준으로 끊지 않고, 서버가 요청을 받을 때마다 KIOSK_SESSION.last_activity_at을 갱신해 만료 시각을 「last_activity_at + session.server_idle_minutes(기본 10분)」로 늘립니다. 만료 시각은 저장하지 않고 계산하며, 30초 안의 반복 호출은 갱신을 생략해 쓰기를 줄입니다. 서버는 1분마다 만료된 세션을 찾아 end_reason = no_response로 끝냅니다. 만료된 세션 토큰은 SESSION_INVALID(401)입니다. 이용 중 종료는 5.2.3 무응답·이탈 규칙이 먼저 판단하고, 이 만료는 키오스크가 꺼지거나 연결이 끊겼을 때의 안전망입니다. |
+| **세션 만료** | 주민 세션은 시작 시각 기준으로 끊지 않습니다. 서버는 세션 상태를 Redis에 두고, 인증이 필요한 요청을 받을 때마다 그 Redis 키의 만료 시간을 session.server_idle_minutes(기본 10분)로 다시 늘립니다(슬라이딩 만료). DB(KIOSK_SESSION)에는 마지막 이용 시각을 별도로 저장하지 않습니다. 서버는 1분마다 Redis 키가 이미 사라진(=10분 넘게 호출이 없던) DB 세션을 찾아 end_reason = no_response로 끝냅니다 — DB의 ended_at은 실제 만료 시각이 아니라 이 정리 작업이 발견한 시각이라 최대 1분 늦을 수 있습니다. 만료된 세션 토큰은 SESSION_INVALID(401)입니다. 이용 중 종료는 5.2.3 무응답·이탈 규칙이 먼저 판단하고, 이 만료는 키오스크가 꺼지거나 연결이 끊겼을 때의 안전망입니다. [백엔드 수정] 261102 — 코드(app/core/kiosk.py, app/core/session_reaper.py)와 맞춰 고침: last_activity_at 컬럼·30초 생략 최적화는 실제로 없고, Redis TTL만으로 처리합니다. |
 
 ## 1.1 초안 → 확인 → 확정 흐름
 
@@ -2430,7 +2430,7 @@ RECRUITING → FULL ⇄ RECRUITING → CLOSED → COMPLETED. CANCELLED는 COMPLE
 
 이 밖에 SESSION_INVALID, IDENTITY_NOT_VERIFIED, INTERNAL_ERROR (2.4 참고)
 
-| **처리 규칙** PUT은 세션의 member_id + category_code + field_code 한 줄을 만들거나 고칩니다. 같은 값을 다시 보내도 결과가 같습니다. source = 주민 진술, last_confirmed_at = 저장 시각은 서버가 채우고 요청으로 받지 않습니다. 모름을 0이나 「아니오」로 바꿔 저장하지 않습니다(3.7 · MA-FR-046). 저장한 값은 다음 맞춤 안내(API-INF-01) 호출부터 비교에 씁니다. 저장하면 audit_log에 남깁니다(9.3). GET은 is_protected 줄만 빼므로 소득(income) 값이 저장돼 있으면 키오스크로 돌아갑니다 — 1장 「화면 노출 제한」과 맞출지는 7장 확인 필요 항목입니다. |
+| **처리 규칙** PUT은 세션의 member_id + category_code + field_code 한 줄을 만들거나 고칩니다. 같은 값을 다시 보내도 결과가 같습니다. source = 주민 진술, last_confirmed_at = 저장 시각은 서버가 채우고 요청으로 받지 않습니다. 모름을 0이나 「아니오」로 바꿔 저장하지 않습니다(3.7 · MA-FR-046). 저장한 값은 다음 맞춤 안내(API-INF-01) 호출부터 비교에 씁니다. 저장하면 audit_log에 남깁니다(9.3) — [백엔드 수정] 261102 PM 결정(변경 이력): audit_log.detail에 "이전 값 → 새 값"도 같이 남깁니다. GET은 is_protected 줄만 빼므로 소득(income) 값이 저장돼 있으면 키오스크로 그대로 돌아갑니다 — [백엔드 수정] 261102 PM 결정: 그대로 두기로 함(7장 확인 완료). [백엔드 수정] 261102 PM 결정: welfare_matching 동의 확인을 켜기로 했으나 동의 화면이 아직 없어 구현 대기 중입니다. |
 | --- |
 
 | **v15.3 대비** PUT은 2026-10-22 팀 결정으로 구현되어 번호 없이 쓰던 경로를 소급 등록했고, GET은 2026-10-28 프론트 요청으로 새로 만들었습니다(코드 app/api/welfare.py — save_category_value · list_category_values). v2에서 주민 직접 입력(PRF-03)을 없앤 원칙의 예외로, 맞춤 안내의 부족 조건에 답하는 경우에만 엽니다. 번호는 INF-07~09(v15.4) 다음입니다. 새 오류 코드는 없습니다(기존 PROTECTED_FIELD_DENIED 사용). |
@@ -4204,10 +4204,10 @@ v14에서 새로 생긴 확인 항목입니다. 이전 항목은 「확인·결�
 | 농기계 신청 현황 (v15.4) | 넣지 않음. MA-FR-208 편성 시 service_type = equipment 추가(응답 구조는 바뀌지 않음) | API-STS-01 종류별 값 표 · 3장 — 정할 곳 PM |
 | 회원 탈퇴·동의 철회 때 관심 기록 처리 (v15.4) | 북마크는 맞춤 비교에 쓰지 않으므로 welfare_matching 동의 대상 아님. 회원 삭제 시 함께 삭제 | 데이터 보존 정책 · API-CNS-03 — 정할 곳 PM·Data |
 | 끝난 신청 조회 기간 (v15.4) | status.recent_days = 30일 | 설정값 — 정할 곳 PM |
-| 맞춤 안내 조건 값의 키오스크 표시 범위 (v15.5) | API-INF-10 GET은 is_protected 줄만 빼므로 소득(income) 값이 저장돼 있으면 키오스크로 돌아가 1장 「화면 노출 제한」과 어긋남. 임시안: 서버는 그대로 두고 화면은 가구·농업 줄만 그림 | API-INF-10 GET 응답 범위 · 1장 화면 노출 제한 — 정할 곳 PM·Back·Front |
-| 주민이 직접 넣을 수 있는 분류 (v15.5) | PRD MA-FR-046은 혼자 거주·농업 종사만 선택 저장하고 상세 경제·수급·보호 조건은 사업별 별도 합의. PUT은 지금 6개 분류(special_protection 제외)를 받음. 임시안: 그대로 두고 비교 로직이 생길 때 분류별로 합의 | API-INF-10 category_code 목록 — 정할 곳 PM |
-| 맞춤 안내 조건 값 저장에 동의가 필요한지 (v15.5) | API-INF-10 GET·PUT은 welfare_matching 동의를 확인하지 않음. 이 값을 쓰는 맞춤 안내(API-INF-01)는 동의가 없으면 CONSENT_REQUIRED | API-INF-10 오류 응답(CONSENT_REQUIRED 추가 여부) — 정할 곳 PM |
-| 주민 입력 값의 변경 이력 (v15.5) | API-MBR-04는 member_history에 남기지만 API-INF-10 PUT은 audit_log만 남김. 임시안: audit_log만 | API-INF-10 처리 규칙 · 9.2 CRUD — 정할 곳 Back·Data |
+| 맞춤 안내 조건 값의 키오스크 표시 범위 (v15.5) | [백엔드 수정] 261102 — PM 결정: 그대로 둠. API-INF-10 GET은 is_protected 줄만 빼고 소득(income) 값도 그대로 키오스크로 돌려준다 | API-INF-10 GET 응답 범위 — 결정 완료(PM, 2026-11-02) |
+| 주민이 직접 넣을 수 있는 분류 (v15.5) | [백엔드 수정] 261102 — PM 결정: 지금처럼 6개 분류(special_protection 제외) 전부 받음. 상세 경제·수급 조건은 비교 로직이 생길 때 다시 합의 | API-INF-10 category_code 목록 — 결정 완료(PM, 2026-11-02) |
+| 맞춤 안내 조건 값 저장에 동의가 필요한지 (v15.5) | [백엔드 수정] 261102 — PM 결정: welfare_matching 동의 확인을 켠다. 다만 동의를 받는 화면이 아직 없어 바로 켤 수 없고, 준비되는 대로 API-INF-10 GET·PUT에 동의 확인(CONSENT_REQUIRED)을 추가함 | API-INF-10 오류 응답(CONSENT_REQUIRED 추가) — 방향 결정 완료(PM, 2026-11-02), 구현 대기 |
+| 주민 입력 값의 변경 이력 (v15.5) | [백엔드 수정] 261102 — PM 결정: 변경 이력을 남긴다. member_history는 아직 코드에 없는 테이블이라, 대신 audit_log에 detail 칼럼을 추가해 "이전 값 → 새 값"을 저장함(app/models/mvp.py AuditLog.detail, app/api/welfare.py save_category_value) | API-INF-10 처리 규칙 · 9.2 CRUD — 결정·구현 완료(2026-11-02) |
 | 프론트 화면 이름 「내 정보 > 복지 관심」 (v15.5) | 「복지 관심」은 v15.4의 관심 등록(북마크 · API-INF-08·09 · 3.11)과 이름이 같아 헷갈림. 명세는 「MA-SC-02 (키오스크 · 내 정보)」로 적음. 임시안: 화면 이름을 「맞춤 안내 답」 등으로 바꿈 | 8장 화면 목록 · 프론트 화면 이름 — 정할 곳 Front·PM |
 
 # 부록 C. 10월 1일 이후로 옮긴 것 — 공지·복지 자료 수집

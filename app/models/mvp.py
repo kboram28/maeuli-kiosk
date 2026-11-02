@@ -199,6 +199,9 @@ class AuditLog(Base):
     target_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     result: Mapped[str] = mapped_column(String(30))           # SUCCESS · FAILURE
     error_code: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # [백엔드 추가] 261102 — PM 결정: 주민이 스스로 고친 값(예: 소득·가구)의 "이전 값 → 새 값"을
+    # 남겨 담당자가 나중에 확인할 수 있게 함. 바뀐 값이 있을 때만 채움(없으면 null).
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     occurred_at: Mapped[datetime] = ts_column(default=utcnow)
 
 

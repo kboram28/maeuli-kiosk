@@ -56,6 +56,7 @@ class Kiosk:
 
     def get(self, path, **kw): return self.c.get(path, headers=self.h, **kw)
     def post(self, path, **kw): return self.c.post(path, headers=self.h, **kw)
+    def put(self, path, **kw): return self.c.put(path, headers=self.h, **kw)
     def patch(self, path, **kw): return self.c.patch(path, headers=self.h, **kw)
     def delete(self, path, **kw): return self.c.delete(path, headers=self.h, **kw)
 

@@ -16,6 +16,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit import write_audit
 from app.core.db import get_session
 from app.core.errors import AppError
 from app.core.kiosk import require_member, require_valid_session
@@ -438,24 +439,51 @@ async def list_category_values(member: dict = Depends(require_member),
     return CategoryValuesOut(items=items)
 
 
+def _protected_field_denied() -> AppError:
+    return AppError("PROTECTED_FIELD_DENIED", 403, "보호 정보는 키오스크에서 바꿀 수 없음", "none",
+                    ["이 정보는 여기서 바꿀 수 없어요."])
+
+
 @router.put("/me/category-values", response_model=CategoryValueOut,
             summary="맞춤 안내용 회원 정보 값 채우기(11종 분류, 하나씩)")
 async def save_category_value(data: CategoryValueIn, member: dict = Depends(require_member),
                               db: AsyncSession = Depends(get_session)):
+    # [백엔드 추가] 261102 — 명세 v15.5 API-INF-10: special_protection(장애·장기요양 등)은
+    # 지자체가 넣는 보호 정보라 키오스크 주민 진술로 넣거나 덮어쓸 수 없다. 허용하면
+    # is_protected=False로 들어가 공용 조회(GET /me/category-values)에 그대로 노출된다.
+    if data.category_code == "special_protection":
+        raise _protected_field_denied()
     if data.value_status == "KNOWN" and not data.value:
         raise AppError("VALIDATION_FAILED", 400, "KNOWN인데 값이 없음", "reprompt",
+                       ["값을 다시 말씀해 주세요."])
+    # [백엔드 추가] 261102 — 명세 v15.5 3.7 "모름을 0·빈 값으로 저장하지 않음": KNOWN이
+    # 아닌 상태(UNKNOWN·NOT_ENTERED 등)에는 value를 같이 저장하지 않는다.
+    if data.value_status != "KNOWN" and data.value:
+        raise AppError("VALIDATION_FAILED", 400, "KNOWN이 아닌데 값이 있음", "reprompt",
                        ["값을 다시 말씀해 주세요."])
     mid = uuid.UUID(member["member_id"])
     row = await db.get(MemberCategoryValue, (mid, data.category_code, data.field_code))
     now = datetime.now(timezone.utc)
+    # [백엔드 추가] 261102 — PM 결정(변경 이력 남기기): 덮어쓰기 전에 이전 값을 기억해 둔다.
+    old_value, old_status = (None, "NOT_ENTERED") if row is None else (row.value, row.value_status)
     if row is None:
         row = MemberCategoryValue(member_id=mid, category_code=data.category_code, field_code=data.field_code,
                                   value=data.value, value_status=data.value_status,
                                   source="주민 진술", last_confirmed_at=now)
         db.add(row)
     else:
+        # [백엔드 추가] 261102 — 명세 v15.5: 기존 행이 이미 보호 처리(is_protected=True)된
+        # 값이면(예: 지자체가 넣은 장애 등록 값) 키오스크 주민 진술로 덮어쓰지 않는다.
+        if row.is_protected:
+            raise _protected_field_denied()
         row.value, row.value_status = data.value, data.value_status
         row.source, row.last_confirmed_at = "주민 진술", now
+    # [백엔드 추가] 261102 — 명세 v15.5 + PM 결정(변경 이력): 저장 때 감사 로그에 이전 값 → 새 값을 남긴다.
+    change_detail = f"{old_status}({old_value or '-'}) → {data.value_status}({data.value or '-'})"
+    write_audit(db, stage="SAVE", actor_type="MEMBER", result="SUCCESS",
+                session_id=uuid.UUID(member["session_id"]), member_id=mid,
+                target_type="member_category_value", target_id=f"{data.category_code}:{data.field_code}",
+                detail=change_detail)
     await db.commit()
     return CategoryValueOut(category_code=row.category_code, field_code=row.field_code, value=row.value,
                             value_status=row.value_status, last_confirmed_at=row.last_confirmed_at)
