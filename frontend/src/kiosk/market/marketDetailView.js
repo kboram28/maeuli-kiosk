@@ -14,6 +14,24 @@ function hourText(hour) {
   return `저녁 ${n}시`;
 }
 
+/**
+ * 내 주문(visits[])에서 신청 내역 줄이 가리키는 방문을 찾는다.
+ * 왜: 같은 날 방문이 둘 이상이면 날짜만으로는 다른 방문이 열릴 수 있다. visit_id 가 있으면 그걸 먼저 본다.
+ * @param visits 내 주문 목록(getMyMarketRequests().visits)
+ * @param row    신청 내역 공동구매 줄. row.id = visit_id(없으면 날짜) · row.referenceDate = 방문일
+ */
+export function findDetailVisit(visits, row) {
+  const list = visits || [];
+  const id = row?.id;
+  if (id) {
+    const byId = list.find((item) => item?.visit_id && item.visit_id === id);
+    if (byId) return byId;
+  }
+  const day = String(row?.referenceDate || '').slice(0, 10);
+  if (!day) return null;
+  return list.find((item) => String(item?.visit_date || '').slice(0, 10) === day) || null;
+}
+
 export function marketDeadlineParts(visit, visitList, visitLocked) {
   if (visitLocked) {
     return { locked: true, due: '', rest: '', text: '마감이 지나 마트에 전달했어요 · 이제 고칠 수 없어요' };

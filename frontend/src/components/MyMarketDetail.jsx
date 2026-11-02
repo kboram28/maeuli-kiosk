@@ -3,7 +3,7 @@ import AccessibleText from '../AccessibleText';
 import { getMarketVisits, getMyMarketRequests } from '../api/kiosk';
 import { formatWon, historyProductName } from '../marketCart';
 import { applyHistoryQuantity, syncHistoryQuantity } from '../kiosk/market/historyQty';
-import { marketDetailModel } from '../kiosk/market/marketDetailView';
+import { findDetailVisit, marketDetailModel } from '../kiosk/market/marketDetailView';
 import { isSessionEnded, needsIdentity, reopenIdentity } from '../guestAccess';
 import { useSpokenLines } from '../kiosk/speech/announce';
 import CommonUiLayer from './CommonUiLayer';
@@ -44,8 +44,8 @@ export default function MyMarketDetail({ row, backRef, onClose, onChanged }) {
 
   const refreshVisit = async () => {
     const data = await getMyMarketRequests({ limit: 20 });
-    const day = String(row?.referenceDate || '').slice(0, 10);
-    const next = (data?.visits || []).find((item) => String(item?.visit_date || '').slice(0, 10) === day) || null;
+    // 왜: visit_id 로 먼저 찾는다(같은 날 방문이 둘이어도 누른 방문이 열리게).
+    const next = findDetailVisit(data?.visits, row);
     setVisit(next);
     return next;
   };
@@ -56,9 +56,8 @@ export default function MyMarketDetail({ row, backRef, onClose, onChanged }) {
     Promise.all([getMyMarketRequests({ limit: 20 }), getMarketVisits({ limit: 20 })])
       .then(([data, visits]) => {
         if (gone) return;
-        const day = String(row?.referenceDate || '').slice(0, 10);
         setVisitList(visits?.visits || []);
-        setVisit((data?.visits || []).find((item) => String(item?.visit_date || '').slice(0, 10) === day) || null);
+        setVisit(findDetailVisit(data?.visits, row));
         setPhase('ready');
       })
       .catch((err) => {

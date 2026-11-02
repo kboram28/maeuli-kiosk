@@ -95,13 +95,18 @@ function statusCodeOf(source, items) {
   return String(found?.status?.code || source?.status?.code || '').toUpperCase();
 }
 
-// 왜: 합친 줄은 서버 줄이 하나라도 요청 접수가 아니면 그 줄 전체를 고치지 않는다.
+// 왜: 서버(develop_v2 5befa16, 11/02)는 마감 전이면 요청 접수·마트 전달·준비 완료(REQUESTED·SENT·READY)도
+//     수량 변경·빼기를 받는다. 진짜 끝난 상태만 거절하므로 화면도 같은 상태만 잠근다.
+//     (예전에는 요청 접수가 아니면 모두 잠가, 서버가 받는 준비 완료 물건도 못 고쳤다.)
+export const HISTORY_DONE_CODES = new Set(['CANCELLED', 'OUT_OF_STOCK', 'RECEIVED', 'NOT_RECEIVED']);
+
+// 왜: 합친 줄은 서버 줄이 하나라도 끝난 상태면 그 줄 전체를 고치지 않는다(나눠 보낼 때 일부만 거절되는 것을 막음).
 export function isHistoryLineLocked(row, visitLocked, items = []) {
   if (visitLocked || row?.soldOut) return true;
   const sources = row?.sources?.length ? row.sources : [];
   const codes = (sources.length ? sources : [row]).map((source) => statusCodeOf(source, items)).filter(Boolean);
   if (!codes.length) return false;
-  return codes.some((code) => code !== 'REQUESTED');
+  return codes.some((code) => HISTORY_DONE_CODES.has(code));
 }
 
 export async function syncHistoryQuantity(row, nextQty) {

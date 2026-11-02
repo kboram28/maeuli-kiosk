@@ -8,7 +8,7 @@ vi.hoisted(() => {
 import { helpCancelErrorView } from './helpCancelError';
 import { matchHelpApplication, pumasiCancelNote, pumasiDetailLines } from './pumasiDetail';
 import { deadlineClosed, isHistoryLineLocked, isHistoryVisitLocked } from '../market/historyQty';
-import { marketDetailModel } from '../market/marketDetailView';
+import { findDetailVisit, marketDetailModel } from '../market/marketDetailView';
 
 const NOW = new Date('2026-10-10T09:00:00+09:00');
 
@@ -103,13 +103,13 @@ describe('공동구매 상세 팝업', () => {
     ],
   };
 
-  it('마감 전이면 요청 접수만 고치고 쪽 이동은 한 쪽일 때 숨긴다', () => {
+  it('마감 전이면 요청 접수·준비 완료는 고치고 쪽 이동은 한 쪽일 때 숨긴다', () => {
     const model = marketDetailModel(visit, visitList, '2026-10-20', 0, Date.parse('2026-10-20T09:00:00+09:00'));
     expect(model.showPager).toBe(false);
     expect(model.slots).toHaveLength(4);
     expect(model.slots[2]).toBeNull();
     expect(model.rows.find((row) => row.product_name === '두부').lineLocked).toBe(false);
-    expect(model.rows.find((row) => row.product_name === '계란').lineLocked).toBe(true);
+    expect(model.rows.find((row) => row.product_name === '계란').lineLocked).toBe(false); // 준비 완료도 마감 전이면 서버가 받음(5befa16)
     expect(model.rows.some((row) => row.product_name === '양파')).toBe(false);
     expect(model.amount).toBe(8000);
     expect(model.summary.kinds).toBe(2);
@@ -144,7 +144,21 @@ describe('공동구매 상세 팝업', () => {
     const merged = {
       sources: [{ item_id: 'a' }, { item_id: 'b' }],
     };
-    expect(isHistoryLineLocked(merged, false, visit.items)).toBe(true);
+    // 합친 줄에 준비 완료가 섞여도 마감 전이면 고칠 수 있다. 끝난 상태(받음 등)가 하나라도 있으면 잠근다.
+    expect(isHistoryLineLocked(merged, false, visit.items)).toBe(false);
+    expect(isHistoryLineLocked(merged, false, [visit.items[0], { ...visit.items[1], status: { code: 'RECEIVED' } }])).toBe(true);
+    expect(isHistoryLineLocked({ item_id: 'x', status: { code: 'NOT_RECEIVED' } }, false)).toBe(true);
+    expect(isHistoryLineLocked({ item_id: 'x', status: { code: 'SENT' } }, false)).toBe(false);
+  });
+
+  it('신청 내역 줄은 visit_id 로 먼저 방문을 찾고, 없으면 방문일로 찾는다', () => {
+    const visits = [
+      { visit_id: 'v-am', visit_date: '2026-10-30' },
+      { visit_id: 'v-pm', visit_date: '2026-10-30' },
+    ];
+    expect(findDetailVisit(visits, { id: 'v-pm', referenceDate: '2026-10-30' }).visit_id).toBe('v-pm');
+    expect(findDetailVisit(visits, { id: '2026-10-30', referenceDate: '2026-10-30' }).visit_id).toBe('v-am');
+    expect(findDetailVisit(visits, { id: 'none', referenceDate: '2026-11-01' })).toBeNull();
   });
 
   it('방문 전체가 잠기면 마감 안내가 회색 문장이다', () => {
