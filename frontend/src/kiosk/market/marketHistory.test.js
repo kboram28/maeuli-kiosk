@@ -6,7 +6,7 @@ vi.hoisted(() => {
 });
 
 import { cartLines } from '../../marketCart';
-import { planHistoryQuantity } from './historyQty';
+import { applyHistoryQuantity, planHistoryQuantity } from './historyQty';
 import {
   historyListPhrase,
   lastOrderNames,
@@ -198,6 +198,22 @@ describe('방문 카드 쪽 나누기', () => {
 
   it('줄이 없으면 빈 카드 한 장이다', () => {
     expect(splitVisitParts([], 7)).toEqual([{ rows: [], part: 1, parts: 1 }]);
+  });
+});
+
+describe('신청내역 수량', () => {
+  it('한 품목만 줄이고 다른 품목은 그대로 둔다', () => {
+    const groups = [{
+      visit_id: 'v1',
+      items: [
+        { item_id: 'a', quantity: 3, item_version: 1, product_name: '라면' },
+        { item_id: 'b', quantity: 2, item_version: 1, product_name: '계란' },
+      ],
+    }];
+    const next = applyHistoryQuantity(groups, {
+      sources: [{ item_id: 'a', quantity: 3, item_version: 1 }],
+    }, 2);
+    expect(next[0].items.map((item) => [item.item_id, item.quantity])).toEqual([['a', 2], ['b', 2]]);
   });
 });
 
