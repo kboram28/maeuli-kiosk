@@ -233,6 +233,10 @@ class Notice(Base):
     # 지금은 전부 지자체가 올리고, 이장님이 직접 올리는 기능은 아직 없다(나중에 만들 예정).
     # 그동안은 목데이터에 이 값만 몇 건 VILLAGE_HEAD로 표시해서 "마을이장 공지" 화면 자리를 채운다.
     source_type: Mapped[str] = mapped_column(String(30), default="LOCAL_GOV")
+    # [백엔드 추가] 261102 — BE-054: 실제 공지 수집(scripts/import_yeongam_notices.py)을
+    # 다시 돌려도 같은 공지를 또 만들지 않게, 원본 사이트의 글 ID를 저장해 식별 키로 쓴다.
+    # 목데이터(scripts/seed_notices.py)로 만든 공지는 null — 실제 수집 공지만 값이 있다.
+    external_id: Mapped[str | None] = mapped_column(String(120), unique=True, nullable=True)
     created_at: Mapped[datetime] = ts_column(default=utcnow)
     updated_at: Mapped[datetime] = ts_column(default=utcnow, onupdate=utcnow)
 
@@ -251,13 +255,16 @@ class NoticeVersion(Base):
     as_of: Mapped[datetime] = ts_column(default=utcnow)
     created_at: Mapped[datetime] = ts_column(default=utcnow)
     # 명세 v15 API-NTC-02 fields{}: 공지 원문에 적힌 항목. 값이 없으면 null (화면이 '안내 없음'으로 표시)
-    event_date: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    event_place: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    application_deadline: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # [백엔드 수정] 261102 — BE-054 실제 공지 수집 중 발견: 목데이터는 짧았지만 실제 공지는
+    # 운영일정·신청방법 등이 여러 줄짜리 문장이라 String(100~200)을 넘는 경우가 바로 나왔다
+    # (예: "2026년 신중년 마음충전 건강밥상 참여자 모집" 운영일정 2회차 전체). Text로 넓힘.
+    event_date: Mapped[str | None] = mapped_column(Text, nullable=True)
+    event_place: Mapped[str | None] = mapped_column(Text, nullable=True)
+    application_deadline: Mapped[str | None] = mapped_column(Text, nullable=True)
     preparation: Mapped[str | None] = mapped_column(Text, nullable=True)
-    cost: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    contact: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    operating_hours: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    cost: Mapped[str | None] = mapped_column(Text, nullable=True)
+    contact: Mapped[str | None] = mapped_column(Text, nullable=True)
+    operating_hours: Mapped[str | None] = mapped_column(Text, nullable=True)
     target_conditions: Mapped[str | None] = mapped_column(Text, nullable=True)
     how_to_apply: Mapped[str | None] = mapped_column(Text, nullable=True)
     source: Mapped[str | None] = mapped_column(String(300), nullable=True)
