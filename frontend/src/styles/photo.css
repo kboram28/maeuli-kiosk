@@ -5898,6 +5898,27 @@ button.my-card-open {
   background: #043844;
 }
 
+/* P-20 얼굴 등록됨 카드. Figma 2211:18216 · 카드 2206:53384 — x64 y660 · 952×580 · 흰색 · 모서리 40 · 여백 48/32 · 간격 32.
+   글자·아이콘·버튼은 내 정보 얼굴 카드(my-face-*)와 같은 규격을 그대로 쓴다. */
+.home-modal.face-notice-card {
+  position: absolute;
+  top: 660px;
+  left: 64px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+  width: 952px;
+  height: 580px;
+  max-width: none;
+  padding: 48px 32px;
+  border-radius: 40px;
+  background: #fff;
+  box-shadow: 0 8px 7px rgba(0, 0, 0, 0.16);
+  pointer-events: auto;
+}
+
 .common-ui-popup .common-modal-actions .notice-primary.is-stop.is-pressed {
   background: #5c2404;
 }
