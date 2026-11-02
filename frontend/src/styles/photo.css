@@ -5026,6 +5026,8 @@ button.my-card-open {
   inset: 0;
   z-index: 6;
   background: rgb(154 160 165 / 55%);
+  /* 왜: 공통 흐림 층은 클릭을 넘기지 않는다. 빼기 확인은 그 안에서 눌러야 한다. */
+  pointer-events: auto;
 }
 
 .market-cart-ask-card {
@@ -5928,4 +5930,313 @@ button.my-card-open {
   font-size: 32px;
   font-weight: 700;
   line-height: 42px;
+}
+
+/* S-35h1 2696:23686. 모집 확인 CSS는 품앗이 모집 화면에만 걸려 있어, 같은 숫자로 신청 내역 팝업에 다시 적는다. */
+.my-pumasi-detail {
+  position: absolute;
+  left: 64px;
+  top: 448px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  width: 952px;
+  padding: 32px;
+  border-radius: 28px;
+  background: #fff;
+  pointer-events: auto;
+}
+
+.my-pumasi-title {
+  margin: 0;
+  color: #064b57;
+  font-size: 64px;
+  font-weight: 700;
+  line-height: 80px;
+}
+
+.my-pumasi-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  margin: 0;
+}
+
+.my-pumasi-line {
+  display: grid;
+  grid-template-columns: 200px 664px;
+  gap: 24px;
+  height: 56px;
+  margin: 0;
+}
+
+.my-pumasi-line dt,
+.my-pumasi-line dd {
+  margin: 0;
+  overflow: hidden;
+  color: #064b57;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 56px;
+  white-space: nowrap;
+}
+
+.my-pumasi-line dd .is-on {
+  color: #0b7f86;
+}
+
+.my-pumasi-line dd .is-past {
+  color: #60756a;
+}
+
+.my-pumasi-note {
+  margin: 0;
+  color: #60756a;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 48px;
+}
+
+.my-pumasi-note.is-open {
+  color: #d9342b;
+}
+
+.my-pumasi-actions {
+  display: grid;
+  grid-template-columns: 432px 432px;
+  gap: 24px;
+  width: 888px;
+  height: 120px;
+}
+
+.my-pumasi-actions.is-single {
+  grid-template-columns: 432px;
+  justify-content: center;
+}
+
+.my-pumasi-actions .recruit-next {
+  width: 432px;
+  height: 120px;
+  border: 0;
+  border-radius: 28px;
+  background: #064b57;
+  color: #fff;
+  font-size: 40px;
+  font-weight: 700;
+}
+
+.my-pumasi-actions .my-pumasi-cancel {
+  background: #7a3005;
+}
+
+/* S-35h2 2696:23934. 장바구니 줄 카드는 그대로 쓰고, 팝업 자리만 이 화면 숫자로 둔다. */
+.my-market-detail {
+  position: absolute;
+  left: 64px;
+  top: 460px;
+  box-sizing: border-box;
+  width: 952px;
+  height: 1040px;
+  /* 왜: border는 안쪽 글자 기준을 1px 민다. 테두리는 상자 안에 그려 시안 좌표를 그대로 쓴다. */
+  border: 0;
+  outline: 1px solid #bfd6c9;
+  outline-offset: -1px;
+  border-radius: 28px;
+  background: rgba(247, 251, 245, 0.98);
+  pointer-events: auto;
+}
+
+.my-market-title {
+  position: absolute;
+  top: 42px;
+  left: 48px;
+  width: 856px;
+  margin: 0;
+  color: #1b3529;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 78px;
+}
+
+.my-market-due {
+  position: absolute;
+  top: 127px;
+  left: 48px;
+  width: 856px;
+  margin: 0;
+  color: #1b3529;
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 36px;
+  white-space: nowrap;
+}
+
+.my-market-due .accessible-text {
+  display: inline;
+  max-width: none;
+  white-space: nowrap;
+}
+
+.my-market-due-when {
+  color: #d9342b;
+  font-weight: 700;
+}
+
+.my-market-due.is-locked,
+.my-market-due.is-locked span {
+  color: #60756a;
+  font-weight: 500;
+}
+
+.my-market-due.is-error {
+  color: #d9342b;
+  font-weight: 700;
+}
+
+.my-market-lines {
+  position: absolute;
+  top: 180px;
+  left: 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 856px;
+  height: 516px;
+}
+
+.my-market-slot {
+  height: 120px;
+}
+
+.my-market-pager {
+  position: absolute;
+  top: 708px;
+  left: 48px;
+  width: 856px;
+  height: 56px;
+}
+
+.my-market-sum {
+  position: absolute;
+  top: 776px;
+  left: 48px;
+  box-sizing: border-box;
+  width: 856px;
+  height: 120px;
+}
+
+.my-market-close {
+  position: absolute;
+  top: 920px;
+  left: 272px;
+  width: 408px;
+  height: 72px;
+  border: 2px solid #1b3529;
+  border-radius: 28px;
+  background: #f7f4f1;
+  color: #1b3529;
+  font-size: 34px;
+  font-weight: 500;
+}
+
+/* 왜: 장바구니 줄·합계 자리를 그대로 쓰면 수량·금액·X·총액이 이 시안보다 오른쪽·아래로 밀린다. */
+.my-market-detail .market-cart-copy {
+  /* 카드 테두리 2px 안쪽이 기준이라, 시안 글자(테두리 포함 20, 18)에 맞추면 16, 18이다. */
+  top: 16px;
+  left: 18px;
+}
+
+.my-market-detail .market-cart-name {
+  line-height: 38px;
+}
+
+.my-market-detail .market-cart-meta {
+  margin-top: 10px;
+}
+
+.my-market-detail .market-cart-unit {
+  line-height: 31px;
+}
+
+.my-market-detail .market-cart-status {
+  display: none;
+}
+
+.my-market-detail .market-cart-qty {
+  top: 26px;
+  left: 266px;
+  gap: 0;
+}
+
+.my-market-detail .market-cart-count {
+  align-self: flex-start;
+  width: 84px;
+  margin-top: 11px;
+  line-height: 43px;
+}
+
+.my-market-detail .market-cart-fixed {
+  top: 37px;
+  left: 330px;
+  width: 84px;
+  font-size: 36px;
+  line-height: 43px;
+  text-align: center;
+}
+
+.my-market-detail .market-cart-amount {
+  top: 39px;
+  right: 98px;
+  width: 200px;
+  line-height: 38px;
+  text-align: right;
+}
+
+.my-market-detail .market-cart-x {
+  top: 30px;
+  right: 18px;
+}
+
+.my-market-detail .market-cart-sum {
+  display: block;
+  padding: 0;
+}
+
+.my-market-detail .market-cart-sum-left {
+  position: absolute;
+  top: 16px;
+  left: 20px;
+  font-size: 30px;
+  line-height: 36px;
+}
+
+.my-market-detail .market-cart-sum-label {
+  position: absolute;
+  top: 12px;
+  left: 536px;
+  width: 296px;
+  font-size: 28px;
+  line-height: 34px;
+  text-align: right;
+}
+
+.my-market-detail .market-cart-sum-won {
+  position: absolute;
+  top: 44px;
+  left: 536px;
+  width: 296px;
+  line-height: 58px;
+  text-align: right;
+}
+
+.my-market-detail .market-cart-sum-note {
+  position: absolute;
+  top: 78px;
+  left: 20px;
+  width: auto;
+  max-width: none;
+  font-size: 22px;
+  line-height: 26px;
+  white-space: nowrap;
 }

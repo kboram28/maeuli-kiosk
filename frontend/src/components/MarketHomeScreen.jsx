@@ -10,7 +10,6 @@ import {
   getMarketVisits,
   getMyMarketRequests,
   patchMarketCartItem,
-  patchMarketRequestItem,
   submitMarketRequest,
 } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
@@ -37,7 +36,7 @@ import { formatDeadlineCountdown } from '../marketSummary';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
 import { MARKET_EXTRA_ON } from '../kiosk/market/marketConfig';
 import { MARKET_CATEGORIES, categoryOf } from '../kiosk/market/marketCategories';
-import { applyHistoryQuantity, planHistoryQuantity } from '../kiosk/market/historyQty';
+import { applyHistoryQuantity, deadlineClosed, isHistoryLineLocked, isHistoryVisitLocked, syncHistoryQuantity } from '../kiosk/market/historyQty';
 import {
   isCancelledHistoryItem,
   isExtraHistoryItem,
@@ -215,14 +214,6 @@ function orderedHistory(groups, today, visitList) {
   return [...upcoming, ...past];
 }
 
-// 일정에 실린 마감 시각이 지났으면 수량 변경·삭제를 막는다.
-function deadlineClosed(item, visitList) {
-  const known = visitList.find((visit) => visit.visit_id && visit.visit_id === item.visit_id);
-  if (!known?.order_deadline_at) return false;
-  const when = new Date(known.order_deadline_at);
-  return !Number.isNaN(when.getTime()) && Date.now() >= when.getTime();
-}
-
 function historyRows(groups, item) {
   const { active } = splitVisitRows(visitWithLocalExtra(groups, item));
   // 별도 물품은 카탈로그 물건 아래에 둔다.
@@ -250,18 +241,6 @@ function findSavedOrder(data, visitId, keys) {
     || (key.name && (row.product_name === key.name || row.requested_name === key.name))
   ));
   return keys.every(has) ? group : null;
-}
-
-async function syncHistoryQuantity(row, nextQty) {
-  // 나눈 호출 순서는 그대로 두고, 줄 계산만 한곳으로 모은다.
-  const calls = planHistoryQuantity(row.sources || [], nextQty);
-  for (const call of calls) {
-    await patchMarketRequestItem(call.item_id, {
-      expectedVersion: call.expectedVersion,
-      action: call.action,
-      ...(call.action === 'change_quantity' ? { quantity: call.quantity } : {}),
-    });
-  }
 }
 
 function historyBadgeKind(row, past) {
@@ -426,8 +405,8 @@ function HistoryPanel({
 }
 
 function HistoryDetail({ item, requests, today, visitList, page, busyKeys, error, onPage, onBack, onChange, onRemove }) {
-  const day = String(item.visit_date || '').slice(0, 10);
-  const locked = (Boolean(day) && day < today) || deadlineClosed(item, visitList);
+  // 왜: 마감 전에도 준비 완료·마트 전달 줄은 서버가 거절하므로, 그 줄만 −/+·X 를 뺀다.
+  const visitLocked = isHistoryVisitLocked(item, visitList, today);
   const source = visitWithLocalExtra(requests, item);
   const active = historyRows(requests, item);
   const { soldOut } = splitVisitRows(source);
@@ -439,7 +418,7 @@ function HistoryDetail({ item, requests, today, visitList, page, busyKeys, error
   return (
     <>
       <AccessibleText className="market-cart-edit">
-        {locked ? '지난 방문은 고칠 수 없어요' : (editUntilText(item, visitList) || `${dateWithWeekday(item.visit_date)} 방문`)}
+        {visitLocked ? '지난 방문은 고칠 수 없어요' : (editUntilText(item, visitList) || `${dateWithWeekday(item.visit_date)} 방문`)}
       </AccessibleText>
       {shown.length === 0 ? (
         <div className="market-cart-empty">
@@ -456,9 +435,9 @@ function HistoryDetail({ item, requests, today, visitList, page, busyKeys, error
                 unit={row.unit || ''}
                 unitPrice={row.expected_unit_price}
                 quantity={Number(row.quantity) || 0}
-                statusLabel={row.soldOut ? '품절' : (locked ? '마트 요청' : (row.status?.label || ''))}
+                statusLabel={row.soldOut ? '품절' : (visitLocked ? '마트 요청' : (row.status?.label || ''))}
                 editable={!row.soldOut}
-                locked={locked}
+                locked={isHistoryLineLocked(row, visitLocked, source.items)}
                 soldOut={Boolean(row.soldOut)}
                 cancelled={Boolean(row.cancelled)}
                 extra={MARKET_EXTRA_ON && isExtraHistoryItem(row)}
