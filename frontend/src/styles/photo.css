@@ -6240,3 +6240,8 @@ button.my-card-open {
   line-height: 26px;
   white-space: nowrap;
 }
+
+/* 11/02 PM-018·UX-018: 팝업 버튼이 잠겨 있으면(마치는 중·저장 확인 중) 흐리게 */
+.home-modal .common-modal-actions button:disabled { opacity: 0.45; cursor: default; }
+/* 11/02 PM-018: 이용을 마치는 동안 화면 전체 터치를 막는다 */
+body[data-ending='1'] * { pointer-events: none !important; }
