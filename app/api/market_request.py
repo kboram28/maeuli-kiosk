@@ -327,7 +327,9 @@ async def patch_request_item(item_id: str, data: RequestItemPatchIn,
     # 요청 마감 뒤에는 키오스크에서 수량 변경·취소를 받지 않는다 (방문일에 마트 직원에게)
     if visit and visit.order_deadline_at < datetime.now(timezone.utc):
         raise deadline_passed()
-    if item.item_status != "REQUESTED":
+    # 왜: 마감 전인데 마트가 미리 「준비 완료」로 두면, 화면은 고칠 수 있다고 하면서
+    # 수량 변경·빼기가 거절되어 숫자가 도로 돌아간다. 마감은 바로 위에서 이미 막는다.
+    if item.item_status in ("CANCELLED", "OUT_OF_STOCK", "RECEIVED", "NOT_RECEIVED"):
         raise AppError("ALREADY_PROCESSED", 409, "이미 처리된 품목", "none",
                        ["이미 처리된 품목이에요."])
     if data.expected_version != item.item_version:
