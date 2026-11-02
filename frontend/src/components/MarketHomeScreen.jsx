@@ -10,7 +10,6 @@ import {
   getMarketVisits,
   getMyMarketRequests,
   patchMarketCartItem,
-  patchMarketRequestItem,
   submitMarketRequest,
 } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
@@ -37,7 +36,7 @@ import { formatDeadlineCountdown } from '../marketSummary';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
 import { MARKET_EXTRA_ON } from '../kiosk/market/marketConfig';
 import { MARKET_CATEGORIES, categoryOf } from '../kiosk/market/marketCategories';
-import { applyHistoryQuantity, planHistoryQuantity } from '../kiosk/market/historyQty';
+import { applyHistoryQuantity, deadlineClosed, isHistoryLineLocked, isHistoryVisitLocked, syncHistoryQuantity } from '../kiosk/market/historyQty';
 import {
   isCancelledHistoryItem,
   isExtraHistoryItem,
@@ -215,14 +214,6 @@ function orderedHistory(groups, today, visitList) {
   return [...upcoming, ...past];
 }
 
-// 일정에 실린 마감 시각이 지났으면 수량 변경·삭제를 막는다.
-function deadlineClosed(item, visitList) {
-  const known = visitList.find((visit) => visit.visit_id && visit.visit_id === item.visit_id);
-  if (!known?.order_deadline_at) return false;
-  const when = new Date(known.order_deadline_at);
-  return !Number.isNaN(when.getTime()) && Date.now() >= when.getTime();
-}
-
 function historyRows(groups, item) {
   const { active } = splitVisitRows(visitWithLocalExtra(groups, item));
   // 별도 물품은 카탈로그 물건 아래에 둔다.
@@ -250,18 +241,6 @@ function findSavedOrder(data, visitId, keys) {
     || (key.name && (row.product_name === key.name || row.requested_name === key.name))
   ));
   return keys.every(has) ? group : null;
-}
-
-async function syncHistoryQuantity(row, nextQty) {
-  // 나눈 호출 순서는 그대로 두고, 줄 계산만 한곳으로 모은다.
-  const calls = planHistoryQuantity(row.sources || [], nextQty);
-  for (const call of calls) {
-    await patchMarketRequestItem(call.item_id, {
-      expectedVersion: call.expectedVersion,
-      action: call.action,
-      ...(call.action === 'change_quantity' ? { quantity: call.quantity } : {}),
-    });
-  }
 }
 
 function historyBadgeKind(row, past) {
@@ -303,6 +282,13 @@ function historyDeadlineLine(item, visitList) {
   return label ? `${label} 신청 마감 · 받는 날 마트에서 결제` : '받는 날 마트에서 결제';
 }
 
+// 왜: 가운데 칸이 규격만 있어 신라면처럼 규격 없는 물건이 빈칸이었다. 규격 · 수량을 함께 보여 준다(PM-017 11/02)
+function historyQtyLabel(row) {
+  const spec = row.unit || historyUnitLabel(row);
+  const qty = `${Number(row.quantity) || 0}개`;
+  return spec ? `${spec} · ${qty}` : qty;
+}
+
 function HistoryVisitCard({ card, today, visitList, onFocus }) {
   const item = card.item;
   const day = String(item.visit_date || '').slice(0, 10);
@@ -310,7 +296,8 @@ function HistoryVisitCard({ card, today, visitList, onFocus }) {
   const key = item.visit_id || day;
   const rows = card.rows;
   const last = card.part === card.parts;
-  const soldNote = card.summary.soldOutKinds ? ` · 품절 ${card.summary.soldOutKinds}가지는 뺐어요` : '';
+  // 왜: 품절 = 그 물건 요청 취소(기존 기준)
+  const soldNote = card.summary.soldOutKinds ? ` · 품절 ${card.summary.soldOutKinds}가지 요청 취소` : '';
   const title = `${dateWithWeekday(item.visit_date)} 방문`;
   // 왜: 외 n·상세 안내 문구 대신 쪽 넘김(PackedRows)으로 방문 카드를 나눈다
   return (
@@ -328,7 +315,7 @@ function HistoryVisitCard({ card, today, visitList, onFocus }) {
         rows.map((row) => (
           <span className="market-record-line" key={row.key || row.item_id}>
             <AccessibleText as="span" className="market-record-name">{historyItemName(row)}</AccessibleText>
-            <AccessibleText as="span" className="market-record-unit">{row.unit || historyUnitLabel(row)}</AccessibleText>
+            <AccessibleText as="span" className="market-record-unit">{historyQtyLabel(row)}</AccessibleText>
             <AccessibleText as="span" className={`market-record-badge is-${historyBadgeKind(row, past)}`}>
               {row.soldOut ? '품절' : (row.status?.label || '요청 접수')}
             </AccessibleText>
@@ -426,8 +413,8 @@ function HistoryPanel({
 }
 
 function HistoryDetail({ item, requests, today, visitList, page, busyKeys, error, onPage, onBack, onChange, onRemove }) {
-  const day = String(item.visit_date || '').slice(0, 10);
-  const locked = (Boolean(day) && day < today) || deadlineClosed(item, visitList);
+  // 왜: 마감 전에도 준비 완료·마트 전달 줄은 서버가 거절하므로, 그 줄만 −/+·X 를 뺀다.
+  const visitLocked = isHistoryVisitLocked(item, visitList, today);
   const source = visitWithLocalExtra(requests, item);
   const active = historyRows(requests, item);
   const { soldOut } = splitVisitRows(source);
@@ -439,7 +426,7 @@ function HistoryDetail({ item, requests, today, visitList, page, busyKeys, error
   return (
     <>
       <AccessibleText className="market-cart-edit">
-        {locked ? '지난 방문은 고칠 수 없어요' : (editUntilText(item, visitList) || `${dateWithWeekday(item.visit_date)} 방문`)}
+        {visitLocked ? '지난 방문은 고칠 수 없어요' : (editUntilText(item, visitList) || `${dateWithWeekday(item.visit_date)} 방문`)}
       </AccessibleText>
       {shown.length === 0 ? (
         <div className="market-cart-empty">
@@ -449,16 +436,19 @@ function HistoryDetail({ item, requests, today, visitList, page, busyKeys, error
       ) : (
         <>
           <div className="market-cart-list">
-            {view.items.map((row) => (
+            {view.items.map((row) => {
+              // 왜(FE-F51 11/02): 마감이 지나도 서버가 준 품목 상태(준비 완료·마트 전달 등)를 그대로 보여 준다.
+              //      예전에는 마감 뒤 모든 줄을 「마트 요청」으로 덮어서, 마트가 준비 완료로 바꿔도 주민 화면에 안 보였다.
+              return (
               <MarketLineCard
                 key={row.key}
                 name={historyItemName(row)}
                 unit={row.unit || ''}
                 unitPrice={row.expected_unit_price}
                 quantity={Number(row.quantity) || 0}
-                statusLabel={row.soldOut ? '품절' : (locked ? '마트 요청' : (row.status?.label || ''))}
+                statusLabel={row.soldOut ? '품절' : (row.status?.label || (visitLocked ? '마트 전달' : ''))}
                 editable={!row.soldOut}
-                locked={locked}
+                locked={isHistoryLineLocked(row, visitLocked, source.items)}
                 soldOut={Boolean(row.soldOut)}
                 cancelled={Boolean(row.cancelled)}
                 extra={MARKET_EXTRA_ON && isExtraHistoryItem(row)}
@@ -466,14 +456,15 @@ function HistoryDetail({ item, requests, today, visitList, page, busyKeys, error
                 onChange={(next) => onChange(row, next)}
                 onRemove={() => onRemove(row)}
               />
-            ))}
+              );
+            })}
           </div>
           <div className="market-record-pager">
             <CartPager page={view.page} count={view.count} onPage={onPage} />
           </div>
           <AccessibleText className="market-cart-edit">{`물건 ${summary.kinds}가지 · 총 ${summary.count}개 / 총 예상금액 ${formatWon(totalAmount)}`}</AccessibleText>
           {summary.soldOutKinds ? (
-            <AccessibleText className="market-cart-edit">{`품절 ${summary.soldOutKinds}가지는 금액에서 뺐어요`}</AccessibleText>
+            <AccessibleText className="market-cart-edit">{`품절 ${summary.soldOutKinds}가지는 요청이 취소돼 금액에서 뺐어요`}</AccessibleText>
           ) : null}
           <AccessibleText className="market-cart-edit">가격은 조금 달라질 수 있어요</AccessibleText>
           {/* 왜: 상세에는 오류 자리가 없어, 서버가 거절해도 숫자가 도로 올라온 이유만 안 보였다. */}
@@ -1268,6 +1259,10 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     const hasExtra = MARKET_EXTRA_ON && Boolean(String(readMarketCart().memoName || readMarketCart().memo || '').trim());
     // 왜: 별도 물품만 담긴 장바구니도 주문할 수 있다. 카탈로그 상품이 없다는 이유만으로 막지 않는다. 10/15
     if (isSubmittingRef.current || !visit || (!lines.length && !hasExtra)) return;
+    // 왜(UX-018·FE-F13 11/02): [나중에 하기]로 닫은 주문이 저장됐는지 아직 모르면, 다시 보내기 전에 저장 확인부터 한다.
+    //      확인 순서는 [다시 확인하기]와 같다(조회 → 없을 때만 같은 cart_id 로 한 번 다시 보냄).
+    const unsure = pendingRef.current;
+    if (unsure?.kind === 'order' && unsure.visitId === visit.visit_id) { await recheckOrder(); return; }
     isSubmittingRef.current = true;
     setBusy(true);
     setError('');
@@ -1587,6 +1582,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const closeSaveFail = async () => {
     const pending = pendingRef.current;
     setSaveFail(null);
+    // 왜(UX-018 11/02): 주문은 「저장 여부 모름」 표시를 남겨 둔다. 다시 [네, 주문할래요]를 누르면 submit 이 확인부터 한다.
+    if (pending?.kind === 'order') return;
     pendingRef.current = null;
     if (pending?.kind !== 'memo' || !pending.parked.length) return;
     isSubmittingRef.current = true;

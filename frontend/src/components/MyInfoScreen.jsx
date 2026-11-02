@@ -17,6 +17,8 @@ import { AFTER_LOGIN_KEY, FACE_REGISTERED_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_
 import { goToScreen } from '../screenFlow';
 import FaceDeletePopup from './FaceDeletePopup';
 import HelpPress from './HelpPress';
+import MyMarketDetail from './MyMarketDetail';
+import MyPumasiDetail from './MyPumasiDetail';
 import PhotoShell from './PhotoShell';
 
 // A-09 내 정보. 화면 번호는 하나고, 안쪽 패널만 바꾼다. (S-35 1382:8379)
@@ -116,8 +118,8 @@ function lineAmount(line) {
 }
 
 function HistoryRow({ row, onOpen }) {
-  // 품앗이·농기계 상세 화면은 다음 작업에서 연결한다. 지금은 공동구매만 연다.
-  const canOpen = row.category === 'MARKET' && onOpen;
+  // 왜: 품앗이·공동구매만 상세 팝업을 연다. 농기계는 상세가 없어 버튼을 비활성으로 둔다.
+  const canOpen = (row.category === 'MARKET' || row.category === 'PUMASI') && onOpen;
   return (
     <article className="my-hist-row">
       <AccessibleText as="span" className="my-hist-kind">{CHIP[row.category]}</AccessibleText>
@@ -171,6 +173,9 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   const [balanceError, setBalanceError] = useState(false);
   // 신청 내역과 복지 관심이 같은 GET /api/me/applications 를 한 번만 쓴다.
   const bundleRef = useRef(null);
+  const detailBackRef = useRef(null);
+  const [detail, setDetail] = useState(null);
+  const [historyTick, setHistoryTick] = useState(0);
   const bundleFlight = useRef(null);
   const removingRef = useRef(false);
   const panelRef = useRef(panel);
@@ -214,6 +219,8 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     setVisitPage(0);
     setMyInfoInner(panel !== 'hub');
     return setMyInfoBackHandler(() => {
+      // 왜: 상세·확인 팝업이 열려 있으면 패널은 그대로 두고 팝업만 한 단계 닫는다.
+      if (detailBackRef.current?.()) return true;
       const parent = myInfoBackTarget(panelRef.current, historyFrom.current);
       if (!parent) return false;
       setPanel(parent);
@@ -250,7 +257,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     return () => {
       gone = true;
     };
-  }, [panel]);
+  }, [panel, historyTick]);
 
   useEffect(() => {
     if (panel !== 'history') return undefined;
@@ -325,7 +332,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     '맞춤 안내에 쓰는 정보',
     ...WELFARE_FACTS.map((fact) => fact.label),
   ]);
-  useSpokenLines(panel === 'history', [
+  useSpokenLines(panel === 'history' && !detail, [
     '내 신청 내역',
     '신청한 내용과 진행 상태를 확인해요.',
     ...(marketBox ? [
@@ -341,6 +348,12 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     visit?.title || '',
     '이날 주문한 장바구니예요.',
   ]);
+
+  const reloadApplications = () => {
+    // 왜: 캐시를 비워야 취소·수량 변경 뒤 신청 내역이 서버 상태를 다시 받는다.
+    bundleRef.current = null;
+    setHistoryTick((tick) => tick + 1);
+  };
 
   const openSavedWelfare = (programId) => {
     window.sessionStorage.setItem(WELFARE_ID_KEY, programId);
@@ -650,7 +663,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
                 <HistoryRow
                   key={`${row.category}-${row.id || index}-${index}`}
                   row={row}
-                  onOpen={row.category === 'MARKET' ? () => { setVisit(row); setVisitPage(0); setPanel('visit'); } : null}
+                  onOpen={() => setDetail(row)}
                 />
               ))}
             </div>
@@ -665,6 +678,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
         </section>
       ) : null}
 
+      {/* 11/02 상세 내역 팝업으로 대체. 방문 패널 코드는 남겨 둔다. */}
       {panel === 'visit' && visit ? (
         <div className="my-hist">
           <AccessibleText className="my-hist-title">{visit.title}</AccessibleText>
@@ -719,6 +733,23 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
             ) : null}
           </div>
         </div>
+      ) : null}
+
+      {detail?.category === 'PUMASI' ? (
+        <MyPumasiDetail
+          row={detail}
+          backRef={detailBackRef}
+          onClose={() => setDetail(null)}
+          onCancelled={() => { setDetail(null); reloadApplications(); }}
+        />
+      ) : null}
+      {detail?.category === 'MARKET' ? (
+        <MyMarketDetail
+          row={detail}
+          backRef={detailBackRef}
+          onClose={() => setDetail(null)}
+          onChanged={reloadApplications}
+        />
       ) : null}
 
       <FaceDeletePopup
