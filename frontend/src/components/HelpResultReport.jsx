@@ -14,19 +14,9 @@ import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import HelpPress from './HelpPress';
 import ListPager from './ListPager';
 import { SAVE_UNKNOWN_TITLE } from './SaveFailedPopup';
+import { readApplicants, sameReportSaved } from '../kiosk/help/reportSaved';
 
 const PAGE_SIZE = 4;
-
-function readApplicants(source) {
-  const list = source?.applicants || source?.applications || [];
-  return list
-    .map((item) => ({
-      applicationId: item.application_id,
-      name: item.display_name || item.member_name || item.name || '이름 없음',
-      attended: typeof item.attended === 'boolean' ? item.attended : null,
-    }))
-    .filter((item) => item.applicationId);
-}
 
 /** 온 사람 수. 서버 수 → results[] → 옛 counted[] → 화면에서 고른 수. */
 function attendedFromResponse(res, results) {
@@ -36,15 +26,6 @@ function attendedFromResponse(res, results) {
   }
   if (Array.isArray(res?.counted)) return res.counted.length;
   return results.filter((item) => item.attended).length;
-}
-
-// 이미 처리됐다는 답을 받았을 때. 모집이 완료이고, 서버가 참석 여부를 주면 보낸 값과 같아야 저장된 것으로 본다.
-function sameReportSaved(detail, results) {
-  if (detail?.status?.code !== 'COMPLETED') return false;
-  const known = new Map(readApplicants(detail)
-    .filter((item) => item.attended !== null)
-    .map((item) => [item.applicationId, item.attended]));
-  return results.every((row) => !known.has(row.application_id) || known.get(row.application_id) === row.attended);
 }
 
 function summaryLine(request) {
