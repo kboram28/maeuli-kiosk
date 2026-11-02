@@ -385,6 +385,7 @@ builder.add_conditional_edges(  # 주문 그대로 취소할지 말지
     route_confirm_market_cancel,
     {
         "confirm": "connect_backend_market_cancel",  # 주문 취소 확정
+        "modify": "market_cancel",  # 확인 중에 다른 물건을 말하면 취소할 물건을 다시 찾아 다시 확인한다 [AI 추가] 261102
         "reject": END,  # 주문 취소 안함
         "wait": END,  # 사용자의 주문 취소 확정에 대한 대답 대기
     }
