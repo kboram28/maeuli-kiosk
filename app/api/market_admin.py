@@ -33,7 +33,7 @@ from app.api.market import (
     _open_cart,
     visit_status,
 )
-from app.core.admin_auth import accessible_villages, require_roles
+from app.core.admin_auth import DEVELOPER, accessible_villages, require_roles
 from app.core.audit import write_audit
 from app.core.crypto import decrypt_text  # [백엔드 추가] 261019
 from app.core.db import get_session
@@ -54,8 +54,10 @@ from app.models.mvp import (
 router = APIRouter(prefix="/admin/market", tags=["market"])
 
 
-# ── 권한: 마트 담당자는 자기 마트, 이장님은 자기 마을만 ─────────
+# ── 권한: 마트 담당자는 자기 마트, 이장님은 자기 마을만 (제작자는 전체) ─────────
 async def _check_visit_access(db: AsyncSession, account: AdminAccount, visit: MarketVisit) -> None:
+    if account.role == DEVELOPER:  # [백엔드 추가] 261102
+        return
     if account.role == "MART_STAFF":
         if not account.mart_id or account.mart_id != visit.mart_id:
             raise permission_denied()
@@ -165,7 +167,9 @@ async def admin_market_visits(
     account: AdminAccount = Depends(require_roles("MART_STAFF", "VILLAGE_HEAD")),
     db: AsyncSession = Depends(get_session),
 ):
-    if account.role == "MART_STAFF":
+    if account.role == DEVELOPER:  # [백엔드 추가] 261102 — 제작자는 모든 방문 일정
+        stmt = select(MarketVisit)
+    elif account.role == "MART_STAFF":
         if not account.mart_id:
             return VisitsAdminOut(visits=[])
         stmt = select(MarketVisit).where(MarketVisit.mart_id == account.mart_id)

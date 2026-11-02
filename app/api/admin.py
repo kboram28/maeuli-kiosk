@@ -135,7 +135,7 @@ async def admin_login(body: AdminLoginIn, db: AsyncSession = Depends(get_session
 async def refresh_admin_session(authorization: str | None = Depends(authorization_scheme),
                                 account: AdminAccount = Depends(require_admin)):
     token = parse_bearer(authorization)
-    expires_at = await refresh_admin_token(token)
+    expires_at = await refresh_admin_token(token, account.account_id)  # [백엔드 수정] 261102
     return AdminRefreshOut(admin_token=token, expires_at=expires_at)
 
 
