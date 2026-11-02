@@ -104,8 +104,9 @@ const BLOCKED = new Set(['0000', '1111', '2222', '3333', '4444', '5555', '6666',
 // ── 잠금 해제 요청 (🆕) — 잠긴 회원마다 SYSTEM 이 자동 접수한 것처럼 + 처리 완료 1건 ─────────────
 // 키오스크 단말 (BE 261030 kiosk-devices) — 첫 단말은 얼굴 인식 잠금 7분 남음
 const kioskDevices = [
-  { device_id: '10000000-0000-4000-8000-000000000001', village_id: V1, device_status: 'ACTIVE', face_locked_until: Date.now() + 7 * 60e3 },
-  { device_id: '10000000-0000-4000-8000-000000000002', village_id: V1, device_status: 'ACTIVE', face_locked_until: null },
+  // install_location: BE 11/02 추가 — 운영 단말은 '가상마을 경로당'. 둘째는 빈값(null) 시험용 → 마을 이름으로 보임
+  { device_id: '10000000-0000-4000-8000-000000000001', village_id: V1, install_location: '가상마을 경로당', device_status: 'ACTIVE', face_locked_until: Date.now() + 7 * 60e3 },
+  { device_id: '10000000-0000-4000-8000-000000000002', village_id: V1, install_location: null, device_status: 'ACTIVE', face_locked_until: null },
 ];
 
 const unlockRequests = [
@@ -228,7 +229,7 @@ export const adminHandlers = [
     const allowed = villagesOf(acc).map((v) => v.village_id);
     const items = kioskDevices.filter((d) => allowed.includes(d.village_id)).map((d) => {
       const left = d.face_locked_until ? Math.round((d.face_locked_until - Date.now()) / 1000) : 0;
-      return { device_id: d.device_id, village_id: d.village_id, village_name: vname(d.village_id), device_status: d.device_status,
+      return { device_id: d.device_id, village_id: d.village_id, village_name: vname(d.village_id), install_location: d.install_location ?? null, device_status: d.device_status,
         face_locked: left > 0, face_locked_seconds_left: left > 0 ? left : null };
     });
     return HttpResponse.json({ items });
