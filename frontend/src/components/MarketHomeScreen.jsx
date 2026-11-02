@@ -1247,6 +1247,10 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     const hasExtra = MARKET_EXTRA_ON && Boolean(String(readMarketCart().memoName || readMarketCart().memo || '').trim());
     // 왜: 별도 물품만 담긴 장바구니도 주문할 수 있다. 카탈로그 상품이 없다는 이유만으로 막지 않는다. 10/15
     if (isSubmittingRef.current || !visit || (!lines.length && !hasExtra)) return;
+    // 왜(UX-018·FE-F13 11/02): [나중에 하기]로 닫은 주문이 저장됐는지 아직 모르면, 다시 보내기 전에 저장 확인부터 한다.
+    //      확인 순서는 [다시 확인하기]와 같다(조회 → 없을 때만 같은 cart_id 로 한 번 다시 보냄).
+    const unsure = pendingRef.current;
+    if (unsure?.kind === 'order' && unsure.visitId === visit.visit_id) { await recheckOrder(); return; }
     isSubmittingRef.current = true;
     setBusy(true);
     setError('');
@@ -1566,6 +1570,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const closeSaveFail = async () => {
     const pending = pendingRef.current;
     setSaveFail(null);
+    // 왜(UX-018 11/02): 주문은 「저장 여부 모름」 표시를 남겨 둔다. 다시 [네, 주문할래요]를 누르면 submit 이 확인부터 한다.
+    if (pending?.kind === 'order') return;
     pendingRef.current = null;
     if (pending?.kind !== 'memo' || !pending.parked.length) return;
     isSubmittingRef.current = true;
