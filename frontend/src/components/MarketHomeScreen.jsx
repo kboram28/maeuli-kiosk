@@ -436,14 +436,17 @@ function HistoryDetail({ item, requests, today, visitList, page, busyKeys, error
       ) : (
         <>
           <div className="market-cart-list">
-            {view.items.map((row) => (
+            {view.items.map((row) => {
+              // 왜(FE-F51 11/02): 마감이 지나도 서버가 준 품목 상태(준비 완료·마트 전달 등)를 그대로 보여 준다.
+              //      예전에는 마감 뒤 모든 줄을 「마트 요청」으로 덮어서, 마트가 준비 완료로 바꿔도 주민 화면에 안 보였다.
+              return (
               <MarketLineCard
                 key={row.key}
                 name={historyItemName(row)}
                 unit={row.unit || ''}
                 unitPrice={row.expected_unit_price}
                 quantity={Number(row.quantity) || 0}
-                statusLabel={row.soldOut ? '품절' : (visitLocked ? '마트 요청' : (row.status?.label || ''))}
+                statusLabel={row.soldOut ? '품절' : (row.status?.label || (visitLocked ? '마트 전달' : ''))}
                 editable={!row.soldOut}
                 locked={isHistoryLineLocked(row, visitLocked, source.items)}
                 soldOut={Boolean(row.soldOut)}
@@ -453,7 +456,8 @@ function HistoryDetail({ item, requests, today, visitList, page, busyKeys, error
                 onChange={(next) => onChange(row, next)}
                 onRemove={() => onRemove(row)}
               />
-            ))}
+              );
+            })}
           </div>
           <div className="market-record-pager">
             <CartPager page={view.page} count={view.count} onPage={onPage} />
