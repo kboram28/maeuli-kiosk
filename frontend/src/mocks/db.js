@@ -235,11 +235,12 @@ export const helpRequests = [
     place: '마을회관 앞',
     task: '고추 따기', task_type: 'HARVEST',
     equipment: '장갑', other_notes: '',
-    headcount: 5, applied_count: 0,
+    headcount: 5, applied_count: 1,
     status: { code: 'RECRUITING', label: '모집 중' },
     apply_deadline_at: at(-2, '18:00:00'),
     requester_member_id: 'M-001', requester_display_name: '김영수',
     helped_me: false,
+    applicants: [{ application_id: 'AP-904', display_name: '박순자' }],
   },
 ];
 
@@ -250,6 +251,11 @@ export const applications = [
     application_id: 'AP-301', help_request_id: 'HR-201', member_id: 'M-001',
     task: '고추 따기', work_date: day(3), time_slot: TIME_SLOT.MORNING, place: '마을회관 앞 밭',
     status: { code: 'APPLIED', label: '지원 완료' }, applied_at: at(-1, '14:00:00'),
+  },
+  {
+    application_id: 'AP-904', help_request_id: 'HR-204', member_id: 'M-002',
+    task: '고추 따기', work_date: day(-1), time_slot: TIME_SLOT.MORNING, place: '마을회관 앞',
+    status: { code: 'APPLIED', label: '지원 완료' }, applied_at: at(-1, '09:00:00'),
   },
 ];
 

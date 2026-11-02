@@ -805,9 +805,13 @@ export const handlers = [
       applicants: applications
         .filter((row) => row.help_request_id === item.help_request_id && row.status?.code === 'APPLIED')
         .map((row) => ({
-          application_id: row.application_id,
-          display_name: members.find((member) => member.member_id === row.member_id)?.display_name || '이름 없음',
-        })),
+            application_id: row.application_id,
+            display_name: members.find((member) => member.member_id === row.member_id)?.display_name || '이름 없음',
+            // 왜: 결과 알리기 저장 확인은 참석 여부까지 본다. 저장 때 적어 둔 attended 를 조회에 실어 준다.
+            ...((item.applicants || []).some((person) => person.application_id === row.application_id && typeof person.attended === 'boolean')
+              ? { attended: (item.applicants || []).find((person) => person.application_id === row.application_id).attended }
+              : {}),
+          })),
     });
   }),
 
@@ -1125,14 +1129,28 @@ export const handlers = [
   http.post(`${BASE}/help-requests/:requestId/completion`, async ({ request, params }) => {
     const { err } = requireVerified(request);
     if (err) return err;
-    const { results, confirmed } = await request.json();
+    const { results, confirmed, mode } = await request.json();
     if (!confirmed || !results?.length) return fail(400, 'VALIDATION_FAILED', 'reprompt',
       ['입력한 내용에 틀린 부분이 있어요.', '다시 말씀해 주세요.']);
+    const h = helpRequests.find((x) => x.help_request_id === params.requestId);
+    // 왜: 이미 결과를 알린 모집은 고치기(correct)가 아니면 다시 저장하지 않는다. 실서버와 같다.
+    if (h?.status?.code === 'COMPLETED' && mode !== 'correct') {
+      return fail(409, 'ALREADY_PROCESSED', 'none', ['이미 결과를 보고했어요.']);
+    }
     // 시연·시험용 저장 실패
     const saveFail = takeSaveFail();
     if (saveFail === 'before') return internalError();
-    const h = helpRequests.find((x) => x.help_request_id === params.requestId);
-    if (h) h.status = { code: 'COMPLETED', label: '완료' };
+    if (h) {
+      h.status = { code: 'COMPLETED', label: '완료' };
+      const attendedById = new Map(results.map((row) => [row.application_id, Boolean(row.attended)]));
+      if (Array.isArray(h.applicants)) {
+        h.applicants = h.applicants.map((person) => (
+          attendedById.has(person.application_id)
+            ? { ...person, attended: attendedById.get(person.application_id) }
+            : person
+        ));
+      }
+    }
     const attended = results.filter((r) => r.attended);
     await slow();
     if (saveFail === 'after') return internalError();

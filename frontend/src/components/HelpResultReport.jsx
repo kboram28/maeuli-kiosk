@@ -10,9 +10,10 @@ import {
 } from '../kiosk/help/resultStatus';
 import { goToScreen } from '../screenFlow';
 import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
-import { isSaveUnknown } from '../kiosk/saveFailure';
+import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import HelpPress from './HelpPress';
 import ListPager from './ListPager';
+import { SAVE_UNKNOWN_TITLE } from './SaveFailedPopup';
 
 const PAGE_SIZE = 4;
 
@@ -150,11 +151,8 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
   useSpokenLines(missingAsk, ['빠진 분이 있어요', '표시된 줄을 골라 주세요.']);
   useSpokenError(error);
   useSpokenLines(loadFailed, ['지원한 분을 불러오지 못했어요.']);
-  useSpokenLines(Boolean(saveFail) && !saveFail.checking, [
-    '저장되지 않았어요',
-    '결과가 아직 전달되지 않았어요.',
-    '같은 내용으로 다시 보낼까요?',
-  ]);
+  // 왜: 11/02 PM 확정: 결과 알리기도 저장 여부를 모를 때는 공용 팝업과 같은 제목·음성·버튼
+  useSpokenLines(Boolean(saveFail) && !saveFail.checking, [SAVE_UNKNOWN_TITLE, '다시 확인해 주세요.']);
 
   const choose = (applicationId, attended) => {
     setChoices((current) => ({ ...current, [applicationId]: attended }));
@@ -208,11 +206,39 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
     setStep('pick');
   };
 
+  // 왜: [나중에 하기]로 닫아 둔 결과 알리기는, 다시 보내기 전에 이미 저장됐는지 먼저 본다.
+  const checkPendingFirst = async (pending) => {
+    setSaveFail({ checking: true });
+    try {
+      const detail = await getMyHelpRequest(request.help_request_id);
+      if (sameReportSaved(detail, pending.results)) {
+        setSaveFail(null);
+        pendingRef.current = null;
+        finishReport(null, pending.results);
+        return 'saved';
+      }
+      setSaveFail(null);
+      pendingRef.current = null;
+      return 'clear';
+    } catch {
+      setSaveFail({ checking: false });
+      return 'unknown';
+    }
+  };
+
   const submit = async () => {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
     setBusy(true);
     setError('');
+    if (pendingRef.current) {
+      const first = await checkPendingFirst(pendingRef.current);
+      if (first !== 'clear') {
+        isSubmittingRef.current = false;
+        setBusy(false);
+        return;
+      }
+    }
     const results = people.map((item) => ({
       application_id: item.applicationId,
       attended: choices[item.applicationId],
@@ -236,7 +262,7 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
     }
   };
 
-  // [다시 보내기]. 같은 results·mode 로 한 번만 다시 보낸다.
+  // 왜: 예전 [다시 보내기]는 조회 없이 먼저 보냈다. 이미 저장됐거나 계속 모르면 다시 보내지 않는다.
   const resend = async () => {
     const pending = pendingRef.current;
     if (isSubmittingRef.current || !pending) return;
@@ -244,47 +270,28 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
     setBusy(true);
     setSaveFail({ checking: true });
     try {
-      const res = await reportHelpCompletion(request.help_request_id, pending);
-      setSaveFail(null);
-      pendingRef.current = null;
-      finishReport(res, pending.results);
-    } catch (err) {
-      if (isSaveUnknown(err)) {
+      const out = await recheckSave({
+        check: async () => (sameReportSaved(await getMyHelpRequest(request.help_request_id), pending.results) ? pending : null),
+        resend: () => reportHelpCompletion(request.help_request_id, pending),
+      });
+      if (out.kind === 'unknown') {
         setSaveFail({ checking: false });
         return;
       }
-      if (err?.code === 'ALREADY_PROCESSED') {
-        // 실서버는 결과 보고가 저장되면 모집이 COMPLETED 다(「이미 결과를 보고했어요」).
-        let saved = false;
-        try {
-          saved = sameReportSaved(await getMyHelpRequest(request.help_request_id), pending.results);
-        } catch {
-          // 확인이 안 되면 팝업을 그대로 둔다.
-          setSaveFail({ checking: false });
-          return;
-        }
-        setSaveFail(null);
-        pendingRef.current = null;
-        if (saved) finishReport(null, pending.results);
-        else {
-          setError(err?.sentences?.[0] || '이미 처리된 일이에요.');
-          setStep('pick');
-        }
-        return;
-      }
       setSaveFail(null);
       pendingRef.current = null;
-      showReportError(err);
+      if (out.kind === 'saved') finishReport(null, pending.results);
+      else if (out.kind === 'sent') finishReport(out.res, pending.results);
+      else showReportError(out.error);
     } finally {
       isSubmittingRef.current = false;
       setBusy(false);
     }
   };
 
-  // [닫기]. 팝업만 닫는다. 고른 참석 여부는 그대로다.
+  // [나중에 하기]. 팝업만 닫고, 저장됐는지 모르는 결과는 남겨 둔다.
   const closeSaveFail = () => {
     setSaveFail(null);
-    pendingRef.current = null;
   };
 
   // S-18-Rs. 고르기 화면도 대화창이라 겹치지 않게 이 팝업만 그린다. 닫으면 고르기 화면이 그대로 보인다.
@@ -293,18 +300,11 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
     return (
       <div className="help-dialog-layer" role="presentation">
         <div className="home-modal" data-allow-idle role="dialog" aria-modal="true" aria-labelledby="help-result-failed-title">
-          <AccessibleText id="help-result-failed-title" className="home-modal-title">저장되지 않았어요</AccessibleText>
-          {saveFail.checking ? (
-            <AccessibleText className="home-modal-guide">확인하고 있어요</AccessibleText>
-          ) : (
-            <>
-              <AccessibleText className="home-modal-guide">결과가 아직 전달되지 않았어요.</AccessibleText>
-              <AccessibleText className="home-modal-guide">같은 내용으로 다시 보낼까요?</AccessibleText>
-            </>
-          )}
+          <AccessibleText id="help-result-failed-title" className="home-modal-title">{SAVE_UNKNOWN_TITLE}</AccessibleText>
+          <AccessibleText className="home-modal-guide">{saveFail.checking ? '확인하고 있어요' : '다시 확인해 주세요.'}</AccessibleText>
           <div className="common-modal-actions">
-            <HelpPress className="notice-ghost common-outline" label="닫기" disabled={saveFail.checking} onActivate={closeSaveFail} />
-            <HelpPress className="notice-primary" label="다시 보내기" disabled={saveFail.checking} onActivate={resend} />
+            <HelpPress className="notice-ghost common-outline" label="나중에 하기" disabled={saveFail.checking} onActivate={closeSaveFail} />
+            <HelpPress className="notice-primary" label="다시 확인하기" disabled={saveFail.checking} onActivate={resend} />
           </div>
         </div>
       </div>
