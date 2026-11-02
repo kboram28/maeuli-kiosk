@@ -3,8 +3,10 @@
 #   POST /api/admin/auth/sessions   관리자 로그인          API-ACC-01
 #   GET  /api/admin/me/permissions  허용 메뉴·동작 조회     API-ACC-02
 #   GET  /api/admin/villages        담당 마을 목록          API-ACC-05
+#   GET  /api/admin/audit-logs      감사 로그 조회(신규)     API-LOG-01
 # 역할 3종: LOCAL_GOV(지자체 담당자) · VILLAGE_HEAD(이장님) · MART_STAFF(마트 담당자)
 # ============================================================
+import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
@@ -20,6 +22,7 @@ from app.core.admin_auth import (
     issue_admin_token,
     refresh_admin_token,
     require_admin,
+    require_roles,
     scope_of,
 )
 from app.core.audit import write_audit
@@ -27,7 +30,7 @@ from app.core.db import get_session
 from app.core.errors import AppError, account_disabled, validation_failed
 from app.core.kiosk import authorization_scheme, parse_bearer
 from app.core.security import verify_secret
-from app.models.mvp import AdminAccount
+from app.models.mvp import AdminAccount, AuditLog
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -132,7 +135,7 @@ async def admin_login(body: AdminLoginIn, db: AsyncSession = Depends(get_session
 async def refresh_admin_session(authorization: str | None = Depends(authorization_scheme),
                                 account: AdminAccount = Depends(require_admin)):
     token = parse_bearer(authorization)
-    expires_at = await refresh_admin_token(token)
+    expires_at = await refresh_admin_token(token, account.account_id)  # [백엔드 수정] 261102
     return AdminRefreshOut(admin_token=token, expires_at=expires_at)
 
 
@@ -162,3 +165,76 @@ async def admin_villages(keyword: str | None = Query(default=None, description="
         village_id=str(v.village_id), village_name=v.village_name,
         sigungu_code=v.sigungu_code, eupmyeon_code=v.eupmyeon_code,
         is_virtual=v.is_virtual) for v in villages])
+
+
+# ── 감사 로그 조회 [백엔드 추가] 261102 — AI-T-015 시험 중 DB를 직접 조회해야 했던 불편을 줄이려고
+# 추가. 명세의 API-LOG-01에 해당하지만 지금까지 조회용 API가 없었다. audit_log는 마을 단위
+# 자원이 아니라서(관리자 행위·시스템 정리 작업 등도 섞여 있음) 담당 마을로 거르지 않고,
+# 대신 가장 넓은 권한(LOCAL_GOV)만 볼 수 있게 막는다 — 이장님·마트 담당자는 자기 쪽 일만
+# 보면 되는 화면(API-HLP-13 등)이 따로 있어 이 전체 로그가 필요 없다.
+class AuditLogItemOut(BaseModel):
+    audit_log_id: str
+    occurred_at: datetime
+    stage: str
+    actor_type: str
+    result: str
+    error_code: str | None
+    target_type: str | None
+    target_id: str | None
+    member_id: str | None
+    account_id: str | None
+    session_id: str | None
+    detail: str | None
+
+
+class AuditLogsOut(BaseModel):
+    items: list[AuditLogItemOut]
+    next_cursor: str | None
+
+
+@router.get("/audit-logs", response_model=AuditLogsOut, summary="API-LOG-01 감사 로그 조회")
+async def list_audit_logs(
+    target_type: str | None = Query(default=None),
+    target_id: str | None = Query(default=None),
+    member_id: str | None = Query(default=None),
+    account_id: str | None = Query(default=None),
+    actor_type: str | None = Query(default=None, description="MEMBER | ADMIN | SYSTEM"),
+    result: str | None = Query(default=None, description="SUCCESS | FAILURE"),
+    from_: datetime | None = Query(default=None, alias="from"),
+    to: datetime | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = None,
+    account: AdminAccount = Depends(require_roles("LOCAL_GOV")),
+    db: AsyncSession = Depends(get_session),
+):
+    stmt = select(AuditLog).order_by(AuditLog.occurred_at.desc(), AuditLog.audit_log_id.desc())
+    if target_type:
+        stmt = stmt.where(AuditLog.target_type == target_type)
+    if target_id:
+        stmt = stmt.where(AuditLog.target_id == target_id)
+    if member_id:
+        stmt = stmt.where(AuditLog.member_id == uuid.UUID(member_id))
+    if account_id:
+        stmt = stmt.where(AuditLog.account_id == uuid.UUID(account_id))
+    if actor_type:
+        stmt = stmt.where(AuditLog.actor_type == actor_type)
+    if result:
+        stmt = stmt.where(AuditLog.result == result)
+    if from_:
+        stmt = stmt.where(AuditLog.occurred_at >= from_)
+    if to:
+        stmt = stmt.where(AuditLog.occurred_at <= to)
+
+    start = int(cursor) if cursor and cursor.isdigit() else 0
+    rows = (await db.execute(stmt.offset(start).limit(limit + 1))).scalars().all()
+    page, has_more = rows[:limit], len(rows) > limit
+
+    items = [AuditLogItemOut(
+        audit_log_id=str(r.audit_log_id), occurred_at=r.occurred_at, stage=r.stage,
+        actor_type=r.actor_type, result=r.result, error_code=r.error_code,
+        target_type=r.target_type, target_id=r.target_id,
+        member_id=str(r.member_id) if r.member_id else None,
+        account_id=str(r.account_id) if r.account_id else None,
+        session_id=str(r.session_id) if r.session_id else None,
+        detail=r.detail) for r in page]
+    return AuditLogsOut(items=items, next_cursor=str(start + limit) if has_more else None)

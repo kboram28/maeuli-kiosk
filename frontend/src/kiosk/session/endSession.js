@@ -10,14 +10,26 @@ import { resetKiosk } from './resetKiosk';
 
 let ending = false;
 let unsavedWait = null;
+
+function setTouchLock(on) {
+  if (typeof document === 'undefined') return;
+  // 왜: 서버 종료·작별 인사 동안 메뉴·뒤로·다른 버튼을 눌러 화면이 움직이지 않게 화면 전체 터치를 막는다.
+  if (on) document.body.dataset.ending = '1';
+  else delete document.body.dataset.ending;
+}
 // 무응답(no_touch)·이탈(leave) 종료 중이면 true. 이때 난 401 로는 P-01 팝업을 띄우지 않는다.
 let quietEnding = false;
 export const isQuietEnding = () => quietEnding;
 
 /** 저장 안 된 내용 팝업의 답을 기다린다. */
 function askUnsaved() {
+  // 왜: 저장 안 된 내용 팝업에는 답해야 하므로, 마치는 중 터치 잠금을 잠깐 푼다.
+  setTouchLock(false);
   return new Promise((resolve) => {
-    unsavedWait = resolve;
+    unsavedWait = (leave) => {
+      if (leave) setTouchLock(true);
+      resolve(leave);
+    };
     window.dispatchEvent(new CustomEvent('kiosk-unsaved-end'));
   });
 }
@@ -104,11 +116,13 @@ async function runEnd({ reason, confirmed }) {
 export async function endSession({ reason = 'button', confirmed = false } = {}) {
   if (ending) return;
   ending = true;
+  setTouchLock(true);
   // 왜: 무응답·이탈은 키오스크가 스스로 끝낸 것이다. P-01 을 띄우지 않는다
   if (reason === 'no_touch' || reason === 'leave') quietEnding = true;
   try {
     await runEnd({ reason, confirmed });
   } finally {
     quietEnding = false;
+    setTouchLock(false);
   }
 }

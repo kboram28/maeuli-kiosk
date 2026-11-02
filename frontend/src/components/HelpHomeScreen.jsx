@@ -11,6 +11,7 @@ import { ensureSession } from '../ensureSession';
 import { addCaption } from '../kiosk/ai/captions';
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { goIfMember, isMember } from '../guestAccess';
+import { helpCancelErrorView } from '../kiosk/face/helpCancelError';
 import { canCancelHelp, canCorrectHelpResult, helpCancelDeadline, isPastWorkDate, slotLabel, toKoreanDate, toKstMonthDay } from '../helpFormat';
 import { HELP_CREATED_KEY, HELP_DATE_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
@@ -348,13 +349,11 @@ function MinePopup() {
 
   const openCancelError = (error) => {
     // 세션이 끝났으면 전역 팝업이 대기 화면으로 보냈다.
-    if (error?.code === 'SESSION_INVALID') return;
+    const view = helpCancelErrorView(error);
+    if (!view) return;
     setConfirmItem(null);
-    setErrorText(error?.sentences?.[0] || '');
-    if (error?.code === 'HELP_DEADLINE_PASSED') setErrorKind('deadline');
-    else if (error?.code === 'ALREADY_PROCESSED') setErrorKind('processed');
-    else if (error?.code === 'VERSION_CONFLICT') setErrorKind('version');
-    else setErrorKind('failed');
+    setErrorText(view.guide);
+    setErrorKind(view.kind);
   };
 
   // 취소가 저장된 뒤의 처리. 처음 취소와 저장 실패 뒤 확인이 같이 쓴다.

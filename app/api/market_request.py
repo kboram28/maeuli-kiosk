@@ -31,6 +31,7 @@ from app.api.market import (
     visit_status,
 )
 from app.api.drafts import match_market_items
+from app.core.audit import write_audit
 from app.core.db import get_session
 from app.core.drafts import load_draft, save_draft
 from app.core.errors import AppError, validation_failed
@@ -338,6 +339,10 @@ async def patch_request_item(item_id: str, data: RequestItemPatchIn,
         raise AppError("VERSION_CONFLICT", 409, "품목 정보가 변경됨", "reprompt",
                        ["주문 내용이 바뀌었어요."], latest_version=item.item_version)
 
+    # [백엔드 추가] 261102 — AI-T-015 시험 중 발견: 이 엔드포인트가 audit_log를 전혀 안 남겨서
+    # "누가 언제 무엇을 취소·변경했는지" 서버 access 로그로만 겨우 재구성해야 했다. 저장 전에
+    # 이전 상태를 기억해 뒀다가 감사 로그에 이전 값 → 새 값을 남긴다.
+    old_status, old_quantity = item.item_status, item.quantity
     if data.action == "cancel":
         item.item_status = "CANCELLED"
     else:
@@ -345,5 +350,9 @@ async def patch_request_item(item_id: str, data: RequestItemPatchIn,
             raise validation_failed([{"field": "quantity", "reason": "invalid"}])
         item.quantity = data.quantity
     item.item_version += 1
+    change_detail = (f"{old_status}(수량 {old_quantity}) → {item.item_status}(수량 {item.quantity})")
+    write_audit(db, stage="SAVE", actor_type="MEMBER", result="SUCCESS",
+                session_id=uuid.UUID(member["session_id"]), member_id=uuid.UUID(member["member_id"]),
+                target_type="market_request_item", target_id=item_id, detail=change_detail)
     await db.commit()
     return RequestItemPatchOut(item=_item_out(item, visit))

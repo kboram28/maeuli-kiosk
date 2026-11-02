@@ -393,9 +393,10 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
           <CommonUiLayer>
             <div className="home-modal common-ui-popup is-split" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="end-title">
               <AccessibleText id="end-title" className="home-modal-title">마치실까요?</AccessibleText>
-              <AccessibleText className="home-modal-guide">{'개인정보와 임시 입력 내용을 지우고\n대기화면으로 돌아갑니다'}</AccessibleText>
+              {/* 왜: 마치는 동안(서버 종료·작별 인사 약 3~7초) 안내를 바꾸고 두 버튼을 잠근다. 안내는 작별 인사(G-07)와 같은 줄 */}
+              <AccessibleText className="home-modal-guide">{ending ? '안녕히 가세요. 또 오세요.' : '개인정보와 임시 입력 내용을 지우고\n대기화면으로 돌아갑니다'}</AccessibleText>
               <div className="common-modal-actions">
-                <HelpPress className="notice-ghost common-outline" label="계속 이용" onActivate={() => goToScreen('A-05')} />
+                <HelpPress className="notice-ghost common-outline" label="계속 이용" disabled={ending} onActivate={() => goToScreen('A-05')} />
                 <HelpPress className="notice-primary" label="마칠래요" disabled={ending} onActivate={confirmEnd} />
               </div>
             </div>

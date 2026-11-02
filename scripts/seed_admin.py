@@ -4,6 +4,7 @@
   head  / head1234   이장님(VILLAGE_HEAD)       담당 마을 = 가상마을
   mart  / mart1234   마트 담당자(MART_STAFF)     거래 마을 = 가상마을, 소속 마트 MART-001
   eqstaff / eqstaff1234 농기계 담당자(EQUIPMENT_STAFF) 소속 사업소 EQ-SITE-001 [백엔드 추가] 261012
+  dev   / dev1234    제작자(DEVELOPER)           담당 범위 없음(전체) [백엔드 추가] 261102
 개발용 비밀번호입니다. 여러 번 실행해도 같은 결과입니다.
 실행: docker compose run --rm api python -m scripts.seed_admin
 """
@@ -23,6 +24,8 @@ ACCOUNTS = [
     ("mart", "mart1234", "MART_STAFF", "마트 담당자", None, "MART-001", True, None),
     # [백엔드 추가] 261012
     ("eqstaff", "eqstaff1234", "EQUIPMENT_STAFF", "농기계 담당자", None, None, False, "EQ-SITE-001"),
+    # [백엔드 추가] 261102 — FE 요청: 시험용 제작자 계정
+    ("dev", "dev1234", "DEVELOPER", "마을이 제작팀", None, None, False, None),
 ]
 
 

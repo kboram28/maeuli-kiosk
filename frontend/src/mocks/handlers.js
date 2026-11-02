@@ -24,6 +24,8 @@ import { helpCancelDeadline, slotsOverlap } from '../helpFormat';
 
 const BASE = '/api';
 const mockCart = new Map();
+// 낸 cart_id → 처음 응답 (같은 cart_id 다시 보내기 = 중복 없이 처음 응답)
+const submittedByCart = new Map();
 
 // ── 공통 도우미 ──────────────────────────────────────────────────────────────
 
@@ -90,9 +92,9 @@ function requireVerified(request) {
 }
 
 /**
- * 시연·시험용 저장 실패 스위치. 품앗이 저장 4곳·결과 보고가 쓴다. 장터는 아래에 따로 있다.
+ * 시연·시험용 저장 실패 스위치. 품앗이 저장 4곳·결과 보고가 쓴다. 장터 주문도 'after' 를 쓴다.
  *   localStorage.setItem('MOCK_SAVE_FAIL','1')     → 다음 저장 한 번을 저장하지 않고 실패시킨다
- *   localStorage.setItem('MOCK_SAVE_FAIL','after') → 저장은 해 두고 응답만 실패시킨다 (저장됐는데 응답을 못 받은 경우)
+ *   localStorage.setItem('MOCK_SAVE_FAIL','after') → 저장은 해 두고 응답만 실패시킨다 (저장됐는데 응답을 못 받은 경우). 장터 주문도 같다.
  * 실서버처럼 500 INTERNAL_ERROR · 「잠시 문제가 생겼어요.」로 답한다. 한 번 쓰면 스위치를 지운다.
  *
  *   localStorage.setItem('MOCK_NOTICE_CHANGED','1')
@@ -803,9 +805,13 @@ export const handlers = [
       applicants: applications
         .filter((row) => row.help_request_id === item.help_request_id && row.status?.code === 'APPLIED')
         .map((row) => ({
-          application_id: row.application_id,
-          display_name: members.find((member) => member.member_id === row.member_id)?.display_name || '이름 없음',
-        })),
+            application_id: row.application_id,
+            display_name: members.find((member) => member.member_id === row.member_id)?.display_name || '이름 없음',
+            // 왜: 결과 알리기 저장 확인은 참석 여부까지 본다. 저장 때 적어 둔 attended 를 조회에 실어 준다.
+            ...((item.applicants || []).some((person) => person.application_id === row.application_id && typeof person.attended === 'boolean')
+              ? { attended: (item.applicants || []).find((person) => person.application_id === row.application_id).attended }
+              : {}),
+          })),
     });
   }),
 
@@ -889,6 +895,8 @@ export const handlers = [
     const { cart_id, confirmed } = await request.json();
     if (!confirmed || !cart_id) return fail(400, 'VALIDATION_FAILED', 'reprompt',
       ['입력한 내용을 다시 확인해 주세요.']);
+    // 왜: 같은 장바구니를 다시 보내도 주문을 하나 더 만들지 않는다. 실서버가 처음 응답을 다시 주는 것과 같다.
+    if (submittedByCart.has(cart_id)) return HttpResponse.json(submittedByCart.get(cart_id));
 
     let visitId = '';
     let items = [];
@@ -904,6 +912,9 @@ export const handlers = [
         ['이번 주문은 마감됐어요.', '방문 날 마트 직원에게 말씀해 주세요.']);
     }
 
+    // 왜: 'after' 는 저장은 하고 응답만 500이다. 한 번 쓰면 스위치를 지운다.
+    const failAfter = typeof localStorage !== 'undefined' && localStorage.getItem('MOCK_SAVE_FAIL') === 'after';
+    if (failAfter) localStorage.removeItem('MOCK_SAVE_FAIL');
     // 저장 실패 시연 스위치 — localStorage.setItem('MOCK_SAVE_FAIL','1') 해두면 한 번 실패
     if (typeof localStorage !== 'undefined' && localStorage.getItem('MOCK_SAVE_FAIL') === '1') {
       localStorage.removeItem('MOCK_SAVE_FAIL');
@@ -941,7 +952,9 @@ export const handlers = [
     };
     marketRequests.push({ ...res, member_id: session.member_id, visit_date: v.visit_date });
     mockCart.delete(visitId);
+    submittedByCart.set(cart_id, res);
     await slow(600);
+    if (failAfter) return internalError();
     return HttpResponse.json(res);
   }),
 
@@ -1116,14 +1129,28 @@ export const handlers = [
   http.post(`${BASE}/help-requests/:requestId/completion`, async ({ request, params }) => {
     const { err } = requireVerified(request);
     if (err) return err;
-    const { results, confirmed } = await request.json();
+    const { results, confirmed, mode } = await request.json();
     if (!confirmed || !results?.length) return fail(400, 'VALIDATION_FAILED', 'reprompt',
       ['입력한 내용에 틀린 부분이 있어요.', '다시 말씀해 주세요.']);
+    const h = helpRequests.find((x) => x.help_request_id === params.requestId);
+    // 왜: 이미 결과를 알린 모집은 고치기(correct)가 아니면 다시 저장하지 않는다. 실서버와 같다.
+    if (h?.status?.code === 'COMPLETED' && mode !== 'correct') {
+      return fail(409, 'ALREADY_PROCESSED', 'none', ['이미 결과를 보고했어요.']);
+    }
     // 시연·시험용 저장 실패
     const saveFail = takeSaveFail();
     if (saveFail === 'before') return internalError();
-    const h = helpRequests.find((x) => x.help_request_id === params.requestId);
-    if (h) h.status = { code: 'COMPLETED', label: '완료' };
+    if (h) {
+      h.status = { code: 'COMPLETED', label: '완료' };
+      const attendedById = new Map(results.map((row) => [row.application_id, Boolean(row.attended)]));
+      if (Array.isArray(h.applicants)) {
+        h.applicants = h.applicants.map((person) => (
+          attendedById.has(person.application_id)
+            ? { ...person, attended: attendedById.get(person.application_id) }
+            : person
+        ));
+      }
+    }
     const attended = results.filter((r) => r.attended);
     await slow();
     if (saveFail === 'after') return internalError();

@@ -1,0 +1,65 @@
+# [백엔드 추가] 261102 — 발표용(시연) 환경. 운영(docker-compose.yml)·시험용(docker-compose.test.yml)과
+# DB·Redis·포트를 완전히 분리한 세 번째 스택이다. 코드는 운영과 같은 Dockerfile을 쓰지만, 담는 데이터는
+# 전부 발표·시연 전용 자료다. STT·TTS는 상태가 없는(stateless) 모델 서버라 운영 것을 그대로 같이 쓴다.
+#
+# 띄우기: docker compose -f docker-compose.demo.yml --env-file .env.demo up -d --build
+# 끄기:   docker compose -f docker-compose.demo.yml down          (데이터까지 지우려면 -v 추가)
+# 프론트는 미리 frontend-demo/dist 에 "demo" 모드로 빌드해 둬야 한다(VITE_DEMO=true로 조종 창 포함):
+#   docker run --rm -v $(pwd)/frontend-demo:/app -w /app -e VITE_API_BASE= -e VITE_KIOSK_KEY=... \
+#     -e BACKEND_URL=http://localhost:8000 node:22-slim sh -c "npm ci && npm run build -- --mode demo"
+services:
+  api-demo:
+    build: .
+    env_file: .env.demo
+    ports: ["8003:8000"]
+    depends_on:
+      db-demo: { condition: service_healthy }
+      redis-demo: { condition: service_started }
+    restart: unless-stopped
+    networks:
+      - default
+      - mai_default   # 운영 stt·tts 컨테이너에 접속하기 위해 운영 네트워크에도 들어간다
+    volumes:
+      - ./logs-demo:/app/logs
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  db-demo:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      TZ: UTC
+    volumes:
+      - pgdata_demo:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis-demo:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata_demo:/data]
+    restart: unless-stopped
+
+  caddy-demo:
+    image: caddy:2
+    ports: ["8004:80"]
+    volumes:
+      - ./Caddyfile.demo:/etc/caddy/Caddyfile:ro
+      - ./frontend-demo/dist:/srv/frontend:ro
+    depends_on: [api-demo]
+    restart: unless-stopped
+
+volumes:
+  pgdata_demo: {}
+  redisdata_demo: {}
+
+networks:
+  mai_default:
+    external: true   # 운영 docker-compose.yml(프로젝트명 mai)이 만든 기본 네트워크

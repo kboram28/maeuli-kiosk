@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.admin_auth import require_roles
+from app.core.admin_auth import DEVELOPER, require_roles
 from app.core.db import get_session
 from app.core.errors import AppError, validation_failed
 from app.core.kiosk import require_member, require_valid_session
@@ -181,11 +181,11 @@ class ReplyIn(BaseModel):
 async def admin_list_requests(status: str | None = None,
                               account: AdminAccount = Depends(require_roles("EQUIPMENT_STAFF")),
                               db: AsyncSession = Depends(get_session)):
-    if not account.equipment_site_id:
-        return RequestsOut(items=[])
-    stmt = select(EquipmentRequest).where(
-        EquipmentRequest.site_id == account.equipment_site_id
-    ).order_by(EquipmentRequest.created_at.desc())
+    stmt = select(EquipmentRequest).order_by(EquipmentRequest.created_at.desc())
+    if account.role != DEVELOPER:  # [백엔드 수정] 261102 — 제작자는 모든 사업소
+        if not account.equipment_site_id:
+            return RequestsOut(items=[])
+        stmt = stmt.where(EquipmentRequest.site_id == account.equipment_site_id)
     if status:
         stmt = stmt.where(EquipmentRequest.status == status)
     rows = (await db.execute(stmt)).scalars().all()
@@ -198,7 +198,8 @@ async def admin_reply_request(request_id: str, body: ReplyIn,
                               account: AdminAccount = Depends(require_roles("EQUIPMENT_STAFF")),
                               db: AsyncSession = Depends(get_session)):
     row = await db.get(EquipmentRequest, request_id)
-    if row is None or row.site_id != account.equipment_site_id:
+    # [백엔드 수정] 261102 — 제작자는 사업소 상관없이 회신할 수 있다
+    if row is None or (account.role != DEVELOPER and row.site_id != account.equipment_site_id):
         raise AppError("RESOURCE_NOT_FOUND", 404, "신청을 찾을 수 없음", "retry",
                        ["찾는 신청이 없어요."])
     if row.status != "PENDING":
