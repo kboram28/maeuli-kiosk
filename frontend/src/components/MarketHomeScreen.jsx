@@ -37,7 +37,7 @@ import { formatDeadlineCountdown } from '../marketSummary';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
 import { MARKET_EXTRA_ON } from '../kiosk/market/marketConfig';
 import { MARKET_CATEGORIES, categoryOf } from '../kiosk/market/marketCategories';
-import { planHistoryQuantity } from '../kiosk/market/historyQty';
+import { applyHistoryQuantity, planHistoryQuantity } from '../kiosk/market/historyQty';
 import {
   isCancelledHistoryItem,
   isExtraHistoryItem,
@@ -343,7 +343,7 @@ function HistoryVisitCard({ card, today, visitList, onFocus }) {
 }
 
 function HistoryPanel({
-  requests, today, visitList, failed, error, busy, locked,
+  requests, today, visitList, failed, error, busyKeys, locked,
   focus, listPage, detailPage, onFocus, onBack, onListPage, onDetailPage, onChange, onRemove, onClose,
 }) {
   const visits = orderedHistory(requests, today, visitList);
@@ -379,7 +379,8 @@ function HistoryPanel({
               today={today}
               visitList={visitList}
               page={detailPage}
-              busy={busy}
+              busyKeys={busyKeys}
+              error={error}
               onPage={onDetailPage}
               onBack={onBack}
               onChange={onChange}
@@ -424,7 +425,7 @@ function HistoryPanel({
   );
 }
 
-function HistoryDetail({ item, requests, today, visitList, page, busy, onPage, onBack, onChange, onRemove }) {
+function HistoryDetail({ item, requests, today, visitList, page, busyKeys, error, onPage, onBack, onChange, onRemove }) {
   const day = String(item.visit_date || '').slice(0, 10);
   const locked = (Boolean(day) && day < today) || deadlineClosed(item, visitList);
   const source = visitWithLocalExtra(requests, item);
@@ -461,7 +462,7 @@ function HistoryDetail({ item, requests, today, visitList, page, busy, onPage, o
                 soldOut={Boolean(row.soldOut)}
                 cancelled={Boolean(row.cancelled)}
                 extra={MARKET_EXTRA_ON && isExtraHistoryItem(row)}
-                busy={busy}
+                busy={busyKeys.has(row.key)}
                 onChange={(next) => onChange(row, next)}
                 onRemove={() => onRemove(row)}
               />
@@ -475,6 +476,8 @@ function HistoryDetail({ item, requests, today, visitList, page, busy, onPage, o
             <AccessibleText className="market-cart-edit">{`품절 ${summary.soldOutKinds}가지는 금액에서 뺐어요`}</AccessibleText>
           ) : null}
           <AccessibleText className="market-cart-edit">가격은 조금 달라질 수 있어요</AccessibleText>
+          {/* 왜: 상세에는 오류 자리가 없어, 서버가 거절해도 숫자가 도로 올라온 이유만 안 보였다. */}
+          {error ? <AccessibleText className="market-record-error">{error}</AccessibleText> : null}
           <div className="market-cart-actions">
             <HelpPress className="market-cart-back" label="목록으로" onActivate={onBack} />
           </div>
@@ -715,6 +718,12 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   });
   const [page, setPage] = useState(0);
   const [dropTarget, setDropTarget] = useState(null);
+  // 왜: 수량 저장 잠금을 화면 전체에 걸면 다른 품목과 「뺄게요」까지 같이 눌리지 않는다.
+  const [historyBusyKeys, setHistoryBusyKeys] = useState(() => new Set());
+  const [dropBusy, setDropBusy] = useState(false);
+  const dropBusyRef = useRef(false);
+  const historyBusyRef = useRef(new Set());
+  const historySaveChain = useRef(Promise.resolve());
   const [cartPage, setCartPage] = useState(0);
   const [confirmPage, setConfirmPage] = useState(0);
   const [cartRemove, setCartRemove] = useState(null);
@@ -1343,37 +1352,52 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     });
   };
 
-  const confirmDrop = async () => {
+  const confirmDrop = () => {
     const row = dropTarget;
-    if (!row || busy) return;
+    if (!row || dropBusyRef.current) return;
     if (!row.sources?.length) {
       updateCart({ memoName: '', memo: '', memoTouched: true });
       setDropTarget(null);
       return;
     }
-    setBusy(true);
+    dropBusyRef.current = true;
+    setDropBusy(true);
     setError('');
-    try {
-      await syncHistoryQuantity(row, 0);
-      const data = await getMyMarketRequests();
-      setRequests(data?.visits ?? data?.requests ?? []);
-      setDropTarget(null);
-    } catch (err) {
-      if (isSessionEnded(err)) return;
-      if (needsIdentity(err)) {
-        reopenIdentity('D-06');
-        return;
+    historySaveChain.current = historySaveChain.current.then(async () => {
+      try {
+        await syncHistoryQuantity(row, 0);
+        const data = await getMyMarketRequests();
+        setRequests(data?.visits ?? data?.requests ?? []);
+        setDropTarget(null);
+      } catch (err) {
+        if (isSessionEnded(err)) return;
+        if (needsIdentity(err)) {
+          reopenIdentity('D-06');
+          return;
+        }
+        setError(err?.sentences?.[0] || '품목을 빼지 못했어요.');
+      } finally {
+        dropBusyRef.current = false;
+        setDropBusy(false);
       }
-      setError(err?.sentences?.[0] || '품목을 빼지 못했어요.');
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
-  const changeHistoryQty = async (row, nextQty) => {
-    if (busy) return;
+  const lockHistoryRow = (key) => {
+    historyBusyRef.current.add(key);
+    setHistoryBusyKeys(new Set(historyBusyRef.current));
+  };
+
+  const unlockHistoryRow = (key) => {
+    historyBusyRef.current.delete(key);
+    setHistoryBusyKeys(new Set(historyBusyRef.current));
+  };
+
+  const changeHistoryQty = (row, nextQty) => {
+    if (historyBusyRef.current.has(row.key)) return;
     const next = Math.max(0, Math.min(20, nextQty));
     if (next <= 0) {
+      setError('');
       setDropTarget(row);
       return;
     }
@@ -1387,22 +1411,31 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       });
       return;
     }
-    setBusy(true);
+    lockHistoryRow(row.key);
     setError('');
-    try {
-      await syncHistoryQuantity(row, next);
-      const data = await getMyMarketRequests();
-      setRequests(data?.visits ?? data?.requests ?? []);
-    } catch (err) {
-      if (isSessionEnded(err)) return;
-      if (needsIdentity(err)) {
-        reopenIdentity('D-06');
-        return;
+    setRequests((groups) => applyHistoryQuantity(groups, row, next));
+    historySaveChain.current = historySaveChain.current.then(async () => {
+      try {
+        await syncHistoryQuantity(row, next);
+        const data = await getMyMarketRequests();
+        setRequests(data?.visits ?? data?.requests ?? []);
+      } catch (err) {
+        if (isSessionEnded(err)) return;
+        if (needsIdentity(err)) {
+          reopenIdentity('D-06');
+          return;
+        }
+        setError(err?.sentences?.[0] || '수량을 바꾸지 못했어요.');
+        try {
+          const data = await getMyMarketRequests();
+          setRequests(data?.visits ?? data?.requests ?? []);
+        } catch {
+          // 화면 수량을 되돌리지 못하면 안내만 남긴다.
+        }
+      } finally {
+        unlockHistoryRow(row.key);
       }
-      setError(err?.sentences?.[0] || '수량을 바꾸지 못했어요.');
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   // 메모만 주문하려고 잠시 빼 둔 물건을 장바구니에 다시 담는다.
@@ -1902,8 +1935,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 visitList={visitList}
                 failed={failed}
                 error={error}
-                busy={busy}
-                locked={Boolean(aiCancel)}
+                busyKeys={historyBusyKeys}
+                locked={Boolean(aiCancel || dropTarget)}
                 focus={historyFocus}
                 listPage={historyListPage}
                 detailPage={historyPage}
@@ -1912,7 +1945,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 onListPage={setHistoryListPage}
                 onDetailPage={setHistoryPage}
                 onChange={changeHistoryQty}
-                onRemove={setDropTarget}
+                onRemove={(row) => { setError(''); setDropTarget(row); }}
                 onClose={() => goToScreen('D-01')}
               />
               {cancelPick?.length && !aiCancel ? (
@@ -2006,9 +2039,9 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 <MarketRemoveConfirm
                   name={`${historyItemName(dropTarget)}${dropTarget.unit ? ` ${dropTarget.unit}` : ''}`}
                   quantity={Number(dropTarget.quantity) || 0}
-                  hint="신청에서 빠지고 총 예상금액이 줄어요"
-                  busy={busy}
-                  onCancel={() => setDropTarget(null)}
+                  hint={error || '신청에서 빠지고 총 예상금액이 줄어요'}
+                  busy={dropBusy}
+                  onCancel={() => { if (!dropBusy) setDropTarget(null); }}
                   onConfirm={confirmDrop}
                 />
               ) : null}

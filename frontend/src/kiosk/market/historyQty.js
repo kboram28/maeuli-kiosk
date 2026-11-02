@@ -48,3 +48,21 @@ export function planHistoryQuantity(sources, nextQty) {
   }
   return calls;
 }
+
+// 화면 수량만 먼저 바꾼다. 같은 방문의 다른 품목은 그대로 둔다.
+export function applyHistoryQuantity(groups, row, nextQty) {
+  const calls = planHistoryQuantity(row?.sources || [], nextQty);
+  const byId = new Map(calls.map((call) => [call.item_id, call]));
+  if (!byId.size) return groups;
+  return (groups || []).map((group) => ({
+    ...group,
+    items: (group.items || []).map((item) => {
+      const call = byId.get(item.item_id);
+      if (!call) return item;
+      if (call.action === 'cancel') {
+        return { ...item, quantity: 0, status: { ...(item.status || {}), code: 'CANCELLED', label: '취소' } };
+      }
+      return { ...item, quantity: call.quantity };
+    }),
+  }));
+}

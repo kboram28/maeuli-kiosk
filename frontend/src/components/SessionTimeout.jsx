@@ -78,6 +78,10 @@ export default function SessionTimeout() {
     };
     const onBusy = (event) => {
       busyHold.current = Boolean(event.detail?.busy);
+      // 왜(PM-018 11/02): 경고가 떠 있는 동안 오는 busy 는 대부분 경고 자신의 안내 음성이다.
+      // 이것이 카운트다운을 끄면 경고가 사라지고 90초부터 다시 세어 세션이 끝나지 않는다.
+      // 경고 중에는 터치·키·말소리 시작(kiosk-activity)·[계속 이용]만 연장으로 본다.
+      if (warning.current) return;
       if (busyHold.current) {
         warning.current = false;
         clearTimers();

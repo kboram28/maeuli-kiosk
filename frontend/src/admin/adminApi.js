@@ -86,7 +86,9 @@ export async function listUnlockRequests() {
 
 /**
  * ✅ GET /api/admin/kiosk-devices (BE 261030) — 담당 마을 단말 목록 + 얼굴 잠금 상태
- * → { items[]{ device_id, village_id, village_name, device_status, face_locked, face_locked_seconds_left } }
+ * → { items[]{ device_id, village_id, village_name, install_location, device_status, face_locked, face_locked_seconds_left } }
+ *   install_location = 설치 장소 (BE 11/02 00228c9 추가 · 없으면 null) — 단말 이름 칸이 따로 없어 이름처럼 쓴다
+ *   device_status = 지금은 'ACTIVE' 하나뿐 (BE 11/02 회신 — 해지 기능이 생기면 값이 늘어남)
  *   face_locked_seconds_left = 잠금이 풀리기까지 남은 초 (잠기지 않았으면 null)
  */
 export const listKioskDevices = (village_id) =>

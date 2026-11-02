@@ -5,7 +5,8 @@
 //   BE 261030 새 API:
 //     · GET    /api/admin/kiosk-devices                     → 담당 마을 단말 목록 + face_locked · face_locked_seconds_left
 //     · DELETE /api/admin/kiosk-devices/{deviceId}/face-lock → 얼굴 잠금 바로 풀기
-//   · 단말에 이름 칸이 없어 「마을 + 단말 번호 끝 4자리」로 부른다(서버 값을 지어내지 않음).
+//   · 단말에 이름 칸이 없어 「설치 장소(install_location) + 단말 번호 끝 4자리」로 부른다.
+//     설치 장소가 비어 있으면 「마을 + 끝 4자리」(서버 값을 지어내지 않음). — BE 11/02 00228c9
 //   · 남은 시간은 불러온 순간 기준이라, 잠긴 단말이 있으면 30초마다 다시 불러온다.
 //   · 옛 서버(404/405)면 안내만 남기고 목록은 숨긴다.
 import { useEffect, useState } from 'react';
@@ -15,10 +16,13 @@ import { Badge, Banner, Button, Card, LoadState, useAsync } from '../AdminUi';
 
 const RELOAD_MS = 30 * 1000;   // 잠긴 단말이 있을 때 다시 불러오는 간격
 
-/** 단말 표시 이름: 「가상마을 키오스크 ·0001」 (device_id 끝 4자리) */
+/** 단말 표시 이름: 「가상마을 경로당 키오스크 ·0001」 (device_id 끝 4자리) */
 export function deviceLabel(d) {
   const tail = String(d?.device_id ?? '').replace(/-/g, '').slice(-4);
-  return `${d?.village_name || '마을 미상'} 키오스크${tail ? ` ·${tail}` : ''}`;
+  // 왜(BE 11/02): 단말 이름 칸은 따로 없고 설치 장소(install_location)를 이름처럼 쓴다.
+  //   설치 장소가 비어 있는 단말(옛 데이터)은 지금처럼 마을 이름으로 부른다.
+  const place = String(d?.install_location ?? '').trim() || d?.village_name || '마을 미상';
+  return `${place} 키오스크${tail ? ` ·${tail}` : ''}`;
 }
 
 /** 남은 초 → 「약 7분 남음」 (1분 미만은 「1분 안에 풀려요」) */
@@ -30,7 +34,9 @@ export function faceLockLeftText(seconds) {
 }
 
 /** 단말 운영 상태 글자 (모르는 값은 그대로) */
-const DEVICE_STATUS = { ACTIVE: '사용 중', INACTIVE: '사용 안 함', MAINTENANCE: '점검 중' };
+// BE 11/02: 해지(revoked_at) 기능이 아직 없어 ACTIVE만 나온다 → 백엔드에 없는 값은 지어내지 않는다.
+//   해지 기능이 생기면 그때 값을 추가한다. 모르는 값이 오면 표에 영어 그대로 보인다.
+const DEVICE_STATUS = { ACTIVE: '사용 중' };
 
 export default function FaceLockCard() {
   const { notify } = useAdmin();
