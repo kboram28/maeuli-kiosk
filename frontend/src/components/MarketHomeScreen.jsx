@@ -282,6 +282,13 @@ function historyDeadlineLine(item, visitList) {
   return label ? `${label} 신청 마감 · 받는 날 마트에서 결제` : '받는 날 마트에서 결제';
 }
 
+// 왜: 가운데 칸이 규격만 있어 신라면처럼 규격 없는 물건이 빈칸이었다. 규격 · 수량을 함께 보여 준다(PM-017 11/02)
+function historyQtyLabel(row) {
+  const spec = row.unit || historyUnitLabel(row);
+  const qty = `${Number(row.quantity) || 0}개`;
+  return spec ? `${spec} · ${qty}` : qty;
+}
+
 function HistoryVisitCard({ card, today, visitList, onFocus }) {
   const item = card.item;
   const day = String(item.visit_date || '').slice(0, 10);
@@ -289,7 +296,8 @@ function HistoryVisitCard({ card, today, visitList, onFocus }) {
   const key = item.visit_id || day;
   const rows = card.rows;
   const last = card.part === card.parts;
-  const soldNote = card.summary.soldOutKinds ? ` · 품절 ${card.summary.soldOutKinds}가지는 뺐어요` : '';
+  // 왜: 품절 = 그 물건 요청 취소(기존 기준)
+  const soldNote = card.summary.soldOutKinds ? ` · 품절 ${card.summary.soldOutKinds}가지 요청 취소` : '';
   const title = `${dateWithWeekday(item.visit_date)} 방문`;
   // 왜: 외 n·상세 안내 문구 대신 쪽 넘김(PackedRows)으로 방문 카드를 나눈다
   return (
@@ -307,7 +315,7 @@ function HistoryVisitCard({ card, today, visitList, onFocus }) {
         rows.map((row) => (
           <span className="market-record-line" key={row.key || row.item_id}>
             <AccessibleText as="span" className="market-record-name">{historyItemName(row)}</AccessibleText>
-            <AccessibleText as="span" className="market-record-unit">{row.unit || historyUnitLabel(row)}</AccessibleText>
+            <AccessibleText as="span" className="market-record-unit">{historyQtyLabel(row)}</AccessibleText>
             <AccessibleText as="span" className={`market-record-badge is-${historyBadgeKind(row, past)}`}>
               {row.soldOut ? '품절' : (row.status?.label || '요청 접수')}
             </AccessibleText>
@@ -452,7 +460,7 @@ function HistoryDetail({ item, requests, today, visitList, page, busyKeys, error
           </div>
           <AccessibleText className="market-cart-edit">{`물건 ${summary.kinds}가지 · 총 ${summary.count}개 / 총 예상금액 ${formatWon(totalAmount)}`}</AccessibleText>
           {summary.soldOutKinds ? (
-            <AccessibleText className="market-cart-edit">{`품절 ${summary.soldOutKinds}가지는 금액에서 뺐어요`}</AccessibleText>
+            <AccessibleText className="market-cart-edit">{`품절 ${summary.soldOutKinds}가지는 요청이 취소돼 금액에서 뺐어요`}</AccessibleText>
           ) : null}
           <AccessibleText className="market-cart-edit">가격은 조금 달라질 수 있어요</AccessibleText>
           {/* 왜: 상세에는 오류 자리가 없어, 서버가 거절해도 숫자가 도로 올라온 이유만 안 보였다. */}

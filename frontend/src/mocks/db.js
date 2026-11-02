@@ -318,8 +318,25 @@ export const marketRequests = [
         expected_unit_price: 32000,
         status: { code: 'REQUESTED', label: '요청 접수' },
       },
+      {
+        item_id: 'RI-2',
+        product_id: 'PD-502',
+        product_name: '봉지라면',
+        quantity: 2,
+        item_version: 1,
+        expected_unit_price: 4500,
+        status: { code: 'REQUESTED', label: '요청 접수' },
+      },
+      {
+        item_id: 'RI-3',
+        product_name: '두부',
+        quantity: 1,
+        item_version: 1,
+        expected_unit_price: 2000,
+        status: { code: 'OUT_OF_STOCK', label: '품절' },
+      },
     ],
-    expected_total: { amount: 32000 },
+    expected_total: { amount: 41000 },
   },
 ];
 

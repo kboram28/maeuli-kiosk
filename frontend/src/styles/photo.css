@@ -6245,3 +6245,6 @@ button.my-card-open {
 .home-modal .common-modal-actions button:disabled { opacity: 0.45; cursor: default; }
 /* 11/02 PM-018: 이용을 마치는 동안 화면 전체 터치를 막는다 */
 body[data-ending='1'] * { pointer-events: none !important; }
+
+/* 11/02 PM-017: 목록 카드 가운데 칸에 규격 · 수량을 함께 쓰므로 빈 칸(3열)까지 넓혀 쓴다 */
+.photo-shell .market-record-line .market-record-unit { grid-column: 2 / 4; }
