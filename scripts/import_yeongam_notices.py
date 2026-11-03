@@ -16,9 +16,16 @@ scripts/refine_yeongam_notices_trial.py 가 만든 "...refined...json"(원문 �
 날짜를 자동으로 확정하지 않는다는 데이터 담당의 원칙을 그대로 따른다(원문 그대로를
 문자열로 저장 — notice.py의 "YYYY-MM-DD로 깔끔한 경우만 만료 판단" 규칙과 맞음).
 
-external_id(원본 글 ID)로 같은 공지인지 식별한다. 이미 있으면 새 버전(version_no+1)을
-만든다(같은 내용이라도 — 재검토로 내용이 바뀌는 경우가 있어 항상 버전을 올린다).
+external_id(원본 글 ID)로 같은 공지인지 식별한다. 이미 있고 내용이 바뀌었으면 새 버전
+(version_no+1)을 만든다. [백엔드 수정] 261103 — Data 요청으로 변경: 전에는 내용이 같아도
+항상 버전을 올렸는데, 이제는 직전 버전과 항목별 내용이 전부 같으면 버전을 새로 안 만들고
+건너뛴다(재적재해도 중복 버전이 안 쌓임).
 모든 마을에 공개한다(seed_notices.py와 같은 방식).
+
+기준 시각(as_of)은 [백엔드 수정] 261103 — Back이 저장을 실행한 시각이 아니라, 입력 파일의
+최상위 collected_at(Data가 실제로 수집한 시각)을 쓴다. 같은 파일 안의 공지는 전부 같은
+수집 배치이므로 같은 as_of를 갖는다. DB에 실제로 저장(INSERT)한 시각은 notice_version의
+created_at에 따로 남아 있어 collected_at과 구분된다.
 
 실행: docker compose exec api python -m scripts.import_yeongam_notices --file <refined json 경로>
 """
@@ -52,6 +59,23 @@ def _parse_published_at(value: str | None) -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _parse_collected_at(value: str | None) -> datetime:
+    # [백엔드 추가] 261103 — Data의 collected_at(ISO8601, 타임존 포함)을 그대로 쓴다.
+    # 없거나 형식이 깨졌으면 지금 시각으로 대신한다(기존 동작과 호환).
+    if value:
+        try:
+            return datetime.fromisoformat(value)
+        except ValueError:
+            pass
+    return datetime.now(timezone.utc)
+
+
+def _same_content(existing: NoticeVersion, fields: dict) -> bool:
+    # [백엔드 추가] 261103 — 직전 버전과 항목별 내용이 전부 같은지 비교. as_of·발행일 등
+    # 시각 필드는 비교 대상이 아니다(그 값만 바뀐 재적재는 "내용 변경"으로 안 침).
+    return all(getattr(existing, key) == value for key, value in fields.items())
+
+
 def _version_fields(item: dict) -> dict:
     return dict(
         category_code=CATEGORY_DEFAULT,
@@ -80,17 +104,20 @@ async def main(path: str) -> None:
         print("[주의] 입력 파일이 production_ready=false(미검토 샘플)로 표시돼 있습니다 — "
               "개발 환경 확인 용도로만 쓰세요.")
 
+    collected_at = _parse_collected_at(snapshot.get("collected_at"))
+
     async with SessionLocal() as s:
         villages = (await s.execute(select(Village.village_id))).scalars().all()
         if not villages:
             raise SystemExit("마을이 없습니다. 먼저 scripts.seed 를 실행하세요.")
 
-        created, versioned = 0, 0
+        created, versioned, unchanged = 0, 0, 0
         for item in items:
             external_id = item["notice_id"]
             notice = (await s.execute(
                 select(Notice).where(Notice.external_id == external_id))).scalar_one_or_none()
             now = datetime.now(timezone.utc)
+            new_fields = _version_fields(item)
             if notice is None:
                 notice = Notice(
                     notice_id=uuid.uuid4(), external_id=external_id,
@@ -103,22 +130,25 @@ async def main(path: str) -> None:
                 version_no = 1
                 created += 1
             else:
-                notice.updated_at = now
-                latest = (await s.execute(select(NoticeVersion.version_no).where(
+                latest_version = (await s.execute(select(NoticeVersion).where(
                     NoticeVersion.notice_id == notice.notice_id
                 ).order_by(NoticeVersion.version_no.desc()).limit(1))).scalar_one()
-                version_no = latest + 1
+                if _same_content(latest_version, new_fields):
+                    unchanged += 1
+                    continue
+                notice.updated_at = now
+                version_no = latest_version.version_no + 1
                 versioned += 1
 
             publish_start = _parse_published_at(item.get("published_at"))
             s.add(NoticeVersion(
                 notice_version_id=uuid.uuid4(), notice_id=notice.notice_id, version_no=version_no,
-                publish_start=publish_start, as_of=now, created_at=now,
-                **_version_fields(item)))
+                publish_start=publish_start, as_of=collected_at, created_at=now,
+                **new_fields))
 
         await s.commit()
-        print(f"공지 {len(items)}건 처리 — 새로 만듦 {created}건, 새 버전 추가 {versioned}건. "
-              f"(수집 시각 {snapshot.get('collected_at', '모름')})")
+        print(f"공지 {len(items)}건 처리 — 새로 만듦 {created}건, 새 버전 추가 {versioned}건, "
+              f"내용 동일(건너뜀) {unchanged}건. (수집 시각 {snapshot.get('collected_at', '모름')})")
     # [백엔드 추가] 261102 — CLI로 한 번 돌리고 끝나는 스크립트라 연결을 명시적으로 닫는다
     # (app.core.db의 공용 엔진을 쓰므로, 안 닫으면 테스트에서 같은 프로세스 안에 두 번째
     # 이벤트 루프로 다시 부를 때 "Event loop is closed"로 깨짐).

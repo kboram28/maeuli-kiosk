@@ -137,6 +137,9 @@ body.adm-body { overflow: auto; background: #f5f6f6; }
 .adm-row2 { display: flex; gap: 16px; }
 .adm-actions { display: flex; justify-content: flex-end; gap: 12px; }
 .adm-filters { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+/* 이름표가 있는 입력칸 옆 버튼은 칸 아래쪽에 붙인다. 높이는 입력칸(패딩·테두리)과 같다. */
+.adm-filters--end { align-items: flex-end; }
+.adm-filters--end > .adm-btn { height: 50px; }
 .adm-toggle, .adm-check { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; cursor: pointer; }
 .adm-toggle input, .adm-check input { width: 18px; height: 18px; accent-color: var(--adm-point); }
 
