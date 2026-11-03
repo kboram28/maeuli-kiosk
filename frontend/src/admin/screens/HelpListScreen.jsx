@@ -1,7 +1,8 @@
 // src/admin/screens/HelpListScreen.jsx
 // MA-SC-10a 품앗이 현황 목록 (이장님 · 조회 전용)
 //   API-HLP-10 GET /api/admin/help-requests → { items[], next_cursor }
-//   · 표: 작업일 · 시간 · 할 일 · 장소 · 모집한 사람 · 인원 · 상태(status.label) · 표시 · 열기 ›
+//   · 표 둘: 위는 모집 취소가 아닌 내역, 아래는 모집 취소만
+//   · 칸: 작업일 · 시간 · 할 일 · 장소 · 모집한 사람 · 인원 · 상태(status.label) · 표시 · 열기 ›
 //   · 조회조건(시작일·종료일·상태·표시)은 주소 ?from=&to=&status=&flag= 에 남긴다
 //   · 줄 전체를 누르면 10b 상세. 바꾼 내용은 없고, 모집 변경은 주민이 키오스크에서 한다
 //   상태 문구: 처리 중 「품앗이 일정을 불러오는 중…」 · 빈 「조건에 맞는 모집이 없어요.」
@@ -70,7 +71,7 @@ export default function HelpListScreen({ query }) {
     navigate(`/admin/help${helpQueryString({ ...filters, ...patch })}`, { replace: true });
   }
 
-  /** 다음 쪽을 지금 표 아래에 이어 붙인다. */
+  /** 다음 쪽을 받아 두 표에 나눠 이어 붙인다. */
   async function loadMore() {
     setLoadingMore(true);
     try {
@@ -95,7 +96,7 @@ export default function HelpListScreen({ query }) {
       </div>
       <p className="adm-muted adm-small">담당 마을 모집을 날짜순으로 봐요. 바꾸거나 취소하는 건 주민이 키오스크에서 해요.</p>
 
-      <div className="adm-filters">
+      <div className="adm-filters adm-filters--end">
         <label className="adm-field" style={{ flex: '0 0 180px' }}>
           <span className="adm-field__label">시작일</span>
           <input type="date" className="adm-input" value={filters.from ?? ''}
@@ -136,6 +137,30 @@ export default function HelpListScreen({ query }) {
       {!loading && !error && !items.length && <p className="adm-state">조건에 맞는 모집이 없어요.</p>}
 
       {!loading && !error && items.length > 0 && (
+        <>
+          <HelpTable title="모집 내역" rows={items.filter((row) => row.status?.code !== 'CANCELLED')} filters={filters} />
+          <HelpTable title="모집 취소" rows={items.filter((row) => row.status?.code === 'CANCELLED')} filters={filters} />
+        </>
+      )}
+      {!loading && !error && moreError && (
+        <div className="adm-state adm-state--error">
+          <p>품앗이 일정을 불러오지 못했어요.</p>
+          <Button tone="ghost" small onClick={loadMore}>다시 시도</Button>
+        </div>
+      )}
+      {!loading && !error && cursor && (
+        <Button tone="secondary" onClick={loadMore} disabled={loadingMore}>{loadingMore ? '불러오는 중…' : '더 보기'}</Button>
+      )}
+    </div>
+  );
+}
+
+/** 현황 표 하나. 모집 취소와 그 밖을 같은 칸으로 나눠 그린다. */
+function HelpTable({ title, rows, filters }) {
+  return (
+    <section className="adm-stack">
+      <h2 className="adm-card__title">{title}</h2>
+      {!rows.length ? <p className="adm-state">해당하는 모집이 없어요.</p> : (
         <table className="adm-table adm-table--box">
           <thead>
             <tr>
@@ -144,7 +169,7 @@ export default function HelpListScreen({ query }) {
             </tr>
           </thead>
           <tbody>
-            {items.map((row) => {
+            {rows.map((row) => {
               const go = () => navigate(`/admin/help/${row.help_request_id}${helpQueryString(filters)}`);
               const conflictCount = row.conflicts?.length ?? 0;
               return (
@@ -169,15 +194,6 @@ export default function HelpListScreen({ query }) {
           </tbody>
         </table>
       )}
-      {!loading && !error && moreError && (
-        <div className="adm-state adm-state--error">
-          <p>품앗이 일정을 불러오지 못했어요.</p>
-          <Button tone="ghost" small onClick={loadMore}>다시 시도</Button>
-        </div>
-      )}
-      {!loading && !error && cursor && (
-        <Button tone="secondary" onClick={loadMore} disabled={loadingMore}>{loadingMore ? '불러오는 중…' : '더 보기'}</Button>
-      )}
-    </div>
+    </section>
   );
 }
