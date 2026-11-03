@@ -202,6 +202,117 @@ const canSeeVisit = (acc, v) => acc.role === 'DEVELOPER'
   || (acc.role === 'VILLAGE_HEAD' && villagesOf(acc).some((x) => x.village_id === v.village_id));
 const receiptKeys = new Map();   // Idempotency-Key → { body(JSON), response }
 
+// ── 품앗이 현황 (API-HLP-10 · 이장님 조회 전용) ──────────────────────────────
+// 담당 마을 모집 6건. 겹침은 필터·쪽 나누기 전에 마을 전체로 계산한다.
+// 응답에는 place_detail 을 넣지 않는다. open_feedback_count 는 항상 0.
+const HELP_STATUS = {
+  RECRUITING: '모집 중', FULL: '모집 완료', CLOSED: '마감', CANCELLED: '모집 취소', COMPLETED: '완료',
+};
+const HELP_APP = { APPLIED: '지원 완료', ATTENDED: '참여 완료', CANCELLED: '지원 취소' };
+const helpStatus = (code) => ({ code, label: HELP_STATUS[code] });
+const helpAppStatus = (code) => ({ code, label: HELP_APP[code] });
+const helpApplicant = (id, name, memberId, code = 'APPLIED') => ({
+  application_id: id, display_name: name, member_id: memberId, status: helpAppStatus(code),
+});
+const helpRequests = [
+  { // 인원 부족 마감
+    help_request_id: 'HR-H01', village_id: V1, request_version: 1, work_date: day(-3),
+    time_slot: { code: 'MORNING', label: '오전' }, place: '마을회관 앞', place_detail: '창고 안쪽',
+    task: '김장 돕기', task_type: 'COOK', equipment: '장갑', other_notes: null,
+    headcount: 3, applied_count: 1, status: helpStatus('CLOSED'), apply_deadline_at: at(-4, '18:00:00'),
+    requester_display_name: '박순자',
+    applicants: [helpApplicant('HA-01', '강덕수', 'M-006')],
+  },
+  { // 완료
+    help_request_id: 'HR-H02', village_id: V1, request_version: 1, work_date: day(1),
+    time_slot: { code: 'ALL_DAY', label: '종일' }, place: '마을 길', place_detail: null,
+    task: '마을 청소', task_type: 'CLEAN', equipment: null, other_notes: '간식 있어요',
+    headcount: 2, applied_count: 1, status: helpStatus('COMPLETED'), apply_deadline_at: at(0, '18:00:00'),
+    requester_display_name: '이말순',
+    applicants: [helpApplicant('HA-02', '김영수', 'M-001', 'ATTENDED')],
+  },
+  { // 모집 중 · 같은 날 지원 쌍(오전)
+    help_request_id: 'HR-H03', village_id: V1, request_version: 1, work_date: day(3),
+    time_slot: { code: 'MORNING', label: '오전' }, place: '마을회관 앞 밭', place_detail: '비닐하우스',
+    task: '고추 따기', task_type: 'HARVEST', equipment: '장갑', other_notes: '새참 드려요',
+    headcount: 3, applied_count: 1, status: helpStatus('RECRUITING'), apply_deadline_at: at(2, '18:00:00'),
+    requester_display_name: '박순자',
+    applicants: [helpApplicant('HA-03', '김영수', 'M-001')],
+  },
+  { // 모집 중 · 같은 사람·같은 날(오후) → HR-H03 과 겹침
+    help_request_id: 'HR-H04', village_id: V1, request_version: 1, work_date: day(3),
+    time_slot: { code: 'AFTERNOON', label: '오후' }, place: '느티나무 옆 창고', place_detail: null,
+    task: '짐 나르기', task_type: 'CARRY', equipment: '없음', other_notes: null,
+    headcount: 2, applied_count: 1, status: helpStatus('RECRUITING'), apply_deadline_at: at(2, '18:00:00'),
+    requester_display_name: '최복례',
+    applicants: [helpApplicant('HA-04', '김영수', 'M-001')],
+  },
+  { // 모집 완료
+    help_request_id: 'HR-H05', village_id: V1, request_version: 1, work_date: day(4),
+    time_slot: { code: 'AFTERNOON', label: '오후' }, place: '마을 창고', place_detail: null,
+    task: '벼 말리기', task_type: 'FARM_WORK', equipment: null, other_notes: null,
+    headcount: 2, applied_count: 2, status: helpStatus('FULL'), apply_deadline_at: at(3, '18:00:00'),
+    requester_display_name: '박순자',
+    applicants: [helpApplicant('HA-05', '김영수', 'M-001'), helpApplicant('HA-06', '이말순', 'M-003')],
+  },
+  { // 모집 취소
+    help_request_id: 'HR-H06', village_id: V1, request_version: 1, work_date: day(8),
+    time_slot: { code: 'MORNING', label: '오전' }, place: '마을 입구', place_detail: null,
+    task: '울타리 고치기', task_type: 'REPAIR', equipment: '망치', other_notes: null,
+    headcount: 2, applied_count: 0, status: helpStatus('CANCELLED'), apply_deadline_at: at(7, '18:00:00'),
+    requester_display_name: '정판석',
+    applicants: [],
+  },
+];
+
+/** 같은 사람이 같은 날 두 모집 이상에 지원(APPLIED)한 쌍. 마을 전체 기준. */
+function helpConflicts(rows) {
+  const byPerson = new Map();
+  for (const row of rows) {
+    for (const person of row.applicants) {
+      if (person.status.code !== 'APPLIED') continue;
+      const key = `${person.member_id}|${row.work_date}`;
+      if (!byPerson.has(key)) byPerson.set(key, new Set());
+      byPerson.get(key).add(row.help_request_id);
+    }
+  }
+  const conflicts = new Map();
+  for (const ids of byPerson.values()) {
+    if (ids.size < 2) continue;
+    for (const id of ids) {
+      if (!conflicts.has(id)) conflicts.set(id, new Set());
+      for (const other of ids) if (other !== id) conflicts.get(id).add(other);
+    }
+  }
+  return conflicts;
+}
+
+/** 이장님 조회 응답. place_detail·member_id 는 빼고, 후기 수는 0. */
+function helpOut(row, conflicts) {
+  return {
+    help_request_id: row.help_request_id,
+    request_version: row.request_version,
+    work_date: row.work_date,
+    time_slot: row.time_slot,
+    place: row.place,
+    task: row.task,
+    task_type: row.task_type,
+    equipment: row.equipment,
+    other_notes: row.other_notes,
+    headcount: row.headcount,
+    applied_count: row.applied_count,
+    remaining_count: Math.max(0, row.headcount - row.applied_count),
+    status: row.status,
+    request_status: row.status,
+    apply_deadline_at: row.apply_deadline_at,
+    requester_display_name: row.requester_display_name,
+    underfilled: row.status.code === 'CLOSED' && row.applied_count < row.headcount,
+    applicants: row.applicants.map(({ application_id, display_name, status }) => ({ application_id, display_name, status })),
+    conflicts: [...(conflicts.get(row.help_request_id) ?? [])].sort().map((help_request_id) => ({ help_request_id })),
+    open_feedback_count: 0,
+  };
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 export const adminHandlers = [
   // API-ACC-01 로그인
@@ -362,6 +473,38 @@ export const adminHandlers = [
     // 권한이 바뀌면 그 계정의 토큰을 지운다 (다시 로그인)
     for (const [t, id] of tokens) if (id === acc.account_id) tokens.delete(t);
     return HttpResponse.json({ account_id: acc.account_id });
+  }),
+
+  // API-HLP-10 품앗이 전체 일정 — 이장님만. help_request_id 가 있으면 다른 조건·cursor 는 무시한다.
+  http.get(`${A}/help-requests`, ({ request }) => {
+    const { acc, err } = auth(request, ['VILLAGE_HEAD']); if (err) return err;
+    const sp = new URL(request.url).searchParams;
+    const mine = helpRequests.filter((row) => villagesOf(acc).some((v) => v.village_id === row.village_id));
+    const conflicts = helpConflicts(mine);
+    const wanted = sp.get('help_request_id');
+    if (wanted) {
+      const row = mine.find((item) => item.help_request_id === wanted);
+      return HttpResponse.json({ items: row ? [helpOut(row, conflicts)] : [], next_cursor: null });
+    }
+    let rows = mine;
+    const from = sp.get('from');
+    const to = sp.get('to');
+    const status = sp.get('status');
+    const flag = sp.get('flag');
+    if (from) rows = rows.filter((row) => row.work_date >= from);
+    if (to) rows = rows.filter((row) => row.work_date <= to);
+    if (status) rows = rows.filter((row) => row.status.code === status);
+    if (flag === 'underfilled') rows = rows.filter((row) => row.status.code === 'CLOSED' && row.applied_count < row.headcount);
+    else if (flag === 'feedback') rows = [];
+    else if (flag === 'conflict') rows = rows.filter((row) => (conflicts.get(row.help_request_id)?.size ?? 0) > 0);
+    rows = [...rows].sort((a, b) => a.work_date.localeCompare(b.work_date) || a.help_request_id.localeCompare(b.help_request_id));
+    const limit = Number(sp.get('limit') || 20);
+    const start = /^\d+$/.test(sp.get('cursor') || '') ? Number(sp.get('cursor')) : 0;
+    const page = rows.slice(start, start + limit);
+    return HttpResponse.json({
+      items: page.map((row) => helpOut(row, conflicts)),
+      next_cursor: start + limit < rows.length ? String(start + limit) : null,
+    });
   }),
 
   // API-MKT-08 방문 일정 목록 (서버 응답 그대로: 추가 필드 없음)

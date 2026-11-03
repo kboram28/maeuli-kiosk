@@ -30,6 +30,8 @@ import UnlockRequestsScreen from './screens/UnlockRequestsScreen';
 import MarketScreen from './screens/MarketScreen';
 import MarketVisitScreen from './screens/MarketVisitScreen';
 import MarketReceiptsScreen from './screens/MarketReceiptsScreen';
+import HelpListScreen from './screens/HelpListScreen';
+import HelpDetailScreen from './screens/HelpDetailScreen';
 import AccountsScreen from './screens/AccountsScreen';
 import NoPermissionScreen from './screens/NoPermissionScreen';
 import './admin.css';
@@ -163,6 +165,9 @@ function Screen({ route, perms }) {
     case 'market': return <MarketScreen />;                                            // 09a
     case 'marketVisit': return <MarketVisitScreen visitId={route.params.visitId} />;   // 09b
     case 'marketReceipts': return <MarketReceiptsScreen visitId={route.params.visitId} />; // 09c
+    // 목록은 제목과 [새로고침]을 한 줄에 두려고 화면이 제목을 직접 그린다 (마트 방문과 같음)
+    case 'helpList': return <HelpListScreen query={route.query} />;
+    case 'helpDetail': return titled('품앗이 상세', <HelpDetailScreen key={route.params.helpRequestId} helpRequestId={route.params.helpRequestId} query={route.query} />);
     default: return <NoPermissionScreen notFound />;
   }
 }

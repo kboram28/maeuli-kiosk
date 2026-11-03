@@ -455,3 +455,31 @@ export function pinProblem(pin) {
   if (BLOCKED_PINS.has(pin)) return '1111·1234처럼 쉬운 번호는 쓸 수 없어요.';
   return null;
 }
+
+/**
+ * G4-05: 같은 주민의 주문들을 품목별 한 줄로 합친다.
+ * MKT-10은 product_id를 아직 주지 않으므로 상품명(요청 품목은 요청명)·단위로 구분한다.
+ * 화면에 합계를 보여도 원본 items/itemIds는 남겨 회신·메모가 실제 주문 모두에 적용되게 한다.
+ * 호출 전 상태 필터가 적용되어 있으며 취소 내역은 일반 품목과 섞지 않는다.
+ */
+export function mergeMemberItems(group, cancelledMode = false) {
+  const rows = new Map();
+  for (const order of group.orders ?? []) {
+    for (const item of order.items ?? []) {
+      if (isCancelled(item) !== cancelledMode) continue;
+      const identity = item.product_id ? ['id', item.product_id]
+        : item.product_name ? ['product', item.product_name]
+        : item.requested_name ? ['request', item.requested_name] : ['item', item.item_id];
+      const key = JSON.stringify([...identity, item.package_unit ?? '']);
+      if (!rows.has(key)) rows.set(key, { key, name: itemName(item), loose: !item.product_name,
+        unit: item.package_unit, quantity: 0, items: [], itemIds: [], replyItems: [], notes: [] });
+      const row = rows.get(key);
+      row.quantity += Number(item.quantity) || 0;
+      row.items.push(item);
+      row.itemIds.push(item.item_id);
+      if (!isCancelled(item) && !isReceiptDone(item)) row.replyItems.push(item);
+      if (item.receipt_note && !row.notes.includes(item.receipt_note)) row.notes.push(item.receipt_note);
+    }
+  }
+  return [...rows.values()];
+}

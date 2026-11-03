@@ -12,14 +12,14 @@
 //   4. 1줄 이상 고르면 [회신 보내기] 켜짐. 보내는 동안 「보내는 중…」 + 선택 잠금(중복 전송 방지)
 //   이미 수령 기록이 끝난 품목(수령 완료·미수령)은 서버가 409 ALREADY_PROCESSED 를 주므로 버튼을 끈다
 // 10/30 변경: 주민→주문 시각 묶기 · 이름·분류·상태 필터 · [주민 취소] 칩 · 마감 전(OPEN) 잠금 · 새 필드 없으면 대비 화면(G4-05d)
-//            · 상태 글자는 code→관리자 문구 · 취소 품목은 칩에서만 · 주문 줄 「(주민 취소 n개 뺌)」
+// 11/03 변경: 주민별 중복 품목 합산 · 요약은 「품목 N개」만 · 원본 item_id로 회신 연결 · 마감 잠금 유지
 import { useEffect, useMemo, useState } from 'react';
 import { useAdmin } from '../adminContext';
 import { getPickupList, listMarketVisits, replyItems } from '../adminApi';
 import {
   buildReplies, categoriesOf, countCancelled, filterMemberOrders, filterProductRows, flattenItems,
   groupItemsByProduct, groupOrdersByMember, hasLooseItems, isCancelled, isReceiptDone, itemName,
-  STATUS_FILTERS,
+  mergeMemberItems, STATUS_FILTERS,
 } from '../adminFormat';
 import { navigate } from '../adminRoutes';
 import { Banner, Button, useAsync } from '../AdminUi';
@@ -215,12 +215,12 @@ export default function MarketVisitScreen({ visitId }) {
               </div>
 
               {showingCancelled ? (
-                <Banner tone="info">[주민 취소]를 고른 상태 — 주민이 취소한 품목만 보여요. 마트는 챙기지 않아도 돼요. 합계·주민 수·「품목 N개」「주문 N건」에는 들어가지 않아요.</Banner>
+                <Banner tone="info">[주민 취소]를 고른 상태 — 주민이 취소한 품목만 보여요. 마트는 챙기지 않아도 돼요. 일반 목록의 합계·주민 수·「품목 N개」에는 들어가지 않아요.</Banner>
               ) : view === 'resident' ? (
                 isLegacy ? (
-                  <Banner tone="info">주문 시각과 회원 정보를 아직 받지 못해 주문마다 따로 보여요. 이름 옆 (3fa)는 주문 번호 끝 3자리예요.</Banner>
+                  <Banner tone="info">회원 구분 정보를 아직 받지 못해 주민을 임의로 합치지 않아요. 이름 옆 (3fa)는 주문 번호 끝 3자리예요.</Banner>
                 ) : (
-                  <Banner tone="info">주민이 장바구니를 한 번 보낼 때마다 주문 1건이에요. 주민 → 주문 시각 → 품목 순서로 보여 주고, 같은 물건을 다른 주문에서 또 담으면 따로 보여요. 주민이 취소한 품목은 [주민 취소] 칩에서만 보여요.</Banner>
+                  <Banner tone="info">같은 주민의 같은 품목은 주문 횟수와 관계없이 한 줄로 합쳐 수량을 더해요. 주민이 취소한 품목은 목록과 합계에서 빼요.</Banner>
                 )
               ) : null}
 
@@ -332,7 +332,7 @@ function ByItem({ rows, cancelledMode, choice, notes, pick, setNote, locked }) {
   );
 }
 
-/** 주민별 표 — 주민 줄 → 주문 줄 → 품목 줄 (Figma G4-05) */
+/** 주민별 표 — 주민 줄 → 품목 수 → 중복을 합친 품목 줄 (Figma G4-05) */
 function ByResident({ groups, cancelledMode, legacy, choice, notes, pick, setNote, locked }) {
   return (
     <table className="adm-table adm-table--box">
@@ -347,67 +347,32 @@ function ByResident({ groups, cancelledMode, legacy, choice, notes, pick, setNot
   );
 }
 
-function MemberBlock({ group, cancelledMode, legacy, choice, notes, pick, setNote, locked }) {
-  // 취소 칩: 취소 품목이 있는 주문만
-  const orders = cancelledMode
-    ? group.orders.filter((o) => o.cancelledCount > 0 || o.items.some(isCancelled))
-    : group.orders;
-  if (!orders.length) return null;
+/** G4-05: 주문 시각 대신 합쳐진 품목 수를 표시하고 실제 주문 ID들은 회신에 유지한다. */
+function MemberBlock({ group, cancelledMode, choice, notes, pick, setNote, locked }) {
+  const rows = mergeMemberItems(group, cancelledMode);
+  if (!rows.length) return null;
   return (
     <>
-      <tr className="adm-group-row">
-        <td colSpan={5}>{`${group.label} · 주문 ${orders.length}건`}</td>
-      </tr>
-      {orders.map((o) => (
-        <OrderBlock key={o.key} order={o} cancelledMode={cancelledMode} legacy={legacy}
-          choice={choice} notes={notes} pick={pick} setNote={setNote} locked={locked} />
-      ))}
-    </>
-  );
-}
-
-function OrderBlock({ order, cancelledMode, legacy, choice, notes, pick, setNote, locked }) {
-  // 주문 줄 글자: 대비 화면은 「주문」 글자 빼기 · 취소 칩은 품목 수 안 붙임
-  let orderLabel;
-  if (cancelledMode) {
-    orderLabel = legacy ? order.timeText : `${order.timeText} 주문`;
-  } else if (legacy) {
-    orderLabel = `${order.timeText} · 품목 ${order.itemCount}개`;
-  } else {
-    orderLabel = `${order.timeText} 주문 · 품목 ${order.itemCount}개`;
-  }
-  const items = cancelledMode ? order.items.filter(isCancelled) : order.items.filter((i) => !isCancelled(i));
-
-  return (
-    <>
-      <tr className="adm-order-row">
-        <td colSpan={5}>
-          {orderLabel}
-          {!cancelledMode && order.cancelledCount > 0 && (
-            <span className="adm-warn-text">{` (주민 취소 ${order.cancelledCount}개 뺌)`}</span>
-          )}
-        </td>
-      </tr>
-      {items.map((it) => (
-        <tr key={it.item_id} className={`${choice[it.item_id] ? 'is-hl' : ''}${cancelledMode ? ' adm-row-cancelled' : ''}`}>
-          <td>
-            <strong>{itemName(it)}</strong>
-            {!it.product_name && <span className="adm-muted adm-small"> 주민 요청 품목</span>}
-          </td>
-          <td>{it.quantity}{it.package_unit ? ` ${it.package_unit}` : ''}</td>
-          <td><ItemStatusBadge status={it.status} /></td>
-          <td>
-            {cancelledMode
-              ? <span className="adm-muted">챙기지 않아요</span>
-              : <ReplyPair itemIds={[it.item_id]} items={[it]} choice={choice} pick={pick} locked={locked} />}
-          </td>
-          <td>
-            {cancelledMode
-              ? <span className="adm-muted">—</span>
-              : <NoteCell itemIds={[it.item_id]} savedNotes={it.receipt_note ? [it.receipt_note] : []} choice={choice} notes={notes} setNote={setNote} locked={locked} />}
-          </td>
-        </tr>
-      ))}
+      <tr className="adm-group-row"><td colSpan={5}>{group.label}</td></tr>
+      <tr className="adm-order-row"><td colSpan={5}>
+        {cancelledMode ? `주민 취소 품목 ${rows.length}개` : `품목 ${rows.length}개`}
+      </td></tr>
+      {rows.map((row) => {
+        // 수령 완료·미수령 항목은 합계에는 남기되 회신 대상에서 제외한다.
+        const replyIds = row.replyItems.map((item) => item.item_id);
+        return (
+          <tr key={row.key} className={`${row.itemIds.some((id) => choice[id]) ? 'is-hl' : ''}${cancelledMode ? ' adm-row-cancelled' : ''}`}>
+            <td><strong>{row.name}</strong>{row.loose && <span className="adm-muted adm-small"> 주민 요청 품목</span>}</td>
+            <td>{row.quantity}{row.unit ? ` ${row.unit}` : ''}</td>
+            <td><div className="adm-badges">{[...new Map(row.items.map((item) => [item.status?.code, item.status])).values()]
+              .map((status) => <ItemStatusBadge key={status?.code} status={status} />)}</div></td>
+            <td>{cancelledMode ? <span className="adm-muted">챙기지 않아요</span>
+              : <ReplyPair itemIds={replyIds} items={row.replyItems} choice={choice} pick={pick} locked={locked} />}</td>
+            <td>{cancelledMode ? <span className="adm-muted">—</span>
+              : <NoteCell itemIds={replyIds} savedNotes={row.notes} choice={choice} notes={notes} setNote={setNote} locked={locked} />}</td>
+          </tr>
+        );
+      })}
     </>
   );
 }
