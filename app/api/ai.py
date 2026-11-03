@@ -213,6 +213,9 @@ class AIChatIn(BaseModel):
     session_id: str | None = None
     session_token: str | None = None
     
+    # [AI 추가] 261103 이 message 를 낸 /api/stt 응답의 stt_transcript_id. 맞아요로 보낸 문장을 그 인식 결과와 잇는다.
+    # 터치·텍스트 입력처럼 음성이 아니면 안 보내도 된다(null).
+    stt_transcript_id: str | None = None
     tts: bool = False  # True => 응답 문장을 음성으로 합성해 audio 로 함께 돌려줌
 
     # [AI 추가] 261029 사용자가 지금 보고 있는 화면. 응답의 screen·focus_record_id 와 짝이다.
@@ -577,6 +580,7 @@ async def chat(
         detail={"runs": summary["runs"]} if summary else None,
         session_id=state["session_id"] if state else None, thread_id=thread_id, is_member=member,
         message=data.message,
+        stt_transcript_id=data.stt_transcript_id,  # [AI 추가] 261103 이 말을 낸 인식 결과와 잇는다
         selected_agent=selected_agent, intent=intent, action=action, next_action=next_action, screen=screen,
         should_end=should_end,
         response=response_text, speech_sentences=speech,
