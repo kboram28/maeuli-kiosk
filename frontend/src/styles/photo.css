@@ -2650,18 +2650,21 @@ button.my-card-open {
   background: transparent;
 }
 
-/* RUN007 10/21 — 제목 y283, 로그인 안내 y494, 세로 카드 y679, 뒤 판 y640 */
+/* RUN007 — 로그인 안내는 y494. 세로 카드·뒤 판은 내 마을이(A-10)와 같다.
+   카드 64,628 · 952×792. 판 45,579 · 988×892 · 모서리 161.6 · 레이어 블러 8 · 배경 블러 없음. */
 .screen-C-01 .photo-note {
   top: 494px;
   height: 128px;
   color: var(--maeuli-photo-header-fg);
 }
-.screen-C-01 .photo-notice--tiles { top: 679px; }
 .screen-C-01 .help-tiles-plate {
-  left: -18px; /* 988 판을 952 버튼 묶음 가운데에 둔다. 좌우로 18씩 */
-  top: -39px;
+  left: -19px; /* 64에서 19 안쪽이면 판 왼쪽은 45 */
+  top: -49px; /* 628에서 49 위면 판 위는 579 */
   width: 988px;
-  height: 865px;
+  height: 892px;
+  border-radius: 161.6px;
+  backdrop-filter: none;
+  filter: blur(8px);
 }
 
 /* 세로 버튼 뒤 판. 45,579 · 988×892 · 배경블러 48 · 레이어 블러 16 */
