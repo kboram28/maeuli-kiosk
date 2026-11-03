@@ -16,7 +16,10 @@ from app.ai.services.market_service import (
     fetch_market_visit_list, 
     save_market_cart_item, fetch_market_cart, update_market_cart_item, delete_market_cart_item,  # [AI 추가] 260929
     submit_market_request, fetch_my_market_requests, 
-    _cancel_item_text, cancel_market_request_item,  # 장터 주문 취소 [AI 추가] 260929
+    _order_item_text, 
+    _with_ro, _with_object,  # [AI 추가] 261103
+    cancel_market_request_item,  # 장터 주문 취소 [AI 추가] 260929
+    change_market_request_item_quantity,  # 장터 주문 수정 [AI 추가] 261103
     _visit_date_text, _merge_history_items, 
 )
 
@@ -86,6 +89,68 @@ def pause_market_order(state: AppState) -> dict:  # [AI 추가] 260929 주문하
         "market_confirm": None
     }
 
+def my_open_market_items(session_token: str | None) -> dict:  # [AI 수정] 261103 취소/할 수 있는 내 주문 품목
+    """취소할 수 있는 내 주문 품목 = 요청 접수(REQUESTED) 상태인 것.
+    요청 마감이 지나면 마트 전달(SENT)로 바뀌고, 그 뒤에는 키오스크에서 취소할 수 없다 (방문일에 마트 직원에게)."""
+    data = fetch_my_market_requests(session_token)
+    if data.get("success") is False:
+        return data
+
+    products = fetch_market_product_list(session_token)
+    if not isinstance(products, list):
+        products = []
+
+    # [AI 수정] 260930 주문 내역(_merge_history_items)과 같은 기준으로, 같은 방문일의 같은 상품은 한 줄로 합친다.
+    # 취소는 품목(item_id)마다 따로 보내야 하므로 합쳐진 주문들을 parts 에 모아 둔다.
+    merged: dict = {}
+    sent_count = 0  # 마감이 지나 취소할 수 없는 품목 수 (안내용)
+
+    for visit in data.get("visits") or []:
+        for item in visit.get("items") or []:
+            code = (item.get("status") or {}).get("code")
+
+            if code == "SENT":
+                sent_count += 1
+            if code != "REQUESTED":
+                continue
+
+            name = item.get("product_name") or item.get("requested_name") or "상품"
+            is_extra = item.get("expected_unit_price") is None and not item.get("product_id")
+            key = (visit.get("visit_id") or visit.get("visit_date"), "extra" if is_extra else "product", name)
+            quantity = item.get("quantity") or 0
+            part = {
+                "item_id": item.get("item_id"),
+                "item_version": item.get("item_version", 1),
+                "quantity": quantity,
+            }
+
+            row = merged.get(key)
+            if row is None:
+                product = next(
+                    (p for p in products if p.get("product_name") == item.get("product_name")),
+                    None
+                )
+                merged[key] = {
+                    "item_id": item.get("item_id"),  # 목록에서 이 줄을 고를 때 쓰는 ID (합쳐진 첫 주문의 ID)
+                    "name": name + (" (별도 물품)" if is_extra else ""),
+                    "quantity": quantity,
+                    "unit": _unit_of(product),
+                    "expected_amount": item.get("expected_amount"),
+                    "visit_date": visit.get("visit_date"),
+                    "visit_id": visit.get("visit_id"),  # [백엔드 추가] 261028 FE 회신: 취소 후보 목록에 필요
+                    "mart_name": visit.get("mart_name"),
+                    "parts": [part],
+                }
+                continue
+
+            row["quantity"] += quantity
+            row["parts"].append(part)
+            if item.get("expected_amount") is not None:
+                row["expected_amount"] = (row["expected_amount"] or 0) + item["expected_amount"]
+
+    return {"success": True, "data": list(merged.values()), "sent_count": sent_count}
+
+
 # # 장터 라우팅 # #
 MARKET_ROUTE_CHOICE = Choice(  # [AI 수정] 261007 GPT MarketDecision -> Jev
     instructions=(
@@ -108,6 +173,10 @@ MARKET_ROUTE_CHOICE = Choice(  # [AI 수정] 261007 GPT MarketDecision -> Jev
             "이미 신청한 주문 중 물건을 취소 (예: 계란 주문한 거 취소해줘, 시킨 거 하나 빼줘, 주문 취소할래). "
             "단, 주문 확인 중(confirming)에 확인 중인 주문을 하지 않겠다는 답은 MARKET_PURCHASE 다."
         ),
+        "MARKET_EDIT": (
+            "이미 신청한 주문 중 물건의 개수를 수정 (예: 계란 주문한 거 개수 수정해줘, 시킨 거 개수 바꿔줘, 주문 개수 수정할래). "
+            "단, 아직 주문 확정 전인 장바구니 물건의 수량 변경은 MARKET_PURCHASE 다."
+        ),
     },
 )
 
@@ -127,7 +196,7 @@ def market_node(state: AppState):
         selected = state.get("selected_market_cancel") or {}  # [AI 추가] 261102 확인 중인 물건
         decision = classify_market_choice("cancel_confirm", MARKET_CANCEL_CONFIRM_CHOICE, {  # [AI 수정] 261007
             "user_message": text,
-            "cancel_target": _cancel_item_text(selected) if selected else "없음",  # [AI 추가] 261102 다른 물건을 말했는지 알 수 있게
+            "cancel_target": _order_item_text(selected) if selected else "없음",  # [AI 추가] 261102 다른 물건을 말했는지 알 수 있게
         })
 
         # [AI 추가] 261102 동의로 분류돼도 취소 목록의 다른 물건을 말했으면 대상을 바꾸는 말이다 ("아니, 11월 7일 계란 취소해줘", "우유 말고 계란")
@@ -141,6 +210,41 @@ def market_node(state: AppState):
         return {
             "market_intent": "MARKET_CANCEL",
             "market_cancel_confirm": decision,
+            "active_flow": "market"
+        }
+
+    # # 주문 수정으로 분류 (분류가 필요없는것 먼저 처리해야 속도가 빨라짐) [AI 추가] 261103
+    # 새 수량을 묻는 단계도 함께 본다 ("몇 판으로 바꿀까요?" 에 대한 "세 판" 이 구매로 분류되어 장바구니에 담기지 않도록)
+    if state.get("action") in ("market_edit_selection", "market_edit_quantity"):  # 수정할 물건을 고르는 단계 ("계란" 같은 답이 구매로 가지 않도록 가장 먼저 본다) [AI 추가] 260929 [AI 수정] 261019
+        return {
+            "market_intent": "MARKET_EDIT",
+            "active_flow": "market"
+        }
+
+    if state.get("action") == "market_edit_confirm":  # 정말 수정할 것인지 확인받기
+        selected = state.get("selected_market_edit") or {}  # 확인 중인 물건
+        decision = classify_market_choice("edit_confirm", MARKET_EDIT_CONFIRM_CHOICE, {
+            "user_message": text,
+            "edit_target": _order_item_text(selected) if selected else "없음",  # 다른 물건을 말했는지 알 수 있게
+        })
+
+        # 동의로 분류돼도 수정 목록의 다른 물건을 말했으면 대상을 바꾸는 말이다 ("아니 계란 개수 바꿔줘") (취소와 같게)
+        # (말한 물건에 확인 중인 물건이 들어 있으면 동의로 둔다: 같은 이름이 다른 날짜에도 있어 "응 쌀 세 개로" 가 둘 다에 맞는 경우.
+        #  물건 이름이 없어도 동의로 둔다. "N개로" 는 새 수량이라 대상을 줄이는 데 쓰지 않는다)
+        if decision == "confirm" and selected:
+            mentions, new_quantity = read_edit_mentions(text)
+            mentioned = find_cancel_candidates(mentions, state.get("market_edit_list") or [])
+            if mentioned and all(item["item_id"] != selected.get("item_id") for item in mentioned):
+                print("[market-edit] 확인 중에 다른 물건을 말함: confirm -> modify")
+                decision = "modify"
+            # 확인 중인 것과 다른 수량을 말하면 ("쌀 두 개로 해줘" 인데 3포대로 확인 중) 확인 중이던 수량으로 바꾸지 않고 다시 찾는다
+            elif new_quantity is not None and new_quantity != selected.get("new_quantity"):
+                print("[market-edit] 확인 중에 다른 수량을 말함: confirm -> modify")
+                decision = "modify"
+
+        return {
+            "market_intent": "MARKET_EDIT",
+            "market_edit_confirm": decision,
             "active_flow": "market"
         }
 
@@ -1312,67 +1416,6 @@ MARKET_FAST_CANCEL_WORDS = (
 MARKET_FAST_CANCEL_RE = _fast_words(*MARKET_FAST_CANCEL_WORDS)
 MARKET_FAST_CANCEL_SELECT_RE = _fast_words(*SELECT_COMMON_WORDS, *MARKET_FAST_CANCEL_WORDS)
 
-def my_cancelable_market_items(session_token: str | None) -> dict:  # 취소할 수 있는 내 주문 품목
-    """취소할 수 있는 내 주문 품목 = 요청 접수(REQUESTED) 상태인 것.
-    요청 마감이 지나면 마트 전달(SENT)로 바뀌고, 그 뒤에는 키오스크에서 취소할 수 없다 (방문일에 마트 직원에게)."""
-    data = fetch_my_market_requests(session_token)
-    if data.get("success") is False:
-        return data
-
-    products = fetch_market_product_list(session_token)
-    if not isinstance(products, list):
-        products = []
-
-    # [AI 수정] 260930 주문 내역(_merge_history_items)과 같은 기준으로, 같은 방문일의 같은 상품은 한 줄로 합친다.
-    # 취소는 품목(item_id)마다 따로 보내야 하므로 합쳐진 주문들을 parts 에 모아 둔다.
-    merged: dict = {}
-    sent_count = 0  # 마감이 지나 취소할 수 없는 품목 수 (안내용)
-
-    for visit in data.get("visits") or []:
-        for item in visit.get("items") or []:
-            code = (item.get("status") or {}).get("code")
-
-            if code == "SENT":
-                sent_count += 1
-            if code != "REQUESTED":
-                continue
-
-            name = item.get("product_name") or item.get("requested_name") or "상품"
-            is_extra = item.get("expected_unit_price") is None and not item.get("product_id")
-            key = (visit.get("visit_id") or visit.get("visit_date"), "extra" if is_extra else "product", name)
-            quantity = item.get("quantity") or 0
-            part = {
-                "item_id": item.get("item_id"),
-                "item_version": item.get("item_version", 1),
-                "quantity": quantity,
-            }
-
-            row = merged.get(key)
-            if row is None:
-                product = next(
-                    (p for p in products if p.get("product_name") == item.get("product_name")),
-                    None
-                )
-                merged[key] = {
-                    "item_id": item.get("item_id"),  # 목록에서 이 줄을 고를 때 쓰는 ID (합쳐진 첫 주문의 ID)
-                    "name": name + (" (별도 물품)" if is_extra else ""),
-                    "quantity": quantity,
-                    "unit": _unit_of(product),
-                    "expected_amount": item.get("expected_amount"),
-                    "visit_date": visit.get("visit_date"),
-                    "visit_id": visit.get("visit_id"),  # [백엔드 추가] 261028 FE 회신: 취소 후보 목록에 필요
-                    "mart_name": visit.get("mart_name"),
-                    "parts": [part],
-                }
-                continue
-
-            row["quantity"] += quantity
-            row["parts"].append(part)
-            if item.get("expected_amount") is not None:
-                row["expected_amount"] = (row["expected_amount"] or 0) + item["expected_amount"]
-
-    return {"success": True, "data": list(merged.values()), "sent_count": sent_count}
-
 # [AI 추가] 261028
 class CancelMentions(NamedTuple):  # 취소 발화에서 추출한 정보
     core: str  # 날짜·수량·아는 말을 지우고 붙여 쓴 남은 취소할 물건 이름으로 보이는 핵심 ("샴푸취소" 처럼 STT 가 붙여 쓴 경우용). 단, 아는 말만 지우고 남은거라 "방문한"처럼 이름이 아닌 말이 섞일 수도
@@ -1478,7 +1521,7 @@ def select_market_cancel_target(text: str, cancel_list: list[dict], selecting: b
 
     # 4) 이름이 목록에 그대로 없을 때만 GPT 의미 매칭 ("마실 거 시킨 거 취소") [AI 수정] 261028
     item_list = "\n".join(
-        f"{i}. {item['item_id']}: {_cancel_item_text(item)}"
+        f"{i}. {item['item_id']}: {_order_item_text(item)}"
         for i, item in enumerate(cancel_list, start=1)
     )
 
@@ -1521,7 +1564,7 @@ MARKET_CANCEL_SPEAK_MAX = 3  # [AI 추가] 261031 후보가 이만큼 이하면 
 def ask_market_cancel_target(cancel_list: list[dict], heading: str) -> dict:  # 취소할 물건을 번호를 붙여 묻는다 [AI 추가] 261028
     lines = [heading]
     lines.extend(
-        f"{i}. {_cancel_item_text(item)}"
+        f"{i}. {_order_item_text(item)}"
         for i, item in enumerate(cancel_list, start=1)
     )
     closing = "어떤 물건을 취소하시겠어요? 한 번에 하나씩 취소할 수 있어요."  # [AI 수정] 261031 소리로도 읽어야 해서 따로 둔다
@@ -1586,7 +1629,7 @@ def market_cancel_node(state: AppState):  # 구매 취소 노드
             }
 
     # 1턴: 취소 의사를 밝힌 경우 -> 취소할 수 있는 주문 품목 목록
-    result = my_cancelable_market_items(session_token)
+    result = my_open_market_items(session_token)
     if result.get("success") is False:
         return {
             "response": result.get("user_message", "주문 내역을 불러오지 못했어요."),
@@ -1646,7 +1689,20 @@ def route_after_market_cancel(state: AppState):  # (라우팅 함수) 구매 취
 
     return "end"
 
-def check_market_cancel_node(state: AppState):  # 다시한번 해당 제품을 취소할지 묻는 노드
+def ask_market_cancel_confirm(selected: dict, heading: str | None = None) -> dict:  # 고른 물건을 정말 취소할지 묻는다 [AI 추가] 261102
+    lines = [heading] if heading else []
+    lines.append(f"{_order_item_text (selected)}")
+    if selected.get("expected_amount"):
+        lines.append(f"(약 {selected['expected_amount']:,}원)")
+    lines.append("이 주문을 정말 취소할까요?")  # 프론트가 이 문장으로 확인 팝업을 알아보기도 한다 (marketCancel.js)
+
+    return {
+        "response": "\n".join(lines),
+        "action": "market_cancel_confirm",
+        "market_cancel_confirm": None
+    }
+
+def check_market_cancel_node(state: AppState):  # 다시한번 해당 물건을 취소할지 묻는 노드
     selected = state.get("selected_market_cancel")
 
     if not selected:
@@ -1662,7 +1718,7 @@ def check_market_cancel_node(state: AppState):  # 다시한번 해당 제품을 
 
         if decision == "reject":  # [AI 수정] 261102 거절
             return {
-                "response": f"알겠어요. {selected['name']} 주문은 그대로 둘게요.",
+                "response": f"알겠어요. {selected['name']} 주문은 취소하지 않을게요.",
                 "action": "MARKET_CANCEL_KEPT",
                 "market_cancel_list": [],
                 "selected_market_cancel": None
@@ -1685,27 +1741,14 @@ def check_market_cancel_node(state: AppState):  # 다시한번 해당 제품을 
     # 2턴: 확인 질문
     return ask_market_cancel_confirm(selected)
 
-def ask_market_cancel_confirm(selected: dict, heading: str | None = None) -> dict:  # 고른 물건을 정말 취소할지 묻는다 [AI 추가] 261102
-    lines = [heading] if heading else []
-    lines.append(f"{_cancel_item_text(selected)}")
-    if selected.get("expected_amount"):
-        lines.append(f"(약 {selected['expected_amount']:,}원)")
-    lines.append("이 주문을 정말 취소할까요?")  # 프론트가 이 문장으로 확인 팝업을 알아보기도 한다 (marketCancel.js)
-
-    return {
-        "response": "\n".join(lines),
-        "action": "market_cancel_confirm",
-        "market_cancel_confirm": None
-    }
-
 def route_confirm_market_cancel(state: AppState):  # (라우팅 함수) 취소 확정 / 거절 / 답 대기
-    if state.get("action") == "market_cancel_confirm" and state.get("market_cancel_confirm") == "confirm":
+    if state.get("action") == "market_cancel_confirm" and state.get("market_cancel_confirm") == "confirm":  # 취소 확정
         return "confirm"
 
-    if state.get("action") == "MARKET_CANCEL_KEPT":
+    if state.get("action") == "MARKET_CANCEL_KEPT":  # 그냥 취소 안하기로
         return "reject"
     
-    if state.get("action") == "market_cancel_change":
+    if state.get("action") == "market_cancel_change":  # 다른 물건 취소 수정할 것
         return "modify"
 
     return "wait"  # 확인 질문을 막 한 경우 -> 사용자 답을 기다린다
@@ -1752,14 +1795,504 @@ def connect_backend_market_cancel_node(state: AppState):  # 취소를 확정할 
     }
 
 
-# # 구매 수정 # # [AI 추가] 260929 261019 구매 취소와는 다르게, 구매한 물건의 개수 변경하고 싶을 때 (한번에 1개만 선택 가능)
+# # 구매 수정 # # [AI 추가] 260929 261019 261103 구매한 물건의 개수 변경하고 싶을 때 (한번에 1개만 선택 가능)
+
+# # 수량 바꿀 물건 고르기 # #
+# 취소와 다른 점: 취소에서 말한 수량("계란 2판 취소")은 지금 주문된 수량이라 대상을 줄이는 데 쓰지만,
+# 수정에서 "N개로" 처럼 '로/으로' 가 붙은 수량은 바꿀 새 수량이다. 이것으로 대상을 줄이면
+# "쌀 두 개로 바꿔줘" 에 이미 2포대인 다른 날짜의 쌀이 골라진다.
+class MarketEditSelectDecision(BaseModel):
+    item_id: Optional[str] = None  # 목록에서 지목한 주문 품목의 ID. 못 찾으면 None
+    new_quantity: Optional[int] = None  # 바꿀 최종 수량 ("두 개로" -> 2). 말하지 않았으면 None
+    change: Optional[int] = None  # 지금 수량에서 늘리거나 줄일 만큼 ("하나 더" -> 1, "두 개 줄여" -> -2). 최종 수량은 파이썬이 계산한다
+    no_edit: bool = False  # 수정을 그만두겠다는 뜻이면 True
+    not_found: bool = False  # 물건을 말했는데 목록에 맞는 항목이 없으면 True
+
+market_edit_select_model = model.with_structured_output(MarketEditSelectDecision)
+
+# 흐름 (턴마다 START 에서 다시 시작하므로 action 으로 단계를 이어간다)
+# 1턴: "주문한 거 취소할래" -> market_cancel (취소할 수 있는 주문 품목 목록 표시, action=market_cancel_selection)
+# 2턴: "계란" / "첫 번째" -> market_cancel (선택) -> check_market_cancel (정말 취소할지 질문, action=market_cancel_confirm)
+# 3턴: "응" / "아니" -> market_node 에서 confirm/reject 분류 -> market_cancel -> check_market_cancel -> confirm: connect_backend_market_cancel / reject: 취소하지 않고 끝
+# 1턴에서 이미 물건을 말했으면 ("계란 주문한 거 취소해줘") 목록 없이 바로 확인 질문으로 간다.
+
+MARKET_EDIT_CONFIRM_CHOICE = Choice(
+    instructions=(
+        # 확인 질문 문장이 바뀌어도 맞도록 질문의 뜻으로 적는다
+        "이미 주문한 물건 하나의 수량을 바꿀지 묻는 질문('쌀을 2포대로 바꿀까요?', '이 주문의 개수를 정말 수정할까요?')에 대한 사용자 응답을 분류한다. "
+        "지금 확인 중인 물건(edit_target)과 다른 물건이나 날짜를 말했으면 confirm 이 아니다."
+    ),
+    criteria={
+        "confirm": "확인 중인 물건의 수량 변경에 동의한다. 예: 응, 그래, 바꿔줘, 수정해, 그렇게 해, (확인 중인 물건을 다시 말하며) 우유 개수 바꿔줘",
+        # 수정 확인 중의 "취소해" 는 수정을 그만두는 말로 본다 (주문 자체를 빼려면 따로 '주문 취소할래' 라고 말한다)
+        "reject": "수량을 바꾸지 않고 주문을 그대로 둔다. 예: 아니, 그냥 둬, 그대로 둘래, 안 바꿀래, 바꾸지 마, 수정 안 할래, 됐어, 취소해",
+        "modify": (
+            "확인 중인 물건 대신 다른 물건이나 다른 날짜에 주문한 물건의 수량을 바꾸겠다는 말. "
+            "예: 아니 계란 개수 바꿔줘, 우유 말고 계란, 계란을 바꾸는 게 낫겠다, 11월 5일 거 바꿀래"  # [AI 수정] 261103 취소 문장 예시를 수정 문장으로
+        ),
+        "add": "확인 중인 물건과 함께 다른 물건의 수량도 바꾸겠다는 말. 예: 계란 개수도 바꿀래, 추가로 두부도 개수 바꿔줘",
+    },
+)
+
+# 수정 요청에 붙는, 대상이 아닌 말 ("주문한 거 개수 바꿀래", "쌀 두 개로 바꿔줘")
+# 한 글자 말은 물건 이름("쌀", "떡")을 지울 수 있어 취소 목록에 이미 있는 것만 쓴다
+MARKET_FAST_EDIT_WORDS = (
+    "장터", "공동구매", "주문한", "시킨", "산", "구매한", "신청한", "주문", "구매", "신청", "물건", "상품", "품목", "내역", "목록",
+    "좀", "거", "것", "꺼", "걸", "그", "요", "내가", "제가", "내", "제",
+    "개수", "갯수", "수량", "몇개",
+    "바꾸고싶어", "바꿔주세요", "바꿔줘", "바꿀래요", "바꿀래", "바꿀게요", "바꿀게", "바꾸려고", "바꿔", "바꿀",
+    "수정하고싶어", "수정해주세요", "수정해줘", "수정할래", "수정할게", "수정",
+    "변경해주세요", "변경해줘", "변경할래", "변경할게", "변경",
+    "고쳐주세요", "고쳐줘", "고칠래", "늘려주세요", "늘려줘", "늘릴래", "줄여주세요", "줄여줘", "줄일래",
+    "해주세요", "해줘", "할래", "할게", "보여주세요", "보여줘", "알려줘", "줘", "주세요",
+)
+MARKET_FAST_EDIT_RE = _fast_words(*MARKET_FAST_EDIT_WORDS)
+MARKET_FAST_EDIT_SELECT_RE = _fast_words(*SELECT_COMMON_WORDS, *MARKET_FAST_EDIT_WORDS)
+
+# 수정을 그만두는 말 (취소를 그만두는 말 + "안 바꿀래", "수정 안 할래"). 수정 중의 "취소할래" 도 그만두는 말로 본다
+MARKET_EDIT_STOP_RE = re.compile(
+    CANCEL_STOP_RE.pattern
+    + r"|안바꿀|안바꿔|바꾸지말|바꾸지않|수정안|안수정|수정하지말|변경안|안변경|그만할래|^취소|취소할래|취소해"
+)
+# 지금 수량에서 늘리거나 줄이는 말. 새 수량("N개로")이 없으면 규칙으로 계산하지 않고 GPT 에 맡긴다
+MARKET_EDIT_RELATIVE_RE = re.compile(r"더|늘려|늘릴|줄여|줄일|빼")
+
+def read_edit_mentions(text: str) -> tuple[CancelMentions, Optional[int]]:  # (대상 찾기용 정보, 새 수량)
+    """'로/으로' 가 붙은 수량은 새 수량으로 떼고, 나머지 수량("1포대를 3포대로" 의 1포대)만 지금 수량으로 대상을 줄인다.
+    날짜·물건 이름은 취소와 같이 읽는다 (find_cancel_candidates 를 그대로 쓰려고 CancelMentions 로 돌려준다)."""
+    from app.ai.keywords import DATE_RE, QUANTITY_RE, _quantity  # keywords 가 이 파일을 불러오므로 여기서 부른다
+
+    text = text or ""
+    base = read_cancel_mentions(text)
+
+    new_quantity, current_counts, spans = None, [], []
+    for m in DATE_RE.finditer(text):  # 취소와 같게 "11월 2일" 처럼 숫자로 된 날짜만 뗀다 ("오늘" 은 남겨 GPT 가 본다)
+        md = re.fullmatch(r"(?:\d{4}\s*년\s*)?(?:(\d{1,2})\s*월)?\s*(?:(\d{1,2})\s*일)?", m.group())
+        if md and (md.group(1) or md.group(2)):
+            spans.append((m.start(), m.end()))
+
+    for m in QUANTITY_RE.finditer(text):
+        if not (q := _quantity(m)):
+            continue
+        count = int(re.match(r"\d+", q["value"]).group())
+        spans.append((q["start"], q["end"]))
+        if re.match(r"\s*(?:으로|로)", text[q["end"]:]):
+            new_quantity = count  # 여러 번 말했으면 마지막 것 ("두 개, 아니 세 개로")
+        else:
+            current_counts.append(count)
+
+    # 이름 핵심(core)은 수정용 말로 다시 지운다 (취소용 말로 지우면 "로바꿔줘" 가 남아 이름과 맞지 않는다)
+    rest = "".join(" " if any(s <= i < e for s, e in spans) else ch for i, ch in enumerate(text))
+    core =MARKET_FAST_EDIT_SELECT_RE.sub("", fast_text(rest))
+    words = [w for w in base.words if not MARKET_FAST_EDIT_SELECT_RE.fullmatch(w)]
+
+    return CancelMentions(core, words, base.dates, current_counts), new_quantity
+
+# 규칙으로 정해지면 (결과, 후보) 를, 정해지지 않으면 None (그때만 GPT). parse_fast_market_cancel_target 과 같은 순서.
+def parse_fast_market_edit_target(text: str, edit_list: list[dict], selecting: bool) -> Optional[tuple[MarketEditSelectDecision, list[dict]]]:
+    # selecting: 목록을 보여준 뒤 고르는 단계 (이때만 '됐어' 를 수정 중단으로 본다)
+    mentions, new_quantity = read_edit_mentions(text)
+
+    # 새 수량 없이 늘리거나 줄이는 말 ("쌀 하나 더 늘려줘") 은 얼마나 바꿀지 GPT 가 읽는다
+    if new_quantity is None and MARKET_EDIT_RELATIVE_RE.search(fast_text(text)):
+        return None
+
+    order = parse_fast_order(text, MARKET_FAST_EDIT_SELECT_RE)
+
+    # 1) 수정 자체를 그만두는 말
+    if selecting and order is None and MARKET_EDIT_STOP_RE.search(fast_text(text)):
+        return MarketEditSelectDecision(no_edit=True), []
+
+    # 2) 번호·서수 (목록 밖 번호면 대상 없음)
+    if order is not None:
+        picked = pick_by_order(order, edit_list)
+        return MarketEditSelectDecision(item_id=picked["item_id"] if picked else None, new_quantity=new_quantity), []
+
+    # 3) 물건 이름·방문일·지금 수량으로 맞는 항목 (하나면 그 항목, 여럿이면 후보를 다시 묻는다)
+    candidates = find_cancel_candidates(mentions, edit_list)
+    if len(candidates) == 1:
+        return MarketEditSelectDecision(item_id=candidates[0]["item_id"], new_quantity=new_quantity), []
+    if candidates:
+        return MarketEditSelectDecision(new_quantity=new_quantity), candidates  # 고른 뒤에도 새 수량을 쓸 수 있게 남긴다
+
+    # 대상 없이 수정하고 싶다고만 말함 ("주문한 거 개수 바꿀래") -> 목록을 보여준다
+    if not selecting and is_plain_request(text, MARKET_FAST_EDIT_RE):
+        return MarketEditSelectDecision(new_quantity=new_quantity), []
+
+    return None
+
+# (결과, 다시 물어볼 후보) 를 돌려준다. 후보는 하나로 정하지 못했을 때만 채워진다.
+# 결과의 new_quantity 가 None 이면 호출하는 쪽에서 "몇 개로 바꿀까요?" 를 묻는다. 0 이하는 호출하는 쪽에서 거른다.
+def select_market_edit_target(text: str, edit_list: list[dict], selecting: bool = True) -> tuple[MarketEditSelectDecision, list[dict]]:
+    fast = parse_fast_market_edit_target(text, edit_list, selecting)
+    if fast is not None:
+        print("[market-fastpath] 주문 수량 바꿀 물건", fast[0].model_dump(), "candidates", len(fast[1]))
+        return fast
+
+    # 이름이 목록에 그대로 없거나, 늘리고 줄이는 만큼을 말했을 때만 GPT
+    item_list = "\n".join(
+        f"{i}. {item['item_id']}: {_order_item_text(item)}"
+        for i, item in enumerate(edit_list, start=1)
+    )
+
+    prompt = f"""
+사용자가 장터에 주문한 물건 중 수량을 바꿀 것을 하나 고르고, 바꿀 수량을 말하고 있다.
+
+사용자 발화:
+{text}
+
+주문한 물건 (번호. ID: 내용 — 내용의 수량은 지금 주문된 수량이다):
+{item_list}
+
+판단:
+1. 사용자가 번호("첫 번째", "2번")나 물건 이름·방문 날짜로 목록의 항목 하나를 지목하면 그 항목의 item_id 를 반환한다.
+2. 같은 물건이 여러 날짜에 있어서 어느 것인지 알 수 없거나, 어느 항목인지 알 수 없으면 item_id=null.
+3. 물건 이름 없이 "주문 개수 바꿀래"처럼 수정 의사만 밝힌 경우도 item_id=null.
+4. 바꾼 뒤의 수량을 말하면("세 개로", "2포대로 해줘") new_quantity 에 그 숫자를 넣는다. change 는 null.
+5. 지금 수량에서 늘리거나 줄일 만큼을 말하면("하나 더", "두 개 줄여줘") change 에 늘리면 양수, 줄이면 음수를 넣는다.
+   new_quantity 는 null 로 두고 직접 더하거나 빼서 계산하지 않는다.
+6. 수량을 말하지 않았으면 new_quantity=null, change=null.
+7. 수정을 그만두겠다는 뜻("됐어", "그냥 둘래", "안 바꿀래")이면 no_edit=true.
+8. 물건 이름을 말했는데 목록에 그 물건이 없으면 item_id=null, not_found=true.
+   물건 이름과 날짜를 함께 말했으면 둘 다 맞는 항목만 고른다. 그 날짜에 그 물건이 없으면 다른 물건을 고르지 말고 not_found=true.
+   물건 이름 없이 수정 의사만 밝혔거나 번호만 말한 경우는 not_found=false.
+"""
+    print("[market-llm] 수량 바꿀 주문 물건 선택 (규칙으로 못 골라 LLM 사용)")
+
+    decision = market_edit_select_model.invoke(prompt)
+    picked = next((item for item in edit_list if item["item_id"] == decision.item_id), None)
+
+    # GPT 가 골라도 같은 물건이 다른 방문일에도 있으면, 말한 날짜·지금 수량으로 하나로 정해질 때만 믿는다 (취소와 같은 이유)
+    if picked is not None:
+        same = [item for item in edit_list if item.get("name") == picked.get("name")]
+        same = narrow_cancel_items(same, read_edit_mentions(text)[0])
+        if len(same) > 1:
+            # 어느 줄인지 몰라 상대 수량은 아직 계산할 수 없다 -> 고른 뒤에 계산하도록 change 를 남긴다
+            return MarketEditSelectDecision(new_quantity=decision.new_quantity, change=decision.change), same
+
+    # 늘리고 줄이는 말은 파이썬이 지금 수량에 더해 최종 수량으로 바꾼다 (GPT 에 계산을 맡기지 않는다)
+    if decision.new_quantity is None and decision.change is not None and picked is not None:
+        decision = decision.model_copy(update={"new_quantity": picked["quantity"] + decision.change, "change": None})
+
+    return decision, []
+
+MARKET_EDIT_SEVERAL = "수량을 바꾸실 수 있는 주문이 여러 개 있어요."  # [AI 추가] 261103
+
+def ask_market_edit_target(edit_list: list[dict], heading: str, pending: Optional[dict] = None) -> dict:  # 수량 바꿀 물건을 번호를 붙여 묻는다 [AI 추가] 261103
+    lines = [heading]
+    lines.extend(
+        f"{i}. {_order_item_text(item)}"
+        for i, item in enumerate(edit_list, start=1)
+    )
+    closing = "어떤 물건의 수량을 바꾸시겠어요? 한 번에 하나씩 바꿀 수 있어요."
+    lines.append(closing)
+
+    return {
+        "market_edit_list": edit_list,  # 다음 턴의 "1번" 은 이 목록의 1번이다
+        "selected_market_edit": None,
+        # "쌀 두 개로" 에 쌀이 여럿이면, 고른 뒤 새 수량을 다시 묻지 않도록 남긴다 (들은 수량이 없으면 None)
+        "market_edit_pending": pending if pending and any(v is not None for v in pending.values()) else None,
+        "response": "\n".join(lines),
+        "speech": [heading, closing],  # 목록이 길면 소리로는 첫 문장과 마지막 질문만 읽는다 (취소와 같게)
+        "action": "market_edit_selection"
+    }
+
+def read_edit_quantity_answer(text: str) -> tuple[Optional[int], Optional[int]]:  # "몇 개로 바꿀까요?" 의 답 -> (새 수량, 늘리거나 줄일 만큼) [AI 추가] 261103
+    from app.ai.services.korean_number import normalize_korean_number
+
+    mentions, new_quantity = read_edit_mentions(text)
+    if new_quantity is not None:  # "세 개로"
+        return new_quantity, None
+
+    count = mentions.counts[-1] if mentions.counts else None  # "세 개", "3포대"
+    if count is None:  # 단위 없이 "3", "셋", "세 개요" 처럼 수만 말한 경우
+        bare = re.sub(r"(?:개|요|으로|로|이요|입니다|할게|해줘|줘|주세요)+$", "", fast_text(text))
+        if bare.isdigit():
+            count = int(bare)
+        elif bare and (n := normalize_korean_number(bare)):
+            count = int(n)
+    if count is None:
+        return None, None
+
+    relative = MARKET_EDIT_RELATIVE_RE.search(fast_text(text))  # "하나 더", "두 개 줄여줘"
+    if relative:
+        return None, -count if relative.group() in ("줄여", "줄일", "빼") else count
+    return count, None
+
+def apply_market_edit_quantity(selected: dict, new_quantity: Optional[int], change: Optional[int], edit_list: list[dict]) -> dict:  # [AI 추가] 261103
+    """고른 물건에 새 수량을 붙여 확인 질문(check_market_edit)으로 보낸다. 수량을 모르거나 바꿀 수 없는 수량이면 다시 묻는다."""
+    unit = selected.get("unit") or "개"
+    if new_quantity is None and change is not None:  # 늘리고 줄이는 말은 지금 수량에 더해 계산한다
+        new_quantity = selected["quantity"] + change
+
+    ask = {
+        "market_edit_list": edit_list,
+        "selected_market_edit": selected,
+        "market_edit_pending": None,
+        "action": "market_edit_quantity",  # 다음 말은 수량 답으로 읽는다
+    }
+    if new_quantity is None:
+        return {**ask, "response": f"{_order_item_text(selected)}\n몇 {_with_ro(unit)} 바꿀까요?"}
+    if new_quantity <= 0:  # 0개로 바꾸는 건 수정이 아니라 취소다 (백엔드도 수량 변경으로 0 을 받지 않는다)
+        return {**ask, "response": f"수량은 1{unit} 이상으로 말씀해 주세요. 주문을 빼시려면 '주문 취소할래'라고 말씀해 주세요."}
+    if new_quantity == selected["quantity"]:
+        return {**ask, "response": f"지금도 {selected['name']} {new_quantity}{_with_ro(unit)} 주문되어 있어요. 몇 {_with_ro(unit)} 바꿀까요?"}
+
+    return {
+        "market_edit_list": edit_list,
+        "selected_market_edit": {**selected, "new_quantity": new_quantity},  # check_market_edit·connect_backend_market_edit 에서 쓴다
+        "market_edit_pending": None,
+        "action": "MARKET_EDIT_SELECTED"
+    }
+
+# 흐름 (취소와 같은 모양, 턴마다 START 에서 다시 시작하므로 action 으로 단계를 이어간다) [AI 추가] 261103
+# 1턴: "주문한 거 개수 바꿀래" -> market_edit (바꿀 수 있는 주문 목록 표시, action=market_edit_selection)
+#      "쌀 두 개로 바꿔줘" 처럼 물건과 새 수량을 같이 말했으면 목록 없이 바로 확인 질문으로 간다.
+# 2턴: "쌀" / "첫 번째" -> market_edit (선택) -> 새 수량을 모르면 "몇 포대로 바꿀까요?" (action=market_edit_quantity)
+#      "세 포대" -> market_edit (수량) -> check_market_edit (정말 바꿀지 질문, action=market_edit_confirm)
+# 3턴: "응" / "아니" -> market_node 에서 confirm/reject 분류 -> market_edit -> check_market_edit -> confirm: connect_backend_market_edit
 def market_edit_node(state: AppState):
-    return {}
+    text = state.get("user_message", "").strip()
+    action = state.get("action")
+    session_token = state.get("session_token")
 
-# # 다시한번 해당 제품을 취소할지 묻는다
-# def check_edit_node(state: AppState):
-#     return {}
+    if not state.get("member_id"):
+        return {
+            "response": "주문한 물건 개수 수정은 본인 확인을 하신 뒤에 할 수 있어요.",
+            "action": "MARKET_EDIT_MEMBER_ONLY"
+        }
 
-# 취소를 확정하면
-def connect_backend_edit_node(state: AppState):
-    return {}
+    # 3턴: "수량을 바꿀까요?" 에 대한 답이 들어온 경우 -> check_market_edit 에서 처리
+    if action == "market_edit_confirm":
+        return {}
+
+    # 고른 물건의 새 수량을 물은 뒤의 답 ("세 포대", "하나 더")
+    if action == "market_edit_quantity" and state.get("selected_market_edit"):
+        selected = state["selected_market_edit"]
+        edit_list = state.get("market_edit_list") or []
+
+        if MARKET_EDIT_STOP_RE.search(fast_text(text)):
+            return {
+                "response": "알겠어요. 주문은 그대로 둘게요.",
+                "action": "MARKET_EDIT_KEPT",
+                "market_edit_list": [],
+                "selected_market_edit": None,
+                "market_edit_pending": None
+            }
+
+        new_quantity, change = read_edit_quantity_answer(text)
+        if new_quantity is not None or change is not None:
+            return apply_market_edit_quantity(selected, new_quantity, change, edit_list)
+
+        # 수량이 아닌 말: 다른 물건을 말했으면 아래 1턴처럼 처음부터 찾고, 아니면 수량을 다시 묻는다
+        mentioned = find_cancel_candidates(read_edit_mentions(text)[0], edit_list)
+        if not any(item["item_id"] != selected["item_id"] for item in mentioned):
+            return apply_market_edit_quantity(selected, None, None, edit_list)
+
+    # 2턴: 목록을 보여준 뒤 사용자가 수량 바꿀 물건을 고르는 경우
+    elif action == "market_edit_selection":
+        edit_list = state.get("market_edit_list") or []
+        pending = state.get("market_edit_pending") or {}
+        decision, candidates = select_market_edit_target(text, edit_list)
+        # 이번 말에 수량이 없으면 앞에서 들은 수량을 쓴다 ("쌀 두 개로" -> 후보 -> "1번")
+        new_quantity = decision.new_quantity if decision.new_quantity is not None else pending.get("new_quantity")
+        change = decision.change if decision.change is not None else pending.get("change")
+
+        if decision.no_edit:
+            return {
+                "response": "알겠어요. 주문은 그대로 둘게요.",
+                "action": "MARKET_EDIT_KEPT",
+                "market_edit_list": [],
+                "selected_market_edit": None,
+                "market_edit_pending": None
+            }
+
+        # 또 여러 개에 맞으면 맞는 것만 다시 묻는다
+        if candidates:
+            return ask_market_edit_target(candidates, MARKET_EDIT_SEVERAL, {"new_quantity": new_quantity, "change": change})
+
+        # 고르던 목록에 없는 물건을 말하면 지금 주문 내역을 다시 불러와 아래 1턴처럼 처음부터 찾는다 (취소와 같게)
+        if not decision.not_found:
+            selected = next((item for item in edit_list if item["item_id"] == decision.item_id), None)
+            if selected is None:
+                return {
+                    "response": "어떤 물건의 수량을 바꿀지 잘 모르겠어요. 목록에서 번호나 물건 이름으로 말씀해 주세요.",
+                    "action": "market_edit_selection"
+                }
+            return apply_market_edit_quantity(selected, new_quantity, change, edit_list)
+
+    # 1턴: 수량을 바꾸고 싶다고 말한 경우 (확인 중에 다른 물건을 말한 market_edit_change 도 여기서 새로 찾는다)
+    result = my_open_market_items(session_token)
+    if result.get("success") is False:
+        return {
+            "response": result.get("user_message", "주문 내역을 불러오지 못했어요."),
+            "action": "MARKET_SERVICE_ERROR"
+        }
+
+    edit_list = result["data"]
+    if not edit_list:
+        response = "지금 수량을 바꿀 수 있는 주문이 없어요."
+        if result.get("sent_count"):
+            # 마감이 지난 주문은 키오스크에서 바꿀 수 없다
+            response += "\n요청 마감이 지난 주문은 방문일에 마트 직원에게 말씀해 주세요."
+        return {
+            "response": response,
+            "action": "MARKET_EDIT_EMPTY",
+            "market_edit_list": [],
+            "selected_market_edit": None,
+            "market_edit_pending": None
+        }
+
+    # 발화에서 이미 물건을 지목했다면 목록 없이 바로 수량 확인으로 간다 ("쌀 두 개로 바꿔줘")
+    decision, candidates = select_market_edit_target(text, edit_list, selecting=False)
+
+    # 여러 개에 맞으면 ("쌀" 이 두 방문일에) 맞는 것만 보여 주고 묻는다. 들은 수량은 남긴다
+    if candidates:
+        return ask_market_edit_target(candidates, MARKET_EDIT_SEVERAL, {"new_quantity": decision.new_quantity, "change": decision.change})
+
+    selected = next((item for item in edit_list if item["item_id"] == decision.item_id), None)
+    if selected is not None:
+        return apply_market_edit_quantity(selected, decision.new_quantity, decision.change, edit_list)
+
+    # 말한 물건이 바꿀 수 있는 주문에 없으면 전체 목록 대신 그렇다고 알리고 다시 묻는다
+    if decision.not_found:
+        return {
+            "market_edit_list": edit_list,  # 다음 말도 지금 주문 내역에서 찾는다
+            "selected_market_edit": None,
+            "market_edit_pending": None,
+            "response": (
+                "말씀하신 물건은 지금 수량을 바꿀 수 있는 주문에 없어요. 취소했거나 요청 마감이 지났을 수 있어요.\n"
+                "수량을 바꾸실 물건을 다시 말씀해 주세요."
+            ),
+            "action": "market_edit_selection"
+        }
+
+    return ask_market_edit_target(edit_list, "주문하신 물건이에요.", {"new_quantity": decision.new_quantity, "change": decision.change})
+
+def route_after_market_edit(state: AppState):  # (라우팅 함수) 구매 수정을 위해 우선 구매 내역 보여줌
+    if state.get("action") in ("MARKET_EDIT_SELECTED", "market_edit_confirm"):  # 개수 수정할 물건이 정해졌거나 확인 답이 왔으면
+        return "check"  # check_market_edit
+
+    return "end"
+
+def ask_market_edit_confirm(selected: dict, heading: str | None = None) -> dict:  # 고른 물건의 개수를 정말 수정할지 묻는다
+    lines = [heading] if heading else []
+    lines.append(f"{_order_item_text(selected)}")  # 지금 주문 ("11월 5일 방문 - 쌀 1포대")
+
+    # 바꾼 뒤의 예상 금액을 보여준다 (합쳐진 줄도 단가는 같으므로 지금 금액 / 지금 수량 = 단가)
+    new_quantity = selected["new_quantity"]
+    if selected.get("expected_amount") and selected.get("quantity"):
+        new_amount = round(selected["expected_amount"] / selected["quantity"] * new_quantity)
+        lines.append(f"(바꾸면 약 {new_amount:,}원)")
+    
+    # 몇으로 바뀌는지 질문에 넣는다. 프론트가 이 문장으로 확인 팝업을 알아보기도 한다 (프론트 담당자에게 문장 공유 필요)
+    lines.append(f"{_with_object(selected['name'])} {new_quantity}{_with_ro(selected.get('unit') or '개')} 바꿀까요?")
+
+    return {
+        "response": "\n".join(lines),
+        "action": "market_edit_confirm",
+        "market_edit_confirm": None
+    }
+
+def check_market_edit_node(state: AppState):  # 다시한번 해당 물건의 개수를 수정할지 묻는 노드
+    selected = state.get("selected_market_edit")
+
+    if not selected:
+        return {
+            "response": "수정할 물건을 확인할 수 없어요.",
+            "action": "MARKET_EDIT_FAILED",
+            "selected_market_edit": None
+        }
+    
+    # 3턴: 확인 질문에 대한 답
+    if state.get("action") == "market_edit_confirm":
+        decision = state.get("market_edit_confirm")
+
+        if decision == "reject":
+            return {
+                "response": f"알겠어요. {selected['name']} 주문은 수정하지 않을게요.",
+                "action": "MARKET_EDIT_KEPT",
+                "market_edit_list": [],
+                "selected_market_edit": None
+            }
+
+        # 다른 물건을 말하면 확인 중이던 물건은 두고, market_edit 에서 그 말로 다시 찾아 다시 확인한다
+        if decision == "modify":
+            return {
+                "action": "market_edit_change",  # route_confirm_market_edit -> modify -> market_edit (1턴처럼 새로 찾는다)
+                "selected_market_edit": None,
+                "market_edit_confirm": None
+            }
+
+        # [AI 추가] "계란도 수량 바꿀래": 지금은 한 번에 하나만 수정하므로 확인 중인 물건부터 다시 묻는다
+        if decision == "add":
+            return ask_market_edit_confirm(selected, "한 번에 하나씩 수정할 수 있어요. 이 주문부터 정리할게요.")
+
+        return {}  # confirm -> connect_backend_market_edit
+
+    # 2턴: 확인 질문
+    return ask_market_edit_confirm(selected)
+
+def route_confirm_market_edit(state: AppState):  # (라우팅 함수) 수정 확정 / 거절 / 답 대기
+    if state.get("action") == "market_edit_confirm" and state.get("market_edit_confirm") == "confirm":  # 개수 수정 확정
+        return "confirm"
+
+    if state.get("action") == "MARKET_EDIT_KEPT":  # 그냥 개수 수정 안하기로
+        return "reject"
+    
+    if state.get("action") == "market_edit_change":  # 다른 물건의 개수 수정할 것
+        return "modify"
+
+    return "wait"  # 확인 질문을 막 한 경우 -> 사용자 답을 기다린다
+
+def connect_backend_market_edit_node(state: AppState):
+    selected = state.get("selected_market_edit")
+    clear = {
+        "market_edit_list": [],
+        "selected_market_edit": None,
+        "market_edit_confirm": None,
+        "market_edit_pending": None
+    }
+    new_quantity = selected["new_quantity"]  # 새 수량
+    unit = selected.get("unit") or "개"
+    first, *rest = selected["parts"]
+
+    # 한 줄로 합쳐 보여준 주문 (같은 방문일에 같은 물건을 여러 번 주문) 은 사용자가 본 합계가 새 수량이 되도록 첫 주문을 새 수량으로 바꾸고 나머지 주문은 취소한다.
+    # (part 마다 새 수량으로 바꾸면 1포대+1포대를 "3포대로" 했을 때 3+3=6포대가 된다)
+    result = change_market_request_item_quantity(
+        item_id=first["item_id"],
+        quantity=new_quantity,
+        expected_version=first["item_version"],
+        session_token=state.get("session_token"),
+    )
+    if result.get("success") is False:
+        # 실패 안내는 백엔드의 user_sentences 를 그대로 읽어 준다 (예: 요청 마감이 지난 경우)
+        return {
+            **clear,
+            "response": result.get("user_message", "주문 수량을 바꾸지 못했어요."),
+            "action": "MARKET_EDIT_FAILED"
+        }
+
+    for part in rest:
+        result = cancel_market_request_item(
+            item_id=part["item_id"],
+            expected_version=part["item_version"],
+            session_token=state.get("session_token"),
+        )
+        if result.get("success") is False:
+            # 첫 주문은 이미 바뀌었으므로 어디까지 됐는지 알려 준다 (합계가 말한 수량보다 많을 수 있다)
+            return {
+                **clear,
+                "response": (
+                    f"{selected['name']} 주문 하나는 {new_quantity}{_with_ro(unit)} 바꿨지만, "
+                    f"같은 날 따로 주문하신 {_with_topic(selected['name'])} 정리하지 못했어요. 주문 내역을 확인해 주세요.\n"
+                    f"{result.get('user_message', '')}"
+                ).strip(),
+                "action": "MARKET_EDIT_FAILED"
+            }
+
+    return {
+        **clear,
+        "response": f"{selected['name']} 주문을 {new_quantity}{_with_ro(unit)} 바꿨어요.",
+        "action": "MARKET_EDIT_COMPLETED"
+    }

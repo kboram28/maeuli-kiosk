@@ -56,7 +56,9 @@ from app.ai.nodes.market import (
     # 구매
     market_purchase_node, check_market_purchase_node, check_order_required_fields, route_after_market_purchase, confirm_market_purchase_node, route_confirm_market_purchase, connect_backend_market_node,
     # 구매 취소
-    market_cancel_node, check_market_cancel_node, route_after_market_cancel, route_confirm_market_cancel, connect_backend_market_cancel_node
+    market_cancel_node, check_market_cancel_node, route_after_market_cancel, route_confirm_market_cancel, connect_backend_market_cancel_node, 
+    # 구매 수정
+    market_edit_node, check_market_edit_node, route_after_market_edit, route_confirm_market_edit, connect_backend_market_edit_node,
 )
 from app.ai.nodes.pumasi import (
     pumasi_node, route_after_pumasi,
@@ -159,6 +161,11 @@ builder.add_node("connect_backend_market", connect_backend_market_node)
 builder.add_node("market_cancel", market_cancel_node)
 builder.add_node("check_market_cancel", check_market_cancel_node)
 builder.add_node("connect_backend_market_cancel", connect_backend_market_cancel_node)
+
+# 주문 수정 [AI 추가] 261103
+builder.add_node("market_edit", market_edit_node)
+builder.add_node("check_market_edit", check_market_edit_node)
+builder.add_node("connect_backend_market_edit", connect_backend_market_edit_node)
 
 
 # # 품앗이 # #
@@ -338,6 +345,7 @@ builder.add_conditional_edges(  # 장터에서 뭐 할 것인지: 구매, 방문
         "MARKET_CART": "market_cart",
         "MARKET_HISTORY": "market_history",  # [AI 수정] 260927
         "MARKET_CANCEL": "market_cancel",  # [AI 수정] 260929
+        "MARKET_EDIT": "market_edit",  # [AI 추가] 261103
     },
 )
 
@@ -391,6 +399,27 @@ builder.add_conditional_edges(  # 주문 그대로 취소할지 말지
     }
 )
 builder.add_edge("connect_backend_market_cancel", END)
+
+# 장터 주문 수정 [AI 추가] 261103
+builder.add_conditional_edges(
+    "market_edit",
+    route_after_market_edit,
+    {
+        "end": END,  # 그냥 개수 수정 안하겠다고 함
+        "check": "check_market_edit",  # 사용자가 무슨 물건의 개수를 수정할 것인지 대답
+    }
+)
+builder.add_conditional_edges(  # 주문 그대로 수정할지 말지
+    "check_market_edit",
+    route_confirm_market_edit,
+    {
+        "confirm": "connect_backend_market_edit",  # 주문 수정 확정
+        "modify": "market_edit",  # 확인 중에 다른 물건을 말하면 개수를 수정할 물건을 다시 찾아 다시 확인한다
+        "reject": END,  # 주문 취소 안함
+        "wait": END,  # 사용자의 주문 취소 확정에 대한 대답 대기
+    }
+)
+builder.add_edge("connect_backend_market_edit", END)
 
 # 장터 방문
 builder.add_edge("market_visit", END)

@@ -430,9 +430,8 @@ def flow_state_reset() -> dict:
         "market_missing_fields": [],
         "market_confirm": None,
         "market_product_list": [],  # [AI 추가] 260929
-        "market_cancel_list": [],  # [AI 추가] 260929
-        "selected_market_cancel": None,
-        "market_cancel_confirm": None,
+        "market_cancel_list": [], "selected_market_cancel": None, "market_cancel_confirm": None,  # [AI 추가] 260929
+        "market_edit_list": [], "selected_market_edit": None, "market_edit_confirm": None, "market_edit_pending": None,  # [AI 추가] 261103
 
         # 품앗이
         "pumasi_intent": None,
@@ -446,9 +445,7 @@ def flow_state_reset() -> dict:
         "pumasi_request_state": None,
         "pumasi_missing_fields": [],
         "pumasi_confirm": None,
-        "pumasi_cancel_list": [],
-        "selected_pumasi_cancel": None,
-        "pumasi_cancel_confirm": None,
+        "pumasi_cancel_list": [], "selected_pumasi_cancel": None, "pumasi_cancel_confirm": None,
 
         # 마을 공지
         "village_intent": None,

@@ -68,6 +68,12 @@ class AppState(TypedDict, total=False):
     selected_market_cancel: Optional[dict]
     market_cancel_confirm: Optional[str]  # "confirm" | "reject"
 
+    # 장터 주문 수정 [AI 추가] 261103
+    market_edit_list: list[dict]  # 수정할 수 있는 내 주문 품목 (요청 접수 상태 = 요청 마감 전)
+    selected_market_edit: Optional[dict]
+    market_edit_confirm: Optional[str]  # "confirm" | "reject"
+    market_edit_pending: Optional[dict]  # [AI 추가] 261103 대상을 다시 묻는 동안 먼저 들은 수량 {"new_quantity": int|None, "change": int|None}
+
     # # 품앗이 # #
     pumasi_intent: str  # PUMASI_CANCEL, PUMASI_LIST, PUMASI_APPLY, PUMASI_REQUEST
 

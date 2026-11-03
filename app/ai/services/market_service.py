@@ -82,11 +82,31 @@ PRODUCT_NAME_ALIASES = {
 def _normalize_product_name(name: str) -> str:
     return PRODUCT_NAME_ALIASES.get(name, name)
 
-def _with_topic(word: str) -> str:  # [AI 추가] 261008
+def _with_topic(word: str) -> str:  # [AI 추가] 261008 주어
     last = word[-1:]
     if "가" <= last <= "힣":
         return word + ("은" if (ord(last) - ord("가")) % 28 else "는")
     return word + "은(는)"  # "떡" -> "떡은", "우유" -> "우유는"
+
+def _with_ro(word: str) -> str:  # [AI 추가] 261103 "판" -> "판으로", "포대" -> "포대로", "개" -> "개로" (받침이 없거나 ㄹ 받침이면 '로')
+    last = word[-1:]
+    if "가" <= last <= "힣":
+        batchim = (ord(last) - ord("가")) % 28
+        return word + ("으로" if batchim and batchim != 8 else "로")
+    return word + "(으)로"
+
+def _with_object(word: str) -> str:  # [AI 추가] 261103 목적어 ("쌀" -> "쌀을", "우유" -> "우유를")
+    last = word[-1:]
+    if "가" <= last <= "힣":
+        return word + ("을" if (ord(last) - ord("가")) % 28 else "를")
+    return word + "을(를)"
+
+def _order_item_text(item: dict) -> str:  # [AI 추가] 260929 [AI 수정] 261103
+    # 예: "9월 22일 방문 - 계란 2판"
+    return (
+        f"{_visit_date_text(item.get('visit_date'))} 방문 - "
+        f"{item['name']} {item['quantity']}{item['unit']}"
+    )
 
 # # 장터 구매 # #
 # 상품 불러오기
@@ -125,7 +145,6 @@ def fetch_market_product_list(session_token: str | None = None) -> list[dict]:
             "error_code": "BACKEND_UNAVAILABLE",
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
         }
-
 
 # [AI 추가] 260929
 # 장바구니는 백엔드에 실시간으로 저장한다 (프론트 공동구매 화면과 같다).
@@ -617,13 +636,6 @@ def fetch_my_market_requests(session_token: str | None = None) -> dict:
 
 
 # # 장터 주문 취소 # # [AI 추가] 260929
-def _cancel_item_text(item: dict) -> str:
-    # "9월 22일 방문 - 계란 2판"
-    return (
-        f"{_visit_date_text(item.get('visit_date'))} 방문 - "
-        f"{item['name']} {item['quantity']}{item['unit']}"
-    )
-
 def cancel_market_request_item(
     item_id: str,
     expected_version: int,
@@ -680,6 +692,67 @@ def cancel_market_request_item(
             "error_code": "BACKEND_UNAVAILABLE",
             "user_message": "주문을 취소하는 중 문제가 발생했어요. 잠시 후 다시 시도해 주세요.",
         }
+
+
+# # 장터 주문 수정 # # [AI 추가] 261103
+def change_market_request_item_quantity(
+    item_id: str, quantity: int,
+    expected_version: int,
+    session_token: str | None = None
+) -> dict:
+    """주문한 품목 하나의 수량을 quantity 로 바꾼다 (API-MKT-06 change_quantity).
+    요청 마감이 지났거나(ORDER_DEADLINE_PASSED) 이미 처리된 품목(ALREADY_PROCESSED),
+    그 사이 주문 내용이 바뀐 경우(VERSION_CONFLICT)에는 백엔드의 안내 문장을 user_message 로 돌려준다."""
+
+    if settings.use_mock:
+        cart_item = next(
+            (i for i in MOCK_MARKET_CART_ITEM if i["cart_item_id"] == item_id),
+            None
+        )
+
+        if cart_item is None:
+            return {"success": False, "user_message": "찾는 내용이 없어요."}
+
+        if cart_item.get("item_status") == "CANCELLED":
+            return {"success": False, "user_message": "이미 처리된 품목이에요."}
+
+        if cart_item.get("item_version", 1) != expected_version:
+            return {"success": False, "user_message": "주문 내용이 바뀌었어요."}
+
+        # 상태(요청 접수)는 그대로 두고 수량만 바꾼다 (주문 내역의 상태 목록에 '수정' 상태는 없다)
+        cart_item["quantity"] = quantity
+        cart_item["item_version"] = expected_version + 1
+
+        return {"success": True, "item": {"item_id": item_id, "item_version": expected_version + 1, "quantity": quantity}}
+
+    payload = {
+        "expected_version": expected_version,
+        "action": "change_quantity",  # 백엔드는 "change_quantity" | "cancel" 만 받는다 (app/api/market_request.py RequestItemPatchIn)
+        "quantity": quantity,
+        "confirmed": True,  # 키오스크에서 "수량을 바꿀까요?" 에 "응" 이라고 답한 뒤에만 부른다
+    }
+
+    try:
+        response = requests.patch(
+            f"{settings.backend_base_url}/market/request-items/{item_id}",
+            json=payload,
+            headers=_auth_headers(session_token),
+            timeout=settings.backend_timeout,
+        )
+
+        if response.status_code >= 400:
+            return {
+                "success": False,
+                "user_message": _get_error_message(response),
+            }
+    except requests.RequestException:
+        return {
+            "success": False,
+            "error_code": "BACKEND_UNAVAILABLE",
+            "user_message": "주문 수량을 바꾸는 중 문제가 발생했어요. 잠시 후 다시 시도해 주세요.",
+        }
+
+    return {"success": True, **response.json()}
 
 
 # # 장터 방문 리스트 # #
