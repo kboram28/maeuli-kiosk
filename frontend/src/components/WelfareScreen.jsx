@@ -137,7 +137,7 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
         <div className="photo-notice-board">
           <section className="photo-notice-info" aria-label="복지 소식">
             <AccessibleText className="photo-notice-info-title">{`복지 소식 ${shownCount}건`}</AccessibleText>
-            <AccessibleText className="photo-notice-info-body">시행 날짜와 마감이 가까운 순서로 보여 드려요.</AccessibleText>
+            <AccessibleText className="photo-notice-info-guide">시행 날짜와 마감이 가까운 순서로 보여 드려요.</AccessibleText>
             <AccessibleText className="photo-notice-info-asof">{`기준 ${todayLabel}`}</AccessibleText>
           </section>
           <PackedRows
