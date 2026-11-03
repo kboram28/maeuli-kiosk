@@ -3248,7 +3248,7 @@ info_change는 request_type = info_change인 요청만 보여줍니다. 계정 �
 
 | **구분** | **내용** |
 | --- | --- |
-| **Query** | from, to: 작업일 범위 status(선택) flag(선택): underfilled │ conflict │ feedback updated_since(선택) limit(기본 20), cursor |
+| **Query** | from, to: 작업일 범위 status(선택) flag(선택): underfilled │ conflict │ feedback updated_since(선택) limit(기본 20), cursor help_request_id(선택, [백엔드 추가] 261103 — 있으면 이 모집 하나만 찾고 나머지 조건은 무시, 없거나 다른 마을 모집이면 빈 목록) |
 | **Header** | Authorization: Bearer {관리자 토큰} |
 
 **응답**

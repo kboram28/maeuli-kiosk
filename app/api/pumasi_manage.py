@@ -270,29 +270,41 @@ async def admin_help_requests(
     updated_since: datetime | None = None,
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = None,
+    # [백엔드 추가] 261103 — Front 요청(FE-F18): 관리자 상세 화면(MA-SC-10)에서 모집 하나만
+    # 바로 찾을 때 쓴다. 있으면 다른 필터(from/to/status/flag/updated_since/cursor)는 다 무시한다.
+    help_request_id: str | None = Query(default=None, description="있으면 이 모집 하나만 찾는다. 있으면 다른 조건은 무시됨"),
     account=Depends(require_roles("VILLAGE_HEAD")),
     db: AsyncSession = Depends(get_session),
 ):
     """이장님이 담당 마을의 모집·지원 현황을 날짜별로 본다. 조회만 하며 일정·지원자에는 관여하지 않는다."""
     village_ids = (await scope_of(db, account))["village_ids"]
-    stmt = select(HelpRequest).where(HelpRequest.village_id.in_(village_ids or ["-"])) \
-        .order_by(HelpRequest.work_date.asc(), HelpRequest.help_request_id.asc())
-    if date_from:
-        stmt = stmt.where(HelpRequest.work_date >= date_from)
-    if date_to:
-        stmt = stmt.where(HelpRequest.work_date <= date_to)
-    if updated_since:
-        stmt = stmt.where(HelpRequest.updated_at >= updated_since)
-    rows = (await db.execute(stmt)).scalars().all()
-    if status:
-        rows = [r for r in rows if effective_status(r).code == status]
-    if flag == "underfilled":
-        rows = [r for r in rows if _underfilled(r)]
-    elif flag == "feedback":
-        rows = []                       # 이용 후기·건의가 아직 없다
+    all_rows = (await db.execute(
+        select(HelpRequest).where(HelpRequest.village_id.in_(village_ids or ["-"]))
+        .order_by(HelpRequest.work_date.asc(), HelpRequest.help_request_id.asc()))).scalars().all()
 
+    if help_request_id:
+        # 단건 조회: 다른 마을 모집·없는 ID면 404가 아니라 빈 목록으로 돌려준다 (프론트가 "목록에서 다시 골라주세요"로 처리)
+        rows = [r for r in all_rows if r.help_request_id == help_request_id]
+    else:
+        rows = all_rows
+        if date_from:
+            rows = [r for r in rows if r.work_date >= date_from]
+        if date_to:
+            rows = [r for r in rows if r.work_date <= date_to]
+        if updated_since:
+            rows = [r for r in rows if r.updated_at >= updated_since]
+        if status:
+            rows = [r for r in rows if effective_status(r).code == status]
+        if flag == "underfilled":
+            rows = [r for r in rows if _underfilled(r)]
+        elif flag == "feedback":
+            rows = []                       # 이용 후기·건의가 아직 없다
+
+    # [백엔드 수정] 261103 — Front 지적(FE-F18): 겹침 계산을 필터링된 rows 안에서만 하면,
+    # 단건 조회처럼 rows가 1건으로 줄었을 때 겹치는 다른 모집이 애초에 후보에 없어 항상 빈 목록이
+    # 된다. 겹침은 필터와 상관없이 담당 마을 전체(all_rows) 기준으로 계산해서 목록·상세 값이 같게 한다.
     apps = (await db.execute(
-        select(HelpApplication).where(HelpApplication.help_request_id.in_([r.help_request_id for r in rows] or ["-"]))
+        select(HelpApplication).where(HelpApplication.help_request_id.in_([r.help_request_id for r in all_rows] or ["-"]))
         .order_by(HelpApplication.applied_at))).scalars().all()
     names = await _display_names(db, [a.applicant_member_id for a in apps] +
                                  [r.requester_member_id for r in rows if r.requester_member_id])
@@ -302,14 +314,16 @@ async def admin_help_requests(
     for a in apps:
         if a.application_status != APPLICATION_ACTIVE:
             continue
-        r = next(x for x in rows if x.help_request_id == a.help_request_id)
+        r = next((x for x in all_rows if x.help_request_id == a.help_request_id), None)
+        if r is None:
+            continue
         by_person.setdefault((a.applicant_member_id, r.work_date), []).append(r.help_request_id)
     conflicts: dict[str, set] = {}
     for reqs in by_person.values():
         if len(set(reqs)) > 1:
             for rid in reqs:
                 conflicts.setdefault(rid, set()).update(set(reqs) - {rid})
-    if flag == "conflict":
+    if flag == "conflict" and not help_request_id:
         rows = [r for r in rows if r.help_request_id in conflicts]
 
     start = int(cursor) if cursor and cursor.isdigit() else 0
