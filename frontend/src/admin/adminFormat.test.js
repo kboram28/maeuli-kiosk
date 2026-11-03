@@ -6,7 +6,7 @@ import {
   groupOrdersByMember, hasLooseItems, isReceiptDone, isReceiptTarget, itemStatusText, maskPhone, matchStatus,
   phoneProblem, pinProblem, receiptDefaults, registrationStatus, splitVisitSections, todaySeoul,
 } from './adminFormat';
-import { activeMenuKey, canOpenRoute, homePathFor, menuItems, parseRoute } from './adminRoutes';
+import { activeMenuKey, canOpenRoute, helpQueryFrom, helpQueryString, homePathFor, menuItems, parseRoute } from './adminRoutes';
 import { refreshDelayMs } from './adminClient';
 import { deviceLabel, faceLockLeftText } from './screens/FaceLockCard';
 
@@ -250,6 +250,25 @@ describe('주소', () => {
     expect(parseRoute('/admin/members/new', '')).toMatchObject({ name: 'memberNew' });
     expect(parseRoute('/admin/members/abc', '?unlock=1')).toMatchObject({ name: 'memberDetail', params: { id: 'abc' }, query: { unlock: '1' } });
   });
+  it('품앗이 목록·상세', () => {
+    expect(parseRoute('/admin/help', '')).toMatchObject({ name: 'helpList', params: {} });
+    expect(parseRoute('/admin/help/hr-1', '?from=2026-11-01&status=CLOSED')).toMatchObject({
+      name: 'helpDetail', params: { helpRequestId: 'hr-1' }, query: { from: '2026-11-01', status: 'CLOSED' },
+    });
+  });
+});
+
+describe('품앗이 조회조건 주소', () => {
+  it('빈 값은 빠지고, 문자열로 다시 읽으면 같은 조건이다', () => {
+    const raw = { from: '2026-11-01', to: '', status: 'CLOSED', flag: 'underfilled', cursor: '9' };
+    const text = helpQueryString(raw);
+    expect(text.startsWith('?')).toBe(true);
+    expect(text).not.toMatch(/to=|cursor=/);
+    const back = helpQueryFrom(Object.fromEntries(new URLSearchParams(text.slice(1))));
+    expect(back).toEqual({ from: '2026-11-01', status: 'CLOSED', flag: 'underfilled' });
+    expect(helpQueryString({})).toBe('');
+    expect(helpQueryString({ from: '', to: null, status: undefined })).toBe('');
+  });
 });
 
 describe('08b 메뉴 = menus[] 순서 · 화면 없는 값은 G4 이후', () => {
@@ -268,6 +287,16 @@ describe('08b 메뉴 = menus[] 순서 · 화면 없는 값은 G4 이후', () => 
     expect(homePathFor(gov)).toBe('/admin');
     expect(canOpenRoute('market', gov)).toBe(false);
     expect(canOpenRoute('memberNew', gov)).toBe(true);
+  });
+  it('이장님: 품앗이 메뉴가 열리고, 공지는 그대로 흐리다', () => {
+    const head = {
+      role: { code: 'VILLAGE_HEAD' },
+      menus: ['notices', 'help_schedule', 'member_feedbacks', 'market_dashboard', 'notifications'],
+    };
+    const help = menuItems(head).find((item) => item.key === 'help_schedule');
+    expect(help).toMatchObject({ label: '품앗이', ready: true, path: '/admin/help' });
+    expect(menuItems(head).find((item) => item.key === 'notices').ready).toBe(false);
+    expect(canOpenRoute('helpDetail', head)).toBe(true);
   });
   it('모르는 메뉴 값도 이름 그대로 흐리게', () => {
     expect(menuItems({ menus: ['new_thing'] })).toEqual([expect.objectContaining({ label: 'new_thing', ready: false })]);

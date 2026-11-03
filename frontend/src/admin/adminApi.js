@@ -152,3 +152,20 @@ export const recordReceipts = (visitId, records, idempotencyKey) =>
   adminApi(`/api/admin/market/visits/${visitId}/receipts`, {
     method: 'POST', body: { records }, headers: { 'Idempotency-Key': idempotencyKey },
   });
+
+// ── 품앗이 (이장님) ──────────────────────────────────────────────────────────
+// adminClient.adminApi 는 query 의 undefined·null·빈 문자열을 주소에 넣지 않는다.
+// 그래서 여기서 한 번 더 거르지 않아도 from= 같은 빈 조건이 나가지 않는다.
+
+/** ✅ API-HLP-10 품앗이 전체 일정 (이장님 · 조회 전용) → { items[], next_cursor } */
+export const listHelpRequests = (query = {}) => adminApi('/api/admin/help-requests', { query });
+
+/**
+ * ✅ API-HLP-10 단건 조회 (BE 56d5b8b · 11/03). 응답 모양은 목록과 같고 1건만 온다.
+ *   없거나 다른 마을 모집이면 items: [] → null 을 돌려준다.
+ *   ⚠ cursor 를 같이 보내면 서버가 1건을 잘라 버린다 → help_request_id 만 보낸다.
+ */
+export async function getHelpRequest(helpRequestId) {
+  const res = await adminApi('/api/admin/help-requests', { query: { help_request_id: helpRequestId } });
+  return res?.items?.[0] ?? null;
+}

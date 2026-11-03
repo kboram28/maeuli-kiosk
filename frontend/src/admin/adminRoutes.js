@@ -17,6 +17,8 @@
 //   /admin/unlock-requests              잠금 해제
 //   /admin/accounts                     권한 관리 (제작자)
 //   /admin/villages                     담당 마을 (머리줄 「담당:」을 누르면)
+//   /admin/help (?from=&to=&status=&flag=)   MA-SC-10a 품앗이 현황 목록 (이장님 · 조회 전용)
+//   /admin/help/<help_request_id> (?같은 조건) MA-SC-10b 품앗이 상세
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** 현재 주소를 { name, params, query } 로 읽는다. */
@@ -32,6 +34,8 @@ export function parseRoute(pathname = window.location.pathname, search = window.
   if (first === 'market' && !second) return { name: 'market', params: {}, query };
   if (first === 'members' && second === 'new') return { name: 'memberNew', params: {}, query };
   if (first === 'members' && second) return { name: 'memberDetail', params: { id: second }, query };
+  if (first === 'help' && second) return { name: 'helpDetail', params: { helpRequestId: second }, query };
+  if (first === 'help' && !second) return { name: 'helpList', params: {}, query };
   const map = {
     login: 'login', villages: 'villages', members: 'members',
     'unlock-requests': 'unlockRequests', accounts: 'accounts',
@@ -58,7 +62,7 @@ export const MENU_DEFS = {
   members: { label: '회원', path: '/admin/members', routes: ['members', 'memberNew', 'memberDetail'] },
   info_change_requests: { label: '잠금 해제', path: '/admin/unlock-requests', routes: ['unlockRequests'] },
   accounts: { label: '권한 관리', path: '/admin/accounts', routes: ['accounts'] },   // 🆕 제작자 메뉴(백엔드 추가 후)
-  help_schedule: { label: '품앗이' },
+  help_schedule: { label: '품앗이', path: '/admin/help', routes: ['helpList', 'helpDetail'] },
   notices: { label: '공지' },
   programs: { label: '복지 프로그램' },
   member_feedbacks: { label: '이용 후기' },
@@ -107,4 +111,25 @@ export function homePathFor(perms) {
 /** 지금 화면이 속한 메뉴 키 (왼쪽 메뉴 선택 표시) */
 export function activeMenuKey(routeName, perms) {
   return menuItems(perms).find((m) => m.routes.includes(routeName))?.key ?? null;
+}
+
+/** 품앗이 목록 주소에 남기는 조회조건. 빈 값은 빼서 목록↔상세를 오가도 같은 조건만 유지한다. */
+const HELP_QUERY_KEYS = ['from', 'to', 'status', 'flag'];
+
+/** 주소 query → { from, to, status, flag }. 비어 있는 칸은 넣지 않는다. */
+export function helpQueryFrom(query = {}) {
+  const out = {};
+  for (const key of HELP_QUERY_KEYS) {
+    const value = query[key];
+    if (value !== undefined && value !== null && String(value).trim() !== '') out[key] = String(value);
+  }
+  return out;
+}
+
+/** 조회조건 → '?from=..&to=..'. 빈 값·조건 없음이면 ''. */
+export function helpQueryString(q = {}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(helpQueryFrom(q))) params.set(key, value);
+  const text = params.toString();
+  return text ? `?${text}` : '';
 }
