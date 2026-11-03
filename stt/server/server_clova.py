@@ -101,11 +101,18 @@ def model_recognize(pcm_path: Path) -> tuple[str, float | None]:  # [AI 수정] 
     confidences = []  # [AI 추가] 261023 조각마다 오는 transcription.confidence
     for response in responses:
         contents = json.loads(response.contents)
+        if "config" in contents.get("responseType", []):  # [AI 추가] 261102 부스팅 설정이 적용됐는지 확인용
+            print("[stt config]", json.dumps(contents.get("config"), ensure_ascii=False), flush=True)
         if "transcription" in contents.get("responseType", []):
             transcription = contents.get("transcription") or {}
             text = transcription.get("text", "")  # [AI 추가] 261023
             texts.append(text)
             c = transcription.get("confidence")  # [AI 추가] 261023 숫자가 아니면(null 등) 건너뛴다 → text 인식까지 실패시키지 않게
+            print(  # [AI 추가] 261102 어느 조각이 신뢰도를 끌어내리는지 확인용
+                f"[stt piece] #{len(texts)} text={text!r} conf={c}"
+                f" start={transcription.get('startTimestamp')} end={transcription.get('endTimestamp')}",
+                flush=True,
+            )
             if isinstance(c, (int, float)) and text.strip():
                 confidences.append(float(c))
             if transcription.get("endTimestamp", 0) >= audio_ms - PAD_SEC * 1000:  # 원래 녹음 끝까지 처리됨
@@ -115,7 +122,9 @@ def model_recognize(pcm_path: Path) -> tuple[str, float | None]:  # [AI 수정] 
     confidence = min(max(min(confidences), 0.0), 1.0) if confidences else None
 
     # 조각마다 띄어쓰기가 이미 들어 있다("지", " 뭐가", " 있는지 ", "좀 들", "어보자 ") → 그대로 이어 붙인다.
-    return "".join(texts).strip(), confidence
+    full_text = "".join(texts).strip()
+    print(f"[stt sentence] text={full_text!r} pieces={len(texts)} min_conf={confidence}", flush=True)  # [AI 추가] 261102 위 조각 로그와 함께 본다
+    return full_text, confidence
 
 
 @app.get("/health")
