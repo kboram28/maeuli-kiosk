@@ -206,6 +206,11 @@
   mask-image: linear-gradient(90deg, transparent 0%, #000 43%, #000 57%, transparent 100%);
 }
 
+/* 왜: .kw-sentence 는 양끝 흐림 mask 가 있어(0~43%·57~100% 투명) 오른쪽에 붙인 글자가 흐려진다. 칩만 보이는 화면은 흐르지 않으니 mask 를 끈다 */
+.kw-sentence.is-static { -webkit-mask-image: none; mask-image: none; }
+/* 왜: 칩만 보이는 화면(D-06)의 문장 칸 — 흐르지 않고 오른쪽에 붙인다. Figma S-24k */
+.kw-sentence-static { margin: 0; height: 100%; display: flex; align-items: center; justify-content: flex-end; }
+
 .kw-track {
   position: relative;
   display: flex;
