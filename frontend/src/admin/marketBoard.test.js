@@ -1,7 +1,7 @@
 // 마트 준비 게시판(MB-01~04) 계산 함수 검사 — PM 11/03 v3
 import { describe, expect, it } from 'vitest';
 import {
-  boardCounts, boardProductRows, boardResidentCards, formatDeadline, formatShortTime, lateOrders,
+  boardCounts, boardProductRows, cardPreview, boardResidentCards, formatDeadline, formatShortTime, lateOrders,
   pageOf, pickBoardVisits, qtyText, visitChipText,
 } from './marketBoard';
 
@@ -134,5 +134,18 @@ describe('글자 모양', () => {
     const list = Array.from({ length: 7 }, (_, i) => i);
     expect(pageOf(list, 0)).toMatchObject({ items: [0, 1, 2, 3, 4, 5], page: 0, pageCount: 2 });
     expect(pageOf(list, 5)).toMatchObject({ items: [6], page: 1 });
+  });
+});
+
+describe('cardPreview — 카드 최대 4줄', () => {
+  const card = (n) => ({ lines: Array.from({ length: n }, (_, i) => ({ key: `k${i}`, name: `물건${i}`, quantity: 1, unit: '' })) });
+  it('4가지 이하면 전부', () => {
+    expect(cardPreview(card(4))).toMatchObject({ more: 0 });
+    expect(cardPreview(card(4)).shown).toHaveLength(4);
+  });
+  it('5가지 이상이면 3줄 + 외 n가지', () => {
+    const r = cardPreview(card(6));
+    expect(r.shown.map((l) => l.name)).toEqual(['물건0', '물건1', '물건2']);
+    expect(r.more).toBe(3);
   });
 });

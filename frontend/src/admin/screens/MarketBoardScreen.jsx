@@ -4,6 +4,7 @@
 //   마트 메뉴 첫 화면. 사장님은 목록만 보고 물건을 사 온다. 누르거나 입력해서 서버를 바꾸는 것은 없다.
 //   · MB-01 품목별 가져올 물건(마감) · MB-02 주민별 꾸러미 · MB-03 다음 방문(요청 받는 중, 회색 숫자)
 //   · [인쇄하기] → MB-04 A4 한 장 (MarketPrintSheet, 인쇄할 때만 보임)
+//   · 11/04: 주민 카드 높이 220 고정 · 물건 최대 4줄(넘치면 「외 n가지 · 모두 보기 ›」) · 카드를 누르면 모든 물건 팝업(MB-02a)
 //   API: MKT-08 방문 목록 1번 + MKT-10 pickup-list (이번 방문 · 다음 방문) — 새 API 없음
 //   회신·수령 화면(MarketVisitScreen · MarketReceiptsScreen)은 지우지 않고 라우트만 끊었다(PM: 코드는 그대로, 안 보이게).
 //   [수령 기록으로] · [지난 방문 기록 →](MB-05 보류)은 만들지 않는다.
@@ -12,10 +13,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { getPickupList, listMarketVisits } from '../adminApi';
 import { formatVisitDate, textMatch, todaySeoul } from '../adminFormat';
 import { navigate } from '../adminRoutes';
-import { Badge, Button, useAsync } from '../AdminUi';
+import { Badge, Button, Modal, useAsync } from '../AdminUi';
 import {
-  boardCounts, boardProductRows, boardResidentCards, formatDeadline, lateOrders, pageOf,
-  pickBoardVisits, qtyText, shortDate, visitChipText,
+  boardCounts, boardProductRows, boardResidentCards, cardPreview, formatDeadline, lateOrders, pageOf,
+  pickBoardVisits, POPUP_LINES_PER_PAGE, qtyText, shortDate, visitChipText,
 } from '../marketBoard';
 import { Choice, VisitStatusBadge } from './marketParts';
 import MarketPrintSheet from './MarketPrintSheet';
@@ -55,6 +56,7 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
   const [itemQ, setItemQ] = useState('');         // 찾기 글자는 보기마다 따로, 화면에만 둔다
   const [residentQ, setResidentQ] = useState('');
   const [page, setPage] = useState(0);
+  const [openCardKey, setOpenCardKey] = useState(null);   // 모든 물건 팝업(MB-02a)을 연 주민 카드
 
   const current = data.data?.current ?? null;
   const next = data.data?.next ?? null;
@@ -224,7 +226,7 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
           <ProductTable rows={shownRows} open={isOpen} lateKeys={lateKeys}
             empty={rows.length > 0 && !shownRows.length} onClear={() => setItemQ('')} />
         ) : (
-          <ResidentCards pageData={cardPage} open={isOpen} setPage={setPage}
+          <ResidentCards pageData={cardPage} open={isOpen} setPage={setPage} pickedKey={openCardKey} onPick={setOpenCardKey}
             empty={cards.length > 0 && !shownCards.length} onClear={() => setResidentQ('')} />
         )}
 
@@ -232,6 +234,11 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
           <p className="adm-mb-note">가져올 수량 = 주민이 취소한 물건을 뺀 합계 · 마감 뒤로 더 바뀌지 않아요</p>
         )}
       </div>
+
+      {/* (8c) 모든 물건 팝업 — 주민 카드를 누르면 (MB-02a) */}
+      {view === 'resident' && openCardKey && cards.some((c) => c.key === openCardKey) && (
+        <ResidentPopup card={cards.find((c) => c.key === openCardKey)} open={isOpen} onClose={() => setOpenCardKey(null)} />
+      )}
 
       {/* (9) 인쇄용 A4 — 화면에서는 숨기고 window.print() 때만 보인다 */}
       <MarketPrintSheet visit={current} rows={rows} cards={cards} counts={counts}
@@ -280,8 +287,12 @@ function ProductTable({ rows, open, lateKeys, empty, onClear }) {
   );
 }
 
-/** MB-02 주민별 꾸러미 — 3열 카드, 한 쪽 6명, 넘치면 쪽 넘김(스크롤 없음) */
-function ResidentCards({ pageData, open, setPage, empty, onClear }) {
+/**
+ * MB-02 주민별 꾸러미 — 3열 카드, 한 쪽 6명, 넘치면 쪽 넘김(스크롤 없음)
+ *   카드 높이는 220 으로 모두 같게. 물건은 최대 4줄 — 넘치면 3줄 + 「외 n가지 · 모두 보기 ›」.
+ *   카드 어디를 눌러도 그 주민의 모든 물건 팝업(MB-02a)이 열린다.
+ */
+function ResidentCards({ pageData, open, setPage, pickedKey, onPick, empty, onClear }) {
   if (empty) {
     return (
       <div className="adm-state">
@@ -294,24 +305,29 @@ function ResidentCards({ pageData, open, setPage, empty, onClear }) {
   return (
     <>
       <div className="adm-mb-cards">
-        {items.map((c) => (
-          <section key={c.key} className="adm-mb-card">
-            <div className="adm-mb-card__head">
-              <span className="adm-mb-card__name">{c.label}</span>
-              <span className="adm-grow" />
-              <Badge tone="green">{`물건 ${c.lines.length}가지`}</Badge>
-            </div>
-            <span className="adm-mb-card__sub">{[`주문 ${c.orderCount}건`, ...c.orderTimes].join(' · ')}</span>
-            <hr className="adm-mb-card__line" />
-            {c.lines.map((l) => (
-              <div key={l.key} className="adm-mb-card__item">
-                <span>{l.name}</span>
+        {items.map((c) => {
+          const { shown, more } = cardPreview(c);
+          return (
+            <button key={c.key} type="button" className={`adm-mb-card${pickedKey === c.key ? ' is-picked' : ''}`}
+              onClick={() => onPick(c.key)} aria-label={`${c.label} 꾸러미 모든 물건 보기`}>
+              <div className="adm-mb-card__head">
+                <span className="adm-mb-card__name">{c.label}</span>
                 <span className="adm-grow" />
-                <strong className={open ? 'is-open' : undefined}>{qtyText(l.quantity, l.unit)}</strong>
+                <Badge tone="green">{`물건 ${c.lines.length}가지`}</Badge>
               </div>
-            ))}
-          </section>
-        ))}
+              <span className="adm-mb-card__sub">{[`주문 ${c.orderCount}건`, ...c.orderTimes].join(' · ')}</span>
+              <hr className="adm-mb-card__line" />
+              {shown.map((l) => (
+                <div key={l.key} className="adm-mb-card__item">
+                  <span className="adm-mb-card__item-name">{l.name}</span>
+                  <span className="adm-grow" />
+                  <strong className={open ? 'is-open' : undefined}>{qtyText(l.quantity, l.unit)}</strong>
+                </div>
+              ))}
+              {more > 0 && <span className="adm-mb-card__more">{`외 ${more}가지 · 모두 보기 ›`}</span>}
+            </button>
+          );
+        })}
       </div>
       {pageCount > 1 && (
         <div className="adm-mb-pager">
@@ -321,5 +337,47 @@ function ResidentCards({ pageData, open, setPage, empty, onClear }) {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * MB-02a 모든 물건 팝업 — 관리자 공통 팝업(Modal, 폭 640).
+ *   카드와 같은 데이터(같은 품목 합산 · 취소 제외). 한 쪽 10가지, 넘치면 쪽 넘김.
+ *   [닫기] · Esc · 가림판 누르면 닫힘.
+ */
+function ResidentPopup({ card, open, onClose }) {
+  const [page, setPage] = useState(0);
+  const { items, page: cur, pageCount } = pageOf(card.lines, page, POPUP_LINES_PER_PAGE);
+  return (
+    <Modal onClose={onClose} width={640}>
+      <div className="adm-mb-pop__head">
+        <h2 className="adm-modal__title">{`${card.label} 꾸러미`}</h2>
+        <span className="adm-grow" />
+        <Badge tone="green">{`물건 ${card.lines.length}가지`}</Badge>
+      </div>
+      <span className="adm-mb-pop__sub">{[`주문 ${card.orderCount}건`, ...card.orderTimes].join(' · ')}</span>
+      <table className="adm-table adm-table--box adm-mb-pop__table">
+        <thead><tr><th>품목</th><th className="adm-right">수량</th></tr></thead>
+        <tbody>
+          {items.map((l) => (
+            <tr key={l.key}>
+              <td>{l.name}</td>
+              <td className="adm-right"><strong className={open ? 'is-open' : undefined}>{qtyText(l.quantity, l.unit)}</strong></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {pageCount > 1 && (
+        <div className="adm-mb-pager">
+          <Button tone="ghost" small disabled={cur === 0} onClick={() => setPage(cur - 1)}>이전</Button>
+          <span>{`${cur + 1} / ${pageCount}쪽`}</span>
+          <Button tone="ghost" small disabled={cur >= pageCount - 1} onClick={() => setPage(cur + 1)}>다음</Button>
+        </div>
+      )}
+      <p className="adm-mb-pop__note">같은 주민의 여러 주문을 품목별로 합쳤어요 · 주민이 취소한 물건은 빼고 보여 줘요</p>
+      <div className="adm-modal__buttons adm-mb-pop__buttons">
+        <Button tone="ghost" onClick={onClose}>닫기</Button>
+      </div>
+    </Modal>
   );
 }

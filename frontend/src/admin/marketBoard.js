@@ -226,5 +226,20 @@ export function pageOf(list = [], page = 0, size = CARDS_PER_PAGE) {
   return { items: list.slice(safe * size, safe * size + size), page: safe, pageCount };
 }
 
+/**
+ * 주민 카드에 보일 물건 줄 (11/04 동동 요청 — 카드 높이를 똑같이, 품목이 길어지지 않게)
+ *   · 카드 한 장에 물건은 최대 4줄. 4가지 이하면 전부, 5가지 이상이면 3줄 + 「외 n가지 · 모두 보기 ›」 줄
+ *   · 모든 물건은 카드를 눌러 여는 팝업(MB-02a)에서 본다
+ */
+export const CARD_LINES = 4;
+export function cardPreview(card) {
+  const lines = card?.lines ?? [];
+  if (lines.length <= CARD_LINES) return { shown: lines, more: 0 };
+  return { shown: lines.slice(0, CARD_LINES - 1), more: lines.length - (CARD_LINES - 1) };
+}
+
+/** 모든 물건 팝업(MB-02a) 한 쪽에 보일 물건 수 — 넘치면 쪽 넘김(스크롤 없음) */
+export const POPUP_LINES_PER_PAGE = 10;
+
 /** 인쇄 ② 칸 글자: '계란 15구 1 · 우유 1L 팩 2' */
 export const cardLineText = (card) => card.lines.map((l) => `${l.name} ${l.quantity}`).join(' · ');
