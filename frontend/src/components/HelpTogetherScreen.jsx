@@ -336,6 +336,11 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
         setBlock('full');
         return;
       }
+      // 왜: 마감·취소된 모집은 다시 시도해도 똑같이 막힌다. 공용 「다시 시도」 팝업으로 보내지 않는다
+      if (err?.code === 'HELP_NOT_OPEN') {
+        setBlock('notOpen');
+        return;
+      }
       setError(err?.sentences?.[0] || '지금 신청할 수 없어요. 본인 확인 뒤 다시 해 주세요.');
     }
   };
@@ -476,6 +481,11 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
       setBlock('full');
       return;
     }
+    // 왜: 마감·취소된 모집은 다시 시도해도 똑같이 막힌다. 공용 「다시 시도」 팝업으로 보내지 않는다
+    if (err?.code === 'HELP_NOT_OPEN') {
+      setBlock('notOpen');
+      return;
+    }
     setError(err?.sentences?.[0] || '신청하지 못했어요. 다시 눌러 주세요.');
   };
 
@@ -496,16 +506,18 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
   // 음성으로 연 '이미 신청' 팝업은 모양은 같고, AI가 이미 읽어서 다시 읽지 않는다.
   const blockKind = block === 'alreadyAi' ? 'already' : block;
   useSpokenLines(Boolean(block) && block !== 'alreadyAi', [
-    block === 'already' ? '이미 신청한 내용이에요' : block === 'self' ? '본인이 올린 모집이에요' : block === 'deadline' ? '신청 시간이 지났어요' : block === 'replace' ? '기존 신청은 그대로예요' : '모집 인원이 다 찼어요',
+    block === 'already' ? '이미 신청한 내용이에요' : block === 'self' ? '본인이 올린 모집이에요' : block === 'deadline' ? '신청 시간이 지났어요' : block === 'notOpen' ? '지금은 참여할 수 없어요' : block === 'replace' ? '기존 신청은 그대로예요' : '모집 인원이 다 찼어요',
     block === 'already'
       ? '같은 내용이 이미 접수되어 있어요. 기존 내용을 보여드릴게요.'
       : block === 'self'
         ? '자신이 모집한 품앗이에는 참여 신청을 할 수 없어요.'
         : block === 'deadline'
           ? '신청하거나 취소할 수 있는 시간이 지났어요. 이장님께 말씀해 주세요.'
-          : block === 'replace'
-            ? '바꾸는 사이에 자리가 다 찼어요. 처음 신청은 그대로 남아 있어요.'
-            : '참여할 수 있는 인원이 모두 찼어요. 다른 품앗이를 볼까요?',
+          : block === 'notOpen'
+            ? '마감되었거나 취소된 모집이에요. 다른 모집을 확인해 주세요.'
+            : block === 'replace'
+              ? '바꾸는 사이에 자리가 다 찼어요. 처음 신청은 그대로 남아 있어요.'
+              : '참여할 수 있는 인원이 모두 찼어요. 다른 품앗이를 볼까요?',
   ]);
   useSpokenLines(failed, ['품앗이를 불러오지 못했어요. 목록에서 다시 골라 주세요.']);
 
@@ -602,14 +614,16 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
           {/* RUN091 인원 다 참 · RUN093 교체 실패 */}
           {block && block !== 'deadline' && block !== 'self' && blockKind !== 'already' ? (
             <StatusPopup
-              title={blockKind === 'already' ? '이미 신청한 내용이에요' : block === 'self' ? '본인이 올린 모집이에요' : block === 'replace' ? '기존 신청은 그대로예요' : '모집 인원이 다 찼어요'}
+              title={blockKind === 'already' ? '이미 신청한 내용이에요' : block === 'self' ? '본인이 올린 모집이에요' : block === 'notOpen' ? '지금은 참여할 수 없어요' : block === 'replace' ? '기존 신청은 그대로예요' : '모집 인원이 다 찼어요'}
               desc={blockKind === 'already'
                 ? '같은 내용이 이미 접수되어 있어요.\n기존 내용을 보여드릴게요.'
                 : block === 'self'
                   ? '자신이 모집한 품앗이에는\n참여 신청을 할 수 없어요.'
-                  : block === 'replace'
-                    ? `바꾸는 사이 자리가 다 찼어요.\n‘${preview?.conflict?.existing?.task || '처음'}’ 신청은 그대로예요.`
-                    : '참여할 자리가 모두 찼어요.\n다른 품앗이를 골라주세요.'}
+                  : block === 'notOpen'
+                    ? '마감되었거나 취소된 모집이에요.\n다른 모집을 확인해 주세요.'
+                    : block === 'replace'
+                      ? `바꾸는 사이 자리가 다 찼어요.\n‘${preview?.conflict?.existing?.task || '처음'}’ 신청은 그대로예요.`
+                      : '참여할 자리가 모두 찼어요.\n다른 품앗이를 골라주세요.'}
               actions={blockKind === 'already'
                 ? [
                   { label: '처음으로', light: true, onActivate: () => { setBlock(''); goToScreen('A-05'); } },
