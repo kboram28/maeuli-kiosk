@@ -8,9 +8,10 @@
 //   /admin                              지자체 담당자·제작자 = 대시보드(요약, 최종demo)
 //                                       마트 담당자 = menus[] 중 처음 열리는 메뉴(마트 방문 목록)로 보낸다 — G4 에는 요약 없음
 //   /admin/login                        MA-SC-08a 로그인
-//   /admin/market                       MA-SC-09a 마트 방문 목록
-//   /admin/market/visits/<id>           MA-SC-09b 방문 상세 · 품목 회신
-//   /admin/market/visits/<id>/receipts  MA-SC-09c 수령 기록
+//   /admin/market                       마트 준비 게시판(MB-01) — 가장 가까운 방문을 바로 연다 (11/03 PM v3 · 마트 메뉴 첫 화면)
+//   /admin/market/list                  MA-SC-09a 마트 방문 목록 (G4-03) — 게시판 [목록으로]에서만 들어옴
+//   /admin/market/visits/<id>           마트 준비 게시판 — 그 방문 (?view=resident 이면 주민별 꾸러미 MB-02)
+//   /admin/market/visits/<id>/receipts  옛 수령 기록(09c) 주소 → 게시판으로 돌려보냄 (PM v3: 회신·수령 숨김, 코드는 그대로)
 //   /admin/members (?village=)          회원 목록 (마을별 탭)
 //   /admin/members/new                  회원 등록
 //   /admin/members/<id>                 회원 상세 (?unlock=1 → 잠금 해제 팝업)
@@ -32,6 +33,8 @@ export function parseRoute(pathname = window.location.pathname, search = window.
     if (!fourth) return { name: 'marketVisit', params: { visitId: third }, query };
   }
   if (first === 'market' && !second) return { name: 'market', params: {}, query };
+  // 11/03 PM v3: 방문 목록은 게시판 [목록으로]에서만 — 마트 메뉴는 게시판을 바로 연다
+  if (first === 'market' && second === 'list' && !third) return { name: 'marketList', params: {}, query };
   if (first === 'members' && second === 'new') return { name: 'memberNew', params: {}, query };
   if (first === 'members' && second) return { name: 'memberDetail', params: { id: second }, query };
   if (first === 'help' && second) return { name: 'helpDetail', params: { helpRequestId: second }, query };
@@ -58,7 +61,7 @@ export function navigate(to, { replace = false } = {}) {
  * 여기에 없는 값(서버가 새로 추가한 메뉴)도 이름 그대로 흐리게 보여 준다.
  */
 export const MENU_DEFS = {
-  market_dashboard: { label: '마트', path: '/admin/market', routes: ['market', 'marketVisit', 'marketReceipts'] },
+  market_dashboard: { label: '마트', path: '/admin/market', routes: ['market', 'marketList', 'marketVisit', 'marketReceipts'] },
   members: { label: '회원', path: '/admin/members', routes: ['members', 'memberNew', 'memberDetail'] },
   info_change_requests: { label: '잠금 해제', path: '/admin/unlock-requests', routes: ['unlockRequests'] },
   accounts: { label: '권한 관리', path: '/admin/accounts', routes: ['accounts'] },   // 🆕 제작자 메뉴(백엔드 추가 후)

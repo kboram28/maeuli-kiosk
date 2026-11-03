@@ -1,0 +1,325 @@
+// src/admin/screens/MarketBoardScreen.jsx
+// ─────────────────────────────────────────────────────────────────────────────
+// 마트 준비 게시판 (보기 전용) — Figma 관리자 대시보드 [G4화면] MB-01·02·03 · PM 11/03 「마트 화면 단순화 v3」
+//   마트 메뉴 첫 화면. 사장님은 목록만 보고 물건을 사 온다. 누르거나 입력해서 서버를 바꾸는 것은 없다.
+//   · MB-01 품목별 가져올 물건(마감) · MB-02 주민별 꾸러미 · MB-03 다음 방문(요청 받는 중, 회색 숫자)
+//   · [인쇄하기] → MB-04 A4 한 장 (MarketPrintSheet, 인쇄할 때만 보임)
+//   API: MKT-08 방문 목록 1번 + MKT-10 pickup-list (이번 방문 · 다음 방문) — 새 API 없음
+//   회신·수령 화면(MarketVisitScreen · MarketReceiptsScreen)은 지우지 않고 라우트만 끊었다(PM: 코드는 그대로, 안 보이게).
+//   [수령 기록으로] · [지난 방문 기록 →](MB-05 보류)은 만들지 않는다.
+// ─────────────────────────────────────────────────────────────────────────────
+import { useEffect, useMemo, useState } from 'react';
+import { getPickupList, listMarketVisits } from '../adminApi';
+import { formatVisitDate, textMatch, todaySeoul } from '../adminFormat';
+import { navigate } from '../adminRoutes';
+import { Badge, Button, useAsync } from '../AdminUi';
+import {
+  boardCounts, boardProductRows, boardResidentCards, formatDeadline, lateOrders, pageOf,
+  pickBoardVisits, qtyText, shortDate, visitChipText,
+} from '../marketBoard';
+import { Choice, VisitStatusBadge } from './marketParts';
+import MarketPrintSheet from './MarketPrintSheet';
+
+/** 보기 이름 → 제목 뒷부분 */
+const VIEW_TITLE = { item: '가져올 물건', resident: '주민별 꾸러미' };
+
+export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
+  const view = viewParam === 'resident' ? 'resident' : 'item';   // 주소 ?view=resident 로 새로고침해도 유지
+
+  // 방문 목록 → 칩 두 개(이번 방문 · 같은 마트 다음 방문)는 오늘 기준으로 고정하고, 보고 있는 방문만 주소로 바꾼다
+  //   (Figma MB-03: 다음 방문을 보고 있어도 「이번 방문」 칩은 그대로, 「다음 방문」 칩이 선택됨)
+  const data = useAsync(async () => {
+    const { visits = [] } = await listMarketVisits();
+    const today = todaySeoul();
+    const base = pickBoardVisits(visits, today);                       // 칩 기준
+    const current = visitId ? visits.find((v) => v.visit_id === visitId) ?? null : base.current;
+    if (!current) return { current: null };
+    const inChips = [base.current, base.next].some((v) => v?.visit_id === current.visit_id);
+    // 목록에서 칩 밖의 방문(지난 방문 등)을 열었으면 그 방문 칩 하나만 보인다
+    const chips = inChips
+      ? [{ visit: base.current, which: 'current' }, base.next && { visit: base.next, which: 'next' }].filter(Boolean)
+      : [{ visit: current, which: 'only' }];
+    const next = pickBoardVisits(visits, today, current.visit_id).next;   // 이 방문 다음(마감 뒤 주문이 넘어간 곳)
+    const prev = [...visits]                                              // 이 방문 바로 앞(마감 뒤 주문이 넘어온 곳)
+      .filter((v) => v.status?.code !== 'CANCELLED' && v.mart_name === current.mart_name && v.visit_date < current.visit_date)
+      .sort((a, b) => b.visit_date.localeCompare(a.visit_date))[0] ?? null;
+    // 필요한 pickup-list 만 한 번씩 (보고 있는 방문 · 칩 숫자용 · 다음 방문). 보고 있는 방문 말고는 실패해도 화면은 보인다
+    const ids = [...new Set([current.visit_id, ...chips.map((c) => c.visit.visit_id), next?.visit_id].filter(Boolean))];
+    const lists = await Promise.all(ids.map((id) => (id === current.visit_id
+      ? getPickupList(id)
+      : getPickupList(id).catch(() => null))));
+    const byId = Object.fromEntries(ids.map((id, i) => [id, lists[i]?.residents ?? []]));
+    return { current, next, prev, chips, byId };
+  }, [visitId]);
+
+  const [itemQ, setItemQ] = useState('');         // 찾기 글자는 보기마다 따로, 화면에만 둔다
+  const [residentQ, setResidentQ] = useState('');
+  const [page, setPage] = useState(0);
+
+  const current = data.data?.current ?? null;
+  const next = data.data?.next ?? null;
+  const prevVisit = data.data?.prev ?? null;
+  const chips = data.data?.chips ?? [];
+  const byId = data.data?.byId ?? {};
+  const residents = useMemo(() => (current ? byId[current.visit_id] ?? [] : []), [byId, current]);
+  const nextResidents = useMemo(() => (next ? byId[next.visit_id] ?? [] : []), [byId, next]);
+
+  const isOpen = current?.status?.code === 'OPEN';           // 요청 받는 중 → MB-03 모양(회색 숫자·인쇄 꺼짐)
+
+  const rows = useMemo(() => boardProductRows(residents), [residents]);
+  const cards = useMemo(() => boardResidentCards(residents), [residents]);
+  const counts = useMemo(() => boardCounts(residents), [residents]);
+  // 마감 뒤 주문: 이번 방문 화면 = 다음 방문으로 넘어간 주문 / 다음 방문 화면 = 이전 방문 마감 뒤 들어온 주문
+  //  (지금 관리자 API에 order_deadline_at 이 없어 둘 다 빈 목록 → 주황 띠·주황 글자 안 보임)
+  const movedOut = useMemo(() => lateOrders(current, nextResidents), [current, nextResidents]);
+  const movedIn = useMemo(() => lateOrders(prevVisit, residents), [prevVisit, residents]);
+  const lateKeys = useMemo(() => new Map(movedIn.map((o) => [o.memberKey, o.time])), [movedIn]);
+
+  const shownRows = rows.filter((r) => textMatch(r.name, itemQ));
+  const shownCards = cards.filter((c) => textMatch(c.label, residentQ));
+  const cardPage = pageOf(shownCards, page);
+
+  // 찾기·보기·방문이 바뀌면 주민 카드는 1쪽부터
+  useEffect(() => { setPage(0); }, [residentQ, view, visitId]);
+
+  const go = (id, v = view) => navigate(`/admin/market/visits/${id}${v === 'resident' ? '?view=resident' : ''}`);
+  const setView = (v) => {
+    if (!current) return;
+    // 보기 바꾸기는 기록을 남기지 않고 주소만 바꾼다(뒤로 가기가 보기 전환으로 채워지지 않게)
+    navigate(`/admin/market/visits/${current.visit_id}${v === 'resident' ? '?view=resident' : ''}`, { replace: true });
+  };
+
+  // ── 불러오기 상태 ──
+  if (data.loading && !data.data) return <p className="adm-state">가져올 물건을 불러오는 중…</p>;
+  if (data.error) {
+    return (
+      <div className="adm-state adm-state--error">
+        <p>{data.error.status === 403 ? '이 계정으로는 이 방문을 볼 수 없어요.' : '불러오지 못했어요.'}</p>
+        {data.error.status !== 403 && <Button tone="ghost" small onClick={data.reload}>다시 시도</Button>}
+      </div>
+    );
+  }
+  if (!current) {
+    return (
+      <div className="adm-stack">
+        <p className="adm-state">예정된 방문이 없어요.</p>
+        <div><Button tone="ghost" onClick={() => navigate('/admin/market/list')}>목록으로</Button></div>
+      </div>
+    );
+  }
+
+  const deadlineText = formatDeadline(current.order_deadline_at);   // 지금은 '' (관리자 API에 칸 없음)
+  const doneLike = !isOpen;                                         // 마감·방문 완료는 MB-01 모양
+
+  return (
+    <>
+      <div className="adm-mb adm-mb-screen">
+        {/* (1) 제목 줄 — Jua 26 + 서버 상태 배지 + [목록으로] [인쇄하기] */}
+        <div className="adm-title-row">
+          <h1 className="adm-page-title">
+            {`${shortDate(current.visit_date)} ${current.mart_name ?? ''} 방문 · ${VIEW_TITLE[view]}`}
+          </h1>
+          <VisitStatusBadge status={current.status} />
+          <span className="adm-grow" />
+          <Button tone="ghost" onClick={() => navigate('/admin/market/list')}>목록으로</Button>
+          <Button tone="secondary" disabled={isOpen} title={isOpen ? '인쇄는 마감 뒤에 할 수 있어요' : undefined}
+            onClick={() => window.print()}>인쇄하기</Button>
+        </div>
+
+        {/* (2) 방문 고르기 — 이번 방문 · 다음 방문(같은 마트) 두 칩만. 지난 방문 칩 없음(MB-05 보류) */}
+        <div className="adm-mb-row">
+          {chips.map(({ visit, which }) => (
+            <Choice key={visit.visit_id} on={visit.visit_id === current.visit_id} onClick={() => go(visit.visit_id)}>
+              {which === 'only'
+                ? visitChipText(visit, byId[visit.visit_id], 'current').replace(/^이번 방문/, '방문')
+                : visitChipText(visit, byId[visit.visit_id], which)}
+            </Choice>
+          ))}
+        </div>
+
+        {/* (3) 방문 정보 3칸 — 받는 곳·시간 · 요청 마감 · 없는 물건은 */}
+        <div className="adm-mb-info">
+          <div className="adm-mb-info__cell">
+            <span className="adm-mb-info__label">받는 곳·시간</span>
+            {/* 관리자 API에 arrival_time_text 가 아직 없어 방문 날짜로 대신. BE가 넣으면 서버 값이 보인다 */}
+            <strong className="adm-mb-info__value is-green">{current.arrival_time_text ?? `${formatVisitDate(current.visit_date)} 방문`}</strong>
+          </div>
+          <div className="adm-mb-info__cell">
+            <span className="adm-mb-info__label">요청 마감</span>
+            {/* order_deadline_at 이 없으면 서버 상태 글자(요청 마감·요청 받는 중)로 대신 */}
+            <strong className="adm-mb-info__value">{deadlineText || current.status?.label || '—'}</strong>
+            <span className="adm-mb-info__sub">마감 뒤 주문은 다음 방문으로 담겨요</span>
+          </div>
+          <div className="adm-mb-info__cell">
+            <span className="adm-mb-info__label">없는 물건은</span>
+            <strong className="adm-mb-info__value is-orange">받는 날 주민께 말씀해 주세요</strong>
+          </div>
+        </div>
+
+        {/* (4) 안내 띠 — 마감: 파랑 / 요청 받는 중: 노랑(MB-03) */}
+        {doneLike ? (
+          <div className="adm-mb-guide">
+            {view === 'item'
+              ? '보기 전용이에요. 주민이 주문한 물건을 준비해서 방문일에 가져오시면 돼요. 돈은 물건을 건넬 때 받아요.'
+              : '주민마다 한 봉투로 담아 오시면 돼요. 같은 주민이 여러 번 주문했으면 한 꾸러미로 모아 보여 줘요.'}
+          </div>
+        ) : (
+          <div className="adm-mb-guide is-open">
+            {`아직 주문을 받고 있어요${deadlineText ? ` · ${deadlineText} 마감` : ''} · 수량이 바뀔 수 있으니 마감 뒤에 다시 확인해 주세요. 인쇄는 마감 뒤에 할 수 있어요.`}
+          </div>
+        )}
+
+        {/* (5) 주황 띠 — 마감 뒤 주문 (order_deadline_at 이 있어야 보임) */}
+        {doneLike && movedOut.length > 0 && next && (
+          <div className="adm-mb-late">
+            <span className="adm-grow">
+              {`마감(${deadlineText}) 뒤 들어온 주문 ${movedOut.length}건(${[...new Set(movedOut.map((o) => o.label))].join(' · ')})은 이 방문이 아니라 다음 방문 ${shortDate(next.visit_date)}에 담겼어요. 이번에 가져올 물건에는 들어 있지 않아요.`}
+            </span>
+            <Button tone="ghost" onClick={() => go(next.visit_id)}>다음 방문 보기</Button>
+          </div>
+        )}
+        {isOpen && movedIn.length > 0 && prevVisit && (
+          <div className="adm-mb-late">
+            {`이번 방문(${shortDate(prevVisit.visit_date).slice(0, 5)}) 마감 뒤에 들어온 주문 ${movedIn.length}건이 여기에 담겼어요 — ${movedIn.map((o) => `${o.label} ${o.time}`).join(' · ')} (표에서 주황 글자)`}
+          </div>
+        )}
+
+        {/* (6) 숫자 배지 */}
+        <div className="adm-mb-row adm-mb-row--tight">
+          {view === 'item' ? (
+            <>
+              <Badge tone="blue">{isOpen ? `지금까지 주문 ${counts.orders}건` : `주문 ${counts.orders}건`}</Badge>
+              <Badge tone="blue">{`주민 ${counts.members}명`}</Badge>
+              <Badge tone="blue">{`물건 ${counts.products}가지`}</Badge>
+            </>
+          ) : (
+            <>
+              <Badge tone="blue">{`주민 ${cards.length}명`}</Badge>
+              <Badge tone="blue">{`꾸러미 ${cards.length}개`}</Badge>
+            </>
+          )}
+          {isOpen && movedIn.length > 0 && <Badge tone="cream">{`마감 뒤 넘어온 주문 ${movedIn.length}건`}</Badge>}
+          {counts.cancelled > 0 && <Badge>{`주민 취소 ${counts.cancelled}개 빼고 셈`}</Badge>}
+        </div>
+
+        {/* (7) 보기 · 찾기 */}
+        <div className="adm-mb-row">
+          <Choice on={view === 'item'} onClick={() => setView('item')}>품목별 가져올 물건</Choice>
+          <Choice on={view === 'resident'} onClick={() => setView('resident')}>주민별 꾸러미</Choice>
+          <span className="adm-grow" />
+          <label className="adm-mb-search">
+            <span aria-hidden="true">⌕</span>
+            {view === 'item' ? (
+              <input value={itemQ} onChange={(e) => setItemQ(e.target.value)} placeholder="품목 이름으로 찾기" aria-label="품목 이름으로 찾기" />
+            ) : (
+              <input value={residentQ} onChange={(e) => setResidentQ(e.target.value)} placeholder="주민 이름으로 찾기" aria-label="주민 이름으로 찾기" />
+            )}
+          </label>
+        </div>
+
+        {/* (8) 본문 — 품목별 표 / 주민별 카드 */}
+        {!residents.length ? (
+          <p className="adm-state">이 방문에 들어온 주문이 없어요.</p>
+        ) : view === 'item' ? (
+          <ProductTable rows={shownRows} open={isOpen} lateKeys={lateKeys}
+            empty={rows.length > 0 && !shownRows.length} onClear={() => setItemQ('')} />
+        ) : (
+          <ResidentCards pageData={cardPage} open={isOpen} setPage={setPage}
+            empty={cards.length > 0 && !shownCards.length} onClear={() => setResidentQ('')} />
+        )}
+
+        {view === 'item' && doneLike && rows.length > 0 && (
+          <p className="adm-mb-note">가져올 수량 = 주민이 취소한 물건을 뺀 합계 · 마감 뒤로 더 바뀌지 않아요</p>
+        )}
+      </div>
+
+      {/* (9) 인쇄용 A4 — 화면에서는 숨기고 window.print() 때만 보인다 */}
+      <MarketPrintSheet visit={current} rows={rows} cards={cards} counts={counts}
+        movedOut={movedOut} next={next} deadlineText={deadlineText} />
+    </>
+  );
+}
+
+/** MB-01·03 품목별 표 — 분류 110 · 품목 260 · 수량 140 · 주문한 주민 120 · 주민별 수량 나머지 */
+function ProductTable({ rows, open, lateKeys, empty, onClear }) {
+  if (empty) {
+    return (
+      <div className="adm-state">
+        <p>조건에 맞는 품목이 없어요.</p>
+        <Button tone="ghost" small onClick={onClear}>찾기 지우기</Button>
+      </div>
+    );
+  }
+  return (
+    <table className="adm-table adm-table--box adm-mb-table">
+      <colgroup><col style={{ width: 110 }} /><col style={{ width: 260 }} /><col style={{ width: 140 }} /><col style={{ width: 120 }} /><col /></colgroup>
+      <thead>
+        <tr><th>분류</th><th>품목</th><th>{open ? '지금까지 수량' : '가져올 수량'}</th><th>주문한 주민</th><th>주민별 수량</th></tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.key}>
+            <td>{r.category}</td>
+            <td><strong>{r.name}</strong></td>
+            <td><span className={`adm-mb-qty${open ? ' is-open' : ''}`}>{qtyText(r.quantity, r.unit)}</span></td>
+            <td>{`${r.memberCount}명`}</td>
+            <td>
+              {r.perMember.map((m, i) => {
+                const late = lateKeys.get(m.key);
+                return (
+                  <span key={m.key} className={late ? 'adm-mb-late-text' : undefined}>
+                    {i > 0 && ' · '}{`${m.label} ${m.qty}`}{late && ` (마감 뒤 ${late})`}
+                  </span>
+                );
+              })}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** MB-02 주민별 꾸러미 — 3열 카드, 한 쪽 6명, 넘치면 쪽 넘김(스크롤 없음) */
+function ResidentCards({ pageData, open, setPage, empty, onClear }) {
+  if (empty) {
+    return (
+      <div className="adm-state">
+        <p>조건에 맞는 주민이 없어요.</p>
+        <Button tone="ghost" small onClick={onClear}>찾기 지우기</Button>
+      </div>
+    );
+  }
+  const { items, page, pageCount } = pageData;
+  return (
+    <>
+      <div className="adm-mb-cards">
+        {items.map((c) => (
+          <section key={c.key} className="adm-mb-card">
+            <div className="adm-mb-card__head">
+              <span className="adm-mb-card__name">{c.label}</span>
+              <span className="adm-grow" />
+              <Badge tone="green">{`물건 ${c.lines.length}가지`}</Badge>
+            </div>
+            <span className="adm-mb-card__sub">{[`주문 ${c.orderCount}건`, ...c.orderTimes].join(' · ')}</span>
+            <hr className="adm-mb-card__line" />
+            {c.lines.map((l) => (
+              <div key={l.key} className="adm-mb-card__item">
+                <span>{l.name}</span>
+                <span className="adm-grow" />
+                <strong className={open ? 'is-open' : undefined}>{qtyText(l.quantity, l.unit)}</strong>
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+      {pageCount > 1 && (
+        <div className="adm-mb-pager">
+          <Button tone="ghost" small disabled={page === 0} onClick={() => setPage(page - 1)}>이전</Button>
+          <span>{`${page + 1} / ${pageCount}쪽`}</span>
+          <Button tone="ghost" small disabled={page >= pageCount - 1} onClick={() => setPage(page + 1)}>다음</Button>
+        </div>
+      )}
+    </>
+  );
+}
