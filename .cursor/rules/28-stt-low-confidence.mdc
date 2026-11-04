@@ -1,0 +1,55 @@
+---
+description: STT 낮은 신뢰도(low_confidence) — 키워드창 안에서 「제가 이렇게 들었어요」 확인, [다시 말하기], 잠금 화면은 다시 듣기, 연속 실패 쉬기 문구
+globs: frontend/src/api/speech.js, frontend/src/kiosk/voice/**, frontend/src/kiosk/ai/**, frontend/src/components/AiKeywordBar.jsx, frontend/src/styles/keywordBar.css, frontend/src/mocks/**
+alwaysApply: false
+---
+# STT 낮은 신뢰도 확인 (2026-11-04)
+
+> 시안: Figma TIuhAYv1P28tlAB5Km1h1b 07 섹션 2765:24349 — 컴포넌트 2765:24374 (인식 문장 확인 2765:24352 / 다시 듣기 2765:24362)
+> BE: POST /api/stt 가 글자가 있으면 신뢰도 0.5 미만도 200 { text, confidence, low_confidence, stt_transcript_id }. 빈 음성은 422 그대로.
+
+## 1. 언제
+- low_confidence === true 일 때만 이 규칙. false 거나 값이 없으면 지금 흐름(키워드 → 확인창) 그대로.
+- stt_transcript_id 는 turn 에 보관만 한다. 어디에도 보내지 않는다.
+
+## 2. 일반 화면 — 키워드창 안에서 확인 (새 팝업 없음)
+- 키워드 API(/api/ai/keywords · mockKeywords)를 부르지 않는다. 칩 없음.
+  // 왜: 확실하지 않은 문장에서 키워드를 뽑으면 틀린 칩이 확실해 보인다
+- 표시(펼침 772×248 그대로):
+  - 칩 칸 자리: 「제가 이렇게 들었어요」
+  - 문장 칸: 들은 글자 그대로. 길면 지금처럼 옆으로 흐른다. 스크롤·줄바꿈 없음.
+  - [맞아요] 563,35 — 지금 [맞아요]와 같음 → 원문 그대로 runAiTurn 1번
+  - [다시 말하기] 563,135 — [접기] 자리. 누르면 문장을 비우고 새로 듣는다. 이때 [접기]는 없다.
+- [다시 말하기] 뒤 듣는 동안: 윗줄 「다시 말씀해 주세요」, 아랫줄 「듣고 있어요」, 오른쪽 음성 파형(막대 5개, 움직임 줄이기 설정이면 멈춤).
+- 확인 중에는 마이크를 열지 않는다(26번 7과 같음). 27번 5초 대답 듣기도 하지 않는다(confirm_text 가 없으므로).
+
+## 3. 빠져나가는 길
+- 상단 AI 버튼: 문장을 버리고 새로 듣는다(지금 그대로). 실패로 세지 않는다.
+- 키워드창 밖을 터치하거나 화면이 바뀌면 낮은 신뢰도 문장은 버린다(dropPending). [맞아요]는 다시 나오지 않는다.
+  // 왜: 확실하지 않은 문장이 다른 화면까지 따라가 [맞아요]로 엉뚱한 일이 실행되면 안 된다
+  - 일반(신뢰도 높은) 확인 문장은 지금처럼 남긴다.
+
+## 4. 잠금·칩만·회원가입 화면 — 문장을 띄우지 않는다
+- 대상: KEYWORD_LOCKED_SCREENS + KEYWORD_CHIPS_ONLY_SCREENS + NO_CONFIRM_SCREENS (keywordConfig.js 의 LOW_CONFIDENCE_RETRY_SCREENS 한 곳)
+- 낮은 신뢰도면 문장을 띄우지 않고, 입력칸에도 넣지 않고(A-11·A-12), AI 로도 보내지 않는다.
+  「잘 못 들었어요. 다시 말씀해 주세요.」를 읽고 다시 듣는다 — 422 빈 음성과 같은 길.
+  // 왜: 이 화면들은 키워드창을 펼치지 않거나 원문을 보이지 않아 [맞아요]를 누를 수 없다
+- VITE_KEYWORD_CONFIRM=false 로 확인창을 끈 경우도 같은 길.
+
+## 5. 연속 실패 — 2번이면 쉰다
+- 실패로 센다(failStreak +1): 422 빈 음성 · 낮은 신뢰도 → [다시 말하기] · 4번의 자동 다시 듣기
+- 세지 않는다: 상단 AI 버튼으로 새로 듣기
+- [맞아요]로 실행되면 0으로 돌린다(지금 그대로).
+- 2번째 실패에서는 다시 하라는 말 대신 「잘 못 들었어요. 화면을 눌러서 하셔도 돼요.」를 읽고 쉰다(intent 'rest'). 키워드창은 비운다.
+  // 왜: 「다시 말씀해 주세요」라고 해 놓고 마이크를 닫으면 앞뒤가 안 맞는다
+
+## 6. 27번 확인 대답(응/아니)과의 관계
+- 확인 대답(5초 듣기)에서 받은 글자가 low_confidence 면 그 글자를 쓰지 않고 「모름(other)」으로 본다.
+  // 왜: 「응」을 잘못 알아들어 실행되면 되돌리기 어렵다
+
+## 7. 숫자·문구는 keywordConfig.js 한 곳
+- LOW_CONFIDENCE_RETRY_SCREENS · LOW_CONFIDENCE_HEARD_LINE '제가 이렇게 들었어요' · LOW_CONFIDENCE_RETRY_TITLE '다시 말씀해 주세요'
+- STT_RETRY_LINE '잘 못 들었어요. 다시 말씀해 주세요.' · STT_REST_LINE '잘 못 들었어요. 화면을 눌러서 하셔도 돼요.'
+
+## 8. 변경 로그
+- 2026-11-04 — 처음 만듦(BE STT low_confidence 회신 · AI-032 시안 · Front 결정 5건)

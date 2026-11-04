@@ -11,6 +11,7 @@ alwaysApply: false
 - 순서: 확인창 열림 → `confirm_text` 를 소리로 읽음(자막 포함) → **소리가 다 끝난 뒤** 마이크를 연다.
   // 왜: 키오스크 소리가 녹음되면 안 된다
 - 듣지 않는 곳: 잠금 화면(`KEYWORD_LOCKED_SCREENS`), 터치 전용 화면(`TOUCH_ONLY_SCREENS`), 확인을 쓰지 않는 화면(`NO_CONFIRM_SCREENS`), 듣기를 막는 팝업이 떠 있을 때. 이때는 질문만 읽고 버튼을 기다린다.
+- 대답 글자가 STT 낮은 신뢰도(low_confidence)면 모름으로 본다 — 28-stt-low-confidence.mdc 6
 
 ## 2. 얼마나 듣나
 - **5초 = 말을 시작하기까지 기다리는 시간**이다(`CONFIRM_ANSWER_WAIT_MS`). 5초 안에 말을 시작하면 말이 끝날 때까지 듣는다(보통 듣기와 같은 끝 판단).
