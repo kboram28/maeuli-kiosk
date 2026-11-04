@@ -7,6 +7,7 @@ import {
   expand,
   getKeywordBar,
   resetKeywordBar,
+  showListening,
 } from './keywordStore';
 
 const turn = { text: '이번 주 이장님 공지가 뭐야?', intent: 'NOTICE_BROWSE', keywords: [] };
@@ -39,6 +40,16 @@ describe('키워드 확인 상태', () => {
     expect(getKeywordBar().turn?.text).toBe('다음 문장');
     confirmYes();
     await expect(second).resolves.toBe('yes');
+  });
+
+  it('화면이 D-06 일 때 showListening(\'D-06\') → open 이 true', () => {
+    showListening('D-06');
+    expect(getKeywordBar().open).toBe(true);
+  });
+
+  it('화면이 A-09 일 때 showListening(\'A-09\') → open 이 false (잠금 유지)', () => {
+    showListening('A-09');
+    expect(getKeywordBar().open).toBe(false);
   });
 
   it('버리면 dropped 이고 문장은 남으며 맞아요 조건은 꺼진다', async () => {

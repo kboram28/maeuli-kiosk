@@ -346,15 +346,13 @@ function HistoryPanel({
   return (
     <div className="market-order-layer">
       {/* D-06 신청내역. Figma 2347:38345. 방문마다 물건과 상태를 펼쳐 보여 준다. */}
-      {/* 왜: 26-ai-keyword-bar.mdc 3번 — 신청내역은 동그라미만 보이고 마이크는 멈춘다 */}
-      {/* 왜: 26-ai-keyword-bar 3번 — D-06은 듣고, 펼침은 KEYWORD_LOCKED·data-keyword-icon으로 막는다 */}
+      {/* 왜: 26-ai-keyword-bar 3번(11/03) — D-06은 듣고, 말하면 칩만 펼친다 */}
       <div
         className="market-record-card"
         role="dialog"
         aria-modal="true"
         aria-labelledby="market-record-title"
         data-voice-allowed
-        data-keyword-icon
         inert={locked ? '' : undefined}
       >
         <AccessibleText id="market-record-title" className="market-record-title">내 공동구매 신청내역</AccessibleText>
@@ -1970,10 +1968,11 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               ) : null}
               {aiCancel ? (
                 <div className="home-modal-layer" role="presentation">
-                  {/* 왜: 확인 팝업은 음성 예외가 아니다 — data-voice-allowed를 붙이지 않아 마이크를 멈춘다 */}
+                  {/* 왜: 확인 팝업은 듣지 않는다(data-voice-allowed 없음). 대신 동그라미는 보인다(data-keyword-icon, 11/03) */}
                   <div
                     className="home-modal market-cancel-modal"
                     data-geometry-lock
+                    data-keyword-icon
                     role="dialog"
                     aria-modal="true"
                     aria-labelledby="market-cancel-title"

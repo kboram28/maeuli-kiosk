@@ -53,6 +53,20 @@ describe('blockingDialogOpen', () => {
     expect(coveringDialogOpen()).toBe(false);
   });
 
+  it('D-06(voice-allowed) + 확인 팝업(keyword-icon) 2겹 → covering false · blocking true', () => {
+    addDialog({ voiceAllowed: true });
+    addDialog({ keywordIcon: true });
+    expect(coveringDialogOpen()).toBe(false);
+    expect(blockingDialogOpen()).toBe(true);
+  });
+
+  it('장바구니(voice-allowed) + 뺄까요(keyword-icon) 2겹 → covering false · blocking true', () => {
+    addDialog({ voiceAllowed: true });
+    addDialog({ keywordIcon: true });
+    expect(coveringDialogOpen()).toBe(false);
+    expect(blockingDialogOpen()).toBe(true);
+  });
+
   it('D-06 + 일반 취소 확인 dialog → 듣기 차단', () => {
     addDialog({ voiceAllowed: true, keywordIcon: true });
     addDialog();

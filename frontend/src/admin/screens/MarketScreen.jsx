@@ -3,7 +3,8 @@
 //   API-MKT-08 GET /api/admin/market/visits
 //   · 표: 방문일 · 마트 · 상태(서버 status.label 그대로) · 요청 품목 · 열기 ›
 //   · 오늘 / 다가오는 방문(가까운 날이 위) / 지난 방문(최근이 위) — 이 컴퓨터 날짜로 나눈다
-//   · 줄 전체를 누르면 09b 방문 상세
+//   · 줄 전체를 누르면 그 방문의 마트 준비 게시판(MB-01) — 11/03 PM v3
+//   · 11/03부터 주소는 /admin/market/list (마트 메뉴는 게시판을 바로 연다)
 //   상태 문구: 빈 「예정된 방문이 없어요.」 · 처리 중 「방문 일정을 불러오는 중…」
 //             403 「이 계정으로는 마트 방문을 볼 수 없어요. 마트 담당 계정으로 로그인해 주세요.」
 //             그 밖 「방문 일정을 불러오지 못했어요.」 [다시 시도] · 401 은 AdminApp 이 08a 로 보냄
@@ -25,7 +26,7 @@ export default function MarketScreen() {
         <span className="adm-grow" />
         <Button tone="secondary" onClick={visits.reload} disabled={visits.loading}>새로고침</Button>
       </div>
-      <p className="adm-muted adm-small">줄을 누르면 그 방문의 상세(품목 회신)로 가요. 오늘 · 다가오는 방문 · 지난 방문은 이 컴퓨터 날짜로 나눠요.</p>
+      <p className="adm-muted adm-small">줄을 누르면 그 방문의 가져올 물건을 봐요. 오늘 · 다가오는 방문 · 지난 방문은 이 컴퓨터 날짜로 나눠요.</p>
 
       {visits.loading && <p className="adm-state">방문 일정을 불러오는 중…</p>}
       {visits.error && (

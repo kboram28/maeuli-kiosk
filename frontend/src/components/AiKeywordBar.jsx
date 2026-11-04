@@ -8,6 +8,7 @@ import {
   CHIP_EDGE_OPACITY,
   CHIP_WINDOW_PX,
   FLOW_GAP_PX,
+  KEYWORD_CHIPS_ONLY_SCREENS,
   KEYWORD_LOCKED_SCREENS,
   SENTENCE_FLOW_PX_PER_SEC,
 } from '../kiosk/ai/keywordConfig';
@@ -210,6 +211,8 @@ export default function AiKeywordBar() {
   const revealedRef = useRef(0);
   const rowRef = useRef(null);
   const locked = KEYWORD_LOCKED_SCREENS.includes(screen);
+  // 왜: D-06은 펼치되 원문 문장은 보이지 않게 칩만 그린다(11/03)
+  const chipsOnly = KEYWORD_CHIPS_ONLY_SCREENS.includes(screen);
 
   useEffect(() => {
     if (bar.open) {
@@ -236,17 +239,19 @@ export default function AiKeywordBar() {
   useLayoutEffect(() => {
     if (!sentenceActive) return;
     // 왜: 문장·단계가 바뀌거나 다시 펼치면 칩을 처음부터 숨긴다
-    const target = reduced && heard ? chips.length : 0;
+    // 왜: 문장 칸을 비우면 흐름이 없어 칩이 영영 안 나온다
+    const target = (reduced || chipsOnly) && heard ? chips.length : 0;
     if (revealedRef.current !== target) {
       revealedRef.current = target;
       setRevealedCount(target);
     }
-  }, [sentenceActive, reduced, heard, chips.length, flowKey]);
+  }, [sentenceActive, reduced, chipsOnly, heard, chips.length, flowKey]);
 
   const onFrame = ({ trackX, firstPassDone, spans }) => {
     const total = heard ? chips.length : 0;
     // 왜: 반복할 때마다 칩이 사라졌다 나타나면 어르신이 혼란스럽다. 한 번 다 들은 뒤에는 결과를 그대로 보여 준다
-    const next = reduced || firstPassDone
+    // 왜: 문장 칸을 비우면 흐름이 없어 칩이 영영 안 나온다
+    const next = reduced || chipsOnly || firstPassDone
       ? total
       : revealedCountAt({
         trackX,
@@ -327,10 +332,15 @@ export default function AiKeywordBar() {
           <button type="button" className="kw-fold" data-voice-control onClick={() => collapse()}>
             접기
           </button>
-          <div className="kw-sentence">
-            <SentenceTrack flowKey={flowKey} active={sentenceActive} reduced={reduced} onFrame={onFrame}>
-              {sentenceNodes(bar)}
-            </SentenceTrack>
+          {/* 왜: 칩만 보이는 화면은 원문 대신 「이렇게 들었어요」만 두고, 키워드가 없으면 칩 칸과 같은 말을 두 번 쓰지 않는다 */}
+          <div className={`kw-sentence${chipsOnly && heard ? ' is-static' : ''}`}>
+            {chipsOnly && heard
+              ? <p className="kw-sentence-static">{chips.length > 0 ? '이렇게 들었어요' : ''}</p>
+              : (
+                <SentenceTrack flowKey={flowKey} active={sentenceActive} reduced={reduced} onFrame={onFrame}>
+                  {sentenceNodes(bar)}
+                </SentenceTrack>
+              )}
           </div>
         </div>
       ) : (
