@@ -4,7 +4,7 @@ import { KEYWORD_LOCKED_SCREENS, NO_CONFIRM_SCREENS } from './keywordConfig';
 
 const listeners = new Set();
 
-const EMPTY = { open: false, phase: 'empty', turn: null, pending: false };
+const EMPTY = { open: false, phase: 'empty', turn: null, pending: false, retry: false };
 
 let state = { ...EMPTY };
 let waiter = null;
@@ -17,6 +17,7 @@ function emit() {
     phase: state.phase,
     pending: state.pending,
     turn: state.turn,
+    retry: state.retry === true,
   };
   listeners.forEach((listen) => listen(snap));
 }
@@ -50,6 +51,7 @@ export function getKeywordBar() {
     phase: state.phase,
     pending: state.pending,
     turn: state.turn,
+    retry: state.retry === true,
   };
 }
 
@@ -66,13 +68,14 @@ export function showListening(screen = '') {
 export function showRecognizing() {
   beforeListening = null;
   // 왜: 알아듣는 중에도 잠긴 화면이면 펼침만 막는다
-  state = { ...state, phase: 'recognizing', open: lockedScreen() ? false : true };
+  // 왜: 새 말을 알아듣는 중에는 「다시 말씀해 주세요」 표시를 끈다
+  state = { ...state, phase: 'recognizing', open: lockedScreen() ? false : true, retry: false };
   emit();
 }
 
 /**
  * 문장과 키워드를 보여주고 맞아요·버림·짧은 대답을 기다린다.
- * @returns {Promise<'yes'|'dropped'|{kind:'no'}|{kind:'fix', fix?: string}>}
+ * @returns {Promise<'yes'|'dropped'|{kind:'no'}|{kind:'fix', fix?: string}|{kind:'retry'}>}
  */
 export function askConfirm(turn) {
   beforeListening = null;
@@ -90,8 +93,12 @@ export function askConfirm(turn) {
     cutOff: turn.cutOff === true,
     confirmText: turn.confirmText || null,
     dateCheck: turn.dateCheck || null,
+    // 왜: 낮은 신뢰도 확인과 기록 번호는 창이 열려 있는 동안만 보관하고 서버로 다시 보내지 않는다
+    lowConfidence: turn.lowConfidence === true,
+    confidence: typeof turn.confidence === 'number' ? turn.confidence : null,
+    sttTranscriptId: turn.sttTranscriptId ?? null,
   } : null;
-  state = { open: lockedScreen() ? false : true, phase: 'confirm', pending: true, turn: kept };
+  state = { open: lockedScreen() ? false : true, phase: 'confirm', pending: true, turn: kept, retry: false };
   emit();
   return new Promise((resolve) => {
     waiter = resolve;
@@ -118,6 +125,28 @@ export function answerConfirm(result) {
   resolve(result.kind === 'fix' ? { kind: 'fix', fix: result.fix } : { kind: 'no' });
 }
 
+/**
+ * 낮은 신뢰도에서 [다시 말하기]. 문장을 비우고 다시 듣는 안내로 바꾼다.
+ */
+export function retryLowConfidence() {
+  if (!state.pending || !state.turn?.lowConfidence || !waiter) return;
+  // 왜: [다시 말하기]는 문장을 비우고 「다시 말씀해 주세요 / 듣고 있어요」로 바로 바꾼다(시안 2765:24362)
+  state = { open: true, phase: 'listening', pending: false, turn: null, retry: true };
+  const resolve = waiter;
+  waiter = null;
+  emit();
+  resolve({ kind: 'retry' });
+}
+
+/**
+ * 낮은 신뢰도 문장만 지운다. 일반 확인은 그대로 둔다.
+ */
+export function dropLowConfidence() {
+  if (!state.pending || !state.turn?.lowConfidence) return;
+  // 왜: 확실하지 않은 문장은 터치·화면 이동 때 남기지 않는다(28번 3)
+  resetKeywordBar();
+}
+
 /** 맞아요. 기다리던 확인을 yes 로 끝내고 창을 접는다. */
 export function confirmYes() {
   if (!state.pending || !waiter) return;
@@ -140,6 +169,7 @@ export function dropPending() {
   state = {
     ...state,
     pending: false,
+    retry: false,
     phase: state.turn ? 'sent' : state.phase,
   };
   emit();
@@ -177,7 +207,7 @@ export function resetKeywordBar() {
 /** 듣다가 말이 없거나 실패하면 직전 단계로 되돌리고 접는다. */
 export function cancelListening() {
   if (!beforeListening) return;
-  state = { ...state, phase: beforeListening.phase, open: false };
+  state = { ...state, phase: beforeListening.phase, open: false, retry: false };
   beforeListening = null;
   emit();
 }

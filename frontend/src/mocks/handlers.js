@@ -128,6 +128,34 @@ const newId = (prefix) => `${prefix}-${Date.now().toString().slice(-5)}${seq++}`
 // ─────────────────────────────────────────────────────────────────────────────
 export const handlers = [
 
+  // 왜: 실제 STT 없이 낮은 신뢰도·빈 음성·정상 3가지를 마이크로 시험한다
+  http.post(`${BASE}/stt`, () => {
+    let mode = '';
+    try {
+      mode = localStorage.getItem('maeuliMockStt') || '';
+    } catch {
+      mode = '';
+    }
+    if (mode === 'empty') {
+      return fail(422, 'SPEECH_RECOGNITION_FAILED', 'reprompt',
+        ['잘 못 들었어요. 다시 한번 말씀해 주세요.']);
+    }
+    if (mode === 'low') {
+      return HttpResponse.json({
+        text: '서비스 신청 마감이 언제야',
+        confidence: 0.32,
+        low_confidence: true,
+        stt_transcript_id: 'mock-stt-1',
+      });
+    }
+    return HttpResponse.json({
+      text: '이번 주 공지 알려줘',
+      confidence: 0.91,
+      low_confidence: false,
+      stt_transcript_id: 'mock-stt-2',
+    });
+  }),
+
   // ⚠ SES-06 대기 화면 — MVP API 18개 목록에는 없으나 SC-16이 필요로 한다.
   //   백엔드 확인 전까지 목으로 둔다. 세션 토큰 없이 단말 키만으로 부른다.
   http.get(`${BASE}/idle-panel`, () => {

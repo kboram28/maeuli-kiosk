@@ -8,7 +8,10 @@ import {
   expand,
   getKeywordBar,
   resetKeywordBar,
+  dropLowConfidence,
+  retryLowConfidence,
   showListening,
+  showRecognizing,
 } from './keywordStore';
 
 const turn = { text: '이번 주 이장님 공지가 뭐야?', intent: 'NOTICE_BROWSE', keywords: [] };
@@ -75,6 +78,57 @@ describe('키워드 확인 상태', () => {
     expect(getKeywordBar().phase).toBe('heard');
     expect(getKeywordBar().open).toBe(true);
     await expect(pending).resolves.toEqual({ kind: 'fix', fix: '8일' });
+  });
+
+  it('다시 말하기는 문장을 비우고 듣는 중으로 바꾼다', async () => {
+    const pending = askConfirm({
+      ...turn,
+      lowConfidence: true,
+      confidence: 0.32,
+      sttTranscriptId: 'mock-stt-1',
+    });
+    expect(getKeywordBar().turn.lowConfidence).toBe(true);
+    expect(getKeywordBar().turn.sttTranscriptId).toBe('mock-stt-1');
+    expect(getKeywordBar().turn.confidence).toBe(0.32);
+    retryLowConfidence();
+    const bar = getKeywordBar();
+    expect(bar.phase).toBe('listening');
+    expect(bar.retry).toBe(true);
+    expect(bar.turn).toBeNull();
+    expect(bar.pending).toBe(false);
+    await expect(pending).resolves.toEqual({ kind: 'retry' });
+  });
+
+  it('낮은 신뢰도가 아닌 확인에서는 다시 말하기를 무시한다', async () => {
+    const pending = askConfirm(turn);
+    retryLowConfidence();
+    expect(getKeywordBar().pending).toBe(true);
+    expect(getKeywordBar().retry).toBe(false);
+    expect(getKeywordBar().turn?.text).toBe(turn.text);
+    confirmYes();
+    await expect(pending).resolves.toBe('yes');
+  });
+
+  it('낮은 신뢰도만 버리고 일반 확인은 그대로 둔다', async () => {
+    const low = askConfirm({ ...turn, lowConfidence: true });
+    dropLowConfidence();
+    expect(getKeywordBar().turn).toBeNull();
+    expect(getKeywordBar().pending).toBe(false);
+    await expect(low).resolves.toBe('dropped');
+
+    const normal = askConfirm(turn);
+    dropLowConfidence();
+    expect(getKeywordBar().pending).toBe(true);
+    expect(getKeywordBar().turn?.text).toBe(turn.text);
+    confirmYes();
+    await expect(normal).resolves.toBe('yes');
+  });
+
+  it('알아듣는 중이면 다시 듣기 표시를 끈다', () => {
+    askConfirm({ ...turn, lowConfidence: true });
+    retryLowConfidence();
+    showRecognizing();
+    expect(getKeywordBar().retry).toBe(false);
   });
 
   it('cutOff: true 로 들어온 turn 은 getKeywordBar().turn.cutOff 가 true', () => {
