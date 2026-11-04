@@ -171,7 +171,7 @@ def test_request_invalid_calendar_date(kiosk):
     start_request(kiosk)
     out = kiosk.say("2월 30일에 부탁해")
     assert kiosk.request_info.calls == 0
-    assert out["response"] == "2월 30일은 없는 날짜예요.\n품앗이는 언제 진행하실 건가요?"
+    assert out["response"] == "2월 30일은 없는 날짜예요. 날짜는 내일부터 고를 수 있어요.\n품앗이는 언제 진행하실 건가요?"  # [AI 수정] 261104
 
 
 def test_request_calendar_date_not_guessed(kiosk):  # 달력이 있어야 아는 날은 GPT 가 비워 두고 날짜로 다시 묻는다
@@ -215,7 +215,7 @@ def test_request_day_only_missing_day_is_not_moved_to_next_month(kiosk, monkeypa
     out = kiosk.say("31일에 해줘")
     assert kiosk.request_info.calls == 0
     assert "work_date" not in out["pumasi_request_state"]
-    assert out["response"] == "11월 31일은 없는 날짜예요.\n품앗이는 언제 진행하실 건가요?"
+    assert out["response"] == "11월 31일은 없는 날짜예요. 날짜는 내일부터 고를 수 있어요.\n품앗이는 언제 진행하실 건가요?"  # [AI 추가] 261104
 
 
 def test_request_day_only_with_other_slots_uses_rule_not_gpt_date(kiosk, monkeypatch):  # GPT 로 뽑아도 날짜는 규칙대로
@@ -233,13 +233,48 @@ def test_request_day_only_missing_day_with_other_slots(kiosk, monkeypatch):
     out = kiosk.say("31일 마을회관에서 사람 구해줘", route="PUMASI_REQUEST")
     assert "work_date" not in out["pumasi_request_state"]
     assert out["pumasi_request_state"]["place"] == "마을회관"
-    assert out["response"].startswith("11월 31일은 없는 날짜예요.\n")
+    assert out["response"].startswith("11월 31일은 없는 날짜예요. 날짜는 내일부터 고를 수 있어요.\n")
 
 
-@pytest.mark.parametrize("text", ["17일까지 받을게", "2일 동안 해줘", "3일간", "3일 뒤에", "11월 7일", "모레", "7일 토요일"])
-def test_day_only_rule_does_not_catch_other_dates(monkeypatch, text):  # 마감일·기간·상대 날짜·다른 날짜 표현은 「7일」 규칙이 아니다
+@pytest.mark.parametrize("text", ["17일까지 받을게", "2일 동안 해줘", "3일간", "3일 뒤에", "11월 7일", "모레", "다음주 수요일"])  # [AI 추가] 261104
+def test_day_only_rule_does_not_catch_other_dates(monkeypatch, text):  # 마감일·기간·상대 날짜·다른 날짜 표현은 규칙으로 다시 정하지 않는다
     fix_today(monkeypatch, 11, 4)
-    assert pm.take_day_only_date(text) is None
+    assert pm.take_rule_date(text) is None
+
+
+# B-3. 날짜와 요일을 같이 말하면 요일이 달라도 날짜 기준 (요일이 다른지는 02 확인 단계가 미리 묻는다) [AI 추가] 261104
+@pytest.mark.parametrize("text", ["7일 토요일이요", "7일 수요일", "11월 7일 수요일에 해줘", "수요일 11월 7일"])
+def test_request_date_with_weekday_uses_date(kiosk, monkeypatch, text):
+    fix_today(monkeypatch, 11, 4)
+    start_request(kiosk)
+    out = kiosk.say(text)
+    assert kiosk.request_info.calls == 0 and kiosk.jev.calls == []
+    assert out["pumasi_request_state"]["work_date"] == "2026-11-07"
+
+
+def test_request_date_with_weekday_and_other_slots_uses_date_not_gpt(kiosk, monkeypatch):  # 02 에서 「응」 한 뒤 /ai/chat 으로 온 말 [AI 추가] 261104
+    fix_today(monkeypatch, 11, 4)
+    kiosk.request_info.results = [pm.PumasiRequestInfo(work_date="2026-11-11", place="마을회관", task="제초")]  # GPT 가 수요일(11일)을 골라도
+    out = kiosk.say("7일 수요일 마을회관 제초 사람 구해줘", route="PUMASI_REQUEST")
+    assert out["pumasi_request_state"]["work_date"] == "2026-11-07"
+
+
+# [AI 추가] 261104
+@pytest.mark.parametrize("text, expected", [
+    ("7일 수요일", {"confirm_text": "11월 7일은 토요일이에요. 맞나요?",
+                   "date_check": {"date": "2026-11-07", "said_weekday": "수요일", "weekday": "토요일"}}),
+    ("11월 7일 수요일 마을회관 제초", {"confirm_text": "11월 7일은 토요일이에요. 맞나요?",
+                                   "date_check": {"date": "2026-11-07", "said_weekday": "수요일", "weekday": "토요일"}}),
+    ("7일 토요일", None),  # 요일이 맞으면 물을 것 없음
+    ("7일 마을회관 제초", None),
+    ("31일", {"confirm_text": "11월 31일은 없는 날짜예요. 날짜는 내일부터 고를 수 있어요.", "date_invalid": True}),
+    ("4일", {"confirm_text": "오늘은 모집할 수 없어요. 날짜는 내일부터 고를 수 있어요.", "date_invalid": True}),
+    ("10월 7일 수요일", {"confirm_text": "10월 7일은 이미 지난 날짜예요. 날짜는 내일부터 고를 수 있어요.", "date_invalid": True}),
+    ("마을회관 제초", None),
+])
+def test_request_date_check_for_confirm_step(monkeypatch, text, expected):  # /api/ai/keywords 가 02 확인 단계에 주는 값 [AI 추가] 261104
+    fix_today(monkeypatch, 11, 4)
+    assert pm.request_date_check(text) == expected
 
 
 def test_day_only_rule_is_not_used_for_list_filter():  # 목록 고르기는 예전대로 「7일」을 날짜로 보지 않는다
@@ -454,7 +489,7 @@ def test_gpt_invalid_calendar_date_not_saved(kiosk):
     kiosk.request_info.results = [pm.PumasiRequestInfo(**{**FULL_REQUEST, "work_date": "2099-02-30"})]
     out = kiosk.say("2월 30일 오전에 마을회관 앞 화단 물주기 3명 모집해줘", route="PUMASI_REQUEST")
     assert "work_date" not in out["pumasi_request_state"]
-    assert out["response"] == "2월 30일은 없는 날짜예요.\n품앗이는 언제 진행하실 건가요?"
+    assert out["response"] == "2월 30일은 없는 날짜예요. 날짜는 내일부터 고를 수 있어요.\n품앗이는 언제 진행하실 건가요?"  # [AI 수정] 261104
 
 
 # 지원 마감을 말해도 받지 않고 묻지도 않는다: 초안·화면에 칸이 없고 백엔드가 작업일 전날 18:00 으로 정한다 [AI 추가] 261030

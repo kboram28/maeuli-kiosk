@@ -18,6 +18,7 @@ from typing import Optional
 from app.ai.nodes.fast_words import fast_text
 from app.ai.nodes.market import MARKET_CART_WORD_RE, MARKET_UNITS
 from app.ai.nodes.notice_query import EXPLAIN_CUES, FIELD_CUES, NOTICE_GROUP_WORDS
+from app.ai.nodes.pumasi import request_date_check  # [AI 추가] 261104 02 확인 단계의 날짜 확인
 from app.ai.services.korean_number import KOREAN_NUMBER_PATTERN, normalize_korean_number
 
 
@@ -168,7 +169,19 @@ def _intent(text: str, keywords: list[dict]) -> Optional[str]:  # 의도 정하�
     return None
 
 
-def extract_keywords(text: str) -> dict:
-    """{"intent": "NOTICE_BROWSE" | ... | None, "keywords": [{word, type, value, start, end}, ...]} (원문 순서)"""
+# [AI 추가] 261104 품앗이 모집 화면 (HelpRecruitScreen: 1단계 E-02, 2단계 E-03, 3단계 E-03a, 확인 E-04)
+PUMASI_REQUEST_SCREENS = {"E-02", "E-03", "E-03a", "E-04"}
+
+def extract_keywords(text: str, screen: Optional[str] = None) -> dict:
+    """{"intent": "NOTICE_BROWSE" | ... | None, "keywords": [{word, type, value, start, end}, ...]} (원문 순서)
+    [AI 수정] 261104 품앗이 모집 화면이거나 모집하는 말이면 날짜를 미리 확인해 02 확인 단계에서 읽을 문장을 함께 준다:
+      confirm_text  02 에서 읽을 문장 (없으면 None -> 지금처럼 소리 없음)
+      date_check    날짜와 요일이 다를 때만 {"date", "said_weekday", "weekday"} -> 「아니」면 날짜만 다시 묻는다
+      date_invalid  모집 날짜로 쓸 수 없을 때(없는 날·지난 날·오늘) True
+    「7일」처럼 일만 말한 날짜는 모집할 때만 읽으므로 다른 화면·의도에서는 확인하지 않는다."""
     keywords = _no_overlap(_candidates(text or ""))
-    return {"intent": _intent(text, keywords), "keywords": keywords}
+    intent = _intent(text, keywords)
+    result = {"intent": intent, "keywords": keywords, "confirm_text": None, "date_check": None, "date_invalid": False}
+    if screen in PUMASI_REQUEST_SCREENS or intent == "PUMASI_REQUEST":
+        result.update(request_date_check(text or "") or {})
+    return result
