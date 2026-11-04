@@ -25,7 +25,8 @@ const INTENT_BY_DOMAIN = {
 };
 
 const FINDERS = [
-  { type: 'date_range', re: /이번 주|내일|\d{1,2}일|[월화수목금토일]요일/g },
+  // 왜: 「11월 7일」이 「7일」로만 잡혔다(11/03 로컬 시험). 같은 자리에서 시작하는 긴 말이 남으므로 앞에 둔다
+  { type: 'date_range', re: /\d{1,2}월\s*\d{1,2}일|이번 주|내일|\d{1,2}일|[월화수목금토일]요일/g },
   { type: 'time', re: /하루 종일|오전|오후/g },
   { type: 'place', re: /마을회관|감자밭/g },
   { type: 'notice_category', re: /버스 시간|이장님|면사무소|복지/g },
@@ -33,6 +34,9 @@ const FINDERS = [
   { type: 'entity', re: /계란|라면|휴지/g },
   // 왜: 「하나」는 단위가 없어 AI 도 수량으로 보지 않는다. 한·두·세·네·다섯 과 숫자만 잡는다
   { type: 'quantity', re: /(한|두|세|네|다섯|\d+)\s*(판|봉지|명)/g },
+  // 왜: 취소 후보 팝업에서 「2번」이라고 말해도 칩이 없어 무엇으로 들렸는지 볼 수 없었다(11/03 로컬 시험)
+  // 왜 (?![지호]): 「2번지」(주소)·「2번호」 같은 말은 번호 고르기가 아니다
+  { type: 'choice', re: /\d{1,2}\s*번째|\d{1,2}\s*번(?![지호])|(?:첫|두|세|네|다섯)\s*번째/g },
 ];
 
 function wait(ms, signal) {
@@ -53,9 +57,18 @@ function wait(ms, signal) {
   });
 }
 
+const CHOICE_NUM = { 첫: '1', 두: '2', 세: '3', 네: '4', 다섯: '5' };
+
 function valueOf(type, word, match) {
   if (type === 'domain') return DOMAIN_VALUE[word] || null;
   if (type === 'notice_category') return NOTICE_VALUE[word] || null;
+  if (type === 'choice') {
+    // 왜: 「2번」·「두 번째」는 고른 번호만 값으로 남긴다
+    const digits = String(word).match(/\d{1,2}/);
+    if (digits) return digits[0];
+    const spoken = String(word).match(/첫|두|세|네|다섯/);
+    return spoken ? CHOICE_NUM[spoken[0]] : null;
+  }
   if (type === 'quantity') {
     const amount = NUM[match[1]] || match[1];
     return `${amount}${match[2]}`;
@@ -90,16 +103,91 @@ function collect(text) {
   return kept;
 }
 
+const WEEKDAY_NAMES = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+const WEEKDAY_INDEX = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+function pad2(value) {
+  return String(value).padStart(2, '0');
+}
+
+function seoulToday(now) {
+  const iso = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+  const [year, month, day] = iso.split('-').map(Number);
+  return { year, month, day, iso };
+}
+
+function seoulDate(year, month, day) {
+  const iso = `${year}-${pad2(month)}-${pad2(day)}`;
+  const date = new Date(`${iso}T12:00:00+09:00`);
+  if (Number.isNaN(date.getTime())) return null;
+  const back = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+  if (back !== iso) return null;
+  const label = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', weekday: 'short' }).format(date);
+  const index = WEEKDAY_INDEX[label];
+  if (index === undefined) return null;
+  return { iso, weekday: WEEKDAY_NAMES[index] };
+}
+
+/**
+ * 날짜와 요일이 같이 있고 서로 다를 때만 확인 질문을 만든다.
+ * 없으면 null. 오늘(now)은 시험할 때 고정한다. 한국 시간 기준.
+ */
+function dateConfirmOf(spoken, now) {
+  // 왜: 서버 키워드에 아직 없는 값이라 Front 에서 먼저 흐름을 시험한다. 서버 값이 오면 VITE_KEYWORD_SOURCE=api 로 바꾼다
+  const monthDay = spoken.match(/(\d{1,2})월\s*(\d{1,2})일/);
+  const dayOnly = monthDay ? null : spoken.match(/(\d{1,2})일/);
+  const dateWord = monthDay || dayOnly;
+  const weekWord = spoken.match(/[월화수목금토일]요일/);
+  if (!dateWord || !weekWord) return null;
+  const today = seoulToday(now);
+  let year = today.year;
+  let month = monthDay ? Number(monthDay[1]) : today.month;
+  const day = Number(monthDay ? monthDay[2] : dayOnly[1]);
+  if (!monthDay && day < today.day) {
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+  let resolved = seoulDate(year, month, day);
+  if (resolved && resolved.iso < today.iso) resolved = seoulDate(year + 1, month, day);
+  if (!resolved || resolved.weekday === weekWord[0]) return null;
+  const start = Math.min(dateWord.index, weekWord.index);
+  const end = Math.max(dateWord.index + dateWord[0].length, weekWord.index + weekWord[0].length);
+  return {
+    confirm_text: `${day}일은 ${resolved.weekday}이에요. 맞나요?`,
+    date_check: {
+      date: resolved.iso,
+      said_weekday: weekWord[0],
+      weekday: resolved.weekday,
+      text: spoken.slice(start, end),
+    },
+  };
+}
+
 /** 문장에서 임시 키워드를 만든다. 250ms 뒤에 돌려준다. */
-export async function mockKeywords(text, { signal } = {}) {
+export async function mockKeywords(text, { signal, now = new Date() } = {}) {
   // 왜: 실제 왕복처럼 잠깐 기다린 뒤 확인창이 「알아듣는 중」을 거치게 한다
   await wait(250, signal);
   const spoken = String(text || '');
   const keywords = collect(spoken);
+  const dateConfirm = dateConfirmOf(spoken, now);
   return {
     text: spoken,
     intent: intentOf(spoken, keywords),
     keywords,
+    ...(dateConfirm || {}),
   };
 }
 

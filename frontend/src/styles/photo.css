@@ -4370,6 +4370,27 @@ button.my-card-open {
   font-size: 30px;
 }
 
+/* 왜: 노란 칸을 버튼으로 바꿔도 자리·크기·색은 안내 글자와 같다 */
+.market-pick-yellow.is-button {
+  border: 0;
+  font: inherit;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 36px;
+  color: #1b3529;
+  text-align: left;
+  cursor: pointer;
+}
+
+.market-pick-yellow.is-button.is-pressed {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 rgba(27, 53, 41, 0.28);
+}
+
+.market-pick-yellow.is-busy {
+  opacity: 0.5;
+}
+
 .market-pick-grid {
   position: absolute;
   left: 24px;
@@ -4740,6 +4761,13 @@ button.my-card-open {
   font-size: 28px;
   font-weight: 500;
   line-height: 40px;
+}
+
+.market-cart-repeat.is-reorder {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .market-cart-list {

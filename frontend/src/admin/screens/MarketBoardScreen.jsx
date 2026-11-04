@@ -72,7 +72,7 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
   const cards = useMemo(() => boardResidentCards(residents), [residents]);
   const counts = useMemo(() => boardCounts(residents), [residents]);
   // 마감 뒤 주문: 이번 방문 화면 = 다음 방문으로 넘어간 주문 / 다음 방문 화면 = 이전 방문 마감 뒤 들어온 주문
-  //  (지금 관리자 API에 order_deadline_at 이 없어 둘 다 빈 목록 → 주황 띠·주황 글자 안 보임)
+  //  (11/04 BE가 MKT-08 에 order_deadline_at 을 넣어 계산이 켜짐)
   const movedOut = useMemo(() => lateOrders(current, nextResidents), [current, nextResidents]);
   const movedIn = useMemo(() => lateOrders(prevVisit, residents), [prevVisit, residents]);
   const lateKeys = useMemo(() => new Map(movedIn.map((o) => [o.memberKey, o.time])), [movedIn]);
@@ -110,7 +110,7 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
     );
   }
 
-  const deadlineText = formatDeadline(current.order_deadline_at);   // 지금은 '' (관리자 API에 칸 없음)
+  const deadlineText = formatDeadline(current.order_deadline_at);   // 11/04 BE 추가 — 옛 응답이면 ''
   const doneLike = !isOpen;                                         // 마감·방문 완료는 MB-01 모양
 
   return (
@@ -143,12 +143,12 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
         <div className="adm-mb-info">
           <div className="adm-mb-info__cell">
             <span className="adm-mb-info__label">받는 곳·시간</span>
-            {/* 관리자 API에 arrival_time_text 가 아직 없어 방문 날짜로 대신. BE가 넣으면 서버 값이 보인다 */}
+            {/* 서버 arrival_time_text(11/04 BE 추가). 등록 안 된 방문은 null → 방문 날짜로 대신 */}
             <strong className="adm-mb-info__value is-green">{current.arrival_time_text ?? `${formatVisitDate(current.visit_date)} 방문`}</strong>
           </div>
           <div className="adm-mb-info__cell">
             <span className="adm-mb-info__label">요청 마감</span>
-            {/* order_deadline_at 이 없으면 서버 상태 글자(요청 마감·요청 받는 중)로 대신 */}
+            {/* 서버 order_deadline_at(11/04 BE 추가, 항상 값 있음). 옛 응답이면 상태 글자로 대신 */}
             <strong className="adm-mb-info__value">{deadlineText || current.status?.label || '—'}</strong>
             <span className="adm-mb-info__sub">마감 뒤 주문은 다음 방문으로 담겨요</span>
           </div>
@@ -171,7 +171,7 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
           </div>
         )}
 
-        {/* (5) 주황 띠 — 마감 뒤 주문 (order_deadline_at 이 있어야 보임) */}
+        {/* (5) 주황 띠 — 마감 뒤 주문 (order_deadline_at 으로 계산) */}
         {doneLike && movedOut.length > 0 && next && (
           <div className="adm-mb-late">
             <span className="adm-grow">

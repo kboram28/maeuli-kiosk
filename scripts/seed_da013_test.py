@@ -7,6 +7,9 @@ docker-compose.test.yml 환경에만 쓴다. production_import_ready=false인 �
   docker compose -f docker-compose.test.yml exec api-test python -m scripts.seed_da013_test --case S11
   docker compose -f docker-compose.test.yml exec api-test python -m scripts.seed_da013_test --case S13 --case S14
 
+# [백엔드 추가] 261104 — T009~T011(정상 주문/수량 0·1·2/cart_id 재제출)·T013(관리자 처리,
+# DN-007과 분리)은 같은 적재 함수를 쓴다 (--case T009 하나만 줘도 전부 들어감).
+
 기본 호출(옵션 없음)은 JSON의 공통 fixtures만 넣는다 — S01·S04·S06·S07·S08·S09·S10·S12는
 이 상태 그대로 바로 시험할 수 있다. S11·S13·S14·S15는 서로 다른(상충하는) 추가 상태가
 필요해서 --case로 따로 켠다 (예: S11은 A가 h1에 이미 지원한 상태가 필요한데, 이건
@@ -70,17 +73,24 @@ async def reset_base(s):
     # FK 에러가 났다(처음엔 kiosk_session만 빠뜨렸다가, 고치고 나니 identity_attempt가 또 걸림 —
     # 이번엔 member.member_id·admin_account.account_id·kiosk_session.session_id를 참조하는
     # 모든 테이블을 한 번에 정리한다).
-    member_ids = [uid(lid) for lid in ("g4_a", "g4_b", "g4_requester")]
+    # [백엔드 추가] 261104 — 실제 API 호출(BE-064 연결실행 등)로 g4_a·g4_b·g4_requester가 아닌
+    # member가 이 마을에 더 생길 수 있다(예: 박순자 임시 시험 계정). 고정 로직 id 3개만 보면
+    # 그 orphan member 때문에 village 삭제가 막히므로, village_id 전체로 넓혀서 찾는다.
+    member_ids = select(Member.member_id).where(Member.village_id == VILLAGE_ID)
     admin_ids = [uid(lid) for lid in ADMIN_LOGIN]
     notice_ids = [uid("g4_n1"), uid("g4_n2"), uid("g4_n3")]
-    session_ids = select(KioskSession.session_id).where(KioskSession.device_id == DEVICE_ID)
+    # [백엔드 추가] 261104 — 실제 API 호출(BE-064 연결실행 등)로 이 마을에 DEVICE_ID와 다른
+    # kiosk_device가 더 생길 수 있다(REVOKED 상태로 남아도 FK는 그대로 걸림). DEVICE_ID 하나만
+    # 보면 그 잔여 device 때문에 village 삭제가 막히므로, village_id 전체로 넓혀서 찾는다.
+    device_ids = select(KioskDevice.device_id).where(KioskDevice.village_id == VILLAGE_ID)
+    session_ids = select(KioskSession.session_id).where(KioskSession.device_id.in_(device_ids))
 
     await s.execute(delete(IdentityAttempt).where(
-        (IdentityAttempt.device_id == DEVICE_ID)
+        IdentityAttempt.device_id.in_(device_ids)
         | IdentityAttempt.member_id.in_(member_ids)
         | IdentityAttempt.session_id.in_(session_ids)))
     await s.execute(delete(DeviceMemberLock).where(
-        (DeviceMemberLock.device_id == DEVICE_ID) | DeviceMemberLock.member_id.in_(member_ids)))
+        DeviceMemberLock.device_id.in_(device_ids) | DeviceMemberLock.member_id.in_(member_ids)))
     await s.execute(delete(InfoChangeRequest).where(
         InfoChangeRequest.member_id.in_(member_ids)
         | InfoChangeRequest.proxy_account_id.in_(admin_ids)
@@ -99,7 +109,7 @@ async def reset_base(s):
         AuditLog.session_id.in_(session_ids)
         | AuditLog.member_id.in_(member_ids)
         | AuditLog.account_id.in_(admin_ids)))
-    await s.execute(delete(KioskSession).where(KioskSession.device_id == DEVICE_ID))
+    await s.execute(delete(KioskSession).where(KioskSession.device_id.in_(device_ids)))
 
     await s.execute(delete(MarketRequestItem).where(MarketRequestItem.request_id.like("g4_%")))
     await s.execute(delete(MarketRequest).where(MarketRequest.request_id.like("g4_%")))
@@ -116,9 +126,8 @@ async def reset_base(s):
         Notice.notice_id.in_([uid("g4_n1"), uid("g4_n2"), uid("g4_n3")])))
     await s.execute(delete(AccountVillage).where(AccountVillage.village_id == VILLAGE_ID))
     await s.execute(delete(AdminAccount).where(AdminAccount.login_id.like("da013_%")))
-    await s.execute(delete(Member).where(
-        Member.member_id.in_([uid("g4_a"), uid("g4_b"), uid("g4_requester")])))
-    await s.execute(delete(KioskDevice).where(KioskDevice.device_id == DEVICE_ID))
+    await s.execute(delete(Member).where(Member.village_id == VILLAGE_ID))
+    await s.execute(delete(KioskDevice).where(KioskDevice.village_id == VILLAGE_ID))
     await s.execute(delete(Village).where(Village.village_id == VILLAGE_ID))
     await s.commit()
 
@@ -294,8 +303,48 @@ async def load_case_s14_s15(s):
     print("S14/S15 추가: g4_order_a(A, 마감 회차, 휴지 3묶음, SENT)")
 
 
+# [백엔드 추가] 261104 — Data 요청(BE-T-009~011, BE-T-013): 실제 시험 시점 기준 마감이
+# 안 지난 OPEN 방문 + 상품 가격 + 처리할 시험 주문 품목(기존 DN-007 READY 품목과는 분리).
+async def load_case_be_t009_013(s):
+    """BE-T-009~011: 마감 2026-11-11 18:00인 OPEN 방문 + 우유(g4_p003) 가격 확인.
+    BE-T-013: da013_martstaff(MART_STAFF, mart_id=g4_mart)가 처리할 SENT 상태 시험 주문 1건.
+    g4_a·g4_b(기존 합성 주민)로 정상 주문·수량 0·1·2·같은 cart_id 재제출을 바로 시험할 수 있다."""
+    await s.execute(delete(MarketRequestItem).where(MarketRequestItem.request_id == "g4_order_t013"))
+    await s.execute(delete(MarketRequest).where(MarketRequest.request_id == "g4_order_t013"))
+    await s.execute(delete(MarketCartItem).where(MarketCartItem.cart_id == "g4_cart_t013"))
+    await s.execute(delete(MarketCart).where(MarketCart.cart_id == "g4_cart_t013"))
+    await s.execute(delete(MarketVisit).where(MarketVisit.visit_id == "g4_visit_1111"))
+
+    s.add(MarketVisit(visit_id="g4_visit_1111", mart_id=MART_ID, mart_name="[가상] 누리마트",
+                      village_id=str(VILLAGE_ID), visit_date=date(2026, 11, 11),
+                      order_deadline_at=datetime(2026, 11, 11, 18, 0, tzinfo=KST),
+                      visit_status="OPEN", created_at=datetime.now(timezone.utc)))
+    await s.execute(
+        MarketProduct.__table__.update().where(MarketProduct.product_id == "g4_p003")
+        .values(price_hint=2500))
+    await s.flush()
+
+    now = datetime.now(timezone.utc)
+    s.add(MarketCart(cart_id="g4_cart_t013", member_id=str(uid("g4_b")), visit_id="g4_visit_1111",
+                     expires_at=datetime(2026, 11, 11, 18, 0, tzinfo=KST),
+                     submitted_request_id="g4_order_t013", created_at=now, updated_at=now))
+    await s.flush()  # MarketRequest.cart_id가 가리키는 행이 먼저 있어야 함
+    s.add(MarketRequest(request_id="g4_order_t013", member_id=str(uid("g4_b")),
+                        visit_id="g4_visit_1111", cart_id="g4_cart_t013",
+                        request_status="SUBMITTED", submitted_at=now))
+    await s.flush()  # MarketRequestItem이 FK로 가리키기 전에 먼저 반영
+    s.add(MarketRequestItem(request_item_id="g4_order_item_t013", request_id="g4_order_t013",
+                            product_id="g4_p003", product_name="우유", quantity=2,
+                            unit_note="팩", item_status="SENT", item_version=1))
+    await s.commit()
+    print("T009~013 추가: g4_visit_1111(OPEN, 마감 2026-11-11 18:00), g4_p003(우유) price_hint=2500, "
+          "g4_order_t013(주민나, 우유 2팩, SENT — da013_martstaff로 처리 시험, DN-007과 분리)")
+
+
 CASE_LOADERS = {"S11": load_case_s11, "S13": load_case_s13, "S14": load_case_s14_s15,
-                "S15": load_case_s14_s15}
+                "S15": load_case_s14_s15, "T009": load_case_be_t009_013,
+                "T010": load_case_be_t009_013, "T011": load_case_be_t009_013,
+                "T013": load_case_be_t009_013}
 
 
 async def main(cases: list[str]) -> None:
@@ -325,6 +374,6 @@ async def main(cases: list[str]) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--case", action="append", default=[],
-                        help="S11 | S13 | S14 | S15 (여러 번 줄 수 있음)")
+                        help="S11 | S13 | S14 | S15 | T009 | T010 | T011 | T013 (여러 번 줄 수 있음)")
     args = parser.parse_args()
     asyncio.run(main(args.case))

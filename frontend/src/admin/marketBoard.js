@@ -5,9 +5,8 @@
 //   화면 밖 순수 함수만 둔다(테스트: marketBoard.test.js).
 //
 // ★ 서버에 없는 값은 만들지 않는다
-//   · 관리자 방문 API(MKT-08)는 visit_id · visit_date · mart_name · status · requested_item_count 만 준다.
-//     arrival_time_text(받는 곳·시간) · order_deadline_at(요청 마감 시각)은 없음 → 화면이 대체 글자를 쓰고,
-//     BE가 칸을 넣으면 `??` 로 자동으로 서버 값이 보인다.
+//   · 관리자 방문 API(MKT-08)는 11/04 BE 추가로 arrival_time_text(받는 곳·시간, 없으면 null) ·
+//     order_deadline_at(요청 마감 시각, 항상 값 있음)도 준다. arrival_time_text 가 null 이면 화면이 방문 날짜로 대신한다.
 //   · 단위는 package_unit 그대로(없으면 숫자만) · 주민 이름은 서버 member_name / pickup_label 그대로.
 // ─────────────────────────────────────────────────────────────────────────────
 import {
@@ -39,7 +38,7 @@ export function formatShortTime(iso) {
   return p ? `${pad(p.month)}/${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}` : '';
 }
 
-/** 마감 시각 → '11/03(화) 18:00'. 값 없으면 '' (지금 관리자 API에는 없음) */
+/** 마감 시각 → '11/03(화) 18:00'. 값 없으면 '' (11/04부터 관리자 API가 항상 줌 — 옛 응답 대비) */
 export function formatDeadline(iso) {
   if (!iso) return '';
   const p = seoul(iso);
@@ -182,17 +181,24 @@ export function boardCounts(residents = []) {
 
 /**
  * ⑤ 이번 방문 마감 뒤에 들어와 다음 방문에 담긴 주문 → [{ key, label, time, submittedAt }]
- *   · currentVisit.order_deadline_at 이 없으면 [] — 지금 관리자 API에는 이 칸이 없어 주황 띠가 안 보인다.
- *     BE가 MKT-08 에 order_deadline_at 을 넣으면 자동으로 켜진다.
+ *   · currentVisit.order_deadline_at 이 없으면 [] (옛 응답 대비). 11/04 BE 추가 뒤로는 항상 값이 와서 주황 띠가 켜진다.
+ *   · 서버는 「원래 이번 방문을 원했는지」를 따로 주지 않으므로, 마감 시각 ~ 그 방문 날 끝 사이에 다음 방문으로 들어온 주문만 센다.
  */
 export function lateOrders(currentVisit, nextResidents = []) {
   const deadline = currentVisit?.order_deadline_at;
   if (!deadline) return [];
   const limit = new Date(deadline).getTime();
   if (Number.isNaN(limit)) return [];
+  // 11/04: 「넘어온 주문」은 마감 뒤 ~ 그 방문 날 끝(서울 23:59:59) 사이에 들어온 주문만 본다.
+  //   이 칸이 없으면 다음 방문의 주문이 모두 「마감 뒤」가 된다(다음 방문 주문은 원래 이전 마감 뒤에 들어오므로).
+  //   서버가 「이 주문이 넘어왔다」 표시를 주지 않아 화면이 시각으로 가늠하는 규칙이다.
+  const until = currentVisit.visit_date ? new Date(`${currentVisit.visit_date}T23:59:59+09:00`).getTime() : Infinity;
   const labels = memberLabels(nextResidents);
   return nextResidents
-    .filter((r) => r.submitted_at && new Date(r.submitted_at).getTime() > limit)
+    .filter((r) => {
+      const t = r.submitted_at ? new Date(r.submitted_at).getTime() : NaN;
+      return t > limit && t <= until;
+    })
     .filter((r) => (r.items ?? []).some((i) => !isCancelled(i)))
     .map((r) => ({
       key: r.request_id ?? r.pickup_label,

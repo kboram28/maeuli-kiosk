@@ -114,7 +114,9 @@ export const updateAccount = (accountId, body) =>
 
 /**
  * ✅ API-MKT-08 방문 일정 목록 (MART_STAFF=자기 마트 · VILLAGE_HEAD=자기 마을, 보기만)
- * → { visits[]{ visit_id, visit_date, mart_name, status{code,label}, requested_item_count } }
+ * → { visits[]{ visit_id, visit_date, mart_name, status{code,label}, requested_item_count,
+ *               arrival_time_text,   // 🆕 11/04 BE — 방문 일정 도착 안내. 등록 안 된 방문은 null
+ *               order_deadline_at } } // 🆕 11/04 BE — 요청 마감 시각 KST ISO (항상 값 있음)
  *   status.code = OPEN · CLOSED · DONE · CANCELLED (OPEN 이어도 마감이 지나면 CLOSED 로 온다)
  */
 export const listMarketVisits = () => adminApi('/api/admin/market/visits');

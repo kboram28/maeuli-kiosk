@@ -111,12 +111,17 @@ describe('lateOrders', () => {
     order('n-1', 'm1', '김영수', '2026-11-03T18:10:00+09:00', [item('n1', '계란 15구', 1)]),
     order('n-2', 'm4', '강덕수', '2026-11-03T17:00:00+09:00', [item('n2', '두부 1모', 1)]),
   ];
-  it('마감 시각이 없으면 빈 목록 (지금 관리자 API)', () => {
+  it('마감 시각이 없으면 빈 목록 (옛 응답 대비)', () => {
     expect(lateOrders({ visit_id: 'V1' }, next)).toEqual([]);
   });
   it('마감 시각이 있으면 그 뒤 주문만', () => {
     const r = lateOrders({ order_deadline_at: '2026-11-03T18:00:00+09:00' }, next);
     expect(r.map((o) => [o.label, o.time])).toEqual([['김영수', '11/03 18:10']]);
+  });
+  it('방문 날이 지난 뒤 주문은 넘어온 주문이 아님 (다음 방문을 원래 원한 주문)', () => {
+    const later = [...next, order('n-3', 'm5', '최복례', '2026-11-05T09:00:00+09:00', [item('n3', '쌀', 1)])];
+    const r = lateOrders({ visit_date: '2026-11-04', order_deadline_at: '2026-11-03T18:00:00+09:00' }, later);
+    expect(r.map((o) => o.label)).toEqual(['김영수']);
   });
 });
 

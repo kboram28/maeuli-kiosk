@@ -10,6 +10,8 @@ import {
   FLOW_GAP_PX,
   KEYWORD_CHIPS_ONLY_SCREENS,
   KEYWORD_LOCKED_SCREENS,
+  LOW_CONFIDENCE_HEARD_LINE,
+  LOW_CONFIDENCE_RETRY_TITLE,
   SENTENCE_FLOW_PX_PER_SEC,
 } from '../kiosk/ai/keywordConfig';
 import { chipLabel, chipState, revealedCountAt, splitByKeywords } from '../kiosk/ai/keywordParts';
@@ -17,6 +19,7 @@ import {
   collapse,
   confirmYes,
   expand,
+  retryLowConfidence,
   getKeywordBar,
   subscribeKeywordBar,
 } from '../kiosk/ai/keywordStore';
@@ -231,7 +234,10 @@ export default function AiKeywordBar() {
 
   const chips = bar.turn?.keywords || [];
   const heard = bar.phase === 'confirm' || bar.phase === 'sent';
-  const flowKey = `${bar.phase}:${bar.turn?.text || ''}:${chips.map((item) => chipLabel(item)).join('|')}`;
+  // 왜: 낮은 신뢰도 확인은 칩 없이 「제가 이렇게 들었어요」만 보여 준다(28번 2)
+  const low = bar.turn?.lowConfidence === true && bar.phase === 'confirm';
+  const retrying = bar.retry === true;
+  const flowKey = `${bar.phase}:${bar.turn?.text || ''}:${chips.map((item) => chipLabel(item)).join('|')}:${low}:${retrying}`;
   const showYes = bar.phase === 'confirm' && bar.pending;
   const sentenceActive = bar.open && !pageHidden;
   const covered = dialogCovered || menuOpen;
@@ -303,10 +309,14 @@ export default function AiKeywordBar() {
         <div className={`kw-panel${closing ? ' is-out' : ''}`}>
           <img className="kw-bubble" src={keywordBubble} alt="" />
           <div className={`kw-chips${chipLayout.overflow && visibleChips.length > 0 ? ' is-overflow' : ''}`}>
-            {heard && chips.length === 0 ? (
+            {low ? (
+              <p className="kw-heard">{LOW_CONFIDENCE_HEARD_LINE}</p>
+            ) : retrying ? (
+              <p className="kw-heard kw-retry-title">{LOW_CONFIDENCE_RETRY_TITLE}</p>
+            ) : heard && chips.length === 0 ? (
               <p className="kw-heard">이렇게 들었어요</p>
             ) : null}
-            {visibleChips.length > 0 ? (
+            {visibleChips.length > 0 && !low ? (
               <div
                 className="kw-chip-row"
                 ref={rowRef}
@@ -329,9 +339,21 @@ export default function AiKeywordBar() {
               맞아요
             </button>
           ) : null}
-          <button type="button" className="kw-fold" data-voice-control onClick={() => collapse()}>
-            접기
-          </button>
+          {low ? (
+            // 왜: 낮은 신뢰도 확인은 접어서 숨기지 않는다(28번 2). 자리·크기는 [접기] 그대로
+            <button type="button" className="kw-fold kw-retry" data-voice-control onClick={() => retryLowConfidence()}>
+              다시 말하기
+            </button>
+          ) : (
+            <button type="button" className="kw-fold" data-voice-control onClick={() => collapse()}>
+              접기
+            </button>
+          )}
+          {retrying && bar.phase === 'listening' ? (
+            <span className={`kw-wave${reduced ? ' is-still' : ''}`} aria-hidden="true">
+              <i /><i /><i /><i /><i />
+            </span>
+          ) : null}
           {/* 왜: 칩만 보이는 화면은 원문 대신 「이렇게 들었어요」만 두고, 키워드가 없으면 칩 칸과 같은 말을 두 번 쓰지 않는다 */}
           <div className={`kw-sentence${chipsOnly && heard ? ' is-static' : ''}`}>
             {chipsOnly && heard

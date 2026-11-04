@@ -21,7 +21,7 @@ const STT_WAIT_MS = 35000;
  * webm 은 그대로 보낸다. 서버 whisper 가 ffmpeg 로 읽는다.
  * @param {Blob} blob
  * @param {{ signal?: AbortSignal }} [options]
- * @returns {Promise<string>}
+ * @returns {Promise<{ text: string, confidence: number|null, lowConfidence: boolean, sttTranscriptId: string|null }>}
  */
 export async function postStt(blob, { signal } = {}) {
   const body = new FormData();
@@ -33,7 +33,13 @@ export async function postStt(blob, { signal } = {}) {
   signal?.addEventListener('abort', onAbort);
   try {
     const res = await api('/api/stt', { method: 'POST', body, signal: timeout.signal });
-    return String(res?.text || '').trim();
+    // 왜: BE 가 신뢰도 낮은 글자도 200 으로 주고 low_confidence 로 알린다(11/04 회신). 지금은 text 만 꺼내 나머지를 버렸다
+    return {
+      text: String(res?.text || '').trim(),
+      confidence: typeof res?.confidence === 'number' ? res.confidence : null,
+      lowConfidence: res?.low_confidence === true,
+      sttTranscriptId: res?.stt_transcript_id ?? null,
+    };
   } catch (error) {
     if (error?.code === 'ABORTED' && !signal?.aborted) {
       throw Object.assign(new Error('stt timeout'), { code: 'STT_TIMEOUT' });

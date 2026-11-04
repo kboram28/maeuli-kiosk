@@ -189,6 +189,64 @@
   font-weight: 500;
 }
 
+/* 왜: 다시 말하는 동안 오른쪽 막대 5개. 시안 2765:24362 의 601,82 · 112×84 */
+.kw-wave {
+  position: absolute;
+  left: 601px;
+  top: 82px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 112px;
+  height: 84px;
+  gap: 18px;
+}
+
+.kw-wave i {
+  display: block;
+  width: 8px;
+  border-radius: 4px;
+  background: #064b57;
+  transform-origin: center;
+  animation: kw-wave-bar 0.9s ease-in-out infinite;
+}
+
+.kw-wave i:nth-child(1),
+.kw-wave i:nth-child(5) {
+  height: 30px;
+}
+
+.kw-wave i:nth-child(2),
+.kw-wave i:nth-child(4) {
+  height: 58px;
+  animation-delay: 0.12s;
+}
+
+.kw-wave i:nth-child(3) {
+  height: 84px;
+  animation-delay: 0.24s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kw-wave i {
+    animation: none;
+  }
+}
+
+.kw-wave.is-still i {
+  animation: none;
+}
+
+@keyframes kw-wave-bar {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
 .kw-sentence {
   position: absolute;
   left: 21px;

@@ -302,6 +302,24 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
 
   // 이미 장바구니·신청내역이면 저장 API 없이 목록만 다시 읽게 한다.
   if ((target === 'D-02' && CART_ACTIONS.includes(action)) || (target === 'D-06' && HISTORY_ACTIONS.includes(action))) {
+    if (target === 'D-02' && CART_ACTIONS.includes(action)) {
+      const reorder = field(res, 'marketReorder');
+      const cart = readMarketCart();
+      if (reorder && typeof reorder === 'object') {
+        // 왜: AI 가 「지난번이랑 똑같이」로 담았을 때도 버튼과 같은 질문 줄을 띄운다(AI 회신 대기 · 없어도 동작)
+        const missing = Array.isArray(reorder.missing) ? reorder.missing.length : 0;
+        saveMarketCart({
+          ...cart,
+          reorderNote: {
+            visitDate: String(reorder.visit_date || reorder.visitDate || '').slice(0, 10),
+            missing,
+          },
+        });
+      } else {
+        // 왜: D-02 → 메뉴로 다른 화면 → 말로 「장바구니 보여 줘」처럼 공동구매 화면을 거치지 않고 D-02 로 오면 지난 줄이 남는다
+        saveMarketCart({ ...cart, reorderNote: null });
+      }
+    }
     const stayed = refreshMarket(target);
     if (stayed) return stayed;
   }
