@@ -700,7 +700,6 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const freshHoldRef = useRef(false);
   const reorderBusyRef = useRef(false);
   const [reorderBusy, setReorderBusy] = useState(false);
-  const prevModeRef = useRef(mode);
   const qtyChainRef = useRef({});
   // 수량 반영이 거절되면 장바구니·확인으로 넘어가지 않는다.
   const qtyErrorRef = useRef('');
@@ -755,15 +754,13 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const member = isMember();
 
   useEffect(() => {
-    const prev = prevModeRef.current;
-    prevModeRef.current = mode;
-    if (prev !== 'cart' || mode === 'cart') return;
-    const saved = readMarketCart();
-    if (!saved.reorderNote) return;
-    // 왜: 노란 칸을 누르는 순간(mode=catalog)에 지우면 질문 줄이 안 뜬다. D-02 를 떠날 때만 지운다
-    const next = { ...saved, reorderNote: null };
-    setCart(next);
-    saveMarketCart(next);
+    if (mode !== 'cart') return undefined;
+    // 왜: 화면마다 MarketHomeScreen 이 새로 생겨서, D-02 부품이 사라지는 때가 「장바구니를 떠날 때」다
+    return () => {
+      const saved = readMarketCart();
+      if (!saved.reorderNote) return;
+      saveMarketCart({ ...saved, reorderNote: null });
+    };
   }, [mode]);
 
   useEffect(() => {
@@ -1664,7 +1661,9 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     }
   };
   const { pressed: reorderPressed, handlers: reorderHandlers } = usePressFeedback(reorderLast);
-  const cartSpeech = cart.reorderNote
+  // 왜: 「담은 물건이 없어요」 위에 「이대로 신청할까요?」가 남는다
+  const showReorderAsk = Boolean(cart.reorderNote) && lines.length > 0;
+  const cartSpeech = showReorderAsk
     ? [
       '지난번 물건을 담았어요',
       Number(cart.reorderNote.missing) > 0 ? `${cart.reorderNote.missing}가지는 이번에 없어요` : null,
@@ -1820,7 +1819,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 <AccessibleText className="market-cart-title">장바구니</AccessibleText>
                 {guide ? <AccessibleText className="market-cart-guide">{guide}</AccessibleText> : null}
                 {/* 왜: 담지도 않았는데 글자만 찍어 담긴 것처럼 보였다(11/04 확인) */}
-                {cart.reorderNote ? <AccessibleText className="market-cart-repeat is-reorder">{reorderLine(cart.reorderNote)}</AccessibleText> : null}
+                {showReorderAsk ? <AccessibleText className="market-cart-repeat is-reorder">{reorderLine(cart.reorderNote)}</AccessibleText> : null}
                 {lines.length === 0 ? (
                   <div className="market-cart-empty">
                     <AccessibleText className="market-cart-empty-title">담은 물건이 없어요</AccessibleText>
