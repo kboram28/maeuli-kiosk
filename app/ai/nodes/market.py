@@ -89,9 +89,31 @@ def pause_market_order(state: AppState) -> dict:  # [AI 추가] 260929 주문하
         "market_confirm": None
     }
 
-def my_open_market_items(session_token: str | None) -> dict:  # [AI 수정] 261103 취소/할 수 있는 내 주문 품목
-    """취소할 수 있는 내 주문 품목 = 요청 접수(REQUESTED) 상태인 것.
-    요청 마감이 지나면 마트 전달(SENT)로 바뀌고, 그 뒤에는 키오스크에서 취소할 수 없다 (방문일에 마트 직원에게)."""
+# [AI 추가] 261103 끝난 품목 (서버 PATCH 도 이 상태는 마감 전이어도 거절한다: app/api/market_request.py)
+MARKET_ITEM_FINISHED = ("CANCELLED", "OUT_OF_STOCK", "RECEIVED", "NOT_RECEIVED")
+
+def _market_item_state(visit: dict, item: dict) -> str:  # "open" (고칠 수 있음) | "closed" (마감돼 고칠 수 없음) | "done" (끝남) [AI 추가] 261103
+    """FE 요청(261103): '마감됐다' 를 품목 상태가 아니라 방문의 마감 시각으로 판단한다 (서버·키오스크 화면과 같게).
+    주문 내역 API 에는 마감 시각이 없지만, 방문 상태를 서버가 마감 시각으로 계산해 준다
+    (요청 받는 중 OPEN 이어도 마감 시각이 지나면 CLOSED: app/api/market.py visit_status).
+    그래서 마트가 마감 전에 미리 준비 완료(READY)·마트 전달(SENT)로 바꾼 품목도 마감 전이면 고칠 수 있다."""
+    item_code = (item.get("status") or {}).get("code")
+    if item_code in MARKET_ITEM_FINISHED:
+        return "done"
+
+    visit_code = (visit.get("status") or {}).get("code")
+    if visit_code is None:  # 방문 상태가 없으면 (예전 응답·테스트) 예전처럼 품목 상태로 본다
+        return "open" if item_code == "REQUESTED" else "closed" if item_code == "SENT" else "done"
+    if visit_code == "OPEN":
+        return "open"
+    if visit_code == "CLOSED":  # 마감됐지만 아직 받지 않은 방문 -> 받는 날 마트 직원에게
+        return "closed"
+    return "done"  # 방문 완료(DONE)·방문 취소(CANCELLED)
+
+def my_open_market_items(session_token: str | None) -> dict:  # [AI 수정] 261103 취소/수정할 수 있는 내 주문 품목
+    """취소·수량 변경을 할 수 있는 내 주문 품목 = 마감 전 방문의, 끝나지 않은 품목 (_market_item_state 가 open).
+    마감이 지난 방문의 품목은 키오스크에서 고칠 수 없어 (받는 날 마트 직원에게) closed_items 에 따로 모은다.
+    [AI 수정] 261103 FE 요청: 같은 물건이 마감된 방문에도 있으면 짚어 말하려고 개수(sent_count) 대신 이름·방문일을 남긴다."""
     data = fetch_my_market_requests(session_token)
     if data.get("success") is False:
         return data
@@ -103,18 +125,19 @@ def my_open_market_items(session_token: str | None) -> dict:  # [AI 수정] 2611
     # [AI 수정] 260930 주문 내역(_merge_history_items)과 같은 기준으로, 같은 방문일의 같은 상품은 한 줄로 합친다.
     # 취소는 품목(item_id)마다 따로 보내야 하므로 합쳐진 주문들을 parts 에 모아 둔다.
     merged: dict = {}
-    sent_count = 0  # 마감이 지나 취소할 수 없는 품목 수 (안내용)
+    closed: dict = {}  # [AI 수정] 261103 마감돼 고칠 수 없는 품목 {name, visit_date, visit_id} (같은 방문의 같은 물건은 한 줄)
 
     for visit in data.get("visits") or []:
         for item in visit.get("items") or []:
-            code = (item.get("status") or {}).get("code")
+            state = _market_item_state(visit, item)
+            name = item.get("product_name") or item.get("requested_name") or "상품"
 
-            if code == "SENT":
-                sent_count += 1
-            if code != "REQUESTED":
+            if state == "closed":
+                key = (visit.get("visit_id") or visit.get("visit_date"), name)
+                closed.setdefault(key, {"name": name, "visit_date": visit.get("visit_date"), "visit_id": visit.get("visit_id")})
+            if state != "open":
                 continue
 
-            name = item.get("product_name") or item.get("requested_name") or "상품"
             is_extra = item.get("expected_unit_price") is None and not item.get("product_id")
             key = (visit.get("visit_id") or visit.get("visit_date"), "extra" if is_extra else "product", name)
             quantity = item.get("quantity") or 0
@@ -148,7 +171,7 @@ def my_open_market_items(session_token: str | None) -> dict:  # [AI 수정] 2611
             if item.get("expected_amount") is not None:
                 row["expected_amount"] = (row["expected_amount"] or 0) + item["expected_amount"]
 
-    return {"success": True, "data": list(merged.values()), "sent_count": sent_count}
+    return {"success": True, "data": list(merged.values()), "closed_items": list(closed.values())}  # [AI 수정] 261103
 
 
 # # 장터 라우팅 # #
@@ -1484,6 +1507,36 @@ def find_cancel_candidates(mentions: CancelMentions, cancel_list: list[dict]) ->
 
     return narrow_cancel_items(matches, mentions)
 
+# 같은 물건이 마감된 방문에도 있을 때 짚어 말하기  # [AI 추가] 261103 FE 요청 (261103_FE→AI_공동구매말로취소_마감된방문같은물건안내요청.md)
+# "우유 취소해줘" 에 11월 2일(마감)·11월 7일(진행 중) 우유가 있으면, 주민이 11월 2일 우유를 말한 것일 수도 있어 확인 팝업의 날짜를 못 보고 11월 7일 우유를 취소하지 않도록 "11월 2일 우유는 마감돼서 취소할 수 없어요." 를 먼저 말한다.
+def _named_matches(mentions: CancelMentions, items: list[dict]) -> list[dict]:  # 물건 이름이 맞고, 날짜를 말했으면 날짜도 맞는 항목
+    # 이름 없이 날짜·수량만 말했으면 아무것도 고르지 않는다 (마감된 물건을 짚을 근거가 없다)
+    # find_cancel_candidates 와 달리 말한 날짜에 맞는 게 없을 때 전체로 되돌리지 않는다 ("11월 2일 우유" 가 11월 7일 우유가 되지 않게)
+    named = [item for item in items if (name := compact(item.get("name"))) and _cancel_name_matches(name, mentions)]
+    if mentions.dates:
+        named = [item for item in named if any(_same_visit_date(item, m, d) for m, d in mentions.dates)]
+    return named
+
+def closed_market_notice(mentions: CancelMentions, open_list: list[dict], closed_items: list[dict], verb: str) -> tuple[Optional[str], bool]:
+    """(안내 문장, 마감된 방문에만 있는지). 짚을 마감 품목이 없으면 (None, False).
+    verb: "취소할" | "바꿀". 마감된 방문이 여러 날이면 날짜를 모두 말한다 ("11월 2일·11월 4일 우유는 …")."""
+    hits = _named_matches(mentions, closed_items)
+    if not hits:
+        return None, False
+
+    dates_by_name: dict = {}
+    for item in hits:
+        dates = dates_by_name.setdefault(item["name"], [])
+        if (date := _visit_date_text(item.get("visit_date"))) not in dates:
+            dates.append(date)
+    notice = " ".join(f"{'·'.join(dates)} {_with_topic(name)} 마감돼서 {verb} 수 없어요." for name, dates in dates_by_name.items())
+
+    # 같은 이름(날짜를 말했으면 그 날짜까지)이 진행 중인 방문에 없으면 마감된 방문에만 있는 것이다 (경우 ③)
+    only_closed = not _named_matches(mentions, open_list)
+    return notice, only_closed
+
+MARKET_CLOSED_TELL_STAFF = "받는 날 마트 직원에게 말씀해 주세요."
+
 # 규칙으로 정해지면 (결과, 후보) 를, 정해지지 않으면 None (그때만 GPT). 품앗이 parse_fast_cancel_target 과 같은 순서. [AI 추가] 261016
 def parse_fast_market_cancel_target(text: str, cancel_list: list[dict], selecting: bool) -> Optional[tuple[MarketCancelSelectDecision, list[dict]]]:
     # selecting: 목록을 보여준 뒤 고르는 단계 (이때만 '됐어' 를 취소 중단으로 본다)
@@ -1637,9 +1690,21 @@ def market_cancel_node(state: AppState):  # 구매 취소 노드
         }
 
     cancel_list = result["data"]
+    closed_items = result.get("closed_items") or []  # [AI 추가] 261103 마감돼 취소할 수 없는 품목
+
+    # [AI 추가] 261103 FE 요청: 말한 물건이 마감된 방문에도 있으면 먼저 짚는다
+    closed_notice, only_closed = closed_market_notice(read_cancel_mentions(text), cancel_list, closed_items, "취소할")
+    if closed_notice and only_closed:  # ③ 마감된 방문에만 있음 (또는 마감된 날짜를 콕 집어 말함)
+        return {
+            "market_cancel_list": cancel_list,  # 다음 말도 지금 주문 내역에서 찾는다 (not_found 와 같게)
+            "selected_market_cancel": None,
+            "response": f"{closed_notice} {MARKET_CLOSED_TELL_STAFF}",
+            "action": "market_cancel_selection" if cancel_list else "MARKET_CANCEL_EMPTY"
+        }
+
     if not cancel_list:  # 취소하려는 물건이 없으면
         response = "지금 취소할 수 있는 주문이 없어요."
-        if result.get("sent_count"):
+        if closed_items:  # [AI 수정] 261103 sent_count -> closed_items
             # 마감이 지난 주문은 키오스크에서 취소할 수 없다
             response += "\n요청 마감이 지난 주문은 방문일에 마트 직원에게 말씀해 주세요."
 
@@ -1655,8 +1720,8 @@ def market_cancel_node(state: AppState):  # 구매 취소 노드
     decision, candidates = select_market_cancel_target(text, cancel_list, selecting=False)
 
     # [AI 추가] 261028 여러 개에 맞으면 ("생수" 가 두 방문일에, "샴푸" 가 A샴푸·B샴푸) 맞는 것만 모두 보여 주고 묻는다
-    if candidates:
-        return ask_market_cancel_target(candidates, MARKET_CANCEL_SEVERAL)
+    if candidates:  # [AI 수정] 261103 ② 마감된 방문에도 있으면 안내를 앞에 붙인다
+        return ask_market_cancel_target(candidates, f"{closed_notice} {MARKET_CANCEL_SEVERAL}" if closed_notice else MARKET_CANCEL_SEVERAL)
 
     selected = next(
         (item for item in cancel_list if item["item_id"] == decision.item_id),
@@ -1665,7 +1730,8 @@ def market_cancel_node(state: AppState):  # 구매 취소 노드
     if selected is not None:
         return {
             "market_cancel_list": cancel_list,
-            "selected_market_cancel": selected,
+            # [AI 수정] 261103 ① 마감된 방문에도 있으면 확인 질문(check_market_cancel) 맨 위에 안내를 붙이도록 함께 넘긴다
+            "selected_market_cancel": {**selected, "closed_notice": closed_notice} if closed_notice else selected,
             "action": "MARKET_CANCEL_SELECTED"
         }
 
@@ -1690,6 +1756,7 @@ def route_after_market_cancel(state: AppState):  # (라우팅 함수) 구매 취
     return "end"
 
 def ask_market_cancel_confirm(selected: dict, heading: str | None = None) -> dict:  # 고른 물건을 정말 취소할지 묻는다 [AI 추가] 261102
+    heading = heading or selected.get("closed_notice")  # [AI 추가] 261103 "11월 2일 우유는 마감돼서 취소할 수 없어요." (마지막 질문 문장은 팝업 인식 때문에 그대로)
     lines = [heading] if heading else []
     lines.append(f"{_order_item_text (selected)}")
     if selected.get("expected_amount"):
@@ -2130,9 +2197,22 @@ def market_edit_node(state: AppState):
         }
 
     edit_list = result["data"]
+    closed_items = result.get("closed_items") or []  # [AI 추가] 261103 마감돼 바꿀 수 없는 품목
+
+    # [AI 추가] 261103 FE 요청(취소와 같게): 말한 물건이 마감된 방문에도 있으면 먼저 짚는다
+    closed_notice, only_closed = closed_market_notice(read_edit_mentions(text)[0], edit_list, closed_items, "바꿀")
+    if closed_notice and only_closed:  # 마감된 방문에만 있음 (또는 마감된 날짜를 콕 집어 말함)
+        return {
+            "market_edit_list": edit_list,
+            "selected_market_edit": None,
+            "market_edit_pending": None,
+            "response": f"{closed_notice} {MARKET_CLOSED_TELL_STAFF}",
+            "action": "market_edit_selection" if edit_list else "MARKET_EDIT_EMPTY"
+        }
+
     if not edit_list:
         response = "지금 수량을 바꿀 수 있는 주문이 없어요."
-        if result.get("sent_count"):
+        if closed_items:  # [AI 수정] 261103 sent_count -> closed_items
             # 마감이 지난 주문은 키오스크에서 바꿀 수 없다
             response += "\n요청 마감이 지난 주문은 방문일에 마트 직원에게 말씀해 주세요."
         return {
@@ -2147,12 +2227,18 @@ def market_edit_node(state: AppState):
     decision, candidates = select_market_edit_target(text, edit_list, selecting=False)
 
     # 여러 개에 맞으면 ("쌀" 이 두 방문일에) 맞는 것만 보여 주고 묻는다. 들은 수량은 남긴다
-    if candidates:
-        return ask_market_edit_target(candidates, MARKET_EDIT_SEVERAL, {"new_quantity": decision.new_quantity, "change": decision.change})
+    if candidates:  # [AI 수정] 261103 마감된 방문에도 있으면 안내를 앞에 붙인다
+        heading = f"{closed_notice} {MARKET_EDIT_SEVERAL}" if closed_notice else MARKET_EDIT_SEVERAL
+        return ask_market_edit_target(candidates, heading, {"new_quantity": decision.new_quantity, "change": decision.change})
 
     selected = next((item for item in edit_list if item["item_id"] == decision.item_id), None)
     if selected is not None:
-        return apply_market_edit_quantity(selected, decision.new_quantity, decision.change, edit_list)
+        out = apply_market_edit_quantity(selected, decision.new_quantity, decision.change, edit_list)
+        if closed_notice:  # [AI 추가] 261103 마감된 방문에도 있으면: 수량을 물을 때는 질문 앞에, 확인 질문(check_market_edit)에는 맨 위에 붙인다
+            if out.get("response"):
+                out["response"] = f"{closed_notice}\n{out['response']}"
+            out["selected_market_edit"] = {**out["selected_market_edit"], "closed_notice": closed_notice}
+        return out
 
     # 말한 물건이 바꿀 수 있는 주문에 없으면 전체 목록 대신 그렇다고 알리고 다시 묻는다
     if decision.not_found:
@@ -2176,6 +2262,7 @@ def route_after_market_edit(state: AppState):  # (라우팅 함수) 구매 수�
     return "end"
 
 def ask_market_edit_confirm(selected: dict, heading: str | None = None) -> dict:  # 고른 물건의 개수를 정말 수정할지 묻는다
+    heading = heading or selected.get("closed_notice")  # [AI 추가] 261103 "11월 2일 쌀은 마감돼서 바꿀 수 없어요." (취소와 같게)
     lines = [heading] if heading else []
     lines.append(f"{_order_item_text(selected)}")  # 지금 주문 ("11월 5일 방문 - 쌀 1포대")
 
