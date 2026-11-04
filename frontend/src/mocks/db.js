@@ -347,10 +347,10 @@ export const marketRequests = [
     member_id: 'M-001',
     visit_id: 'VS-PAST',
     visit_date: day(-7),
+    // 왜: 실서버 내 주문 품목(RequestItemOut)에는 product_id 가 없다. 화면은 상품 이름으로 찾는지 시험한다(11/04)
     items: [
       {
         item_id: 'PA-1',
-        product_id: 'PD-EGG',
         product_name: '계란',
         quantity: 1,
         item_version: 1,
@@ -359,7 +359,6 @@ export const marketRequests = [
       },
       {
         item_id: 'PA-2',
-        product_id: 'PD-SCALLION',
         product_name: '대파',
         quantity: 2,
         item_version: 1,
@@ -376,7 +375,6 @@ export const marketRequests = [
       },
       {
         item_id: 'PA-4',
-        product_id: 'PD-MILK',
         product_name: '우유',
         quantity: 1,
         item_version: 1,

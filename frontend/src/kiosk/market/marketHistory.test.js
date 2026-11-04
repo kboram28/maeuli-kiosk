@@ -292,6 +292,21 @@ describe('지난번 담기 줄', () => {
   });
 });
 
+describe('이름표 없는 상품도 이름으로 찾기 (11/04)', () => {
+  it('실서버처럼 product_id 가 없어도 이름표 목록에 없는 상품(대파)을 찾는다', () => {
+    const today = '2026-11-04';
+    const groups = [{
+      visit_id: 'V-PAST',
+      visit_date: '2026-10-28',
+      items: [{ item_id: 'a', product_name: '대파', quantity: 2, item_version: 1, expected_unit_price: 2000, status: { code: 'REQUESTED', label: '요청 접수' } }],
+    }];
+    const catalog = [{ product_id: 'PD-SCALLION', product_name: '대파', spec_capacity: '', spec_package: '1단', spec_count: 1, expected_unit_price: 2000 }];
+    const plan = lastOrderLines(groups, catalog, today);
+    expect(plan.lines).toEqual([{ product_id: 'PD-SCALLION', quantity: 2, name: '대파 1단' }]);
+    expect(plan.missing).toEqual([]);
+  });
+});
+
 describe('방문 카드 쪽 나누기', () => {
   function lines(count) {
     return Array.from({ length: count }, (_, index) => row({

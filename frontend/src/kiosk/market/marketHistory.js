@@ -6,7 +6,6 @@ import {
   historyProductName,
   historyUnitLabel,
   isPricedProduct,
-  productLabel,
 } from '../../marketCart';
 
 export function isCancelledHistoryItem(row) {
@@ -125,7 +124,9 @@ export function catalogProductForHistory(row, catalog) {
   // 봉지라면과 신라면은 화면 이름이 같으므로 같은 카탈로그 상품에 담는다.
   const name = historyProductName(row);
   const list = catalog || [];
-  const byName = list.find((product) => productLabel(product)?.name === name);
+  // 왜(11/04): 실서버 내 주문 품목에는 product_id 가 없어 이름으로만 찾는다.
+  //     이름표 목록(PRODUCT_LABELS)에 없는 상품(대파 등)도 서버 이름으로 맞춘다. 전에는 이름표가 없으면 못 찾아 「이번에 없어요」로 빠졌다
+  const byName = list.find((product) => historyProductName(product) === name);
   if (byName) return byName;
   if (row?.product_id) return list.find((product) => product.product_id === row.product_id) || null;
   return null;
