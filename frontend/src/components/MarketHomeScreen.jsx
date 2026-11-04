@@ -754,13 +754,14 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const member = isMember();
 
   useEffect(() => {
-    if (mode !== 'cart') return undefined;
-    // 왜: 화면마다 MarketHomeScreen 이 새로 생겨서, D-02 부품이 사라지는 때가 「장바구니를 떠날 때」다
-    return () => {
-      const saved = readMarketCart();
-      if (!saved.reorderNote) return;
-      saveMarketCart({ ...saved, reorderNote: null });
-    };
+    // 왜: 화면마다 MarketHomeScreen 이 새로 생기고, 개발 모드는 붙였다 떼었다를 한 번 더 한다.
+    //     「장바구니가 아닌 공동구매 화면에 들어옴」 = 장바구니를 떠났다는 뜻이고, 두 번 해도 결과가 같다
+    if (mode === 'cart') return;
+    const saved = readMarketCart();
+    if (!saved.reorderNote) return;
+    const next = { ...saved, reorderNote: null };
+    saveMarketCart(next);
+    setCart((cur) => ({ ...cur, reorderNote: null }));
   }, [mode]);
 
   useEffect(() => {

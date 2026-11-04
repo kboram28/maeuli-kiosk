@@ -57,8 +57,8 @@ describe('AI 지난번 재주문', () => {
     expect(window.sessionStorage.getItem(MARKET_CART_KEY)).toContain('2026-10-31');
   });
 
-  it('market_reorder 가 없으면 장바구니 질문을 건드리지 않는다', async () => {
+  it('market_reorder 가 없으면 질문 줄을 지운다', async () => {
     await handleAiResponse({ action: 'OPEN_MARKET_CART', screen: 'D-02' }, { fromAi: true });
-    expect(readMarketCart().reorderNote).toEqual({ visitDate: '2026-10-01', missing: 2 });
+    expect(readMarketCart().reorderNote).toBeNull();
   });
 });
