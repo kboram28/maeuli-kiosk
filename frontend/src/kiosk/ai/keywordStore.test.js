@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   answerConfirm,
   askConfirm,
+  clearForScreenChange,
   collapse,
   confirmYes,
   dropPending,
@@ -151,6 +152,29 @@ describe('키워드 확인 상태', () => {
     expect(bar.turn?.text).toBe(turn.text);
     expect(bar.phase).toBe('sent');
     await expect(pending).resolves.toBe('dropped');
+  });
+
+  it('보낸 문장이 있으면 화면을 옮길 때 문장을 지운다', () => {
+    askConfirm(turn);
+    confirmYes();
+    expect(getKeywordBar().phase).toBe('sent');
+    clearForScreenChange();
+    const bar = getKeywordBar();
+    expect(bar.turn).toBeNull();
+    expect(bar.phase).toBe('empty');
+  });
+
+  it('기다리던 확인은 화면을 옮기면 dropped 로 끝나고 문장도 없어진다', async () => {
+    const pending = askConfirm(turn);
+    clearForScreenChange();
+    await expect(pending).resolves.toBe('dropped');
+    expect(getKeywordBar().turn).toBeNull();
+  });
+
+  it('듣는 중에는 화면을 옮겨도 듣기 표시를 그대로 둔다', () => {
+    showListening('D-06');
+    clearForScreenChange();
+    expect(getKeywordBar().phase).toBe('listening');
   });
 
   it('버리면 dropped 이고 문장은 남으며 맞아요 조건은 꺼진다', async () => {

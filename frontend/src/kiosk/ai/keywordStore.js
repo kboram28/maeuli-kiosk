@@ -193,6 +193,15 @@ export function expand() {
   emit();
 }
 
+/** 사람이 화면을 옮겼을 때. 듣는 중·알아듣는 중이 아니면 문장과 기다리던 확인을 지운다. */
+export function clearForScreenChange() {
+  // 왜: 새 말을 듣거나 알아듣는 중에는 곧 새 문장이 들어오므로 건드리지 않는다
+  if (state.phase === 'listening' || state.phase === 'recognizing') return;
+  if (!state.turn && !state.pending) return;
+  // 왜: 다른 화면에 옛 문장·옛 [맞아요]가 남지 않게(26번 6, 11/04)
+  resetKeywordBar();
+}
+
 /** 세션이 끝날 때 문장과 확인을 모두 지우고 접는다. */
 export function resetKeywordBar() {
   const resolve = waiter;

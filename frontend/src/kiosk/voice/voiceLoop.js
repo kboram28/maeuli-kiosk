@@ -24,6 +24,7 @@ import {
   askConfirm,
   cancelListening,
   collapse,
+  clearForScreenChange,
   dropLowConfidence,
   dropPending,
   getKeywordBar,
@@ -51,6 +52,8 @@ let intent = 'off';
 let phase = 'off';
 let speakingOn = false;
 let turnOpen = false;
+// 왜: 같은 화면 코드로 noteScreen 이 다시 불리면 직전 문장을 지우지 않으려고 직전 코드를 기억한다(26번 6)
+let lastScreen = null;
 let listenGen = 0;
 let noSpeechStreak = 0;
 let failStreak = 0;
@@ -717,10 +720,19 @@ export function noteTouch() {
 
 /** 전화번호·비밀번호에 들어가면 녹음을 버리고, 나오면 잠시 뒤 다시 듣는다. */
 export function noteScreen() {
+  const screen = getScreenFromUrl();
+  // 왜: 같은 화면 안(쪽 넘김·팝업)은 여기로 오지 않는다. 같은 코드로 다시 불리면 직전 문장을 지우지 않는다(26번 6)
+  if (lastScreen === screen) return;
+  lastScreen = screen;
   // 왜: 화면이 바뀌면 확인 대답 듣기를 멈추고 대답 기다림을 지운다(27번 5)
   stopConfirmAnswer();
   // 왜: 확실하지 않은 문장은 다른 곳을 누르거나 화면을 옮기면 버린다(28번 3)
   dropLowConfidence();
+  // 왜: [맞아요] 뒤 AI가 화면을 옮기는 중(turnOpen)이면 방금 한 말을 남긴다. 사람이 옮긴 것만 지운다(26번 6)
+  if (!turnOpen && phase !== 'processing') {
+    clearForScreenChange();
+    if (phase === 'confirming') phase = 'hold';
+  }
   if (touchOnly()) {
     if (phase === 'listening') {
       dropRecording();
