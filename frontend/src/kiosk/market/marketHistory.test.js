@@ -9,6 +9,7 @@ import { cartLines } from '../../marketCart';
 import { applyHistoryQuantity, planHistoryQuantity } from './historyQty';
 import {
   historyListPhrase,
+  lastOrderLines,
   lastOrderNames,
   lastPastVisit,
   mergeHistoryRows,
@@ -206,6 +207,88 @@ describe('지난번 = 이미 지난 방문 중 가장 최근 1건 (11/04)', () =
   it('지난 방문이 없으면 null (노란 칸을 그리지 않음)', () => {
     expect(lastPastVisit([visit('2026-11-07', [milk])], today)).toBeNull();
     expect(lastPastVisit([], today)).toBeNull();
+  });
+});
+
+describe('지난번 담기 줄', () => {
+  const today = '2026-11-04';
+  const visit = (visit_date, items) => ({ visit_id: visit_date, visit_date, items });
+  const priced = (product_id, product_name) => ({ product_id, product_name, expected_unit_price: 1000 });
+  const catalog = [priced('egg', '계란'), priced('milk', '우유'), priced('ramen', '봉지라면')];
+
+  it('지난 방문 1건을 담을 줄로 돌려준다', () => {
+    const got = lastOrderLines([
+      visit('2026-10-31', [
+        row({ item_id: 'e', product_id: 'old-egg', product_name: '계란', quantity: 2 }),
+        row({ item_id: 'm', product_id: 'old-milk', product_name: '우유', quantity: 1 }),
+      ]),
+    ], catalog, today);
+    expect(got.visitDate).toBe('2026-10-31');
+    expect(got.lines).toEqual([
+      { product_id: 'egg', quantity: 2, name: '계란 15구' },
+      { product_id: 'milk', quantity: 1, name: '우유 1L 팩' },
+    ]);
+    expect(got.missing).toEqual([]);
+  });
+
+  it('다음 방문은 무시한다', () => {
+    const got = lastOrderLines([
+      visit('2026-11-07', [row({ item_id: 'm', product_name: '우유', quantity: 4 })]),
+      visit('2026-10-31', [row({ item_id: 'e', product_name: '계란', quantity: 1 })]),
+    ], catalog, today);
+    expect(got.lines.map((line) => line.product_id)).toEqual(['egg']);
+  });
+
+  it('취소 줄은 빼고 품절 줄은 담는다', () => {
+    const got = lastOrderLines([
+      visit('2026-10-31', [
+        row({ item_id: 'e', product_name: '계란', quantity: 1, status: { code: 'CANCELLED', label: '취소' } }),
+        row({ item_id: 'm', product_name: '우유', quantity: 2, status: { code: 'OUT_OF_STOCK', label: '품절' } }),
+      ]),
+    ], catalog, today);
+    expect(got.lines).toEqual([{ product_id: 'milk', quantity: 2, name: '우유 1L 팩' }]);
+  });
+
+  it('별도 물품은 담지 않는다', () => {
+    const got = lastOrderLines([
+      visit('2026-10-31', [
+        row({ item_id: 'e', product_name: '계란', quantity: 1 }),
+        { item_id: 'local-extra', requested_name: '김', quantity: 1, expected_unit_price: null, status: { label: '요청 접수' } },
+      ]),
+    ], catalog, today);
+    expect(got.lines.map((line) => line.product_id)).toEqual(['egg']);
+    expect(got.missing).toEqual([]);
+  });
+
+  it('카탈로그에 없는 물건은 missing 이다', () => {
+    const got = lastOrderLines([
+      visit('2026-10-31', [
+        row({ item_id: 'e', product_name: '계란', quantity: 1 }),
+        row({ item_id: 't', product_id: '', product_name: '두부', quantity: 1 }),
+      ]),
+    ], catalog, today);
+    expect(got.lines.map((line) => line.product_id)).toEqual(['egg']);
+    expect(got.missing).toEqual(['두부']);
+  });
+
+  it('화면 이름이 같은 두 줄은 한 줄로 수량을 더한다', () => {
+    const got = lastOrderLines([
+      visit('2026-10-31', [
+        row({ item_id: 'a', product_id: '', product_name: '봉지라면', quantity: 6 }),
+        row({ item_id: 'b', product_id: '', product_name: '신라면', quantity: 7 }),
+      ]),
+    ], catalog, today);
+    expect(got.lines).toEqual([{ product_id: 'ramen', quantity: 13, name: '신라면' }]);
+  });
+
+  it('수량은 20을 넘기지 않는다', () => {
+    const got = lastOrderLines([
+      visit('2026-10-31', [
+        row({ item_id: 'a', product_name: '계란', quantity: 12 }),
+        row({ item_id: 'b', product_name: '계란', quantity: 15 }),
+      ]),
+    ], catalog, today);
+    expect(got.lines).toEqual([{ product_id: 'egg', quantity: 20, name: '계란 15구' }]);
   });
 });
 

@@ -16,6 +16,8 @@ export const EMPTY_CART = {
   pickCategory: '',
   // 주문이 저장된 뒤 다음 상품 화면은 서버 장바구니를 다시 덮어쓰지 않고 비운다.
   orderedFresh: false,
+  // 노란 칸으로 연 장바구니에서만 재주문 질문 줄을 띄운다.
+  reorderNote: null,
 };
 
 export function readMarketCart() {

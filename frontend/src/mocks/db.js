@@ -299,6 +299,9 @@ export const products = [
     category: '식품', image_key: 'water', expected_unit_price: 4500, expected_price_as_of: day(-1), is_virtual: false },
   { product_id: 'PD-MILK', product_name: '우유', spec_capacity: '1', spec_package: 'L', spec_count: 1, spec_note: '',
     category: '식품', image_key: 'milk', expected_unit_price: 3000, expected_price_as_of: day(-1), is_virtual: false },
+  // 왜: 지난번 노란 칸에 「대파 1단」이 목록 물건으로 보이게 한다. 두부는 일부러 목록에 없다
+  { product_id: 'PD-SCALLION', product_name: '대파', spec_capacity: '', spec_package: '1단', spec_count: 1, spec_note: '',
+    category: '식품', image_key: 'scallion', expected_unit_price: 2000, expected_price_as_of: day(-1), is_virtual: false },
 ];
 
 // 내 주문 내역 (MVP-13). 쌀 한 줄은 조종 창「쌀 취소」목이 상태를 바꾸려고 넣어 둔다.
@@ -337,6 +340,51 @@ export const marketRequests = [
       },
     ],
     expected_total: { amount: 41000 },
+  },
+  // 왜: 실서버 시험 계정에 지난 방문 주문이 없으면 노란 칸이 안 보여 흐름을 못 본다
+  {
+    market_request_id: 'MR-PAST',
+    member_id: 'M-001',
+    visit_id: 'VS-PAST',
+    visit_date: day(-7),
+    items: [
+      {
+        item_id: 'PA-1',
+        product_id: 'PD-EGG',
+        product_name: '계란',
+        quantity: 1,
+        item_version: 1,
+        expected_unit_price: 7250,
+        status: { code: 'REQUESTED', label: '요청 접수' },
+      },
+      {
+        item_id: 'PA-2',
+        product_id: 'PD-SCALLION',
+        product_name: '대파',
+        quantity: 2,
+        item_version: 1,
+        expected_unit_price: 2000,
+        status: { code: 'REQUESTED', label: '요청 접수' },
+      },
+      {
+        item_id: 'PA-3',
+        product_name: '두부',
+        quantity: 1,
+        item_version: 1,
+        expected_unit_price: 1500,
+        status: { code: 'REQUESTED', label: '요청 접수' },
+      },
+      {
+        item_id: 'PA-4',
+        product_id: 'PD-MILK',
+        product_name: '우유',
+        quantity: 1,
+        item_version: 1,
+        expected_unit_price: 3000,
+        status: { code: 'CANCELLED', label: '취소' },
+      },
+    ],
+    expected_total: { amount: 11250 },
   },
 ];
 

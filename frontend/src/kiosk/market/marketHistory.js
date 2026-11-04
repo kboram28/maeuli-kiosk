@@ -5,6 +5,7 @@ import {
   catalogTitle,
   historyProductName,
   historyUnitLabel,
+  isPricedProduct,
   productLabel,
 } from '../../marketCart';
 
@@ -145,6 +146,38 @@ export function lastPastVisit(groups, today) {
   // 방문일이 늦은 것이 앞에 오게 줄 세운다.
   past.sort((a, b) => dayOf(b).localeCompare(dayOf(a)));
   return past[0] || null;
+}
+
+/**
+ * 지난 방문에서 다시 담을 물건과, 이번 목록에 없는 이름을 고른다.
+ */
+export function lastOrderLines(groups, catalog, today) {
+  const group = lastPastVisit(groups, today);
+  if (!group) return { visitDate: '', lines: [], missing: [] };
+  // 왜: 노란 칸 글자와 실제로 담는 물건이 같은 함수에서 나와야 글자와 결과가 어긋나지 않는다(29번 2)
+  const { active, soldOut } = splitVisitRows(group);
+  const rows = [...active, ...soldOut].filter((row) => !isExtraHistoryItem(row));
+  const lines = [];
+  const missing = [];
+  const byId = new Map();
+  rows.forEach((row) => {
+    const product = catalogProductForHistory(row, catalog);
+    if (!product || !isPricedProduct(product) || !product.product_id) {
+      const name = historyProductName(row);
+      if (name && !missing.includes(name)) missing.push(name);
+      return;
+    }
+    const add = Math.min(20, Math.max(1, Number(row.quantity) || 1));
+    const found = byId.get(product.product_id);
+    if (found) {
+      found.quantity = Math.min(20, found.quantity + add);
+      return;
+    }
+    const line = { product_id: product.product_id, quantity: add, name: catalogTitle(product) };
+    byId.set(product.product_id, line);
+    lines.push(line);
+  });
+  return { visitDate: String(group.visit_date || '').slice(0, 10), lines, missing };
 }
 
 export function lastOrderNames(visitGroup, catalog) {
