@@ -73,7 +73,10 @@ async def reset_base(s):
     # FK 에러가 났다(처음엔 kiosk_session만 빠뜨렸다가, 고치고 나니 identity_attempt가 또 걸림 —
     # 이번엔 member.member_id·admin_account.account_id·kiosk_session.session_id를 참조하는
     # 모든 테이블을 한 번에 정리한다).
-    member_ids = [uid(lid) for lid in ("g4_a", "g4_b", "g4_requester")]
+    # [백엔드 추가] 261104 — 실제 API 호출(BE-064 연결실행 등)로 g4_a·g4_b·g4_requester가 아닌
+    # member가 이 마을에 더 생길 수 있다(예: 박순자 임시 시험 계정). 고정 로직 id 3개만 보면
+    # 그 orphan member 때문에 village 삭제가 막히므로, village_id 전체로 넓혀서 찾는다.
+    member_ids = select(Member.member_id).where(Member.village_id == VILLAGE_ID)
     admin_ids = [uid(lid) for lid in ADMIN_LOGIN]
     notice_ids = [uid("g4_n1"), uid("g4_n2"), uid("g4_n3")]
     # [백엔드 추가] 261104 — 실제 API 호출(BE-064 연결실행 등)로 이 마을에 DEVICE_ID와 다른
@@ -123,8 +126,7 @@ async def reset_base(s):
         Notice.notice_id.in_([uid("g4_n1"), uid("g4_n2"), uid("g4_n3")])))
     await s.execute(delete(AccountVillage).where(AccountVillage.village_id == VILLAGE_ID))
     await s.execute(delete(AdminAccount).where(AdminAccount.login_id.like("da013_%")))
-    await s.execute(delete(Member).where(
-        Member.member_id.in_([uid("g4_a"), uid("g4_b"), uid("g4_requester")])))
+    await s.execute(delete(Member).where(Member.village_id == VILLAGE_ID))
     await s.execute(delete(KioskDevice).where(KioskDevice.village_id == VILLAGE_ID))
     await s.execute(delete(Village).where(Village.village_id == VILLAGE_ID))
     await s.commit()
