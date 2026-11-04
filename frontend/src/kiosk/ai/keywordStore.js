@@ -4,7 +4,7 @@ import { KEYWORD_LOCKED_SCREENS, NO_CONFIRM_SCREENS } from './keywordConfig';
 
 const listeners = new Set();
 
-const EMPTY = { open: false, phase: 'empty', turn: null, pending: false };
+const EMPTY = { open: false, phase: 'empty', turn: null, pending: false, retry: false };
 
 let state = { ...EMPTY };
 let waiter = null;
@@ -17,6 +17,7 @@ function emit() {
     phase: state.phase,
     pending: state.pending,
     turn: state.turn,
+    retry: state.retry === true,
   };
   listeners.forEach((listen) => listen(snap));
 }
@@ -50,6 +51,7 @@ export function getKeywordBar() {
     phase: state.phase,
     pending: state.pending,
     turn: state.turn,
+    retry: state.retry === true,
   };
 }
 
@@ -66,13 +68,14 @@ export function showListening(screen = '') {
 export function showRecognizing() {
   beforeListening = null;
   // 왜: 알아듣는 중에도 잠긴 화면이면 펼침만 막는다
-  state = { ...state, phase: 'recognizing', open: lockedScreen() ? false : true };
+  // 왜: 새 말을 알아듣는 중에는 「다시 말씀해 주세요」 표시를 끈다
+  state = { ...state, phase: 'recognizing', open: lockedScreen() ? false : true, retry: false };
   emit();
 }
 
 /**
- * 문장과 키워드를 보여주고 맞아요·버림을 기다린다.
- * @returns {Promise<'yes'|'dropped'>}
+ * 문장과 키워드를 보여주고 맞아요·버림·짧은 대답을 기다린다.
+ * @returns {Promise<'yes'|'dropped'|{kind:'no'}|{kind:'fix', fix?: string}|{kind:'retry'}>}
  */
 export function askConfirm(turn) {
   beforeListening = null;
@@ -83,11 +86,65 @@ export function askConfirm(turn) {
     previous('dropped');
   }
   // 왜: 확인 대기는 그대로 두고, 잠긴 화면에서는 말풍선만 열지 않는다
-  state = { open: lockedScreen() ? false : true, phase: 'confirm', pending: true, turn: turn || null };
+  // 왜: 15초에 녹음이 끊겼는지는 turn.cutOff 로만 남긴다. 화면 안내는 이번에 그리지 않는다
+  // 왜: 확인 질문과 날짜 다시 묻기 값은 창이 열려 있는 동안 그대로 읽힌다
+  const kept = turn ? {
+    ...turn,
+    cutOff: turn.cutOff === true,
+    confirmText: turn.confirmText || null,
+    dateCheck: turn.dateCheck || null,
+    // 왜: 낮은 신뢰도 확인과 기록 번호는 창이 열려 있는 동안만 보관하고 서버로 다시 보내지 않는다
+    lowConfidence: turn.lowConfidence === true,
+    confidence: typeof turn.confidence === 'number' ? turn.confidence : null,
+    sttTranscriptId: turn.sttTranscriptId ?? null,
+  } : null;
+  state = { open: lockedScreen() ? false : true, phase: 'confirm', pending: true, turn: kept, retry: false };
   emit();
   return new Promise((resolve) => {
     waiter = resolve;
   });
+}
+
+/**
+ * 말로 들은 짧은 대답으로 확인을 끝낸다.
+ * 'yes' 는 맞아요 버튼과 같다. no·fix 는 맞아요만 숨기고 창은 연 채로 둔다.
+ * @param {'yes'|{kind:'no'}|{kind:'fix', fix?: string}} result
+ */
+export function answerConfirm(result) {
+  if (result === 'yes') {
+    confirmYes();
+    return;
+  }
+  if (!state.pending || !waiter) return;
+  if (result?.kind !== 'no' && result?.kind !== 'fix') return;
+  // 왜: 아니·날짜 고치기는 누른 맞아요와 다른 길이라 창을 접지 않고 버튼만 숨긴다
+  state = { ...state, phase: 'heard', pending: false };
+  const resolve = waiter;
+  waiter = null;
+  emit();
+  resolve(result.kind === 'fix' ? { kind: 'fix', fix: result.fix } : { kind: 'no' });
+}
+
+/**
+ * 낮은 신뢰도에서 [다시 말하기]. 문장을 비우고 다시 듣는 안내로 바꾼다.
+ */
+export function retryLowConfidence() {
+  if (!state.pending || !state.turn?.lowConfidence || !waiter) return;
+  // 왜: [다시 말하기]는 문장을 비우고 「다시 말씀해 주세요 / 듣고 있어요」로 바로 바꾼다(시안 2765:24362)
+  state = { open: true, phase: 'listening', pending: false, turn: null, retry: true };
+  const resolve = waiter;
+  waiter = null;
+  emit();
+  resolve({ kind: 'retry' });
+}
+
+/**
+ * 낮은 신뢰도 문장만 지운다. 일반 확인은 그대로 둔다.
+ */
+export function dropLowConfidence() {
+  if (!state.pending || !state.turn?.lowConfidence) return;
+  // 왜: 확실하지 않은 문장은 터치·화면 이동 때 남기지 않는다(28번 3)
+  resetKeywordBar();
 }
 
 /** 맞아요. 기다리던 확인을 yes 로 끝내고 창을 접는다. */
@@ -112,6 +169,7 @@ export function dropPending() {
   state = {
     ...state,
     pending: false,
+    retry: false,
     phase: state.turn ? 'sent' : state.phase,
   };
   emit();
@@ -135,6 +193,15 @@ export function expand() {
   emit();
 }
 
+/** 사람이 화면을 옮겼을 때. 듣는 중·알아듣는 중이 아니면 문장과 기다리던 확인을 지운다. */
+export function clearForScreenChange() {
+  // 왜: 새 말을 듣거나 알아듣는 중에는 곧 새 문장이 들어오므로 건드리지 않는다
+  if (state.phase === 'listening' || state.phase === 'recognizing') return;
+  if (!state.turn && !state.pending) return;
+  // 왜: 다른 화면에 옛 문장·옛 [맞아요]가 남지 않게(26번 6, 11/04)
+  resetKeywordBar();
+}
+
 /** 세션이 끝날 때 문장과 확인을 모두 지우고 접는다. */
 export function resetKeywordBar() {
   const resolve = waiter;
@@ -149,7 +216,7 @@ export function resetKeywordBar() {
 /** 듣다가 말이 없거나 실패하면 직전 단계로 되돌리고 접는다. */
 export function cancelListening() {
   if (!beforeListening) return;
-  state = { ...state, phase: beforeListening.phase, open: false };
+  state = { ...state, phase: beforeListening.phase, open: false, retry: false };
   beforeListening = null;
   emit();
 }

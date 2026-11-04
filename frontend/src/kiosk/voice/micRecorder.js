@@ -51,7 +51,9 @@ export function finishNow() {
  * heardSpeech 가 false 면 말이 한 번도 없었다. 서버로 보내지 않는다.
  * reason: silence | no_speech | max | manual | aborted
  */
-export function recordOnce({ signal, onSpeechStart } = {}) {
+export function recordOnce({ signal, onSpeechStart, noSpeechMs } = {}) {
+  // 왜: 02 대답은 5초만 기다린다(27번 2). 없으면 지금처럼 8초다
+  const waitSpeechMs = Number.isFinite(noSpeechMs) ? noSpeechMs : NO_SPEECH_MS;
   if (typeof window === 'undefined' || !window.isSecureContext) {
     return Promise.reject(fail('INSECURE', 'mic needs https or localhost'));
   }
@@ -163,7 +165,7 @@ export function recordOnce({ signal, onSpeechStart } = {}) {
             // 왜: 말소리가 시작된 순간 표시창을 올리기 위해. 녹음 판단 숫자는 바꾸지 않는다
             onSpeechStart?.();
           }
-          else if (elapsed >= NO_SPEECH_MS) {
+          else if (elapsed >= waitSpeechMs) {
             settle('no_speech');
             return;
           }

@@ -41,7 +41,7 @@ import {
   isCancelledHistoryItem,
   isExtraHistoryItem,
   isSoldOutHistoryItem,
-  lastOrderNames,
+  lastOrderLines,
   splitVisitParts,
   splitVisitRows,
   visitSummary,
@@ -640,14 +640,20 @@ function pickedSummary(lines) {
   return lines.map((line) => `${catalogTitle(line.product)} ${line.quantity}`).join(' · ');
 }
 
-function lastOrderPhrase(groups, catalog) {
-  const sorted = [...(groups || [])].sort((a, b) => String(b.visit_date || b.ordered_at || '').localeCompare(String(a.visit_date || a.ordered_at || '')));
-  for (const group of sorted) {
-    // 화면 이름이 같은 물건은 한 번만 적고, 카탈로그도 그 이름으로 찾는다.
-    const names = lastOrderNames(group, catalog).slice(0, 2);
-    if (names.length) return `지난번과 같아요 · ${names.join(' · ')}`;
-  }
-  return '';
+/** 노란 칸 글자. 담는 줄과 같은 목록에서 앞 두 개만 적는다. */
+function reorderYellowText(plan) {
+  const names = (plan?.lines || []).slice(0, 2).map((line) => line.name);
+  if (!names.length) return '';
+  const rest = plan.lines.length - names.length;
+  // 왜: 글자에 보인 물건과 담기는 물건이 같은 목록이어야 한다(29번 2)
+  return `지난번과 같아요 · ${names.join(' · ')}${rest > 0 ? ` 외 ${rest}가지` : ''}`;
+}
+
+/** 장바구니에 붙는 재주문 질문 한 줄. */
+function reorderLine(note) {
+  const missing = Number(note?.missing) || 0;
+  if (missing > 0) return `지난번 물건 중 ${missing}가지는 이번에 없어요 · 이대로 신청할까요?`;
+  return '지난번 물건을 담았어요 · 이대로 신청할까요?';
 }
 
 function CategoryTile({ item, onPick, empty }) {
@@ -692,6 +698,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const isSubmittingRef = useRef(false);
   // 주문이 저장된 뒤 서버 장바구니를 비우는 동안에는 수량을 받지 않는다.
   const freshHoldRef = useRef(false);
+  const reorderBusyRef = useRef(false);
+  const [reorderBusy, setReorderBusy] = useState(false);
   const qtyChainRef = useRef({});
   // 수량 반영이 거절되면 장바구니·확인으로 넘어가지 않는다.
   const qtyErrorRef = useRef('');
@@ -744,6 +752,17 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
 
   const screen = SCREENS[mode] || 'D-01';
   const member = isMember();
+
+  useEffect(() => {
+    // 왜: 화면마다 MarketHomeScreen 이 새로 생기고, 개발 모드는 붙였다 떼었다를 한 번 더 한다.
+    //     「장바구니가 아닌 공동구매 화면에 들어옴」 = 장바구니를 떠났다는 뜻이고, 두 번 해도 결과가 같다
+    if (mode === 'cart') return;
+    const saved = readMarketCart();
+    if (!saved.reorderNote) return;
+    const next = { ...saved, reorderNote: null };
+    saveMarketCart(next);
+    setCart((cur) => ({ ...cur, reorderNote: null }));
+  }, [mode]);
 
   useEffect(() => {
     // 장바구니·신청 확인·신청내역만 취소 때 공동구매 비회원으로 돌아간다.
@@ -1601,8 +1620,9 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const visibleProducts = pickedProducts.slice(safePage * 6, safePage * 6 + 6);
   const guide = visitGuideText(visit);
   const pickStep = mode === 'confirm' ? 2 : mode === 'done' ? 3 : 1;
+  const reorderPlan = member ? lastOrderLines(requests, catalogProducts, today) : null;
   const yellow = member
-    ? lastOrderPhrase(requests, catalogProducts)
+    ? reorderYellowText(reorderPlan)
     : '주문하려면 [내 신청내역]을 눌러 본인 확인을 해 주세요';
   const receipt = cart.receipt;
   // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 완료 문장에 「· 별도 물품 1건」을 넣지 않는다.
@@ -1620,10 +1640,42 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   useSpokenLines(mode === 'confirm', ['이대로 주문할까요?', confirmSub]);
   useSpokenLines(mode === 'done', ['주문이 접수되었어요', doneNote, doneVisit]);
   // 수량을 바꿀 때는 읽지 않는다. 빼기 확인이 떠 있으면 그 카드가 대신 읽는다.
-  useSpokenLines(mode === 'cart' && !cartRemove, [
-    '장바구니',
-    `물건 ${lines.length}가지, 총 예상 금액 ${formatWon(totals.amount)}`,
-  ]);
+  const reorderLast = async () => {
+    if (reorderBusyRef.current || freshHoldRef.current || !member || !visit || !reorderPlan?.lines.length) return;
+    // 왜: setState 는 비동기라 연타가 먼저 들어온다(본인 확인·주문과 같은 동기 잠금)
+    reorderBusyRef.current = true;
+    setReorderBusy(true);
+    try {
+      reorderPlan.lines.forEach((line) => {
+        const cur = Number(readMarketCart().qtys?.[line.product_id] || 0);
+        const next = Math.max(cur, line.quantity);
+        // 왜: 이미 담은 수량을 줄이지 않는다(29번 3)
+        if (next !== cur) setQty(line.product_id, next);
+      });
+      const err = await settleQty();
+      if (err) return;
+      updateCart({ reorderNote: { visitDate: reorderPlan.visitDate, missing: reorderPlan.missing.length } });
+      await openCart();
+    } finally {
+      reorderBusyRef.current = false;
+      setReorderBusy(false);
+    }
+  };
+  const { pressed: reorderPressed, handlers: reorderHandlers } = usePressFeedback(reorderLast);
+  // 왜: 「담은 물건이 없어요」 위에 「이대로 신청할까요?」가 남는다
+  const showReorderAsk = Boolean(cart.reorderNote) && lines.length > 0;
+  const cartSpeech = showReorderAsk
+    ? [
+      '지난번 물건을 담았어요',
+      Number(cart.reorderNote.missing) > 0 ? `${cart.reorderNote.missing}가지는 이번에 없어요` : null,
+      `물건 ${lines.length}가지, 총 예상 금액 ${formatWon(totals.amount)}`,
+      '이대로 신청할까요?',
+    ].filter(Boolean)
+    : [
+      '장바구니',
+      `물건 ${lines.length}가지, 총 예상 금액 ${formatWon(totals.amount)}`,
+    ];
+  useSpokenLines(mode === 'cart' && !cartRemove, cartSpeech);
   const catalogEmpty = mode === 'catalog' && loaded && !failed && isCatalogEmpty(products);
   // 분류를 고르는 단계만 제목을 읽는다. 상품 목록은 읽지 않는다.
   useSpokenLines(mode === 'catalog' && loaded && !failed && !catalogEmpty && !pickCategory, ['무엇을 사실까요?', guide].filter(Boolean));
@@ -1679,7 +1731,19 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               )}
             </div>
           </div>
-          {yellow ? <p className={`market-pick-yellow${member ? ' is-member' : ''}`}>{yellow}</p> : null}
+          {member && reorderPlan?.lines.length ? (
+            <button
+              type="button"
+              className={`market-pick-yellow is-member is-button${reorderPressed ? ' is-pressed' : ''}${reorderBusy ? ' is-busy' : ''}`}
+              aria-label="지난번과 같은 물건 담기"
+              disabled={reorderBusy}
+              {...reorderHandlers}
+            >
+              {yellow}
+            </button>
+          ) : !member && yellow ? (
+            <p className="market-pick-yellow">{yellow}</p>
+          ) : null}
           {pickCategory && !categoryEmpty && !catalogEmpty && !loadFailed ? (
             <>
               <div className="market-pick-grid is-products">
@@ -1755,8 +1819,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               <div className="market-cart-popup" role="dialog" aria-modal="true" aria-label="장바구니" data-voice-allowed>
                 <AccessibleText className="market-cart-title">장바구니</AccessibleText>
                 {guide ? <AccessibleText className="market-cart-guide">{guide}</AccessibleText> : null}
-                {/* 지난번 안내로 연 뒤에도 그 줄을 제목 아래에 남긴다. */}
-                {yellow && yellow.startsWith('지난번') ? <AccessibleText className="market-cart-repeat">{yellow}</AccessibleText> : null}
+                {/* 왜: 담지도 않았는데 글자만 찍어 담긴 것처럼 보였다(11/04 확인) */}
+                {showReorderAsk ? <AccessibleText className="market-cart-repeat is-reorder">{reorderLine(cart.reorderNote)}</AccessibleText> : null}
                 {lines.length === 0 ? (
                   <div className="market-cart-empty">
                     <AccessibleText className="market-cart-empty-title">담은 물건이 없어요</AccessibleText>

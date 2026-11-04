@@ -131,11 +131,11 @@ const visitStatus = (v) => {
   return { code, label: VISIT_LABELS[code] };
 };
 const visits = [
-  { visit_id: 'VS-500', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(0),  order_deadline_at: at(-1, '18:00:00'), visit_status: 'OPEN' },
-  { visit_id: 'VS-501', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(7),  order_deadline_at: at(6, '18:00:00'),  visit_status: 'OPEN' },
+  { visit_id: 'VS-500', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(0),  order_deadline_at: at(-1, '18:00:00'), visit_status: 'OPEN', arrival_time_text: '가상마을 회관 앞 · 오후 2시' },
+  { visit_id: 'VS-501', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(7),  order_deadline_at: at(6, '18:00:00'),  visit_status: 'OPEN', arrival_time_text: '가상마을 회관 앞 · 오후 2시' },
   { visit_id: 'VS-502', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(14), order_deadline_at: at(13, '18:00:00'), visit_status: 'OPEN' },
-  { visit_id: 'VS-498', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(-7), order_deadline_at: at(-8, '18:00:00'), visit_status: 'DONE' },
-  { visit_id: 'VS-610', mart_id: 'MART-002', mart_name: '가상마트(MART-002)', village_id: V2, visit_date: day(2),  order_deadline_at: at(1, '18:00:00'),  visit_status: 'OPEN' },
+  { visit_id: 'VS-498', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(-7), order_deadline_at: at(-8, '18:00:00'), visit_status: 'DONE', arrival_time_text: '가상마을 회관 앞 · 오후 2시' },
+  { visit_id: 'VS-610', mart_id: 'MART-002', mart_name: '가상마트(MART-002)', village_id: V2, visit_date: day(2),  order_deadline_at: at(1, '18:00:00'),  visit_status: 'OPEN', arrival_time_text: '느티나무 정자 앞 · 오전 10시' },
 ];
 let itemSeq = 0;
 /** 품목 한 줄. category 는 BE 배포 전이라 목에서만 채운다(없으면 화면 분류 칸 숨김). */
@@ -175,6 +175,10 @@ const orders = {
     ]),
   ],
   'VS-501': [   // 다가오는 방문 — OPEN(요청 받는 중, G4-05e). 회신하면 409 VISIT_NOT_CLOSED
+    // 11/04: VS-500 마감(어제 18:00) 뒤 ~ VS-500 방문 날 사이에 들어와 이 방문으로 넘어온 주문 (MB-01 주황 띠 · MB-03 주황 글자 확인용)
+    ord('이말순 (c09)', members[2], at(-1, '18:40:00'), 'req-ims-late', [
+      it('두부 1모', 1, '모', 'REQUESTED', null, false, '그 밖에'),
+    ]),
     ord('강덕수 (e10)', members[6], at(1, '10:00:00'), 'req-gds-1', [
       it('계란 15구', 1, '판', 'REQUESTED', null, false, '그 밖에'),
       it('두부 1모', 2, '모', 'REQUESTED', null, false, '그 밖에'),
@@ -507,12 +511,14 @@ export const adminHandlers = [
     });
   }),
 
-  // API-MKT-08 방문 일정 목록 (서버 응답 그대로: 추가 필드 없음)
+  // API-MKT-08 방문 일정 목록 (서버 응답 그대로) — 11/04 BE: arrival_time_text(없으면 null) · order_deadline_at(KST ISO) 추가
+  //   VS-502 는 도착 안내가 없는 방문(null) — 화면 대체 글자 「11월 n일 (요일) 방문」 확인용
   http.get(`${A}/market/visits`, ({ request }) => {
     const { acc, err } = auth(request, ['MART_STAFF', 'VILLAGE_HEAD', 'DEVELOPER']); if (err) return err;
     const list = visits.filter((v) => canSeeVisit(acc, v)).sort((a, b) => b.visit_date.localeCompare(a.visit_date));
     return HttpResponse.json({ visits: list.map((v) => ({ visit_id: v.visit_id, visit_date: v.visit_date, mart_name: v.mart_name,
-      status: visitStatus(v), requested_item_count: visitItems(v.visit_id).length })) });
+      status: visitStatus(v), requested_item_count: visitItems(v.visit_id).length,
+      arrival_time_text: v.arrival_time_text ?? null, order_deadline_at: v.order_deadline_at })) });
   }),
 
   // API-MKT-10 주민별 수령 목록 (pickup_label · items · summary)

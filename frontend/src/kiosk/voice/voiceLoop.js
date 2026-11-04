@@ -4,13 +4,30 @@
 import { getSessionToken } from '../../api/client';
 import { normalizeKeywords, postKeywords } from '../../api/keywords';
 import { postStt } from '../../api/speech';
-import { KEYWORD_CONFIRM_ON, KEYWORD_SOURCE, KEYWORD_WAIT_MS } from '../ai/keywordConfig';
+import { classifyConfirmAnswer, replaceDatePart } from '../ai/confirmAnswer';
+import {
+  CONFIRM_ANSWER_RETRY,
+  CONFIRM_ANSWER_WAIT_MS,
+  CONFIRM_ASK_DATE_LINE,
+  CONFIRM_RETRY_LINE,
+  KEYWORD_CONFIRM_ON,
+  KEYWORD_LOCKED_SCREENS,
+  KEYWORD_SOURCE,
+  KEYWORD_WAIT_MS,
+  NO_CONFIRM_SCREENS,
+  STT_REST_LINE,
+  STT_RETRY_LINE,
+} from '../ai/keywordConfig';
 import { mockKeywords } from '../ai/mockKeywords';
 import {
+  answerConfirm,
   askConfirm,
   cancelListening,
   collapse,
+  clearForScreenChange,
+  dropLowConfidence,
   dropPending,
+  getKeywordBar,
   resetKeywordBar,
   showListening,
   showRecognizing,
@@ -21,6 +38,7 @@ import { announce } from '../speech/announce';
 import { stopSpeaking } from '../speech/speak';
 import { getScreenFromUrl } from '../../screenFlow';
 import { blockingDialogOpen } from '../dialogs';
+import { lowConfidenceRoute } from './lowConfidence';
 import { finishNow, recordOnce } from './micRecorder';
 import { startConversation } from './startConversation';
 import { getLastTouchAt, getTouchGen } from './touchGuard';
@@ -34,11 +52,14 @@ let intent = 'off';
 let phase = 'off';
 let speakingOn = false;
 let turnOpen = false;
+// 왜: 같은 화면 코드로 noteScreen 이 다시 불리면 직전 문장을 지우지 않으려고 직전 코드를 기억한다(26번 6)
+let lastScreen = null;
 let listenGen = 0;
 let noSpeechStreak = 0;
 let failStreak = 0;
 let deferredListen = false;
 let recordAbort = null;
+let confirmAbort = null;
 let sttAbort = null;
 let resumeTimer = null;
 
@@ -68,8 +89,21 @@ function dropRecording() {
   recordAbort = null;
 }
 
+/** 확인 질문에 대한 짧은 대답 듣기만 끊는다. 본 듣기 고리는 건드리지 않는다. */
+function stopConfirmAnswer(ctrl) {
+  // 왜: confirmAbort 가 전역 하나라, 겹친 확인에서 뒤 질문 소리가 끊기지 않게 자기 컨트롤러만 끊는다
+  if (ctrl && confirmAbort !== ctrl) return;
+  const current = confirmAbort;
+  if (!current) return;
+  confirmAbort = null;
+  // 왜: 질문을 읽는 중에 버튼으로 끝나면 그 소리를 끊고, 끝나기 전에 마이크를 열지 않는다
+  current.abort();
+  stopSpeaking();
+}
+
 /** 녹음과 글자 변환을 모두 끊고 고리를 한 세대 넘긴다. */
 function dropAll() {
+  stopConfirmAnswer();
   dropRecording();
   sttAbort?.abort();
   sttAbort = null;
@@ -154,16 +188,15 @@ async function handleSttError(error, my) {
   }
   if (code === 'SPEECH_RECOGNITION_FAILED' || code === 'VALIDATION_FAILED') {
     failStreak += 1;
+    // 왜: 「다시 말씀해 주세요」라고 하고 마이크를 닫으면 앞뒤가 안 맞는다(28번 5)
+    if (failStreak >= 2) {
+      await restAfterFailures();
+      return;
+    }
     const lines = error.sentences?.length
       ? error.sentences
       : ['잘 못 들었어요. 다시 한번 말씀해 주세요.'];
     const again = await sayAndMaybeListen(lines, my);
-    if (failStreak >= 2) {
-      phase = 'paused';
-      intent = 'rest';
-      markBusy(false);
-      return;
-    }
     if (again) await listen();
     return;
   }
@@ -173,7 +206,7 @@ async function handleSttError(error, my) {
   await announce(['잠시 뒤에 다시 말씀해 주세요.'], { listenAfter: false });
 }
 
-async function handleHeard(blob, my) {
+async function handleHeard(blob, my, heard = {}) {
   noSpeechStreak = 0;
   phase = 'processing';
   turnOpen = true;
@@ -183,8 +216,10 @@ async function handleHeard(blob, my) {
   const sttCtrl = new AbortController();
   sttAbort = sttCtrl;
   let text = '';
+  let stt = null;
   try {
-    text = await postStt(blob, { signal: sttCtrl.signal });
+    stt = await postStt(blob, { signal: sttCtrl.signal });
+    text = stt.text;
   } catch (error) {
     turnOpen = false;
     sttAbort = null;
@@ -206,6 +241,22 @@ async function handleHeard(blob, my) {
       code: 'SPEECH_RECOGNITION_FAILED',
       sentences: ['잘 못 들었어요. 다시 한번 말씀해 주세요.'],
     }, my);
+    return;
+  }
+  if (stt.lowConfidence) {
+    const screen = getScreenFromUrl();
+    if (lowConfidenceRoute(screen, KEYWORD_CONFIRM_ON) === 'retry') {
+      turnOpen = false;
+      // 왜: 이 화면은 [맞아요]를 누를 수 없어 문장 없이 다시 듣는다(28번 4). 입력칸·AI 로 보내지 않는다
+      cancelListening();
+      await handleSttError({ code: 'SPEECH_RECOGNITION_FAILED', sentences: [STT_RETRY_LINE] }, my);
+      return;
+    }
+    await runLowConfidenceTurn(text, my, 'voice', {
+      ...heard,
+      confidence: stt.confidence,
+      sttTranscriptId: stt.sttTranscriptId,
+    });
     return;
   }
   // 회원가입 이름·성별은 AI로 넘기지 않는다. 그 화면이 글자를 받아 칸에 적는다.
@@ -233,7 +284,7 @@ async function handleHeard(blob, my) {
     await finishHeard(result, startGen, my);
     return;
   }
-  await runConfirmedTurn(text, my, 'voice');
+  await runConfirmedTurn(text, my, 'voice', heard);
 }
 
 /** 키워드를 기다리다 늦거나 실패하면 문장만 남긴다. */
@@ -275,13 +326,217 @@ async function finishHeard(result, startGen, my) {
   await listen();
 }
 
+function confirmMicBlocked(my, { requirePending = true } = {}) {
+  const screen = getScreenFromUrl();
+  const bar = getKeywordBar();
+  return KEYWORD_LOCKED_SCREENS.includes(screen)
+    || touchOnly()
+    || NO_CONFIRM_SCREENS.includes(screen)
+    || dialogOpen()
+    || !hasSession()
+    || (requirePending && !bar.pending)
+    || my !== listenGen;
+}
+
 /**
- * 키워드를 받아 맞아요를 기다린 뒤, 원문만 AI 에 보낸다.
- * source 가 operator 이면 시험 호출이다. 듣기 고리의 나머지 처리는 같다.
+ * 확인 대답용으로 말 시작을 5초만 기다린다.
+ * 말이 없거나 끊기면 null. 글자가 비거나 인식이 실패하면 빈 문자열.
  */
-async function runConfirmedTurn(text, my, source) {
-  showRecognizing();
-  const turn = await loadKeywordTurn(text);
+async function hearConfirmSpeech(my, parent, options) {
+  if (confirmMicBlocked(my, options) || parent.aborted) return null;
+  setAiStatus('listen');
+  const ctrl = new AbortController();
+  const stopChild = () => ctrl.abort();
+  if (parent.aborted) ctrl.abort();
+  else parent.addEventListener('abort', stopChild, { once: true });
+  recordAbort = ctrl;
+  let result;
+  try {
+    result = await recordOnce({ signal: ctrl.signal, noSpeechMs: CONFIRM_ANSWER_WAIT_MS });
+  } catch {
+    // 왜: 마이크가 안 열려도 맞아요 버튼은 그대로 둔다
+    setAiStatus('idle');
+    return null;
+  } finally {
+    parent.removeEventListener('abort', stopChild);
+    if (recordAbort === ctrl) recordAbort = null;
+  }
+  if (parent.aborted || my !== listenGen) return null;
+  if (!result.heardSpeech || result.reason === 'aborted' || result.reason === 'no_speech') {
+    setAiStatus('idle');
+    return null;
+  }
+  if (confirmMicBlocked(my, options)) {
+    setAiStatus('idle');
+    return null;
+  }
+  try {
+    const stt = await postStt(result.blob, { signal: parent });
+    if (parent.aborted || confirmMicBlocked(my, options)) return null;
+    // 왜: 「응」을 잘못 알아들어 실행되면 안 된다(28번 6)
+    if (stt.lowConfidence) return '';
+    return stt.text;
+  } catch {
+    if (parent.aborted || !getKeywordBar().pending) return null;
+    return '';
+  }
+}
+
+/**
+ * 들은 글자를 맞아요·아니·날짜 고치기·모름으로 처리한다.
+ * 모름이고 아직 다시 묻지 않았으면 'retry' 를 돌려준다.
+ */
+async function applyHeardConfirm(raw, { my, signal, tries }) {
+  const judged = classifyConfirmAnswer(raw);
+  if (signal?.aborted || my !== listenGen || !getKeywordBar().pending) return 'stop';
+  if (judged.kind === 'yes') {
+    answerConfirm('yes');
+    return 'done';
+  }
+  if (judged.kind === 'no') {
+    answerConfirm({ kind: 'no' });
+    return 'done';
+  }
+  if (judged.kind === 'fix') {
+    answerConfirm({ kind: 'fix', fix: judged.fix });
+    return 'done';
+  }
+  if (tries >= CONFIRM_ANSWER_RETRY) {
+    setAiStatus('idle');
+    return 'stop';
+  }
+  return 'retry';
+}
+
+/**
+ * 확인 질문을 읽은 뒤 짧은 대답만 받는다. 없으면 아무것도 하지 않는다.
+ * 대답 글자는 AI 로 보내지 않고 버튼과 같은 확인만 끝낸다.
+ */
+async function listenForConfirmAnswer(turn, my, given) {
+  // 왜: 27번 1~3. 대답 글자는 AI(/api/ai/chat)에 보내지 않는다
+  if (!turn?.confirmText) return;
+  const ctrl = given || new AbortController();
+  confirmAbort = ctrl;
+  let tries = 0;
+  try {
+    await announce([turn.confirmText], { listenAfter: false });
+    while (!ctrl.signal.aborted && my === listenGen) {
+      if (confirmMicBlocked(my)) return;
+      const raw = await hearConfirmSpeech(my, ctrl.signal);
+      if (raw === null || ctrl.signal.aborted || !getKeywordBar().pending) return;
+      const next = await applyHeardConfirm(raw, { my, signal: ctrl.signal, tries });
+      if (next !== 'retry') return;
+      tries = CONFIRM_ANSWER_RETRY;
+      await announce([CONFIRM_RETRY_LINE], { listenAfter: false });
+    }
+  } finally {
+    if (confirmAbort === ctrl) confirmAbort = null;
+    if (recordAbort?.signal?.aborted) recordAbort = null;
+  }
+}
+
+/** 날짜만 다시 물을 때 5초 듣고, 들은 글자를 돌려준다. 없으면 null. */
+async function hearReplacementDate(my) {
+  const ctrl = new AbortController();
+  confirmAbort = ctrl;
+  try {
+    await announce([CONFIRM_ASK_DATE_LINE], { listenAfter: false });
+    if (ctrl.signal.aborted || my !== listenGen || !hasSession() || dialogOpen() || touchOnly()) return null;
+    const raw = await hearConfirmSpeech(my, ctrl.signal, { requirePending: false });
+    if (raw === null || ctrl.signal.aborted) return null;
+    const next = String(raw).trim().replace(/^[.,!?~\s]+|[.,!?~\s]+$/g, '').trim();
+    return next || null;
+  } finally {
+    if (confirmAbort === ctrl) confirmAbort = null;
+  }
+}
+
+/** 아니·날짜 고치기 뒤. 날짜만 바꿔 다시 확인하거나, 문장을 버리고 새로 듣는다. */
+async function followSpokenRedo(choice, text, turn, my, source, loopWasOff) {
+  // 왜: 날짜만 다시 묻고 할 일·장소는 두 번 말하지 않게 한다(27번 4)
+  const dateText = turn.dateCheck?.text || '';
+  let nextDate = choice.kind === 'fix' ? String(choice.fix || '').trim() : '';
+  if (dateText) {
+    if (!nextDate) nextDate = await hearReplacementDate(my) || '';
+    const replaced = nextDate ? replaceDatePart(text, dateText, nextDate) : null;
+    if (replaced && my === listenGen) {
+      await runConfirmedTurn(replaced, my, source, {});
+      return;
+    }
+    dropPending();
+    phase = loopWasOff ? 'off' : 'hold';
+    return;
+  }
+  dropPending();
+  phase = 'hold';
+  if (!loopWasOff && intent !== 'off') {
+    intent = 'run';
+    listen();
+  }
+}
+
+/**
+ * 두 번 못 들으면 다시 하라는 말 대신 화면을 눌러 달라고 하고 쉰다.
+ */
+async function restAfterFailures() {
+  // 왜: 쉬고 난 뒤 다시 말하면 처음부터 2번 기회를 준다. 안 돌리면 한 번 쉰 세션은 모든 실패가 1번 만에 쉰다(261104 시험)
+  failStreak = 0;
+  phase = 'paused';
+  intent = 'rest';
+  markBusy(false);
+  resetKeywordBar();
+  setAiStatus('idle');
+  await announce([STT_REST_LINE], { listenAfter: false });
+}
+
+/**
+ * [맞아요] 뒤. 원문만 AI 에 한 번 보내고, 바쁘면 확인을 다시 연다.
+ * @returns {Promise<'busy'|'done'|'stale'>}
+ */
+async function runAcceptedTurn(text, my, source, loopWasOff) {
+  phase = 'processing';
+  turnOpen = true;
+  const startGen = getTouchGen();
+  let result = null;
+  try {
+    result = await runAiTurn(text, {
+      source,
+      canMove: () => getTouchGen() === startGen && !dialogOpen(),
+    });
+  } finally {
+    turnOpen = false;
+  }
+  if (my !== listenGen) return 'stale';
+  // 왜: 앞 답이 아직이면 확인을 지우지 않고 맞아요를 다시 누를 수 있게 연다
+  if (result?.busy) {
+    phase = 'confirming';
+    markBusy(false);
+    setAiStatus('idle');
+    return 'busy';
+  }
+  // 왜: 고리가 꺼진 시험 호출은 답을 실행한 뒤 마이크를 열지 않는다
+  if (loopWasOff || intent === 'off') {
+    phase = intent === 'off' ? 'off' : 'hold';
+    return 'done';
+  }
+  await finishHeard(result, startGen, my);
+  return 'done';
+}
+
+/**
+ * 낮은 신뢰도 문장을 키워드 없이 확인하고, 맞아요일 때만 AI 로 보낸다.
+ */
+async function runLowConfidenceTurn(text, my, source, extra = {}) {
+  // 왜: 확실하지 않은 문장에서 키워드를 뽑으면 틀린 칩이 확실해 보인다(28번 2)
+  const turn = {
+    text,
+    intent: null,
+    keywords: [],
+    lowConfidence: true,
+    confidence: typeof extra.confidence === 'number' ? extra.confidence : null,
+    sttTranscriptId: extra.sttTranscriptId ?? null,
+    cutOff: extra.cutOff === true,
+  };
   if (my !== listenGen) return;
   phase = 'confirming';
   turnOpen = false;
@@ -293,37 +548,63 @@ async function runConfirmedTurn(text, my, source) {
   while (my === listenGen && (intent !== 'off' || loopWasOff)) {
     const choice = await askConfirm(turn);
     if (my !== listenGen) return;
+    if (choice === 'dropped') {
+      phase = loopWasOff ? 'off' : 'hold';
+      return;
+    }
+    if (choice?.kind === 'retry') {
+      failStreak += 1;
+      if (failStreak >= 2) {
+        await restAfterFailures();
+        return;
+      }
+      phase = 'hold';
+      intent = 'run';
+      if (!loopWasOff) await listen();
+      return;
+    }
+    const accepted = await runAcceptedTurn(text, my, source, loopWasOff);
+    if (accepted === 'busy') continue;
+    return;
+  }
+}
+
+/**
+ * 키워드를 받아 맞아요를 기다린 뒤, 원문만 AI 에 보낸다.
+ * source 가 operator 이면 시험 호출이다. 듣기 고리의 나머지 처리는 같다.
+ */
+async function runConfirmedTurn(text, my, source, heard = {}) {
+  showRecognizing();
+  const loaded = await loadKeywordTurn(text);
+  // 왜: 키워드 확인 단계의 turn 에 끊김만 남긴다. 안내 문장은 키워드창 v2 뒤에 붙인다
+  const turn = { ...loaded, cutOff: heard.cutOff === true };
+  if (my !== listenGen) return;
+  phase = 'confirming';
+  turnOpen = false;
+  markBusy(false);
+  setAiStatus('idle');
+  clearResume();
+  // 왜: 콘솔 시험은 고리가 꺼져 있어도 확인창까지는 그대로 탄다
+  const loopWasOff = intent === 'off';
+  while (my === listenGen && (intent !== 'off' || loopWasOff)) {
+    const pending = askConfirm(turn);
+    const confirmCtrl = new AbortController();
+    const answerTask = listenForConfirmAnswer(turn, my, confirmCtrl);
+    const choice = await pending;
+    stopConfirmAnswer(confirmCtrl);
+    await answerTask;
+    if (my !== listenGen) return;
     // 왜: 화면 이동·상단 버튼으로 버린 문장은 실행하지 않고 듣지도 않는다. 접기는 확인을 유지한다
     if (choice === 'dropped') {
       phase = loopWasOff ? 'off' : 'hold';
       return;
     }
-    phase = 'processing';
-    turnOpen = true;
-    const startGen = getTouchGen();
-    let result = null;
-    try {
-      result = await runAiTurn(text, {
-        source,
-        canMove: () => getTouchGen() === startGen && !dialogOpen(),
-      });
-    } finally {
-      turnOpen = false;
-    }
-    if (my !== listenGen) return;
-    // 왜: 앞 답이 아직이면 확인을 지우지 않고 맞아요를 다시 누를 수 있게 연다
-    if (result?.busy) {
-      phase = 'confirming';
-      markBusy(false);
-      setAiStatus('idle');
-      continue;
-    }
-    // 왜: 고리가 꺼진 시험 호출은 답을 실행한 뒤 마이크를 열지 않는다
-    if (loopWasOff || intent === 'off') {
-      phase = intent === 'off' ? 'off' : 'hold';
+    if (choice?.kind === 'no' || choice?.kind === 'fix') {
+      await followSpokenRedo(choice, text, turn, my, source, loopWasOff);
       return;
     }
-    await finishHeard(result, startGen, my);
+    const accepted = await runAcceptedTurn(text, my, source, loopWasOff);
+    if (accepted === 'busy') continue;
     return;
   }
 }
@@ -377,7 +658,8 @@ export async function listen() {
     await handleNoSpeech(my);
     return;
   }
-  await handleHeard(result.blob, my);
+  // 왜: 서버(/api/stt)는 뒤가 잘렸는지 모른다. Front 만 알 수 있다(11/04 AI 회신)
+  await handleHeard(result.blob, my, { cutOff: result.reason === 'max' });
 }
 
 /** 인사를 다 읽었거나, 답을 다 읽은 뒤에 온다. 처리 중이면 끝난 뒤로 미룬다. */
@@ -424,12 +706,33 @@ export function noteTouch() {
     markBusy(false);
   }
   // 왜: 확인을 기다리는 동안은 터치가 끝나도 마이크를 다시 열지 않는다
-  if (phase === 'confirming') return;
+  if (phase === 'confirming') {
+    // 왜: 확실하지 않은 문장은 다른 곳을 누르거나 화면을 옮기면 버린다(28번 3)
+    if (getKeywordBar().turn?.lowConfidence && getKeywordBar().pending) {
+      dropLowConfidence();
+      phase = 'hold';
+    } else {
+      return;
+    }
+  }
   if (intent === 'run' && phase !== 'processing') scheduleResume();
 }
 
 /** 전화번호·비밀번호에 들어가면 녹음을 버리고, 나오면 잠시 뒤 다시 듣는다. */
 export function noteScreen() {
+  const screen = getScreenFromUrl();
+  // 왜: 같은 화면 안(쪽 넘김·팝업)은 여기로 오지 않는다. 같은 코드로 다시 불리면 직전 문장을 지우지 않는다(26번 6)
+  if (lastScreen === screen) return;
+  lastScreen = screen;
+  // 왜: 화면이 바뀌면 확인 대답 듣기를 멈추고 대답 기다림을 지운다(27번 5)
+  stopConfirmAnswer();
+  // 왜: 확실하지 않은 문장은 다른 곳을 누르거나 화면을 옮기면 버린다(28번 3)
+  dropLowConfidence();
+  // 왜: [맞아요] 뒤 AI가 화면을 옮기는 중(turnOpen)이면 방금 한 말을 남긴다. 사람이 옮긴 것만 지운다(26번 6)
+  if (!turnOpen && phase !== 'processing') {
+    clearForScreenChange();
+    if (phase === 'confirming') phase = 'hold';
+  }
   if (touchOnly()) {
     if (phase === 'listening') {
       dropRecording();
@@ -456,7 +759,11 @@ export function onVoiceToggle() {
   const screen = getScreenFromUrl();
   // 왜: 상단 AI 버튼을 누르면 기다리던 문장을 버리고 바로 새로 듣는다
   if (phase === 'confirming') {
-    dropPending();
+    stopConfirmAnswer();
+    const bar = getKeywordBar();
+    // 왜: 확실하지 않은 문장은 상단 AI 버튼으로 버릴 때도 남기지 않는다(28번 3). 터치·화면 이동과 같게
+    if (bar.pending && bar.turn?.lowConfidence) dropLowConfidence();
+    else dropPending();
     phase = 'hold';
     intent = 'run';
     listen();
@@ -500,6 +807,31 @@ export function stop() {
 }
 
 if (import.meta.env.DEV) {
+  // 왜: 내장 브라우저는 마이크가 막혀 있어 낮은 신뢰도 흐름을 콘솔로 시험한다
+  window.__maeuliLowConfidenceTest = (text) => {
+    if (lowConfidenceRoute(getScreenFromUrl(), KEYWORD_CONFIRM_ON) === 'retry') {
+      turnOpen = false;
+      cancelListening();
+      return handleSttError({ code: 'SPEECH_RECOGNITION_FAILED', sentences: [STT_RETRY_LINE] }, listenGen);
+    }
+    return runLowConfidenceTurn(String(text || ''), listenGen, 'operator', {});
+  };
   // 왜: 마이크 없이 조종 창·콘솔에서 표시창 흐름을 시험하기 위해. 조종 창 기존 동작은 바꾸지 않는다
-  window.__maeuliKeywordTest = (text) => runConfirmedTurn(String(text || ''), listenGen, 'operator');
+  // 왜: 두 번째 인자로 15초 끊김을 흉내 내 turn.cutOff 를 남긴다
+  window.__maeuliKeywordTest = (text, options) => runConfirmedTurn(
+    String(text || ''),
+    listenGen,
+    'operator',
+    { cutOff: options?.cutOff === true },
+  );
+  // 왜: 마이크 없이 응/아니/아니 8일 흐름을 시험하기 위해
+  window.__maeuliConfirmAnswerTest = async (text) => {
+    const signal = confirmAbort?.signal;
+    const next = await applyHeardConfirm(String(text ?? ''), { my: listenGen, signal, tries: 0 });
+    if (next !== 'retry') return;
+    await announce([CONFIRM_RETRY_LINE], { listenAfter: false });
+    const again = await hearConfirmSpeech(listenGen, signal || new AbortController().signal);
+    if (again === null) return;
+    await applyHeardConfirm(again, { my: listenGen, signal, tries: CONFIRM_ANSWER_RETRY });
+  };
 }

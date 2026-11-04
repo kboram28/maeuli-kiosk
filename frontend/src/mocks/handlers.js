@@ -128,6 +128,34 @@ const newId = (prefix) => `${prefix}-${Date.now().toString().slice(-5)}${seq++}`
 // ─────────────────────────────────────────────────────────────────────────────
 export const handlers = [
 
+  // 왜: 실제 STT 없이 낮은 신뢰도·빈 음성·정상 3가지를 마이크로 시험한다
+  http.post(`${BASE}/stt`, () => {
+    let mode = '';
+    try {
+      mode = localStorage.getItem('maeuliMockStt') || '';
+    } catch {
+      mode = '';
+    }
+    if (mode === 'empty') {
+      return fail(422, 'SPEECH_RECOGNITION_FAILED', 'reprompt',
+        ['잘 못 들었어요. 다시 한번 말씀해 주세요.']);
+    }
+    if (mode === 'low') {
+      return HttpResponse.json({
+        text: '서비스 신청 마감이 언제야',
+        confidence: 0.32,
+        low_confidence: true,
+        stt_transcript_id: 'mock-stt-1',
+      });
+    }
+    return HttpResponse.json({
+      text: '이번 주 공지 알려줘',
+      confidence: 0.91,
+      low_confidence: false,
+      stt_transcript_id: 'mock-stt-2',
+    });
+  }),
+
   // ⚠ SES-06 대기 화면 — MVP API 18개 목록에는 없으나 SC-16이 필요로 한다.
   //   백엔드 확인 전까지 목으로 둔다. 세션 토큰 없이 단말 키만으로 부른다.
   http.get(`${BASE}/idle-panel`, () => {
@@ -1039,7 +1067,8 @@ export const handlers = [
     // 작업일은 내일 이후 (하루 전 마감)
     if (!b.work_date || b.work_date <= day(0)) {
       return fail(400, 'INVALID_WORK_DATE', 'reprompt',
-        ['오늘이나 지난 날짜는 선택할 수 없어요.', '내일 이후로 말씀해 주세요.'],
+        // 왜: 화면 안내와 같은 문장으로 맞춘다. AI·서버 문장도 같게 바꿔 달라고 요청함(11/04 회신문)
+        ['날짜는 내일부터 고를 수 있어요.'],
         { field_errors: [{ field: 'work_date', reason: 'PAST_OR_TODAY' }] });
     }
     if (!b.confirmed) return fail(400, 'CONFIRMATION_REQUIRED', 'reprompt',

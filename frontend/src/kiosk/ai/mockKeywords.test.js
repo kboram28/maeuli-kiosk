@@ -52,4 +52,64 @@ describe('임시 키워드', () => {
     expect(turn.keywords.some((item) => item.type === 'quantity')).toBe(false);
     expect(turn.keywords.map((item) => item.word)).toEqual(['계란']);
   });
+
+  it('월과 일이 붙은 날짜는 하루로 잡고 취소는 칩이 아니다', async () => {
+    const turn = await mockKeywords('11월 7일 계란 취소해 줘');
+    const dates = turn.keywords.filter((item) => item.type === 'date_range');
+    expect(dates.map((item) => item.word)).toEqual(['11월 7일']);
+    expect(turn.keywords.some((item) => item.word === '7일')).toBe(false);
+    expect(turn.keywords.some((item) => item.type === 'entity' && item.word === '계란')).toBe(true);
+    expect(turn.keywords.some((item) => item.word === '취소')).toBe(false);
+  });
+
+  it('9월 30일도 하루로 잡는다', async () => {
+    const turn = await mockKeywords('9월 30일');
+    expect(turn.keywords.filter((item) => item.type === 'date_range').map((item) => item.word)).toEqual(['9월 30일']);
+  });
+
+  it('2번은 번호 칩이고 값은 2다', async () => {
+    const turn = await mockKeywords('2번');
+    expect(turn.keywords.map((item) => [item.type, item.word, item.value])).toEqual([
+      ['choice', '2번', '2'],
+    ]);
+  });
+
+  it('두 번째는 번호 칩이고 값은 2다', async () => {
+    const turn = await mockKeywords('두 번째 거');
+    const choice = turn.keywords.find((item) => item.type === 'choice');
+    expect(choice?.word).toBe('두 번째');
+    expect(choice?.value).toBe('2');
+  });
+
+  it('번지 주소는 번호가 아니다', async () => {
+    const turn = await mockKeywords('2번지 감자밭');
+    expect(turn.keywords.some((item) => item.type === 'choice')).toBe(false);
+  });
+
+  it('한 번은 번호가 아니다', async () => {
+    const turn = await mockKeywords('한 번 더 말할게');
+    expect(turn.keywords.some((item) => item.type === 'choice')).toBe(false);
+  });
+
+  it('요일과 실제 날짜가 다르면 확인 질문을 붙인다', async () => {
+    const now = new Date('2026-11-04T12:00:00+09:00');
+    const turn = await mockKeywords('7일 수요일 마을회관 제초', { now });
+    expect(turn.confirm_text).toBe('7일은 토요일이에요. 맞나요?');
+    expect(turn.date_check.text).toBe('7일 수요일');
+    expect(turn.date_check.date).toBe('2026-11-07');
+  });
+
+  it('요일과 실제 날짜가 같으면 확인 질문이 없다', async () => {
+    const now = new Date('2026-11-04T12:00:00+09:00');
+    const turn = await mockKeywords('11월 7일 토요일 제초', { now });
+    expect(turn.confirm_text).toBeUndefined();
+    expect(turn.date_check).toBeUndefined();
+  });
+
+  it('요일 없이 날짜만 있으면 확인 질문이 없다', async () => {
+    const now = new Date('2026-11-04T12:00:00+09:00');
+    const turn = await mockKeywords('7일 마을회관 제초', { now });
+    expect(turn.confirm_text).toBeUndefined();
+    expect(turn.date_check).toBeUndefined();
+  });
 });

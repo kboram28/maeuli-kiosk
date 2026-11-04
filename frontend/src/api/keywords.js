@@ -20,5 +20,13 @@ export function normalizeKeywords(res, text) {
     text,
     intent: res?.intent ?? null,
     keywords: Array.isArray(res?.keywords) ? res.keywords : [],
+    // 왜: 02 에서 읽을 확인 질문과 「날짜만 다시 묻기」에 쓸 값(11/04 AI 요청)
+    confirmText: typeof res?.confirm_text === 'string' && res.confirm_text.trim() ? res.confirm_text.trim() : null,
+    dateCheck: res?.date_check && typeof res.date_check === 'object' ? {
+      date: res.date_check.date || null,
+      saidWeekday: res.date_check.said_weekday || null,
+      weekday: res.date_check.weekday || null,
+      text: res.date_check.text || null,
+    } : null,
   };
 }
