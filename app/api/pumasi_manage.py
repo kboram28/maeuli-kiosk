@@ -204,7 +204,7 @@ async def change_help_request(help_request_id: str, body: HelpChangeRequestIn,
             raise _invalid("work_date", "unreadable")
         if parsed <= now_kst().date():
             raise AppError("INVALID_WORK_DATE", 422, "바꾼 작업일이 오늘·지난 날짜", "reprompt",
-                           ["작업 날짜는 내일 이후로 정해 주세요."])
+                           ["날짜는 내일부터 고를 수 있어요."])  # [AI 수정] 261104
         new_date = parsed
     new_slot = req.time_slot_code
     if "time_slot" in ch:

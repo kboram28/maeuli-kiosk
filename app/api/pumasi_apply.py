@@ -418,7 +418,7 @@ async def create_help_request(data: HelpRequestCreateIn, response: Response,
                            field_errors=[{"field": "headcount", "reason": "invalid"}])
         if data.work_date <= now_kst().date():
             raise _err("INVALID_WORK_DATE", 422, "작업일은 내일 이후여야 함",
-                       "작업 날짜는 내일 이후로 정해 주세요.")
+                       "날짜는 내일부터 고를 수 있어요.")  # [AI 수정] 261104
         slot = (data.time_slot if isinstance(data.time_slot, TimeSlotIn)
                 else TimeSlotIn(code=data.time_slot))
         values = dict(work_date=data.work_date, slot=slot, place=data.place,
