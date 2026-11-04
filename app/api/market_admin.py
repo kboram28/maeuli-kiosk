@@ -155,6 +155,10 @@ class VisitAdminOut(BaseModel):
     mart_name: str | None
     status: StatusOut
     requested_item_count: int
+    # [백엔드 추가] 261104 — FE 요청: 마트 준비 게시판(MB-01~03)의 「받는 곳·시간」「요청 마감」
+    # 칸·「마감 뒤 넘어온 주문」 띠에 쓴다. order_deadline_at은 KST ISO 문자열.
+    arrival_time_text: str | None
+    order_deadline_at: str
 
 
 class VisitsAdminOut(BaseModel):
@@ -192,7 +196,9 @@ async def admin_market_visits(
 
     return VisitsAdminOut(visits=[
         VisitAdminOut(visit_id=v.visit_id, visit_date=v.visit_date, mart_name=v.mart_name,
-                      status=visit_status(v), requested_item_count=counts.get(v.visit_id, 0))
+                      status=visit_status(v), requested_item_count=counts.get(v.visit_id, 0),
+                      arrival_time_text=v.arrival_time_text,  # [백엔드 추가] 261104
+                      order_deadline_at=to_kst_iso(v.order_deadline_at))
         for v in visits
     ])
 
