@@ -1,5 +1,6 @@
 import re
 from app.ai.state import AppState
+from app.core.time import now_kst  # [AI 추가] 261104 재구매: 「오늘」은 한국 시간
 from typing import NamedTuple, Optional
 from pydantic import BaseModel, Field
 from langchain_typesafe import Choice, TypeSafeClassifier  # [AI 추가] 261007
@@ -14,6 +15,7 @@ from app.ai.services.market_service import (
     _unit_of, _product_line, _normalize_product_name, _find_product, _with_topic,
     fetch_market_product_list, 
     fetch_market_visit_list, 
+    last_past_market_visit, market_reorder_lines, _reorder_items_text,  # [AI 추가] 261104
     save_market_cart_item, fetch_market_cart, update_market_cart_item, delete_market_cart_item,  # [AI 추가] 260929
     submit_market_request, fetch_my_market_requests, 
     _order_item_text, 
@@ -192,6 +194,10 @@ MARKET_ROUTE_CHOICE = Choice(  # [AI 수정] 261007 GPT MarketDecision -> Jev
         "MARKET_VISIT": "이동장터 방문 일정, 방문 날짜, 방문 시간 문의 (예: 장터 언제 와?)",
         "MARKET_CART": "주문 확정 전 장바구니 확인 (예: 장바구니 보여줘, 담은 거 뭐 있어?)",
         "MARKET_HISTORY": "이미 신청한 주문 내역 확인 (예: 내가 뭐 주문했지, 주문 내역 알려줘)",
+        "MARKET_REORDER": (  # [AI 추가] 261104
+            "지난번에 산 물건을 그대로 다시 장바구니에 담기 (예: 지난번이랑 똑같이 줘, 저번처럼 주세요, 늘 사던 거 줘). "
+            "지난번 주문을 보여 달라는 말은 MARKET_HISTORY, 취소하는 말은 MARKET_CANCEL 이다."
+        ),
         "MARKET_CANCEL": (
             "이미 신청한 주문 중 물건을 취소 (예: 계란 주문한 거 취소해줘, 시킨 거 하나 빼줘, 주문 취소할래). "
             "단, 주문 확인 중(confirming)에 확인 중인 주문을 하지 않겠다는 답은 MARKET_PURCHASE 다."
@@ -268,6 +274,15 @@ def market_node(state: AppState):
         return {
             "market_intent": "MARKET_EDIT",
             "market_edit_confirm": decision,
+            "active_flow": "market"
+        }
+
+    # [AI 추가] 261104 재구매로 분류 「지난번이랑 똑같이 줘」는 분류 없이 바로 재구매로 보낸다
+    # (구매로 가면 주문 추출 LLM 이 「지난번」을 상품 이름으로 읽는다. 확인 중(confirming)에 해도 재구매로 담고 다시 묻는다)
+    if is_market_reorder(text):
+        print("[market-fastpath] 재주문 (라우팅 없이)")
+        return {
+            "market_intent": "MARKET_REORDER",
             "active_flow": "market"
         }
 
@@ -606,6 +621,20 @@ MARKET_SHOPPING_MOVE_RE = re.compile(r"(?:가서|가고|와서)$")  # "장터가
 MARKET_SHOPPING_FILLER = {"가서", "가", "가고", "와서", "보러", "보고", "보려고", "볼래", "왔어", "왔다", "왔는데", "싶다", "싶어", "싶은데", "싶네", "하려고", "하고", "사고"}
 
 MARKET_CART_WORD_RE = re.compile(r"바구니|카트|담은|담긴|담았|담아둔|담아놓|담아놨|고른|골라둔|골라놓")  # 장바구니는 장바구니·담은 물건을 말했을 때만 보여준다 [AI 추가] 261016
+
+# ── 「지난번과 같아요」 재구매 말 [AI 추가] 261104 ──────────────────────────
+# 「지난번이랑 똑같이 줘」 「저번처럼 주세요」 「지난번 거 그대로」 「늘 사던 거 줘」 「지난번에 산 거 또 살래」
+# 「전에 말한 대로 해줘」 같은 주문 중의 말이 걸리지 않도록 「전에」는 산·시킨·주문한 과 붙을 때만 본다.
+MARKET_REORDER_RE = re.compile(
+    r"(지난번|저번|전번|전에산|전에샀|전에시킨|전에시켰|전에주문)\S*(똑같|같이|같게|같은|그대로|또|다시|처럼)"
+    r"|(늘|매번|맨날|항상|자주)(사던|샀던|시키던|주문하던)"
+)
+# 「지난번 주문 보여 줘」(주문 내역) 「지난번 거 취소해 줘」(취소)는 지금 흐름 그대로 둔다
+MARKET_REORDER_STOP_RE = re.compile(r"보여|알려|내역|뭐였|뭐샀|뭐시켰|확인|취소|빼")
+
+def is_market_reorder(text: str) -> bool:
+    compact_text = re.sub(r"[^0-9A-Za-z가-힣]", "", text or "")
+    return bool(MARKET_REORDER_RE.search(compact_text)) and not MARKET_REORDER_STOP_RE.search(compact_text)
 
 def is_market_shopping_start(text: str) -> bool:
     compact_text = re.sub(r"[^0-9A-Za-z가-힣]", "", text or "")
@@ -1172,6 +1201,123 @@ def connect_backend_market_node(state: AppState):
     }
 
 
+# # 장터 재구매 # # [AI 추가] 261104
+# FE 요청(261104 「지난번과 같아요」 말로 다시 담기): 화면 노란 칸 버튼과 같은 물건·같은 수량을 담는다.
+# 「지난번」 = 이미 지난 방문(방문일 < 오늘, 한국 시간) 중 가장 최근 1건. 아직 오지 않은 방문(오늘 포함)·모두 취소한 방문·방문일 없는 묶음은 뺀다.
+# (아직 오지 않은 방문을 쓰면 지금 신청 중인 주문을 또 담아 같은 주문이 두 번 들어간다)
+# confirm_market_purchase_node, route_confirm_market_purchase, connect_backend_purchase_node 그대로 사용
+
+# 상품 재주문 노드
+def market_reorder_node(state: AppState):
+    session_token = state.get("session_token")
+
+    # 1. 상품 목록을 불러옴
+    products = fetch_market_product_list(session_token)
+    if isinstance(products, dict) and products.get("success") is False:
+        return {
+            "action": "MARKET_SERVICE_ERROR",
+            "response": products.get("user_message", "장터 상품 정보를 불러오지 못했어요."),
+        }
+    if not isinstance(products, list):
+        products = []
+
+    # 1-1. 비회원: 말로 주문할 때(market_purchase_node 최초 진입)와 같게 상품 목록 + 본인 확인 안내, 주문 흐름은 열지 않는다
+    if not state.get("member_id"):
+        return {
+            **market_product_list_response(state, products, "현재 주문 가능한 상품이에요."),
+            "active_flow": None,
+        }
+
+    # 2. 주문 내역을 불러와서 지난 방문 중 가장 최근 1건 고르기 (오늘 포함 아직 오지 않은 방문, 모두 취소한 방문, 방문일이 없는 방문은 제외)
+    data = fetch_my_market_requests(session_token)
+
+    if data.get("success") is False:
+        return {
+            "action": "MARKET_SERVICE_ERROR",
+            "response": data.get("user_message", "주문 내역을 불러오지 못했어요."),
+        }
+
+    no_reorder = {  # 장바구니는 바꾸지 않고 상품 목록을 보여 준다 (담아 둔 주문은 그대로)
+        **market_product_list_response(state, products, ""),
+        "active_flow": "market",
+        "market_order_phase": "awaiting_product",
+        "market_confirm": None,
+    }
+
+    visit = last_past_market_visit(data.get("visits") or [], now_kst().date())  # 지난번 방문 가장 최근 1건
+    if visit is None:  # 지난 방문 주문이 없음
+        message = "지난번에 신청하신 내역이 없어요. 사실 물건을 말씀해 주세요."
+        return {**no_reorder, "response": message, "speech": [message]}
+
+    # 3. 담을 물건 고르기: 취소한 물건·별도 물품은 빼고 품절은 넣는다. 지금 상품 목록에 없는 물건은 missing 으로 따로 모은다
+    added, missing = market_reorder_lines(visit, products)
+    if not added:  # 지난번 물건이 이번에 하나도 없음
+        message = "지난번에 사신 물건이 이번에는 없어요. 사실 물건을 말씀해 주세요."
+        return {**no_reorder, "response": message, "speech": [message]}
+
+    # 4. 장바구니에 담기: 이미 같은 물건이 있으면 둘 중 큰 수량 (줄이지 않는다). 다른 물건은 그대로 둔다
+    cart = load_market_cart(state, products)
+    if cart.get("success") is False:
+        return {
+            "action": "MARKET_SERVICE_ERROR",
+            "response": cart.get("user_message", "장바구니를 불러오지 못했어요."),
+        }
+
+    saved, problems = [], []
+    for row in added:
+        product = row["product"]
+        line = next((l for l in cart["lines"] if l["product_id"] == product["product_id"]), None)
+
+        if line and (line["quantity"] or 0) >= row["quantity"]:
+            saved.append(row)  # 이미 같거나 더 많이 담겨 있다
+            continue
+
+        if line:
+            result = update_market_cart_item(line["cart_item_id"], row["quantity"], session_token)
+        else:
+            result = save_market_cart_item(
+                member_id=state.get("member_id"),
+                visit_id=state.get("visit_id"),
+                product=product,
+                quantity=row["quantity"],
+                session_token=session_token,
+            )
+
+        if result.get("success") is False:
+            problems.append(result.get("user_message", f"{product['product_name']}을 장바구니에 담지 못했어요."))
+        else:
+            saved.append(row)
+
+    if not saved:  # 하나도 담지 못함: 확인 단계로 넘어가지 않는다
+        return {
+            "action": "MARKET_SERVICE_ERROR",
+            "response": problems[0] if problems else "장바구니에 담지 못했어요.",
+        }
+
+    # 5. 대답: 담은 물건을 알리고 지금의 주문 확인 단계로 넘긴다 (다음 말 「응」/「아니」/「계란은 빼 줘」는 confirm_market_purchase 가 받는다)
+    sentences = [f"지난번 {_visit_date_text(visit.get('visit_date'))}에 사신 {_reorder_items_text(saved)}를 장바구니에 담았어요."]
+    if missing:  # 이번 상품 목록에 없는 물건이 있으면 함께 알린다
+        sentences.append(f"지난번 물건 중 {_with_topic(', '.join(missing))} 이번에 없어요.")
+    sentences += problems
+    sentences.append("이대로 신청할까요?")
+
+    return {
+        "response": " ".join(sentences),
+        "action": "market_confirm",
+        "active_flow": "market",
+        "market_order_phase": "confirming",
+        "market_confirm": None,
+        "market_reorder": {  # (선택) 장바구니 팝업에 「지난번과 같은 물건을 담았어요」·「n개는 이번에 없어요」 줄을 띄우는 데 쓴다
+            "visit_date": visit.get("visit_date"),
+            "added": [
+                {"product_id": row["product"]["product_id"], "name": row["product"]["product_name"], "quantity": row["quantity"]}
+                for row in saved
+            ],
+            "missing": missing,
+        },
+    }
+
+
 # # 장터 방문 리스트 # #
 # 방문 장터 확인 노드
 def market_visit_node(state: AppState):
@@ -1429,15 +1575,15 @@ MARKET_CANCEL_CONFIRM_CHOICE = Choice(  # [AI 수정] 261007 GPT MarketCancelCon
 )
 
 # 취소 요청에 붙는, 대상이 아닌 말 ("주문한 거 취소할래", "시킨 거 하나 빼줘") [AI 추가] 261016
-MARKET_FAST_CANCEL_WORDS = (
+MARKET_CANCEL_WORDS = (
     "장터", "공동구매", "주문한", "시킨", "산", "구매한", "신청한", "주문", "구매", "신청", "물건", "상품", "품목", "내역", "목록",
     "좀", "거", "것", "꺼", "걸", "그", "요", "한", "하나", "한개", "내가", "제가", "내", "제",
     "취소하고싶어", "취소할래요", "취소할래", "취소할게요", "취소할게", "취소해줘", "취소해주세요", "취소해", "취소할수있는",
     "취소하려고", "취소", "빼줘", "뺄래", "안살래", "안살게",
     "보여주세요", "보여줘", "알려줘", "줘", "주세요",
 )
-MARKET_FAST_CANCEL_RE = _fast_words(*MARKET_FAST_CANCEL_WORDS)
-MARKET_FAST_CANCEL_SELECT_RE = _fast_words(*SELECT_COMMON_WORDS, *MARKET_FAST_CANCEL_WORDS)
+MARKET_CANCEL_RE = _fast_words(*MARKET_CANCEL_WORDS)
+MARKET_CANCEL_SELECT_RE = _fast_words(*SELECT_COMMON_WORDS, *MARKET_CANCEL_WORDS)
 
 # [AI 추가] 261028
 class CancelMentions(NamedTuple):  # 취소 발화에서 추출한 정보
@@ -1466,7 +1612,7 @@ def read_cancel_mentions(text: str) -> CancelMentions:  # 날짜·수량을 먼�
 
     rest = "".join(" " if any(s <= i < e for s, e in spans) else ch for i, ch in enumerate(text))
     words = [w for w in (_strip_fast_particle(fast_text(token)) for token in rest.split()) if len(w) >= 2]
-    return CancelMentions(MARKET_FAST_CANCEL_SELECT_RE.sub("", fast_text(rest)), words, dates, counts)
+    return CancelMentions(MARKET_CANCEL_SELECT_RE.sub("", fast_text(rest)), words, dates, counts)
 
 def _cancel_name_matches(name: str, mentions: CancelMentions) -> bool:  # 말한 낱말이 이름에 들어가거나, 붙여 쓴 말과 이름이 겹친다
     core = mentions.core
@@ -1541,7 +1687,7 @@ MARKET_CLOSED_TELL_STAFF = "받는 날 마트 직원에게 말씀해 주세요."
 def parse_fast_market_cancel_target(text: str, cancel_list: list[dict], selecting: bool) -> Optional[tuple[MarketCancelSelectDecision, list[dict]]]:
     # selecting: 목록을 보여준 뒤 고르는 단계 (이때만 '됐어' 를 취소 중단으로 본다)
     # 후보: 하나로 정하지 못해 다시 물어볼 항목들 (2개 이상일 때만) [AI 수정] 261028
-    order = parse_fast_order(text, MARKET_FAST_CANCEL_SELECT_RE)
+    order = parse_fast_order(text, MARKET_CANCEL_SELECT_RE)
 
     # 1) 취소 자체를 그만두는 말
     if selecting and order is None and CANCEL_STOP_RE.search(fast_text(text)):
@@ -1560,7 +1706,7 @@ def parse_fast_market_cancel_target(text: str, cancel_list: list[dict], selectin
         return MarketCancelSelectDecision(), candidates
 
     # 대상 없이 취소하고 싶다고만 말함 ("주문한 거 취소할래") -> 목록을 보여준다
-    if not selecting and is_plain_request(text, MARKET_FAST_CANCEL_RE):
+    if not selecting and is_plain_request(text, MARKET_CANCEL_RE):
         return MarketCancelSelectDecision(), []
 
     return None
@@ -1863,11 +2009,9 @@ def connect_backend_market_cancel_node(state: AppState):  # 취소를 확정할 
 
 
 # # 구매 수정 # # [AI 추가] 260929 261019 261103 구매한 물건의 개수 변경하고 싶을 때 (한번에 1개만 선택 가능)
-
-# # 수량 바꿀 물건 고르기 # #
+# 수량 바꿀 물건 고르기
 # 취소와 다른 점: 취소에서 말한 수량("계란 2판 취소")은 지금 주문된 수량이라 대상을 줄이는 데 쓰지만,
-# 수정에서 "N개로" 처럼 '로/으로' 가 붙은 수량은 바꿀 새 수량이다. 이것으로 대상을 줄이면
-# "쌀 두 개로 바꿔줘" 에 이미 2포대인 다른 날짜의 쌀이 골라진다.
+# 수정에서 "N개로" 처럼 '로/으로' 가 붙은 수량은 바꿀 새 수량이다. 이것으로 대상을 줄이면 "쌀 두 개로 바꿔줘" 에 이미 2포대인 다른 날짜의 쌀이 골라진다.
 class MarketEditSelectDecision(BaseModel):
     item_id: Optional[str] = None  # 목록에서 지목한 주문 품목의 ID. 못 찾으면 None
     new_quantity: Optional[int] = None  # 바꿀 최종 수량 ("두 개로" -> 2). 말하지 않았으면 None
@@ -1903,7 +2047,7 @@ MARKET_EDIT_CONFIRM_CHOICE = Choice(
 
 # 수정 요청에 붙는, 대상이 아닌 말 ("주문한 거 개수 바꿀래", "쌀 두 개로 바꿔줘")
 # 한 글자 말은 물건 이름("쌀", "떡")을 지울 수 있어 취소 목록에 이미 있는 것만 쓴다
-MARKET_FAST_EDIT_WORDS = (
+MARKET_EDIT_WORDS = (
     "장터", "공동구매", "주문한", "시킨", "산", "구매한", "신청한", "주문", "구매", "신청", "물건", "상품", "품목", "내역", "목록",
     "좀", "거", "것", "꺼", "걸", "그", "요", "내가", "제가", "내", "제",
     "개수", "갯수", "수량", "몇개",
@@ -1913,8 +2057,8 @@ MARKET_FAST_EDIT_WORDS = (
     "고쳐주세요", "고쳐줘", "고칠래", "늘려주세요", "늘려줘", "늘릴래", "줄여주세요", "줄여줘", "줄일래",
     "해주세요", "해줘", "할래", "할게", "보여주세요", "보여줘", "알려줘", "줘", "주세요",
 )
-MARKET_FAST_EDIT_RE = _fast_words(*MARKET_FAST_EDIT_WORDS)
-MARKET_FAST_EDIT_SELECT_RE = _fast_words(*SELECT_COMMON_WORDS, *MARKET_FAST_EDIT_WORDS)
+MARKET_EDIT_RE = _fast_words(*MARKET_EDIT_WORDS)
+MARKET_EDIT_SELECT_RE = _fast_words(*SELECT_COMMON_WORDS, *MARKET_EDIT_WORDS)
 
 # 수정을 그만두는 말 (취소를 그만두는 말 + "안 바꿀래", "수정 안 할래"). 수정 중의 "취소할래" 도 그만두는 말로 본다
 MARKET_EDIT_STOP_RE = re.compile(
@@ -1950,8 +2094,8 @@ def read_edit_mentions(text: str) -> tuple[CancelMentions, Optional[int]]:  # (�
 
     # 이름 핵심(core)은 수정용 말로 다시 지운다 (취소용 말로 지우면 "로바꿔줘" 가 남아 이름과 맞지 않는다)
     rest = "".join(" " if any(s <= i < e for s, e in spans) else ch for i, ch in enumerate(text))
-    core =MARKET_FAST_EDIT_SELECT_RE.sub("", fast_text(rest))
-    words = [w for w in base.words if not MARKET_FAST_EDIT_SELECT_RE.fullmatch(w)]
+    core = MARKET_EDIT_SELECT_RE.sub("", fast_text(rest))
+    words = [w for w in base.words if not MARKET_EDIT_SELECT_RE.fullmatch(w)]
 
     return CancelMentions(core, words, base.dates, current_counts), new_quantity
 
@@ -1964,7 +2108,7 @@ def parse_fast_market_edit_target(text: str, edit_list: list[dict], selecting: b
     if new_quantity is None and MARKET_EDIT_RELATIVE_RE.search(fast_text(text)):
         return None
 
-    order = parse_fast_order(text, MARKET_FAST_EDIT_SELECT_RE)
+    order = parse_fast_order(text, MARKET_EDIT_SELECT_RE)
 
     # 1) 수정 자체를 그만두는 말
     if selecting and order is None and MARKET_EDIT_STOP_RE.search(fast_text(text)):
@@ -1983,7 +2127,7 @@ def parse_fast_market_edit_target(text: str, edit_list: list[dict], selecting: b
         return MarketEditSelectDecision(new_quantity=new_quantity), candidates  # 고른 뒤에도 새 수량을 쓸 수 있게 남긴다
 
     # 대상 없이 수정하고 싶다고만 말함 ("주문한 거 개수 바꿀래") -> 목록을 보여준다
-    if not selecting and is_plain_request(text, MARKET_FAST_EDIT_RE):
+    if not selecting and is_plain_request(text, MARKET_EDIT_RE):
         return MarketEditSelectDecision(new_quantity=new_quantity), []
 
     return None

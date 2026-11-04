@@ -27,4 +27,6 @@ export const CHIP_EDGE_OPACITY = 0.4;
 export const NO_CONFIRM_SCREENS = ['A-11', 'A-12'];
 
 // 왜: 개인 정보(전화번호·이름·내 신청 내용)가 말풍선에 크게 떠 옆 사람에게 보일 수 있는 화면. 동그라미만 보이고 펼치지 않는다(10/29 결정)
-export const KEYWORD_LOCKED_SCREENS = ['A-02', 'A-03', 'A-04', 'A-06', 'A-07', 'A-08', 'A-11', 'A-12', 'A-13', 'E-10', 'A-09', 'D-06'];
+export const KEYWORD_LOCKED_SCREENS = ['A-02', 'A-03', 'A-04', 'A-06', 'A-07', 'A-08', 'A-11', 'A-12', 'A-13', 'E-10', 'A-09'];
+// 왜: 취소 대상을 잘못 알아들었는지 봐야 하지만 원문 발화는 옆 사람에게 보이면 안 된다(11/03 결정, 10/30 개인정보 규칙)
+export const KEYWORD_CHIPS_ONLY_SCREENS = ['D-06'];

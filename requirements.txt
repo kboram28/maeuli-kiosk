@@ -1,4 +1,4 @@
-fastapi==0.115.*
+fastapi==0.140.*  # [백엔드 수정] 261104 — starlette CVE 14건 해결(0.140+는 starlette 상한 없음, PM 승인)
 uvicorn[standard]==0.32.*
 pydantic-settings==2.*
 SQLAlchemy[asyncio]==2.0.*

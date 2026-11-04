@@ -28,8 +28,9 @@ import MemberDetailScreen from './screens/MemberDetailScreen';
 import MemberRegisterScreen from './screens/MemberRegisterScreen';
 import UnlockRequestsScreen from './screens/UnlockRequestsScreen';
 import MarketScreen from './screens/MarketScreen';
-import MarketVisitScreen from './screens/MarketVisitScreen';
-import MarketReceiptsScreen from './screens/MarketReceiptsScreen';
+// 11/03 PM v3: 회신·수령 화면(MarketVisitScreen · MarketReceiptsScreen)은 숨김 — 파일은 남겨 두고 연결만 끊었다.
+//   다시 쓸 때는 아래 Screen 의 marketVisit · marketReceipts 줄을 그 화면으로 바꾸면 된다.
+import MarketBoardScreen from './screens/MarketBoardScreen';
 import HelpListScreen from './screens/HelpListScreen';
 import HelpDetailScreen from './screens/HelpDetailScreen';
 import AccountsScreen from './screens/AccountsScreen';
@@ -162,14 +163,21 @@ function Screen({ route, perms }) {
     case 'memberDetail': return titled('회원 상세', <MemberDetailScreen memberId={route.params.id} openUnlock={route.query.unlock === '1'} />);
     case 'unlockRequests': return titled('잠금 해제 요청', <UnlockRequestsScreen />);
     case 'accounts': return titled('권한 관리', <AccountsScreen />);
-    case 'market': return <MarketScreen />;                                            // 09a
-    case 'marketVisit': return <MarketVisitScreen visitId={route.params.visitId} />;   // 09b
-    case 'marketReceipts': return <MarketReceiptsScreen visitId={route.params.visitId} />; // 09c
+    case 'market': return <MarketBoardScreen />;                                       // MB-01 가장 가까운 방문
+    case 'marketList': return <MarketScreen />;                                        // 09a 방문 목록 (G4-03)
+    case 'marketVisit': return <MarketBoardScreen key={route.params.visitId} visitId={route.params.visitId} view={route.query.view} />; // MB-01·02·03
+    case 'marketReceipts': return <BackToBoard visitId={route.params.visitId} />;      // 옛 수령 기록 주소 → 게시판
     // 목록은 제목과 [새로고침]을 한 줄에 두려고 화면이 제목을 직접 그린다 (마트 방문과 같음)
     case 'helpList': return <HelpListScreen query={route.query} />;
     case 'helpDetail': return titled('품앗이 상세', <HelpDetailScreen key={route.params.helpRequestId} helpRequestId={route.params.helpRequestId} query={route.query} />);
     default: return <NoPermissionScreen notFound />;
   }
+}
+
+/** 옛 수령 기록 주소로 들어오면 그 방문 게시판으로 돌려보낸다 (PM v3 3쪽: 주소로 바로 들어와도 MB 로) */
+function BackToBoard({ visitId }) {
+  useEffect(() => { navigate(`/admin/market/visits/${visitId}`, { replace: true }); }, [visitId]);
+  return null;
 }
 
 /** 08b 머리줄 — 마을이 관리 · 이름 · 역할 · 담당 마을 · [로그아웃] */

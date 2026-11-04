@@ -309,3 +309,124 @@ button.adm-kpi:hover { border-color: var(--adm-point); }
 .adm-facelock .adm-table tr.is-danger td { background: var(--adm-red-soft); }
 .adm-small { font-size: 12px; margin-top: 10px; }
 @media (max-width: 900px) { .adm-lock-steps { grid-template-columns: 1fr; } }
+
+/* ── 마트 준비 게시판 MB-01~04 (11/03 PM v3) ───────────────────────────────────
+ * Figma 관리자 대시보드 [G4화면] MB-01·02·03·04 (1440 기준) 수치 그대로.
+ * 기존 클래스(.adm-btn · .adm-badge · .adm-choice · .adm-table--box)는 그대로 쓰고, 여기서는 adm-mb- 만 더한다.
+ */
+.adm-mb { display: flex; flex-direction: column; gap: 16px; }          /* Figma content 세로 간격 16 */
+.adm-mb-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.adm-mb-row--tight { gap: 8px; }
+.adm-mb .adm-choice { border-radius: 8px; padding: 7px 14px; font-size: 14px; }   /* G4/Choice 7/14 · 14 */
+
+/* 방문 정보 3칸 — 435 : 304 : 435 */
+.adm-mb-info {
+  display: grid; grid-template-columns: 1.43fr 1fr 1.43fr;
+  background: #fff; border: 1px solid var(--adm-line); border-radius: 12px;
+}
+.adm-mb-info__cell { display: flex; flex-direction: column; gap: 4px; padding: 14px 20px; min-width: 0; }
+.adm-mb-info__label { font-size: 12px; font-weight: 700; color: var(--adm-sub); }
+.adm-mb-info__value { font-size: 18px; font-weight: 700; color: var(--adm-text); }
+.adm-mb-info__value.is-green { color: #1b6e4f; }
+.adm-mb-info__value.is-orange { color: #b4470c; }
+.adm-mb-info__sub { font-size: 12px; color: var(--adm-sub); }
+
+/* 안내 띠 — 마감: 파랑 / 요청 받는 중: 노랑(MB-03) */
+.adm-mb-guide {
+  border-radius: 10px; padding: 12px 16px; font-size: 14px; font-weight: 500;
+  background: #eef5ff; border: 1px solid #cfe0f7; color: #0d47a1;
+}
+.adm-mb-guide.is-open { background: #fff6e0; border-color: #f2d58a; color: #6b5200; }
+/* 주황 띠 — 마감 뒤 주문 */
+.adm-mb-late {
+  display: flex; gap: 12px; align-items: center; border-radius: 10px; padding: 12px 16px;
+  font-size: 14px; font-weight: 500; background: #fff1e8; border: 1px solid #f5b98f; color: #b4470c;
+}
+.adm-mb-late-text { color: #b4470c; }
+
+/* 찾기 칸 */
+.adm-mb-search {
+  display: inline-flex; align-items: center; gap: 8px; width: 240px;
+  background: #fff; border: 1px solid var(--adm-line-strong); border-radius: 8px; padding: 10px 14px;
+  font-size: 15px; color: #9aa0a5;
+}
+.adm-mb-search input { border: 0; outline: 0; font: inherit; font-size: 15px; color: var(--adm-text); min-width: 0; flex: 1; background: transparent; }
+.adm-mb-search input::placeholder { color: #9aa0a5; }
+.adm-mb-search:focus-within { outline: 2px solid var(--adm-point); outline-offset: -1px; }
+
+/* 품목별 표 — 머리 13 Bold #5b6166 바탕 #f0f2f3 · 줄 15 · 수량 18 Bold */
+.adm-mb-table { table-layout: fixed; }
+.adm-mb-table th { background: #f0f2f3; padding: 10px 16px; font-size: 13px; }
+.adm-mb-table td { padding: 14px 16px; font-size: 15px; border-bottom-color: #eef0f1; }
+.adm-mb-table tbody tr:last-child td { border-bottom: 0; }
+.adm-mb-qty { font-size: 18px; font-weight: 700; color: #1b6e4f; }
+.adm-mb-qty.is-open { color: var(--adm-sub); }                     /* 마감 전은 회색 숫자 */
+.adm-mb-note { margin: 0; font-size: 13px; color: var(--adm-sub); }
+
+/* 주민별 꾸러미 — 3열 · 간격 16 · 카드 높이는 내용만큼 */
+.adm-mb-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+/* 11/04: 카드 높이 220 고정 · 물건 최대 4줄 · 카드 전체가 버튼(누르면 모든 물건 팝업 MB-02a) */
+.adm-mb-card {
+  display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; height: 220px; box-sizing: border-box; overflow: hidden;
+  background: #fff; border: 1px solid var(--adm-line); border-radius: 12px;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.adm-mb-card:hover { border-color: var(--adm-point); }
+.adm-mb-card:focus-visible { outline: 2px solid var(--adm-point); outline-offset: 2px; }
+.adm-mb-card.is-picked { border: 2px solid var(--adm-point); padding: 17px 19px; }   /* 테두리 2px 만큼 안쪽을 줄여 글자가 움직이지 않게 */
+.adm-mb-card__item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* 긴 품목 이름은 한 줄 … */
+.adm-mb-card__more { font-size: 14px; font-weight: 700; color: var(--adm-point); line-height: 19px; }
+/* 줄 높이를 Figma 와 같게 고정 — 4줄(또는 3줄+더 보기)이 220 안에 꼭 들어가게 */
+.adm-mb-card .adm-mb-card__sub { line-height: 17px; }
+.adm-mb-card .adm-mb-card__item { line-height: 19px; }
+.adm-mb-card__head { display: flex; align-items: center; gap: 8px; }
+.adm-mb-card__name { font-family: 'Jua', sans-serif; font-size: 24px; color: var(--adm-text); line-height: 1.25; }
+.adm-mb-card__sub { font-size: 12px; color: var(--adm-sub); }
+.adm-mb-card__line { border: 0; border-top: 1px solid #eef0f1; margin: 0; }
+.adm-mb-card__item { display: flex; gap: 8px; align-items: baseline; font-size: 16px; font-weight: 500; }
+.adm-mb-card__item strong { font-weight: 700; color: #1b6e4f; white-space: nowrap; }
+.adm-mb-card__item strong.is-open { color: var(--adm-sub); }
+.adm-mb-pager { display: flex; gap: 12px; align-items: center; justify-content: center; font-size: 14px; color: var(--adm-sub); }
+.adm-mb-pager .adm-btn + .adm-btn { margin-left: 0; }
+
+/* MB-02a 모든 물건 팝업 (.adm-modal 폭 640 안) */
+.adm-mb-pop__head { display: flex; align-items: center; gap: 8px; }
+.adm-mb-pop__sub { font-size: 13px; color: var(--adm-sub); }
+.adm-mb-pop__table th { background: #f0f2f3; padding: 10px 16px; font-size: 13px; }
+.adm-mb-pop__table td { padding: 12px 16px; font-size: 16px; font-weight: 500; border-bottom-color: #eef0f1; }
+.adm-mb-pop__table tbody tr:last-child td { border-bottom: 0; }
+.adm-mb-pop__table th.adm-right { text-align: right; }   /* .adm-table th 의 왼쪽 정렬보다 먼저 */
+.adm-mb-pop__table strong { font-weight: 700; color: #1b6e4f; }
+.adm-mb-pop__table strong.is-open { color: var(--adm-sub); }
+.adm-mb-pop__note { margin: 0; font-size: 13px; color: var(--adm-sub); }
+.adm-mb-pop__buttons { justify-content: flex-end; }
+
+/* MB-04 인쇄 — 화면에서는 숨기고, 인쇄할 때 이것만 */
+.adm-mb-print { display: none; }
+@media print {
+  @page { size: A4 portrait; margin: 0; }
+  body.adm-body, .adm-root { background: #fff !important; }
+  .adm-testbar, .adm-head, .adm-nav-col, .adm-mb-screen, .adm-toast { display: none !important; }
+  .adm-content { padding: 0 !important; max-width: none !important; }
+  .adm-mb-print {
+    display: flex; flex-direction: column; gap: 14px; width: 794px; box-sizing: border-box;
+    padding: 44px 48px 36px; color: #222; font-family: 'Noto Sans KR', sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .adm-mb-print__top { display: flex; align-items: baseline; gap: 12px; }
+  .adm-mb-print__top h1 { margin: 0; font-family: 'Jua', sans-serif; font-weight: 400; font-size: 22px; }
+  .adm-mb-print__time { font-size: 11px; color: #5b6166; }
+  .adm-mb-print__info { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid #999; }
+  .adm-mb-print__info div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; }
+  .adm-mb-print__info span { font-size: 10px; font-weight: 700; color: #5b6166; }
+  .adm-mb-print__info strong { font-size: 13px; }
+  .adm-mb-print h2 { margin: 0; font-size: 13px; font-weight: 700; }
+  .adm-mb-print__part2 { break-before: auto; }
+  .adm-mb-print__table { width: 100%; border-collapse: collapse; border: 1px solid #999; table-layout: fixed; }
+  .adm-mb-print__table th { background: #eee; font-size: 11px; font-weight: 700; text-align: left; padding: 6px 8px; border-bottom: 1px solid #bbb; }
+  .adm-mb-print__table td { font-size: 12px; padding: 6px 8px; border-bottom: 1px solid #bbb; }
+  .adm-mb-print__table tr { break-inside: avoid; }
+  .adm-mb-print__foot { display: flex; flex-direction: column; gap: 4px; border: 1px dashed #999; padding: 8px 10px; }
+  .adm-mb-print__foot strong { font-size: 12px; }
+  .adm-mb-print__foot span { font-size: 11px; color: #5b6166; }
+}

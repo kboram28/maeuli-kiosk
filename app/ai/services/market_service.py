@@ -1,5 +1,6 @@
 import re
-from datetime import datetime
+from datetime import date, datetime  # [AI 수정] 261104 재구매: date 추가
+from typing import Optional  # [AI 추가] 261104 재구매
 import uuid
 import requests
 
@@ -166,6 +167,57 @@ def _find_product(products: list[dict], name: str) -> dict | None:
     partial = [p for p in products if key and key in compact(p.get("product_name"))]
 
     return partial[0] if len(partial) == 1 else None
+
+# # 장터 재구매 # # [AI 추가] 261104
+def _is_cancelled_item(item: dict) -> bool:  # 주문 내역 화면(isCancelledHistoryItem)과 같은 기준
+    status = item.get("status") or {}
+    return status.get("code") == "CANCELLED" or status.get("label") == "취소"
+
+def _visit_day(visit: dict) -> Optional[date]:  # "2026-10-31" -> date. 
+    try:
+        return date.fromisoformat(str(visit.get("visit_date"))[:10])
+    except ValueError:  # 방문일이 없거나 읽을 수 없으면
+        return None
+
+def last_past_market_visit(visits: list[dict], today: date) -> Optional[dict]:  # 이미 지난 방문 중 산 물건(취소하지 않은 품목)이 있는 가장 최근 방문 1건
+    past = [
+        v for v in visits or []
+        if (day := _visit_day(v)) is not None and day < today
+        and any(not _is_cancelled_item(item) for item in v.get("items") or [])
+    ]
+    return max(past, key=_visit_day, default=None)
+
+def market_reorder_lines(visit: dict, products: list[dict]) -> tuple[list[dict], list[str]]:  # 지난번 방문에서 다시 담을 물건 [{product, quantity}] 과 이번 상품 목록에 없는 물건 이름을 반환
+    # 취소한 물건·별도 물품(product_id 없음)은 뺀다. 품절이었던 물건은 주민이 고른 것이라 넣는다.
+    # 지금 상품 목록에서 product_id 로 먼저 찾고, 없으면 이름으로 찾는다. 같은 상품으로 찾아진 줄은 수량을 합친다.
+    lines: dict = {}  # product_id -> {"product", "quantity"}
+    missing: list[str] = []
+
+    for item in visit.get("items") or []:
+        if _is_cancelled_item(item) or not item.get("product_id"):
+            continue
+
+        name = item.get("product_name") or item.get("requested_name") or "상품"
+        product = (
+            next((p for p in products if p.get("product_id") == item["product_id"]), None)
+            or _find_product(products, name)
+        )
+        if product is None:
+            if name not in missing:
+                missing.append(name)
+            continue
+
+        row = lines.setdefault(product["product_id"], {"product": product, "quantity": 0})
+        row["quantity"] += item.get("quantity") or 0
+
+    return [row for row in lines.values() if row["quantity"] > 0], missing
+
+def _reorder_items_text(added: list[dict]) -> str:  # 「계란 1판, 대파 2단 외 2가지」 (3가지 이상이면 줄여 말한다. 화면 장바구니에 다 보인다)
+    names = [f"{row['product']['product_name']} {row['quantity']}{_unit_of(row['product'])}" for row in added]
+    if len(names) > 2:
+        return f"{', '.join(names[:2])} 외 {len(names) - 2}가지"
+    return ", ".join(names)
+
 
 # # 장바구니 # #
 def save_market_cart_item(  # 장바구니에 저장

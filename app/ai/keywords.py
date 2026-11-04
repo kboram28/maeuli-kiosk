@@ -16,7 +16,7 @@ import re
 from typing import Optional
 
 from app.ai.nodes.fast_words import fast_text
-from app.ai.nodes.market import MARKET_CART_WORD_RE, MARKET_UNITS
+from app.ai.nodes.market import MARKET_CART_WORD_RE, MARKET_UNITS, is_market_reorder  # [AI 수정] 261104 is_market_reorder 추가
 from app.ai.nodes.notice_query import EXPLAIN_CUES, FIELD_CUES, NOTICE_GROUP_WORDS
 from app.ai.nodes.pumasi import request_date_check  # [AI 추가] 261104 02 확인 단계의 날짜 확인
 from app.ai.services.korean_number import KOREAN_NUMBER_PATTERN, normalize_korean_number
@@ -140,11 +140,15 @@ def _domain(keywords: list[dict]) -> Optional[str]:
 def _intent(text: str, keywords: list[dict]) -> Optional[str]:  # 의도 정하기
     t = fast_text(text)
     domain = _domain(keywords)
+    
     if domain == "NOTICE":
         if NOTICE_QUESTION_RE.search(t):
             return "NOTICE_QUESTION"
         return "NOTICE_BROWSE"
+    
     if domain == "MARKET":
+        if is_market_reorder(t):  # [AI 추가] 261104 「지난번에 주문한 거 또 줘」가 주문 내역(주문한)으로 빠지지 않게 먼저 본다
+            return "MARKET_REORDER"
         if MARKET_CANCEL_RE.search(t):
             return "MARKET_CANCEL"
         if MARKET_HISTORY_RE.search(t):
@@ -154,6 +158,7 @@ def _intent(text: str, keywords: list[dict]) -> Optional[str]:  # 의도 정하�
         if MARKET_VISIT_RE.search(t):
             return "MARKET_VISIT"
         return "MARKET_PURCHASE"
+    
     if domain == "PUMASI":
         if PUMASI_RESULT_REPORT_RE.search(t):  # "모집한 품앗이 결과 보고할래" 는 모집(REQUEST)이 아니다
             return "PUMASI_RESULT_REPORT"
@@ -166,6 +171,7 @@ def _intent(text: str, keywords: list[dict]) -> Optional[str]:  # 의도 정하�
         if PUMASI_APPLY_RE.search(t):
             return "PUMASI_APPLY"
         return "PUMASI_LIST"
+    
     return None
 
 
@@ -174,7 +180,7 @@ PUMASI_REQUEST_SCREENS = {"E-02", "E-03", "E-03a", "E-04"}
 
 def extract_keywords(text: str, screen: Optional[str] = None) -> dict:
     """{"intent": "NOTICE_BROWSE" | ... | None, "keywords": [{word, type, value, start, end}, ...]} (원문 순서)
-    [AI 수정] 261104 품앗이 모집 화면이거나 모집하는 말이면 날짜를 미리 확인해 02 확인 단계에서 읽을 문장을 함께 준다:
+    품앗이 모집 화면이거나 모집하는 말이면 날짜를 미리 확인해 02 확인 단계에서 읽을 문장을 함께 준다:
       confirm_text  02 에서 읽을 문장 (없으면 None -> 지금처럼 소리 없음)
       date_check    날짜와 요일이 다를 때만 {"date", "said_weekday", "weekday"} -> 「아니」면 날짜만 다시 묻는다
       date_invalid  모집 날짜로 쓸 수 없을 때(없는 날·지난 날·오늘) True

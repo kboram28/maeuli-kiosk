@@ -8,7 +8,8 @@ export default function MarketRemoveConfirm({ name, quantity, hint, busy, onCanc
   useSpokenLines(true, ['이 물건을 뺄까요?', name]);
   return (
     <div className="market-cart-ask">
-      <div className="market-cart-ask-card" role="dialog" aria-modal="true" aria-label="이 물건을 뺄까요?">
+      {/* 왜: 장바구니(D-02)·신청내역(D-06) 위 「뺄까요?」에서도 동그라미는 보이고 마이크는 멈춘다(11/03) */}
+      <div className="market-cart-ask-card" role="dialog" aria-modal="true" aria-label="이 물건을 뺄까요?" data-keyword-icon>
         <AccessibleText className="market-cart-ask-title">이 물건을 뺄까요?</AccessibleText>
         <AccessibleText className="market-cart-ask-name">{`${name} · ${quantity}개`}</AccessibleText>
         <AccessibleText className="market-cart-ask-hint">{hint}</AccessibleText>

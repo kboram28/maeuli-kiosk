@@ -53,6 +53,7 @@ from app.ai.nodes.market import (
     market_visit_node,
     market_cart_node,
     market_history_node,
+    market_reorder_node,  # [AI 추가] 261104
     # 구매
     market_purchase_node, check_market_purchase_node, check_order_required_fields, route_after_market_purchase, confirm_market_purchase_node, route_confirm_market_purchase, connect_backend_market_node,
     # 구매 취소
@@ -150,6 +151,9 @@ builder.add_node("market_cart", market_cart_node)
 
 # 주문 내역 (260927)
 builder.add_node("market_history", market_history_node)
+
+# 재구매 「지난번과 같아요」 [AI 추가] 261104
+builder.add_node("market_reorder", market_reorder_node)
 
 # 구매
 builder.add_node("market_purchase", market_purchase_node)  # [AI 수정] 261017
@@ -344,6 +348,7 @@ builder.add_conditional_edges(  # 장터에서 뭐 할 것인지: 구매, 방문
         "MARKET_VISIT": "market_visit",
         "MARKET_CART": "market_cart",
         "MARKET_HISTORY": "market_history",  # [AI 수정] 260927
+        "MARKET_REORDER": "market_reorder",  # [AI 추가] 261104
         "MARKET_CANCEL": "market_cancel",  # [AI 수정] 260929
         "MARKET_EDIT": "market_edit",  # [AI 추가] 261103
     },
@@ -429,6 +434,10 @@ builder.add_edge("market_cart", END)
 
 # 장터 신청내역 [AI 추가] 260927
 builder.add_edge("market_history", END)
+
+# 장터 재구매 [AI 추가] 261104 담고 확인 질문까지 한 뒤 끝낸다. 다음 말(응/아니/고치기)은 confirm_market_purchase 가 받는다
+# (같은 턴에 확인 노드로 이으면 「지난번이랑 똑같이 줘」를 확인 대답으로 읽어 묻지 않고 주문할 수 있다)
+builder.add_edge("market_reorder", END)
 
 
 # # 품앗이 # #
