@@ -739,18 +739,19 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
               onOpen={() => setPicker('task')}
               onType={(task) => update({ task })}
             />
+            {/* 왜: 예시가 지난 날짜면 바로 아래 「날짜는 내일부터 고를 수 있어요.」와 어긋난다(11/04 시험) */}
             <PickField
               kind="date"
               label="날짜"
               value={direct.date ? draft.workDate : dateWithWeekday(draft.workDate)}
-              placeholder="예: 2026-10-23"
+              placeholder={`예: ${isoPlus(1)}`}
               action="날짜 고르기"
               direct={direct.date}
               invalid={!dateOk}
               onOpen={() => setDateOpen(true)}
               onType={(text) => {
                 const digits = String(text).replace(/\D/g, '');
-                // 숫자 8자면 2026-10-23 으로 맞춘다
+                // 숫자 8자면 YYYY-MM-DD 로 맞춘다
                 const workDate = digits.length === 8 ? `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}` : text;
                 update({ workDate });
               }}

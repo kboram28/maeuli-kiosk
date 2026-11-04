@@ -748,7 +748,10 @@ export function onVoiceToggle() {
   // 왜: 상단 AI 버튼을 누르면 기다리던 문장을 버리고 바로 새로 듣는다
   if (phase === 'confirming') {
     stopConfirmAnswer();
-    dropPending();
+    const bar = getKeywordBar();
+    // 왜: 확실하지 않은 문장은 상단 AI 버튼으로 버릴 때도 남기지 않는다(28번 3). 터치·화면 이동과 같게
+    if (bar.pending && bar.turn?.lowConfidence) dropLowConfidence();
+    else dropPending();
     phase = 'hold';
     intent = 'run';
     listen();

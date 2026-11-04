@@ -137,6 +137,22 @@ describe('키워드 확인 상태', () => {
     dropPending();
   });
 
+  it('낮은 신뢰도 확인은 버리면 문장도 없어진다', async () => {
+    const pending = askConfirm({ ...turn, lowConfidence: true });
+    dropLowConfidence();
+    expect(getKeywordBar().turn).toBeNull();
+    await expect(pending).resolves.toBe('dropped');
+  });
+
+  it('일반 확인은 버려도 직전 문장으로 남는다', async () => {
+    const pending = askConfirm(turn);
+    dropPending();
+    const bar = getKeywordBar();
+    expect(bar.turn?.text).toBe(turn.text);
+    expect(bar.phase).toBe('sent');
+    await expect(pending).resolves.toBe('dropped');
+  });
+
   it('버리면 dropped 이고 문장은 남으며 맞아요 조건은 꺼진다', async () => {
     const pending = askConfirm(turn);
     dropPending();
