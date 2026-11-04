@@ -76,14 +76,18 @@ async def reset_base(s):
     member_ids = [uid(lid) for lid in ("g4_a", "g4_b", "g4_requester")]
     admin_ids = [uid(lid) for lid in ADMIN_LOGIN]
     notice_ids = [uid("g4_n1"), uid("g4_n2"), uid("g4_n3")]
-    session_ids = select(KioskSession.session_id).where(KioskSession.device_id == DEVICE_ID)
+    # [백엔드 추가] 261104 — 실제 API 호출(BE-064 연결실행 등)로 이 마을에 DEVICE_ID와 다른
+    # kiosk_device가 더 생길 수 있다(REVOKED 상태로 남아도 FK는 그대로 걸림). DEVICE_ID 하나만
+    # 보면 그 잔여 device 때문에 village 삭제가 막히므로, village_id 전체로 넓혀서 찾는다.
+    device_ids = select(KioskDevice.device_id).where(KioskDevice.village_id == VILLAGE_ID)
+    session_ids = select(KioskSession.session_id).where(KioskSession.device_id.in_(device_ids))
 
     await s.execute(delete(IdentityAttempt).where(
-        (IdentityAttempt.device_id == DEVICE_ID)
+        IdentityAttempt.device_id.in_(device_ids)
         | IdentityAttempt.member_id.in_(member_ids)
         | IdentityAttempt.session_id.in_(session_ids)))
     await s.execute(delete(DeviceMemberLock).where(
-        (DeviceMemberLock.device_id == DEVICE_ID) | DeviceMemberLock.member_id.in_(member_ids)))
+        DeviceMemberLock.device_id.in_(device_ids) | DeviceMemberLock.member_id.in_(member_ids)))
     await s.execute(delete(InfoChangeRequest).where(
         InfoChangeRequest.member_id.in_(member_ids)
         | InfoChangeRequest.proxy_account_id.in_(admin_ids)
@@ -121,7 +125,7 @@ async def reset_base(s):
     await s.execute(delete(AdminAccount).where(AdminAccount.login_id.like("da013_%")))
     await s.execute(delete(Member).where(
         Member.member_id.in_([uid("g4_a"), uid("g4_b"), uid("g4_requester")])))
-    await s.execute(delete(KioskDevice).where(KioskDevice.device_id == DEVICE_ID))
+    await s.execute(delete(KioskDevice).where(KioskDevice.village_id == VILLAGE_ID))
     await s.execute(delete(Village).where(Village.village_id == VILLAGE_ID))
     await s.commit()
 
