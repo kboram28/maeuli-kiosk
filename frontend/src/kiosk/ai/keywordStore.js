@@ -83,7 +83,9 @@ export function askConfirm(turn) {
     previous('dropped');
   }
   // 왜: 확인 대기는 그대로 두고, 잠긴 화면에서는 말풍선만 열지 않는다
-  state = { open: lockedScreen() ? false : true, phase: 'confirm', pending: true, turn: turn || null };
+  // 왜: 15초에 녹음이 끊겼는지는 turn.cutOff 로만 남긴다. 화면 안내는 이번에 그리지 않는다
+  const kept = turn ? { ...turn, cutOff: turn.cutOff === true } : null;
+  state = { open: lockedScreen() ? false : true, phase: 'confirm', pending: true, turn: kept };
   emit();
   return new Promise((resolve) => {
     waiter = resolve;

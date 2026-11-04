@@ -1039,7 +1039,8 @@ export const handlers = [
     // 작업일은 내일 이후 (하루 전 마감)
     if (!b.work_date || b.work_date <= day(0)) {
       return fail(400, 'INVALID_WORK_DATE', 'reprompt',
-        ['오늘이나 지난 날짜는 선택할 수 없어요.', '내일 이후로 말씀해 주세요.'],
+        // 왜: 화면 안내와 같은 문장으로 맞춘다. AI·서버 문장도 같게 바꿔 달라고 요청함(11/04 회신문)
+        ['날짜는 내일부터 고를 수 있어요.'],
         { field_errors: [{ field: 'work_date', reason: 'PAST_OR_TODAY' }] });
     }
     if (!b.confirmed) return fail(400, 'CONFIRMATION_REQUIRED', 'reprompt',

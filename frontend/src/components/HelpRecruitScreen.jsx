@@ -417,7 +417,9 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
     // 세션이 끝났으면 전역 팝업이 대기 화면으로 보냈다.
     if (isSessionEnded(err)) return;
     if (err?.code === 'INVALID_WORK_DATE') {
-      setError('내일부터 고를 수 있어요');
+      // 왜: 날짜를 비우면 dateOk 가 false 가 되어 빨간 안내가 반드시 한 번 보인다
+      update({ workDate: '' });
+      // 왜: 날짜 단계의 빨간 안내(758줄) 하나로 충분하다. 같은 뜻 문장을 두 번 보이지 않는다(11/04)
       goToScreen('E-02');
       return;
     }

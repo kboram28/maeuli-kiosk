@@ -52,6 +52,12 @@ describe('키워드 확인 상태', () => {
     expect(getKeywordBar().open).toBe(false);
   });
 
+  it('cutOff: true 로 들어온 turn 은 getKeywordBar().turn.cutOff 가 true', () => {
+    askConfirm({ ...turn, cutOff: true });
+    expect(getKeywordBar().turn.cutOff).toBe(true);
+    dropPending();
+  });
+
   it('버리면 dropped 이고 문장은 남으며 맞아요 조건은 꺼진다', async () => {
     const pending = askConfirm(turn);
     dropPending();

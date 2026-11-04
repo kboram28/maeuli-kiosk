@@ -173,7 +173,7 @@ async function handleSttError(error, my) {
   await announce(['잠시 뒤에 다시 말씀해 주세요.'], { listenAfter: false });
 }
 
-async function handleHeard(blob, my) {
+async function handleHeard(blob, my, heard = {}) {
   noSpeechStreak = 0;
   phase = 'processing';
   turnOpen = true;
@@ -233,7 +233,7 @@ async function handleHeard(blob, my) {
     await finishHeard(result, startGen, my);
     return;
   }
-  await runConfirmedTurn(text, my, 'voice');
+  await runConfirmedTurn(text, my, 'voice', heard);
 }
 
 /** 키워드를 기다리다 늦거나 실패하면 문장만 남긴다. */
@@ -279,9 +279,11 @@ async function finishHeard(result, startGen, my) {
  * 키워드를 받아 맞아요를 기다린 뒤, 원문만 AI 에 보낸다.
  * source 가 operator 이면 시험 호출이다. 듣기 고리의 나머지 처리는 같다.
  */
-async function runConfirmedTurn(text, my, source) {
+async function runConfirmedTurn(text, my, source, heard = {}) {
   showRecognizing();
-  const turn = await loadKeywordTurn(text);
+  const loaded = await loadKeywordTurn(text);
+  // 왜: 키워드 확인 단계의 turn 에 끊김만 남긴다. 안내 문장은 키워드창 v2 뒤에 붙인다
+  const turn = { ...loaded, cutOff: heard.cutOff === true };
   if (my !== listenGen) return;
   phase = 'confirming';
   turnOpen = false;
@@ -377,7 +379,8 @@ export async function listen() {
     await handleNoSpeech(my);
     return;
   }
-  await handleHeard(result.blob, my);
+  // 왜: 서버(/api/stt)는 뒤가 잘렸는지 모른다. Front 만 알 수 있다(11/04 AI 회신)
+  await handleHeard(result.blob, my, { cutOff: result.reason === 'max' });
 }
 
 /** 인사를 다 읽었거나, 답을 다 읽은 뒤에 온다. 처리 중이면 끝난 뒤로 미룬다. */
@@ -501,5 +504,11 @@ export function stop() {
 
 if (import.meta.env.DEV) {
   // 왜: 마이크 없이 조종 창·콘솔에서 표시창 흐름을 시험하기 위해. 조종 창 기존 동작은 바꾸지 않는다
-  window.__maeuliKeywordTest = (text) => runConfirmedTurn(String(text || ''), listenGen, 'operator');
+  // 왜: 두 번째 인자로 15초 끊김을 흉내 내 turn.cutOff 를 남긴다
+  window.__maeuliKeywordTest = (text, options) => runConfirmedTurn(
+    String(text || ''),
+    listenGen,
+    'operator',
+    { cutOff: options?.cutOff === true },
+  );
 }

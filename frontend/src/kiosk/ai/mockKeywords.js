@@ -25,7 +25,8 @@ const INTENT_BY_DOMAIN = {
 };
 
 const FINDERS = [
-  { type: 'date_range', re: /이번 주|내일|\d{1,2}일|[월화수목금토일]요일/g },
+  // 왜: 「11월 7일」이 「7일」로만 잡혔다(11/03 로컬 시험). 같은 자리에서 시작하는 긴 말이 남으므로 앞에 둔다
+  { type: 'date_range', re: /\d{1,2}월\s*\d{1,2}일|이번 주|내일|\d{1,2}일|[월화수목금토일]요일/g },
   { type: 'time', re: /하루 종일|오전|오후/g },
   { type: 'place', re: /마을회관|감자밭/g },
   { type: 'notice_category', re: /버스 시간|이장님|면사무소|복지/g },
@@ -33,6 +34,9 @@ const FINDERS = [
   { type: 'entity', re: /계란|라면|휴지/g },
   // 왜: 「하나」는 단위가 없어 AI 도 수량으로 보지 않는다. 한·두·세·네·다섯 과 숫자만 잡는다
   { type: 'quantity', re: /(한|두|세|네|다섯|\d+)\s*(판|봉지|명)/g },
+  // 왜: 취소 후보 팝업에서 「2번」이라고 말해도 칩이 없어 무엇으로 들렸는지 볼 수 없었다(11/03 로컬 시험)
+  // 왜 (?![지호]): 「2번지」(주소)·「2번호」 같은 말은 번호 고르기가 아니다
+  { type: 'choice', re: /\d{1,2}\s*번째|\d{1,2}\s*번(?![지호])|(?:첫|두|세|네|다섯)\s*번째/g },
 ];
 
 function wait(ms, signal) {
@@ -53,9 +57,18 @@ function wait(ms, signal) {
   });
 }
 
+const CHOICE_NUM = { 첫: '1', 두: '2', 세: '3', 네: '4', 다섯: '5' };
+
 function valueOf(type, word, match) {
   if (type === 'domain') return DOMAIN_VALUE[word] || null;
   if (type === 'notice_category') return NOTICE_VALUE[word] || null;
+  if (type === 'choice') {
+    // 왜: 「2번」·「두 번째」는 고른 번호만 값으로 남긴다
+    const digits = String(word).match(/\d{1,2}/);
+    if (digits) return digits[0];
+    const spoken = String(word).match(/첫|두|세|네|다섯/);
+    return spoken ? CHOICE_NUM[spoken[0]] : null;
+  }
   if (type === 'quantity') {
     const amount = NUM[match[1]] || match[1];
     return `${amount}${match[2]}`;
