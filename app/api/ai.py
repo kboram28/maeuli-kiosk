@@ -337,6 +337,8 @@ class AIChatOut(BaseModel):
 # 역할별로 뽑아 돌려준다. GPT 없이 규칙으로만 뽑는다(1초 안 목표). 확인 창 전용이고 /ai/chat 판단과는 따로 간다.
 class AIKeywordsIn(BaseModel):
     text: str
+    # [AI 추가] 261104 지금 보고 있는 화면 (/ai/chat 의 screen 과 같은 코드). 품앗이 모집 화면(E-02·E-03·E-03a·E-04)이면 날짜를 미리 확인한다
+    screen: str | None = None
 
 
 class AIKeyword(BaseModel):
@@ -348,10 +350,20 @@ class AIKeyword(BaseModel):
     end: int
 
 
+class AIDateCheck(BaseModel):  # [AI 추가] 261104
+    date: str          # 날짜 기준으로 정한 날 ("2026-11-07"). 「응」이면 이 날로 정한다
+    said_weekday: str  # 함께 말한 요일 ("수요일")
+    weekday: str       # 그 날의 실제 요일 ("토요일")
+
+
 class AIKeywordsOut(BaseModel):
     text: str
     intent: str | None = None  # 그래프의 intent 이름 (NOTICE_BROWSE, MARKET_PURCHASE, PUMASI_APPLY ...). 알 수 없으면 null
     keywords: list[AIKeyword] = []
+    # [AI 추가] 261104 FE 요청(키워드창 v2 날짜 규칙): 품앗이 모집 날짜를 02 확인 단계에서 미리 확인한다
+    confirm_text: str | None = None  # 02 에서 읽을 문장. null 이면 지금처럼 소리 없이 칩만 ("11월 7일은 토요일이에요. 맞나요?")
+    date_check: AIDateCheck | None = None  # 날짜와 요일이 다를 때만. 있으면 「아니」는 날짜만 다시 묻는다
+    date_invalid: bool = False  # 모집 날짜로 쓸 수 없음(없는 날·지난 날·오늘). confirm_text 에 그 안내
 
 
 @router.post("/keywords", response_model=AIKeywordsOut)
@@ -359,7 +371,7 @@ class AIKeywordsOut(BaseModel):
 async def keywords(data: AIKeywordsIn, state: dict = Depends(require_valid_session)):
     t_start = time.perf_counter()
     try:
-        result = extract_keywords(data.text)
+        result = extract_keywords(data.text, data.screen)  # [AI 수정] 261104 screen
     except Exception:  # 키워드가 안 나와도 확인 창은 문장만으로 띄울 수 있으므로 500 대신 빈 목록
         timing_logger.exception("[ai/keywords] 추출 실패: %r", data.text)
         result = {"intent": None, "keywords": []}

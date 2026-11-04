@@ -295,9 +295,10 @@ def test_cancel_deictic_falls_back_to_gpt(kiosk):
 # 14. 확정한 주문 수량 변경 (API-MKT-06 change_quantity)
 def test_change_confirmed_order_quantity(kiosk):
     submit(kiosk, ("쌀", 1))
-    out = kiosk.say("쌀 두 개로 바꿔줘")
+    # [AI 수정] 261103 취소(test_cancel_by_name_uses_no_gpt)와 같게 첫마디는 Jev 의도 분류로 MARKET_EDIT 을 고른다
+    out = kiosk.say("쌀 두 개로 바꿔줘", route="MARKET_EDIT")
     assert out["response"].endswith("쌀을 2포대로 바꿀까요?")
-    assert kiosk.api.cart == [] and kiosk.jev.calls == [] and no_llm(kiosk)  # 새 구매로 담지 않는다
+    assert kiosk.api.cart == [] and kiosk.jev.calls == ["route"] and no_llm(kiosk)  # 새 구매로 담지 않는다
 
     out = kiosk.say("응", edit_confirm="confirm")
     assert out["response"] == "쌀 주문을 2포대로 바꿨어요."
