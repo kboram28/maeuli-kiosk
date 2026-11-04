@@ -80,9 +80,11 @@ alwaysApply: false
 - 숫자·스위치는 `kiosk/ai/keywordConfig.js` 한 곳에만 둔다(`VITE_KEYWORD_SOURCE`, `VITE_KEYWORD_CONFIRM` 포함).
 - 칩만 보이는 화면 목록(`KEYWORD_CHIPS_ONLY_SCREENS`)도 `kiosk/ai/keywordConfig.js` 한 곳에만 둔다.
 - 확인을 기다리는 동안(펼침·접힘 모두) 마이크를 열지 않는다. 상단 AI 상태를 누르면 기다리던 문장을 버리고 새로 듣는다.
+     예외(11/04): 확인 질문(`confirm_text`)을 읽은 경우에만 소리가 끝난 뒤 5초 동안 짧은 대답을 듣는다 — `27-ai-confirm-answer.mdc`.
 - 세션이 끝나면 문장·확인을 모두 지운다.
 
 ## 8. 변경 로그
+- 2026-11-04 — 02 확인 질문을 읽은 뒤 5초 짧게 듣기 예외를 27-ai-confirm-answer.mdc 로 나눠 만들었다(7번 예외 한 줄).
 - 2026-11-03 — D-06을 펼침 잠금에서 풀고 칩만 보이게 했다(문장 칸은 「이렇게 들었어요」). 취소 후보 팝업은 펼침.
      최종 확인 팝업(정말 취소할까요?·뺄까요?)과 장바구니 위 뺄까요?는 숨김 대신 동그라미 보임(`data-keyword-icon`), 마이크는 멈춤.
      시안: Figma 07 `S-24k` 2815:25551 · `S-24p1k` 2815:25604
