@@ -476,6 +476,8 @@ async function followSpokenRedo(choice, text, turn, my, source, loopWasOff) {
  * 두 번 못 들으면 다시 하라는 말 대신 화면을 눌러 달라고 하고 쉰다.
  */
 async function restAfterFailures() {
+  // 왜: 쉬고 난 뒤 다시 말하면 처음부터 2번 기회를 준다. 안 돌리면 한 번 쉰 세션은 모든 실패가 1번 만에 쉰다(261104 시험)
+  failStreak = 0;
   phase = 'paused';
   intent = 'rest';
   markBusy(false);
