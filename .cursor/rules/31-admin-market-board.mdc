@@ -8,7 +8,8 @@ alwaysApply: false
 - 마트 메뉴(/admin/market)는 가장 가까운 방문의 보기 전용 게시판(MB-01)을 바로 연다. 방문 목록은 /admin/market/list([목록으로]에서만).
 - 회신·수령 화면(MarketVisitScreen · MarketReceiptsScreen)은 PM 11/03 결정으로 숨김 — 파일은 지우지 않고 라우트만 끊는다. 옛 수령 주소는 게시판으로 돌려보낸다.
 - 계산은 admin/marketBoard.js(테스트 marketBoard.test.js), 화면은 MarketBoardScreen.jsx, 인쇄는 MarketPrintSheet.jsx + admin.css 의 @media print.
-- 서버에 없는 값(받는 곳·시간 arrival_time_text · 마감 시각 order_deadline_at · 단위 · 실명)은 만들지 않는다. 칸이 오면 쓰도록 `??` 대체 글자로 둔다.
+- 받는 곳·시간(arrival_time_text, null 가능)·요청 마감(order_deadline_at)은 11/04부터 MKT-08 서버 값을 쓴다. arrival_time_text 가 null 이면 방문 날짜로 대신한다.
+- 서버에 없는 값(단위 · 실명)은 만들지 않는다.
 - 취소 품목은 합계·주민별 수량·카드·인쇄에서 빼고 「주민 취소 n개 빼고 셈」 배지로만 알린다.
 - 주민 카드는 한 쪽 6명(3열×2줄) 쪽 넘김. 새 CSS 는 admin.css 의 「마트 준비 게시판 MB-01~04」 구역에 adm-mb- 이름으로만 더한다.
 - 백엔드 파일과 목 서버 응답 모양은 이 작업에서 고치지 않는다.
