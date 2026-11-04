@@ -130,6 +130,23 @@ export function catalogProductForHistory(row, catalog) {
   return null;
 }
 
+// 왜(11/04 동윤 결정): 「지난번」은 이미 지난 방문(방문일 < 오늘) 중 가장 최근 1건이다.
+//     아직 오지 않은 방문의 주문을 「지난번」으로 쓰면, 지금 신청 중인 주문을 또 담아 두 번 들어간다.
+//     방문을 모두 취소해 산 물건이 없는 방문은 지난 주문으로 보지 않는다.
+//     방문일이 없는 묶음은 지난 방문인지 알 수 없어서 뺀다.
+export function lastPastVisit(groups, today) {
+  const dayOf = (group) => String(group?.visit_date || '').slice(0, 10);
+  const past = (groups || []).filter((group) => {
+    const day = dayOf(group);
+    if (!day || !today || day >= today) return false;
+    const { active, soldOut } = splitVisitRows(group);
+    return active.length + soldOut.length > 0;
+  });
+  // 방문일이 늦은 것이 앞에 오게 줄 세운다.
+  past.sort((a, b) => dayOf(b).localeCompare(dayOf(a)));
+  return past[0] || null;
+}
+
 export function lastOrderNames(visitGroup, catalog) {
   const { active, soldOut } = splitVisitRows(visitGroup);
   const names = [];

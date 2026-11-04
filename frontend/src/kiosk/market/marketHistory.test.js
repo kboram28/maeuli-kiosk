@@ -10,6 +10,7 @@ import { applyHistoryQuantity, planHistoryQuantity } from './historyQty';
 import {
   historyListPhrase,
   lastOrderNames,
+  lastPastVisit,
   mergeHistoryRows,
   splitVisitParts,
   splitVisitRows,
@@ -172,6 +173,39 @@ describe('신청내역 같은 물건 한 줄', () => {
       { product_id: 'ramen', product_name: '봉지라면', expected_unit_price: 4500 },
     ]);
     expect(names).toEqual(['신라면']);
+  });
+});
+
+describe('지난번 = 이미 지난 방문 중 가장 최근 1건 (11/04)', () => {
+  // 오늘이 11/04 라고 두고, 지난 방문·다음 방문을 섞어 넣는다.
+  const today = '2026-11-04';
+  const visit = (visit_date, items) => ({ visit_id: visit_date, visit_date, items });
+  const egg = row({ item_id: 'e', product_name: '계란', quantity: 1 });
+  const milk = row({ item_id: 'm', product_name: '우유', quantity: 1 });
+
+  it('다음 방문 주문은 지난번이 아니다', () => {
+    const got = lastPastVisit([visit('2026-11-07', [milk]), visit('2026-10-31', [egg])], today);
+    expect(got.visit_date).toBe('2026-10-31');
+  });
+
+  it('지난 방문이 여러 건이면 가장 최근 1건', () => {
+    const got = lastPastVisit([visit('2026-10-24', [milk]), visit('2026-10-31', [egg]), visit('2026-10-17', [milk])], today);
+    expect(got.visit_date).toBe('2026-10-31');
+  });
+
+  it('오늘 방문은 아직 지난 방문이 아니다', () => {
+    expect(lastPastVisit([visit('2026-11-04', [egg])], today)).toBeNull();
+  });
+
+  it('모두 취소한 방문은 건너뛴다', () => {
+    const cancelled = row({ item_id: 'c', product_name: '계란', quantity: 1, status: { code: 'CANCELLED', label: '취소' } });
+    const got = lastPastVisit([visit('2026-10-31', [cancelled]), visit('2026-10-24', [milk])], today);
+    expect(got.visit_date).toBe('2026-10-24');
+  });
+
+  it('지난 방문이 없으면 null (노란 칸을 그리지 않음)', () => {
+    expect(lastPastVisit([visit('2026-11-07', [milk])], today)).toBeNull();
+    expect(lastPastVisit([], today)).toBeNull();
   });
 });
 

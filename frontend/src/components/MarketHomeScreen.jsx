@@ -42,6 +42,7 @@ import {
   isExtraHistoryItem,
   isSoldOutHistoryItem,
   lastOrderNames,
+  lastPastVisit,
   splitVisitParts,
   splitVisitRows,
   visitSummary,
@@ -640,14 +641,13 @@ function pickedSummary(lines) {
   return lines.map((line) => `${catalogTitle(line.product)} ${line.quantity}`).join(' · ');
 }
 
-function lastOrderPhrase(groups, catalog) {
-  const sorted = [...(groups || [])].sort((a, b) => String(b.visit_date || b.ordered_at || '').localeCompare(String(a.visit_date || a.ordered_at || '')));
-  for (const group of sorted) {
-    // 화면 이름이 같은 물건은 한 번만 적고, 카탈로그도 그 이름으로 찾는다.
-    const names = lastOrderNames(group, catalog).slice(0, 2);
-    if (names.length) return `지난번과 같아요 · ${names.join(' · ')}`;
-  }
-  return '';
+function lastOrderPhrase(groups, catalog, today) {
+  // 왜(11/04): 「지난번」 = 이미 지난 방문 중 가장 최근 1건만 본다. 다음 방문 주문은 넣지 않는다.
+  const group = lastPastVisit(groups, today);
+  if (!group) return '';
+  // 화면 이름이 같은 물건은 한 번만 적고, 카탈로그도 그 이름으로 찾는다.
+  const names = lastOrderNames(group, catalog).slice(0, 2);
+  return names.length ? `지난번과 같아요 · ${names.join(' · ')}` : '';
 }
 
 function CategoryTile({ item, onPick, empty }) {
@@ -1602,7 +1602,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const guide = visitGuideText(visit);
   const pickStep = mode === 'confirm' ? 2 : mode === 'done' ? 3 : 1;
   const yellow = member
-    ? lastOrderPhrase(requests, catalogProducts)
+    ? lastOrderPhrase(requests, catalogProducts, today)
     : '주문하려면 [내 신청내역]을 눌러 본인 확인을 해 주세요';
   const receipt = cart.receipt;
   // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 완료 문장에 「· 별도 물품 1건」을 넣지 않는다.
