@@ -253,6 +253,27 @@ def _pumasi_draft(raw: dict | None) -> dict | None:
     return draft or None
 
 
+# [AI 추가] 261105 품앗이 모집 단계 화면마다 받는 칸 (Front handleAiResponse.js 의 단계 나눔과 같다)
+PUMASI_STEP_FIELDS = {
+    "E-02": ("task", "work_date"),
+    "E-03": ("time_slot", "place"),
+    "E-03a": ("headcount", "equipment"),
+}
+
+
+# [AI 추가] 261105 Front 요청 3번: 지금 단계 칸 값(slots)과 다른 단계 칸 값(later_slots)을 나눈다.
+# 단계 화면(E-02·E-03·E-03a)이 아니면(E-04·화면 모름) 나누지 않고 전부 slots 로 보낸다.
+def _split_pumasi_slots(draft: dict | None, screen: str | None) -> tuple[dict | None, dict | None]:
+    if not draft:
+        return None, None
+    fields = PUMASI_STEP_FIELDS.get(screen)
+    if not fields:
+        return dict(draft), None
+    slots = {k: v for k, v in draft.items() if k in fields}
+    later = {k: v for k, v in draft.items() if k not in fields}
+    return slots or None, later or None
+
+
 # [백엔드 추가] 261014 — market_items_on_hold(items[{product,quantity}])를 pumasi_request_state와
 # 같은 방식으로 꺼낸다. 모델 담당자 확인: 아직 수량을 안 말해 담지 못한 상품도 포함된다.
 def _market_draft(raw: dict | None) -> list[dict] | None:
@@ -303,6 +324,10 @@ class AIChatOut(BaseModel):
     # [백엔드 추가] 260930 — 품앗이 모집 입력 중(PUMASI_REQUEST_COLLECTING)과 최종 확인(PUMASI_REQUEST_COLLECTED)일 때만 채워진다.
     # task/work_date/time_slot/place/headcount/equipment 중 음성으로 이미 답한 값만 담긴다.
     pumasi_request_state: dict | None = None
+    # [AI 추가] 261105 pumasi_request_state 를 요청의 screen 단계로 나눈 것 (Front 요청 3번).
+    # screen 이 E-02·E-03·E-03a 가 아니면 전부 slots, later_slots 는 null.
+    slots: dict | None = None  # 지금 단계 화면의 칸 값, 
+    later_slots: dict | None = None  # 다른 단계 칸 값 (그 단계 화면에서 미리 채움).
     # [백엔드 추가] 261008 — action이 market_cancel_confirm일 때만 채워진다. 취소 확인 팝업에
     # 필요한 방문일·품목·예상금액(visit_date, item, expected_amount). 프론트 요청.
     # [백엔드 수정] 261028 모델 담당자 요청: 실제 취소 호출에 쓸 item_ids·visit_id 추가.
@@ -593,6 +618,7 @@ async def chat(
     # [백엔드 추가] 261013
     next_action = "end_confirm" if should_end else _next_action(action)
     focus_record_id = help_request_id or market_request_id or notice_id or welfare_program_id  # [AI 수정] 261030 복지 사업
+    slots, later_slots = _split_pumasi_slots(pumasi_request_state, data.screen)  # [AI 추가] 261105
 
     t_tts = time.perf_counter()  # [AI 추가] 261006
 
@@ -679,6 +705,8 @@ async def chat(
         response_sentences=_split_sentences(response_text),
         speech_sentences=speech,  # [AI 추가] 261016
         pumasi_request_state=pumasi_request_state,
+        slots=slots,  # [AI 추가] 261105
+        later_slots=later_slots,  # [AI 추가] 261105
         market_cancel=market_cancel,
         market_cancel_candidates=market_cancel_candidates,  # [백엔드 추가] 261028
         market_edit=market_edit,  # [AI 추가] 261103
