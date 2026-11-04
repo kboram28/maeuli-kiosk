@@ -90,4 +90,26 @@ describe('임시 키워드', () => {
     const turn = await mockKeywords('한 번 더 말할게');
     expect(turn.keywords.some((item) => item.type === 'choice')).toBe(false);
   });
+
+  it('요일과 실제 날짜가 다르면 확인 질문을 붙인다', async () => {
+    const now = new Date('2026-11-04T12:00:00+09:00');
+    const turn = await mockKeywords('7일 수요일 마을회관 제초', { now });
+    expect(turn.confirm_text).toBe('7일은 토요일이에요. 맞나요?');
+    expect(turn.date_check.text).toBe('7일 수요일');
+    expect(turn.date_check.date).toBe('2026-11-07');
+  });
+
+  it('요일과 실제 날짜가 같으면 확인 질문이 없다', async () => {
+    const now = new Date('2026-11-04T12:00:00+09:00');
+    const turn = await mockKeywords('11월 7일 토요일 제초', { now });
+    expect(turn.confirm_text).toBeUndefined();
+    expect(turn.date_check).toBeUndefined();
+  });
+
+  it('요일 없이 날짜만 있으면 확인 질문이 없다', async () => {
+    const now = new Date('2026-11-04T12:00:00+09:00');
+    const turn = await mockKeywords('7일 마을회관 제초', { now });
+    expect(turn.confirm_text).toBeUndefined();
+    expect(turn.date_check).toBeUndefined();
+  });
 });

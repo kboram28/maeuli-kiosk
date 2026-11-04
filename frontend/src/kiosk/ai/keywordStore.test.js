@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  answerConfirm,
   askConfirm,
   collapse,
   confirmYes,
@@ -50,6 +51,30 @@ describe('키워드 확인 상태', () => {
   it('화면이 A-09 일 때 showListening(\'A-09\') → open 이 false (잠금 유지)', () => {
     showListening('A-09');
     expect(getKeywordBar().open).toBe(false);
+  });
+
+  it('말로 아니 하면 맞아요는 숨고 확인 질문은 남는다', async () => {
+    const pending = askConfirm({
+      ...turn,
+      confirmText: '7일은 토요일이에요. 맞나요?',
+      dateCheck: { text: '7일 수요일', date: '2026-11-07' },
+    });
+    expect(getKeywordBar().turn.confirmText).toBe('7일은 토요일이에요. 맞나요?');
+    expect(getKeywordBar().turn.dateCheck.text).toBe('7일 수요일');
+    answerConfirm({ kind: 'no' });
+    const bar = getKeywordBar();
+    expect(bar.pending).toBe(false);
+    expect(bar.phase).toBe('heard');
+    expect(bar.open).toBe(true);
+    await expect(pending).resolves.toEqual({ kind: 'no' });
+  });
+
+  it('말로 날짜를 고치면 fix 로 끝난다', async () => {
+    const pending = askConfirm(turn);
+    answerConfirm({ kind: 'fix', fix: '8일' });
+    expect(getKeywordBar().phase).toBe('heard');
+    expect(getKeywordBar().open).toBe(true);
+    await expect(pending).resolves.toEqual({ kind: 'fix', fix: '8일' });
   });
 
   it('cutOff: true 로 들어온 turn 은 getKeywordBar().turn.cutOff 가 true', () => {

@@ -12,6 +12,13 @@ export const KEYWORD_PATH = '/api/ai/keywords';
 // 왜: 이보다 늦으면 키워드 없이 문장만 보여 준다
 export const KEYWORD_WAIT_MS = 3000;
 
+export const CONFIRM_ANSWER_WAIT_MS = 5000; // 왜: 질문을 읽은 뒤 말 시작을 기다리는 시간(27번 2)
+export const CONFIRM_ANSWER_RETRY = 1; // 왜: 못 알아들으면 한 번만 다시 묻는다(27번 3)
+export const CONFIRM_YES_WORDS = ['응', '네', '예', '맞아', '맞아요', '그래', '그래요', '좋아요'];
+export const CONFIRM_NO_WORDS = ['아니', '아니요', '아니야', '아뇨'];
+export const CONFIRM_RETRY_LINE = '맞으면 "응", 아니면 "아니"라고 말씀해 주세요.';
+export const CONFIRM_ASK_DATE_LINE = '며칠에 하실까요?';
+
 // 흐르는 속도. 현장에서 맞춘다
 export const SENTENCE_FLOW_PX_PER_SEC = 90;
 

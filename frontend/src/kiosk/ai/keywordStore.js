@@ -71,8 +71,8 @@ export function showRecognizing() {
 }
 
 /**
- * 문장과 키워드를 보여주고 맞아요·버림을 기다린다.
- * @returns {Promise<'yes'|'dropped'>}
+ * 문장과 키워드를 보여주고 맞아요·버림·짧은 대답을 기다린다.
+ * @returns {Promise<'yes'|'dropped'|{kind:'no'}|{kind:'fix', fix?: string}>}
  */
 export function askConfirm(turn) {
   beforeListening = null;
@@ -84,12 +84,38 @@ export function askConfirm(turn) {
   }
   // 왜: 확인 대기는 그대로 두고, 잠긴 화면에서는 말풍선만 열지 않는다
   // 왜: 15초에 녹음이 끊겼는지는 turn.cutOff 로만 남긴다. 화면 안내는 이번에 그리지 않는다
-  const kept = turn ? { ...turn, cutOff: turn.cutOff === true } : null;
+  // 왜: 확인 질문과 날짜 다시 묻기 값은 창이 열려 있는 동안 그대로 읽힌다
+  const kept = turn ? {
+    ...turn,
+    cutOff: turn.cutOff === true,
+    confirmText: turn.confirmText || null,
+    dateCheck: turn.dateCheck || null,
+  } : null;
   state = { open: lockedScreen() ? false : true, phase: 'confirm', pending: true, turn: kept };
   emit();
   return new Promise((resolve) => {
     waiter = resolve;
   });
+}
+
+/**
+ * 말로 들은 짧은 대답으로 확인을 끝낸다.
+ * 'yes' 는 맞아요 버튼과 같다. no·fix 는 맞아요만 숨기고 창은 연 채로 둔다.
+ * @param {'yes'|{kind:'no'}|{kind:'fix', fix?: string}} result
+ */
+export function answerConfirm(result) {
+  if (result === 'yes') {
+    confirmYes();
+    return;
+  }
+  if (!state.pending || !waiter) return;
+  if (result?.kind !== 'no' && result?.kind !== 'fix') return;
+  // 왜: 아니·날짜 고치기는 누른 맞아요와 다른 길이라 창을 접지 않고 버튼만 숨긴다
+  state = { ...state, phase: 'heard', pending: false };
+  const resolve = waiter;
+  waiter = null;
+  emit();
+  resolve(result.kind === 'fix' ? { kind: 'fix', fix: result.fix } : { kind: 'no' });
 }
 
 /** 맞아요. 기다리던 확인을 yes 로 끝내고 창을 접는다. */
