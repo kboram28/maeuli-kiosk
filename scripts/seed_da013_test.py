@@ -106,7 +106,7 @@ async def reset_base(s):
         AuditLog.session_id.in_(session_ids)
         | AuditLog.member_id.in_(member_ids)
         | AuditLog.account_id.in_(admin_ids)))
-    await s.execute(delete(KioskSession).where(KioskSession.device_id == DEVICE_ID))
+    await s.execute(delete(KioskSession).where(KioskSession.device_id.in_(device_ids)))
 
     await s.execute(delete(MarketRequestItem).where(MarketRequestItem.request_id.like("g4_%")))
     await s.execute(delete(MarketRequest).where(MarketRequest.request_id.like("g4_%")))
