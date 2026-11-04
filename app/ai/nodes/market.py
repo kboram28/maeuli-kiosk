@@ -1645,7 +1645,7 @@ def market_cancel_node(state: AppState):  # 구매 취소 노드
 
         return {
             "response": response,
-            "action": "MARKET_CANCEL_EMPTY",
+            "action": "MARKET_CANCEL_EMPTY",  # 취소할 수 있는 물건 없음
             "market_cancel_list": [],
             "selected_market_cancel": None
         }
@@ -2137,7 +2137,7 @@ def market_edit_node(state: AppState):
             response += "\n요청 마감이 지난 주문은 방문일에 마트 직원에게 말씀해 주세요."
         return {
             "response": response,
-            "action": "MARKET_EDIT_EMPTY",
+            "action": "MARKET_EDIT_EMPTY",  # 바꿀 수 있는 주문 없음
             "market_edit_list": [],
             "selected_market_edit": None,
             "market_edit_pending": None
