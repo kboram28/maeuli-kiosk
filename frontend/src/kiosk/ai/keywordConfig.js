@@ -19,16 +19,12 @@ export const CONFIRM_NO_WORDS = ['아니', '아니요', '아니야', '아뇨'];
 export const CONFIRM_RETRY_LINE = '맞으면 "응", 아니면 "아니"라고 말씀해 주세요.';
 export const CONFIRM_ASK_DATE_LINE = '며칠에 하실까요?';
 
-// 흐르는 속도. 현장에서 맞춘다
-export const SENTENCE_FLOW_PX_PER_SEC = 90;
-
-// 반복되는 문장 사이 간격
-export const FLOW_GAP_PX = 120;
+// 왜: 문장 흐르기는 없앴다(11/05 A안). 넘치면 끝을 「…」로 자른다 → 흐르는 속도·간격 값도 지웠다
 
 export const KEYWORD_CHIP_MAX = 3; // 왜: 칩 최대 3개(26번 4)
 export const KEYWORD_PANEL = { left: 283, top: 1615, width: 771, height: 273 }; // 왜: 펼친 말풍선 자리(26번 2)
 export const KEYWORD_CLOSE = { left: 994, top: 1575, size: 80 }; // 왜: 닫기 동그라미(26번 2 · B안)
-export const KEYWORD_SENTENCE_WIDTH = 687; // 왜: 문장 칸 폭(26번 5). 흐르기가 오른쪽 끝에서 시작하게
+export const KEYWORD_SENTENCE_WIDTH = 687; // 왜: 문장 칸 폭(26번 5). 이 폭을 넘으면 끝을 「…」로 자른다(keywordBar.css 와 같은 값)
 export const CHIP_GAP_PX = 12;
 
 // 왜: 회원가입 칸은 확인창 없이 입력칸으로 바로 넣는다

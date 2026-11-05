@@ -47,30 +47,37 @@
 }
 
 .kw-panel {
+  /* 왜: 바탕·테두리·꼬리는 AiKeywordBar 의 BubbleShape(SVG, Figma 부품 그대로)가 그린다.
+     이 상자는 자리(283,1615 · 771×273)만 잡아 안쪽 글자·버튼 좌표가 Figma 와 같게 된다(테두리 2px 밀림 없음) */
   position: absolute;
   left: 283px;
   top: 1615px;
   box-sizing: border-box;
   width: 771px;
   height: 273px;
-  border: 2px solid #fff;
-  border-radius: 40px;
-  background: #f5fcf5;
   pointer-events: auto;
   transform-origin: right bottom;
   animation: kw-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.kw-panel::after {
-  /* 왜: 말풍선 꼬리는 그림 파일이 아니라 오른쪽 아래로 22px 더 나오게 그린다(26번 2) */
+.kw-panel::before {
+  /* 왜: Figma 말풍선의 배경 흐림 28(CSS 로는 blur 14px). 말풍선 모양대로만 뒤를 흐린다 */
   content: '';
   position: absolute;
-  right: 36px;
-  bottom: -22px;
-  width: 50px;
-  height: 30px;
-  background: #f5fcf5;
-  clip-path: polygon(0 0, 100% 0, 70% 100%);
+  left: 0;
+  top: 0;
+  width: 771px;
+  height: 296px;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  clip-path: path('M707 0C742.346 0 771 28.6538 771 64V209C771 228.164 762.576 245.359 749.23 257.088C744.767 269.784 736.479 282.866 723.577 295.09C728.515 282.527 730.695 274.684 730.305 268.623C723.083 271.448 715.223 273 707 273H64C28.6538 273 1.36923e-07 244.346 0 209V64C0 28.6538 28.6538 0 64 0H707Z');
+}
+
+.kw-shape {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
 }
 
 .kw-panel.is-out {
@@ -116,7 +123,8 @@
   box-sizing: border-box;
   height: 64px;
   min-width: 0;
-  padding: 0 20px;
+  /* 왜: Figma 칩 좌우 여백 24(11/05 대조) */
+  padding: 0 24px;
   border-radius: 32px;
   font-family: 'Noto Sans KR', sans-serif;
   font-size: 30px;
@@ -162,7 +170,8 @@
   width: 337px;
   height: 78px;
   padding: 0;
-  border-radius: 24px;
+  /* 왜: Figma [맞아요]·[다시 말할게요] 모서리 28(11/05 대조) */
+  border-radius: 28px;
   font-family: 'Noto Sans KR', sans-serif;
   font-size: 32px;
   font-weight: 700;
@@ -194,6 +203,8 @@
   border-radius: 40px;
   background: #d0f52a;
   pointer-events: auto;
+  /* 왜: JSX 에서 말풍선보다 앞에 있어 말풍선이 아래쪽을 덮었다. Figma 처럼 말풍선 위에 다 보이게 */
+  z-index: 1;
 }
 
 .kw-close img {
@@ -265,41 +276,41 @@
 }
 
 .kw-sentence {
+  /* 왜: Figma 「가운데 줄 / 들은 문장 (한 줄)」 44,98 · 높이 43 · 36 Regular(키워드만 36 Bold) · #1b3529.
+     흐르지 않고 멈춰 있어 양끝 흐림(mask)도 없앴다(26번 5 · 11/05 A안) */
   position: absolute;
   left: 44px;
   top: 98px;
   width: 687px;
-  height: 54px;
+  height: 43px;
   overflow: hidden;
   color: #1b3529;
   font-family: 'Noto Sans KR', sans-serif;
-  font-size: 34px;
-  font-weight: 500;
-  line-height: 54px;
+  font-size: 36px;
+  font-weight: 400;
+  line-height: 43px;
   white-space: nowrap;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 43%, #000 57%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 43%, #000 57%, transparent 100%);
 }
 
-/* 왜: .kw-sentence 는 양끝 흐림 mask 가 있어(0~43%·57~100% 투명) 오른쪽에 붙인 글자가 흐려진다. 칩만 보이는 화면은 흐르지 않으니 mask 를 끈다 */
-.kw-sentence.is-static { -webkit-mask-image: none; mask-image: none; }
-/* 왜: 칩만 보이는 화면(D-06)의 문장 칸 — 흐르지 않고 오른쪽에 붙인다. Figma S-24k */
+/* 왜: 칩만 보이는 화면(D-06)의 문장 칸 — 오른쪽에 붙인다. Figma S-24k */
 .kw-sentence-static { margin: 0; height: 100%; display: flex; align-items: center; justify-content: flex-end; }
 
-.kw-track {
-  position: relative;
+/* 왜: 「 + 문장 + 」 한 줄. 문장만 줄어들며 끝이 「…」로 잘리고, 따옴표는 잘리지 않는다 */
+.kw-line {
   display: flex;
   align-items: center;
-  width: max-content;
-  height: 54px;
-  will-change: transform;
+  max-width: 100%;
+  height: 43px;
 }
 
-.kw-chunk {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  height: 54px;
+.kw-q {
+  flex: 0 0 auto;
+}
+
+.kw-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

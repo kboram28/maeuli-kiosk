@@ -3241,6 +3241,9 @@ button {
   /* 왜: 버튼 뒤 판은 버튼보다 넓어 팝업(64~1016) 좌우로 비친다. */
   left: 0;
   width: 952px;
+  /* 왜: 내 품앗이·결과 박스 뒤 흐림판은 없다. 배경블러 48 · 레이어블러 16을 끈다 */
+  backdrop-filter: none;
+  filter: none;
 }
 
 .help-scrim:has(.help-popup--mine),

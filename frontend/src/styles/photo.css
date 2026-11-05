@@ -252,11 +252,12 @@
   width: 736px;
 }
 
-/* 왜: 로그인 안내는 인사말 바로 아래. 키워드 말풍선과 겹치지 않게(25번 1 · 11/05) */
-.screen-A-05 .photo-note,
-.screen-A-10 .photo-note,
-.screen-E-01 .photo-note,
-.screen-D-00 .photo-note {
+/* 왜: 비회원 로그인 안내는 인사말 바로 아래. 키워드 말풍선과 겹치지 않게(25번 1 · 11/05)
+   회원 로그아웃 안내(.is-inset)는 대상이 아니다 → 아래 자리(top 1600) 그대로 (Figma S-00b · 11/05 보충) */
+.screen-A-05 .photo-note:not(.is-inset),
+.screen-A-10 .photo-note:not(.is-inset),
+.screen-E-01 .photo-note:not(.is-inset),
+.screen-D-00 .photo-note:not(.is-inset) {
   top: 445px;
   height: auto;
   color: var(--maeuli-photo-header-fg);
@@ -2675,10 +2676,10 @@ button.my-card-open {
   background: transparent;
 }
 
-/* RUN007 — 로그인 안내는 y494. 세로 카드·뒤 판은 내 마을이(A-10)와 같다.
+/* RUN007 — 로그인 안내는 인사말 아래 y445(S-04 1847:28245). 세로 카드·뒤 판은 내 마을이(A-10)와 같다.
    카드 64,628 · 952×792. 판 45,579 · 988×892 · 모서리 161.6 · 레이어 블러 8 · 배경 블러 없음. */
 .screen-C-01 .photo-note {
-  top: 494px;
+  top: 445px; /* 왜: Figma 분류 메뉴의 Login note 와 같은 자리. 예전 494는 쉬운말과 57px 벌어졌다 */
   height: 128px;
   color: var(--maeuli-photo-header-fg);
 }

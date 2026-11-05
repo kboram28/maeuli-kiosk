@@ -1,16 +1,13 @@
 // 말한 문장과 키워드를 보여 주고, 맞아요를 눌러야 AI 가 실행된다.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import textIcon from '../assets/photo/text.svg';
 import { coveringDialogOpen } from '../kiosk/dialogs';
 import { SIDE_MENU, on } from '../kiosk/events';
 import {
-  FLOW_GAP_PX,
   KEYWORD_CHIPS_ONLY_SCREENS,
   KEYWORD_LOCKED_SCREENS,
-  KEYWORD_SENTENCE_WIDTH,
   LOW_CONFIDENCE_HEARD_LINE,
   LOW_CONFIDENCE_RETRY_TITLE,
-  SENTENCE_FLOW_PX_PER_SEC,
 } from '../kiosk/ai/keywordConfig';
 import { chipTone, splitByKeywords, visibleChips } from '../kiosk/ai/keywordParts';
 import {
@@ -30,8 +27,6 @@ const PHRASE = {
   recognizing: '알아듣는 중이에요',
   empty: '말씀하시면 여기에 보여요',
 };
-
-const SENTENCE_VIEW = KEYWORD_SENTENCE_WIDTH;
 
 function useKeywordBar() {
   const [bar, setBar] = useState(getKeywordBar);
@@ -83,16 +78,6 @@ function useReducedMotion() {
   return reduced;
 }
 
-function usePageHidden() {
-  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
-  useEffect(() => {
-    const sync = () => setHidden(document.hidden);
-    document.addEventListener('visibilitychange', sync);
-    return () => document.removeEventListener('visibilitychange', sync);
-  }, []);
-  return hidden;
-}
-
 function useKioskScreen() {
   const [screen, setScreen] = useState(getScreenFromUrl);
   useEffect(() => {
@@ -125,58 +110,35 @@ function sentenceNodes(bar) {
   return PHRASE[bar.phase] || PHRASE.empty;
 }
 
-/**
- * 문장 줄을 오른쪽에서 들여온 뒤 같은 속도로 반복한다.
- */
-function SentenceTrack({ flowKey, active, reduced, children }) {
-  const chunkRef = useRef(null);
-  const trackRef = useRef(null);
-  const widthRef = useRef(0);
-  const [looping, setLooping] = useState(false);
+// 왜: 말풍선 본체(771×273 · 모서리 64)와 꼬리 곡선을 합친 모양. Figma 부품 2880:27079 「말풍선 / 본체·꼬리 통합」을
+//     SVG 로 내보낸 값 그대로다. 바탕 #f5fcf5 90% · 안쪽 흰 테두리 2px(90%). 모양을 바꾸려면 Figma 에서 다시 내보낸다
+const BUBBLE_PATH = 'M707 0C742.346 0 771 28.6538 771 64V209C771 228.164 762.576 245.359 749.23 257.088C744.767 269.784 736.479 282.866 723.577 295.09C728.515 282.527 730.695 274.684 730.305 268.623C723.083 271.448 715.223 273 707 273H64C28.6538 273 1.36923e-07 244.346 0 209V64C0 28.6538 28.6538 0 64 0H707Z';
 
-  useLayoutEffect(() => {
-    const chunk = chunkRef.current;
-    const width = chunk?.offsetWidth || 0;
-    widthRef.current = width;
-    if (trackRef.current) {
-      // 왜: 움직임을 줄인 설정이면 문장을 왼쪽 정렬로 둔다
-      trackRef.current.style.transform = reduced || !active
-        ? 'translateX(0px)'
-        : `translateX(${SENTENCE_VIEW}px)`;
-    }
-    setLooping(Boolean(active && !reduced && width > 0));
-  }, [flowKey, active, reduced]);
-
-  useEffect(() => {
-    if (!looping) return undefined;
-    const width = widthRef.current;
-    let raf = 0;
-    const start = performance.now();
-    const pxPerMs = SENTENCE_FLOW_PX_PER_SEC / 1000;
-    const loopDistance = width + FLOW_GAP_PX;
-    const tick = (now) => {
-      const traveled = (now - start) * pxPerMs;
-      let trackX = SENTENCE_VIEW;
-      if (traveled < SENTENCE_VIEW) {
-        trackX = SENTENCE_VIEW - traveled;
-      } else {
-        const after = traveled - SENTENCE_VIEW;
-        trackX = -(after % loopDistance);
-      }
-      if (trackRef.current) {
-        trackRef.current.style.transform = `translateX(${trackX}px)`;
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [looping, flowKey, active, reduced]);
-
+function BubbleShape() {
   return (
-    <div className="kw-track" ref={trackRef}>
-      <span className="kw-chunk" ref={chunkRef}>{children}</span>
-      {looping ? <span className="kw-gap" style={{ width: FLOW_GAP_PX }} /> : null}
-      {looping ? <span className="kw-chunk" aria-hidden="true">{children}</span> : null}
+    <svg className="kw-shape" width="771" height="296" viewBox="0 0 771 296" fill="none" aria-hidden="true">
+      <mask id="kw-shape-inside" fill="white">
+        <path d={BUBBLE_PATH} />
+      </mask>
+      <path d={BUBBLE_PATH} fill="#F5FCF5" fillOpacity="0.9" />
+      {/* 왜: 테두리를 모양 안쪽으로만 그린다(Figma 안쪽 테두리). 두 배 굵기로 그리고 바깥 절반은 mask 로 지운다 */}
+      <path d={BUBBLE_PATH} stroke="white" strokeOpacity="0.9" strokeWidth="4" mask="url(#kw-shape-inside)" />
+    </svg>
+  );
+}
+
+/**
+ * 문장 한 줄. 흐르지 않고 멈춰 있고, 칸(687)을 넘치면 끝을 「…」로 자른다.
+ * 왜: 어르신이 움직이는 글자를 따라 읽기 어렵다. Figma 부품 「02 짧은 말」·「02 긴 말」 그대로(26번 5 · 11/05 A안)
+ * quoted = 들은 문장일 때만 「」로 묶는다. 「듣고 있어요」 같은 안내는 따옴표 없이.
+ */
+function SentenceLine({ quoted, children }) {
+  return (
+    <div className="kw-line">
+      {quoted ? <span className="kw-q">「</span> : null}
+      {/* 왜: 넘치는 글자는 이 칸 안에서만 잘리고, 닫는 」는 잘리지 않고 끝에 남는다 */}
+      <span className="kw-text">{children}</span>
+      {quoted ? <span className="kw-q">」</span> : null}
     </div>
   );
 }
@@ -186,7 +148,6 @@ export default function AiKeywordBar() {
   const { covered: dialogCovered, attrLock } = useDialogCovered();
   const menuOpen = useSideMenuOpen();
   const reduced = useReducedMotion();
-  const pageHidden = usePageHidden();
   const screen = useKioskScreen();
   const [shown, setShown] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -215,9 +176,7 @@ export default function AiKeywordBar() {
   const low = bar.turn?.lowConfidence === true && bar.phase === 'confirm';
   const retrying = bar.retry === true;
   const shownChips = heard && !low ? visibleChips(chips) : { list: [], more: false };
-  const flowKey = `${bar.phase}:${bar.turn?.text || ''}:${shownChips.list.map((item) => item.text).join('|')}:${shownChips.more}:${low}:${retrying}`;
   const showYes = bar.phase === 'confirm' && bar.pending;
-  const sentenceActive = bar.open && !pageHidden;
   const covered = dialogCovered || menuOpen;
 
   useEffect(() => {
@@ -239,6 +198,7 @@ export default function AiKeywordBar() {
           <img src={textIcon} alt="" />
         </button>
         <div className={`kw-panel${closing ? ' is-out' : ''}`}>
+          <BubbleShape />
           <div className="kw-chips">
             {low ? (
               <p className="kw-heard">{LOW_CONFIDENCE_HEARD_LINE}</p>
@@ -287,10 +247,10 @@ export default function AiKeywordBar() {
             {chipsOnly && heard
               ? <p className="kw-sentence-static">{chips.length > 0 ? '이렇게 들었어요' : ''}</p>
               : (
-                <SentenceTrack flowKey={flowKey} active={sentenceActive} reduced={reduced}>
+                <SentenceLine quoted={heard}>
                   {sentenceNodes(bar)}
                   {shownChips.more ? '…' : ''}
-                </SentenceTrack>
+                </SentenceLine>
               )}
           </div>
         </div>
