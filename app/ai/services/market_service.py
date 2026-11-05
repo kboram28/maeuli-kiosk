@@ -188,19 +188,21 @@ def last_past_market_visit(visits: list[dict], today: date) -> Optional[dict]:  
     return max(past, key=_visit_day, default=None)
 
 def market_reorder_lines(visit: dict, products: list[dict]) -> tuple[list[dict], list[str]]:  # 지난번 방문에서 다시 담을 물건 [{product, quantity}] 과 이번 상품 목록에 없는 물건 이름을 반환
-    # 취소한 물건·별도 물품(product_id 없음)은 뺀다. 품절이었던 물건은 주민이 고른 것이라 넣는다.
+    # 취소한 물건·별도 물품은 뺀다. 품절이었던 물건은 주민이 고른 것이라 넣는다.
+    # [AI 수정] 261105 별도 물품은 product_name 이 없는 것(requested_name 만 있음)으로 본다.
+    # (예전 내 주문 응답에는 product_id 가 없어 상품까지 모두 별도 물품으로 빠졌다. 응답에 product_id 를 넣었어도 없을 때를 대비한다)
     # 지금 상품 목록에서 product_id 로 먼저 찾고, 없으면 이름으로 찾는다. 같은 상품으로 찾아진 줄은 수량을 합친다.
     lines: dict = {}  # product_id -> {"product", "quantity"}
     missing: list[str] = []
 
     for item in visit.get("items") or []:
-        if _is_cancelled_item(item) or not item.get("product_id"):
+        name = item.get("product_name")
+        if _is_cancelled_item(item) or not name:
             continue
 
-        name = item.get("product_name") or item.get("requested_name") or "상품"
         product = (
-            next((p for p in products if p.get("product_id") == item["product_id"]), None)
-            or _find_product(products, name)
+            (item.get("product_id") and next((p for p in products if p.get("product_id") == item["product_id"]), None))
+            or _find_product(products, name)  # 이름이 같은 상품 -> 띄어쓰기만 다른 상품 -> 이름이 들어가는 상품이 하나뿐일 때
         )
         if product is None:
             if name not in missing:

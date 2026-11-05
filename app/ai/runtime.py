@@ -23,6 +23,7 @@ def chat_once(  # 텍스트/음성
             "user_profile": user_profile,
             "response": "",
             "speech": None,  # [AI 추가] 261016 대화 기록에 남은 앞 턴의 읽기 문장이 이번 답에 섞이지 않게 매 턴 비운다
+            "market_reorder": None,  # [AI 추가] 261105 재구매 결과는 그 턴에만 보낸다 (다음 일반 주문 확인에 지난 재구매 정보가 실리지 않게)
             "screen_context": screen_context,  # [AI 추가] 261029 이번 턴의 화면이라 매 턴 덮어쓴다 (안 보내면 None)
         },
         config={

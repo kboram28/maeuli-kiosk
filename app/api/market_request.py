@@ -56,8 +56,9 @@ class MarketRequestIn(BaseModel):
 
 
 class RequestItemOut(BaseModel):
-    item_id: str
+    item_id: str  # 주문 내역 한 줄 (예: "11/02에 계란 2개 주문함")
     item_version: int
+    product_id: str | None = None  # [AI 추가] 261105 상품 목록의 상품 (예: "계란"). 별도 물품이면 null
     product_name: str | None      # 목록에 없는 물건이면 null (requested_name 을 본다)
     requested_name: str | None
     quantity: int
@@ -123,8 +124,11 @@ def _item_status(item: MarketRequestItem, visit: MarketVisit | None) -> StatusOu
 
 def _item_out(item: MarketRequestItem, visit: MarketVisit | None) -> RequestItemOut:
     return RequestItemOut(
-        item_id=item.request_item_id, item_version=item.item_version,
-        product_name=item.product_name, requested_name=item.requested_name,
+        item_id=item.request_item_id, 
+        item_version=item.item_version,
+        product_id=item.product_id,  # [AI 추가] 261105
+        product_name=item.product_name, 
+        requested_name=item.requested_name,
         quantity=item.quantity, package_unit=item.unit_note,
         expected_unit_price=item.unit_price_hint,
         expected_amount=amount(item.unit_price_hint, item.quantity),

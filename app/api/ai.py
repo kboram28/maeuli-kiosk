@@ -343,6 +343,10 @@ class AIChatOut(BaseModel):
     market_edit: dict | None = None
     # [AI 추가] 261103 — action이 market_edit_selection일 때만 채워진다. 모양은 market_cancel_candidates 와 같다.
     market_edit_candidates: list[dict] | None = None
+    # [AI 추가] 261105 — 「지난번과 같아요」로 지난번 물건을 담고 확인을 묻는 턴(action market_confirm)에만 채워진다.
+    # 장바구니 팝업의 「지난번과 같은 물건을 담았어요」·「n개는 이번에 없어요」 줄용 (Front 요청 261104).
+    # {visit_date, added: [{product_id, name, quantity}], missing: [이름]}
+    market_reorder: dict | None = None
     # [AI 추가] 261012 요청에 debug_trace=true 일 때만. 그 외에는 null
     debug_trace: dict | None = None
     # [백엔드 추가] 261014 — 장터 주문 담는 중(awaiting_product·collecting)일 때만 채워진다.
@@ -559,6 +563,9 @@ async def chat(
                     for i, row in enumerate(edit_list, start=1)
                 ]
         
+        # [AI 추가] 261105 — 재구매로 담은 턴에만 내보낸다 (runtime 이 매 턴 비우므로 지난 턴 값은 남지 않는다)
+        market_reorder = result.get("market_reorder") if action == "market_confirm" else None
+
         # [백엔드 추가] 260929 — 모델이 답한 공지의 ID·버전(current_notice_id/current_notice_version_no)을
         # 실어 보내면, 지금 턴이 실제로 그 답변(SHOW_NOTICE_ANSWER)일 때만 내보낸다.
         notice_id = result.get("current_notice_id") if action == "SHOW_NOTICE_ANSWER" else None
@@ -588,6 +595,7 @@ async def chat(
         market_cancel = None
         market_cancel_candidates = None  # [백엔드 추가] 261028
         market_edit = market_edit_candidates = None  # [AI 추가] 261103
+        market_reorder = None  # [AI 추가] 261105
         pumasi_intent = market_intent = village_intent = intent = None  # [백엔드 추가] 261014
         market_items_on_hold = None  # [AI 수정] 261017
     except requests.RequestException as e:
@@ -601,6 +609,7 @@ async def chat(
         market_cancel = None
         market_cancel_candidates = None  # [백엔드 추가] 261028
         market_edit = market_edit_candidates = None  # [AI 추가] 261103
+        market_reorder = None  # [AI 추가] 261105
         pumasi_intent = market_intent = village_intent = intent = None  # [백엔드 추가] 261014
         market_items_on_hold = None  # [AI 수정] 261017
     except Exception as e:
@@ -619,6 +628,7 @@ async def chat(
         market_cancel = None
         market_cancel_candidates = None  # [백엔드 추가] 261028
         market_edit = market_edit_candidates = None  # [AI 추가] 261103
+        market_reorder = None  # [AI 추가] 261105
         pumasi_intent = market_intent = village_intent = intent = None
         market_items_on_hold = None
 
@@ -720,6 +730,7 @@ async def chat(
         market_cancel_candidates=market_cancel_candidates,  # [백엔드 추가] 261028
         market_edit=market_edit,  # [AI 추가] 261103
         market_edit_candidates=market_edit_candidates,  # [AI 추가] 261103
+        market_reorder=market_reorder,  # [AI 추가] 261105
         # [AI 추가] 261012 서버 쪽 단계별 시간(세션 확인·그래프·TTS)도 함께 담는다 (merge 중 빠진 것을 되살림)
         debug_trace={**summary, "server_ms": server_ms} if want_trace and summary else None,  # [AI 수정] 261021
         market_items_on_hold=market_items_on_hold,  # [백엔드 추가] 261014  [AI 수정] 261017
