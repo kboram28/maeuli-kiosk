@@ -179,6 +179,25 @@ ERROR_RECOVERY_MESSAGES = {
 DEFAULT_RECOVERY_MESSAGE = "말씀하신 내용을 처리하다가 문제가 생겼어요. 다시 한 번 말씀해 주시겠어요?"
 
 
+def _graph_detail(summary: dict | None, graph_ms: float) -> str:
+    """[AI 추가] 261105 graph 시간 안쪽을 docker 로그 한 줄로: Jev(라우팅) · GPT · 나머지(규칙·API·DB·코드) · 가장 오래 걸린 노드.
+    LocalTrace(AI_TURN_LOG 또는 PERF_LOG 가 켜져 있을 때)의 실행 기록에서 꺼낸다. 노드 안의 Jev·GPT 는 차례로 실행된다."""
+    if not summary:
+        return "(세부 없음: LocalTrace 꺼짐) "
+    runs = summary["runs"]
+    jev = [r for r in runs if r.get("kind") == "jev"]
+    gpt = [r for r in runs if r.get("kind") == "gpt"]
+    jev_ms = sum(r.get("ms") or 0 for r in jev)
+    gpt_ms = sum(r.get("ms") or 0 for r in gpt)
+    rest_ms = max(graph_ms - jev_ms - gpt_ms, 0)
+    nodes = [r for r in runs if r.get("kind") == "node" and isinstance(r.get("ms"), (int, float))]
+    slow = max(nodes, key=lambda r: r["ms"], default=None)
+    tokens = f" tok={summary['input_tokens']}/{summary['output_tokens']}" if gpt else ""
+    slowest = f" slowest={slow['name']}:{slow['ms'] / 1000:.2f}s" if slow else ""
+    return (f"(jev={jev_ms / 1000:.2f}s/{len(jev)}회 gpt={gpt_ms / 1000:.2f}s/{len(gpt)}회{tokens} "
+            f"rest={rest_ms / 1000:.2f}s{slowest}) ")
+
+
 def _next_action(action: str | None) -> str:
     return ACTION_NEXT_ACTION_MAP.get(action, "reply")
 
@@ -411,9 +430,9 @@ async def keywords(data: AIKeywordsIn, state: dict = Depends(require_valid_sessi
     try:
         result = extract_keywords(data.text, data.screen)  # [AI 수정] 261104 screen
     except Exception:  # 키워드가 안 나와도 확인 창은 문장만으로 띄울 수 있으므로 500 대신 빈 목록
-        timing_logger.exception("[ai/keywords] 추출 실패: %r", data.text)
+        timing_logger.exception("[ai/keywords] 키워드 칩 추출 실패: %r", data.text)
         result = {"intent": None, "keywords": []}
-    timing_logger.info("[ai/keywords] %.1fms", (time.perf_counter() - t_start) * 1000)
+    timing_logger.info("[ai/keywords] 키워드 칩 추출 : %.1fms", (time.perf_counter() - t_start) * 1000)
     return AIKeywordsOut(text=data.text, **result)
 
 
@@ -667,10 +686,13 @@ async def chat(
 
     # [AI 추가] 261006 — 어느 단계가 오래 걸리는지 확인용 (graph 안쪽의 노드별 시간은 LangSmith 에서 확인)
     t_end = time.perf_counter()
-    timing_logger.info(
-        "[ai/chat timing] session=%.2fs graph=%.2fs tts=%.2fs total=%.2fs | agent=%s action=%s tts_on=%s len=%d",
-        t_graph - t_start, t_tts - t_graph, t_end - t_tts, t_end - t_start,
-        selected_agent, action, data.tts, len(response_text),
+    summary = trace.summary() if trace else None  # [AI 수정] 261105 아래 timing 줄에 쓰려고 위로 옮김
+    timing_logger.info(  # 한 번의 세션 준비, 그래프(안쪽 Jev·GPT·나머지), 전체시간
+        # [AI 수정] 261105 graph 안쪽 시간을 붙이고, 화면은 TTS 를 /api/tts 로 따로 부르므로 tts 는 켰을 때만 ([tts timing] 참고)
+        "[ai/chat timing] total=%.2fs session=%.2fs graph=%.2fs %s%s| agent=%s action=%s len=%d",
+        t_end - t_start, t_graph - t_start, t_tts - t_graph, _graph_detail(summary, (t_tts - t_graph) * 1000),
+        f"tts={t_end - t_tts:.2f}s " if data.tts else "",
+        selected_agent, action, len(response_text),
     )
 
     # [AI 추가] 261021 대화 기록 파일: 말한 내용 → 라우팅(노드 경로·Jev·GPT) → 응답·읽기 문장 → 걸린 시간
@@ -680,7 +702,6 @@ async def chat(
         "tts": round((t_end - t_tts) * 1000),
         "total": round((t_end - t_start) * 1000),
     }
-    summary = trace.summary() if trace else None
 
     log_chat_turn(summary, selected_agent=selected_agent, intent=intent, action=action, screen=screen,  # [AI 추가] 261027
                   should_end=should_end, response_text=response_text, speech=speech, error=error,

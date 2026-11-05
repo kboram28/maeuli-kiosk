@@ -9,6 +9,7 @@
 import asyncio
 import hashlib
 import json
+import logging  # [AI 추가] 261105 TTS 시간을 docker 로그에
 import re
 import time  # [AI 추가] 261021
 
@@ -28,6 +29,7 @@ from app.core.speech_text import to_speech_text  # 숫자·기호를 읽기 좋�
 
 
 router = APIRouter(tags=["tts"])
+timing_logger = logging.getLogger("uvicorn.error")  # [AI 추가] 261105 app/api/ai.py 의 [ai/chat timing] 과 같은 로거
 
 # TTS 서버가 만드는 파일 이름(uuid.wav)만 허용해서 경로 조작을 막는다.
 _FILENAME_RE = re.compile(r"^[0-9a-f\-]{36}\.wav$")
@@ -48,8 +50,11 @@ class TtsOut(BaseModel):
     audio_format: str
 
 
-def synthesize(text: str, speed: float = 1.0) -> TtsOut:
-    """TTS 서버에 합성을 요청한다. 실패하면 SPEECH_SYNTHESIS_FAILED 를 던진다."""
+def synthesize(text: str, speed: float = 1.0, timing: dict | None = None) -> TtsOut:  # [AI 수정] 261105
+    """
+    TTS 서버에 합성을 요청한다. 실패하면 SPEECH_SYNTHESIS_FAILED 를 던진다.
+    timing 을 넘기면 TTS 서버 왕복(roundtrip_ms)·순수 합성(synth_ms)·장치(device)를 채운다.
+    """
     t0 = time.perf_counter()  # [AI 추가] 261027
     try:
         response = requests.post(
@@ -62,6 +67,10 @@ def synthesize(text: str, speed: float = 1.0) -> TtsOut:
         response.raise_for_status()
         data = response.json()
         log_tts_synth(t0, text, data=data)  # [AI 추가] 261027
+        if timing is not None:  # [AI 추가] 261105
+            server = data.get("timing") or {}
+            timing.update(roundtrip_ms=(time.perf_counter() - t0) * 1000, synth_ms=server.get("synth_ms"),
+                          device=server.get("model_device"))
         return TtsOut(
             sentence=text,  # [AI 수정] 260930
             url=f"/api/audio/{data['url'].rsplit('/', 1)[-1]}",
@@ -90,15 +99,40 @@ async def get_speech(text: str, speed: float = 1.0) -> TtsOut:
     t_cache = time.perf_counter()  # [AI 추가] 261027
     cached = await redis_client.get(key)
     log_tts_cache(t_cache, bool(cached))  # [AI 추가] 261027
+    cache_ms = (time.perf_counter() - t_cache) * 1000  # [AI 추가] 261105
     if cached:
-        return TtsOut(**json.loads(cached))
+        # [AI 추가] 261105
+        out = TtsOut(**json.loads(cached))
+        _log_tts_timing(text, cache_hit=True, total_ms=cache_ms, cache_ms=cache_ms, audio_ms=out.duration_ms)
+        return out
 
-    out = await asyncio.to_thread(synthesize, text, speed)
+    # [AI 추가] 261105
+    timing = {}
+    try:
+        out = await asyncio.to_thread(synthesize, text, speed, timing)
+    except AppError:
+        _log_tts_timing(text, cache_hit=False, total_ms=(time.perf_counter() - t_cache) * 1000, cache_ms=cache_ms,
+                        error="SPEECH_SYNTHESIS_FAILED")
+        raise
 
     async with SessionLocal() as db:
         ttl_hours = await get_config_int(db, "tts.cache_ttl_hours")
     await redis_client.set(key, out.model_dump_json(), ex=ttl_hours * 3600)
+    _log_tts_timing(text, cache_hit=False, total_ms=(time.perf_counter() - t_cache) * 1000, cache_ms=cache_ms, audio_ms=out.duration_ms, **timing)  # [AI 추가] 261105
     return out
+
+# [AI 추가] 261105
+def _log_tts_timing(text: str, *, cache_hit: bool, total_ms: float, cache_ms: float, audio_ms: int | None = None,
+                    roundtrip_ms: float | None = None, synth_ms: float | None = None, device: str | None = None,
+                    error: str | None = None) -> None:
+    """[AI 추가] 261105 문장 하나의 TTS 시간을 docker 로그에 한 줄로.
+    total = 캐시 조회 + (미적중이면) TTS 서버 왕복 + 캐시 저장. roundtrip = 백엔드 → TTS 서버 → 응답. synth = TTS 서버 안의 순수 합성."""
+    sec = lambda ms: f"{ms / 1000:.2f}s" if isinstance(ms, (int, float)) else "-"
+    timing_logger.info(
+        "[tts timing] cache=%s total=%s cache_lookup=%.0fms roundtrip=%s synth=%s device=%s audio=%s len=%d%s | %s",
+        "hit" if cache_hit else "miss", sec(total_ms), cache_ms, sec(roundtrip_ms), sec(synth_ms), device or "-",
+        sec(audio_ms), len(text), f" error={error}" if error else "", text[:20],
+    )
 
 
 @router.post("/tts", response_model=TtsOut, summary="문장 음성 합성")
