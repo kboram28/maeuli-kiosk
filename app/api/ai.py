@@ -192,6 +192,7 @@ GRAPH_TO_SPEC_INTENT = {
     "PUMASI_REQUEST": "help_request",
     "PUMASI_APPLY": "help_participation",
     "MARKET_PURCHASE": "market_order",
+    "MARKET_REORDER": "market_order",  # [AI 추가] 261105
 }
 
 
