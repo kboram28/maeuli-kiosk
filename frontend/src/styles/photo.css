@@ -5609,7 +5609,7 @@ button.my-card-open {
   left: 47px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px; /* 왜: marketLine.js HISTORY_GAP 과 같은 값 — 높이 계산이 맞아야 쪽 넘김과 안 겹친다 */
   width: 856px;
   height: 856px;
   overflow: hidden;
@@ -6376,5 +6376,122 @@ body[data-ending='1'] * { pointer-events: none !important; }
 .market-cart-popup .market-cart-actions {
   /* 왜: 합계와 버튼 사이 24 (gap 12 + 12) */
   margin-top: 12px;
+}
+
+/* ── D-06 신청내역 접기·펼치기 (Figma S-24 · 11/06) ──
+   높이는 marketLine.js 숫자와 같아야 한다: 접힌 줄 96 · 간격 12 · 안내 36 · 물건 120 · 쪽 넘김 56 · 합계 40 */
+.market-record-row {
+  display: flex;
+  flex: 0 0 96px;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: 856px;
+  height: 96px;
+  margin: 0;
+  padding: 0 20px 0 28px;
+  border: 0;
+  border-radius: 20px;
+  background: #f5f5f5;
+  text-align: left;
+}
+
+.market-record-row.is-open {
+  /* 왜: 펼친 방문 머리 줄은 연한 초록으로 구별한다 */
+  background: #e4f1ea;
+}
+
+.market-record-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.photo-shell .market-record-row .market-record-when {
+  color: #1b3529;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 42px;
+  white-space: nowrap;
+}
+
+.photo-shell .market-record-row .market-record-sub {
+  margin-top: 2px;
+  color: #4d5f55;
+  font-size: 26px;
+  line-height: 32px;
+  white-space: nowrap;
+}
+
+.market-record-row.is-past .market-record-when {
+  color: #4d5f55;
+}
+
+/* 왜: ≡ 대신 화살표 + 글자(11/06 결정 — 왼쪽 아래 [메뉴]와 헷갈리지 않게) */
+.market-record-toggle {
+  display: flex;
+  flex: 0 0 168px;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  border: 2px solid #064b57;
+  border-radius: 28px;
+  background: #fff;
+  color: #064b57;
+  font-size: 28px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.market-record-row.is-open .market-record-toggle {
+  background: #064b57;
+  color: #fff;
+}
+
+.market-record-open {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.photo-shell .market-record-info {
+  height: 36px;
+  margin: 0;
+  padding-left: 12px;
+  color: #4d5f55;
+  font-size: 26px;
+  line-height: 36px;
+  white-space: nowrap;
+}
+
+.photo-shell .market-record-info.is-error {
+  color: var(--color-danger);
+  font-weight: 500;
+}
+
+.market-record-items {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.market-record-inner-pager {
+  height: 56px;
+}
+
+.market-record-inner-pager .market-cart-pager {
+  width: 100%;
+  height: 56px;
+}
+
+.photo-shell .market-record-sum {
+  height: 40px;
+  margin: 0;
+  padding-left: 12px;
+  color: #1b3529;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 40px;
+  white-space: nowrap;
 }
 

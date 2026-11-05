@@ -237,3 +237,36 @@ export function historyListPhrase(rows) {
     return qty ? `${label} ${qty}` : label;
   }).join(' · ');
 }
+
+/**
+ * 같은 방문 날짜의 신청을 한 방문으로 합친다. 물건 줄은 이어 붙이고(같은 물건·같은 상태는 mergeHistoryRows 가 한 줄로), 합계는 더한다.
+ * 왜: 같은 날 신청이 두 건이면 「11월 8일 방문」 카드가 두 개 나왔다 — 방문일 단위로 보기로 함(10/27 · 11/06)
+ * 마감 안내를 찾을 수 있게, 방문 일정(visitList)에 있는 visit_id 쪽을 머리로 쓴다.
+ */
+export function mergeVisitsByDay(groups, visitList) {
+  const known = new Set((visitList || []).map((visit) => visit?.visit_id).filter(Boolean));
+  const byDay = new Map();
+  const order = [];
+  (groups || []).forEach((group) => {
+    const day = String(group?.visit_date || '').slice(0, 10) || String(group?.visit_id || '');
+    const ids = group?.market_request_id ? [group.market_request_id] : [];
+    const prev = byDay.get(day);
+    if (!prev) {
+      byDay.set(day, { ...group, items: [...(group?.items || [])], request_ids: ids });
+      order.push(day);
+      return;
+    }
+    const head = !known.has(prev.visit_id) && known.has(group?.visit_id) ? group : prev;
+    const a = prev.expected_total?.amount;
+    const b = group?.expected_total?.amount;
+    byDay.set(day, {
+      ...head,
+      items: [...prev.items, ...(group?.items || [])],
+      request_ids: [...prev.request_ids, ...ids],
+      // 왜: 한쪽이라도 합계가 없으면 줄마다 더한 값(visitSummary)을 쓰게 비워 둔다
+      expected_total: a != null && b != null ? { amount: Number(a) + Number(b) } : undefined,
+    });
+  });
+  return order.map((day) => byDay.get(day));
+}
+
