@@ -35,6 +35,7 @@ timing_logger = logging.getLogger("uvicorn.error")  # [AI 추가] 261105 app/api
 _FILENAME_RE = re.compile(r"^[0-9a-f\-]{36}\.wav$")
 _TTS_TIMEOUT_SEC = 60
 
+SOURCE = "app/api/tts.py"  # [AI 추가] 261105
 
 class TtsIn(BaseModel):
     # [백엔드 수정] 260930 — 500자 제한 때문에 답변이 조금만 길어도(공지 목록 등)
@@ -121,15 +122,15 @@ async def get_speech(text: str, speed: float = 1.0) -> TtsOut:
     _log_tts_timing(text, cache_hit=False, total_ms=(time.perf_counter() - t_cache) * 1000, cache_ms=cache_ms, audio_ms=out.duration_ms, **timing)  # [AI 추가] 261105
     return out
 
-# [AI 추가] 261105
+# [AI 추가] 261105 문장 하나의 TTS 시간을 docker 로그에 한 줄로.
 def _log_tts_timing(text: str, *, cache_hit: bool, total_ms: float, cache_ms: float, audio_ms: int | None = None,
                     roundtrip_ms: float | None = None, synth_ms: float | None = None, device: str | None = None,
                     error: str | None = None) -> None:
-    """[AI 추가] 261105 문장 하나의 TTS 시간을 docker 로그에 한 줄로.
-    total = 캐시 조회 + (미적중이면) TTS 서버 왕복 + 캐시 저장. roundtrip = 백엔드 → TTS 서버 → 응답. synth = TTS 서버 안의 순수 합성."""
+    
+    # total = 캐시 조회 + (미적중이면) TTS 서버 왕복 + 캐시 저장. roundtrip = 백엔드 → TTS 서버 → 응답. synth = TTS 서버 안의 순수 합성.
     sec = lambda ms: f"{ms / 1000:.2f}s" if isinstance(ms, (int, float)) else "-"
     timing_logger.info(
-        "[tts timing] cache=%s total=%s cache_lookup=%.0fms roundtrip=%s synth=%s device=%s audio=%s len=%d%s | %s",
+        f"[tts timing] ({SOURCE}) cache=%s total=%s cache_lookup=%.0fms roundtrip=%s synth=%s device=%s audio=%s len=%d%s | %s",
         "hit" if cache_hit else "miss", sec(total_ms), cache_ms, sec(roundtrip_ms), sec(synth_ms), device or "-",
         sec(audio_ms), len(text), f" error={error}" if error else "", text[:20],
     )
