@@ -75,6 +75,10 @@ def synthesize(request: SpeechRequest):
         sample_rate = wav_file.getframerate()
         duration_ms = int(frames / sample_rate * 1000)
 
+    # [AI 추가] 261105 순수 합성 시간·장치를 tts 컨테이너 docker 로그에도
+    print(f"[tts timing] synth={synth_ms / 1000:.2f}s device={DEVICE_INFO['model_device']} "
+          f"audio={duration_ms / 1000:.2f}s len={len(request.text)} speed={request.speed} req#{_request_count}", flush=True)
+
     return {
         "status": "success",
         "sentence": request.text,
