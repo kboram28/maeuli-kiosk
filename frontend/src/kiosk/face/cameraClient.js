@@ -22,6 +22,17 @@ function fakeEmbedding() {
   return values;
 }
 
+// 마지막 verify 결과의 카메라 촬영 시간. 숫자만 담기고 얼굴 값은 없다.
+// 대조 요청(api/kiosk.js verifyIdentityFace)이 한 번 꺼내 쓰고 비운다.
+let lastFaceTiming = null;
+export function takeFaceTiming() {
+  const timing = lastFaceTiming;
+  lastFaceTiming = null;
+  if (!timing) return null;
+  const { receivedAt, ...rest } = timing;
+  return { ...rest, to_verify_ms: Math.round(performance.now() - receivedAt) };  // 임베딩 수신 → 대조 요청 시작
+}
+
 /**
  * 카메라 프로그램과 붙는 클라이언트.
  * start(mode, step?) · cancel() · close() · isReady()
@@ -161,6 +172,8 @@ export function createCameraClient({ onStatus, onStepDone, onResult, onError, on
     else if (message?.type === 'result') {
       // mode 가 없으면 구버전이다. 있으면 지금 찍는 모드와 같아야 한다.
       if (message.mode && message.mode !== currentMode) return;
+      // 카메라가 잰 촬영 시간을 대조 요청 헤더로 넘기려고 보관
+      lastFaceTiming = message.timing ? { ...message.timing, receivedAt: performance.now() } : null;
       if (isValidEmbedding(message.embedding)) onResult(message.embedding);
       else report('CAMERA_ERROR');
     }

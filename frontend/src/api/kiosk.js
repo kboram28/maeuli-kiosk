@@ -11,6 +11,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { api, setSessionToken } from './client';
 import { isValidEmbedding } from '../kiosk/face/faceConfig';
+import { takeFaceTiming } from '../kiosk/face/cameraClient';
 
 // ═══ 세션 ════════════════════════════════════════════════════════════════════
 
@@ -106,8 +107,11 @@ export const registerMember = (sessionId, { name, birthDate, pin, gender = null,
  */
 export const verifyIdentityFace = (sessionId, embedding) => {
   assertEmbedding(embedding);
+  // [AI 수정] 261105 (임시: 시간 측정 후 제거) 카메라 촬영 시간을 api 로그(docker)에 찍으려고 헤더로 같이 보낸다
+  const faceTiming = takeFaceTiming();
   return api(`/api/sessions/${sessionId}/identity/verification/face`, {
     method: 'POST', body: { embedding },
+    headers: faceTiming ? { 'X-Face-Timing': JSON.stringify(faceTiming) } : undefined,
   });
 };
 
