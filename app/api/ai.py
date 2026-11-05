@@ -33,6 +33,9 @@ router = APIRouter(
     tags=["ai"],
 )
 
+# [AI 추가] 261105
+SOURCE = "tts/server/log_time.py"  # 시작할 때 docker 로그에 어느 파일이 적용됐는지 찍는다
+
 # [AI 추가] 261006 — /ai/chat 단계별 소요 시간 로그. 앱에 로깅 설정이 없어 일반 logger 의 INFO 는 출력되지 않으므로
 # uvicorn 이 INFO 로 출력해 주는 "uvicorn.error" 로거를 빌려 쓴다 (이름과 달리 에러 전용이 아님).
 timing_logger = logging.getLogger("uvicorn.error")
@@ -463,7 +466,7 @@ async def chat(
 
     # [AI 추가] 261021 사용자가 보낸 말(입력·음성 인식 결과)을 docker 로그에서 바로 확인
     print(
-        "[user message]",
+        f"ai.py : [user message]: {SOURCE}",
         {
             "session_id": state["session_id"] if state else None,
             "is_member": member,
@@ -671,7 +674,7 @@ async def chat(
 
     # [AI 추가] 261021 [user message] 에 대한 최종 답과 라우팅 결과를 docker 로그에서 바로 확인
     print(
-        "[ai answer]",
+        f"ai.py : [ai answer]": {SOURCE},
         {
             "session_id": state["session_id"] if state else None,
             "selected_agent": selected_agent,
