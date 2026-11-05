@@ -1302,12 +1302,15 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     // 왜: 확인 팝업이 떠 있는 동안 뒤의 [+]·[−]로 수량을 더 보내지 않는다.
     if (cartSaveFailRef.current || qtyNoticeRef.current) return;
     if (unsureRef.current.has(productId)) {
-      const shown = Number(readMarketCart().qtys?.[productId] || 0);
-      const delta = quantity - shown;
+      // 왜(11/05 재시험): 사람이 화면에서 본 수량을 누른 결과(quantity)가 원하는 수량이다.
+      //   서버 수량에 「누른 차이」를 더하면 서버 1·화면 0에서 [+] 한 번에 2가 됐다(응답만 실패한 경우).
+      const wanted = Math.max(0, quantity);
       alignUnsureToServer().then((ok) => {
         if (!ok || cartSaveFailRef.current) return;
-        const base = Number(readMarketCart().qtys?.[productId] || 0);
-        commitQty(productId, base + delta);
+        const server = Number(readMarketCart().qtys?.[productId] || 0);
+        // 왜: 서버가 이미 원하는 수량이면 다시 보내지 않는다(같은 요청 반복 방지).
+        if (server === wanted) return;
+        commitQty(productId, wanted);
       });
       return;
     }
