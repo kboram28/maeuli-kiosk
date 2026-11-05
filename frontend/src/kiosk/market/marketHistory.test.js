@@ -31,7 +31,7 @@ function row(fields) {
 }
 
 describe('신청내역 같은 물건 한 줄', () => {
-  it('같은 이름 두 줄은 수량을 더하고 서버 줄을 모두 남긴다', () => {
+  it('상태 코드가 없으면 같은 이름 두 줄은 수량을 더하고 처음 상태를 남긴다', () => {
     const [line] = mergeHistoryRows([
       row({ item_id: 'a', product_name: '신라면', quantity: 6, status: { label: '요청 접수' } }),
       row({ item_id: 'b', item_version: 4, product_name: '신라면', quantity: 7, status: { label: '마트 전달' } }),
@@ -41,7 +41,8 @@ describe('신청내역 같은 물건 한 줄', () => {
       { item_id: 'a', item_version: 1, quantity: 6 },
       { item_id: 'b', item_version: 4, quantity: 7 },
     ]);
-    expect(line.status.label).toBe('마트 전달');
+    // 왜: 코드가 둘 다 없으면 한 줄이고, 나중 줄 상태로 덮지 않는다(ISSUE-015).
+    expect(line.status.label).toBe('요청 접수');
     expect(historyListPhrase([line])).toBe('신라면 13');
   });
 
@@ -100,7 +101,10 @@ describe('신청내역 같은 물건 한 줄', () => {
     expect(active[0].quantity).toBe(2);
     expect(soldOut[0].quantity).toBe(4);
     expect(soldOut[0].soldOut).toBe(true);
-    expect(soldOut[0].key).toBe(`soldout:${active[0].key}`);
+    // 왜: 줄 키에 상태가 들어가서, 품절 키는 준비 완료 키에 접두사만 붙인 값이 아니다.
+    expect(active[0].productKey).toBe(soldOut[0].productKey);
+    expect(soldOut[0].key).toBe(`soldout:${soldOut[0].productKey}#OUT_OF_STOCK`);
+    expect(soldOut[0].key).not.toBe(`soldout:${active[0].key}`);
   });
 
   it('개수와 금액에서 품절과 취소를 뺀다', () => {
@@ -174,6 +178,114 @@ describe('신청내역 같은 물건 한 줄', () => {
       { product_id: 'ramen', product_name: '봉지라면', expected_unit_price: 4500 },
     ]);
     expect(names).toEqual(['신라면']);
+  });
+});
+
+describe('상태가 다르면 줄을 나눈다 (ISSUE-015)', () => {
+  const requested = (fields) => row({ ...fields, status: { code: 'REQUESTED', label: '요청 접수' } });
+  const ready = (fields) => row({ ...fields, status: { code: 'READY', label: '준비 완료' } });
+
+  it('두부 요청 접수 1과 준비 완료 2는 붙어 있고 요청 접수가 먼저다', () => {
+    const lines = mergeHistoryRows([
+      ready({ item_id: 'ready', product_name: '두부', quantity: 2, price: 2000 }),
+      row({ item_id: 'egg', product_name: '계란', quantity: 1, price: 1000, status: { code: 'SENT', label: '마트 전달' } }),
+      requested({ item_id: 'ask', product_name: '두부', quantity: 1, price: 2000 }),
+    ]);
+    expect(lines.map((line) => [line.product_name, line.quantity, line.status.label])).toEqual([
+      ['두부', 1, '요청 접수'],
+      ['두부', 2, '준비 완료'],
+      ['계란', 1, '마트 전달'],
+    ]);
+    expect(lines[0].productKey).toBe(lines[1].productKey);
+    expect(lines[0].key).not.toBe(lines[1].key);
+    // 왜: [+] 는 그 줄의 서버 줄만 보낸다. 준비 완료를 올려도 요청 접수 줄은 안 건드린다.
+    expect(planHistoryQuantity(lines[1].sources, 3)).toEqual([
+      { item_id: 'ready', expectedVersion: 1, action: 'change_quantity', quantity: 3 },
+    ]);
+  });
+
+  it('세탁세제 3L 도 상태가 다르면 각각 1개다', () => {
+    const lines = mergeHistoryRows([
+      requested({ item_id: 'a', product_name: '세탁세제 3L', quantity: 1 }),
+      ready({ item_id: 'b', product_name: '세탁세제 3L', quantity: 1 }),
+    ]);
+    expect(lines.map((line) => [line.quantity, line.status.label])).toEqual([
+      [1, '요청 접수'],
+      [1, '준비 완료'],
+    ]);
+  });
+
+  it('같은 준비 완료끼리는 한 줄로 합치고 서버 줄을 남긴다', () => {
+    const [line] = mergeHistoryRows([
+      ready({ item_id: 'a', product_name: '믹스커피', quantity: 2 }),
+      ready({ item_id: 'b', product_name: '믹스커피', quantity: 2 }),
+    ]);
+    expect(line.quantity).toBe(4);
+    expect(line.status.label).toBe('준비 완료');
+    expect(line.sources).toHaveLength(2);
+  });
+
+  it('요청 접수와 품절은 살아 있는 줄과 품절 줄로 나뉜다', () => {
+    const visit = {
+      items: [
+        requested({ item_id: 'a', product_name: '신라면', quantity: 2 }),
+        row({ item_id: 'b', product_name: '신라면', quantity: 2, status: { code: 'OUT_OF_STOCK', label: '품절' } }),
+      ],
+    };
+    const { active, soldOut } = splitVisitRows(visit);
+    expect(active).toHaveLength(1);
+    expect(active[0].quantity).toBe(2);
+    expect(active[0].status.label).toBe('요청 접수');
+    expect(soldOut).toHaveLength(1);
+    expect(soldOut[0].quantity).toBe(2);
+  });
+
+  it('상태별로 나뉘어도 가짓수는 물건 기준이고 개수·금액은 줄을 더한 값이다', () => {
+    const visit = {
+      items: [
+        requested({ item_id: 't1', product_name: '두부', quantity: 1, price: 2000 }),
+        ready({ item_id: 't2', product_name: '두부', quantity: 2, price: 2000 }),
+        requested({ item_id: 'd1', product_name: '세탁세제 3L', quantity: 1, price: 3000 }),
+        ready({ item_id: 'd2', product_name: '세탁세제 3L', quantity: 1, price: 3000 }),
+        ready({ item_id: 'c1', product_name: '믹스커피', quantity: 2, price: 500 }),
+        ready({ item_id: 'c2', product_name: '믹스커피', quantity: 2, price: 500 }),
+      ],
+    };
+    // 두부 2000×3 + 세탁세제 3000×2 + 믹스커피 500×4
+    expect(visitSummary(visit)).toEqual({ kinds: 3, count: 9, total: 14000, soldOutKinds: 0 });
+    expect(splitVisitRows(visit).active).toHaveLength(5);
+  });
+
+  it('화면 이름이 같고 상태가 같으면 서버 이름이 달라도 한 줄이다', () => {
+    const [line] = mergeHistoryRows([
+      ready({ item_id: 'a', product_name: '봉지라면', quantity: 2 }),
+      ready({ item_id: 'b', product_name: '신라면', quantity: 1 }),
+    ]);
+    expect(line.quantity).toBe(3);
+    expect(line.status.label).toBe('준비 완료');
+    expect(historyListPhrase([line])).toContain('신라면');
+  });
+
+  it('지난번 담기는 상태가 달라도 같은 상품으로 다시 합친다', () => {
+    const got = lastOrderLines([{
+      visit_id: 'v',
+      visit_date: '2026-10-31',
+      items: [
+        requested({ item_id: 'a', product_id: '', product_name: '봉지라면', quantity: 6 }),
+        ready({ item_id: 'b', product_id: '', product_name: '신라면', quantity: 7 }),
+      ],
+    }], [
+      { product_id: 'ramen', product_name: '봉지라면', expected_unit_price: 4500 },
+    ], '2026-11-04');
+    expect(got.lines).toEqual([{ product_id: 'ramen', quantity: 13, name: '신라면' }]);
+    expect(lastOrderNames({
+      items: [
+        requested({ item_id: 'a', product_id: '', product_name: '봉지라면', quantity: 6 }),
+        ready({ item_id: 'b', product_id: '', product_name: '신라면', quantity: 7 }),
+      ],
+    }, [
+      { product_id: 'ramen', product_name: '봉지라면', expected_unit_price: 4500 },
+    ])).toEqual(['신라면']);
   });
 });
 

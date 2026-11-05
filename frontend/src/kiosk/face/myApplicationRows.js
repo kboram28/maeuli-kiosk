@@ -36,24 +36,26 @@ function marketLine(item) {
     name: item?.product_name || item?.requested_name || item?.title || '주문 품목',
     quantity: item?.quantity ?? null,
     unit: item?.package_unit || '',
+    // 왜: 신청내역과 같이 상태 코드가 다르면 줄을 나누려고 코드만 남긴다.
+    statusCode: String(item?.status?.code || '').toUpperCase(),
     statusLabel: item?.status?.label || '',
   };
 }
 
-/** 같은 이름·같은 단위는 한 줄로 합치고 수량을 더한다. */
+/** 같은 이름·같은 단위·같은 상태만 한 줄로 합치고 수량을 더한다. */
 export function mergeCartLines(lines) {
   const groups = new Map();
   for (const line of lines || []) {
-    const key = line.name;
+    // 왜: 주석은 「같은 이름·같은 단위」인데 코드는 이름만 봤고, 상태가 다르면 상태 칸을 빈칸으로 만들었다(ISSUE-015 같은 문제)
+    const key = `${line.name}|${line.unit || ''}|${line.statusCode || line.statusLabel || ''}`;
     const qty = line.quantity == null ? null : Number(line.quantity) || 0;
     if (!groups.has(key)) {
       groups.set(key, { ...line, quantity: qty, statusLabel: line.statusLabel || '' });
       continue;
     }
     const group = groups.get(key);
+    // 왜: 키가 같으면 단위와 상태가 같아서 빈칸으로 지우지 않고 수량만 더한다.
     if (qty != null) group.quantity = (group.quantity || 0) + qty;
-    if ((group.unit || '') !== (line.unit || '')) group.unit = '';
-    if (group.statusLabel !== (line.statusLabel || '')) group.statusLabel = '';
   }
   return [...groups.values()];
 }

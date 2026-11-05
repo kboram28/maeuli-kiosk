@@ -45,14 +45,36 @@ describe('내 신청 내역 줄', () => {
     expect(rows[0].items.map((line) => [line.name, line.quantity])).toEqual([['신라면', 2], ['두부', 2]]);
   });
 
-  it('같은 품목은 수량만 더한다', () => {
+  it('같은 이름·같은 단위·같은 상태는 수량만 더한다', () => {
     const lines = mergeCartLines([
       { name: '계란', quantity: 1, unit: '', statusLabel: '마트 전달' },
       { name: '계란', quantity: 3, unit: '', statusLabel: '마트 전달' },
       { name: '우유', quantity: 1, unit: '1L', statusLabel: '마트 전달' },
-      { name: '우유', quantity: 2, unit: '', statusLabel: '마트 전달' },
+      { name: '우유', quantity: 2, unit: '1L', statusLabel: '마트 전달' },
     ]);
-    expect(lines.map((line) => [line.name, line.quantity])).toEqual([['계란', 4], ['우유', 3]]);
+    expect(lines.map((line) => [line.name, line.quantity, line.unit])).toEqual([['계란', 4, ''], ['우유', 3, '1L']]);
+  });
+
+  it('같은 물건이라도 상태가 다르면 두 줄이고 상태 글자를 남긴다', () => {
+    const lines = mergeCartLines([
+      { name: '두부', quantity: 1, unit: '', statusCode: 'REQUESTED', statusLabel: '요청 접수' },
+      { name: '두부', quantity: 2, unit: '', statusCode: 'READY', statusLabel: '준비 완료' },
+    ]);
+    expect(lines.map((line) => [line.name, line.quantity, line.statusLabel])).toEqual([
+      ['두부', 1, '요청 접수'],
+      ['두부', 2, '준비 완료'],
+    ]);
+  });
+
+  it('같은 이름이라도 단위가 다르면 두 줄이다', () => {
+    const lines = mergeCartLines([
+      { name: '우유', quantity: 1, unit: '1L', statusLabel: '마트 전달' },
+      { name: '우유', quantity: 2, unit: '2L', statusLabel: '마트 전달' },
+    ]);
+    expect(lines.map((line) => [line.name, line.quantity, line.unit])).toEqual([
+      ['우유', 1, '1L'],
+      ['우유', 2, '2L'],
+    ]);
   });
 
   it('탭 건수는 세 갈래만 센다', () => {

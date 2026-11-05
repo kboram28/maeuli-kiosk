@@ -103,6 +103,12 @@ function requireVerified(request) {
  *     → 상품 목록을 비운다. 켜 둔 동안 계속이다.
  *   localStorage.setItem('MOCK_MARKET_EMPTY','unpriced')
  *     → 상품은 주되 가격은 모두 비운다. 켜 둔 동안 계속이다.
+ *
+ *   localStorage.setItem('MOCK_CART_FAIL','1')        → 장바구니 저장을 하지 않고 500 (잠시 문제가 생겼어요)
+ *   localStorage.setItem('MOCK_CART_FAIL','after')    → 장바구니는 저장하고 응답만 500 (저장됐는데 응답을 못 받음)
+ *   localStorage.setItem('MOCK_CART_FAIL','deadline') → 저장하지 않고 409 ORDER_DEADLINE_PASSED
+ *   localStorage.setItem('MOCK_CART_FAIL','net')      → 저장하지 않고 네트워크 끊김
+ *   장바구니 줄 추가·수량 변경·삭제에만 쓰고, 한 번 쓰면 지운다. MOCK_SAVE_FAIL 과는 따로다.
  */
 function takeSaveFail() {
   if (typeof localStorage === 'undefined') return null;
@@ -113,6 +119,26 @@ function takeSaveFail() {
 }
 
 const internalError = () => fail(500, 'INTERNAL_ERROR', 'retry', ['잠시 문제가 생겼어요.']);
+
+// 왜(ISSUE-017): 수량 저장만 실패시키는 스위치. 주문 확정용 MOCK_SAVE_FAIL 과 섞지 않는다.
+function takeCartFail() {
+  if (typeof localStorage === 'undefined') return null;
+  const mode = localStorage.getItem('MOCK_CART_FAIL');
+  if (mode !== '1' && mode !== 'after' && mode !== 'deadline' && mode !== 'net') return null;
+  localStorage.removeItem('MOCK_CART_FAIL');
+  return mode;
+}
+
+// 왜: 스위치를 한 번 읽고, 저장 전에 끊을 실패는 여기서 응답을 만든다. after 는 저장 뒤에 쓴다.
+function cartFailResponse(mode) {
+  if (mode === '1') return internalError();
+  if (mode === 'deadline') {
+    return fail(409, 'ORDER_DEADLINE_PASSED', 'connect_operator',
+      ['이번 주문은 마감됐어요.', '방문 날 마트 직원에게 말씀해 주세요.']);
+  }
+  if (mode === 'net') return HttpResponse.error();
+  return null;
+}
 
 /** 지연을 흉내낸다. 로딩 화면이 실제로 보이는지 확인용. */
 const slow = (ms = 300) => new Promise((r) => setTimeout(r, ms));
@@ -877,6 +903,10 @@ export const handlers = [
 
   http.post(`${BASE}/market/cart/items`, async ({ request }) => {
     const body = await request.json();
+    const cartFail = takeCartFail();
+    // 왜: 1·마감·끊김은 저장하지 않는다. after 만 저장한 뒤 응답을 실패로 만든다.
+    const blocked = cartFailResponse(cartFail);
+    if (blocked) return blocked;
     const visitId = body.visit_id || '';
     const items = mockCart.get(visitId) || [];
     const cartItemId = `CI-${items.length + 1}`;
@@ -889,24 +919,33 @@ export const handlers = [
     };
     items.push(item);
     mockCart.set(visitId, items);
+    if (cartFail === 'after') return internalError();
     return HttpResponse.json({ success: true, cart_id: `CART-${visitId}`, cart_item_id: cartItemId, quantity: body.quantity, item });
   }),
 
   http.patch(`${BASE}/market/cart/items/:cartItemId`, async ({ request, params }) => {
     const body = await request.json();
+    const cartFail = takeCartFail();
+    const blocked = cartFailResponse(cartFail);
+    if (blocked) return blocked;
     for (const items of mockCart.values()) {
       const item = items.find((row) => row.cart_item_id === params.cartItemId);
       if (!item) continue;
       item.quantity = body.quantity;
+      if (cartFail === 'after') return internalError();
       return HttpResponse.json(item);
     }
     return fail(404, 'RESOURCE_NOT_FOUND', 'retry', ['장바구니에 없는 상품이에요.']);
   }),
 
   http.delete(`${BASE}/market/cart/items/:cartItemId`, ({ params }) => {
+    const cartFail = takeCartFail();
+    const blocked = cartFailResponse(cartFail);
+    if (blocked) return blocked;
     for (const [visitId, items] of mockCart.entries()) {
       mockCart.set(visitId, items.filter((row) => row.cart_item_id !== params.cartItemId));
     }
+    if (cartFail === 'after') return internalError();
     return new HttpResponse(null, { status: 204 });
   }),
 
