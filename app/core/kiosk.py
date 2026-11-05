@@ -27,12 +27,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_session
 from app.core.errors import device_unauthorized, member_only, session_invalid
 from app.core.redis_client import redis_client
+from app.core.request_log import note_session  # [AI 추가] 261106
 from app.core.security import hash_device_key
 from app.models import KioskDevice
 
 
 logger = logging.getLogger(__name__)
 
+SOURCE = "app/core/kiosk.py"
 
 def session_key(session_id) -> str:
     return f"session:{session_id}"
@@ -91,7 +93,7 @@ async def _log_device_mismatch(session_id) -> None:
                         target_id=str(session_id), error_code="SESSION_INVALID")
             await db.commit()
     except Exception:
-        logger.warning("단말 불일치 기록 실패 session_id=%s", session_id, exc_info=True)
+        logger.warning(f"단말 불일치 기록 실패 session_id=%s ({SOURCE})", session_id, exc_info=True)
 
 
 async def _touch(session_id, token: str, state: dict) -> None:
@@ -100,6 +102,7 @@ async def _touch(session_id, token: str, state: dict) -> None:
     ttl = int(state.get("ttl_sec") or 1800)
     await redis_client.expire(session_key(session_id), ttl)
     await redis_client.expire(token_key(token), ttl)
+    note_session(session_id)  # [AI 추가] 261106 [http] 요청 로그에 세션 앞자리 (app/core/request_log.py)
 
 
 async def require_session(
