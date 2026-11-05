@@ -3718,6 +3718,8 @@ info_change는 request_type = info_change인 요청만 보여줍니다. 계정 �
 | items[{visit_id, village_name, visit_date, order_deadline_at, status{code,label}, requester_count, item_count, unreplied_line_count}] |
 | next_cursor |
 
+[백엔드 추가] 261104 — 실제 최소 구현(`app/api/market_admin.py`)은 `visits[{visit_id, visit_date, mart_name, status{code,label}, requested_item_count, arrival_time_text, order_deadline_at}]` 형태입니다. `arrival_time_text`(방문 일정 도착 안내, 없으면 null)·`order_deadline_at`(요청 마감 시각, KST ISO)는 FE 요청(마트 준비 게시판 MB-01~03)으로 오늘 추가했습니다. village_name/requester_count/item_count/unreplied_line_count 등은 아직 구현되지 않았습니다(기존부터 있던 명세-코드 불일치, 새로 생긴 건 아님).
+
 **오류 응답**
 
 이 API만의 오류는 없습니다.

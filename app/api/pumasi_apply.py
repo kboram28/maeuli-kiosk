@@ -417,8 +417,10 @@ async def create_help_request(data: HelpRequestCreateIn, response: Response,
                            ["인원은 1명 이상이어야 해요."],
                            field_errors=[{"field": "headcount", "reason": "invalid"}])
         if data.work_date <= now_kst().date():
+            # [백엔드 수정] 261104 — Front 요청: 화면(HelpRecruitScreen.jsx)의 빨간 글씨 안내와
+            # 문장을 맞춤("내일 이후" → "내일부터"가 덜 헷갈림)
             raise _err("INVALID_WORK_DATE", 422, "작업일은 내일 이후여야 함",
-                       "작업 날짜는 내일 이후로 정해 주세요.")
+                       "날짜는 내일부터 고를 수 있어요.")  # [AI 수정] 261104
         slot = (data.time_slot if isinstance(data.time_slot, TimeSlotIn)
                 else TimeSlotIn(code=data.time_slot))
         values = dict(work_date=data.work_date, slot=slot, place=data.place,

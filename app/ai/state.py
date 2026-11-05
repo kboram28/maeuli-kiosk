@@ -62,11 +62,18 @@ class AppState(TypedDict, total=False):
     market_items_on_hold: dict  # 수량을 아직 못 정해서 장바구니에 담지 못한 물건  [AI 수정] 261017
     market_missing_fields: list[str]  # 사려는 물건에 대해 수집되지 않은 정보
     market_confirm: Optional[str]  # confirm: 해당 물건 주문할 것, modify: 다른 물건으로 바꿀 것, reject: 그 물건 그냥 안설것
+    market_reorder: Optional[dict]  # [AI 추가] 261104 「지난번과 같아요」로 담은 결과 {visit_date, added: [{product_id, name, quantity}], missing: [이름]}
 
     # 장터 주문 취소 [AI 추가] 260929
     market_cancel_list: list[dict]  # 취소할 수 있는 내 주문 품목 (요청 접수 상태 = 요청 마감 전)
     selected_market_cancel: Optional[dict]
     market_cancel_confirm: Optional[str]  # "confirm" | "reject"
+
+    # 장터 주문 수정 [AI 추가] 261103
+    market_edit_list: list[dict]  # 수정할 수 있는 내 주문 품목 (요청 접수 상태 = 요청 마감 전)
+    selected_market_edit: Optional[dict]
+    market_edit_confirm: Optional[str]  # "confirm" | "reject"
+    market_edit_pending: Optional[dict]  # [AI 추가] 261103 대상을 다시 묻는 동안 먼저 들은 수량 {"new_quantity": int|None, "change": int|None}
 
     # # 품앗이 # #
     pumasi_intent: str  # PUMASI_CANCEL, PUMASI_LIST, PUMASI_APPLY, PUMASI_REQUEST

@@ -15,6 +15,7 @@ from app.ai.llm import model
 from app.ai.services.backend_client import BackendUserError, auth_headers, check_response
 from app.ai.services.list_filter import (  # 목록 검색 공통 도구 [AI 추가] 260929
     compact, describe_date_range, in_date_range, korean_day, normalize_date_range, today_line, valid_day,
+    WEEKDAYS,  # [AI 추가] 261104
 )
 from app.ai.services.pumasi_service import (
     fetch_my_pumasi_application_items,
@@ -1577,6 +1578,10 @@ REQUEST_DATE_RE = re.compile(
     r"|(?P<rel>" + "|".join(REQUEST_RELATIVE_DAYS) + r")"
     r"|(?P<week>이번주|다음주|담주)?(?P<wd>[월화수목금토일])요일"
 )
+# [AI 추가] 261104 「7일」처럼 일만 말한 날짜 (모집할 때만 쓴다. 목록 고르기(find_list_filter)는 지난 날짜를 찾을 수도 있어 쓰지 않는다)
+# 「11월 7일」의 7일은 위 REQUEST_DATE_RE 가 맡으므로 앞에 숫자·월·/ 이 붙으면 아니다.
+# 마감일(「17일까지」)·기간(「2일 동안」「3일간」)·상대 날짜(「3일 뒤」)는 작업 날짜가 아니므로 받지 않는다.
+REQUEST_DAY_ONLY_RE = re.compile(r"(?<![\d월/.\-])(?P<od>\d{1,2})일(?!까지|동안|간|째|이내|안에|전|뒤|후|마다|만에)")
 KOREAN_COUNT_UNITS = {"한": 1, "하나": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "석": 3, "네": 4, "넷": 4,
                       "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9}
 KOREAN_COUNT_TENS = {"열": 10, "스무": 20, "스물": 20}
@@ -1611,7 +1616,7 @@ def is_request_no_value(text: str) -> bool:
 
 # 품앗이는 날짜(내일 이후) + 오전/오후/종일 로만 모집한다. "지금 바로 와줘" 같은 즉시 출동은 이 틀로 바꿀 수 없다 [AI 추가] 261012
 REQUEST_IMMEDIATE_RE = re.compile(r"지금|당장|즉시|곧바로|바로와|바로오")
-IMMEDIATE_REQUEST_NOTICE = "품앗이는 지금 바로 오는 방식으로는 모집할 수 없어요. 내일 이후 날짜와 오전·오후·종일 중에서 정해 주세요."
+IMMEDIATE_REQUEST_NOTICE = "품앗이는 지금 바로 오는 방식으로는 모집할 수 없어요. 날짜는 내일부터 고를 수 있어요. 오전·오후·종일 중에서 정해 주세요."  # [AI 수정] 261104 화면 문장(「날짜는 내일부터 고를 수 있어요.」)과 맞춤
 
 def is_immediate_request(text: str) -> bool:
     return bool(REQUEST_IMMEDIATE_RE.search(fast_text(text)))
@@ -1630,15 +1635,23 @@ def infer_year(month: int, day: int, today) -> Optional[datetime]:
             return candidate
     return candidate
 
-def take_request_date(t: str):
-    """t 에 날짜가 딱 하나 있으면 (날짜 또는 None(없는 날짜), 그 날짜를 지운 나머지, 원래 표현). 없거나 여럿이면 None."""
-    matches = list(REQUEST_DATE_RE.finditer(t))
-    if len(matches) != 1:
-        return None
-    m = matches[0]
-    today = now_kst().date()
-    rest = t[:m.start()] + t[m.end():]
+def day_only_date(day: int, today) -> tuple[Optional[datetime], str]:  # [AI 추가] 261104
+    """「7일」처럼 일만 말한 날짜: 다가오는 그 날. (날짜 또는 None(없는 날짜), 안내 문장용 말 「11월 7일」)
+    - 오늘이 그 날이면 오늘로 본다 -> check_request_values 가 「오늘은 모집할 수 없어요」로 안내한다 (말없이 다음 달로 넘기지 않는다)
+    - 이번 달에 이미 지났으면 다음 달
+    - 그 달에 없는 날이면 None -> 「11월 31일은 없는 날짜예요」 (있는 다음 달로 넘기지 않는다)"""
+    year, month = today.year, today.month
+    if day < today.day:
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    said = f"{month}월 {day}일"
+    try:
+        return datetime(year, month, day).date(), said
+    except ValueError:
+        return None, said
 
+def _resolve_request_date(m: re.Match, today) -> tuple[Optional[datetime], str]:  # 날짜 표현 하나 -> (날짜 또는 None(없는 날짜), 안내 문장용 말)
+    if m.re is REQUEST_DAY_ONLY_RE:  # [AI 추가] 261104
+        return day_only_date(int(m.group("od")), today)
     try:
         if m.group("iy"):
             day = datetime(int(m.group("iy")), int(m.group("im")), int(m.group("id"))).date()
@@ -1658,9 +1671,82 @@ def take_request_date(t: str):
                 day = today + timedelta(days=(index - today.weekday() - 1) % 7 + 1)
     except ValueError:
         day = None
-
     said = f"{m.group('m')}월 {m.group('d')}일" if m.group("m") else m.group(0)  # 안내 문장용 ("2월 30일")
-    return day, rest, said
+    return day, said
+
+def _is_plain_weekday(m: re.Match) -> bool:  # 「수요일」만 (「다음 주 수요일」은 그 자체로 날짜라 아니다)
+    return m.re is REQUEST_DATE_RE and bool(m.group("wd")) and not m.group("week")
+
+def find_request_date(t: str, day_only: bool = False) -> Optional[dict]:  # [AI 추가] 261104 take_request_date 에서 나눔
+    """t 에 날짜가 딱 하나 있으면 {"day": 날짜 또는 None(없는 날짜), "said": 안내 문장용 말, "rest": 날짜를 지운 나머지,
+    "weekday": 날짜와 함께 말한 요일(0=월) 또는 None, "day_only": 「7일」 꼴이면 True}. 없거나 여럿이면 None.
+    - day_only=True 면 「7일」처럼 일만 말한 날짜도 날짜로 센다 (모집할 때만)
+    - 날짜와 요일을 같이 말하면(「11월 7일 토요일」「7일 수요일」) 요일이 달라도 날짜를 기준으로 한다.
+      요일이 다른지는 02 확인 단계(/api/ai/keywords, request_date_check)가 미리 묻는다."""
+    matches = list(REQUEST_DATE_RE.finditer(t))
+    if day_only:
+        matches += list(REQUEST_DAY_ONLY_RE.finditer(t))
+    weekdays = [m for m in matches if _is_plain_weekday(m)]
+    dates = [m for m in matches if not _is_plain_weekday(m)]
+    if len(dates) == 1 and len(weekdays) == 1:  # 날짜 + 요일
+        m, used = dates[0], [dates[0], weekdays[0]]
+        weekday = WEEKDAY_INDEX[weekdays[0].group("wd")]
+    elif len(matches) == 1:
+        m, used, weekday = matches[0], matches, None
+    else:
+        return None
+
+    rest = t
+    for u in sorted(used, key=lambda u: u.start(), reverse=True):
+        rest = rest[:u.start()] + rest[u.end():]
+    day, said = _resolve_request_date(m, now_kst().date())
+    return {"day": day, "said": said, "rest": rest, "weekday": weekday, "day_only": m.re is REQUEST_DAY_ONLY_RE}
+
+def take_request_date(t: str, day_only: bool = False):  # [AI 수정] 261104
+    """t 에 날짜가 딱 하나 있으면 (날짜 또는 None(없는 날짜), 그 날짜를 지운 나머지, 원래 표현). 없거나 여럿이면 None.
+    day_only=True 면 「7일」처럼 일만 말한 날짜도 날짜로 센다 (모집할 때만)"""
+    found = find_request_date(t, day_only)
+    return None if found is None else (found["day"], found["rest"], found["said"])
+
+def take_rule_date(text: str) -> Optional[tuple[Optional[datetime], str]]:  # [AI 추가] 261104
+    """GPT 로 모집 정보를 뽑을 때도(「7일 마을회관 제초」) 날짜는 규칙대로 정할 말이면 (날짜 또는 None(없는 날짜), 안내용 말).
+    「7일」처럼 일만 말했거나, 날짜와 요일을 같이 말한 경우(날짜 기준). 아니면 None (GPT 가 정한 날짜를 쓴다)."""
+    found = find_request_date(answer_text(text), day_only=True)
+    if found is None or not (found["day_only"] or found["weekday"] is not None):
+        return None
+    return found["day"], found["said"]
+
+DATE_PICK_GUIDE = "날짜는 내일부터 고를 수 있어요."  # [AI 추가] 261104 화면(HelpRecruitScreen)의 문장과 같다
+
+def work_date_notice(day, said: str) -> Optional[str]:  # [AI 추가] 261104 모집 날짜로 쓸 수 없으면 그 안내, 쓸 수 있으면 None
+    today = now_kst().date()
+    if day is None:
+        return f"{said}은 없는 날짜예요. {DATE_PICK_GUIDE}"
+    if day < today:
+        return f"{korean_day(day.isoformat())}은 이미 지난 날짜예요. {DATE_PICK_GUIDE}"
+    if day == today:
+        return f"오늘은 모집할 수 없어요. {DATE_PICK_GUIDE}"
+    return None
+
+def request_date_check(text: str) -> Optional[dict]:  # [AI 추가] 261104 FE 요청: 02 확인 단계에서 날짜를 미리 확인
+    """품앗이 모집 화면의 말에서 날짜를 미리 확인한다 (/api/ai/keywords 가 부른다). 확인할 것이 없으면 None.
+    - 모집 날짜로 쓸 수 없음(없는 날·지난 날·오늘): {"confirm_text": 안내, "date_invalid": True}
+    - 날짜와 요일이 다름(「7일 수요일」): {"confirm_text": "11월 7일은 토요일이에요. 맞나요?",
+      "date_check": {"date": "2026-11-07", "said_weekday": "수요일", "weekday": "토요일"}}
+      「응」이면 날짜 기준으로 정한다 (/ai/chat 도 find_request_date 로 날짜 기준)."""
+    found = find_request_date(answer_text(text), day_only=True)
+    if found is None:
+        return None
+    day = found["day"]
+    if (notice := work_date_notice(day, found["said"])) is not None:
+        return {"confirm_text": notice, "date_invalid": True}
+    if found["weekday"] is not None and found["weekday"] != day.weekday():
+        weekday = f"{WEEKDAYS[day.weekday()]}요일"
+        return {
+            "confirm_text": f"{korean_day(day.isoformat())}은 {weekday}이에요. 맞나요?",
+            "date_check": {"date": day.isoformat(), "said_weekday": f"{WEEKDAYS[found['weekday']]}요일", "weekday": weekday},
+        }
+    return None
 
 def take_request_time_slot(t: str):  # ({"time_slot": ...}, 나머지) 또는 None
     matches = list(REQUEST_TIME_SLOT_RE.finditer(t))
@@ -1702,13 +1788,13 @@ def parse_request_answer(text: str, expected_field: str) -> Optional[tuple[dict,
     values, notice = {}, None
 
     if expected_field == "work_date":
-        found = take_request_date(t)
+        found = take_request_date(t, day_only=True)  # [AI 수정] 261104 「7일」도 받는다
         if found is None:
             return None
         day, t, said = found
 
         if day is None:
-            notice = f"{said}은 없는 날짜예요."
+            notice = work_date_notice(day, said)  # [AI 수정] 261104 「…없는 날짜예요. 날짜는 내일부터 고를 수 있어요.」
         else:
             values["work_date"] = day.isoformat()
     elif expected_field == "time_slot":
@@ -1750,11 +1836,11 @@ def check_request_values(request: dict) -> tuple[dict, Optional[str]]:
         work_date = valid_day(raw)
         if work_date is None:
             m = re.match(r"\d{4}-(\d{1,2})-(\d{1,2})", raw)
-            notices.append(f"{int(m.group(1))}월 {int(m.group(2))}일은 없는 날짜예요." if m else "날짜를 알아듣지 못했어요.")
+            notices.append(work_date_notice(None, f"{int(m.group(1))}월 {int(m.group(2))}일") if m else "날짜를 알아듣지 못했어요.")  # [AI 수정] 261104 뒤에 DATE_PICK_GUIDE
         elif work_date < today:
-            notices.append(f"{korean_day(work_date)}은 이미 지난 날짜예요. 작업 날짜는 내일 이후로 정해 주세요.")
+            notices.append(f"{korean_day(work_date)}은 이미 지난 날짜예요. 날짜는 내일부터 고를 수 있어요.")  # [AI 수정] 261104
         elif work_date == today:
-            notices.append("오늘 바로 하는 품앗이는 모집할 수 없어요. 작업 날짜는 내일 이후로 정해 주세요.")
+            notices.append("오늘은 모집할 수 없어요. 날짜는 내일부터 고를 수 있어요.")  # [AI 수정] 261104
 
         if work_date is None or work_date <= today:
             request.pop("work_date")
@@ -1959,6 +2045,17 @@ def pumasi_request_node(state: AppState):
 
     notice = None
 
+    # [AI 추가] 261104 「7일」처럼 일만 말한 날짜, 날짜와 요일을 같이 말한 날짜(날짜 기준)는 GPT 가 고른 날짜 대신 규칙으로 정한다
+    if (rule_date := take_rule_date(text)) is not None:
+        day, said = rule_date
+        if day is None:
+            updated_request.pop("work_date", None)
+            if current_request.get("work_date"):
+                updated_request["work_date"] = current_request["work_date"]
+            notice = work_date_notice(day, said)
+        else:
+            updated_request["work_date"] = day.isoformat()
+
     # "지금 바로 와줘": GPT 가 오늘/오전 등으로 바꿨어도 쓰지 않는다 (사용자가 날짜·시간대를 직접 말한 경우만 남긴다) [AI 추가] 261012
     if is_immediate_request(text):
         t = answer_text(text)
@@ -1973,7 +2070,7 @@ def pumasi_request_node(state: AppState):
         notice = IMMEDIATE_REQUEST_NOTICE
 
     # 날짜를 물었는데 날짜로 정하지 못함 (명절·장날처럼 달력이 있어야 아는 날 등) -> 추측하지 않고 다시 묻는다 [AI 추가] 261012
-    elif expected_field == "work_date" and updated_request == current_request and disposition != "OTHER":
+    elif expected_field == "work_date" and updated_request == current_request and disposition != "OTHER" and notice is None:  # [AI 수정] 261104 없는 날짜 안내가 있으면 그대로 둔다
         notice = "몇 월 며칠인지 날짜로 말씀해 주세요."
 
     if modifying:  # 고친 내용으로 다시 확인받는다 (check_request -> 빠진 값이 없으면 confirm_pumasi_request 가 요약을 다시 보여준다)
@@ -2083,7 +2180,7 @@ def pumasi_request_missing_node(state: AppState):
         field,
         "품앗이 모집에 필요한 정보를 더 말씀해 주세요."
     )
-    notice = state.get("pumasi_request_notice")  # 이번 답을 받지 못한 이유 등 ("작업 날짜는 내일 이후로 정해 주세요.") [AI 추가] 261012
+    notice = state.get("pumasi_request_notice")  # 이번 답을 받지 못한 이유 등 ("날짜는 내일부터 고를 수 있어요.") [AI 추가] 261012, [AI 수정] 261104
 
     return {
         "response": f"{notice}\n{question}" if notice else question,

@@ -245,6 +245,7 @@ class Capture:
         self.done_steps = {}  # 등록: 끝난 각도별 평균 임베딩
         self.fail_code, self.fail_until = None, 0.0  # 유지가 끊긴 이유와, 그 코드를 언제까지 보낼지
         self.summary = None  # 유지 구간이 끝나거나 끊길 때 남기는 라이브니스 요약 한 줄 (--show-scores로 출력)
+        self.timing = None  # [AI 추가] 261105 촬영 시작 → 임베딩 전송 시간 측정 (Capture.timing_line)
         self._reset_hold()
 
     def start(self, mode, step):
@@ -253,6 +254,38 @@ class Capture:
         self.mode, self.step = mode, step
         self.fail_code, self.fail_until = None, 0.0
         self._reset_hold()
+        # [AI 추가] 261105 촬영 한 번(로그인 1회 · 등록 각도 1개)의 시간 기록
+        self.timing = {"mode": mode, "t0": time.monotonic(), "first_face": None, "hold": None, "restarts": 0,
+                       "frames": 0, "detect_ms": [], "embed_ms": []}
+
+    # [AI 추가] 261105
+    def timing_stats(self, now):
+        """
+        촬영 시작 → 임베딩 전송까지 걸린 시간 (ms). verify 결과 메시지에 실어 화면 → api 로그로 넘긴다.
+        total = before_hold(자세 잡기 전·끊겨서 다시 센 시간) + hold(3초 유지, 실제 값)
+        """
+        t = self.timing
+        if not t:
+            return None
+        total = (now - t["t0"]) * 1000
+        hold = (t["hold"] or 0.0) * 1000
+        avg = lambda xs: round(float(np.mean(xs)), 1) if xs else None
+        return {"mode": t["mode"], "step": self.step, "total_ms": round(total, 1), "before_hold_ms": round(total - hold, 1),
+                "hold_ms": round(hold, 1),
+                "first_face_ms": round(t["first_face"] * 1000, 1) if t["first_face"] is not None else None,
+                "restarts": t["restarts"], "frames": t["frames"], "embed_frames": len(t["embed_ms"]),
+                "detect_avg_ms": avg(t["detect_ms"]), "embed_avg_ms": avg(t["embed_ms"])}
+
+    # [AI 추가] 261105 
+    @staticmethod
+    def timing_line(s):
+        """[AI 추가] 261105 timing_stats 를 카메라 서버 콘솔에 한 줄로."""
+        sec = lambda v: f"{v / 1000:.2f}s" if v is not None else "-"
+        ms = lambda v: f"{v:.0f}ms" if v is not None else "-"
+        return (f"[face timing] mode={s['mode']} step={s['step']} total={sec(s['total_ms'])} "
+                f"before_hold={sec(s['before_hold_ms'])} hold={sec(s['hold_ms'])} first_face={sec(s['first_face_ms'])} "
+                f"restarts={s['restarts']} frames={s['frames']} detect_avg={ms(s['detect_avg_ms'])} "
+                f"embed_avg={ms(s['embed_avg_ms'])} (embed {s['embed_frames']}장)")
 
     def cancel(self):
         self.mode = None
@@ -297,9 +330,13 @@ class Capture:
             return [self._status("HOLDING", progress)]  # ④ 진행률: 자세 유지 중, 3초 기준 0.0~1.0
         if self.live_scores and self.not_live / len(self.live_scores) > MAX_NOT_LIVE_RATIO:
             return self._break_hold("NOT_LIVE", now)  # 3초는 채웠지만 구간 전체로 보면 사진·화면으로 판단
+        if self.timing:  # [AI 추가] 261105 
+            self.timing["hold"] = now - self.hold_start  # [AI 추가] 261105 실제 유지 시간 (3초 + 프레임 간격)
         return self._finish_step()
 
     def _break_hold(self, code, now):
+        if self.timing:  # [AI 추가] 261105 
+            self.timing["restarts"] += 1  # [AI 추가] 261105 유지가 끊겨 처음부터 다시 센 횟수
         self.summary = self._hold_summary(f"끊김 {code}")
         self._reset_hold()
         self.fail_code, self.fail_until = code, now + FAIL_SHOW_SECONDS
@@ -398,15 +435,28 @@ def create_app(camera_index, allowed_origins, show_scores=False):
                     await ws.send_json({"type": "error", "code": "CAMERA_ERROR"})
                     return
                 seq, frame = got
+                t_det = time.perf_counter()  # [AI 추가] 261105 검출·각도·라이브니스 시간
                 faces, frame = await asyncio.to_thread(detect, holder["model"], frame)
+                detect_ms = (time.perf_counter() - t_det) * 1000  # [AI 추가] 261105 
                 code, face = judge(frame, faces, capture.step, capture.anchor)  # 3. 얼굴 상태 판단 (judge 안의 ③-1~4)
                 if show_scores and faces and time.monotonic() - last_print >= 0.5:
                     last_print = time.monotonic()
                     print(_score_line(faces[0], code))
+                embed_ms = None  # [AI 추가] 261105 
                 if code is None:
+                    t_emb = time.perf_counter()  # [AI 추가] 261105 임베딩(recognition) 시간
                     await asyncio.to_thread(embed, holder["model"], frame, face)
+                    embed_ms = (time.perf_counter() - t_emb) * 1000  # [AI 추가] 261105 
                 if capture.mode is None:
                     return
+                if capture.timing:  # [AI 추가] 261105
+                    t = capture.timing
+                    t["frames"] += 1
+                    t["detect_ms"].append(detect_ms)
+                    if embed_ms is not None:
+                        t["embed_ms"].append(embed_ms)
+                    if faces and t["first_face"] is None:
+                        t["first_face"] = time.monotonic() - t["t0"]
 
                 # 4. 판단 결과를 안내 신호·진행률 메시지로 바꿔(Capture.feed) 화면에 보낸다
                 # 안내 신호: Capture.feed(): 문제 코드를 보내고 진행률을 0으로 되돌림
@@ -414,6 +464,12 @@ def create_app(camera_index, allowed_origins, show_scores=False):
                 live = faces[0].liveness if faces else None
                 live_score = live["live_score"] if live else None
                 for message in capture.feed(code, face, time.monotonic(), live_score):
+                    if message["type"] in ("result", "step_done") and capture.timing:  # [AI 추가] 261105 임베딩 전송 직전
+                        stats = capture.timing_stats(time.monotonic())
+                        if message["type"] == "result":
+                            message["timing"] = stats  # 화면이 대조 요청 헤더(X-Face-Timing)로 api 에 넘긴다
+                        print(Capture.timing_line(stats), flush=True)
+                        capture.timing = None
                     await ws.send_json(message)
                 if capture.summary:
                     if show_scores:
@@ -546,10 +602,12 @@ def pose_check(camera_index):
                 side = "L" if yaw * YAW_SIGN > 0 else "R"
                 updown = "UP" if pitch * PITCH_SIGN > 0 else "DOWN"
                 lines.append(f"yaw {abs(yaw):.0f} {side}   pitch {abs(pitch):.0f} {updown}")  # [화면 텍스트] 1줄: 지금 각도 숫자
+                brightened = " (gamma)" if MIN_BRIGHTNESS <= faces[0].brightness < BRIGHTEN_BELOW else ""
+                lines.append(f"bright {faces[0].brightness:.1f}{brightened}   over {faces[0].overexposed:.0%}")  # [화면 텍스트] 2줄: 보정 전 밝기·과노출  # [AI 추가] 261102
                 _draw_gauges(view, pitch, yaw)  # [각도 측정기] 카메라에서 막대로 표시
             else:
                 recent.clear()
-            # [화면 텍스트] 2~4줄: 단계별 판정 (OK 또는 WRONG_ANGLE 같은 코드)
+            # [화면 텍스트] 3~5줄: 단계별 판정 (OK 또는 WRONG_ANGLE 같은 코드)
             lines += [f"{step}: {judge(frame, faces, step)[0] or 'OK'}" for step in STEPS]
             # [화면 텍스트] 마지막 줄: f/l/r로 기록한 개수와 키 안내
             lines.append(f"rec  f:{len(records['front'])} l:{len(records['left'])} r:{len(records['right'])}"

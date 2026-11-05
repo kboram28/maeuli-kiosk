@@ -32,6 +32,10 @@ DEFAULTS: dict[str, str] = {
     # [백엔드 추가] 261027 — 프론트 VITE_MARKET_EXTRA_ON과 짝. PM 결정으로 지금은 공동구매
     # 목록에 없는 물건(별도 물품) 요청을 막아 두되, 코드는 지우지 않고 값만 바꿔 다시 켤 수 있게 둔다.
     "market.free_text_on": "true",
+    # [백엔드 추가] 261105 — BE-060: 복지 혜택 자동 갱신 스케줄러(welfare_refresher.py) 주기.
+    # false로 두면 서버는 그대로 뜨되 자동 갱신만 멈춘다(수동 실행은 그대로 가능).
+    "welfare.refresh_enabled": "true",
+    "welfare.refresh_interval_hours": "24",
 }
 
 

@@ -1,5 +1,6 @@
 import re
-from datetime import datetime
+from datetime import date, datetime  # [AI 수정] 261104 재구매: date 추가
+from typing import Optional  # [AI 추가] 261104 재구매
 import uuid
 import requests
 
@@ -82,11 +83,31 @@ PRODUCT_NAME_ALIASES = {
 def _normalize_product_name(name: str) -> str:
     return PRODUCT_NAME_ALIASES.get(name, name)
 
-def _with_topic(word: str) -> str:  # [AI 추가] 261008
+def _with_topic(word: str) -> str:  # [AI 추가] 261008 주어
     last = word[-1:]
     if "가" <= last <= "힣":
         return word + ("은" if (ord(last) - ord("가")) % 28 else "는")
     return word + "은(는)"  # "떡" -> "떡은", "우유" -> "우유는"
+
+def _with_ro(word: str) -> str:  # [AI 추가] 261103 "판" -> "판으로", "포대" -> "포대로", "개" -> "개로" (받침이 없거나 ㄹ 받침이면 '로')
+    last = word[-1:]
+    if "가" <= last <= "힣":
+        batchim = (ord(last) - ord("가")) % 28
+        return word + ("으로" if batchim and batchim != 8 else "로")
+    return word + "(으)로"
+
+def _with_object(word: str) -> str:  # [AI 추가] 261103 목적어 ("쌀" -> "쌀을", "우유" -> "우유를")
+    last = word[-1:]
+    if "가" <= last <= "힣":
+        return word + ("을" if (ord(last) - ord("가")) % 28 else "를")
+    return word + "을(를)"
+
+def _order_item_text(item: dict) -> str:  # [AI 추가] 260929 [AI 수정] 261103
+    # 예: "9월 22일 방문 - 계란 2판"
+    return (
+        f"{_visit_date_text(item.get('visit_date'))} 방문 - "
+        f"{item['name']} {item['quantity']}{item['unit']}"
+    )
 
 # # 장터 구매 # #
 # 상품 불러오기
@@ -126,7 +147,6 @@ def fetch_market_product_list(session_token: str | None = None) -> list[dict]:
             "user_message": "장터 서비스에 연결할 수 없어요. 잠시 후 다시 이용해 주세요.",
         }
 
-
 # [AI 추가] 260929
 # 장바구니는 백엔드에 실시간으로 저장한다 (프론트 공동구매 화면과 같다).
 # 상품과 수량이 정해지는 즉시 담고, 주문 확정은 담긴 장바구니를 그대로 요청으로 보낸다.
@@ -147,6 +167,59 @@ def _find_product(products: list[dict], name: str) -> dict | None:
     partial = [p for p in products if key and key in compact(p.get("product_name"))]
 
     return partial[0] if len(partial) == 1 else None
+
+# # 장터 재구매 # # [AI 추가] 261104
+def _is_cancelled_item(item: dict) -> bool:  # 주문 내역 화면(isCancelledHistoryItem)과 같은 기준
+    status = item.get("status") or {}
+    return status.get("code") == "CANCELLED" or status.get("label") == "취소"
+
+def _visit_day(visit: dict) -> Optional[date]:  # "2026-10-31" -> date. 
+    try:
+        return date.fromisoformat(str(visit.get("visit_date"))[:10])
+    except ValueError:  # 방문일이 없거나 읽을 수 없으면
+        return None
+
+def last_past_market_visit(visits: list[dict], today: date) -> Optional[dict]:  # 이미 지난 방문 중 산 물건(취소하지 않은 품목)이 있는 가장 최근 방문 1건
+    past = [
+        v for v in visits or []
+        if (day := _visit_day(v)) is not None and day < today
+        and any(not _is_cancelled_item(item) for item in v.get("items") or [])
+    ]
+    return max(past, key=_visit_day, default=None)
+
+def market_reorder_lines(visit: dict, products: list[dict]) -> tuple[list[dict], list[str]]:  # 지난번 방문에서 다시 담을 물건 [{product, quantity}] 과 이번 상품 목록에 없는 물건 이름을 반환
+    # 취소한 물건·별도 물품은 뺀다. 품절이었던 물건은 주민이 고른 것이라 넣는다.
+    # [AI 수정] 261105 별도 물품은 product_name 이 없는 것(requested_name 만 있음)으로 본다.
+    # (예전 내 주문 응답에는 product_id 가 없어 상품까지 모두 별도 물품으로 빠졌다. 응답에 product_id 를 넣었어도 없을 때를 대비한다)
+    # 지금 상품 목록에서 product_id 로 먼저 찾고, 없으면 이름으로 찾는다. 같은 상품으로 찾아진 줄은 수량을 합친다.
+    lines: dict = {}  # product_id -> {"product", "quantity"}
+    missing: list[str] = []
+
+    for item in visit.get("items") or []:
+        name = item.get("product_name")
+        if _is_cancelled_item(item) or not name:
+            continue
+
+        product = (
+            (item.get("product_id") and next((p for p in products if p.get("product_id") == item["product_id"]), None))
+            or _find_product(products, name)  # 이름이 같은 상품 -> 띄어쓰기만 다른 상품 -> 이름이 들어가는 상품이 하나뿐일 때
+        )
+        if product is None:
+            if name not in missing:
+                missing.append(name)
+            continue
+
+        row = lines.setdefault(product["product_id"], {"product": product, "quantity": 0})
+        row["quantity"] += item.get("quantity") or 0
+
+    return [row for row in lines.values() if row["quantity"] > 0], missing
+
+def _reorder_items_text(added: list[dict]) -> str:  # 「계란 1판, 대파 2단 외 2가지」 (3가지 이상이면 줄여 말한다. 화면 장바구니에 다 보인다)
+    names = [f"{row['product']['product_name']} {row['quantity']}{_unit_of(row['product'])}" for row in added]
+    if len(names) > 2:
+        return f"{', '.join(names[:2])} 외 {len(names) - 2}가지"
+    return ", ".join(names)
+
 
 # # 장바구니 # #
 def save_market_cart_item(  # 장바구니에 저장
@@ -617,13 +690,6 @@ def fetch_my_market_requests(session_token: str | None = None) -> dict:
 
 
 # # 장터 주문 취소 # # [AI 추가] 260929
-def _cancel_item_text(item: dict) -> str:
-    # "9월 22일 방문 - 계란 2판"
-    return (
-        f"{_visit_date_text(item.get('visit_date'))} 방문 - "
-        f"{item['name']} {item['quantity']}{item['unit']}"
-    )
-
 def cancel_market_request_item(
     item_id: str,
     expected_version: int,
@@ -680,6 +746,67 @@ def cancel_market_request_item(
             "error_code": "BACKEND_UNAVAILABLE",
             "user_message": "주문을 취소하는 중 문제가 발생했어요. 잠시 후 다시 시도해 주세요.",
         }
+
+
+# # 장터 주문 수정 # # [AI 추가] 261103
+def change_market_request_item_quantity(
+    item_id: str, quantity: int,
+    expected_version: int,
+    session_token: str | None = None
+) -> dict:
+    """주문한 품목 하나의 수량을 quantity 로 바꾼다 (API-MKT-06 change_quantity).
+    요청 마감이 지났거나(ORDER_DEADLINE_PASSED) 이미 처리된 품목(ALREADY_PROCESSED),
+    그 사이 주문 내용이 바뀐 경우(VERSION_CONFLICT)에는 백엔드의 안내 문장을 user_message 로 돌려준다."""
+
+    if settings.use_mock:
+        cart_item = next(
+            (i for i in MOCK_MARKET_CART_ITEM if i["cart_item_id"] == item_id),
+            None
+        )
+
+        if cart_item is None:
+            return {"success": False, "user_message": "찾는 내용이 없어요."}
+
+        if cart_item.get("item_status") == "CANCELLED":
+            return {"success": False, "user_message": "이미 처리된 품목이에요."}
+
+        if cart_item.get("item_version", 1) != expected_version:
+            return {"success": False, "user_message": "주문 내용이 바뀌었어요."}
+
+        # 상태(요청 접수)는 그대로 두고 수량만 바꾼다 (주문 내역의 상태 목록에 '수정' 상태는 없다)
+        cart_item["quantity"] = quantity
+        cart_item["item_version"] = expected_version + 1
+
+        return {"success": True, "item": {"item_id": item_id, "item_version": expected_version + 1, "quantity": quantity}}
+
+    payload = {
+        "expected_version": expected_version,
+        "action": "change_quantity",  # 백엔드는 "change_quantity" | "cancel" 만 받는다 (app/api/market_request.py RequestItemPatchIn)
+        "quantity": quantity,
+        "confirmed": True,  # 키오스크에서 "수량을 바꿀까요?" 에 "응" 이라고 답한 뒤에만 부른다
+    }
+
+    try:
+        response = requests.patch(
+            f"{settings.backend_base_url}/market/request-items/{item_id}",
+            json=payload,
+            headers=_auth_headers(session_token),
+            timeout=settings.backend_timeout,
+        )
+
+        if response.status_code >= 400:
+            return {
+                "success": False,
+                "user_message": _get_error_message(response),
+            }
+    except requests.RequestException:
+        return {
+            "success": False,
+            "error_code": "BACKEND_UNAVAILABLE",
+            "user_message": "주문 수량을 바꾸는 중 문제가 발생했어요. 잠시 후 다시 시도해 주세요.",
+        }
+
+    return {"success": True, **response.json()}
 
 
 # # 장터 방문 리스트 # #

@@ -140,7 +140,12 @@ ACTION_SCREEN_MAP = {
     # [백엔드 추가] 261008 — 취소할 물건을 하나로 정하고 "정말 취소할까요?" 확인 질문을 하는 시점도
     # 같은 원칙으로 D-06. market_cancel(방문일·품목·예상금액)을 같이 내려준다(프론트 요청).
     "market_cancel_confirm": "D-06",
-    
+    # [AI 추가] 261103 장터 — 주문 수량 변경. 취소와 같은 원칙으로 바꿀 물건 목록·수량 질문·확인 질문·완료 모두 내 신청내역(D-06)
+    "market_edit_selection": "D-06",
+    "market_edit_quantity": "D-06",
+    "market_edit_confirm": "D-06",
+    "MARKET_EDIT_COMPLETED": "D-06",
+
     # # 종료 # #
     "END_SESSION": "F-03",
 }
@@ -174,6 +179,25 @@ ERROR_RECOVERY_MESSAGES = {
 DEFAULT_RECOVERY_MESSAGE = "말씀하신 내용을 처리하다가 문제가 생겼어요. 다시 한 번 말씀해 주시겠어요?"
 
 
+def _graph_detail(summary: dict | None, graph_ms: float) -> str:
+    """[AI 추가] 261105 graph 시간 안쪽을 docker 로그 한 줄로: Jev(라우팅) · GPT · 나머지(규칙·API·DB·코드) · 가장 오래 걸린 노드.
+    LocalTrace(AI_TURN_LOG 또는 PERF_LOG 가 켜져 있을 때)의 실행 기록에서 꺼낸다. 노드 안의 Jev·GPT 는 차례로 실행된다."""
+    if not summary:
+        return "(세부 없음: LocalTrace 꺼짐) "
+    runs = summary["runs"]
+    jev = [r for r in runs if r.get("kind") == "jev"]
+    gpt = [r for r in runs if r.get("kind") == "gpt"]
+    jev_ms = sum(r.get("ms") or 0 for r in jev)
+    gpt_ms = sum(r.get("ms") or 0 for r in gpt)
+    rest_ms = max(graph_ms - jev_ms - gpt_ms, 0)
+    nodes = [r for r in runs if r.get("kind") == "node" and isinstance(r.get("ms"), (int, float))]
+    slow = max(nodes, key=lambda r: r["ms"], default=None)
+    tokens = f" tok={summary['input_tokens']}/{summary['output_tokens']}" if gpt else ""
+    slowest = f" slowest={slow['name']}:{slow['ms'] / 1000:.2f}s" if slow else ""
+    return (f"(jev={jev_ms / 1000:.2f}s/{len(jev)}회 gpt={gpt_ms / 1000:.2f}s/{len(gpt)}회{tokens} "
+            f"rest={rest_ms / 1000:.2f}s{slowest}) ")
+
+
 def _next_action(action: str | None) -> str:
     return ACTION_NEXT_ACTION_MAP.get(action, "reply")
 
@@ -187,6 +211,7 @@ GRAPH_TO_SPEC_INTENT = {
     "PUMASI_REQUEST": "help_request",
     "PUMASI_APPLY": "help_participation",
     "MARKET_PURCHASE": "market_order",
+    "MARKET_REORDER": "market_order",  # [AI 추가] 261105
 }
 
 
@@ -213,6 +238,9 @@ class AIChatIn(BaseModel):
     session_id: str | None = None
     session_token: str | None = None
     
+    # [AI 추가] 261103 이 message 를 낸 /api/stt 응답의 stt_transcript_id. 맞아요로 보낸 문장을 그 인식 결과와 잇는다.
+    # 터치·텍스트 입력처럼 음성이 아니면 안 보내도 된다(null).
+    stt_transcript_id: str | None = None
     tts: bool = False  # True => 응답 문장을 음성으로 합성해 audio 로 함께 돌려줌
 
     # [AI 추가] 261029 사용자가 지금 보고 있는 화면. 응답의 screen·focus_record_id 와 짝이다.
@@ -243,6 +271,27 @@ def _pumasi_draft(raw: dict | None) -> dict | None:
     }
     draft = {k: v for k, v in draft.items() if v not in (None, "")}
     return draft or None
+
+
+# [AI 추가] 261105 품앗이 모집 단계 화면마다 받는 칸 (Front handleAiResponse.js 의 단계 나눔과 같다)
+PUMASI_STEP_FIELDS = {
+    "E-02": ("task", "work_date"),
+    "E-03": ("time_slot", "place"),
+    "E-03a": ("headcount", "equipment"),
+}
+
+
+# [AI 추가] 261105 Front 요청 3번: 지금 단계 칸 값(slots)과 다른 단계 칸 값(later_slots)을 나눈다.
+# 단계 화면(E-02·E-03·E-03a)이 아니면(E-04·화면 모름) 나누지 않고 전부 slots 로 보낸다.
+def _split_pumasi_slots(draft: dict | None, screen: str | None) -> tuple[dict | None, dict | None]:
+    if not draft:
+        return None, None
+    fields = PUMASI_STEP_FIELDS.get(screen)
+    if not fields:
+        return dict(draft), None
+    slots = {k: v for k, v in draft.items() if k in fields}
+    later = {k: v for k, v in draft.items() if k not in fields}
+    return slots or None, later or None
 
 
 # [백엔드 추가] 261014 — market_items_on_hold(items[{product,quantity}])를 pumasi_request_state와
@@ -295,6 +344,10 @@ class AIChatOut(BaseModel):
     # [백엔드 추가] 260930 — 품앗이 모집 입력 중(PUMASI_REQUEST_COLLECTING)과 최종 확인(PUMASI_REQUEST_COLLECTED)일 때만 채워진다.
     # task/work_date/time_slot/place/headcount/equipment 중 음성으로 이미 답한 값만 담긴다.
     pumasi_request_state: dict | None = None
+    # [AI 추가] 261105 pumasi_request_state 를 요청의 screen 단계로 나눈 것 (Front 요청 3번).
+    # screen 이 E-02·E-03·E-03a 가 아니면 전부 slots, later_slots 는 null.
+    slots: dict | None = None  # 지금 단계 화면의 칸 값, 
+    later_slots: dict | None = None  # 다른 단계 칸 값 (그 단계 화면에서 미리 채움).
     # [백엔드 추가] 261008 — action이 market_cancel_confirm일 때만 채워진다. 취소 확인 팝업에
     # 필요한 방문일·품목·예상금액(visit_date, item, expected_amount). 프론트 요청.
     # [백엔드 수정] 261028 모델 담당자 요청: 실제 취소 호출에 쓸 item_ids·visit_id 추가.
@@ -303,6 +356,16 @@ class AIChatOut(BaseModel):
     # 안내에서 AI가 읽어 준 번호(no)와 화면이 같은 목록을 보여줄 수 있게 쓰는 후보 목록.
     # items[{no, item_ids, visit_id, visit_date, product_name, quantity, unit, expected_amount}] (모델 담당자 요청)
     market_cancel_candidates: list[dict] | None = None
+    # [AI 추가] 261103 — action이 market_edit_confirm일 때만 채워진다. 수량 변경 확인 팝업용.
+    # market_cancel 과 같은 필드에 바꿀 수량(new_quantity)·바꾼 뒤 예상금액(new_expected_amount)을 더했다.
+    # {visit_date, item, quantity, new_quantity, unit, expected_amount, new_expected_amount, item_ids, visit_id}
+    market_edit: dict | None = None
+    # [AI 추가] 261103 — action이 market_edit_selection일 때만 채워진다. 모양은 market_cancel_candidates 와 같다.
+    market_edit_candidates: list[dict] | None = None
+    # [AI 추가] 261105 — 「지난번과 같아요」로 지난번 물건을 담고 확인을 묻는 턴(action market_confirm)에만 채워진다.
+    # 장바구니 팝업의 「지난번과 같은 물건을 담았어요」·「n개는 이번에 없어요」 줄용 (Front 요청 261104).
+    # {visit_date, added: [{product_id, name, quantity}], missing: [이름]}
+    market_reorder: dict | None = None
     # [AI 추가] 261012 요청에 debug_trace=true 일 때만. 그 외에는 null
     debug_trace: dict | None = None
     # [백엔드 추가] 261014 — 장터 주문 담는 중(awaiting_product·collecting)일 때만 채워진다.
@@ -323,6 +386,8 @@ class AIChatOut(BaseModel):
 # 역할별로 뽑아 돌려준다. GPT 없이 규칙으로만 뽑는다(1초 안 목표). 확인 창 전용이고 /ai/chat 판단과는 따로 간다.
 class AIKeywordsIn(BaseModel):
     text: str
+    # [AI 추가] 261104 지금 보고 있는 화면 (/ai/chat 의 screen 과 같은 코드). 품앗이 모집 화면(E-02·E-03·E-03a·E-04)이면 날짜를 미리 확인한다
+    screen: str | None = None
 
 
 class AIKeyword(BaseModel):
@@ -334,10 +399,28 @@ class AIKeyword(BaseModel):
     end: int
 
 
+class AIDateCheck(BaseModel):  # [AI 추가] 261104
+    date: str          # 날짜 기준으로 정한 날 ("2026-11-07"). 「응」이면 이 날로 정한다
+    said_weekday: str  # 함께 말한 요일 ("수요일")
+    weekday: str       # 그 날의 실제 요일 ("토요일")
+
+
+class AIChip(BaseModel):  # [AI 추가] 261105 FE 요청 4번
+    text: str    # 칩 글자 ("11월 7일", "2개")
+    source: str  # heard = 말한 그대로 (연두 칩) / guessed = 덧붙이거나 바꾼 말 (회색 점선 칩)
+    type: str    # keywords 의 type 과 같다 (date_range / time / place / quantity / entity / notice_category)
+
+
 class AIKeywordsOut(BaseModel):
     text: str
     intent: str | None = None  # 그래프의 intent 이름 (NOTICE_BROWSE, MARKET_PURCHASE, PUMASI_APPLY ...). 알 수 없으면 null
     keywords: list[AIKeyword] = []
+    # [AI 추가] 261105 02 확인 단계 칩. 최대 3개, 지금 단계(요청 screen) 칸부터. keywords 는 그대로 둔다
+    chips: list[AIChip] = []
+    # [AI 추가] 261104 FE 요청(키워드창 v2 날짜 규칙): 품앗이 모집 날짜를 02 확인 단계에서 미리 확인한다
+    confirm_text: str | None = None  # 02 에서 읽을 문장. null 이면 지금처럼 소리 없이 칩만 ("11월 7일은 토요일이에요. 맞나요?")
+    date_check: AIDateCheck | None = None  # 날짜와 요일이 다를 때만. 있으면 「아니」는 날짜만 다시 묻는다
+    date_invalid: bool = False  # 모집 날짜로 쓸 수 없음(없는 날·지난 날·오늘). confirm_text 에 그 안내
 
 
 @router.post("/keywords", response_model=AIKeywordsOut)
@@ -345,11 +428,11 @@ class AIKeywordsOut(BaseModel):
 async def keywords(data: AIKeywordsIn, state: dict = Depends(require_valid_session)):
     t_start = time.perf_counter()
     try:
-        result = extract_keywords(data.text)
+        result = extract_keywords(data.text, data.screen)  # [AI 수정] 261104 screen
     except Exception:  # 키워드가 안 나와도 확인 창은 문장만으로 띄울 수 있으므로 500 대신 빈 목록
-        timing_logger.exception("[ai/keywords] 추출 실패: %r", data.text)
+        timing_logger.exception("[ai/keywords] 키워드 칩 추출 실패: %r", data.text)
         result = {"intent": None, "keywords": []}
-    timing_logger.info("[ai/keywords] %.1fms", (time.perf_counter() - t_start) * 1000)
+    timing_logger.info("[ai/keywords] 키워드 칩 추출 : %.1fms", (time.perf_counter() - t_start) * 1000)
     return AIKeywordsOut(text=data.text, **result)
 
 
@@ -459,6 +542,49 @@ async def chat(
                     }
                     for i, row in enumerate(cancel_list, start=1)
                 ]
+        
+        # [AI 추가] 261103 — 수량 변경 확인 질문(market_edit_confirm) 시점엔 selected_market_edit 에 담겨 있다 (취소와 같은 방식)
+        market_edit = None
+        if action == "market_edit_confirm":
+            selected = result.get("selected_market_edit") or {}
+            if selected:
+                quantity, new_quantity = selected.get("quantity"), selected.get("new_quantity")
+                amount = selected.get("expected_amount")
+                market_edit = {
+                    "visit_date": selected.get("visit_date"),
+                    "item": f"{selected.get('name', '')} {quantity or ''}{selected.get('unit', '')}".strip(),  # 지금 주문
+                    "quantity": quantity,
+                    "new_quantity": new_quantity,
+                    "unit": selected.get("unit"),
+                    "expected_amount": amount,  # 지금 예상 금액
+                    # 바꾼 뒤 예상 금액 (합쳐진 줄도 단가는 같으므로 지금 금액 / 지금 수량 = 단가)
+                    "new_expected_amount": round(amount / quantity * new_quantity) if amount and quantity and new_quantity else None,
+                    "item_ids": [p.get("item_id") for p in selected.get("parts", [])],
+                    "visit_id": selected.get("visit_id"),
+                }
+        
+        # [AI 추가] 261103 — 수량 바꿀 물건을 고르는 단계(market_edit_selection)엔 AI가 번호로 읽어 준 목록을 함께 내려준다
+        market_edit_candidates = None
+        if action == "market_edit_selection":
+            edit_list = result.get("market_edit_list") or []
+            if edit_list:
+                market_edit_candidates = [
+                    {
+                        "no": i,
+                        "item_ids": [p.get("item_id") for p in row.get("parts", [])],
+                        "visit_id": row.get("visit_id"),
+                        "visit_date": row.get("visit_date"),
+                        "product_name": row.get("name"),
+                        "quantity": row.get("quantity"),
+                        "unit": row.get("unit"),
+                        "expected_amount": row.get("expected_amount"),
+                    }
+                    for i, row in enumerate(edit_list, start=1)
+                ]
+        
+        # [AI 추가] 261105 — 재구매로 담은 턴에만 내보낸다 (runtime 이 매 턴 비우므로 지난 턴 값은 남지 않는다)
+        market_reorder = result.get("market_reorder") if action == "market_confirm" else None
+
         # [백엔드 추가] 260929 — 모델이 답한 공지의 ID·버전(current_notice_id/current_notice_version_no)을
         # 실어 보내면, 지금 턴이 실제로 그 답변(SHOW_NOTICE_ANSWER)일 때만 내보낸다.
         notice_id = result.get("current_notice_id") if action == "SHOW_NOTICE_ANSWER" else None
@@ -487,6 +613,8 @@ async def chat(
         pumasi_request_state = None
         market_cancel = None
         market_cancel_candidates = None  # [백엔드 추가] 261028
+        market_edit = market_edit_candidates = None  # [AI 추가] 261103
+        market_reorder = None  # [AI 추가] 261105
         pumasi_intent = market_intent = village_intent = intent = None  # [백엔드 추가] 261014
         market_items_on_hold = None  # [AI 수정] 261017
     except requests.RequestException as e:
@@ -499,6 +627,8 @@ async def chat(
         pumasi_request_state = None
         market_cancel = None
         market_cancel_candidates = None  # [백엔드 추가] 261028
+        market_edit = market_edit_candidates = None  # [AI 추가] 261103
+        market_reorder = None  # [AI 추가] 261105
         pumasi_intent = market_intent = village_intent = intent = None  # [백엔드 추가] 261014
         market_items_on_hold = None  # [AI 수정] 261017
     except Exception as e:
@@ -516,6 +646,8 @@ async def chat(
         pumasi_request_state = None
         market_cancel = None
         market_cancel_candidates = None  # [백엔드 추가] 261028
+        market_edit = market_edit_candidates = None  # [AI 추가] 261103
+        market_reorder = None  # [AI 추가] 261105
         pumasi_intent = market_intent = village_intent = intent = None
         market_items_on_hold = None
 
@@ -524,6 +656,7 @@ async def chat(
     # [백엔드 추가] 261013
     next_action = "end_confirm" if should_end else _next_action(action)
     focus_record_id = help_request_id or market_request_id or notice_id or welfare_program_id  # [AI 수정] 261030 복지 사업
+    slots, later_slots = _split_pumasi_slots(pumasi_request_state, data.screen)  # [AI 추가] 261105
 
     t_tts = time.perf_counter()  # [AI 추가] 261006
 
@@ -553,10 +686,13 @@ async def chat(
 
     # [AI 추가] 261006 — 어느 단계가 오래 걸리는지 확인용 (graph 안쪽의 노드별 시간은 LangSmith 에서 확인)
     t_end = time.perf_counter()
-    timing_logger.info(
-        "[ai/chat timing] session=%.2fs graph=%.2fs tts=%.2fs total=%.2fs | agent=%s action=%s tts_on=%s len=%d",
-        t_graph - t_start, t_tts - t_graph, t_end - t_tts, t_end - t_start,
-        selected_agent, action, data.tts, len(response_text),
+    summary = trace.summary() if trace else None  # [AI 수정] 261105 아래 timing 줄에 쓰려고 위로 옮김
+    timing_logger.info(  # 한 번의 세션 준비, 그래프(안쪽 Jev·GPT·나머지), 전체시간
+        # [AI 수정] 261105 graph 안쪽 시간을 붙이고, 화면은 TTS 를 /api/tts 로 따로 부르므로 tts 는 켰을 때만 ([tts timing] 참고)
+        "[ai/chat timing] total=%.2fs session=%.2fs graph=%.2fs %s%s| agent=%s action=%s len=%d",
+        t_end - t_start, t_graph - t_start, t_tts - t_graph, _graph_detail(summary, (t_tts - t_graph) * 1000),
+        f"tts={t_end - t_tts:.2f}s " if data.tts else "",
+        selected_agent, action, len(response_text),
     )
 
     # [AI 추가] 261021 대화 기록 파일: 말한 내용 → 라우팅(노드 경로·Jev·GPT) → 응답·읽기 문장 → 걸린 시간
@@ -566,7 +702,6 @@ async def chat(
         "tts": round((t_end - t_tts) * 1000),
         "total": round((t_end - t_start) * 1000),
     }
-    summary = trace.summary() if trace else None
 
     log_chat_turn(summary, selected_agent=selected_agent, intent=intent, action=action, screen=screen,  # [AI 추가] 261027
                   should_end=should_end, response_text=response_text, speech=speech, error=error,
@@ -577,6 +712,7 @@ async def chat(
         detail={"runs": summary["runs"]} if summary else None,
         session_id=state["session_id"] if state else None, thread_id=thread_id, is_member=member,
         message=data.message,
+        stt_transcript_id=data.stt_transcript_id,  # [AI 추가] 261103 이 말을 낸 인식 결과와 잇는다
         selected_agent=selected_agent, intent=intent, action=action, next_action=next_action, screen=screen,
         should_end=should_end,
         response=response_text, speech_sentences=speech,
@@ -609,8 +745,13 @@ async def chat(
         response_sentences=_split_sentences(response_text),
         speech_sentences=speech,  # [AI 추가] 261016
         pumasi_request_state=pumasi_request_state,
+        slots=slots,  # [AI 추가] 261105
+        later_slots=later_slots,  # [AI 추가] 261105
         market_cancel=market_cancel,
         market_cancel_candidates=market_cancel_candidates,  # [백엔드 추가] 261028
+        market_edit=market_edit,  # [AI 추가] 261103
+        market_edit_candidates=market_edit_candidates,  # [AI 추가] 261103
+        market_reorder=market_reorder,  # [AI 추가] 261105
         # [AI 추가] 261012 서버 쪽 단계별 시간(세션 확인·그래프·TTS)도 함께 담는다 (merge 중 빠진 것을 되살림)
         debug_trace={**summary, "server_ms": server_ms} if want_trace and summary else None,  # [AI 수정] 261021
         market_items_on_hold=market_items_on_hold,  # [백엔드 추가] 261014  [AI 수정] 261017

@@ -7,7 +7,7 @@ from langchain_typesafe import Choice, TypeSafeClassifier  # [AI 추가] 261007
 
 from app.ai.state import AppState
 from app.ai.llm import model
-from app.ai.nodes.market import pause_market_order  # [AI 추가] 260929
+from app.ai.nodes.market import pause_market_order, is_market_reorder  # [AI 추가] 260929, 261105
 from app.ai.services.notice_service import notice_on_screen  # [AI 추가] 261029
 
 
@@ -181,32 +181,21 @@ def supervisor_node(state: AppState):
     screen_notice = notice_on_screen(state)  # 화면에 공지가 떠 있으면(터치로 연 공지 포함) 그 공지가 보던 공지다 [AI 추가] 261029
     current_notice_id = screen_notice.get("current_notice_id") or state.get("current_notice_id")  # [AI 수정] 261029
     active_flow = state.get("active_flow")
+    
+    # [AI 추가] 261105 「지난번과 같아요」 같은 짧은 재구매 말은 장터를 아직 안 쓰고 있으면(공동구매 화면에 막 들어옴)
+    # 분류기가 followup 으로 보고 장터로 보내지 않는다 -> 분류 없이 장터로. 다른 기능 중이면 지금처럼 분류기에 맡긴다
+    if is_market_reorder(text) and active_flow in (None, "market"):
+        print("[supervisor-fastpath] market reorder")
+        return {
+            **clear_login,
+            **clear_turn,
+            "selected_agent": "market",
+            "should_end": False,
+            "active_flow": "market",
+        }
 
     # 1. 우선 현재 발화의 의도를 판단 [AI 수정] 260928
-#     decision = supervisor_classifier.invoke([
-#         {"role": "system", "content": SUPERVISOR_SYSTEM},
-#         {
-#             "role": "user",
-#             "content": f"""
-# 현재 보고 있는 마을 공지: {current_notice_id or "없음"}
-# 현재 진행 중인 기능: {active_flow or "없음"}
-# 답을 기다리는 질문: {waiting or "없음"}
-# 사용자 발화: {text}
-
-# 사용자가 마을정보, 장터, 품앗이 등 다른 기능을 명확하게 요청하면
-# 현재 진행 중인 기능과 관계없이 해당 기능으로 분류하라.
-
-# 답을 기다리는 질문이 있으면 "됐어", "아니", "그냥 둘래", "그만할게" 같은 짧은 답은
-# 대화 종료(exit_check)가 아니라 그 질문에 대한 답이므로 other로 분류하라.
-# 대화 자체를 끝내려는 뜻이 분명할 때(예: "이제 집에 갈란다", "오늘은 여기까지 하고 끝낼게")만 exit_check로 분류하라.
-
-# 반대로 '2개', '첫 번째 거', '언제까지?', '그걸로 해줘'처럼
-# 현재 문맥 없이는 의미가 불완전한 후속 발화는 other로 분류해도 된다.
-# """
-#         },
-#     ])
-    # [AI 수정] 261007
-    decision = supervisor_classifier.invoke(
+    decision = supervisor_classifier.invoke(  # [AI 수정] 261007
         {
             "state": {
                 "user_message": text,
@@ -430,9 +419,8 @@ def flow_state_reset() -> dict:
         "market_missing_fields": [],
         "market_confirm": None,
         "market_product_list": [],  # [AI 추가] 260929
-        "market_cancel_list": [],  # [AI 추가] 260929
-        "selected_market_cancel": None,
-        "market_cancel_confirm": None,
+        "market_cancel_list": [], "selected_market_cancel": None, "market_cancel_confirm": None,  # [AI 추가] 260929
+        "market_edit_list": [], "selected_market_edit": None, "market_edit_confirm": None, "market_edit_pending": None,  # [AI 추가] 261103
 
         # 품앗이
         "pumasi_intent": None,
@@ -446,9 +434,7 @@ def flow_state_reset() -> dict:
         "pumasi_request_state": None,
         "pumasi_missing_fields": [],
         "pumasi_confirm": None,
-        "pumasi_cancel_list": [],
-        "selected_pumasi_cancel": None,
-        "pumasi_cancel_confirm": None,
+        "pumasi_cancel_list": [], "selected_pumasi_cancel": None, "pumasi_cancel_confirm": None,
 
         # 마을 공지
         "village_intent": None,

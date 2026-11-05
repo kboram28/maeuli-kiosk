@@ -13,14 +13,18 @@ from app.core.db import SessionLocal, engine
 from app.core.errors import register_error_handlers
 from app.core.redis_client import redis_client
 from app.core.session_reaper import reaper_loop
+from app.core.welfare_refresher import welfare_refresh_loop  # [백엔드 추가] 261105 BE-060
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # 만료된 세션을 1분마다 end_reason=no_response 로 끝낸다 (명세서 v15 「세션 만료」)
     reaper = asyncio.create_task(reaper_loop())
+    # 복지 혜택을 주기적으로(기본 24시간마다) 다시 받아 DB에 반영한다 (BE-060)
+    welfare_refresher = asyncio.create_task(welfare_refresh_loop())
     yield
     reaper.cancel()
+    welfare_refresher.cancel()
     await engine.dispose()
     await redis_client.aclose()
 
