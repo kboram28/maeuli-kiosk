@@ -107,7 +107,8 @@ def make_request():
     """DB 에 모집과 지원을 직접 만든다 (마감 시각을 마음대로 정하기 위해). 테스트가 끝나면 지운다."""
     created: list[str] = []
 
-    def make(requester, applicants=(), deadline_in_sec=3600, work_days=3, status="RECRUITING"):
+    def make(requester, applicants=(), deadline_in_sec=3600, work_days=3, status="RECRUITING",
+             headcount=5):
         rid = "HR-T" + uuid.uuid4().hex[:8]
         now = datetime.now(timezone.utc)
         ids = []
@@ -118,7 +119,7 @@ def make_request():
             s.add(HelpRequest(
                 help_request_id=rid, request_version=1, work_date=date.today() + timedelta(days=work_days),
                 time_slot_code="MORNING", time_slot_label="오전", place="테스트 장소", task="테스트 일손",
-                task_type="ETC", headcount=5, applied_count=len(applicants),
+                task_type="ETC", headcount=headcount, applied_count=len(applicants),
                 request_status_code=status, request_status_label="x",
                 apply_deadline_at=now + timedelta(seconds=deadline_in_sec),
                 requester_member_id=requester_id, updated_at=now))
