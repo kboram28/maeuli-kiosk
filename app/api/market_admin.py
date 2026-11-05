@@ -1,11 +1,19 @@
 # ============================================================
 # 장터(공동구매) 마트 대시보드 — 명세서 v15 5.9 MKT (관리자 전용)
+#   POST /api/admin/market/visits                         회차 만들기(마감 포함)    API-MKT-13 [백엔드 추가]
+#   PATCH /api/admin/market/visits/{visitId}               회차 수정(마감 변경·취소) API-MKT-14 [백엔드 추가]
 #   GET  /api/admin/market/visits                         방문 일정 목록 (최소)     API-MKT-08 (일부)
 #   GET  /api/admin/market/visits/{visitId}/pickup-list   주민별 수령 목록          API-MKT-10
 #   POST /api/admin/market/visits/{visitId}/replies       품목 회신(준비/품절)      API-MKT-11
 #   POST /api/admin/market/visits/{visitId}/receipts      수령 기록                API-MKT-12
 # 마트 담당자(MART_STAFF, 자기 마트만) · 이장님(VILLAGE_HEAD, 조회만, 자기 마을만).
 # 결제·환불은 시스템 범위 밖이다 — 방문일 현장 결제(1.5 #36), 환불은 다루지 않는다.
+#
+# [백엔드 추가] 261105 — BE-038: 명세서 v15에는 회차(방문 일정)를 만드는 API가 없어서,
+# 지금까지는 scripts/seed_market.py 같은 시드 스크립트로만 회차가 생겼다(운영에서 못 씀).
+# 마트 담당자가 직접 "이 마트가 이 날짜에 이 마을들을 방문한다 + 요청 마감은 언제까지다"를
+# 등록/수정할 수 있게 POST·PATCH를 새로 만든다. market_visit_manage 권한(MART_STAFF)에 이미
+# 있던 걸 실제로 쓰는 API로 채우는 것 — 권한 자체를 새로 만들지는 않는다.
 #
 # [백엔드 추가] 261013 — 명세서의 line_key(취합표 줄) 대신 item_ids로 바로 지정한다
 # (API-MKT-09 품목별 취합표를 아직 안 만들어서 line_key를 만들 데이터가 없음).
@@ -49,6 +57,7 @@ from app.models.mvp import (
     MarketRequestItem,
     MarketVisit,
     Member,
+    Village,  # [백엔드 추가] 261105 — BE-038: 회차 만들 때 마을 존재 확인용
 )
 
 router = APIRouter(prefix="/admin/market", tags=["market"])
@@ -146,6 +155,143 @@ async def _reorder_to_next_visit(db: AsyncSession, member_id: str, village_id: s
             quantity=quantity, unit_note=unit_note,
             memo="재주문(품절·미수령)", added_at=now))
     return True
+
+
+# ── 회차 만들기·수정 (API-MKT-13·14) [백엔드 추가] 261105 — BE-038 ──────────
+# 권한: market_visit_manage는 MART_STAFF만 갖고 있다(VILLAGE_HEAD는 market_read뿐,
+# 즉 조회만). _check_visit_access는 VILLAGE_HEAD도 통과시키므로(조회용) 만들기·수정에는
+# 쓰지 않고, 아래처럼 MART_STAFF(자기 마트만)·DEVELOPER(전체)만 통과시키는 걸 따로 둔다.
+def _check_visit_manage_access(account: AdminAccount, mart_id: str) -> None:
+    if account.role == DEVELOPER:
+        return
+    if account.role == "MART_STAFF" and account.mart_id == mart_id:
+        return
+    raise permission_denied()
+
+
+def _village_not_found() -> AppError:
+    return AppError("RESOURCE_NOT_FOUND", 404, "마을을 찾을 수 없음", "retry", ["찾는 마을이 없어요."])
+
+
+def _deadline_not_future() -> AppError:
+    return AppError("VALIDATION_FAILED", 422, "요청 마감 시각은 지금보다 뒤여야 함", "retry",
+                    ["마감 시각을 다시 확인해 주세요."])
+
+
+class VisitCreateIn(BaseModel):
+    mart_id: str
+    mart_name: str | None = None
+    village_ids: list[str]  # 이 마트가 이 날짜에 방문하는 마을들. 마을마다 회차를 하나씩 만든다
+    visit_date: date
+    arrival_time_text: str | None = None
+    order_deadline_at: datetime
+
+
+class VisitCreatedOut(BaseModel):
+    visit_id: str
+    village_id: str
+    visit_date: date
+    mart_name: str | None
+    arrival_time_text: str | None
+    order_deadline_at: str
+    status: StatusOut
+
+
+class VisitsCreatedOut(BaseModel):
+    visits: list[VisitCreatedOut]
+
+
+@router.post("/visits", response_model=VisitsCreatedOut,
+             summary="API-MKT-13 공동구매 회차 만들기(요청 마감 포함)")
+async def create_visits(data: VisitCreateIn,
+                        account: AdminAccount = Depends(require_roles("MART_STAFF")),
+                        db: AsyncSession = Depends(get_session)):
+    _check_visit_manage_access(account, data.mart_id)
+    village_ids = list(dict.fromkeys(data.village_ids))  # 중복 마을이 와도 회차를 중복 생성하지 않음
+    if not village_ids:
+        raise validation_failed([{"field": "village_ids", "reason": "empty"}])
+    deadline = data.order_deadline_at
+    if deadline.tzinfo is None:
+        deadline = deadline.replace(tzinfo=timezone.utc)
+    if deadline <= datetime.now(timezone.utc):
+        raise _deadline_not_future()
+
+    village_uuids = []
+    for vid in village_ids:
+        try:
+            village_uuids.append(uuid.UUID(vid))
+        except ValueError:
+            raise _village_not_found()
+    found = (await db.execute(
+        select(Village.village_id).where(Village.village_id.in_(village_uuids)))).scalars().all()
+    if len(found) != len(village_uuids):
+        raise _village_not_found()
+
+    now = datetime.now(timezone.utc)
+    created: list[MarketVisit] = []
+    for vid in village_ids:
+        visit = MarketVisit(
+            visit_id=f"mkv_{uuid.uuid4().hex[:12]}", mart_id=data.mart_id, mart_name=data.mart_name,
+            village_id=vid, visit_date=data.visit_date, arrival_time_text=data.arrival_time_text,
+            order_deadline_at=deadline, visit_status="OPEN",
+            created_by_account_id=str(account.account_id), created_at=now)
+        db.add(visit)
+        created.append(visit)
+        write_audit(db, stage="SAVE", actor_type="ADMIN", result="SUCCESS",
+                    account_id=account.account_id, target_type="market_visit", target_id=visit.visit_id)
+    await db.commit()
+
+    return VisitsCreatedOut(visits=[
+        VisitCreatedOut(visit_id=v.visit_id, village_id=v.village_id, visit_date=v.visit_date,
+                        mart_name=v.mart_name, arrival_time_text=v.arrival_time_text,
+                        order_deadline_at=to_kst_iso(v.order_deadline_at), status=visit_status(v))
+        for v in created
+    ])
+
+
+class VisitUpdateIn(BaseModel):
+    arrival_time_text: str | None = None
+    order_deadline_at: datetime | None = None
+    visit_status: Literal["OPEN", "CANCELLED", "DONE"] | None = None
+    cancel_reason: str | None = None
+
+
+@router.patch("/visits/{visit_id}", response_model=VisitCreatedOut,
+              summary="API-MKT-14 회차 수정(요청 마감 변경·취소·완료 처리)")
+async def update_visit(visit_id: str, data: VisitUpdateIn,
+                       account: AdminAccount = Depends(require_roles("MART_STAFF")),
+                       db: AsyncSession = Depends(get_session)):
+    visit = await db.get(MarketVisit, visit_id)
+    if visit is None:
+        raise AppError("RESOURCE_NOT_FOUND", 404, "방문 일정을 찾을 수 없음", "retry", ["찾는 내용이 없어요."])
+    _check_visit_manage_access(account, visit.mart_id)
+
+    if data.order_deadline_at is not None:
+        deadline = data.order_deadline_at
+        if deadline.tzinfo is None:
+            deadline = deadline.replace(tzinfo=timezone.utc)
+        if deadline <= datetime.now(timezone.utc):
+            raise _deadline_not_future()
+        visit.order_deadline_at = deadline
+    if data.arrival_time_text is not None:
+        visit.arrival_time_text = data.arrival_time_text
+    if data.visit_status == "CANCELLED":
+        if not data.cancel_reason:
+            raise validation_failed([{"field": "cancel_reason", "reason": "required_when_cancelled"}])
+        visit.visit_status = "CANCELLED"
+        visit.cancel_reason = data.cancel_reason
+    elif data.visit_status is not None:
+        visit.visit_status = data.visit_status
+
+    write_audit(db, stage="SAVE", actor_type="ADMIN", result="SUCCESS",
+                account_id=account.account_id, target_type="market_visit", target_id=visit.visit_id)
+    await db.commit()
+
+    return VisitCreatedOut(visit_id=visit.visit_id, village_id=visit.village_id,
+                           visit_date=visit.visit_date, mart_name=visit.mart_name,
+                           arrival_time_text=visit.arrival_time_text,
+                           order_deadline_at=to_kst_iso(visit.order_deadline_at),
+                           status=visit_status(visit))
 
 
 # ── 방문 일정 목록 (API-MKT-08 최소) ──────────────────────────
