@@ -47,7 +47,7 @@ ORDINAL_RE = re.compile(
     r"(\d{1,2})번째|(\d{1,2})번|" + "|".join(sorted(ORDINAL_WORDS, key=len, reverse=True))
 )
 
-def parse_fast_order(text: str, filler_re: re.Pattern) -> Optional[int]:
+def parse_order(text: str, filler_re: re.Pattern) -> Optional[int]:  # [AI 수정] 261105
     """발화가 번호 하나 + 아는 말로만 되어 있으면 그 번호(1부터, 마지막은 -1). 아니면 None."""
     t = normalize_ordinal_text(text)
     matches = list(ORDINAL_RE.finditer(t))
