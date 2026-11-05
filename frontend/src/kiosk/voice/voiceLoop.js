@@ -27,6 +27,7 @@ import {
   clearForScreenChange,
   dropLowConfidence,
   dropPending,
+  onRetryPending,
   getKeywordBar,
   resetKeywordBar,
   showListening,
@@ -295,7 +296,7 @@ async function loadKeywordTurn(text) {
   try {
     // 왜: 주소가 정해지기 전에는 mock, 회신 뒤에는 api 만 고른다
     const raw = KEYWORD_SOURCE === 'api'
-      ? await postKeywords(text, { signal: ctrl.signal })
+      ? await postKeywords(text, { signal: ctrl.signal, screen: getScreenFromUrl() })
       : await mockKeywords(text, { signal: ctrl.signal });
     return normalizeKeywords(raw, text);
   } catch {
@@ -805,6 +806,14 @@ export function stop() {
   markBusy(false);
   setAiStatus('idle');
 }
+
+onRetryPending(() => {
+  // 왜: [다시 말할게요] — 잘못 들은 말을 고치려고 다시 말하는 것이라 STT 실패가 아니다(28번과 같은 기준)
+  stopConfirmAnswer();
+  phase = 'hold';
+  intent = 'run';
+  listen();
+});
 
 if (import.meta.env.DEV) {
   // 왜: 내장 브라우저는 마이크가 막혀 있어 낮은 신뢰도 흐름을 콘솔로 시험한다

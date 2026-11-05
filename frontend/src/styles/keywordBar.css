@@ -48,13 +48,29 @@
 
 .kw-panel {
   position: absolute;
-  left: 276px;
-  top: 1640px;
-  width: 772px;
-  height: 248px;
+  left: 283px;
+  top: 1615px;
+  box-sizing: border-box;
+  width: 771px;
+  height: 273px;
+  border: 2px solid #fff;
+  border-radius: 40px;
+  background: #f5fcf5;
   pointer-events: auto;
   transform-origin: right bottom;
   animation: kw-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.kw-panel::after {
+  /* 왜: 말풍선 꼬리는 그림 파일이 아니라 오른쪽 아래로 22px 더 나오게 그린다(26번 2) */
+  content: '';
+  position: absolute;
+  right: 36px;
+  bottom: -22px;
+  width: 50px;
+  height: 30px;
+  background: #f5fcf5;
+  clip-path: polygon(0 0, 100% 0, 70% 100%);
 }
 
 .kw-panel.is-out {
@@ -71,30 +87,17 @@
   to { transform: translateY(40px) scale(0.2); opacity: 0; }
 }
 
-.kw-bubble {
-  position: absolute;
-  left: 0;
-  top: 0;
-  pointer-events: none;
-}
-
 .kw-layer.is-covered {
   display: none;
 }
 
 .kw-chips {
   position: absolute;
-  left: 86px;
-  top: 35px;
-  width: 461px;
-  height: 78px;
+  left: 40px;
+  top: 22px;
+  right: 40px;
+  height: 64px;
   overflow: hidden;
-}
-
-.kw-chips.is-overflow {
-  /* 왜: 창을 넘을 때만 왼쪽이 빠져나가는 것처럼 흐리게 한다 */
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 100%);
 }
 
 .kw-chip-row {
@@ -102,9 +105,7 @@
   display: flex;
   gap: 12px;
   width: max-content;
-  height: 78px;
-  /* 왜: 흐르는 문장과 같이 칩도 왼쪽으로 밀려가는 느낌을 주기 위해 */
-  transition: transform 240ms ease-out;
+  height: 64px;
 }
 
 .kw-chip {
@@ -113,38 +114,32 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  height: 78px;
+  height: 64px;
   min-width: 0;
-  padding: 0 28px;
-  border-radius: 28px;
+  padding: 0 20px;
+  border-radius: 32px;
   font-family: 'Noto Sans KR', sans-serif;
-  font-size: 36px;
+  font-size: 30px;
   font-weight: 700;
-  line-height: 78px;
+  line-height: 64px;
   white-space: nowrap;
-  animation: kw-chip-in 200ms ease-out;
-  transition: background-color 200ms, color 200ms;
 }
 
-@keyframes kw-chip-in {
-  from { opacity: 0; transform: translateX(16px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
-.kw-chip.is-edge {
-  /* 왜: 창 가장자리에 걸려 빠져나가는 중으로 보이게 */
-  opacity: 0.4;
-  animation: none;
-}
-
-.kw-heard {
+.kw-heard,
+.kw-lead {
   margin: 0;
-  height: 78px;
+  height: 64px;
   color: #405247;
   font-family: 'Noto Sans KR', sans-serif;
-  font-size: 32px;
+  font-size: 30px;
   font-weight: 500;
-  line-height: 78px;
+  line-height: 64px;
+}
+
+.kw-lead {
+  position: absolute;
+  left: 44px;
+  top: 22px;
 }
 
 .kw-chip.is-lime {
@@ -158,42 +153,64 @@
 }
 
 .kw-yes,
-.kw-fold {
+.kw-retry {
   position: absolute;
-  left: 563px;
+  top: 172px;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 188px;
+  width: 337px;
   height: 78px;
   padding: 0;
-  border-radius: 28px;
+  border-radius: 24px;
   font-family: 'Noto Sans KR', sans-serif;
   font-size: 32px;
+  font-weight: 700;
   line-height: 78px;
 }
 
 .kw-yes {
-  top: 35px;
+  left: 40px;
   border: 0;
   background: #064b57;
   color: #fff;
-  font-weight: 700;
 }
 
-.kw-fold {
-  top: 135px;
-  border: 2px solid rgba(6, 75, 87, 0.28);
-  background: rgba(255, 255, 255, 0.38);
+.kw-retry {
+  left: 394px;
+  border: 3px solid #064b57;
+  background: #fff;
   color: #064b57;
-  font-weight: 500;
 }
 
-/* 왜: 다시 말하는 동안 오른쪽 막대 5개. 시안 2765:24362 의 601,82 · 112×84 */
+.kw-close {
+  position: fixed;
+  left: 994px;
+  top: 1575px;
+  width: 80px;
+  height: 80px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 40px;
+  background: #d0f52a;
+  pointer-events: auto;
+}
+
+.kw-close img {
+  position: absolute;
+  left: 17px;
+  top: 17px;
+  width: 46px;
+  height: 46px;
+  /* 왜: 접힘 동그라미와 같이 아이콘 선을 어두운 색으로 보이게 한다 */
+  filter: brightness(0.2);
+}
+
+/* 왜: 다시 말하는 동안 칩 줄 오른쪽에 막대 5개. 문장·버튼을 가리지 않게 */
 .kw-wave {
   position: absolute;
-  left: 601px;
-  top: 82px;
+  left: 560px;
+  top: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -249,16 +266,16 @@
 
 .kw-sentence {
   position: absolute;
-  left: 21px;
-  top: 135px;
-  width: 520px;
-  height: 78px;
+  left: 44px;
+  top: 98px;
+  width: 687px;
+  height: 54px;
   overflow: hidden;
   color: #1b3529;
   font-family: 'Noto Sans KR', sans-serif;
-  font-size: 44.1px;
+  font-size: 34px;
   font-weight: 500;
-  line-height: 78px;
+  line-height: 54px;
   white-space: nowrap;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 43%, #000 57%, transparent 100%);
   mask-image: linear-gradient(90deg, transparent 0%, #000 43%, #000 57%, transparent 100%);
@@ -274,7 +291,7 @@
   display: flex;
   align-items: center;
   width: max-content;
-  height: 78px;
+  height: 54px;
   will-change: transform;
 }
 
@@ -282,12 +299,11 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  height: 78px;
+  height: 54px;
   white-space: nowrap;
 }
 
 .kw-word {
-  color: #064b57;
-  font-size: 46px;
+  font-size: 36px;
   font-weight: 700;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chipLabel, chipState, revealedCountAt, splitByKeywords } from './keywordParts';
+import { chipLabel, chipTone, splitByKeywords, visibleChips } from './keywordParts';
 
 const NOTICE = '이번 주 이장님 공지가 뭐야?';
 const NOTICE_KEYWORDS = [
@@ -50,39 +50,20 @@ describe('칩 글자', () => {
   });
 });
 
-describe('칩 상태', () => {
-  it('나타난 개수에 따라 숨김·라임·청록을 정한다', () => {
-    expect(chipState(0, 0)).toBe('hidden');
-    expect(chipState(0, 1)).toBe('lime');
-    expect(chipState(0, 2)).toBe('teal');
-    expect(chipState(1, 2)).toBe('lime');
-    expect(chipState(2, 2)).toBe('hidden');
-  });
-});
+describe('보이는 칩', () => {
+  const chips = ['배추', '계란', '라면', '휴지'].map((text) => ({ text, source: 'heard' }));
 
-describe('문장 창에 들어온 키워드 수', () => {
-  const spans = [40, 330, 420, 610, 700].map((right, index) => ({ index, right }));
-
-  it('오른쪽 끝이 520px 창 안으로 들어온 개수를 센다', () => {
-    const base = { windowWidth: 520, spans, total: 5 };
-    expect(revealedCountAt({ ...base, trackX: 520 })).toBe(0);
-    expect(revealedCountAt({ ...base, trackX: 150 })).toBe(2);
-    expect(revealedCountAt({ ...base, trackX: 0 })).toBe(3);
-    expect(revealedCountAt({ ...base, trackX: -200 })).toBe(5);
+  it('4개면 앞 3개만 보이고 더 있음을 알린다', () => {
+    expect(visibleChips(chips)).toEqual({ list: chips.slice(0, 3), more: true });
   });
 
-  it('문장에 없는 키워드는 앞 키워드와 함께 센다', () => {
-    const withGap = [
-      { index: 0, right: 40 },
-      { index: 2, right: 420 },
-    ];
-    expect(revealedCountAt({ trackX: 150, windowWidth: 520, spans: withGap, total: 3 })).toBe(2);
-    expect(revealedCountAt({ trackX: 0, windowWidth: 520, spans: withGap, total: 3 })).toBe(3);
-    expect(revealedCountAt({
-      trackX: 0,
-      windowWidth: 520,
-      spans: [{ index: 1, right: 40 }],
-      total: 2,
-    })).toBe(0);
+  it('2개면 더 없음을 알린다', () => {
+    expect(visibleChips(chips.slice(0, 2))).toEqual({ list: chips.slice(0, 2), more: false });
+  });
+
+  it('짐작한 말은 청록, 들은 말은 라임', () => {
+    expect(chipTone({ source: 'heard' })).toBe('lime');
+    expect(chipTone({ source: 'guessed' })).toBe('teal');
+    expect(chipTone({ source: 'other' })).toBe('lime');
   });
 });

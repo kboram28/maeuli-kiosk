@@ -6,7 +6,7 @@ export const KEYWORD_CONFIRM_ON = import.meta.env.VITE_KEYWORD_CONFIRM !== 'fals
 // 'mock' 은 임시 규칙, 'api' 는 서버. 회신 전에는 mock 이 기본이다.
 export const KEYWORD_SOURCE = import.meta.env.VITE_KEYWORD_SOURCE || 'mock';
 
-// 왜: AI가 확정한 주소다. POST, 본문 { text }, 세션 토큰은 붙이지 않는다
+// 왜: AI가 확정한 주소다. POST, 본문 { text, screen }, 세션 토큰은 붙이지 않는다
 export const KEYWORD_PATH = '/api/ai/keywords';
 
 // 왜: 이보다 늦으면 키워드 없이 문장만 보여 준다
@@ -25,10 +25,11 @@ export const SENTENCE_FLOW_PX_PER_SEC = 90;
 // 반복되는 문장 사이 간격
 export const FLOW_GAP_PX = 120;
 
-// 왜: 현장에서 칩 창 폭·흐림 정도를 맞출 때 여기 한 곳만 고치게
-export const CHIP_WINDOW_PX = 461;
+export const KEYWORD_CHIP_MAX = 3; // 왜: 칩 최대 3개(26번 4)
+export const KEYWORD_PANEL = { left: 283, top: 1615, width: 771, height: 273 }; // 왜: 펼친 말풍선 자리(26번 2)
+export const KEYWORD_CLOSE = { left: 994, top: 1575, size: 80 }; // 왜: 닫기 동그라미(26번 2 · B안)
+export const KEYWORD_SENTENCE_WIDTH = 687; // 왜: 문장 칸 폭(26번 5). 흐르기가 오른쪽 끝에서 시작하게
 export const CHIP_GAP_PX = 12;
-export const CHIP_EDGE_OPACITY = 0.4;
 
 // 왜: 회원가입 칸은 확인창 없이 입력칸으로 바로 넣는다
 export const NO_CONFIRM_SCREENS = ['A-11', 'A-12'];

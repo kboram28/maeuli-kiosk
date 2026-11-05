@@ -8,6 +8,7 @@ const EMPTY = { open: false, phase: 'empty', turn: null, pending: false, retry: 
 
 let state = { ...EMPTY };
 let waiter = null;
+let afterRetry = null;
 // 왜: 듣다가 말이 없으면 「듣고 있어요」 전 단계로 되돌리기 위해 그 순간만 기억한다
 let beforeListening = null;
 
@@ -174,6 +175,25 @@ export function dropPending() {
   };
   emit();
   if (resolve) resolve('dropped');
+}
+
+/** 다시 말할게요 다음에 바로 듣도록 듣기 고리가 붙인다. */
+export function onRetryPending(handler) {
+  afterRetry = handler;
+}
+
+/** 기다리던 일반 문장을 버리고 바로 다시 듣는다. 실패 횟수는 세지 않는다. */
+export function retryPending() {
+  if (!state.pending || !waiter) return false;
+  // 왜: [다시 말할게요] — 잘못 들은 말을 고치려고 다시 말하는 것이라 STT 실패가 아니다(28번과 같은 기준)
+  const resolve = waiter;
+  waiter = null;
+  beforeListening = null;
+  state = { ...EMPTY };
+  emit();
+  resolve('dropped');
+  if (afterRetry) afterRetry();
+  return true;
 }
 
 /** 창만 접는다. 확인을 기다리던 문장은 그대로 둔다. */

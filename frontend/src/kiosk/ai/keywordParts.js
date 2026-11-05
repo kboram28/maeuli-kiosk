@@ -1,4 +1,5 @@
 // 문장을 키워드 조각으로 나눈다. 화면은 이 결과만 그린다.
+import { KEYWORD_CHIP_MAX } from './keywordConfig';
 
 function rangesOverlap(a, b) {
   return a.start < b.end && a.end > b.start;
@@ -55,47 +56,18 @@ export function chipLabel(keyword) {
 }
 
 /**
- * 칩 상태. 아직 안 나온 것은 hidden, 가장 최근만 lime, 그 앞은 teal.
- * @returns {'hidden'|'lime'|'teal'}
+ * 한 줄에 보여줄 칩. 앞 max 개만 남기고, 더 있으면 문장 끝에 말줄임을 붙인다.
+ * @returns {{ list: object[], more: boolean }}
  */
-export function chipState(index, revealedCount) {
-  // 왜: 지금 문장 창에 들어온 키워드만 라임으로 두고, 이미 지나간 말은 청록으로 남긴다
-  const shown = Number(revealedCount) || 0;
-  if (index >= shown) return 'hidden';
-  if (index === shown - 1) return 'lime';
-  return 'teal';
+export function visibleChips(chips, max = KEYWORD_CHIP_MAX) {
+  // 왜: 칩은 최대 3개, 넘치면 문장 끝에 「…」(26번 4)
+  const list = Array.isArray(chips) ? chips.filter((chip) => chip?.text) : [];
+  const limit = Math.max(0, Number(max) || 0);
+  return { list: list.slice(0, limit), more: list.length > limit };
 }
 
-/**
- * 지금 트랙 위치에서 문장 창 안으로 들어온 키워드 수.
- * spans 는 문장에 있는 키워드만 [{ index, right }]. right 는 트랙 기준 오른쪽 끝(px).
- */
-export function revealedCountAt({ trackX, windowWidth, spans, total }) {
-  const limit = Math.max(0, Number(total) || 0);
-  const x = Number(trackX) || 0;
-  const width = Number(windowWidth) || 0;
-  const byIndex = new Map();
-  (Array.isArray(spans) ? spans : []).forEach((span) => {
-    const index = Number(span?.index);
-    if (!Number.isInteger(index) || index < 0 || index >= limit) return;
-    byIndex.set(index, Number(span.right) || 0);
-  });
-
-  let count = 0;
-  for (let index = 0; index < limit; index += 1) {
-    if (byIndex.has(index)) {
-      // 왜: 키워드 글자의 오른쪽 끝이 문장 창 안에 들어와야 그 칩을 보여 준다
-      if (byIndex.get(index) + x > width) break;
-      count += 1;
-      continue;
-    }
-    // 왜: 문장에서 빠지고 칩에만 있는 키워드는 바로 앞 키워드가 나타날 때 같이 센다
-    if (index > 0 && count === index) {
-      count += 1;
-      continue;
-    }
-    // 왜: 앞에 키워드가 없으면 첫 흐름이 끝날 때까지 기다린다. 그 고정은 화면이 한다
-    break;
-  }
-  return Math.max(0, Math.min(limit, count));
+/** 칩 색. 짐작한 말은 청록, 그 밖(들은 말)은 라임. */
+export function chipTone(chip) {
+  // 왜: 들은 말과 AI가 바꾸거나 짐작한 말을 색으로 구별한다(26번 4)
+  return chip?.source === 'guessed' ? 'teal' : 'lime';
 }
