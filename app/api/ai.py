@@ -411,7 +411,7 @@ class AIDateCheck(BaseModel):  # [AI 추가] 261104
 class AIChip(BaseModel):  # [AI 추가] 261105 FE 요청 4번
     text: str    # 칩 글자 ("11월 7일", "2개")
     source: str  # heard = 말한 그대로 (연두 칩) / guessed = 덧붙이거나 바꾼 말 (회색 점선 칩)
-    type: str    # keywords 의 type 과 같다 (date_range / time / place / quantity / entity / notice_category)
+    type: str    # keywords 의 type 과 같다 (date_range / time / place / quantity / entity / notice_category / task / number)  [AI 수정] 261106
 
 
 class AIKeywordsOut(BaseModel):

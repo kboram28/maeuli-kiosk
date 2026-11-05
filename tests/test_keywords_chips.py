@@ -18,10 +18,10 @@ def chips(text, screen=None):
     return [(c["text"], c["source"]) for c in kw.extract_keywords(text, screen)["chips"]]
 
 def test_day_only_gets_month_as_guessed():
-    assert chips("7일 마을회관 제초 2명", "E-02") == [("11월 7일", "guessed"), ("마을회관", "heard"), ("2명", "heard")]
+    assert chips("7일 마을회관 2명", "E-02") == [("11월 7일", "guessed"), ("마을회관", "heard"), ("2명", "heard")]  # [AI 수정] 261106 「제초」는 이제 할 일 칩이라 뺐다
 
 def test_full_date_is_heard():
-    assert chips("11월 7일 제초", "E-02") == [("11월 7일", "heard")]
+    assert chips("11월 7일 제초", "E-02") == [("11월 7일", "heard"), ("풀 뽑기", "guessed")]  # [AI 수정] 261106 할 일 칩
 
 def test_deadline_is_not_turned_into_date():
     assert chips("17일까지 모집", "E-02") == [("17일", "heard")]
@@ -56,8 +56,8 @@ def confirm(text, screen=None):
     ("계란 안 살래", "D-06", "계란 주문을 취소할까요?"),
     ("계란 하나만 할래", "D-06", "계란을 1개로 바꿀까요?"),
     ("계란", "D-01", "계란을 어떻게 할까요?"),
-    ("7일 마을회관 제초", "E-02", "11월 7일 토요일, 마을회관에서 모집할까요?"),
-    ("11월 7일 토요일 제초", "E-02", "11월 7일 토요일에 모집할까요?"),
+    ("7일 마을회관", "E-02", "11월 7일 토요일, 마을회관에서 모집할까요?"),  # [AI 수정] 261106 할 일이 있는 문장은 test_task_and_number
+    ("11월 7일 토요일", "E-02", "11월 7일 토요일에 모집할까요?"),
     ("오전 마을회관", "E-03", "오전에 마을회관에서 모집할까요?"),
     ("하루 종일 경로당", "E-03", "하루 종일 경로당에서 모집할까요?"),
     ("두 명", "E-03a", "2명 모집할까요?"),
@@ -77,3 +77,36 @@ def test_weekday_mismatch_keeps_date_question():  # 요일이 다르면 11/04 �
 ])
 def test_no_confirm_sentence(text, screen):
     assert confirm(text, screen) is None
+
+
+# ── 할 일·번호·동작만 말함 ── [AI 추가] 261106 FE 회신(남은 4건 우선순위·5-4)
+@pytest.mark.parametrize("text, screen, expected_chips, expected", [
+    ("7일 마을회관 제초", "E-02", [("11월 7일", "guessed"), ("풀 뽑기", "guessed"), ("마을회관", "heard")],
+     "11월 7일 토요일, 마을회관에서 풀 뽑기를 모집할까요?"),
+    ("7일 풀 뽑기", "E-02", [("11월 7일", "guessed"), ("풀 뽑기", "heard")], "11월 7일 토요일, 풀 뽑기를 모집할까요?"),
+    ("11월 7일 고추 따는 거 모집", "E-02", [("11월 7일", "heard"), ("거두기", "guessed")], "11월 7일 토요일, 거두기를 모집할까요?"),
+    ("2번", "D-06", [("2번", "heard")], "2번 물건을 취소할까요?"),
+    ("두 번째 거 취소", "D-06", [("2번", "heard")], "2번 물건을 취소할까요?"),
+    ("2번 하나만 할래", "D-06", [("2번", "heard"), ("1개", "heard")], "2번 물건을 1개로 바꿀까요?"),
+])
+def test_task_and_number(text, screen, expected_chips, expected):
+    out = kw.extract_keywords(text, screen)
+    assert [(c["text"], c["source"]) for c in out["chips"]] == expected_chips
+    assert out["confirm_text"] == expected
+
+@pytest.mark.parametrize("text, screen, expected", [
+    ("취소해 줘", "D-06", "무엇을 취소할까요?"),
+    ("바꿔 줘", "D-06", "무엇을 바꿀까요?"),
+    ("빼 줘", "D-02", "장바구니에서 무엇을 뺄까요?"),
+    ("담아 줘", "D-01", "무엇을 담을까요?"),
+    ("모집할래", "E-02", "무엇을 모집할까요?"),
+    ("취소해 줘", None, None),   # 화면도 기능도 모르면 못 알아들음
+    ("두 번 말했어", "D-01", None),  # 번호는 D-06 에서만
+])
+def test_action_only(text, screen, expected):
+    out = kw.extract_keywords(text, screen)
+    assert out["chips"] == [] and out["confirm_text"] == expected
+
+def test_task_not_on_apply_screen():  # 함께하기(E-06)는 아직 할 일 칩·확인 음성 없음
+    out = kw.extract_keywords("감자 캐는 거 갈게", "E-06")
+    assert out["confirm_text"] is None and all(c["type"] != "task" for c in out["chips"])

@@ -69,6 +69,21 @@ UNIT_ALTERNATION = "|".join(map(re.escape, sorted({*MARKET_UNITS, "명", "사람
 QUANTITY_RE = re.compile(rf"(?P<n>\d+|{KOREAN_NUMBER_PATTERN})\s*(?P<u>{UNIT_ALTERNATION})")
 BARE_COUNT_RE = re.compile(r"(?<![가-힣\d])(?P<n>\d+|하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉|열)\s*(?=더|만)")  # [AI 추가] 261105 장터에서 단위 없이 말한 개수 (「하나 더」 「하나만 할래」). 장터일 때만 쓴다 (품앗이 「둘만 와도 돼」는 사람 수)
 
+# [AI 추가] 261106 품앗이 할 일 — Front 할 일 고르기 버튼 6개(HelpRecruitScreen.jsx TASKS·TASK_HINTS)에 맞춘다. 모집할 때만 쓴다
+# 버튼 이름 그대로 말하면 heard, 힌트·다른 말(「제초」「수확」)이면 버튼 이름으로 바꿔 guessed
+TASK_WORDS = {
+    "심기": r"심기|심어|심을|심는|모종|파종|씨\s*뿌리",
+    "밭 갈기": r"밭\s*갈|로터리|두둑",
+    "풀 뽑기": r"풀\s*뽑|풀\s*매|제초|김\s*매|잡초",
+    "거두기": r"거두|수확|캐기|캐는|캘|따기|따는",
+    "나르기": r"나르|날라|옮기|옮겨|운반",
+    "고치기": r"고치|고쳐|수리|보수",
+}
+TASK_RE = re.compile("|".join(f"(?P<t{i}>{p})" for i, p in enumerate(TASK_WORDS.values())))
+
+# [AI 추가] 261106 신청내역(D-06) 후보 팝업의 번호 (「2번」 「두 번째」 「첫 번째」). D-06 에서만 쓴다 (다른 곳의 「두 번」은 횟수)
+NUMBER_RE = re.compile(r"(?<![가-힣\d])(?P<n>\d+|첫|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*번(?:\s*째)?(?![지호])")
+
 
 # # 뽑기 # #
 def _found(type_: str, m: re.Match, value: Optional[str] = None, start: Optional[int] = None) -> dict:
@@ -180,6 +195,23 @@ def _bare_counts(text: str) -> list[dict]:  # 「하나 더」 -> {"type": "quan
             found.append(_found("quantity", m, f"{count}개"))
     return found
 
+def _tasks(text: str) -> list[dict]:  # [AI 추가] 261106 「제초」 -> {"type": "task", "value": "풀 뽑기"}
+    labels = list(TASK_WORDS)
+    found = []
+    for m in TASK_RE.finditer(text):
+        label = labels[int(m.lastgroup[1:])]
+        found.append(_found("task", m, label))
+    return found
+
+def _numbers(text: str) -> list[dict]:  # [AI 추가] 261106 「두 번째」 -> {"type": "number", "value": "2번"}
+    found = []
+    for m in NUMBER_RE.finditer(text):
+        n = m.group("n")
+        count = 1 if n in ("첫", "한") else normalize_korean_number(n)
+        if count:
+            found.append(_found("number", m, f"{count}번"))
+    return found
+
 # [AI 추가] 261104 품앗이 모집 화면 (HelpRecruitScreen: 1단계 E-02, 2단계 E-03, 3단계 E-03a, 확인 E-04)
 PUMASI_REQUEST_SCREENS = {"E-02", "E-03", "E-03a", "E-04"}
 
@@ -194,6 +226,10 @@ def extract_keywords(text: str, screen: Optional[str] = None) -> dict:
     intent = _intent(text, keywords)
     if is_market(intent, screen):  # [AI 추가] 261105 「하나 더」 -> 1개
         keywords = _no_overlap(keywords + _bare_counts(text or ""))
+    if screen == "D-06":  # [AI 추가] 261106 후보 팝업 번호
+        keywords = _no_overlap(keywords + _numbers(text or ""))
+    if screen in PUMASI_REQUEST_SCREENS or intent == "PUMASI_REQUEST":  # [AI 추가] 261106 할 일
+        keywords = _no_overlap(keywords + _tasks(text or ""))
     result = {"intent": intent, "keywords": keywords, "confirm_text": None, "date_check": None, "date_invalid": False}
     if screen in PUMASI_REQUEST_SCREENS or intent == "PUMASI_REQUEST":
         result.update(request_date_check(text or "") or {})
@@ -209,11 +245,11 @@ NOT_CHIP_TYPES = {"domain"}  # 칩으로 만들지 않는 말: 기능 이름(품
 
 # 품앗이 모집 단계 화면마다 먼저 보여 줄 칸 (할 일은 아직 규칙으로 뽑지 않는다)
 STEP_CHIP_TYPES = {
-    "E-02": ("date_range",),
+    "E-02": ("date_range", "task"),  # [AI 수정] 261106 할 일
     "E-03": ("time", "place"),
     "E-03a": ("quantity",),
 }
-MARKET_CHIP_TYPES = ("entity", "quantity")
+MARKET_CHIP_TYPES = ("entity", "quantity", "number")  # [AI 수정] 261106 번호
 
 def _chip(k: dict, text: str, source: str = "heard") -> dict:  # 장소, 시간은 이 칩으로 표헌 가능
     # 장소: 「마을회관」은 PLACE_RE가 원문에서 찾은 낱말 그대로 칩
@@ -253,6 +289,11 @@ def pick_chips(text: str, keywords: list[dict], intent: Optional[str], screen: O
             chips.append(_date_chip(k, text, pumasi_request))
         elif k["type"] == "quantity":  # 수량
             chips.append(_quantity_chip(k, market))
+        elif k["type"] == "task":  # [AI 추가] 261106 할 일: 버튼 이름. 버튼 이름으로 말했으면(「풀 뽑」) heard
+            heard = fast_text(k["value"]).startswith(fast_text(k["word"]))
+            chips.append(_chip(k, k["value"], "heard" if heard else "guessed"))
+        elif k["type"] == "number":  # [AI 추가] 261106 번호 「두 번째」 -> 「2번」
+            chips.append(_chip(k, k["value"]))
         else:  # 장소, 시간
             chips.append(_chip(k, k["word"]))
     chips.sort(key=lambda c: c["type"] not in first)  # 지금 단계 칸을 앞으로 (sort 는 순서를 지킨다)
@@ -262,7 +303,7 @@ def pick_chips(text: str, keywords: list[dict], intent: Optional[str], screen: O
 # # 확인 음성 # # [AI 추가] 261105 FE 요청 5-1 (02 확인 단계 confirm_text)
 # 칩 값 + 동작 말 + 「~할까요?」. 동작은 어르신 말 그대로가 아니라 화면에서 일어날 일로 말한다.
 # 칩이 없으면(못 알아들음) None -> Front 는 소리 없이 칩·버튼만 보여 준다.
-# 아직 안 하는 것: 할 일 칩(「마을회관 주변 제초」)·상품 규격(「계란 15구」)·번호 칩(「2번」)·함께하기(E-06)·마감 방문 안내
+# 아직 안 하는 것: 상품 규격(「계란 15구」)·함께하기(E-06)·마감 방문 안내  [AI 수정] 261106 할 일·번호 칩은 넣음
 MARKET_REMOVE_RE = re.compile(r"빼|안살|안사|취소|필요없")
 MARKET_CHANGE_RE = re.compile(r"만할래|만해|만주|바꿔|바꿀|수정|변경|줄여|줄일|늘려|늘릴")
 MARKET_MORE_RE = re.compile(r"더")
@@ -277,7 +318,10 @@ def _market_confirm(t: str, chips: list[dict], intent: Optional[str], screen: Op
         return None
     # 날짜를 먼저 읽는다 (「9월 30일 계란」). 칩 순서는 상품이 먼저일 수 있다
     dates = [c["text"] for c in chips if c["type"] == "date_range"]
-    names = [c["text"] for c in chips if c["type"] not in ("date_range", "quantity")]
+    names = [c["text"] for c in chips if c["type"] not in ("date_range", "quantity", "number")]  # [AI 수정] 261106
+    numbers = [c["text"] for c in chips if c["type"] == "number"]  # [AI 추가] 261106
+    if numbers and not names:  # [AI 추가] 261106 후보 팝업에서 번호만 말함: 「2번 물건」
+        names = [f"{numbers[0]} 물건"]
     products = " ".join(dates + names)
     quantity = next((c["text"] for c in chips if c["type"] == "quantity"), None)
     has_date = bool(dates)
@@ -287,7 +331,9 @@ def _market_confirm(t: str, chips: list[dict], intent: Optional[str], screen: Op
         if MARKET_CHANGE_RE.search(t) and quantity and products:
             return f"{_object(products)} {josa(quantity, '으로', '로')} 바꿀까요?"
         if MARKET_REMOVE_RE.search(t) and products:
-            return f"{_object(products)} 취소할까요?" if has_date else f"{products} 주문을 취소할까요?"
+            return f"{_object(products)} 취소할까요?" if has_date or numbers else f"{products} 주문을 취소할까요?"  # [AI 수정] 261106 
+        if numbers:  # [AI 추가] 261106 취소 후보 팝업에서 번호만 말함 (Front 회신: 팝업도 화면은 D-06)
+            return f"{_object(products)} 취소할까요?"
         return f"{_object(values)} 어떻게 할까요?"
 
     if screen == MARKET_CART_SCREEN:  # 장바구니: 빼기·더 담기
@@ -310,9 +356,11 @@ def _pumasi_request_confirm(t: str, chips: list[dict]) -> str:
     found = pumasi.find_request_date(pumasi.answer_text(t), day_only=True)
     day = found["day"] if found else None
     date = f"{pumasi.korean_day(day.isoformat())} {pumasi.WEEKDAYS[day.weekday()]}요일" if day else None
-    rest = []
+    rest, task = [], None  # [AI 수정] 261106 
     for c in chips:
-        if c["type"] == "date_range":
+        if c["type"] == "task":  # [AI 추가] 261106 할 일은 맨 뒤에 「~를 모집할까요?」
+            task = task or c["text"]
+        elif c["type"] == "date_range":
             if date is None:
                 rest.append(c["text"])
         elif c["type"] == "place":
@@ -321,17 +369,36 @@ def _pumasi_request_confirm(t: str, chips: list[dict]) -> str:
             rest.append(c["text"] if c["text"].endswith("종일") else c["text"] + "에")
         else:
             rest.append(c["text"])
+    if task:  # [AI 추가] 261106 "11월 7일 토요일, 마을회관에서 풀 뽑기를 모집할까요?""
+        rest.append(_object(task))
     if date and rest:
         return f"{date}, {' '.join(rest)} 모집할까요?"
     if date:
         return f"{date}에 모집할까요?"
     return f"{' '.join(rest)} 모집할까요?"
 
+# [AI 추가] 261106 FE 5-4: 동작 말만 하고 칩이 없을 때 (「취소해 줘」). 알아들은 것이므로 무엇을 할지 묻는다
+MARKET_BUY_RE = re.compile(r"담아|담을|넣어|살래|살게|사줘|사고싶|주문할|주문해|시킬|시켜")
+
+def _action_only_confirm(t: str, intent: Optional[str], screen: Optional[str]) -> Optional[str]:
+    if screen == MARKET_HISTORY_SCREEN or intent == "MARKET_CANCEL":
+        if MARKET_CHANGE_RE.search(t):
+            return "무엇을 바꿀까요?"
+        if MARKET_REMOVE_RE.search(t):
+            return "무엇을 취소할까요?"
+    elif screen == MARKET_CART_SCREEN and MARKET_REMOVE_RE.search(t):
+        return "장바구니에서 무엇을 뺄까요?"
+    if is_market(intent, screen) and MARKET_BUY_RE.search(t):
+        return "무엇을 담을까요?"
+    if (screen in PUMASI_REQUEST_SCREENS or intent == "PUMASI_REQUEST") and PUMASI_REQUEST_RE.search(t):
+        return "무엇을 모집할까요?"
+    return None
+
 def confirm_sentence(text: str, chips: list[dict], intent: Optional[str], screen: Optional[str] = None) -> Optional[str]:
     """02 확인 단계에서 읽을 한 문장. 만들 수 없으면 None (소리 없음)."""
-    if not chips:
-        return None
     t = fast_text(text)
+    if not chips:  # [AI 수정] 261106 동작 말만 했으면 무엇을 할지 묻고, 그것도 아니면 None (못 알아들음)
+        return _action_only_confirm(t, intent, screen)
     market = is_market(intent, screen)
     if market:
         return _market_confirm(t, chips, intent, screen)
