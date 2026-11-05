@@ -338,8 +338,18 @@ export const marketRequests = [
         expected_unit_price: 2000,
         status: { code: 'OUT_OF_STOCK', label: '품절' },
       },
+      // 왜(ISSUE-015): 같은 물건(봉지라면) 요청 접수 2 + 준비 완료 1 이 실서버처럼 따로 오는 경우를 목 서버에서도 보려고
+      {
+        item_id: 'RI-4',
+        product_id: 'PD-502',
+        product_name: '봉지라면',
+        quantity: 1,
+        item_version: 1,
+        expected_unit_price: 4500,
+        status: { code: 'READY', label: '준비 완료' },
+      },
     ],
-    expected_total: { amount: 41000 },
+    expected_total: { amount: 45500 },
   },
   // 왜: 실서버 시험 계정에 지난 방문 주문이 없으면 노란 칸이 안 보여 흐름을 못 본다
   {

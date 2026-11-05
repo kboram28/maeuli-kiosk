@@ -1,5 +1,6 @@
-// 신청내역에서 화면에 보이는 이름과 단위가 같은 물건은 한 줄로 합친다.
-// 서버 이름이 주문마다 달라도(봉지라면/신라면) 화면에서는 한 줄이어야 한다.
+// 신청내역에서 화면에 보이는 이름·단위·상태가 같은 물건만 한 줄로 합친다.
+// 왜(ISSUE-015): 상태가 다르면 서버가 줄을 나눠 주므로, 화면에서도 나눠야 「3개 준비 완료」처럼 안 보인다.
+// 서버 이름이 주문마다 달라도(봉지라면/신라면) 화면 이름과 상태가 같으면 한 줄이다.
 
 import {
   catalogTitle,
@@ -41,6 +42,24 @@ export function historyMergeKey(row) {
   return row?.requested_name || row?.item_id || '';
 }
 
+export function historyStatusCode(row) {
+  // 왜: 줄 나눔은 배지 글자가 아니라 서버 상태 코드만 본다. 코드가 없으면 빈 문자열이다.
+  return String(row?.status?.code || '').toUpperCase();
+}
+
+export function historyLineKey(row) {
+  // 왜(ISSUE-015 11/05): 같은 물건이라도 요청 접수·준비 완료는 서버가 줄을 나눠 준다. 합치면 「3개 준비 완료」처럼 틀리게 보인다
+  return `${historyMergeKey(row)}#${historyStatusCode(row)}`;
+}
+
+// 왜: 같은 물건의 줄은 요청 접수 → 마트 전달 → 준비 완료 순으로 붙인다. 그 밖(코드 없음)은 뒤로 둔다.
+const HISTORY_STATUS_RANK = { REQUESTED: 0, SENT: 1, READY: 2 };
+
+function historyStatusRank(row) {
+  const code = historyStatusCode(row);
+  return Object.prototype.hasOwnProperty.call(HISTORY_STATUS_RANK, code) ? HISTORY_STATUS_RANK[code] : 3;
+}
+
 function sourceOf(row) {
   const quantity = Number(row.quantity) || 0;
   if (Array.isArray(row.sources) && row.sources.length) {
@@ -54,14 +73,20 @@ function sourceOf(row) {
 
 export function mergeHistoryRows(rows) {
   const merged = new Map();
+  // 왜: 물건이 처음 나온 순서를 지켜야 카드에서 위아래가 바뀌지 않는다.
+  const productOrder = [];
   (rows || []).forEach((row) => {
-    const key = historyMergeKey(row);
+    const productKey = historyMergeKey(row);
+    // 왜: 합치는 칸은 물건이 아니라 물건+상태다. 상태가 같아야 한 줄이다.
+    const key = historyLineKey(row);
     const quantity = Number(row.quantity) || 0;
     const prev = merged.get(key);
     if (!prev) {
+      if (!productOrder.includes(productKey)) productOrder.push(productKey);
       merged.set(key, {
         ...row,
         key,
+        productKey,
         quantity,
         unit: unitOf(row),
         sources: sourceOf(row),
@@ -73,11 +98,15 @@ export function mergeHistoryRows(rows) {
     if (prev.expected_unit_price == null && row.expected_unit_price != null) {
       prev.expected_unit_price = row.expected_unit_price;
     }
-    // 서버가 나중에 보낸 줄의 상태를 화면에 쓴다.
-    prev.status = row.status;
+    // 왜: 같은 줄 키면 상태가 같아서, 나중 줄 상태로 덮지 않는다.
     prev.sources.push(...sourceOf(row));
   });
-  return [...merged.values()];
+  // 왜: 두부 두 줄이 떨어져 있으면 어르신이 다른 물건으로 본다
+  return [...merged.values()].sort((a, b) => {
+    const byProduct = productOrder.indexOf(a.productKey) - productOrder.indexOf(b.productKey);
+    if (byProduct) return byProduct;
+    return historyStatusRank(a) - historyStatusRank(b);
+  });
 }
 
 export function splitVisitRows(visitGroup) {
@@ -86,6 +115,7 @@ export function splitVisitRows(visitGroup) {
   // 왜: 같은 물건이라도 한 주문은 준비되고 다른 주문은 품절이면 줄이 하나면 안 된다.
   const soldOut = mergeHistoryRows(items.filter((row) => !isCancelledHistoryItem(row) && isSoldOutHistoryItem(row))).map((row) => ({
     ...row,
+    // 왜: 접두사 뒤는 상태까지 넣은 줄 키라, 살아 있는 같은 물건과 한 칸으로 붙지 않는다.
     key: `soldout:${row.key}`,
     soldOut: true,
   }));
@@ -117,7 +147,11 @@ export function visitSummary(visitGroup) {
     if (row.expected_unit_price == null) return sum;
     return sum + Number(row.expected_unit_price) * Number(row.quantity || 0);
   }, 0);
-  return { kinds: active.length, count, total, soldOutKinds: soldOut.length };
+  // 왜: 두부가 상태별로 두 줄이어도 물건 가짓수는 1가지
+  const kinds = new Set(active.map((row) => row.productKey)).size;
+  // 왜: 품절 가짓수도 줄 수가 아니라 물건(productKey)이 몇 가지인지로 센다.
+  const soldOutKinds = new Set(soldOut.map((row) => row.productKey)).size;
+  return { kinds, count, total, soldOutKinds };
 }
 
 export function catalogProductForHistory(row, catalog) {
