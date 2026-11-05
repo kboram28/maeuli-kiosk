@@ -466,7 +466,7 @@ async def chat(
 
     # [AI 추가] 261021 사용자가 보낸 말(입력·음성 인식 결과)을 docker 로그에서 바로 확인
     print(
-        f"ai.py : [user message]: {SOURCE}",
+        f"ai.py : [user message] : {SOURCE}",
         {
             "session_id": state["session_id"] if state else None,
             "is_member": member,
@@ -674,7 +674,7 @@ async def chat(
 
     # [AI 추가] 261021 [user message] 에 대한 최종 답과 라우팅 결과를 docker 로그에서 바로 확인
     print(
-        f"ai.py : [ai answer]": {SOURCE},
+        f"ai.py : [ai answer] : {SOURCE}",
         {
             "session_id": state["session_id"] if state else None,
             "selected_agent": selected_agent,
