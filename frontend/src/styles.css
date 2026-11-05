@@ -3596,7 +3596,8 @@ button {
 .help-dialog-layer {
   position: absolute;
   inset: 0;
-  z-index: 4;
+  /* 왜: 장바구니 창보다 위에 두어, 수량 저장 팝업이 떠 있으면 뒤의 [+]·[−]가 눌리지 않는다. */
+  z-index: 6;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -36,6 +36,7 @@ import { formatDeadlineCountdown } from '../marketSummary';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
 import { MARKET_EXTRA_ON } from '../kiosk/market/marketConfig';
 import { MARKET_CATEGORIES, categoryOf } from '../kiosk/market/marketCategories';
+import { failedQtyMessage, nextQtyAfterFailure, qtyFailureKind, serverQtyOf } from '../kiosk/market/cartQtyFailure';
 import { applyHistoryQuantity, deadlineClosed, isHistoryLineLocked, isHistoryVisitLocked, syncHistoryQuantity } from '../kiosk/market/historyQty';
 import {
   isCancelledHistoryItem,
@@ -71,6 +72,7 @@ import MarketRemoveConfirm from './MarketRemoveConfirm';
 import MarketStateCard from './MarketStateCard';
 import PhotoShell from './PhotoShell';
 import { PhotoSteps } from './PhotoSteps';
+import MarketQtyNotice from './MarketQtyNotice';
 import SaveFailedPopup from './SaveFailedPopup';
 
 const SCREENS = {
@@ -701,12 +703,26 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const reorderBusyRef = useRef(false);
   const [reorderBusy, setReorderBusy] = useState(false);
   const qtyChainRef = useRef({});
+  // 왜: 같은 상품의 저장이 아직 안 끝났는지 세어, 기준 수량을 중간 값으로 바꾸지 않는다.
+  const qtyInflightRef = useRef({});
+  // 왜(ISSUE-017): 마지막으로 확실히 저장된 수량. 실패하면 누른 순간 값이 아니라 이 값으로 돌아간다.
+  const savedQtyRef = useRef({});
+  // 왜: 저장됐는지 모르는 상품은 다음 저장(POST)을 보내지 않는다. 같은 물건이 두 줄이 될 수 있다.
+  const unsureRef = useRef(new Set());
+  // 왜: 비동기 실패 처리에서는 state 가 아직 안 바뀌어 있어, 팝업이 열렸는지를 ref 로 본다.
+  const cartSaveFailRef = useRef(null);
+  const qtyNoticeRef = useRef(null);
+  const alignFlightRef = useRef(null);
   // 수량 반영이 거절되면 장바구니·확인으로 넘어가지 않는다.
   const qtyErrorRef = useRef('');
   const [error, setError] = useState('');
   useSpokenError(error);
-  // 저장 실패 팝업. checking 동안은 버튼을 잠근다.
+  // 저장 실패 팝업. checking 동안은 버튼을 잠근다. 주문 확정용이라 수량 팝업과 섞지 않는다.
   const [saveFail, setSaveFail] = useState(null);
+  // 왜: 수량 저장이 닿았는지 모를 때 쓰는 팝업. 주문 확정 팝업(saveFail)과 따로 둔다.
+  const [cartSaveFail, setCartSaveFail] = useState(null);
+  // 왜: 서버가 거절한 단순 실패 안내. 저장 여부 모름 팝업이 열려 있으면 열지 않는다.
+  const [qtyNotice, setQtyNotice] = useState(null);
   // 다시 보낼 때 같은 cart_id 와 보내기 직전 줄을 그대로 쓴다.
   const pendingRef = useRef(null);
   const [memoDraft, setMemoDraft] = useState(() => {
@@ -1045,6 +1061,9 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
           base = { ...cartAfterOrder(base, base.receipt || null), orderedFresh: false };
           saveMarketCart(base);
           setCart(base);
+          // 왜: 주문 뒤 비운 수량이 새 기준이다. 이전 방문 수량을 실패 되돌림에 쓰지 않는다.
+          savedQtyRef.current = { ...(base.qtys || {}) };
+          unsureRef.current = new Set();
           setLoaded(true);
           setFailed(false);
           freshHoldRef.current = false;
@@ -1061,6 +1080,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               console.warn('숨은 별도 물품 줄을 지우지 못했어요.', err);
             }
             base = applyServerCart(base, remote);
+            // 왜: 화면이 다시 생기면 서버 장바구니가 기준이라, 저장 여부 모름 표시는 여기서 새로 시작한다.
+            savedQtyRef.current = { ...(base.qtys || {}) };
             const landed = visits.find((item) => item.visit_id && item.visit_id === base.visitId);
             if (landed) setVisit(landed);
             saveMarketCart(base);
@@ -1147,17 +1168,17 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     const visitId = saved.visitId || visit?.visit_id;
     const quantity = Number(saved.qtys?.[productId] || 0);
     const itemId = saved.itemIds?.[productId];
-    if (!visitId) return;
+    if (!visitId) return null;
     if (quantity <= 0) {
       if (itemId) await deleteMarketCartItem(itemId);
       const itemIds = { ...(readMarketCart().itemIds || {}) };
       delete itemIds[productId];
       updateCart({ itemIds });
-      return;
+      return 0;
     }
     if (itemId) {
       await patchMarketCartItem(itemId, quantity);
-      return;
+      return quantity;
     }
     const added = await addMarketCartItem({ visitId, productId, quantity });
     const nextId = added?.cart_item_id || added?.item?.cart_item_id;
@@ -1165,6 +1186,132 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       ...(added?.cart_id ? { cartId: added.cart_id } : {}),
       ...(nextId ? { itemIds: { ...(readMarketCart().itemIds || {}), [productId]: nextId } } : {}),
     });
+    return quantity;
+  };
+
+  const showCartSaveFail = () => {
+    // 왜: 이미 떠 있으면 다시 열지 않는다. 여러 상품이 실패해도 팝업은 하나다.
+    if (cartSaveFailRef.current) return;
+    qtyNoticeRef.current = null;
+    setQtyNotice(null);
+    const next = { checking: false };
+    cartSaveFailRef.current = next;
+    setCartSaveFail(next);
+  };
+
+  const showQtyNotice = (notice) => {
+    // 왜: 저장 여부 모름 팝업이 우선이다. 둘을 동시에 열지 않는다.
+    if (cartSaveFailRef.current || qtyNoticeRef.current) return;
+    qtyNoticeRef.current = notice;
+    setQtyNotice(notice);
+  };
+
+  // 왜: [나중에 하기] 뒤에 다시 고르거나 장바구니를 열면, 다시 보내지 않고 서버 수량으로 맞춘다.
+  const alignUnsureToServer = () => {
+    if (!unsureRef.current.size) return Promise.resolve(true);
+    if (alignFlightRef.current) return alignFlightRef.current;
+    alignFlightRef.current = (async () => {
+      const visitId = readMarketCart().visitId || visit?.visit_id;
+      try {
+        const remote = await getMarketCart(visitId);
+        const applied = applyServerCart(readMarketCart(), remote);
+        const qtys = { ...(readMarketCart().qtys || {}) };
+        unsureRef.current.forEach((id) => {
+          const qty = serverQtyOf(remote, id);
+          qtys[id] = qty;
+          savedQtyRef.current[id] = qty;
+        });
+        unsureRef.current = new Set();
+        qtyErrorRef.current = '';
+        updateCart({
+          qtys,
+          itemIds: applied.itemIds,
+          ...(applied.cartId ? { cartId: applied.cartId } : {}),
+          ...(applied.visitId ? { visitId: applied.visitId } : {}),
+        });
+        return true;
+      } catch (err) {
+        if (isSessionEnded(err)) return false;
+        if (needsIdentity(err)) {
+          reopenIdentity('D-01');
+          return false;
+        }
+        qtyErrorRef.current = 'unknown';
+        showCartSaveFail();
+        return false;
+      } finally {
+        alignFlightRef.current = null;
+      }
+    })();
+    return alignFlightRef.current;
+  };
+
+  const commitQty = (productId, quantity) => {
+    const prevQty = Number(readMarketCart().qtys?.[productId] || 0);
+    const nextQty = Math.max(0, quantity);
+    // 왜(ISSUE-017 원인 3): 저장이 없는 첫 누름의 앞 수량만 기준으로 둔다. 이어 누르는 중간 값은 넣지 않는다.
+    if ((qtyInflightRef.current[productId] || 0) === 0 && savedQtyRef.current[productId] == null) {
+      savedQtyRef.current[productId] = prevQty;
+    }
+    updateCart({ qtys: { ...readMarketCart().qtys, [productId]: nextQty } });
+    if (!isMember()) return;
+    qtyInflightRef.current[productId] = (qtyInflightRef.current[productId] || 0) + 1;
+    const prev = qtyChainRef.current[productId] || Promise.resolve();
+    qtyChainRef.current[productId] = prev.then(async () => {
+      try {
+        // 왜: 앞 요청이 서버에 닿았는지 모르는데 새 줄(POST)을 또 보내면 같은 물건이 두 줄 생길 수 있다.
+        if (unsureRef.current.has(productId)) return;
+        const sent = await syncQty(productId);
+        if (typeof sent !== 'number') return;
+        savedQtyRef.current[productId] = sent;
+        if (!unsureRef.current.size && !cartSaveFailRef.current && !qtyNoticeRef.current) {
+          qtyErrorRef.current = '';
+        }
+      } catch (err) {
+        const kind = qtyFailureKind(err);
+        if (kind === 'session') return;
+        if (kind === 'identity') {
+          reopenIdentity('D-01');
+          return;
+        }
+        if (kind === 'ignore') return;
+        const shown = Number(readMarketCart().qtys?.[productId] || 0);
+        const saved = savedQtyRef.current[productId] ?? 0;
+        const stillThisAttempt = shown === nextQty;
+        if (kind === 'unknown') {
+          unsureRef.current.add(productId);
+          qtyErrorRef.current = 'unknown';
+          // 왜: 누른 수량을 되돌리지 않는다. 뒤에 줄 선 저장은 건너뛰므로 이 실패에서 팝업을 연다.
+          showCartSaveFail();
+          return;
+        }
+        // 왜: 마지막 시도만 화면을 바꾼다. 앞선 실패가 중간 수량으로 되돌리면 서버와 어긋난다.
+        if (!stillThisAttempt) return;
+        const back = nextQtyAfterFailure('failed', saved, shown);
+        updateCart({ qtys: { ...readMarketCart().qtys, [productId]: back } });
+        if (qtyErrorRef.current !== 'unknown') qtyErrorRef.current = 'failed';
+        showQtyNotice(failedQtyMessage(err));
+      } finally {
+        qtyInflightRef.current[productId] = Math.max(0, (qtyInflightRef.current[productId] || 1) - 1);
+      }
+    });
+  };
+
+  const setQty = (productId, quantity) => {
+    if (freshHoldRef.current) return;
+    // 왜: 확인 팝업이 떠 있는 동안 뒤의 [+]·[−]로 수량을 더 보내지 않는다.
+    if (cartSaveFailRef.current || qtyNoticeRef.current) return;
+    if (unsureRef.current.has(productId)) {
+      const shown = Number(readMarketCart().qtys?.[productId] || 0);
+      const delta = quantity - shown;
+      alignUnsureToServer().then((ok) => {
+        if (!ok || cartSaveFailRef.current) return;
+        const base = Number(readMarketCart().qtys?.[productId] || 0);
+        commitQty(productId, base + delta);
+      });
+      return;
+    }
+    commitQty(productId, quantity);
   };
 
   const chooseCategory = (key) => {
@@ -1174,39 +1321,98 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     setPage(0);
   };
 
-  const setQty = (productId, quantity) => {
-    if (freshHoldRef.current) return;
-    const prevQty = Number(readMarketCart().qtys?.[productId] || 0);
-    const nextQty = Math.max(0, quantity);
-    updateCart({ qtys: { ...readMarketCart().qtys, [productId]: nextQty } });
-    if (!isMember()) return;
-    const prev = qtyChainRef.current[productId] || Promise.resolve();
-    qtyChainRef.current[productId] = prev
-      .then(() => syncQty(productId))
-      .then(() => { qtyErrorRef.current = ''; })
-      .catch((err) => {
-        // 왜: 서버가 거절한 수량이 화면에 남으면, 장바구니를 열 때 그 상품만 사라진 것처럼 보인다. 10/15
-        const current = Number(readMarketCart().qtys?.[productId] || 0);
-        const stillThisAttempt = current === nextQty;
-        if (stillThisAttempt) {
-          updateCart({ qtys: { ...readMarketCart().qtys, [productId]: prevQty } });
-        }
-        // 세션이 끝났으면 전역 팝업이 대기 화면으로 보냈다.
-        if (isSessionEnded(err)) return;
-        if (needsIdentity(err)) {
-          reopenIdentity('D-01');
-          return;
-        }
-        if (!stillThisAttempt) return;
-        const message = err?.sentences?.[0] || '장바구니에 담지 못했어요.';
-        qtyErrorRef.current = message;
-        setError(message);
-      });
-  };
-
   const settleQty = async () => {
     await Promise.all(Object.values(qtyChainRef.current));
     return qtyErrorRef.current;
+  };
+
+  const recheckCartQty = async () => {
+    const checking = { checking: true };
+    cartSaveFailRef.current = checking;
+    setCartSaveFail(checking);
+    const unsureIds = [...unsureRef.current];
+    const screenQty = (id) => Number(readMarketCart().qtys?.[id] || 0);
+    const outcome = await recheckSave({
+      check: async () => {
+        const visitId = readMarketCart().visitId || visit?.visit_id;
+        const remote = await getMarketCart(visitId);
+        // 왜: 서버 줄 번호(cart_item_id)를 먼저 받아 두면, 다시 보낼 때 새 줄(POST) 대신 수량 바꾸기(PATCH)로 간다.
+        const applied = applyServerCart(readMarketCart(), remote);
+        updateCart({
+          itemIds: applied.itemIds,
+          ...(applied.cartId ? { cartId: applied.cartId } : {}),
+          ...(applied.visitId ? { visitId: applied.visitId } : {}),
+        });
+        const found = unsureIds.every((id) => serverQtyOf(remote, id) === screenQty(id));
+        return found ? true : null;
+      },
+      resend: async () => {
+        await Promise.all(unsureIds.map((id) => syncQty(id)));
+      },
+    });
+    if (outcome.kind === 'saved' || outcome.kind === 'sent') {
+      unsureRef.current = new Set();
+      unsureIds.forEach((id) => {
+        savedQtyRef.current[id] = screenQty(id);
+      });
+      qtyErrorRef.current = '';
+      cartSaveFailRef.current = null;
+      setCartSaveFail(null);
+      return;
+    }
+    if (outcome.kind === 'unknown') {
+      const next = { checking: false };
+      cartSaveFailRef.current = next;
+      setCartSaveFail(next);
+      return;
+    }
+    let server = null;
+    try {
+      const visitId = readMarketCart().visitId || visit?.visit_id;
+      server = await getMarketCart(visitId);
+    } catch {
+      server = null;
+    }
+    const qtys = { ...(readMarketCart().qtys || {}) };
+    unsureIds.forEach((id) => {
+      const qty = server ? serverQtyOf(server, id) : (savedQtyRef.current[id] ?? 0);
+      qtys[id] = qty;
+      savedQtyRef.current[id] = qty;
+    });
+    if (server) {
+      const applied = applyServerCart(readMarketCart(), server);
+      updateCart({
+        qtys,
+        itemIds: applied.itemIds,
+        ...(applied.cartId ? { cartId: applied.cartId } : {}),
+      });
+    } else {
+      updateCart({ qtys });
+    }
+    unsureRef.current = new Set();
+    cartSaveFailRef.current = null;
+    setCartSaveFail(null);
+    qtyErrorRef.current = 'failed';
+    showQtyNotice(failedQtyMessage(outcome.error));
+  };
+
+  const closeCartSaveFail = () => {
+    // 왜: 모르는 수량을 담긴 것처럼 두면 확인 화면 금액이 서버와 다를 수 있다.
+    const qtys = { ...(readMarketCart().qtys || {}) };
+    unsureRef.current.forEach((id) => {
+      qtys[id] = savedQtyRef.current[id] ?? 0;
+    });
+    updateCart({ qtys });
+    cartSaveFailRef.current = null;
+    setCartSaveFail(null);
+    // 왜: 팝업을 닫은 뒤 [고른 물건 확인하기]가 저장 오류로 막히지 않게, 조회는 그 버튼에서 다시 한다.
+    qtyErrorRef.current = '';
+  };
+
+  const closeQtyNotice = () => {
+    qtyNoticeRef.current = null;
+    setQtyNotice(null);
+    if (!unsureRef.current.size && !cartSaveFailRef.current) qtyErrorRef.current = '';
   };
 
   const lines = cartLines(products, cart);
@@ -1233,6 +1439,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const today = kstDate(new Date().toISOString());
 
   const goConfirm = async () => {
+    if (cartSaveFailRef.current || qtyNoticeRef.current) return;
+    if (!(await alignUnsureToServer())) return;
     if (await settleQty()) return;
     const saved = readMarketCart();
     // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 상품 줄만으로 신청 확인·장바구니를 가른다.
@@ -1249,6 +1457,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   };
 
   const openCart = async () => {
+    if (cartSaveFailRef.current || qtyNoticeRef.current) return;
+    if (!(await alignUnsureToServer())) return;
     if (await settleQty()) return;
     if (!isMember()) {
       goIfMember('D-02', { entry: 'market' });
@@ -1646,6 +1856,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     reorderBusyRef.current = true;
     setReorderBusy(true);
     try {
+      if (cartSaveFailRef.current || qtyNoticeRef.current) return;
+      if (!(await alignUnsureToServer())) return;
       reorderPlan.lines.forEach((line) => {
         const cur = Number(readMarketCart().qtys?.[line.product_id] || 0);
         const next = Math.max(cur, line.quantity);
@@ -1780,7 +1992,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             </>
           )}
           <div className="market-pick-actions">
-            <HelpPress className="market-pick-action" label="고른 물건 확인하기" disabled={totals.count === 0} onActivate={openCart} />
+            {/* 왜: 저장 여부를 모를 때는 화면 수량이 0이어도, 서버를 확인하러 장바구니를 연다. */}
+            <HelpPress className="market-pick-action" label="고른 물건 확인하기" disabled={totals.count === 0 && unsureRef.current.size === 0} onActivate={openCart} />
             <HelpPress className="market-pick-action" label="내 신청내역" onActivate={() => goIfMember('D-06', { entry: 'market' })} />
           </div>
           </div>
@@ -2114,6 +2327,19 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             checking={Boolean(saveFail?.checking)}
             onCheck={recheckOrder}
             onLater={closeSaveFail}
+          />
+          {/* 왜: 수량 저장만의 확인 팝업. 주문 확정 팝업과 같은 문구를 쓰되 상태는 따로 둔다. */}
+          <SaveFailedPopup
+            open={Boolean(cartSaveFail)}
+            checking={Boolean(cartSaveFail?.checking)}
+            onCheck={recheckCartQty}
+            onLater={closeCartSaveFail}
+          />
+          <MarketQtyNotice
+            open={Boolean(qtyNotice) && !cartSaveFail}
+            title={qtyNotice?.title}
+            body={qtyNotice?.body}
+            onClose={closeQtyNotice}
           />
         </div>
     </PhotoShell>
