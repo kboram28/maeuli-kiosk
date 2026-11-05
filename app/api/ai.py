@@ -381,10 +381,18 @@ class AIDateCheck(BaseModel):  # [AI 추가] 261104
     weekday: str       # 그 날의 실제 요일 ("토요일")
 
 
+class AIChip(BaseModel):  # [AI 추가] 261105 FE 요청 4번
+    text: str    # 칩 글자 ("11월 7일", "2개")
+    source: str  # heard = 말한 그대로 (연두 칩) / guessed = 덧붙이거나 바꾼 말 (회색 점선 칩)
+    type: str    # keywords 의 type 과 같다 (date_range / time / place / quantity / entity / notice_category)
+
+
 class AIKeywordsOut(BaseModel):
     text: str
     intent: str | None = None  # 그래프의 intent 이름 (NOTICE_BROWSE, MARKET_PURCHASE, PUMASI_APPLY ...). 알 수 없으면 null
     keywords: list[AIKeyword] = []
+    # [AI 추가] 261105 02 확인 단계 칩. 최대 3개, 지금 단계(요청 screen) 칸부터. keywords 는 그대로 둔다
+    chips: list[AIChip] = []
     # [AI 추가] 261104 FE 요청(키워드창 v2 날짜 규칙): 품앗이 모집 날짜를 02 확인 단계에서 미리 확인한다
     confirm_text: str | None = None  # 02 에서 읽을 문장. null 이면 지금처럼 소리 없이 칩만 ("11월 7일은 토요일이에요. 맞나요?")
     date_check: AIDateCheck | None = None  # 날짜와 요일이 다를 때만. 있으면 「아니」는 날짜만 다시 묻는다

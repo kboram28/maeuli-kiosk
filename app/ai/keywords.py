@@ -18,6 +18,7 @@ from typing import Optional
 from app.ai.nodes.fast_words import fast_text
 from app.ai.nodes.market import MARKET_CART_WORD_RE, MARKET_UNITS, is_market_reorder  # [AI 수정] 261104 is_market_reorder 추가
 from app.ai.nodes.notice_query import EXPLAIN_CUES, FIELD_CUES, NOTICE_GROUP_WORDS
+from app.ai.nodes import pumasi  # [AI 추가] 261105 칩의 「7일」 -> 「11월 7일」
 from app.ai.nodes.pumasi import request_date_check  # [AI 추가] 261104 02 확인 단계의 날짜 확인
 from app.ai.services.korean_number import KOREAN_NUMBER_PATTERN, normalize_korean_number
 
@@ -190,4 +191,61 @@ def extract_keywords(text: str, screen: Optional[str] = None) -> dict:
     result = {"intent": intent, "keywords": keywords, "confirm_text": None, "date_check": None, "date_invalid": False}
     if screen in PUMASI_REQUEST_SCREENS or intent == "PUMASI_REQUEST":
         result.update(request_date_check(text or "") or {})
+    result["chips"] = pick_chips(text or "", keywords, intent, screen)  # [AI 추가] 261105
     return result
+
+
+# ── 칩 ───────────────────────────────────────────── [AI 추가] 261105 FE 요청 4번 (키워드창 v2 02 확인 단계)
+MAX_CHIPS = 3
+NOT_CHIP_TYPES = {"domain"}  # 칩으로 만들지 않는 말: 기능 이름(품앗이·장터·공지). 동작 말(담기·취소·모집)은 애초에 keywords 에 없다 (11/04 결정)
+
+# 품앗이 모집 단계 화면마다 먼저 보여 줄 칸 (할 일은 아직 규칙으로 뽑지 않는다)
+STEP_CHIP_TYPES = {
+    "E-02": ("date_range",),
+    "E-03": ("time", "place"),
+    "E-03a": ("quantity",),
+}
+MARKET_CHIP_TYPES = ("entity", "quantity")
+
+def _chip(k: dict, text: str, source: str = "heard") -> dict:  # 장소, 시간은 이 칩으로 표헌 가능
+    # 장소: 「마을회관」은 PLACE_RE가 원문에서 찾은 낱말 그대로 칩
+    # 시간: 「오전」·「하루 종일」도 TIME_RE가 찾은 낱말 그대로 칩
+    return {"text": text, "source": source, "type": k["type"]}
+
+def _date_chip(k: dict, text: str, pumasi_request: bool) -> dict:  # 날짜 칩
+    # 모집할 때 "7일"만 말했으면 "11월 7일"로 월을 붙인다 -> 덧붙인 말(guessed). 
+    # "11월 7일"처럼 다 말하거나 "17일까지" 같은 마감 말은 그대로 heard
+    if pumasi_request:
+        m = pumasi.REQUEST_DAY_ONLY_RE.search(text, k["start"])
+        if m and m.start() == k["start"] and m.end() == k["end"]:
+            _, said = pumasi.day_only_date(int(m.group("od")), pumasi.now_kst().date())
+            return _chip(k, said, "guessed")
+    return _chip(k, k["word"])
+
+def _quantity_chip(k: dict, market: bool) -> dict:  # 수량 칩
+    # 장터는 말한 단위를 개수로 바꾼다 ("두 판" -> "2개") : 단위가 바뀌면 덧붙인 말(guessed)
+    # "세 개" -> "3개" : heard
+    if market and k["value"]:
+        count = re.match(r"\d+", k["value"]).group()
+        return _chip(k, f"{count}개", "heard" if k["value"].endswith("개") else "guessed")
+    return _chip(k, k["value"] or k["word"])
+
+# 02 확인 단계 칩. 최대 3개, 지금 단계 칸부터 (같은 단계 안에서는 말한 순서).
+def pick_chips(text: str, keywords: list[dict], intent: Optional[str], screen: Optional[str] = None) -> list[dict]:
+    # [{"text": 칩 글자, "source": "heard"(말한 그대로) | "guessed"(덧붙이거나 바꾼 말), "type": keywords 의 type}]
+    pumasi_request = screen in PUMASI_REQUEST_SCREENS or intent == "PUMASI_REQUEST"
+    market = (intent or "").startswith("MARKET") or (screen or "").startswith("D-")
+    first = STEP_CHIP_TYPES.get(screen) or (MARKET_CHIP_TYPES if market else ())
+
+    chips = []
+    for k in keywords:
+        if k["type"] in NOT_CHIP_TYPES:
+            continue
+        if k["type"] == "date_range":  # 날짜
+            chips.append(_date_chip(k, text, pumasi_request))
+        elif k["type"] == "quantity":  # 수량
+            chips.append(_quantity_chip(k, market))
+        else:  # 장소, 시간
+            chips.append(_chip(k, k["word"]))
+    chips.sort(key=lambda c: c["type"] not in first)  # 지금 단계 칸을 앞으로 (sort 는 순서를 지킨다)
+    return chips[:MAX_CHIPS]
