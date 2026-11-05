@@ -1,6 +1,10 @@
 import asyncio
 from contextlib import asynccontextmanager
 
+from app.core.log_time import install_log_time  # [AI 추가] 261105 docker 로그 줄마다 시각
+
+install_log_time()  # [AI 추가] 261105 다른 모듈이 import 되며 찍는 줄에도 시각이 붙게 가장 먼저 부른다
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text

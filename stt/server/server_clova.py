@@ -9,6 +9,13 @@ import grpc
 import nest_pb2
 import nest_pb2_grpc
 
+# [AI 추가] 261105 docker 로그 줄마다 시각(KST) — server/log_time.py (app/core/log_time.py 와 같은 파일)
+try:
+    from server.log_time import install_log_time
+except ImportError:  # server/ 안에서 바로 실행할 때
+    from log_time import install_log_time
+install_log_time()
+
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
 import subprocess  # 업로드 파일 → raw PCM 변환(ffmpeg)
@@ -142,6 +149,7 @@ async def transcribe(audio: UploadFile = File(...)):
         t_convert = time.perf_counter()  # [AI 추가] 261027 AI-029 계측: webm → PCM 변환 시간
         await run_in_threadpool(_to_pcm, temp_path, pcm_path)
         convert_ms = (time.perf_counter() - t_convert) * 1000  # [AI 추가] 261027
+        print(f"[stt timing] convert = {convert_ms / 1000:.2f}s", flush=True)  # [AI 추가] 261103 webm → PCM 변환 시간을 콘솔에서도 바로 보려고
 
         # docker compose logs -f api stt | findstr /C:"stt timing" 으로 시간 측정
         t0 = time.perf_counter()
