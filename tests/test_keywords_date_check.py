@@ -38,8 +38,13 @@ def test_request_words_without_screen():  # 화면 코드가 없어도 모집하
 @pytest.mark.parametrize("text, screen", [
     ("7일 수요일 품앗이 보여줘", "E-06"),  # 품앗이 목록: 「7일」 규칙을 쓰지 않는다
     ("31일", None),
-    ("7일 토요일", "E-02"),  # 요일이 맞으면 물을 것 없음
 ])
 def test_no_check(text, screen):
     out = kw.extract_keywords(text, screen=screen)
     assert out["confirm_text"] is None and out["date_check"] is None and out["date_invalid"] is False
+
+
+def test_matching_weekday_gets_plain_confirm():  # [AI 수정] 261105 요일이 맞으면 날짜는 묻지 않고 보통 확인 음성 (FE 요청 5-1)
+    out = kw.extract_keywords("7일 토요일", screen="E-02")
+    assert out["date_check"] is None and out["date_invalid"] is False
+    assert out["confirm_text"] == "11월 7일 토요일에 모집할까요?"
