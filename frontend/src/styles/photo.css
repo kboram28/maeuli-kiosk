@@ -316,7 +316,8 @@
 
 /* 784 면 '안내'까지 한 줄이다. 시안은 '예방접종' 다음에서 줄바꿈. 1168:9835 */
 .photo-shell .photo-idle-title {
-  width: 560px;
+  /* 왜: Figma S-01 제목 칸 784(카드 글 칸 전체). 560이면 「어르신 독감 예방접종 안내」가 두 줄로 넘어갔다(11/06) */
+  width: 784px;
   margin: 0;
   font-size: 56px;
   font-weight: var(--fw-bold);
@@ -4228,7 +4229,12 @@ button.my-card-open {
   margin: 0;
 }
 .photo-notice-row.is-line .photo-notice-view { position: absolute; top: 47px; right: 32px; }
-.photo-notice--board.is-feed .photo-notice-pager { height: 128px; margin-top: 22px; }
+.photo-notice--board.is-feed .photo-notice-pager {
+  /* 왜: Figma S-04h·S-04i·S-04ib·S-30 「목록 이동」 96,1474 · 888×128.
+     좌우 32 안쪽으로, 아래 18 띄워 아래 끝 1602 — 펼친 키워드 말풍선(1615~)과 겹치지 않게(11/06) */
+  height: 128px;
+  margin: 22px 32px 18px;
+}
 
 /* D-01 분류·상품 고르기. 좌표는 1080×1920 화면 기준이고, 판 안에서는 32, 464를 뺀 값이다. */
 .market-pick-host {
@@ -4745,16 +4751,17 @@ button.my-card-open {
 }
 
 .market-cart-popup {
+  /* 왜: Figma S-20 「팝업 / 장바구니」 64,460 · 952×1026(아래 끝 1486). 예전 400~1600은 위아래로 컸다(11/06) */
   position: absolute;
   left: 64px;
-  top: 400px;
+  top: 460px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 12px;
   width: 952px;
-  height: 1200px;
-  padding: 32px 48px 28px;
+  height: 1026px;
+  padding: 42px 48px 48px;
   overflow: hidden;
   border-radius: 28px;
   background: #fff;
@@ -5582,7 +5589,8 @@ button.my-card-open {
 
 .photo-shell .market-record-title {
   position: absolute;
-  top: 51px;
+  /* 왜: Figma S-24 제목 496(카드 위 464 + 32) · 11/06 */
+  top: 32px;
   left: 47px;
   width: 856px;
   max-width: 856px;
@@ -5596,20 +5604,22 @@ button.my-card-open {
 
 .market-record-list {
   position: absolute;
-  top: 153px;
+  /* 왜: Figma S-24 방문 카드 596~1448(480 + 20 + 352). 한 쪽뿐이면 칸 856을 다 쓰고, 여러 쪽이면 아래 76(쪽 넘김)을 비운다(PackedRows reserveWhenPaged · 11/06) */
+  top: 132px;
   left: 47px;
   display: flex;
   flex-direction: column;
   gap: 20px;
   width: 856px;
-  height: 716px;
+  height: 856px;
   overflow: hidden;
 }
 
 /* 왜: 공지 큰 버튼 대신 장바구니와 같은 56px 쪽 넘김. 카드·[닫기] 위치는 그대로 */
 .market-record-list-pager {
   position: absolute;
-  top: 905px;
+  /* 왜: 방문 카드 칸 아래 끝(988)에 붙인 쪽 넘김 — 여러 쪽일 때만 보인다 */
+  top: 932px;
   left: 47px;
   display: flex;
   align-items: center;
@@ -5742,7 +5752,8 @@ button.my-card-open {
 
 .market-record-close {
   position: absolute;
-  top: 1029px;
+  /* 왜: Figma S-24 [닫기] 1471(카드 위 464 + 1007) · 11/06 */
+  top: 1007px;
   left: 271px;
   display: flex;
   align-items: center;
@@ -6296,3 +6307,74 @@ body[data-ending='1'] * { pointer-events: none !important; }
 
 /* 11/02 PM-017: 목록 카드 가운데 칸에 규격 · 수량을 함께 쓰므로 빈 칸(3열)까지 넓혀 쓴다 */
 .photo-shell .market-record-line .market-record-unit { grid-column: 2 / 4; }
+
+/* ── S-20 장바구니 창 안쪽 자리 (Figma 764:5362 · 11/06) ──
+   제목 502 → 안내 586(32) → 물건 640 → (쪽) → 합계 1222(120) → 버튼 1366 · 아래 끝 1486 */
+.market-cart-popup .market-cart-guide {
+  /* 왜: Figma 안내 글자 32 · 제목과 6 띄움(gap 12 - 6) */
+  margin-top: -6px;
+  font-size: 32px;
+  line-height: 38px;
+}
+
+.market-cart-popup .market-cart-list {
+  /* 왜: 안내(또는 지난번 담김 줄)와 물건 사이 16 (gap 12 + 4) */
+  margin-top: 4px;
+}
+
+.market-cart-popup .market-cart-pager {
+  /* 왜: 물건 4줄(1156) 아래, 합계(1222) 위에 들어가게 버튼 높이를 줄이고 물건 칸에 4 띄워 붙인다(gap 12 - 8).
+     5가지부터 쪽 넘김이 떠도 합계 1222 · 버튼 1366이 그대로다(11/06 확인) */
+  height: 48px;
+  margin-top: -8px;
+}
+
+.market-cart-popup .market-cart-page {
+  height: 48px;
+}
+
+.market-cart-popup .market-cart-sum {
+  /* 왜: Figma 합계 칸 120 — 왼쪽 위 개수 · 왼쪽 아래 안내 · 오른쪽 총 금액. 버튼 위 24에 붙여 둔다(물건 수와 관계없이 같은 자리) */
+  box-sizing: border-box;
+  grid-template-columns: 1fr 296px;
+  grid-template-rows: auto 1fr;
+  height: 120px;
+  margin-top: auto;
+  padding: 12px 24px 16px 20px;
+  gap: 0 16px;
+}
+
+.market-cart-popup .market-cart-sum-left {
+  grid-column: 1;
+  grid-row: 1;
+  margin-top: 4px;
+  line-height: 36px;
+}
+
+.market-cart-popup .market-cart-sum-right {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+
+.market-cart-popup .market-cart-sum-label {
+  line-height: 32px;
+}
+
+.market-cart-popup .market-cart-sum-won {
+  line-height: 58px;
+}
+
+.market-cart-popup .market-cart-sum-note {
+  /* 왜: Figma 안내 22 · 왼쪽 칸 아래 */
+  grid-column: 1;
+  grid-row: 2;
+  align-self: end;
+  font-size: 22px;
+  line-height: 26px;
+}
+
+.market-cart-popup .market-cart-actions {
+  /* 왜: 합계와 버튼 사이 24 (gap 12 + 12) */
+  margin-top: 12px;
+}
+

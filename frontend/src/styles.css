@@ -4428,8 +4428,10 @@ button {
   height: 76px;
 }
 
-.notice-stage .help-popup--mine .help-mine-close .notice-ghost {
-  /* 10/29 Figma S-18c [닫기] 300×80 — 예전 270×104 가 새 규칙을 덮고 있어서 여기서 맞춘다 */
+.notice-stage .help-popup--mine .help-mine-close .notice-ghost,
+.help-mine-close .help-mine-close-btn.notice-ghost {
+  /* 10/29 Figma S-18c [닫기] 300×80 — 예전 270×104 가 새 규칙을 덮고 있어서 여기서 맞춘다
+     11/06: 내 품앗이(E-10)는 notice-stage·help-popup--mine 밖이라 위 줄이 안 걸렸다 → 버튼 클래스로도 잡는다 */
   width: 300px;
   min-width: 300px;
   min-height: 80px;

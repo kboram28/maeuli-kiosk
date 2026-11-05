@@ -318,3 +318,82 @@
   font-size: 36px;
   font-weight: 700;
 }
+
+/* ── 01 듣기 (Figma 부품 「01 듣기」 · 11/06) ──
+   윗줄 48,36 · 38 굵게 / 가운데 줄 48,104 · 34 보통 / 소리 막대 48,178 · 64×52 / 「듣는 중」 128,181 · 32 굵게 청록 */
+.kw-listen {
+  position: absolute;
+  inset: 0;
+  color: #1b3529;
+  font-family: 'Noto Sans KR', sans-serif;
+}
+
+.kw-listen p {
+  position: absolute;
+  left: 48px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.kw-listen-top {
+  top: 36px;
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 46px;
+}
+
+.kw-listen-middle {
+  top: 104px;
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 41px;
+}
+
+.kw-listen .kw-listen-status {
+  top: 181px;
+  left: 128px;
+  color: #064b57;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 38px;
+}
+
+.kw-listen-wave {
+  position: absolute;
+  left: 48px;
+  top: 178px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 64px;
+  height: 52px;
+}
+
+.kw-listen-wave i {
+  display: block;
+  width: 8px;
+  height: 52px;
+  border-radius: 4px;
+  background: #064b57;
+  transform-origin: center;
+  animation: kw-wave-bar 0.9s ease-in-out infinite;
+}
+
+/* 왜: Figma 막대 높이 20 · 38 · 52 · 38 · 20 */
+.kw-listen-wave i:nth-child(1),
+.kw-listen-wave i:nth-child(5) { height: 20px; }
+.kw-listen-wave i:nth-child(2),
+.kw-listen-wave i:nth-child(4) { height: 38px; animation-delay: 0.12s; }
+.kw-listen-wave i:nth-child(3) { animation-delay: 0.24s; }
+
+.kw-listen-wave.is-still i { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .kw-listen-wave i { animation: none; }
+}
+
+/* 왜: 듣는 동안 칩·문장 칸은 숨긴다(hidden 속성이 display 를 덮지 않게) */
+.kw-chips[hidden],
+.kw-sentence[hidden] {
+  display: none;
+}

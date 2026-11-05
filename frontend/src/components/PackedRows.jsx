@@ -20,7 +20,8 @@ function chunk(length, size) {
 }
 
 // 왜: 제목이 긴 공지가 있어도 스크롤 없이, 글자 손실 없이 모두 보이게
-export default function PackedRows({ items, maxPerPage, gap = FEED_ROW_GAP, page, className, renderRow, onLayout }) {
+// reserveWhenPaged: 여러 쪽일 때만 아래에 비워 둘 높이(쪽 넘김 자리). 한 쪽에 다 들어가면 칸 전체를 쓴다. 기본 0 = 예전 그대로
+export default function PackedRows({ items, maxPerPage, gap = FEED_ROW_GAP, page, className, renderRow, onLayout, reserveWhenPaged = 0 }) {
   const hostRef = useRef(null);
   const measureRef = useRef(null);
   const [groups, setGroups] = useState(() => chunk(items.length, maxPerPage));
@@ -35,7 +36,9 @@ export default function PackedRows({ items, maxPerPage, gap = FEED_ROW_GAP, page
       measure.inert = true;
       measure.style.width = `${host.clientWidth}px`;
       const heights = [...measure.children].map((node) => node.getBoundingClientRect().height);
-      const next = packByHeight(heights, limit, gap, maxPerPage);
+      let next = packByHeight(heights, limit, gap, maxPerPage);
+      // 왜: 한 쪽뿐이면 쪽 넘김이 안 보이니 그 자리까지 카드를 둔다(Figma S-24 · 11/06). 여러 쪽이면 쪽 넘김 자리를 빼고 다시 나눈다
+      if (reserveWhenPaged > 0 && next.length > 1) next = packByHeight(heights, limit - reserveWhenPaged, gap, maxPerPage);
       setGroups((prev) => (sameGroups(prev, next) ? prev : next));
       const safe = Math.min(Math.max(0, page), Math.max(0, next.length - 1));
       onLayout?.({ pages: Math.max(1, next.length), shown: (next[safe] || []).length });
@@ -45,7 +48,7 @@ export default function PackedRows({ items, maxPerPage, gap = FEED_ROW_GAP, page
     const watch = new ResizeObserver(read);
     watch.observe(host);
     return () => watch.disconnect();
-  }, [items, maxPerPage, gap, page, onLayout]);
+  }, [items, maxPerPage, gap, page, onLayout, reserveWhenPaged]);
 
   const count = Math.max(1, groups.length);
   const safe = Math.min(Math.max(0, page), count - 1);

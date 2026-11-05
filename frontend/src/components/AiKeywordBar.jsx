@@ -1,15 +1,28 @@
 // 말한 문장과 키워드를 보여 주고, 맞아요를 눌러야 AI 가 실행된다.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import textIcon from '../assets/photo/text.svg';
 import { coveringDialogOpen } from '../kiosk/dialogs';
 import { SIDE_MENU, on } from '../kiosk/events';
 import {
   KEYWORD_CHIPS_ONLY_SCREENS,
+  KEYWORD_CHUNK_MS,
   KEYWORD_LOCKED_SCREENS,
+  KEYWORD_SENTENCE_WIDTH,
+  LISTEN_GUIDES,
+  LISTEN_GUIDE_DEFAULT,
+  LISTEN_STATUS_LINE,
   LOW_CONFIDENCE_HEARD_LINE,
   LOW_CONFIDENCE_RETRY_TITLE,
 } from '../kiosk/ai/keywordConfig';
-import { chipTone, splitByKeywords, visibleChips } from '../kiosk/ai/keywordParts';
+import {
+  chipTone,
+  chipsForChunk,
+  sentenceChunks,
+  sentenceWords,
+  splitByKeywords,
+  visibleChips,
+  wordText,
+} from '../kiosk/ai/keywordParts';
 import {
   collapse,
   confirmYes,
@@ -94,6 +107,55 @@ function useKioskScreen() {
   return screen;
 }
 
+// 왜: 문장 폭을 화면과 같은 글꼴로 재서 조각을 나눈다. 캔버스가 없는 곳(시험)은 글자 수로 어림한다
+let measureContext;
+function measureText(text, bold) {
+  if (measureContext === undefined) {
+    try {
+      measureContext = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+    } catch {
+      measureContext = null;
+    }
+  }
+  if (!measureContext) return [...String(text)].length * 36;
+  measureContext.font = `${bold ? 700 : 400} 36px "Noto Sans KR", sans-serif`;
+  return measureContext.measureText(text).width;
+}
+
+/** 조각 하나를 그린다. 앞 조각이 아니면 앞에 「…」, 끝 조각이 아니면 뒤에 「…」 */
+function chunkNodes(chunk, index, count) {
+  const nodes = [];
+  if (index > 0) nodes.push('…');
+  chunk.words.forEach((word, at) => {
+    if (at > 0) nodes.push(' ');
+    word.pieces.forEach((piece, pieceAt) => {
+      nodes.push(piece.isKeyword
+        ? <span className="kw-word" key={`${at}-${pieceAt}`}>{piece.text}</span>
+        : <span key={`${at}-${pieceAt}`}>{piece.text}</span>);
+    });
+  });
+  if (index < count - 1) nodes.push('…');
+  return nodes;
+}
+
+/**
+ * 01 듣기 상태 — Figma 부품 「01 듣기」: 윗줄 안내(38 굵게) · 가운데 줄(34) · 소리 막대 + 「듣는 중」
+ * 왜: 무엇을 말하면 되는지 화면마다 알려 준다(11/06 결정)
+ */
+function ListenGuide({ screen, still }) {
+  const [top, middle] = LISTEN_GUIDES[screen] || LISTEN_GUIDE_DEFAULT;
+  return (
+    <div className="kw-listen">
+      <p className="kw-listen-top">{top}</p>
+      <p className="kw-listen-middle">{middle}</p>
+      <span className={`kw-listen-wave${still ? ' is-still' : ''}`} aria-hidden="true">
+        <i /><i /><i /><i /><i />
+      </span>
+      <p className="kw-listen-status">{LISTEN_STATUS_LINE}</p>
+    </div>
+  );
+}
+
 function sentenceNodes(bar) {
   if (bar.phase === 'confirm' || bar.phase === 'sent') {
     const text = bar.turn?.text || '';
@@ -175,7 +237,33 @@ export default function AiKeywordBar() {
   // 왜: 낮은 신뢰도 확인은 칩 없이 「제가 이렇게 들었어요」만 보여 준다(28번 2)
   const low = bar.turn?.lowConfidence === true && bar.phase === 'confirm';
   const retrying = bar.retry === true;
-  const shownChips = heard && !low ? visibleChips(chips) : { list: [], more: false };
+  const turnText = bar.turn?.text || '';
+  const turnKeywords = bar.turn?.keywords;
+  // 왜: 긴 말은 낱말 경계에서 조각으로 나눠 바꿔 보여 준다(26번 5 · 11/06). 칩만 보이는 화면·낮은 신뢰도는 나누지 않는다
+  const chunks = useMemo(() => (
+    heard && !low && !chipsOnly && turnText
+      ? sentenceChunks(sentenceWords(splitByKeywords(turnText, turnKeywords)), measureText, KEYWORD_SENTENCE_WIDTH)
+      : []
+  ), [heard, low, chipsOnly, turnText, turnKeywords]);
+  const paged = chunks.length > 1;
+  const [chunkAt, setChunkAt] = useState(0);
+  useEffect(() => {
+    // 왜: 새 문장이면 앞 조각부터
+    setChunkAt(0);
+  }, [turnText]);
+  useEffect(() => {
+    if (!paged || !bar.open) return undefined;
+    // 왜: 글자는 움직이지 않고 조각만 통째로 바꾼다. 끝 조각 다음은 다시 앞 조각
+    const timer = window.setInterval(() => setChunkAt((at) => (at + 1) % chunks.length), KEYWORD_CHUNK_MS);
+    return () => window.clearInterval(timer);
+  }, [paged, bar.open, chunks.length]);
+  const safeChunk = paged ? Math.min(chunkAt, chunks.length - 1) : 0;
+  const joined = paged ? chunks.map((chunk) => chunk.words.map(wordText).join(' ')).join(' ') : '';
+  const shownChips = heard && !low
+    ? (paged ? { list: chipsForChunk(chips, chunks[safeChunk], joined), more: false } : visibleChips(chips))
+    : { list: [], more: false };
+  // 왜: 다시 말하기(낮은 신뢰도)가 아닌 보통 듣기만 01 듣기 모양으로 바꾼다
+  const listening = bar.phase === 'listening' && !retrying && !low;
   const showYes = bar.phase === 'confirm' && bar.pending;
   const covered = dialogCovered || menuOpen;
 
@@ -199,7 +287,8 @@ export default function AiKeywordBar() {
         </button>
         <div className={`kw-panel${closing ? ' is-out' : ''}`}>
           <BubbleShape />
-          <div className="kw-chips">
+          {listening ? <ListenGuide screen={screen} still={reduced} /> : null}
+          <div className="kw-chips" hidden={listening}>
             {low ? (
               <p className="kw-heard">{LOW_CONFIDENCE_HEARD_LINE}</p>
             ) : retrying ? (
@@ -243,13 +332,13 @@ export default function AiKeywordBar() {
             </span>
           ) : null}
           {/* 왜: 칩만 보이는 화면은 원문 대신 「이렇게 들었어요」만 둔다 */}
-          <div className={`kw-sentence${chipsOnly && heard ? ' is-static' : ''}`}>
+          <div className={`kw-sentence${chipsOnly && heard ? ' is-static' : ''}`} hidden={listening}>
             {chipsOnly && heard
               ? <p className="kw-sentence-static">{chips.length > 0 ? '이렇게 들었어요' : ''}</p>
               : (
                 <SentenceLine quoted={heard}>
-                  {sentenceNodes(bar)}
-                  {shownChips.more ? '…' : ''}
+                  {paged ? chunkNodes(chunks[safeChunk], safeChunk, chunks.length) : sentenceNodes(bar)}
+                  {!paged && shownChips.more ? '…' : ''}
                 </SentenceLine>
               )}
           </div>

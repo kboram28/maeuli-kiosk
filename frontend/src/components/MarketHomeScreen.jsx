@@ -56,6 +56,7 @@ import {
   HISTORY_CARD_LINES,
   HISTORY_LIST_GAP,
   HISTORY_PAGE_SIZE,
+  HISTORY_PAGER_RESERVE,
   RECORD_DETAIL_PAGE_SIZE,
   pageWindow,
 } from '../kiosk/market/marketLine';
@@ -381,6 +382,7 @@ function HistoryPanel({
                 items={cards}
                 maxPerPage={HISTORY_PAGE_SIZE}
                 gap={HISTORY_LIST_GAP}
+                reserveWhenPaged={HISTORY_PAGER_RESERVE}
                 page={safeListPage}
                 className="market-record-list"
                 onLayout={onListLayout}

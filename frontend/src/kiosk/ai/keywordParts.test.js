@@ -67,3 +67,50 @@ describe('보이는 칩', () => {
     expect(chipTone({ source: 'other' })).toBe('lime');
   });
 });
+
+// ── 긴 말 조각 넘기기 (11/06) ────────────────────────────────────────────────
+import { chipsForChunk, sentenceChunks, sentenceWords, wordText } from './keywordParts';
+
+// 왜: 글자 수 × 36 으로 폭을 흉내 낸다(굵은 글자는 조금 더 넓게)
+const fakeMeasure = (text, bold) => [...text].length * (bold ? 38 : 36);
+
+describe('긴 말 조각', () => {
+  const LONG = '7일 수요일 마을회관 주변 제초 2명 모집하고 장갑, 모자 필요해';
+  const parts = splitByKeywords(LONG, [{ word: '7일', start: 0, end: 2 }]);
+
+  it('키워드와 붙은 글자는 한 낱말로 묶는다', () => {
+    const words = sentenceWords(splitByKeywords('7일에 제초', [{ word: '7일', start: 0, end: 2 }]));
+    expect(words.map(wordText)).toEqual(['7일에', '제초']);
+    expect(words[0].pieces.map((piece) => piece.isKeyword)).toEqual([true, false]);
+  });
+
+  it('칸에 다 들어가면 한 조각이다', () => {
+    const chunks = sentenceChunks(sentenceWords(splitByKeywords('독감 주사 공지 보여 줘', [])), fakeMeasure, 687);
+    expect(chunks).toHaveLength(1);
+  });
+
+  it('넘치면 낱말 경계에서 나누고, 조각을 이으면 원래 문장이다', () => {
+    const chunks = sentenceChunks(sentenceWords(parts), fakeMeasure, 687);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.map((chunk) => chunk.words.map(wordText).join(' ')).join(' ')).toBe(LONG);
+    // 왜: 「…」와 따옴표까지 넣어도 칸을 넘지 않아야 한다
+    chunks.forEach((chunk) => {
+      const text = chunk.words.map(wordText).join(' ');
+      expect(fakeMeasure(`「…${text}…」`, false)).toBeLessThanOrEqual(687 + 38 * 2);
+    });
+  });
+
+  it('조각 칩은 그 조각 칩부터, 모자라면 앞 조각 칩으로 채운다', () => {
+    const chips = [{ text: '7일' }, { text: '마을회관 주변 제초' }, { text: '2명' }, { text: '장갑' }, { text: '모자' }];
+    const joined = LONG;
+    const last = { start: joined.indexOf('2명'), end: joined.length };
+    expect(chipsForChunk(chips, last, joined).map((chip) => chip.text)).toEqual(['2명', '장갑', '모자']);
+    const first = { start: 0, end: joined.indexOf('2명') - 1 };
+    expect(chipsForChunk(chips, first, joined).map((chip) => chip.text)).toEqual(['7일', '마을회관 주변 제초']);
+  });
+
+  it('문장에 없는 칩(짐작한 말)은 첫 조각에 둔다', () => {
+    const chips = [{ text: '어르신 독감 예방접종 안내', source: 'guessed' }];
+    expect(chipsForChunk(chips, { start: 0, end: 5 }, '독감 주사 공지').map((chip) => chip.text)).toEqual(['어르신 독감 예방접종 안내']);
+  });
+});
