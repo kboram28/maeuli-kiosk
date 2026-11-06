@@ -1,5 +1,11 @@
 /* 사진 시안 공통 틀. 1080×1920. 노드 번호는 Figma 90_UIUX 제안. */
 
+:root {
+  /* 왜: 품앗이·공동구매 팝업 뒤 흐림을 한 값으로 맞춘다(25번 5 · 11/05) */
+  --popup-dim-bg: rgba(5, 36, 38, 0.14);
+  --popup-dim-blur: 32px;
+}
+
 /* 구간 테두리 8px를 빼야 사진이 화면 가득 찬다. */
 .kiosk-frame:has(.photo-shell) {
   border-width: 0;
@@ -246,6 +252,17 @@
   width: 736px;
 }
 
+/* 왜: 비회원 로그인 안내는 인사말 바로 아래. 키워드 말풍선과 겹치지 않게(25번 1 · 11/05)
+   회원 로그아웃 안내(.is-inset)는 대상이 아니다 → 아래 자리(top 1600) 그대로 (Figma S-00b · 11/05 보충) */
+.screen-A-05 .photo-note:not(.is-inset),
+.screen-A-10 .photo-note:not(.is-inset),
+.screen-E-01 .photo-note:not(.is-inset),
+.screen-D-00 .photo-note:not(.is-inset) {
+  top: 445px;
+  height: auto;
+  color: var(--maeuli-photo-header-fg);
+}
+
 /* 세로 카드 그림자. 대기 카드·홈 카드가 같이 쓴다. 1004:3443 */
 .photo-card-shadow {
   background: var(--maeuli-photo-card-bg);
@@ -299,7 +316,8 @@
 
 /* 784 면 '안내'까지 한 줄이다. 시안은 '예방접종' 다음에서 줄바꿈. 1168:9835 */
 .photo-shell .photo-idle-title {
-  width: 560px;
+  /* 왜: Figma S-01 제목 칸 784(카드 글 칸 전체). 560이면 「어르신 독감 예방접종 안내」가 두 줄로 넘어갔다(11/06) */
+  width: 784px;
   margin: 0;
   font-size: 56px;
   font-weight: var(--fw-bold);
@@ -342,15 +360,15 @@
   text-align: center;
 }
 
-/* 왼쪽 수정 시안: 제목 y283 · 안내 y490 · 카드 y689(위 72 아래 52) · 점 y1580 */
+/* 왼쪽 수정 시안: 제목 y283 · 안내 y490 · 카드 y665 · 점 y1525 */
 .screen-A-01 .photo-note {
   top: 490px;
   height: 168px;
   color: var(--maeuli-photo-header-fg);
 }
-.screen-A-01 .photo-idle-card { top: 689px; padding: 72px 48px 52px; }
-.screen-A-01 .photo-menu-plate { left: 79px; top: 673px; width: 926px; height: 892px; }
-.screen-A-01 .photo-dots { top: 1580px; }
+.screen-A-01 .photo-idle-card { top: 665px; padding: 72px 48px 52px; } /* 왜: 소식 카드를 24px 위로(25번 · 11/05) */
+.screen-A-01 .photo-menu-plate { left: 79px; top: 649px; width: 926px; height: 892px; } /* 왜: 카드와 같이 뒤 판을 올린다 */
+.screen-A-01 .photo-dots { top: 1525px; } /* 왜: 넘김 점을 1525에 둔다 */
 
 .photo-pill {
   display: flex;
@@ -1886,8 +1904,13 @@ button.my-card-open {
   height: 362px;
   padding: 16px 40px;
   overflow: hidden;
-  border-radius: 40px;
+  border-radius: 32px; /* 왜: 흰 카드 모서리 32(25번 5) */
   background: #fff;
+}
+
+.my-welfare.is-paged .my-welfare-list {
+  /* 왜: 쪽 이동 줄을 카드 안에 넣으면 높이가 72 늘어난다(25번 6) */
+  height: 434px;
 }
 
 .my-welfare-card {
@@ -1983,7 +2006,8 @@ button.my-card-open {
 /* 목록이 두 줄을 넘을 때만. 이전·다음은 목록과 맞춤 안내 사이에 둔다. */
 .my-welfare-pager {
   position: absolute;
-  top: 650px;
+  /* 왜: 관심 목록 카드(280+434) 맨 아래, 아래 여백 16 */
+  top: 626px;
   left: 32px;
   display: flex;
   align-items: center;
@@ -2003,7 +2027,8 @@ button.my-card-open {
   flex: 0 0 240px;
   width: 240px;
   margin: 0;
-  color: #fff;
+  /* 왜: 「1 / 3쪽」은 흰 카드 위에서 진하게 읽힌다 */
+  color: var(--maeuli-photo-header-fg);
   font-size: 36px;
   line-height: 48px;
   text-align: center;
@@ -2012,12 +2037,14 @@ button.my-card-open {
 /* 맞춤 안내 제목 64,940. 박스 64,1020 · 952×322. 더 보기 64,1380 · 952×128. */
 .my-welfare-tail {
   position: absolute;
-  top: 680px;
+  /* 왜: 관심 카드 아래에서 「맞춤 안내에 쓰는 정보」까지 32 */
+  top: 674px;
   left: 0;
   width: 952px;
 }
 
 .my-welfare.is-paged .my-welfare-tail {
+  /* 왜: 늘어난 카드(714) 아래 32 */
   top: 746px;
 }
 
@@ -2650,10 +2677,10 @@ button.my-card-open {
   background: transparent;
 }
 
-/* RUN007 — 로그인 안내는 y494. 세로 카드·뒤 판은 내 마을이(A-10)와 같다.
+/* RUN007 — 로그인 안내는 인사말 아래 y445(S-04 1847:28245). 세로 카드·뒤 판은 내 마을이(A-10)와 같다.
    카드 64,628 · 952×792. 판 45,579 · 988×892 · 모서리 161.6 · 레이어 블러 8 · 배경 블러 없음. */
 .screen-C-01 .photo-note {
-  top: 494px;
+  top: 445px; /* 왜: Figma 분류 메뉴의 Login note 와 같은 자리. 예전 494는 쉬운말과 57px 벌어졌다 */
   height: 128px;
   color: var(--maeuli-photo-header-fg);
 }
@@ -3087,8 +3114,8 @@ button.my-card-open {
   z-index: 5;
   width: 1080px;
   height: 1632px;
-  background: rgba(5, 36, 38, 0.14);
-  backdrop-filter: blur(5px);
+  background: var(--popup-dim-bg);
+  backdrop-filter: blur(var(--popup-dim-blur));
 }
 /* AI 상태(새싹·대기 중)는 가림막 위에 선명하게 */
 .idle-shell:has(.recruit-popup-scrim) .photo-ai { z-index: 6; }
@@ -3101,8 +3128,8 @@ button.my-card-open {
 .idle-shell:has(.recruit-popup.is-gear) .photo-brand { opacity: 1; }
 /* 함께하기 팝업 가림막. 시안 1080×1632 · rgba(5,36,38,.14) · 블러 16. 마을이 글자는 흐리게 남기고 새싹만 선명하다. */
 .recruit-popup-scrim.tg-popup-scrim {
-  background: rgba(5, 36, 38, 0.14);
-  backdrop-filter: blur(16px);
+  background: var(--popup-dim-bg);
+  backdrop-filter: blur(var(--popup-dim-blur));
 }
 .idle-shell:has(.tg-popup-scrim) .photo-brand { opacity: 1; }
 
@@ -3550,33 +3577,19 @@ button.my-card-open {
 .recruit-done .recruit-confirm-actions { margin-top: 28px; }                         /* y1188 */
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   품앗이 함께하기 RUN084~095 (10/19). 카드 64,540 · 952×1056 · 라운드 58
+   품앗이 함께하기. 카드 64,456 · 952×1120 · 모서리 32 (E-02와 같음)
    카드 안 좌표는 「카드 왼쪽 위 = 0,0」 기준. 시안 값 - (64, 540)
    ═══════════════════════════════════════════════════════════════════════════ */
 .idle-shell .photo-notice--together {
-  top: 540px;
-  height: 1056px;
+  /* 왜: 제목·박스 기준은 품앗이 모집 신청(E-02) 64,456 · 952×1120 · 모서리 32. 뒤 흐림판은 없다 */
+  top: 456px;
+  height: 1120px;
   padding: 0;
-  border-radius: 58px;
+  border-radius: 32px;
   background: #fff;
   box-shadow: 0 7px 10px rgba(0, 0, 0, 0.16);
 }
-/* 뒤 블러 판 32,508 · 1016×1120 · 라운드 72 */
-.idle-shell .photo-notice--together::before {
-  content: '';
-  position: absolute;
-  left: -32px;
-  top: -32px;
-  z-index: -1;
-  width: 1016px;
-  height: 1120px;
-  border-radius: 72px;
-  background: rgba(217, 217, 217, 0.1);
-  backdrop-filter: blur(48px);
-  filter: blur(16px);
-  pointer-events: none;
-}
-.tg-card { position: relative; width: 952px; height: 1056px; color: #1b3529; }
+.tg-card { position: relative; width: 952px; height: 1120px; color: #1b3529; }
 .tg-card p, .tg-popup p { margin: 0; }
 
 /* 공통 버튼 — 진한 바탕 흰 글자 42 Bold / is-light 흰 바탕 + 테두리 2 */
@@ -3642,8 +3655,9 @@ button.my-card-open {
 
 /* ── RUN089 빈 목록 ── */
 .tg-empty {
-  position: absolute; left: 32px; top: 86px; box-sizing: border-box;
-  width: 888px; height: 670px; padding-top: 68px; border-radius: 36px; background: #f7f4f1; text-align: center;
+  /* 왜: 0건 카드는 상태 팝업과 같이 화면 100,666 · 880×650 · 모서리 32 */
+  position: absolute; left: 36px; top: 210px; box-sizing: border-box;
+  width: 880px; height: 650px; padding-top: 68px; border-radius: 32px; background: #f7f4f1; text-align: center;
 }
 .tg-empty-count { height: 140px; color: #064b57; font-size: 84px; font-weight: 700; line-height: 140px; }
 .tg-empty-title { margin-top: 42px !important; height: 180px; font-size: 56px; font-weight: 700; line-height: 90px; white-space: pre-line; }
@@ -3661,20 +3675,21 @@ button.my-card-open {
 .tg-info-row { display: flex; align-items: center; width: 888px; height: 112px; border-radius: 22px; background: #f7f4f1; }
 .tg-info-row dt { flex: 0 0 190px; margin: 0 0 0 28px; color: #064b57; font-size: 40px; font-weight: 700; line-height: 80px; }
 .tg-info-row dd { flex: 0 0 640px; margin: 0 0 0 7px; font-size: 40px; line-height: 96px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tg-confirm-note { position: absolute; left: 32px; top: 760px; width: 888px; font-size: 40px; line-height: 70px; }
+.tg-confirm-note { position: absolute; left: 32px; top: 792px; width: 888px; font-size: 40px; line-height: 70px; } /* 왜: 위 칸과 아래 버튼 사이 가운데 */
 .tg-error { position: absolute; left: 32px; top: 840px; width: 888px; color: #c44747; font-size: 36px; line-height: 52px; }
 
 /* ── RUN088 신청 완료 ── */
 .tg-card--done { text-align: center; }
 .tg-done-mark {
-  position: absolute; left: 354px; top: 74px; box-sizing: border-box;
+  /* 왜: 완료 내용 묶음의 위·아래 여백을 같게 */
+  position: absolute; left: 354px; top: 108px; box-sizing: border-box;
   width: 244px; height: 244px; border: 2px solid #064b57; border-radius: 122px; background: #ebf5f0;
   color: #064b57; font-size: 150px; font-weight: 700; line-height: 240px;
 }
-.tg-done-title { position: absolute; left: 32px; top: 340px; width: 888px; font-size: 56px; font-weight: 700; line-height: 100px; }
-.tg-done-lines { position: absolute; left: 84px; top: 466px; display: flex; align-items: center; justify-content: center; width: 784px; height: 240px; font-size: 42px; line-height: 61px; white-space: pre-line; }
+.tg-done-title { position: absolute; left: 32px; top: 374px; width: 888px; font-size: 56px; font-weight: 700; line-height: 100px; }
+.tg-done-lines { position: absolute; left: 84px; top: 500px; display: flex; align-items: center; justify-content: center; width: 784px; height: 240px; font-size: 42px; line-height: 61px; white-space: pre-line; }
 .tg-done-status {
-  position: absolute; left: 276px; top: 755px; display: flex; align-items: center; justify-content: center;
+  position: absolute; left: 276px; top: 789px; display: flex; align-items: center; justify-content: center;
   width: 400px; height: 74px; border-radius: 32px; background: #ebf5f0;
   font-size: 38px; font-weight: 700; white-space: pre;
 }
@@ -3685,7 +3700,7 @@ button.my-card-open {
   top: 660px;
   width: 952px;
   height: 560px;
-  border-radius: 48px;
+  border-radius: 32px; /* 왜: 큰 팝업 모서리 32 */
   box-shadow: 0 8px 7px rgba(0, 0, 0, 0.16);
 }
 .tg-popup--plain.is-single {
@@ -3750,7 +3765,7 @@ button.my-card-open {
 .tg-popup > * { position: absolute; }
 
 /* RUN091·093·094·095 알림 팝업: 100,666 · 880×650 (버튼 2개면 100,616 · 880×740) */
-.tg-popup--status { left: 100px; top: 666px; width: 880px; height: 650px; border-radius: 56px; text-align: center; }
+.tg-popup--status { left: 100px; top: 666px; width: 880px; height: 650px; border-radius: 32px; text-align: center; } /* 왜: 상태 팝업 모서리 32 */
 .tg-popup--status.is-pair { top: 616px; height: 740px; }
 .tg-status-mark {
   left: 350px; top: 46px; box-sizing: border-box; width: 180px; height: 180px;
@@ -4214,7 +4229,12 @@ button.my-card-open {
   margin: 0;
 }
 .photo-notice-row.is-line .photo-notice-view { position: absolute; top: 47px; right: 32px; }
-.photo-notice--board.is-feed .photo-notice-pager { height: 128px; margin-top: 22px; }
+.photo-notice--board.is-feed .photo-notice-pager {
+  /* 왜: Figma S-04h·S-04i·S-04ib·S-30 「목록 이동」 96,1474 · 888×128.
+     좌우 32 안쪽으로, 아래 18 띄워 아래 끝 1602 — 펼친 키워드 말풍선(1615~)과 겹치지 않게(11/06) */
+  height: 128px;
+  margin: 22px 32px 18px;
+}
 
 /* D-01 분류·상품 고르기. 좌표는 1080×1920 화면 기준이고, 판 안에서는 32, 464를 뺀 값이다. */
 .market-pick-host {
@@ -4227,16 +4247,16 @@ button.my-card-open {
   left: 32px;
   top: 464px;
   width: 1016px;
-  height: 1149px;
+  height: 1112px; /* 왜: 아래 끝 1613 → 1576. 말풍선과 39px 띄운다 */
   box-sizing: border-box;
   border: 1px solid rgba(27, 53, 41, 0.12);
-  border-radius: 56px;
+  border-radius: 32px; /* 왜: 흰 박스 모서리 32 */
   background: rgba(255, 255, 255, 0.94);
 }
 
 .market-pick-steps {
   position: absolute;
-  top: 36px;
+  top: 22px; /* 왜: 위 여백 36 → 22. 이 아래로는 줄이지 않는다 */
   left: 0;
   width: 1016px;
   height: auto;
@@ -4279,7 +4299,7 @@ button.my-card-open {
 .market-pick-bag {
   position: absolute;
   left: 24px;
-  top: 221px;
+  top: 184px; /* 왜: 박스 37px를 줄 사이 간격으로 흡수. 카드 크기는 그대로 */
   display: flex;
   flex-direction: column;
   width: 968px;
@@ -4346,7 +4366,7 @@ button.my-card-open {
 .market-pick-yellow {
   position: absolute;
   left: 24px;
-  top: 431px;
+  top: 394px;
   display: flex;
   align-items: center;
   width: 720px;
@@ -4394,14 +4414,14 @@ button.my-card-open {
 .market-pick-grid {
   position: absolute;
   left: 24px;
-  top: 523px;
+  top: 486px;
   display: grid;
   grid-template-columns: 312px 312px 312px;
   gap: 16px;
 }
 
 .market-pick-grid.is-products {
-  top: 524px;
+  top: 487px;
 }
 
 .market-pick-cat,
@@ -4518,7 +4538,7 @@ button.my-card-open {
 .market-pick-fail {
   position: absolute;
   left: 24px;
-  top: 980px;
+  top: 943px;
   width: 968px;
   margin: 0;
   color: #1b3529;
@@ -4529,7 +4549,7 @@ button.my-card-open {
 
 .market-pick-pager {
   position: absolute;
-  top: 965px;
+  top: 928px;
   left: 0;
   display: flex;
   justify-content: center;
@@ -4567,7 +4587,7 @@ button.my-card-open {
 
 .market-pick-actions {
   position: absolute;
-  top: 1042px;
+  top: 1005px;
   left: 24px;
   display: flex;
   gap: 24px;
@@ -4597,7 +4617,7 @@ button.my-card-open {
 
 .market-pick-empty {
   position: absolute;
-  top: 523px;
+  top: 486px;
   left: 24px;
   width: 968px;
   min-height: 0;
@@ -4626,8 +4646,9 @@ button.my-card-open {
   position: absolute;
   inset: 0;
   z-index: 4;
-  border-radius: 56px;
-  background: rgb(154 160 165 / 55%);
+  border-radius: 32px; /* 왜: 상태 안내 가림 모서리 32 */
+  background: var(--popup-dim-bg);
+  backdrop-filter: blur(var(--popup-dim-blur));
 }
 
 .market-state-card {
@@ -4638,7 +4659,7 @@ button.my-card-open {
   height: 620px;
   box-sizing: border-box;
   border: 2px solid #bfd6c9;
-  border-radius: 28px;
+  border-radius: 32px; /* 왜: 상태 안내 카드 모서리 32 */
   background: rgba(247, 251, 245, 0.98);
   box-shadow: 0 8px 28px var(--c-ink-a16);
 }
@@ -4725,20 +4746,22 @@ button.my-card-open {
   position: absolute;
   inset: 0;
   z-index: 5;
-  background: rgb(154 160 165 / 55%);
+  background: var(--popup-dim-bg); /* 왜: 장바구니 뒤도 품앗이 팝업과 같은 흐림 */
+  backdrop-filter: blur(var(--popup-dim-blur));
 }
 
 .market-cart-popup {
+  /* 왜: Figma S-20 「팝업 / 장바구니」 64,460 · 952×1026(아래 끝 1486). 예전 400~1600은 위아래로 컸다(11/06) */
   position: absolute;
   left: 64px;
-  top: 400px;
+  top: 460px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 12px;
   width: 952px;
-  height: 1200px;
-  padding: 32px 48px 28px;
+  height: 1026px;
+  padding: 42px 48px 48px;
   overflow: hidden;
   border-radius: 28px;
   background: #fff;
@@ -5161,7 +5184,8 @@ button.my-card-open {
   z-index: 2;
   width: 1080px;
   height: 1370px;
-  background: rgba(10, 51, 51, 0.34);
+  background: var(--popup-dim-bg); /* 왜: 신청 확인 뒤도 같은 흐림막 */
+  backdrop-filter: blur(var(--popup-dim-blur));
 }
 
 /* 인사 글만 흐림막 아래로. 사이드 메뉴(z-index 3)는 카드 위에 남긴다. */
@@ -5178,7 +5202,7 @@ button.my-card-open {
   height: 936px;
   overflow: hidden;
   border: 1px solid #bfd6c9;
-  border-radius: 28px;
+  border-radius: 32px; /* 왜: 신청 확인 카드 모서리 32. 높이는 아래 끝이 1613이 아니라 그대로 */
   background: rgba(247, 251, 245, 0.98);
 }
 
@@ -5428,7 +5452,7 @@ button.my-card-open {
   height: 620px;
   overflow: hidden;
   border: 1px solid #bfd6c9;
-  border-radius: 28px;
+  border-radius: 32px; /* 왜: 신청 완료 카드 모서리 32. 높이는 그대로 */
   background: rgba(247, 251, 245, 0.98);
 }
 
@@ -5556,16 +5580,17 @@ button.my-card-open {
   top: 206px;
   box-sizing: border-box;
   width: 952px;
-  height: 1149px;
+  height: 1112px; /* 왜: 아래 끝 1613 → 1576 */
   overflow: hidden;
   border: 1px solid #bfd6c9;
-  border-radius: 28px;
+  border-radius: 32px; /* 왜: 신청내역 모서리 28 → 32 */
   background: rgba(247, 251, 245, 0.98);
 }
 
 .photo-shell .market-record-title {
   position: absolute;
-  top: 51px;
+  /* 왜: Figma S-24 제목 496(카드 위 464 + 32) · 11/06 */
+  top: 32px;
   left: 47px;
   width: 856px;
   max-width: 856px;
@@ -5579,20 +5604,22 @@ button.my-card-open {
 
 .market-record-list {
   position: absolute;
-  top: 153px;
+  /* 왜: Figma S-24 방문 카드 596~1448(480 + 20 + 352). 한 쪽뿐이면 칸 856을 다 쓰고, 여러 쪽이면 아래 76(쪽 넘김)을 비운다(PackedRows reserveWhenPaged · 11/06) */
+  top: 132px;
   left: 47px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px; /* 왜: marketLine.js HISTORY_GAP 과 같은 값 — 높이 계산이 맞아야 쪽 넘김과 안 겹친다 */
   width: 856px;
-  height: 716px;
+  height: 856px;
   overflow: hidden;
 }
 
 /* 왜: 공지 큰 버튼 대신 장바구니와 같은 56px 쪽 넘김. 카드·[닫기] 위치는 그대로 */
 .market-record-list-pager {
   position: absolute;
-  top: 905px;
+  /* 왜: 방문 카드 칸 아래 끝(988)에 붙인 쪽 넘김 — 여러 쪽일 때만 보인다 */
+  top: 932px;
   left: 47px;
   display: flex;
   align-items: center;
@@ -5725,7 +5752,8 @@ button.my-card-open {
 
 .market-record-close {
   position: absolute;
-  top: 1029px;
+  /* 왜: Figma S-24 [닫기] 1471(카드 위 464 + 1007) · 11/06 */
+  top: 1007px;
   left: 271px;
   display: flex;
   align-items: center;
@@ -5812,8 +5840,8 @@ button.my-card-open {
   left: 0;
   width: 1080px;
   height: 1632px;
-  background: rgba(5, 36, 38, 0.14);
-  backdrop-filter: blur(16px);
+  background: var(--popup-dim-bg);
+  backdrop-filter: blur(var(--popup-dim-blur));
   pointer-events: auto;
 }
 
@@ -6279,3 +6307,191 @@ body[data-ending='1'] * { pointer-events: none !important; }
 
 /* 11/02 PM-017: 목록 카드 가운데 칸에 규격 · 수량을 함께 쓰므로 빈 칸(3열)까지 넓혀 쓴다 */
 .photo-shell .market-record-line .market-record-unit { grid-column: 2 / 4; }
+
+/* ── S-20 장바구니 창 안쪽 자리 (Figma 764:5362 · 11/06) ──
+   제목 502 → 안내 586(32) → 물건 640 → (쪽) → 합계 1222(120) → 버튼 1366 · 아래 끝 1486 */
+.market-cart-popup .market-cart-guide {
+  /* 왜: Figma 안내 글자 32 · 제목과 6 띄움(gap 12 - 6) */
+  margin-top: -6px;
+  font-size: 32px;
+  line-height: 38px;
+}
+
+.market-cart-popup .market-cart-list {
+  /* 왜: 안내(또는 지난번 담김 줄)와 물건 사이 16 (gap 12 + 4) */
+  margin-top: 4px;
+}
+
+.market-cart-popup .market-cart-pager {
+  /* 왜: 물건 4줄(1156) 아래, 합계(1222) 위에 들어가게 버튼 높이를 줄이고 물건 칸에 4 띄워 붙인다(gap 12 - 8).
+     5가지부터 쪽 넘김이 떠도 합계 1222 · 버튼 1366이 그대로다(11/06 확인) */
+  height: 48px;
+  margin-top: -8px;
+}
+
+.market-cart-popup .market-cart-page {
+  height: 48px;
+}
+
+.market-cart-popup .market-cart-sum {
+  /* 왜: Figma 합계 칸 120 — 왼쪽 위 개수 · 왼쪽 아래 안내 · 오른쪽 총 금액. 버튼 위 24에 붙여 둔다(물건 수와 관계없이 같은 자리) */
+  box-sizing: border-box;
+  grid-template-columns: 1fr 296px;
+  grid-template-rows: auto 1fr;
+  height: 120px;
+  margin-top: auto;
+  padding: 12px 24px 16px 20px;
+  gap: 0 16px;
+}
+
+.market-cart-popup .market-cart-sum-left {
+  grid-column: 1;
+  grid-row: 1;
+  margin-top: 4px;
+  line-height: 36px;
+}
+
+.market-cart-popup .market-cart-sum-right {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+
+.market-cart-popup .market-cart-sum-label {
+  line-height: 32px;
+}
+
+.market-cart-popup .market-cart-sum-won {
+  line-height: 58px;
+}
+
+.market-cart-popup .market-cart-sum-note {
+  /* 왜: Figma 안내 22 · 왼쪽 칸 아래 */
+  grid-column: 1;
+  grid-row: 2;
+  align-self: end;
+  font-size: 22px;
+  line-height: 26px;
+}
+
+.market-cart-popup .market-cart-actions {
+  /* 왜: 합계와 버튼 사이 24 (gap 12 + 12) */
+  margin-top: 12px;
+}
+
+/* ── D-06 신청내역 접기·펼치기 (Figma S-24 · 11/06) ──
+   높이는 marketLine.js 숫자와 같아야 한다: 접힌 줄 96 · 간격 12 · 안내 36 · 물건 120 · 쪽 넘김 56 · 합계 40 */
+.market-record-row {
+  display: flex;
+  flex: 0 0 96px;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: 856px;
+  height: 96px;
+  margin: 0;
+  padding: 0 20px 0 28px;
+  border: 0;
+  border-radius: 20px;
+  background: #f5f5f5;
+  text-align: left;
+}
+
+.market-record-row.is-open {
+  /* 왜: 펼친 방문 머리 줄은 연한 초록으로 구별한다 */
+  background: #e4f1ea;
+}
+
+.market-record-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.photo-shell .market-record-row .market-record-when {
+  color: #1b3529;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 42px;
+  white-space: nowrap;
+}
+
+.photo-shell .market-record-row .market-record-sub {
+  margin-top: 2px;
+  color: #4d5f55;
+  font-size: 26px;
+  line-height: 32px;
+  white-space: nowrap;
+}
+
+.market-record-row.is-past .market-record-when {
+  color: #4d5f55;
+}
+
+/* 왜: ≡ 대신 화살표 + 글자(11/06 결정 — 왼쪽 아래 [메뉴]와 헷갈리지 않게) */
+.market-record-toggle {
+  display: flex;
+  flex: 0 0 168px;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  border: 2px solid #064b57;
+  border-radius: 28px;
+  background: #fff;
+  color: #064b57;
+  font-size: 28px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.market-record-row.is-open .market-record-toggle {
+  background: #064b57;
+  color: #fff;
+}
+
+.market-record-open {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.photo-shell .market-record-info {
+  height: 36px;
+  margin: 0;
+  padding-left: 12px;
+  color: #4d5f55;
+  font-size: 26px;
+  line-height: 36px;
+  white-space: nowrap;
+}
+
+.photo-shell .market-record-info.is-error {
+  color: var(--color-danger);
+  font-weight: 500;
+}
+
+.market-record-items {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.market-record-inner-pager {
+  height: 56px;
+}
+
+.market-record-inner-pager .market-cart-pager {
+  width: 100%;
+  height: 56px;
+}
+
+.photo-shell .market-record-sum {
+  height: 40px;
+  margin: 0;
+  padding-left: 12px;
+  color: #1b3529;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 40px;
+  white-space: nowrap;
+}
+

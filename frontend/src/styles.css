@@ -2863,12 +2863,12 @@ button {
 
 .help-result-veil {
   position: absolute;
-  top: 458px;
+  top: 456px; /* 왜: 결과 박스와 같은 자리 */
   left: 64px;
   z-index: 4;
   width: 952px;
   height: 1120px;
-  border-radius: 48px;
+  border-radius: 32px; /* 왜: 결과 상자 모서리와 맞춘다. 팝업이 열릴 때만 깔린다 */
   background: rgba(255, 255, 255, 0.26);
   backdrop-filter: blur(16px);
 }
@@ -2885,7 +2885,7 @@ button {
   margin: 0;
   padding: 42px 40px 52px;
   overflow: hidden;
-  border-radius: 48px;
+  border-radius: 32px; /* 왜: 결과 확인 팝업 모서리 32 */
   background: var(--maeuli-photo-white);
   box-shadow: 0 8px 7px rgba(0, 0, 0, 0.16);
   gap: 0;
@@ -2971,7 +2971,7 @@ button {
   margin: 0;
   padding: 36px 40px 40px;
   overflow: hidden;
-  border-radius: 48px;
+  border-radius: 32px; /* 왜: 빠진 분 팝업 모서리 32 */
   background: var(--maeuli-photo-white);
   box-shadow: 0 8px 7px rgba(0, 0, 0, 0.16);
   gap: 0;
@@ -3241,6 +3241,9 @@ button {
   /* 왜: 버튼 뒤 판은 버튼보다 넓어 팝업(64~1016) 좌우로 비친다. */
   left: 0;
   width: 952px;
+  /* 왜: 내 품앗이·결과 박스 뒤 흐림판은 없다. 배경블러 48 · 레이어블러 16을 끈다 */
+  backdrop-filter: none;
+  filter: none;
 }
 
 .help-scrim:has(.help-popup--mine),
@@ -3251,8 +3254,8 @@ button {
   width: 1080px;
   height: 1632px;
   padding: 0;
-  background: rgba(5, 36, 38, 0.14);
-  backdrop-filter: blur(16px);
+  background: var(--popup-dim-bg);
+  backdrop-filter: blur(var(--popup-dim-blur));
 }
 
 .help-scrim .help-scrim:has(.help-result) {
@@ -3264,7 +3267,7 @@ button {
 .help-popup.help-popup--mine,
 .help-popup.help-result {
   position: absolute;
-  top: 458px;
+  top: 456px; /* 왜: 모집 신청 박스와 같이 y 456 */
   left: 64px;
   width: 952px;
   height: 1120px;
@@ -3272,7 +3275,7 @@ button {
   margin: 0;
   padding: 32px 40px 36px;
   overflow: hidden;
-  border-radius: 48px;
+  border-radius: 32px; /* 왜: 내 품앗이·결과 박스 모서리 32 */
   background: var(--maeuli-photo-white);
   box-shadow: 0 8px 7px rgba(0, 0, 0, 0.16);
   gap: 0;
@@ -4425,8 +4428,10 @@ button {
   height: 76px;
 }
 
-.notice-stage .help-popup--mine .help-mine-close .notice-ghost {
-  /* 10/29 Figma S-18c [닫기] 300×80 — 예전 270×104 가 새 규칙을 덮고 있어서 여기서 맞춘다 */
+.notice-stage .help-popup--mine .help-mine-close .notice-ghost,
+.help-mine-close .help-mine-close-btn.notice-ghost {
+  /* 10/29 Figma S-18c [닫기] 300×80 — 예전 270×104 가 새 규칙을 덮고 있어서 여기서 맞춘다
+     11/06: 내 품앗이(E-10)는 notice-stage·help-popup--mine 밖이라 위 줄이 안 걸렸다 → 버튼 클래스로도 잡는다 */
   width: 300px;
   min-width: 300px;
   min-height: 80px;

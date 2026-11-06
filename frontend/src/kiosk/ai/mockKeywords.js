@@ -31,9 +31,9 @@ const FINDERS = [
   { type: 'place', re: /마을회관|감자밭/g },
   { type: 'notice_category', re: /버스 시간|이장님|면사무소|복지/g },
   { type: 'domain', re: /공동구매|장바구니|장터|품앗이|일손|공지/g },
-  { type: 'entity', re: /계란|라면|휴지/g },
+  { type: 'entity', re: /배추|계란|라면|휴지/g },
   // 왜: 「하나」는 단위가 없어 AI 도 수량으로 보지 않는다. 한·두·세·네·다섯 과 숫자만 잡는다
-  { type: 'quantity', re: /(한|두|세|네|다섯|\d+)\s*(판|봉지|명)/g },
+  { type: 'quantity', re: /(한|두|세|네|다섯|\d+)\s*(포기|판|봉지|명)/g },
   // 왜: 취소 후보 팝업에서 「2번」이라고 말해도 칩이 없어 무엇으로 들렸는지 볼 수 없었다(11/03 로컬 시험)
   // 왜 (?![지호]): 「2번지」(주소)·「2번호」 같은 말은 번호 고르기가 아니다
   { type: 'choice', re: /\d{1,2}\s*번째|\d{1,2}\s*번(?![지호])|(?:첫|두|세|네|다섯)\s*번째/g },
@@ -101,6 +101,34 @@ function collect(text) {
     if (!overlaps) kept.push(item);
   });
   return kept;
+}
+
+/** 키워드를 칩으로 바꾼다. 들은 말 그대로면 heard, 숫자·단위를 바꾸거나 화면 상품으로 짐작하면 guessed. */
+function chipsOf(keywords) {
+  const skip = new Set();
+  const chips = [];
+  const cabbage = keywords.find((item) => item.word === '배추');
+  const qty = keywords.find((item) => item.type === 'quantity');
+  if (cabbage && qty?.value) {
+    // 왜: 「배추 한 포기」를 「배추 1포기」로 고쳐 읽은 것은 짐작한 말이다
+    chips.push({ text: `배추 ${qty.value}`, source: 'guessed', type: 'entity' });
+    skip.add(cabbage);
+    skip.add(qty);
+  }
+  keywords.forEach((item) => {
+    if (skip.has(item) || item.word === '취소') return;
+    if (item.word === '계란') {
+      // 왜: 화면에 「계란 15구」가 있으면 들은 「계란」을 그 상품으로 짐작한다
+      chips.push({ text: '계란 15구', source: 'guessed', type: item.type });
+      return;
+    }
+    if (item.type === 'quantity' && item.value && item.value !== item.word) {
+      chips.push({ text: item.value, source: 'guessed', type: item.type });
+      return;
+    }
+    chips.push({ text: item.word, source: 'heard', type: item.type });
+  });
+  return chips;
 }
 
 const WEEKDAY_NAMES = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
@@ -187,6 +215,7 @@ export async function mockKeywords(text, { signal, now = new Date() } = {}) {
     text: spoken,
     intent: intentOf(spoken, keywords),
     keywords,
+    chips: chipsOf(keywords),
     ...(dateConfirm || {}),
   };
 }

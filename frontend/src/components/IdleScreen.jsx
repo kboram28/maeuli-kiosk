@@ -328,9 +328,11 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
   // 연타해도 세션 시작은 한 번만. busy 상태보다 먼저 잠근다.
   const loginLock = useRef(false);
   const hasSession = Boolean(getSessionToken());
+  const faceWatch = FACE_AUTO_ON && !hasSession && window.sessionStorage.getItem(FACE_PAUSED_KEY) !== '1';
+  const [faceChecking, setFaceChecking] = useState(faceWatch);
   // 세션이 없고 얼굴이 번호로 넘어간 상태가 아니면, 터치 없이 얼굴을 지켜본다.
   const faceAuto = useIdleFaceLogin({
-    enabled: FACE_AUTO_ON && !hasSession && window.sessionStorage.getItem(FACE_PAUSED_KEY) !== '1',
+    enabled: faceWatch && faceChecking,
     lockRef: loginLock,
   });
   const [slideHello, setSlideHello] = useState('마을공지');
@@ -340,6 +342,7 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
     event?.stopPropagation();
     if (loginLock.current) return;
     loginLock.current = true;
+    setFaceChecking(false);
     faceAuto.stop();
     // 손으로 누른 사람이 우선. 카메라가 같은 순간 결과를 내도 세션은 하나만 열린다.
     setLoginError('');
@@ -359,6 +362,15 @@ export default function IdleScreen({ fontSizeMode, onToggleFontSize }) {
       loginLock.current = false;
     }
   };
+
+  useEffect(() => {
+    if (!faceChecking) return undefined;
+    const root = document.querySelector('.photo-shell');
+    if (!root) return undefined;
+    // 왜: 확인 중 안내(172,1640)를 말풍선이 덮지 않게(26번 3 · 11/05)
+    root.setAttribute('data-keyword-lock', '');
+    return () => root.removeAttribute('data-keyword-lock');
+  }, [faceChecking]);
 
   useEffect(() => {
     let alive = true;

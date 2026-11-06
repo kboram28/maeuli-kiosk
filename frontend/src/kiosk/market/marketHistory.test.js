@@ -472,3 +472,62 @@ describe('장바구니 같은 상품', () => {
     expect(lines.map((line) => line.product.product_id)).toEqual(['ramen', 'egg']);
   });
 });
+
+// ── 신청내역 접기·펼치기 (11/06) ─────────────────────────────────────────────
+import { mergeVisitsByDay } from './marketHistory';
+import { HISTORY_AREA_H, HISTORY_GAP, HISTORY_PAGER_H, HISTORY_ROW_H, historyItemsPerPage, historyOpenHeight } from './marketLine';
+
+describe('같은 날 방문 합치기', () => {
+  const row = (id, name) => ({ item_id: id, product_name: name, quantity: 1, status: { code: 'REQUESTED' } });
+  it('같은 방문 날짜의 신청 두 건을 한 방문으로 합치고 합계를 더한다', () => {
+    const merged = mergeVisitsByDay([
+      { market_request_id: 'A', visit_id: 'X', visit_date: '2026-11-08', items: [row('a1', '쌀')], expected_total: { amount: 100 } },
+      { market_request_id: 'B', visit_id: 'VS-1', visit_date: '2026-11-08', items: [row('b1', '물')], expected_total: { amount: 50 } },
+      { market_request_id: 'C', visit_id: 'P', visit_date: '2026-10-30', items: [row('c1', '계란')] },
+    ], [{ visit_id: 'VS-1' }]);
+    expect(merged).toHaveLength(2);
+    expect(merged[0].items.map((item) => item.item_id)).toEqual(['a1', 'b1']);
+    expect(merged[0].expected_total).toEqual({ amount: 150 });
+    expect(merged[0].request_ids).toEqual(['A', 'B']);
+    // 왜: 마감 안내를 찾을 수 있게 일정에 있는 visit_id 를 머리로 쓴다
+    expect(merged[0].visit_id).toBe('VS-1');
+  });
+
+  it('한쪽 합계가 없으면 합계를 비워 줄마다 더한 값을 쓰게 한다', () => {
+    const merged = mergeVisitsByDay([
+      { visit_date: '2026-11-08', items: [], expected_total: { amount: 100 } },
+      { visit_date: '2026-11-08', items: [] },
+    ], []);
+    expect(merged[0].expected_total).toBeUndefined();
+  });
+});
+
+describe('펼친 방문 한 쪽 물건 수', () => {
+  const fits = (k, items, others, outerPaged) => historyOpenHeight(k, items > k) + others * (HISTORY_ROW_H + HISTORY_GAP)
+    <= HISTORY_AREA_H - (outerPaged ? HISTORY_PAGER_H + HISTORY_GAP : 0);
+
+  it('방문이 하나면 4개씩 보여 준다', () => {
+    expect(historyItemsPerPage({ items: 9, others: 0, outerPaged: false })).toBe(4);
+  });
+
+  it('다른 방문 줄이 많을수록 줄어들고, 언제나 칸 안에 들어간다', () => {
+    for (const others of [0, 1, 2, 3]) {
+      for (const outerPaged of [false, true]) {
+        for (const items of [1, 3, 4, 5, 9]) {
+          const k = historyItemsPerPage({ items, others, outerPaged });
+          expect(k).toBeGreaterThanOrEqual(1);
+          // 왜: 1개까지 줄여도 안 들어가는 경우는 없어야 한다(방문 4개 · 바깥 쪽 넘김 포함)
+          expect(fits(k, items, others, outerPaged)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('한 쪽 방문 3개 · 방문 쪽 넘김이 있어도 물건은 2개 이상 보인다', () => {
+    expect(historyItemsPerPage({ items: 9, others: 2, outerPaged: true })).toBeGreaterThanOrEqual(2);
+  });
+
+  it('물건이 적으면 그 수만큼만 쓴다', () => {
+    expect(historyItemsPerPage({ items: 2, others: 1, outerPaged: false })).toBe(2);
+  });
+});

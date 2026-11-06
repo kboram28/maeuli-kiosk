@@ -47,14 +47,37 @@
 }
 
 .kw-panel {
+  /* 왜: 바탕·테두리·꼬리는 AiKeywordBar 의 BubbleShape(SVG, Figma 부품 그대로)가 그린다.
+     이 상자는 자리(283,1615 · 771×273)만 잡아 안쪽 글자·버튼 좌표가 Figma 와 같게 된다(테두리 2px 밀림 없음) */
   position: absolute;
-  left: 276px;
-  top: 1640px;
-  width: 772px;
-  height: 248px;
+  left: 283px;
+  top: 1615px;
+  box-sizing: border-box;
+  width: 771px;
+  height: 273px;
   pointer-events: auto;
   transform-origin: right bottom;
   animation: kw-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.kw-panel::before {
+  /* 왜: Figma 말풍선의 배경 흐림 28(CSS 로는 blur 14px). 말풍선 모양대로만 뒤를 흐린다 */
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 771px;
+  height: 296px;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  clip-path: path('M707 0C742.346 0 771 28.6538 771 64V209C771 228.164 762.576 245.359 749.23 257.088C744.767 269.784 736.479 282.866 723.577 295.09C728.515 282.527 730.695 274.684 730.305 268.623C723.083 271.448 715.223 273 707 273H64C28.6538 273 1.36923e-07 244.346 0 209V64C0 28.6538 28.6538 0 64 0H707Z');
+}
+
+.kw-shape {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
 }
 
 .kw-panel.is-out {
@@ -71,30 +94,17 @@
   to { transform: translateY(40px) scale(0.2); opacity: 0; }
 }
 
-.kw-bubble {
-  position: absolute;
-  left: 0;
-  top: 0;
-  pointer-events: none;
-}
-
 .kw-layer.is-covered {
   display: none;
 }
 
 .kw-chips {
   position: absolute;
-  left: 86px;
-  top: 35px;
-  width: 461px;
-  height: 78px;
+  left: 40px;
+  top: 22px;
+  right: 40px;
+  height: 64px;
   overflow: hidden;
-}
-
-.kw-chips.is-overflow {
-  /* 왜: 창을 넘을 때만 왼쪽이 빠져나가는 것처럼 흐리게 한다 */
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 100%);
 }
 
 .kw-chip-row {
@@ -102,9 +112,7 @@
   display: flex;
   gap: 12px;
   width: max-content;
-  height: 78px;
-  /* 왜: 흐르는 문장과 같이 칩도 왼쪽으로 밀려가는 느낌을 주기 위해 */
-  transition: transform 240ms ease-out;
+  height: 64px;
 }
 
 .kw-chip {
@@ -113,38 +121,33 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  height: 78px;
+  height: 64px;
   min-width: 0;
-  padding: 0 28px;
-  border-radius: 28px;
+  /* 왜: Figma 칩 좌우 여백 24(11/05 대조) */
+  padding: 0 24px;
+  border-radius: 32px;
   font-family: 'Noto Sans KR', sans-serif;
-  font-size: 36px;
+  font-size: 30px;
   font-weight: 700;
-  line-height: 78px;
+  line-height: 64px;
   white-space: nowrap;
-  animation: kw-chip-in 200ms ease-out;
-  transition: background-color 200ms, color 200ms;
 }
 
-@keyframes kw-chip-in {
-  from { opacity: 0; transform: translateX(16px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
-.kw-chip.is-edge {
-  /* 왜: 창 가장자리에 걸려 빠져나가는 중으로 보이게 */
-  opacity: 0.4;
-  animation: none;
-}
-
-.kw-heard {
+.kw-heard,
+.kw-lead {
   margin: 0;
-  height: 78px;
+  height: 64px;
   color: #405247;
   font-family: 'Noto Sans KR', sans-serif;
-  font-size: 32px;
+  font-size: 30px;
   font-weight: 500;
-  line-height: 78px;
+  line-height: 64px;
+}
+
+.kw-lead {
+  position: absolute;
+  left: 44px;
+  top: 22px;
 }
 
 .kw-chip.is-lime {
@@ -158,42 +161,67 @@
 }
 
 .kw-yes,
-.kw-fold {
+.kw-retry {
   position: absolute;
-  left: 563px;
+  top: 172px;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 188px;
+  width: 337px;
   height: 78px;
   padding: 0;
+  /* 왜: Figma [맞아요]·[다시 말할게요] 모서리 28(11/05 대조) */
   border-radius: 28px;
   font-family: 'Noto Sans KR', sans-serif;
   font-size: 32px;
+  font-weight: 700;
   line-height: 78px;
 }
 
 .kw-yes {
-  top: 35px;
+  left: 40px;
   border: 0;
   background: #064b57;
   color: #fff;
-  font-weight: 700;
 }
 
-.kw-fold {
-  top: 135px;
-  border: 2px solid rgba(6, 75, 87, 0.28);
-  background: rgba(255, 255, 255, 0.38);
+.kw-retry {
+  left: 394px;
+  border: 3px solid #064b57;
+  background: #fff;
   color: #064b57;
-  font-weight: 500;
 }
 
-/* 왜: 다시 말하는 동안 오른쪽 막대 5개. 시안 2765:24362 의 601,82 · 112×84 */
+.kw-close {
+  position: fixed;
+  left: 994px;
+  top: 1575px;
+  width: 80px;
+  height: 80px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 40px;
+  background: #d0f52a;
+  pointer-events: auto;
+  /* 왜: JSX 에서 말풍선보다 앞에 있어 말풍선이 아래쪽을 덮었다. Figma 처럼 말풍선 위에 다 보이게 */
+  z-index: 1;
+}
+
+.kw-close img {
+  position: absolute;
+  left: 17px;
+  top: 17px;
+  width: 46px;
+  height: 46px;
+  /* 왜: 접힘 동그라미와 같이 아이콘 선을 어두운 색으로 보이게 한다 */
+  filter: brightness(0.2);
+}
+
+/* 왜: 다시 말하는 동안 칩 줄 오른쪽에 막대 5개. 문장·버튼을 가리지 않게 */
 .kw-wave {
   position: absolute;
-  left: 601px;
-  top: 82px;
+  left: 560px;
+  top: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -248,46 +276,124 @@
 }
 
 .kw-sentence {
+  /* 왜: Figma 「가운데 줄 / 들은 문장 (한 줄)」 44,98 · 높이 43 · 36 Regular(키워드만 36 Bold) · #1b3529.
+     흐르지 않고 멈춰 있어 양끝 흐림(mask)도 없앴다(26번 5 · 11/05 A안) */
   position: absolute;
-  left: 21px;
-  top: 135px;
-  width: 520px;
-  height: 78px;
+  left: 44px;
+  top: 98px;
+  width: 687px;
+  height: 43px;
   overflow: hidden;
   color: #1b3529;
   font-family: 'Noto Sans KR', sans-serif;
-  font-size: 44.1px;
-  font-weight: 500;
-  line-height: 78px;
+  font-size: 36px;
+  font-weight: 400;
+  line-height: 43px;
   white-space: nowrap;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 43%, #000 57%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 43%, #000 57%, transparent 100%);
 }
 
-/* 왜: .kw-sentence 는 양끝 흐림 mask 가 있어(0~43%·57~100% 투명) 오른쪽에 붙인 글자가 흐려진다. 칩만 보이는 화면은 흐르지 않으니 mask 를 끈다 */
-.kw-sentence.is-static { -webkit-mask-image: none; mask-image: none; }
-/* 왜: 칩만 보이는 화면(D-06)의 문장 칸 — 흐르지 않고 오른쪽에 붙인다. Figma S-24k */
+/* 왜: 칩만 보이는 화면(D-06)의 문장 칸 — 오른쪽에 붙인다. Figma S-24k */
 .kw-sentence-static { margin: 0; height: 100%; display: flex; align-items: center; justify-content: flex-end; }
 
-.kw-track {
-  position: relative;
+/* 왜: 「 + 문장 + 」 한 줄. 문장만 줄어들며 끝이 「…」로 잘리고, 따옴표는 잘리지 않는다 */
+.kw-line {
   display: flex;
   align-items: center;
-  width: max-content;
-  height: 78px;
-  will-change: transform;
+  max-width: 100%;
+  height: 43px;
 }
 
-.kw-chunk {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  height: 78px;
+.kw-q {
+  flex: 0 0 auto;
+}
+
+.kw-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .kw-word {
-  color: #064b57;
-  font-size: 46px;
+  font-size: 36px;
   font-weight: 700;
+}
+
+/* ── 01 듣기 (Figma 부품 「01 듣기」 · 11/06) ──
+   윗줄 48,36 · 38 굵게 / 가운데 줄 48,104 · 34 보통 / 소리 막대 48,178 · 64×52 / 「듣는 중」 128,181 · 32 굵게 청록 */
+.kw-listen {
+  position: absolute;
+  inset: 0;
+  color: #1b3529;
+  font-family: 'Noto Sans KR', sans-serif;
+}
+
+.kw-listen p {
+  position: absolute;
+  left: 48px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.kw-listen-top {
+  top: 36px;
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 46px;
+}
+
+.kw-listen-middle {
+  top: 104px;
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 41px;
+}
+
+.kw-listen .kw-listen-status {
+  top: 181px;
+  left: 128px;
+  color: #064b57;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 38px;
+}
+
+.kw-listen-wave {
+  position: absolute;
+  left: 48px;
+  top: 178px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 64px;
+  height: 52px;
+}
+
+.kw-listen-wave i {
+  display: block;
+  width: 8px;
+  height: 52px;
+  border-radius: 4px;
+  background: #064b57;
+  transform-origin: center;
+  animation: kw-wave-bar 0.9s ease-in-out infinite;
+}
+
+/* 왜: Figma 막대 높이 20 · 38 · 52 · 38 · 20 */
+.kw-listen-wave i:nth-child(1),
+.kw-listen-wave i:nth-child(5) { height: 20px; }
+.kw-listen-wave i:nth-child(2),
+.kw-listen-wave i:nth-child(4) { height: 38px; animation-delay: 0.12s; }
+.kw-listen-wave i:nth-child(3) { animation-delay: 0.24s; }
+
+.kw-listen-wave.is-still i { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .kw-listen-wave i { animation: none; }
+}
+
+/* 왜: 듣는 동안 칩·문장 칸은 숨긴다(hidden 속성이 display 를 덮지 않게) */
+.kw-chips[hidden],
+.kw-sentence[hidden] {
+  display: none;
 }

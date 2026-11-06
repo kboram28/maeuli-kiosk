@@ -11,6 +11,7 @@ import {
   resetKeywordBar,
   dropLowConfidence,
   retryLowConfidence,
+  retryPending,
   showListening,
   showRecognizing,
 } from './keywordStore';
@@ -98,6 +99,21 @@ describe('키워드 확인 상태', () => {
     expect(bar.turn).toBeNull();
     expect(bar.pending).toBe(false);
     await expect(pending).resolves.toEqual({ kind: 'retry' });
+  });
+
+  it('다시 말할게요는 확인을 dropped 로 끝내고 문장을 지운다', async () => {
+    const pending = askConfirm(turn);
+    expect(retryPending()).toBe(true);
+    await expect(pending).resolves.toBe('dropped');
+    const bar = getKeywordBar();
+    expect(bar.turn).toBeNull();
+    expect(bar.pending).toBe(false);
+    expect(bar.retry).toBe(false);
+  });
+
+  it('기다리지 않을 때 다시 말할게요는 실패로 세지 않고 무시한다', () => {
+    expect(retryPending()).toBe(false);
+    expect(getKeywordBar().phase).toBe('empty');
   });
 
   it('낮은 신뢰도가 아닌 확인에서는 다시 말하기를 무시한다', async () => {

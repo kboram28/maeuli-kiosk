@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chipLabel, chipState, revealedCountAt, splitByKeywords } from './keywordParts';
+import { chipLabel, chipTone, splitByKeywords, visibleChips } from './keywordParts';
 
 const NOTICE = '이번 주 이장님 공지가 뭐야?';
 const NOTICE_KEYWORDS = [
@@ -50,39 +50,67 @@ describe('칩 글자', () => {
   });
 });
 
-describe('칩 상태', () => {
-  it('나타난 개수에 따라 숨김·라임·청록을 정한다', () => {
-    expect(chipState(0, 0)).toBe('hidden');
-    expect(chipState(0, 1)).toBe('lime');
-    expect(chipState(0, 2)).toBe('teal');
-    expect(chipState(1, 2)).toBe('lime');
-    expect(chipState(2, 2)).toBe('hidden');
+describe('보이는 칩', () => {
+  const chips = ['배추', '계란', '라면', '휴지'].map((text) => ({ text, source: 'heard' }));
+
+  it('4개면 앞 3개만 보이고 더 있음을 알린다', () => {
+    expect(visibleChips(chips)).toEqual({ list: chips.slice(0, 3), more: true });
+  });
+
+  it('2개면 더 없음을 알린다', () => {
+    expect(visibleChips(chips.slice(0, 2))).toEqual({ list: chips.slice(0, 2), more: false });
+  });
+
+  it('짐작한 말은 청록, 들은 말은 라임', () => {
+    expect(chipTone({ source: 'heard' })).toBe('lime');
+    expect(chipTone({ source: 'guessed' })).toBe('teal');
+    expect(chipTone({ source: 'other' })).toBe('lime');
   });
 });
 
-describe('문장 창에 들어온 키워드 수', () => {
-  const spans = [40, 330, 420, 610, 700].map((right, index) => ({ index, right }));
+// ── 긴 말 조각 넘기기 (11/06) ────────────────────────────────────────────────
+import { chipsForChunk, sentenceChunks, sentenceWords, wordText } from './keywordParts';
 
-  it('오른쪽 끝이 520px 창 안으로 들어온 개수를 센다', () => {
-    const base = { windowWidth: 520, spans, total: 5 };
-    expect(revealedCountAt({ ...base, trackX: 520 })).toBe(0);
-    expect(revealedCountAt({ ...base, trackX: 150 })).toBe(2);
-    expect(revealedCountAt({ ...base, trackX: 0 })).toBe(3);
-    expect(revealedCountAt({ ...base, trackX: -200 })).toBe(5);
+// 왜: 글자 수 × 36 으로 폭을 흉내 낸다(굵은 글자는 조금 더 넓게)
+const fakeMeasure = (text, bold) => [...text].length * (bold ? 38 : 36);
+
+describe('긴 말 조각', () => {
+  const LONG = '7일 수요일 마을회관 주변 제초 2명 모집하고 장갑, 모자 필요해';
+  const parts = splitByKeywords(LONG, [{ word: '7일', start: 0, end: 2 }]);
+
+  it('키워드와 붙은 글자는 한 낱말로 묶는다', () => {
+    const words = sentenceWords(splitByKeywords('7일에 제초', [{ word: '7일', start: 0, end: 2 }]));
+    expect(words.map(wordText)).toEqual(['7일에', '제초']);
+    expect(words[0].pieces.map((piece) => piece.isKeyword)).toEqual([true, false]);
   });
 
-  it('문장에 없는 키워드는 앞 키워드와 함께 센다', () => {
-    const withGap = [
-      { index: 0, right: 40 },
-      { index: 2, right: 420 },
-    ];
-    expect(revealedCountAt({ trackX: 150, windowWidth: 520, spans: withGap, total: 3 })).toBe(2);
-    expect(revealedCountAt({ trackX: 0, windowWidth: 520, spans: withGap, total: 3 })).toBe(3);
-    expect(revealedCountAt({
-      trackX: 0,
-      windowWidth: 520,
-      spans: [{ index: 1, right: 40 }],
-      total: 2,
-    })).toBe(0);
+  it('칸에 다 들어가면 한 조각이다', () => {
+    const chunks = sentenceChunks(sentenceWords(splitByKeywords('독감 주사 공지 보여 줘', [])), fakeMeasure, 687);
+    expect(chunks).toHaveLength(1);
+  });
+
+  it('넘치면 낱말 경계에서 나누고, 조각을 이으면 원래 문장이다', () => {
+    const chunks = sentenceChunks(sentenceWords(parts), fakeMeasure, 687);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.map((chunk) => chunk.words.map(wordText).join(' ')).join(' ')).toBe(LONG);
+    // 왜: 「…」와 따옴표까지 넣어도 칸을 넘지 않아야 한다
+    chunks.forEach((chunk) => {
+      const text = chunk.words.map(wordText).join(' ');
+      expect(fakeMeasure(`「…${text}…」`, false)).toBeLessThanOrEqual(687 + 38 * 2);
+    });
+  });
+
+  it('조각 칩은 그 조각 칩부터, 모자라면 앞 조각 칩으로 채운다', () => {
+    const chips = [{ text: '7일' }, { text: '마을회관 주변 제초' }, { text: '2명' }, { text: '장갑' }, { text: '모자' }];
+    const joined = LONG;
+    const last = { start: joined.indexOf('2명'), end: joined.length };
+    expect(chipsForChunk(chips, last, joined).map((chip) => chip.text)).toEqual(['2명', '장갑', '모자']);
+    const first = { start: 0, end: joined.indexOf('2명') - 1 };
+    expect(chipsForChunk(chips, first, joined).map((chip) => chip.text)).toEqual(['7일', '마을회관 주변 제초']);
+  });
+
+  it('문장에 없는 칩(짐작한 말)은 첫 조각에 둔다', () => {
+    const chips = [{ text: '어르신 독감 예방접종 안내', source: 'guessed' }];
+    expect(chipsForChunk(chips, { start: 0, end: 5 }, '독감 주사 공지').map((chip) => chip.text)).toEqual(['어르신 독감 예방접종 안내']);
   });
 });

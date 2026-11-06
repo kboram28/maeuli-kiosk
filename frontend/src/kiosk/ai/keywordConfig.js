@@ -6,7 +6,7 @@ export const KEYWORD_CONFIRM_ON = import.meta.env.VITE_KEYWORD_CONFIRM !== 'fals
 // 'mock' 은 임시 규칙, 'api' 는 서버. 회신 전에는 mock 이 기본이다.
 export const KEYWORD_SOURCE = import.meta.env.VITE_KEYWORD_SOURCE || 'mock';
 
-// 왜: AI가 확정한 주소다. POST, 본문 { text }, 세션 토큰은 붙이지 않는다
+// 왜: AI가 확정한 주소다. POST, 본문 { text, screen }, 세션 토큰은 붙이지 않는다
 export const KEYWORD_PATH = '/api/ai/keywords';
 
 // 왜: 이보다 늦으면 키워드 없이 문장만 보여 준다
@@ -19,16 +19,24 @@ export const CONFIRM_NO_WORDS = ['아니', '아니요', '아니야', '아뇨'];
 export const CONFIRM_RETRY_LINE = '맞으면 "응", 아니면 "아니"라고 말씀해 주세요.';
 export const CONFIRM_ASK_DATE_LINE = '며칠에 하실까요?';
 
-// 흐르는 속도. 현장에서 맞춘다
-export const SENTENCE_FLOW_PX_PER_SEC = 90;
+// 왜: 문장 흐르기는 없앴다(11/05 A안). 넘치면 끝을 「…」로 자른다 → 흐르는 속도·간격 값도 지웠다
 
-// 반복되는 문장 사이 간격
-export const FLOW_GAP_PX = 120;
-
-// 왜: 현장에서 칩 창 폭·흐림 정도를 맞출 때 여기 한 곳만 고치게
-export const CHIP_WINDOW_PX = 461;
+export const KEYWORD_CHIP_MAX = 3; // 왜: 칩 최대 3개(26번 4)
+export const KEYWORD_PANEL = { left: 283, top: 1615, width: 771, height: 273 }; // 왜: 펼친 말풍선 자리(26번 2)
+export const KEYWORD_CLOSE = { left: 994, top: 1575, size: 80 }; // 왜: 닫기 동그라미(26번 2 · B안)
+export const KEYWORD_SENTENCE_WIDTH = 687; // 왜: 문장 칸 폭(26번 5). 이 폭을 넘으면 끝을 「…」로 자른다(keywordBar.css 와 같은 값)
 export const CHIP_GAP_PX = 12;
-export const CHIP_EDGE_OPACITY = 0.4;
+// 왜: 긴 말을 앞·가운데·끝 조각으로 바꿔 보여 주는 간격. 어르신이 한 조각을 읽을 시간(11/06 결정 · 현장에서 맞춘다)
+export const KEYWORD_CHUNK_MS = 4000;
+
+// 왜: 01 듣기 상태 안내 두 줄(Figma 부품 「01 듣기」). 화면마다 무엇을 말하면 되는지 알려 준다.
+//     Figma에 문장이 있는 화면만 적는다 — 새 화면 문장은 Figma에 먼저 넣고 여기에 옮긴다
+export const LISTEN_GUIDE_DEFAULT = ['말씀해 주세요', '짧게 말씀하셔도 돼요'];
+export const LISTEN_GUIDES = {
+  'E-02': ['할 일과 날짜를 말씀해 주세요', '짧게 말씀하셔도 돼요'], // Figma S-10p1
+  'D-01': ['무엇을 사실까요?', '물건과 개수를 짧게 말씀해 주세요'], // Figma S-19bp1
+};
+export const LISTEN_STATUS_LINE = '듣는 중';
 
 // 왜: 회원가입 칸은 확인창 없이 입력칸으로 바로 넣는다
 export const NO_CONFIRM_SCREENS = ['A-11', 'A-12'];
