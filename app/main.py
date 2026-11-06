@@ -16,7 +16,7 @@ from app.core.app_config import get_config
 from app.core.db import SessionLocal, engine
 from app.core.errors import register_error_handlers
 from app.core.redis_client import redis_client
-from app.core.request_log import request_log_middleware  # [AI 추가] 261106
+from app.core.access_log import access_log_middleware  # [AI 추가] 261106
 from app.core.run_info import log_run_info  # [AI 추가] 261106 시험 회차·환경·버전
 from app.core.session_reaper import reaper_loop
 from app.core.welfare_refresher import welfare_refresh_loop  # [백엔드 추가] 261105 BE-060
@@ -54,10 +54,11 @@ app.include_router(api_router)
 
 # [AI 추가] 261027 AI-029 처리시간 계측. PERF_LOG=true 이고 X-Trace-Id 가 붙은 요청만 기록한다 (app/ai/perf_log.py)
 install_perf(engine.sync_engine)
-app.middleware("http")(perf_middleware)
-# [AI 추가] 261106 요청마다 [http] 메서드·경로·상태 코드·처리 시간·세션·오류 코드 한 줄 (app/core/request_log.py). 마지막에 달아 가장 바깥에서 잰다
-app.middleware("http")(request_log_middleware)
 
+# # 백엔드 담당 로그 # #
+app.middleware("http")(perf_middleware)
+app.middleware("http")(access_log_middleware)  # [AI 추가] 261106 요청마다 [http] 메서드·경로·상태 코드·처리 시간·세션·오류 코드 한 줄 (app/core/access_log.py). 마지막에 달아 가장 바깥에서 잰다
+# # 백엔드 담당 로그 # #
 
 @app.get("/api/health", tags=["system"], summary="API-SYS-01 상태 점검")
 async def health():
