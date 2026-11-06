@@ -27,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_session
 from app.core.errors import device_unauthorized, member_only, session_invalid
 from app.core.redis_client import redis_client
-from app.core.request_log import note_session  # [AI 추가] 261106
+from app.core.access_log import note_session  # [AI 추가] 261106 백엔드 담당 로그
 from app.core.security import hash_device_key
 from app.models import KioskDevice
 
@@ -102,7 +102,9 @@ async def _touch(session_id, token: str, state: dict) -> None:
     ttl = int(state.get("ttl_sec") or 1800)
     await redis_client.expire(session_key(session_id), ttl)
     await redis_client.expire(token_key(token), ttl)
-    note_session(session_id)  # [AI 추가] 261106 [http] 요청 로그에 세션 앞자리 (app/core/request_log.py)
+    # # 백엔드 담당 로그 # #
+    note_session(session_id)  # [AI 추가] 261106 [http] 요청 로그에 세션 앞자리 (app/core/access_log.py)
+    # # 백엔드 담당 로그 # #
 
 
 async def require_session(

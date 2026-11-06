@@ -1,3 +1,4 @@
+# 백엔드 담당 로그
 """오류 응답 (명세서 v14 2장).
 
 형식: error_code(필수) · message(필수, 개발·운영자용) · next_action(필수)
@@ -13,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.core.request_log import note_error  # [AI 추가] 261106 [http] 요청 로그에 오류 코드
+from app.core.access_log import note_error  # [AI 추가] 261106 [http] 요청 로그에 오류 코드
 
 SOURCE = "app/core/errors.py"
 
@@ -109,7 +110,7 @@ _http_logger = logging.getLogger("uvicorn.error")  # [AI 추가] 261106 [http er
 
 def _log_error_response(request: Request, err: AppError, extra: str = "") -> None:  # [AI 추가] 261106
     """오류 응답마다 한 줄: 상태 코드·오류 코드·경로·개발용 메시지(고정 문장).
-    요청 본문·사용자 입력은 남기지 않는다. 같은 요청의 [http] 줄(app/core/request_log.py)에도 error= 가 붙는다."""
+    요청 본문·사용자 입력은 남기지 않는다. 같은 요청의 [http] 줄(app/core/access_log.py)에도 error= 가 붙는다."""
     note_error(err.error_code)
     # [백엔드 수정] 261106 예상 못 한 오류는 요청 기록 미들웨어 바깥에서 처리되므로 API 를 직접 넘긴다 (app/core/log_context.py)
     # 로그에 한글을 남기지 않는다. 한글 메시지는 오류 코드로 내용을 알 수 있어 "-" 로 찍는다.
