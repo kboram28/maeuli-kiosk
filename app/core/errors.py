@@ -111,8 +111,11 @@ def _log_error_response(request: Request, err: AppError, extra: str = "") -> Non
     """오류 응답마다 한 줄: 상태 코드·오류 코드·경로·개발용 메시지(고정 문장).
     요청 본문·사용자 입력은 남기지 않는다. 같은 요청의 [http] 줄(app/core/request_log.py)에도 error= 가 붙는다."""
     note_error(err.error_code)
+    # [백엔드 수정] 261106 예상 못 한 오류는 요청 기록 미들웨어 바깥에서 처리되므로 API 를 직접 넘긴다 (app/core/log_context.py)
+    # 로그에 한글을 남기지 않는다. 한글 메시지는 오류 코드로 내용을 알 수 있어 "-" 로 찍는다.
+    message = err.message if err.message.isascii() else "-"
     _http_logger.info(f"[http error] %d %s %s %s | %s%s ({SOURCE})", err.status_code, err.error_code, request.method,
-                      request.url.path, err.message, extra)
+                      request.url.path, message, extra, extra={"api": f"{request.method} {request.url.path}"})
 
 
 def register_error_handlers(app: FastAPI) -> None:
@@ -150,7 +153,9 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def handle_unexpected(request: Request, exc: Exception):
         # 개인 정보·비밀번호가 남지 않도록 요청 본문은 기록하지 않습니다
-        logger.exception("unhandled error at %s %s", request.method, request.url.path)
+        # [백엔드 수정] 261106 역할·API 는 자동 표시(app/core/log_context.py), 예외 메시지·위치는 뒤따르는 traceback 에
+        logger.exception("[unhandled_error] error=%s", type(exc).__name__,
+                         extra={"api": f"{request.method} {request.url.path}"})
         err = AppError("INTERNAL_ERROR", 500, "예상하지 못한 서버 오류", "retry",
                        ["잠시 문제가 생겼어요.", "조금 뒤 다시 해 주세요."])
         _log_error_response(request, err, f" | {type(exc).__name__}")  # [AI 추가] 261106 예외 종류만 (traceback 은 위 logger.exception)

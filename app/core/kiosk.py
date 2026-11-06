@@ -93,7 +93,7 @@ async def _log_device_mismatch(session_id) -> None:
                         target_id=str(session_id), error_code="SESSION_INVALID")
             await db.commit()
     except Exception:
-        logger.warning(f"단말 불일치 기록 실패 session_id=%s ({SOURCE})", session_id, exc_info=True)
+        logger.warning(f"[kiosk] device_mismatch_save_failed session_id=%s ({SOURCE})", session_id, exc_info=True)  # [백엔드 수정] 261106 로그에 한글을 남기지 않는다
 
 
 async def _touch(session_id, token: str, state: dict) -> None:

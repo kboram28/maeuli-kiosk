@@ -567,7 +567,7 @@ def _log_face_camera(cam: dict) -> None:
     ms = lambda k: f"{cam[k]:.0f}ms" if k in cam else "-"
     timing_logger.info(
         "[face camera] total=%s before_hold=%s hold=%s first_face=%s restarts=%s frames=%s detect_avg=%s embed_avg=%s "
-        "(embed %s장) to_verify=%s",
+        "embed_frames=%s to_verify=%s",  # [백엔드 수정] 261106 로그에 한글을 남기지 않는다
         sec("total_ms"), sec("before_hold_ms"), sec("hold_ms"), sec("first_face_ms"), cam.get("restarts", "-"),
         cam.get("frames", "-"), ms("detect_avg_ms"), ms("embed_avg_ms"), cam.get("embed_frames", "-"), ms("to_verify_ms"),
     )

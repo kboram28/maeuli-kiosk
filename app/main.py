@@ -5,6 +5,10 @@ from app.core.log_time import install_log_time  # [AI 추가] 261105 docker 로�
 
 install_log_time()  # [AI 추가] 261105 다른 모듈이 import 되며 찍는 줄에도 시각이 붙게 가장 먼저 부른다
 
+from app.core.log_context import install_print_context  # [백엔드 추가] 261106 print 줄에도 역할·API 표시
+
+install_print_context()  # [백엔드 추가] 261106
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text

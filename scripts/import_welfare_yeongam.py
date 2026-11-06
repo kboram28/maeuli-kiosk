@@ -118,11 +118,12 @@ async def main(path: str) -> None:
         if virtual_still_present:
             from sqlalchemy import delete
             result = await s.execute(delete(WelfareProgram).where(WelfareProgram.is_virtual.is_(True)))
-            print(f"가상(개발용) 자료 {result.rowcount}건 지움 — 실제 자료로 대체됨.")
+            # [백엔드 수정] 261106 서버의 복지 자동 갱신(app/core/welfare_refresher.py)에서도 돌아 docker 로그에 찍히므로 영어로 쓴다
+            print(f"[welfare_refresh] import_removed_virtual count={result.rowcount}", flush=True)
 
         await s.commit()
-        print(f"복지 정보 {len(records)}건을 들여왔습니다. "
-              f"(영암군, 수집 시각 {snapshot['collected_at']}, 출처 {len(snapshot['source_summaries'])}곳)")
+        print(f"[welfare_refresh] import_done records={len(records)} region=yeongam "
+              f"collected_at={snapshot['collected_at']} sources={len(snapshot['source_summaries'])}", flush=True)
 
 
 if __name__ == "__main__":

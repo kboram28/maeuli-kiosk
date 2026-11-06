@@ -8,7 +8,9 @@ import re
 import time
 from contextvars import ContextVar
 
-logger = logging.getLogger("uvicorn.error")  # [ai/chat timing] 등과 같은 로거
+from app.core.log_context import reset_api, set_api  # [백엔드 추가] 261106
+
+logger =logging.getLogger("uvicorn.error")  # [ai/chat timing] 등과 같은 로거
 
 # 미들웨어가 요청마다 빈 dict 를 넣고, 안쪽(세션 확인·오류 처리)이 그 dict 에 값을 채운다.
 # call_next 안쪽은 컨텍스트가 복사되어 실행되므로 ContextVar 값 자체가 아니라 같은 dict 를 고쳐야 바깥에서 보인다.
@@ -34,6 +36,7 @@ def note_error(error_code: str) -> None:
 async def request_log_middleware(request, call_next):
     info: dict = {}
     token = _current.set(info)
+    api_token = set_api(request.method, request.url.path)  # [백엔드 추가] 261106 이 요청 안의 모든 로그에 API 표시 (app/core/log_context.py)
     t0 = time.perf_counter()
     status = 500
     try:
@@ -50,3 +53,4 @@ async def request_log_middleware(request, call_next):
         logger.info(f"[http] %s %s %d %.2fs%s%s ({SOURCE})", request.method, path, status, time.perf_counter() - t0,
                     f" session={session}" if session else "",
                     f" error={info['error']}" if info.get("error") else "")
+        reset_api(api_token)  # [백엔드 추가] 261106 위 [http] 줄까지 API 가 찍힌 뒤에 지운다

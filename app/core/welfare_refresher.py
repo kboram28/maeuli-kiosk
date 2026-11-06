@@ -18,10 +18,12 @@ refresh_welfare_yeongam.sh의 원칙을 그대로 따른다 — 수집이 실패
 import asyncio
 import logging
 import os
+import time
 
 from app.core.app_config import DEFAULTS, get_config_bool, get_config_int
 from app.core.db import SessionLocal
 
+# [백엔드 수정] 261106 로그 형식: [기능] 사건 키=값 (영어, 터미널에서 글자가 깨지지 않게). 역할·API 는 자동 표시(app/core/log_context.py)
 logger = logging.getLogger(__name__)
 
 
@@ -33,20 +35,25 @@ async def refresh_welfare_once() -> bool:
     from scripts.import_welfare_yeongam import PLAIN_FILE, STRUCTURED_FILE
     from scripts.import_welfare_yeongam import main as import_main
 
+    started = time.perf_counter()
+    logger.info("[welfare_refresh] started")
+
     # 세 스크립트는 전부 동기(urllib·파일 입출력)라 이벤트 루프를 막지 않게 스레드에서 돌린다
     collect_code = await asyncio.to_thread(collect_yeongam_benefits.main, [])
     if collect_code != 0:
-        logger.warning("[welfare_refresh] 수집 실패(exit=%d) — 구조화·DB 반영 건너뜀", collect_code)
+        logger.warning("[welfare_refresh] failed step=collect exit=%d skipped=structure,import db_changed=false elapsed=%.1fs",
+                       collect_code, time.perf_counter() - started)
         return False
 
     structure_code = await asyncio.to_thread(structure_welfare_eligibility.main, [])
     if structure_code != 0:
-        logger.warning("[welfare_refresh] 구조화 실패(exit=%d) — DB 반영 건너뜀", structure_code)
+        logger.warning("[welfare_refresh] failed step=structure exit=%d skipped=import db_changed=false elapsed=%.1fs",
+                       structure_code, time.perf_counter() - started)
         return False
 
     path = STRUCTURED_FILE if os.path.exists(STRUCTURED_FILE) else PLAIN_FILE
     await import_main(path)
-    logger.info("[welfare_refresh] 복지 혜택 갱신 완료(%s)", path)
+    logger.info("[welfare_refresh] done file=%s elapsed=%.1fs", os.path.basename(path), time.perf_counter() - started)
     return True
 
 
@@ -62,8 +69,11 @@ async def welfare_refresh_loop() -> None:
                 interval_hours = await get_config_int(db, "welfare.refresh_interval_hours")
             if enabled:
                 await refresh_welfare_once()
+            else:
+                logger.info("[welfare_refresh] skipped reason=disabled config=welfare.refresh_enabled")
         except asyncio.CancelledError:
             raise
         except Exception:
-            logger.warning("[welfare_refresh] 갱신 중 예상 못 한 오류", exc_info=True)
+            logger.warning("[welfare_refresh] unexpected_error", exc_info=True)
+        logger.info("[welfare_refresh] next_run in_hours=%d", max(1, interval_hours))
         await asyncio.sleep(max(1, interval_hours) * 3600)

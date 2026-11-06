@@ -47,7 +47,7 @@ def clean(value):
     if value is None:
         return ""
     if not isinstance(value, str):
-        raise StructureError("지원대상/선정기준은 문자열 또는 null이어야 합니다.")
+        raise StructureError("eligibility_summary/selection_criteria must be a string or null")
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", value))).strip()
 
 
@@ -61,10 +61,10 @@ def active(value):
 
 def condition_patch(target, patch):
     if set(patch) - set(FIELDS):
-        raise StructureError("검토 규칙에 허용되지 않는 조건명이 있습니다.")
+        raise StructureError("review rules contain an unknown condition name")
     for field, values in patch.items():
         if not isinstance(values, dict) or set(values) - set(target[field]):
-            raise StructureError(f"{field}: 조건 구조가 올바르지 않습니다.")
+            raise StructureError(f"{field}: invalid condition structure")
         target[field].update(copy.deepcopy(values))
 
 
@@ -139,43 +139,43 @@ def generic_extract(record, region):
 def validate_conditions(value):
     template = blank_conditions()
     if set(value) != set(template):
-        raise StructureError("조건 객체는 정확히 8개여야 합니다.")
+        raise StructureError("conditions must contain exactly 8 objects")
     for field in FIELDS:
         if not isinstance(value[field], dict) or set(value[field]) != set(template[field]):
-            raise StructureError(f"{field}: 하위 필드 구조 오류")
+            raise StructureError(f"{field}: invalid sub-field structure")
     for field, keys in (("age", ("min", "max")), ("household", ("size_min", "size_max"))):
         for key in keys:
             number = value[field][key]
             if number is not None and (type(number) is not int or number < 0):
-                raise StructureError(f"{field}.{key}: 0 이상의 정수 또는 null이어야 합니다.")
+                raise StructureError(f"{field}.{key}: must be an integer >= 0 or null")
         low, high = (value[field][k] for k in keys)
         if low is not None and high is not None and low > high:
-            raise StructureError(f"{field}: 최소값이 최대값보다 큽니다.")
+            raise StructureError(f"{field}: min is greater than max")
     number = value["residency"]["min_years"]
     if number is not None and (type(number) not in (int, float) or number < 0):
-        raise StructureError("min_years는 0 이상의 숫자 또는 null이어야 합니다.")
+        raise StructureError("min_years must be a number >= 0 or null")
     for field, key in (("residency", "region"), ("household", "type"), ("housing", "condition"),
                        ("income", "basis"), ("existing_support_exclusion", "text")):
         if value[field][key] is not None and not isinstance(value[field][key], str):
-            raise StructureError(f"{field}.{key}: 문자열 또는 null이어야 합니다.")
+            raise StructureError(f"{field}.{key}: must be a string or null")
     if value["farming"]["required"] is not None and type(value["farming"]["required"]) is not bool:
-        raise StructureError("farming.required는 true/false/null이어야 합니다.")
+        raise StructureError("farming.required must be true, false or null")
     categories = value["special_protection"]["categories"]
     if not isinstance(categories, list) or any(not isinstance(v, str) for v in categories) or len(set(categories)) != len(categories):
-        raise StructureError("categories는 중복 없는 문자열 배열이어야 합니다.")
+        raise StructureError("categories must be an array of unique strings")
     amount = value["income"]["level"]
     if amount is not None:
         if not isinstance(amount, dict) or set(amount) - {"operator", "value", "unit", "reference"} or not {"operator", "value", "unit"} <= set(amount):
-            raise StructureError("income.level 구조 오류")
+            raise StructureError("invalid income.level structure")
         if amount["operator"] not in {"lte", "lt", "gte", "gt", "eq", "eq_reference", "lte_reference"}:
-            raise StructureError("지원하지 않는 소득 비교 연산자")
+            raise StructureError("unsupported income comparison operator")
         if amount["value"] is not None and (type(amount["value"]) not in (int, float) or amount["value"] < 0):
-            raise StructureError("소득 값은 0 이상의 숫자 또는 null이어야 합니다.")
+            raise StructureError("income value must be a number >= 0 or null")
 
 
 def structure_record(record, region, registry):
     if any(field in record for field in FIELDS) or "eligibility_extraction" in record:
-        raise StructureError("이미 구조화된 입력입니다. 원본 수집 JSON을 입력하세요.")
+        raise StructureError("input is already structured: use the raw collected JSON")
     identity = f"{record.get('source')}:{record.get('external_id')}"
     signature = source_signature(record)
     rule = registry.get("records", {}).get(identity)
@@ -189,13 +189,13 @@ def structure_record(record, region, registry):
         context = copy.deepcopy(rule.get("context", {}))
         for field, quotes in evidence.items():
             if field not in FIELDS:
-                raise StructureError("근거 필드명 오류")
+                raise StructureError("invalid evidence field name")
             for quote in quotes:
                 if quote.get("source_field") not in INPUT_FIELDS or not quote.get("quote") or quote["quote"] not in (record.get(quote["source_field"]) or ""):
-                    raise StructureError(f"{identity}: 원문에서 찾을 수 없는 근거입니다.")
+                    raise StructureError(f"{identity}: evidence not found in source text")
         for field in FIELDS:
             if active(conditions[field]) and not evidence.get(field):
-                raise StructureError(f"{identity}: {field} 값에 출처 근거가 없습니다.")
+                raise StructureError(f"{identity}: {field} has no source evidence")
     else:
         conditions, notes = generic_extract(record, region)
         method, alternatives, evidence, context = "conservative_rule_candidates", [], {}, {}
@@ -208,7 +208,7 @@ def structure_record(record, region, registry):
         validate_conditions(merged)
         for quote in branch.get("evidence", []):
             if quote.get("source_field") not in INPUT_FIELDS or quote.get("quote") not in (record.get(quote.get("source_field")) or ""):
-                raise StructureError(f"{identity}: 대상 분기의 원문 근거 오류")
+                raise StructureError(f"{identity}: invalid source evidence for target branch")
     result = copy.deepcopy(record)
     result.update(conditions)
     result["eligibility_extraction"] = {
@@ -225,18 +225,18 @@ def structure_record(record, region, registry):
 
 def transform(data, registry, generated_at=None):
     if not isinstance(data, dict) or not isinstance(data.get("records"), list):
-        raise StructureError("records 배열이 있는 수집 JSON이 필요합니다.")
+        raise StructureError("collected JSON with a records array is required")
     if data.get("sample_limit_per_source") is not None or data.get("complete") is not True:
-        raise StructureError("불완전 수집/시험 표본 대신 complete=true인 전체 수집 JSON을 사용하세요.")
+        raise StructureError("use a full collected JSON with complete=true, not a partial sample")
     identities = set()
     result = copy.deepcopy(data)
     result["records"] = []
     for record in data["records"]:
         if not isinstance(record, dict) or not record.get("source") or not record.get("external_id"):
-            raise StructureError("각 행에는 source와 external_id가 필요합니다.")
+            raise StructureError("each row needs source and external_id")
         identity = (record["source"], record["external_id"])
         if identity in identities:
-            raise StructureError("동일 source + external_id가 중복됐습니다.")
+            raise StructureError("duplicate source + external_id")
         identities.add(identity)
         result["records"].append(structure_record(record, data.get("region"), registry))
     result["eligibility_structure"] = {
@@ -265,9 +265,9 @@ def safe_output(path):
     try:
         path.relative_to(SCRIPT_DIR)
     except ValueError:
-        raise StructureError("출력은 scripts 폴더 내부만 허용합니다.") from None
+        raise StructureError("output must be inside the scripts folder") from None
     if path.suffix.lower() != ".json":
-        raise StructureError("출력 확장자는 .json이어야 합니다.")
+        raise StructureError("output must have a .json extension")
     return path
 
 
@@ -298,19 +298,20 @@ def main(argv=None):
         source_path, rules_path = Path(args.input).resolve(), Path(args.rules).resolve()
         out, review = safe_output(args.output), safe_output(args.review_output)
         if out == review or out in {source_path, rules_path} or review in {source_path, rules_path}:
-            raise StructureError("원본·규칙 파일을 덮어쓸 수 없으며 두 출력 경로는 달라야 합니다.")
+            raise StructureError("cannot overwrite input or rules files, and the two output paths must differ")
         data = json.loads(source_path.read_text(encoding="utf-8-sig"))
         rules = json.loads(rules_path.read_text(encoding="utf-8-sig"))
         result, report = transform(data, rules)
         atomic_write(review, report)
         atomic_write(out, result)
         summary = result["eligibility_structure"]
-        print(f"구조화 저장 완료: {summary['record_count']}건 / 원문 일치 규칙 {summary['source_rule_count']}건 / 추가 검토 {summary['review_required_count']}건")
-        print(f"결과: {out.name}\n검토표: {review.name}")
+        # [백엔드 수정] 261106 서버의 복지 자동 갱신(app/core/welfare_refresher.py)에서도 돌아 docker 로그에 찍히므로 영어로 쓴다
+        print(f"[welfare_refresh] structure_done records={summary['record_count']} source_rules={summary['source_rule_count']} review_required={summary['review_required_count']}", flush=True)
+        print(f"[welfare_refresh] structure_files result={out.name} review={review.name}", flush=True)
         return 0
     except (StructureError, OSError, UnicodeError, json.JSONDecodeError) as exc:
-        message = str(exc) if isinstance(exc, StructureError) else "입력 JSON·파일 경로·저장 권한을 확인하세요."
-        print(f"구조화 실패: {message}", file=sys.stderr)
+        message = str(exc) if isinstance(exc, StructureError) else "check input JSON, file paths and write permissions"
+        print(f"[welfare_refresh] structure_failed reason={message}", file=sys.stderr)
         return 2
 
 

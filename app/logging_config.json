@@ -1,36 +1,52 @@
 {
   "version": 1,
   "disable_existing_loggers": false,
+  "filters": {
+    "context": {
+      "()": "app.core.log_context.LogContextFilter"
+    }
+  },
   "formatters": {
     "default": {
       "()": "uvicorn.logging.DefaultFormatter",
-      "fmt": "%(levelprefix)s [%(filename)s:%(lineno)d] %(message)s",
+      "fmt": "%(levelprefix)s [%(role)s][api=%(api)s][%(filename)s:%(lineno)d] %(message)s",
       "use_colors": null
     },
     "access": {
       "()": "uvicorn.logging.AccessFormatter",
-      "fmt": "%(levelprefix)s %(client_addr)s - \"%(request_line)s\" %(status_code)s"
+      "fmt": "%(levelprefix)s [%(role)s][api=%(api)s] %(client_addr)s - \"%(request_line)s\" %(status_code)s"
+    },
+    "backend_file": {
+      "()": "app.core.log_context.KstFormatter",
+      "fmt": "(%(asctime)s) %(levelname)s: [%(role)s][api=%(api)s][%(filename)s:%(lineno)d] %(message)s"
     }
   },
   "handlers": {
     "default": {
       "formatter": "default",
+      "filters": ["context"],
       "class": "logging.StreamHandler",
       "stream": "ext://sys.stderr"
     },
     "access": {
       "formatter": "access",
+      "filters": ["context"],
       "class": "logging.StreamHandler",
       "stream": "ext://sys.stdout"
+    },
+    "backend_file": {
+      "formatter": "backend_file",
+      "filters": ["context"],
+      "class": "app.core.log_context.BackendFileHandler"
     }
   },
   "loggers": {
     "": {
-      "handlers": ["default"],
+      "handlers": ["default", "backend_file"],
       "level": "INFO"
     },
     "uvicorn": {
-      "handlers": ["default"],
+      "handlers": ["default", "backend_file"],
       "level": "INFO",
       "propagate": false
     },
