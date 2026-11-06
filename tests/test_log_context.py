@@ -39,7 +39,7 @@ def test_role_comes_from_file(rel_path, role):
 def test_request_layer_role_comes_from_api(method, path, role):
     token = set_api(method, path)
     try:
-        record = _record("app/core/request_log.py")
+        record = _record("app/core/access_log.py")
     finally:
         reset_api(token)
     assert (record.role, record.api) == (role, f"{method} {path}")

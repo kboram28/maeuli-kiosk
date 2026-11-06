@@ -1,5 +1,5 @@
 # [백엔드 추가] 261106 docker 로그의 모든 줄에 역할과 API 를 자동으로 붙인다. 로그를 찍을 때 따로 적지 않아도 된다.
-#   INFO:     [BE][api=PUT /api/me/category-values][request_log.py:55] [http] ...
+#   INFO:     [BE][api=PUT /api/me/category-values][access_log.py:55] [http] ...
 #   WARNING:  [BE][api=-][welfare_refresher.py:44] [welfare_refresh] failed step=collect ...   ← 요청 밖(백그라운드·시작)은 api=-
 # 역할: AI = 모델 담당 코드·AI 음성 API / BE = 그 밖의 앱 코드·scripts / SYS = uvicorn 등 외부 라이브러리
 # 로그가 두 길로 나가서(app/core/log_time.py 참고) 둘 다 처리한다:
@@ -22,13 +22,13 @@ KST = timezone(timedelta(hours=9))
 _AI_FILES = ("app/ai/", "app/api/ai.py", "app/api/stt.py", "app/api/tts.py")
 _AI_APIS = ("/api/ai/", "/api/stt", "/api/tts", "/api/audio/")
 # 모든 요청이 지나가는 파일이라 파일 위치 대신 요청한 API 로 역할을 정한다
-_REQUEST_LAYER_FILES = ("app/core/request_log.py", "app/core/errors.py")
+_REQUEST_LAYER_FILES = ("app/core/access_log.py", "app/core/errors.py")
 
 _api: ContextVar[str | None] = ContextVar("log_api", default=None)
 
 
 def set_api(method: str, path: str) -> Token:
-    """요청이 시작될 때 부른다 (app/core/request_log.py)."""
+    """요청이 시작될 때 부른다 (app/core/access_log.py)."""
     return _api.set(f"{method} {path}")
 
 
