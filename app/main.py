@@ -17,8 +17,11 @@ from app.core.db import SessionLocal, engine
 from app.core.errors import register_error_handlers
 from app.core.redis_client import redis_client
 from app.core.request_log import request_log_middleware  # [AI 추가] 261106
+from app.core.run_info import log_run_info  # [AI 추가] 261106 시험 회차·환경·버전
 from app.core.session_reaper import reaper_loop
 from app.core.welfare_refresher import welfare_refresh_loop  # [백엔드 추가] 261105 BE-060
+
+log_run_info()  # [AI 추가] 261106 시작할 때 docker 로그에 [run] run_id·env·version 한 줄
 
 
 @asynccontextmanager
