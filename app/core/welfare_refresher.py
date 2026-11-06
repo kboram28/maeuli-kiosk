@@ -19,7 +19,7 @@ import asyncio
 import logging
 import os
 
-from app.core.app_config import get_config_bool, get_config_int
+from app.core.app_config import DEFAULTS, get_config_bool, get_config_int
 from app.core.db import SessionLocal
 
 logger = logging.getLogger(__name__)
@@ -52,14 +52,18 @@ async def refresh_welfare_once() -> bool:
 
 async def welfare_refresh_loop() -> None:
     while True:
-        async with SessionLocal() as db:
-            enabled = await get_config_bool(db, "welfare.refresh_enabled")
-            interval_hours = await get_config_int(db, "welfare.refresh_interval_hours")
-        if enabled:
-            try:
+        # [백엔드 수정] 261106 — BE-060: 설정 읽기(DB 조회)가 try 밖에 있어서 여기서 오류가 나면
+        # 이 루프(백그라운드 태스크)가 그대로 죽어 다음 주기가 영영 안 돌았다. 설정 읽기도 try 안으로
+        # 넣고, 실패하면 기본 주기(24시간)로 쉬었다가 다음 루프에서 다시 시도한다.
+        interval_hours = int(DEFAULTS["welfare.refresh_interval_hours"])
+        try:
+            async with SessionLocal() as db:
+                enabled = await get_config_bool(db, "welfare.refresh_enabled")
+                interval_hours = await get_config_int(db, "welfare.refresh_interval_hours")
+            if enabled:
                 await refresh_welfare_once()
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                logger.warning("[welfare_refresh] 갱신 중 예상 못 한 오류", exc_info=True)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.warning("[welfare_refresh] 갱신 중 예상 못 한 오류", exc_info=True)
         await asyncio.sleep(max(1, interval_hours) * 3600)

@@ -3,8 +3,12 @@ scripts/refresh_welfare_yeongam.sh의 원칙(수집 실패 시 그 자리에서 
 스케줄러(app/core/welfare_refresher.py)가 그대로 지키는지 확인한다. 이 환경엔
 DATA_GO_KR_SERVICE_KEY가 없어서 수집은 항상 실패하므로, "실패해도 안전하게 멈추는지"를
 그대로 재현해서 확인할 수 있다(모킹 없이 실제 실패 경로)."""
+import asyncio
+
+import pytest
 from sqlalchemy import select
 
+from app.core import welfare_refresher
 from app.core.app_config import DEFAULTS, get_config_bool, get_config_int
 from app.core.welfare_refresher import refresh_welfare_once
 from app.models.mvp import WelfareProgram
@@ -40,3 +44,27 @@ def test_refresh_config_defaults_exist():
     enabled, hours = db_run(f)
     assert enabled is True
     assert hours == 24
+
+
+def test_refresh_loop_survives_config_read_failure(monkeypatch):
+    """BE-060 회귀 테스트 — 설정 읽기(get_config_bool) 자체가 예외로 실패해도 루프(백그라운드 태스크)가
+    죽지 않고 다음 주기를 시도해야 한다(수정 전에는 try 밖에 있어서 여기서 터지면 루프가 그대로 끝났다)."""
+    calls = []
+
+    async def boom(db, key):
+        calls.append(key)
+        raise RuntimeError("설정 읽기 실패(재현)")
+
+    async def fast_sleep(_seconds):
+        if len(calls) >= 2:   # 두 번째 주기 시도까지 확인했으면 루프를 멈춘다
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(welfare_refresher, "get_config_bool", boom)
+    monkeypatch.setattr(welfare_refresher.asyncio, "sleep", fast_sleep)
+
+    async def run():
+        with pytest.raises(asyncio.CancelledError):
+            await welfare_refresher.welfare_refresh_loop()
+    asyncio.run(run())
+
+    assert len(calls) >= 2   # 첫 실패 뒤에도 루프가 죽지 않고 다음 주기 설정 읽기를 또 시도했다
