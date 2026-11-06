@@ -4,6 +4,13 @@ import uuid
 import wave
 from pathlib import Path
 
+# [AI 추가] 261105 docker 로그 줄마다 시각(KST) — server/log_time.py (app/core/log_time.py 와 같은 파일)
+try:
+    from server.log_time import install_log_time
+except ImportError:  # server/ 안에서 바로 실행할 때
+    from log_time import install_log_time
+install_log_time()
+
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -13,6 +20,8 @@ from melo.api import TTS
 
 
 app = FastAPI(title="M-AI TTS Server")
+
+SOURCE = "tts/server.py"  # [AI 추가] 261105
 
 AUDIO_DIR = Path("/app/audio")
 AUDIO_DIR.mkdir(parents=True, exist_ok=True)
@@ -76,7 +85,7 @@ def synthesize(request: SpeechRequest):
         duration_ms = int(frames / sample_rate * 1000)
 
     # [AI 추가] 261105 순수 합성 시간·장치를 tts 컨테이너 docker 로그에도
-    print(f"[tts timing] synth={synth_ms / 1000:.2f}s device={DEVICE_INFO['model_device']} "
+    print(f"[tts timing] ({SOURCE}) synth={synth_ms / 1000:.2f}s device={DEVICE_INFO['model_device']} "
           f"audio={duration_ms / 1000:.2f}s len={len(request.text)} speed={request.speed} req#{_request_count}", flush=True)
 
     return {

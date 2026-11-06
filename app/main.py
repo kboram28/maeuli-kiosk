@@ -1,6 +1,10 @@
 import asyncio
 from contextlib import asynccontextmanager
 
+from app.core.log_time import install_log_time  # [AI 추가] 261105 docker 로그 줄마다 시각
+
+install_log_time()  # [AI 추가] 261105 다른 모듈이 import 되며 찍는 줄에도 시각이 붙게 가장 먼저 부른다
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -12,6 +16,7 @@ from app.core.app_config import get_config
 from app.core.db import SessionLocal, engine
 from app.core.errors import register_error_handlers
 from app.core.redis_client import redis_client
+from app.core.request_log import request_log_middleware  # [AI 추가] 261106
 from app.core.session_reaper import reaper_loop
 from app.core.welfare_refresher import welfare_refresh_loop  # [백엔드 추가] 261105 BE-060
 
@@ -47,6 +52,8 @@ app.include_router(api_router)
 # [AI 추가] 261027 AI-029 처리시간 계측. PERF_LOG=true 이고 X-Trace-Id 가 붙은 요청만 기록한다 (app/ai/perf_log.py)
 install_perf(engine.sync_engine)
 app.middleware("http")(perf_middleware)
+# [AI 추가] 261106 요청마다 [http] 메서드·경로·상태 코드·처리 시간·세션·오류 코드 한 줄 (app/core/request_log.py). 마지막에 달아 가장 바깥에서 잰다
+app.middleware("http")(request_log_middleware)
 
 
 @app.get("/api/health", tags=["system"], summary="API-SYS-01 상태 점검")

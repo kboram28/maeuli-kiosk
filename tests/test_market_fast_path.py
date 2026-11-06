@@ -356,7 +356,7 @@ def test_visit_uses_no_gpt(kiosk):
     "계란 두 판하고 우유 한 팩 주문할래", "계란 살래", "우유 하나 더", "계란 세 판으로 바꿔줘", "두부 빼줘", "2번 두 개", "그래",
 ])
 def test_order_phrases_are_not_fast_search(text):
-    assert mk.parse_market_fast_search(text) is None
+    assert mk.parse_market_search(text) is None
 
 
 @pytest.mark.parametrize("text", ["마실 거 뭐 있어?", "생활용품 뭐 있어?", "사과 있어?"])
