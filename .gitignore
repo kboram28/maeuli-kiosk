@@ -15,3 +15,6 @@ face/samples/
 
 # [AI 추가] 261021 대화 기록 파일 (app/ai/turn_log.py)
 logs/
+# [백엔드 추가] 261106 시험·시연 서버의 로그 폴더 (docker-compose.test.yml, docker-compose.demo.yml)
+logs-test/
+logs-demo/

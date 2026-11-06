@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.turn_log import write_turn  # [AI 추가] 261106 얼굴 대조 시간을 logs/ai/ai_turns_*.jsonl 에
 from app.core.app_config import get_config_float, get_config_int
 from app.core.audit import write_audit
 from app.core.crypto import (cosine_distance, decrypt_embedding, decrypt_text,  # [백엔드 추가] 261019
@@ -567,23 +568,32 @@ def _log_face_camera(cam: dict) -> None:
     ms = lambda k: f"{cam[k]:.0f}ms" if k in cam else "-"
     timing_logger.info(
         "[face camera] total=%s before_hold=%s hold=%s first_face=%s restarts=%s frames=%s detect_avg=%s embed_avg=%s "
-        "(embed %s장) to_verify=%s",
+        "embed_frames=%s to_verify=%s",  # [백엔드 수정] 261106 로그에 한글을 남기지 않는다
         sec("total_ms"), sec("before_hold_ms"), sec("hold_ms"), sec("first_face_ms"), cam.get("restarts", "-"),
         cam.get("frames", "-"), ms("detect_avg_ms"), ms("embed_avg_ms"), cam.get("embed_frames", "-"), ms("to_verify_ms"),
     )
 
 
-def _log_face_verify(t0: float, result: str, *, camera: dict | None = None, candidates: int | None = None,
+def _log_face_verify(t0: float, session_id, result: str, *, camera: dict | None = None, candidates: int | None = None,
                      query_ms: float | None = None, compare_ms: float | None = None, best_dist: float | None = None,
                      max_distance: float | None = None) -> None:
     """얼굴 대조 API 한 번의 시간을 docker 로그에 한 줄로 (회원 이름·ID 는 남기지 않는다).
     total = 요청 처리 전체, query = 같은 마을 후보 조회, compare = 후보 복호화 + 거리 계산.
-    camera_to_verify = 촬영 시작 → 대조 응답 직전 (카메라 total + 화면 to_verify + 대조 total, 화면 전환은 제외)."""
+    camera_to_verify = 촬영 시작 → 대조 응답 직전 (카메라 total + 화면 to_verify + 대조 total, 화면 전환은 제외).
+    [AI 추가] 261106 같은 값을 logs/ai/ai_turns_*.jsonl 에 kind=face 로도 남긴다 (회원 이름·ID·얼굴 값은 남기지 않는다)."""
     ms = lambda v: f"{v:.0f}ms" if isinstance(v, (int, float)) else "-"
     total_ms = (time.perf_counter() - t0) * 1000
     login = None
+    login_ms = None
     if camera and "total_ms" in camera:
-        login = f"{(camera['total_ms'] + camera.get('to_verify_ms', 0) + total_ms) / 1000:.2f}s"
+        login_ms = camera["total_ms"] + camera.get("to_verify_ms", 0) + total_ms
+        login = f"{login_ms / 1000:.2f}s"
+    r = lambda v: round(v) if isinstance(v, (int, float)) else None
+    write_turn("face", session_id=str(session_id), result=result, ms=r(total_ms), query_ms=r(query_ms),
+               compare_ms=r(compare_ms), candidates=candidates,
+               best_dist=round(best_dist, 3) if best_dist is not None else None,
+               threshold=round(max_distance, 3) if max_distance is not None else None,
+               camera_to_verify_ms=r(login_ms), camera=camera)
     timing_logger.info(
         "[face verify] result=%s total=%s query=%s compare=%s candidates=%s best_dist=%s threshold=%s camera_to_verify=%s",
         result, ms(total_ms), ms(query_ms), ms(compare_ms),
@@ -638,7 +648,7 @@ async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
     if camera:
         _log_face_camera(camera)
     if state.get("identity_status") == "verified":
-        _log_face_verify(t0, "ALREADY_VERIFIED", camera=camera)  # [AI 추가] 261105
+        _log_face_verify(t0, session_id, "ALREADY_VERIFIED", camera=camera)  # [AI 추가] 261105
         raise AppError("ALREADY_VERIFIED", 409, "이미 본인 확인이 끝난 세션", "none",
                        ["이미 확인이 끝났어요."])
 
@@ -648,7 +658,7 @@ async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
 
     # 잠긴 단말이면 매칭 자체를 해보지도 않고 평소와 같은 실패 응답 — 프론트는 그대로 PIN으로 넘긴다
     if await _face_device_locked(device_id):
-        _log_face_verify(t0, "DEVICE_LOCKED", camera=camera)  # [AI 추가] 261105
+        _log_face_verify(t0, session_id, "DEVICE_LOCKED", camera=camera)  # [AI 추가] 261105
         raise _face_failed()
 
     max_distance = await get_config_float(db, "identity.face_match_max_distance")
@@ -684,7 +694,7 @@ async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
                     target_id=str(session_id), error_code="IDENTITY_FAILED")
         await db.commit()
         await _record_face_failure(db, device_id)  # [백엔드 추가] 261014
-        _log_face_verify(t0, "FAILURE", **face_timing)  # [AI 추가] 261105
+        _log_face_verify(t0, session_id, "FAILURE", **face_timing)  # [AI 추가] 261105
         raise _face_failed()
 
     member = best_member
@@ -713,7 +723,7 @@ async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
     await redis_client.expire(skey, ttl)
     await redis_client.expire(token_key(state["token"]), ttl)
 
-    _log_face_verify(t0, "SUCCESS", **face_timing)  # [AI 추가] 261105
+    _log_face_verify(t0, session_id, "SUCCESS", **face_timing)  # [AI 추가] 261105
     return VerifyOut(
         identity_status="verified",
         identity_method="FACE",

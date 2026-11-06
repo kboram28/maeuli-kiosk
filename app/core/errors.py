@@ -1,3 +1,4 @@
+# 백엔드 담당 로그
 """오류 응답 (명세서 v14 2장).
 
 형식: error_code(필수) · message(필수, 개발·운영자용) · next_action(필수)
@@ -13,8 +14,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-logger = logging.getLogger(__name__)
+from app.core.access_log import note_error  # [AI 추가] 261106 [http] 요청 로그에 오류 코드
 
+SOURCE = "app/core/errors.py"
+
+logger = logging.getLogger(__name__)
 
 class AppError(Exception):
     def __init__(
@@ -102,9 +106,23 @@ def notice_unavailable(
         latest_version=latest_version,
     )
 
+_http_logger = logging.getLogger("uvicorn.error")  # [AI 추가] 261106 [http error] 를 docker 로그에 (다른 timing 줄과 같은 로거)
+
+def _log_error_response(request: Request, err: AppError, extra: str = "") -> None:  # [AI 추가] 261106
+    """오류 응답마다 한 줄: 상태 코드·오류 코드·경로·개발용 메시지(고정 문장).
+    요청 본문·사용자 입력은 남기지 않는다. 같은 요청의 [http] 줄(app/core/access_log.py)에도 error= 가 붙는다."""
+    note_error(err.error_code)
+    # [백엔드 수정] 261106 예상 못 한 오류는 요청 기록 미들웨어 바깥에서 처리되므로 API 를 직접 넘긴다 (app/core/log_context.py)
+    # 로그에 한글을 남기지 않는다. 한글 메시지는 오류 코드로 내용을 알 수 있어 "-" 로 찍는다.
+    message = err.message if err.message.isascii() else "-"
+    _http_logger.info(f"[http error] %d %s %s %s | %s%s ({SOURCE})", err.status_code, err.error_code, request.method,
+                      request.url.path, message, extra, extra={"api": f"{request.method} {request.url.path}"})
+
+
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(request: Request, exc: AppError):
+        _log_error_response(request, exc)  # [AI 추가] 261106
         return JSONResponse(status_code=exc.status_code, content=exc.body())
 
     @app.exception_handler(RequestValidationError)
@@ -115,7 +133,10 @@ def register_error_handlers(app: FastAPI) -> None:
              "reason": e["type"]}
             for e in exc.errors()
         ]
-        return JSONResponse(status_code=400, content=validation_failed(field_errors).body())
+        err = validation_failed(field_errors)
+        # [AI 추가] 261106 어느 칸이 왜 틀렸는지만 (값은 남기지 않는다)
+        _log_error_response(request, err, " | " + ", ".join(f"{f['field']}:{f['reason']}" for f in field_errors))
+        return JSONResponse(status_code=400, content=err.body())
 
     @app.exception_handler(StarletteHTTPException)
     async def handle_http(request: Request, exc: StarletteHTTPException):
@@ -127,12 +148,16 @@ def register_error_handlers(app: FastAPI) -> None:
         else:
             err = AppError("VALIDATION_FAILED", exc.status_code, str(exc.detail),
                            "reprompt", ["입력한 내용을 다시 확인해 주세요."])
+        _log_error_response(request, err)  # [AI 추가] 261106
         return JSONResponse(status_code=err.status_code, content=err.body())
 
     @app.exception_handler(Exception)
     async def handle_unexpected(request: Request, exc: Exception):
         # 개인 정보·비밀번호가 남지 않도록 요청 본문은 기록하지 않습니다
-        logger.exception("unhandled error at %s %s", request.method, request.url.path)
+        # [백엔드 수정] 261106 역할·API 는 자동 표시(app/core/log_context.py), 예외 메시지·위치는 뒤따르는 traceback 에
+        logger.exception("[unhandled_error] error=%s", type(exc).__name__,
+                         extra={"api": f"{request.method} {request.url.path}"})
         err = AppError("INTERNAL_ERROR", 500, "예상하지 못한 서버 오류", "retry",
                        ["잠시 문제가 생겼어요.", "조금 뒤 다시 해 주세요."])
+        _log_error_response(request, err, f" | {type(exc).__name__}")  # [AI 추가] 261106 예외 종류만 (traceback 은 위 logger.exception)
         return JSONResponse(status_code=500, content=err.body())

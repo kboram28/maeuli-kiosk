@@ -34,7 +34,7 @@ from app.ai.mocks.mock_data import (
     MOCK_PUMASI_HELP_APPLICATION,
 )
 from app.ai.nodes.fast_words import (  # 품앗이·장터 공통 fast path 도구 [AI 수정] 261016
-    fast_text, _fast_words, parse_fast_order, pick_by_order, is_plain_request,
+    fast_text, _fast_words, parse_order, pick_by_order, is_plain_request,
     ORDINAL_RE, SELECT_COMMON_WORDS, CANCEL_STOP_RE,
 )
 
@@ -49,7 +49,7 @@ def classify_pumasi_choice(tag: str, choice: Choice, state: dict) -> str:
     answer = decision.choices[tag]
 
     print(
-        f"[품앗이 분류 (jev)] {tag}",
+        f"[품앗이 분류] {tag}",
         {
             "choice": answer.choice,
             "confidence": answer.confidence,
@@ -370,7 +370,7 @@ def pumasi_node(state: AppState):
 
         # 보여준 결과에 대고 "나도 참여할게", "2번 할게" -> 지원 (목록을 다시 보자는 말은 빼고)
         plain_apply = is_plain_request(text, PUMASI_FAST_APPLY_RE) and not is_plain_request(text, PUMASI_FAST_LIST_RE)
-        if plain_apply or parse_fast_order(text, PUMASI_FAST_APPLY_SELECT_RE) is not None:
+        if plain_apply or parse_order(text, PUMASI_FAST_APPLY_SELECT_RE) is not None:
             print("[품앗이] 목록 보고 지원 (키워드)")  # [AI 수정] 261021 [pumasi-fastpath] apply to the list just shown
             return {
                 "pumasi_intent": "PUMASI_APPLY",
@@ -739,7 +739,7 @@ def pumasi_apply_node(state: AppState):
 
     # # fast path: GPT 없이 정해지는 경우 # # [AI 추가] 261008
     # B. 직전에 보여준 목록에서 번호로 고름 ("1번", "첫 번째 거 할게", "마지막 거")
-    if shown_list and (order := parse_fast_order(text, PUMASI_FAST_APPLY_SELECT_RE)) is not None:
+    if shown_list and (order := parse_order(text, PUMASI_FAST_APPLY_SELECT_RE)) is not None:
         picked = pick_by_order(order, shown_list)
         if picked is None:
             return {
@@ -1266,7 +1266,7 @@ PUMASI_CONFLICT_UNSURE_RE = re.compile(r"안|말고|아니|싫|별로")  # "새 
 PUMASI_CONFLICT_BOTH_RE = re.compile(r"둘다|둘모두|두개다|두개모두|둘이다|전부|모두")  # [AI 추가] 261012
 
 def parse_fast_conflict(text: str) -> Optional[str]:  # 분명한 답이면 "keep" / "change" / "both", 아니면 None
-    order = parse_fast_order(text, PUMASI_CONFLICT_SELECT_RE)
+    order = parse_order(text, PUMASI_CONFLICT_SELECT_RE)
     if order in (1, 2):
         return "keep" if order == 1 else "change"
 
@@ -2262,7 +2262,7 @@ def my_cancelable_applications(member_id: str) -> dict:
 def parse_fast_cancel_target(text: str, cancel_list: list[dict], selecting: bool) -> Optional[PumasiCancelSelectDecision]:
     """규칙으로 정해지면 결과를, 정해지지 않으면 None (그때만 GPT). [AI 추가] 261008
     selecting: 목록을 보여준 뒤 고르는 단계 (이때만 '됐어' 를 취소 중단으로 본다)"""
-    order = parse_fast_order(text, PUMASI_FAST_CANCEL_SELECT_RE)
+    order = parse_order(text, PUMASI_FAST_CANCEL_SELECT_RE)
 
     # 1) 취소 자체를 그만두는 말
     if selecting and order is None and CANCEL_STOP_RE.search(fast_text(text)):

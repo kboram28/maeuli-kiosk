@@ -29,6 +29,7 @@ _MAX_AUDIO_BYTES = 25 * 1024 * 1024  # 25MB
 # [백엔드 수정] 261023 — 명세 1.6은 0.6이지만 팀 결정으로 0.5로 조정(전체 재확인 기준).
 _LOW_CONFIDENCE_THRESHOLD = 0.5
 
+SOURCE = "app/api/stt.py"  # [AI 추가] 261105
 
 class SttOut(BaseModel):
     text: str
@@ -73,7 +74,7 @@ async def create_transcript(audio: UploadFile = File(...),
         raise AppError("SPEECH_RECOGNITION_FAILED", 502, "음성 인식 실패", "reprompt",
                        ["잘 못 들었어요. 다시 한번 말씀해 주세요."])
 
-    print(f"[stt timing] backend -> stt server = {time.perf_counter() - t0:.2f}s", flush=True)  # [AI 추가] 261019 STT 왕복 시간(모델 시간 + 백엔드↔STT 서버 전송) 측정
+    print(f"(stt.py) : [stt timing] backend -> stt server = {time.perf_counter() - t0:.2f}s", flush=True)  # [AI 추가] 261019 STT 왕복 시간(모델 시간 + 백엔드↔STT 서버 전송) 측정
 
     stt_ms = round((time.perf_counter() - t0) * 1000)  # [AI 추가] 261021
     text = (data.get("text") or "").strip()
@@ -90,7 +91,7 @@ async def create_transcript(audio: UploadFile = File(...),
     confidence = data.get("confidence")
     # [AI 추가] 261021 음성 인식이 알아들은 말을 docker 로그에서 바로 확인
     print(
-        "[stt text]",
+        f"[stt text] ({SOURCE})",
         {
             "session_id": state["session_id"],
             "text": text,

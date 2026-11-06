@@ -4,6 +4,13 @@ import uuid
 from pathlib import Path
 import time  # [AI 추가] 261019
 
+# [AI 추가] 261105 docker 로그 줄마다 시각(KST) — server/log_time.py (app/core/log_time.py 와 같은 파일)
+try:
+    from server.log_time import install_log_time
+except ImportError:  # server/ 안에서 바로 실행할 때
+    from log_time import install_log_time
+install_log_time()
+
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from faster_whisper import WhisperModel
 

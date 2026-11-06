@@ -1,6 +1,6 @@
 ﻿from fastapi import APIRouter
 
-from app.api import account_admin, dev_ai_turns, dev_mic_test, dev_perf, device_admin, pumasi_manage, drafts, welfare, admin, ai, auth, equipment, idle, market, market_admin, market_request, member_admin, member_registration, member_requests, my_page, notice, pumasi, pumasi_apply, stt, tts
+from app.api import account_admin, dev_ai_turns, dev_mic_test, dev_perf, device_admin, pumasi_manage, drafts, welfare, admin, ai, auth, equipment, idle, logs, market, market_admin, market_request, member_admin, member_registration, member_requests, my_page, notice, pumasi, pumasi_apply, stt, tts
 
 # [백엔드 연동 추가]
 # 품앗이 API 라우터 등록
@@ -31,3 +31,4 @@ api_router.include_router(device_admin.router)  # [백엔드 추가] 261030 — 
 api_router.include_router(member_registration.router)  # [백엔드 추가] 261020 — 키오스크 셀프 회원 등록
 api_router.include_router(member_requests.router)  # [백엔드 추가] 261014 — 정보 수정 요청·이용 후기·건의(API-MBR-07, API-HLP-09)
 api_router.include_router(account_admin.router)  # [백엔드 추가] 261102 — 계정·권한 관리(제작자 전용)
+api_router.include_router(logs.router)  # [백엔드 추가] 261106 — 프론트 로그 수집(POST /api/logs)

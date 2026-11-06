@@ -7,7 +7,11 @@ from tests.conftest import PARK
 
 
 def _visit_and_product(k):
-    visit = k.get("/market/visits").json()["visits"][0]["visit_id"]
+    # [백엔드 수정] 261106 — visits[0]은 시드가 항상 넣는 "마감 지난 시연용 방문"(VISIT-DEMO-CLOSED)일 수
+    # 있다. 마감이 지난 방문에 담은 장바구니는 제출 시점에 자동으로 다음 OPEN 방문으로 옮겨지므로(
+    # app/api/market.py _clear_if_expired), 원래 visit로 조회한 개수는 그대로 0으로 남아 테스트가 깨진다.
+    visits = k.get("/market/visits").json()["visits"]
+    visit = next(v for v in visits if v["status"]["code"] == "OPEN")["visit_id"]
     product = k.get("/market/products").json()["products"][0]["product_id"]
     return visit, product
 

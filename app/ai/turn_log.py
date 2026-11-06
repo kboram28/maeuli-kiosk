@@ -10,13 +10,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.core.config import settings
+from app.core.run_info import RUN_INFO  # [AI 추가] 261106
 
-LOG_DIR = Path(__file__).resolve().parents[2] / "logs"  # 프로젝트 루트/logs (도커에서는 /app/logs = PC 의 같은 폴더)
+LOG_DIR = Path(__file__).resolve().parents[2] / "logs" / "ai"  # 프로젝트 루트/logs/ai (도커에서는 /app/logs/ai = PC 의 같은 폴더) [AI 수정] 261106 담당별 폴더(ai·frontend·backend)로 나눔
 KST = timezone(timedelta(hours=9))
 
 
 def _append(path: Path, record: dict) -> None:
-    LOG_DIR.mkdir(exist_ok=True)
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
 
@@ -26,7 +27,8 @@ def write_turn(kind: str, detail: dict | None = None, **fields) -> None:
     if not settings.ai_turn_log:
         return
     now = datetime.now(KST)
-    record = {"ts": now.isoformat(timespec="milliseconds"), "kind": kind, **fields}
+    record = {"ts": now.isoformat(timespec="milliseconds"), "kind": kind, **fields,
+              **{k: v for k, v in RUN_INFO.items() if v}}  # [AI 추가] 261106 시험 회차·돌린 곳·적용 버전 (app/core/run_info.py)
     day = now.strftime("%Y%m%d")
     try:
         _append(LOG_DIR / f"ai_turns_{day}.jsonl", record)

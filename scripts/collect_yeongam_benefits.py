@@ -42,7 +42,7 @@ def key_for(source):
     specific = "BOKJIRO_SERVICE_KEY" if source == "bokjiro" else "GOV24_SERVICE_KEY"
     key = os.environ.get(specific) or os.environ.get("DATA_GO_KR_SERVICE_KEY")
     if not key or key.strip() in {"YOUR_KEY", "YOUR_API_KEY", "여기에_인증키"}:
-        raise CollectionError(f"{specific} 또는 DATA_GO_KR_SERVICE_KEY 환경변수를 설정하세요.")
+        raise CollectionError(f"missing env var: set {specific} or DATA_GO_KR_SERVICE_KEY")
     # urlencode below performs the one necessary URL-encoding step.
     return urllib.parse.unquote(key.strip())
 
@@ -54,7 +54,7 @@ def integer(value, label):
             raise ValueError
         return n
     except (TypeError, ValueError):
-        raise CollectionError(f"{label}: 유효한 건수가 없는 응답입니다.") from None
+        raise CollectionError(f"{label}: response has no valid count") from None
 
 
 def xml_value(node):
@@ -75,11 +75,11 @@ def xml_value(node):
 
 def parse_xml(data):
     if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
-        raise CollectionError("허용되지 않는 XML 선언이 포함된 응답입니다.")
+        raise CollectionError("response contains a disallowed XML declaration")
     try:
         root = ET.fromstring(data)
     except ET.ParseError:
-        raise CollectionError("XML 응답을 해석하지 못했습니다.") from None
+        raise CollectionError("could not parse XML response") from None
     for node in root.iter():
         node.tag = node.tag.rsplit("}", 1)[-1]
     error = root.find(".//returnReasonCode")
@@ -89,9 +89,9 @@ def parse_xml(data):
     if error is not None or code is not None and (code.text or "").strip() not in {"0", "00", "0000"}:
         value = (error.text if error is not None else code.text) or "UNKNOWN"
         safe_code = value if re.fullmatch(r"[0-9]{1,4}", value) else "UNKNOWN"
-        raise CollectionError(f"API 업무 오류({safe_code}). 인증·한도·요청변수를 확인하세요.")
+        raise CollectionError(f"API business error (code={safe_code}): check auth, quota, request params")
     if root.tag.lower() in {"html", "error"}:
-        raise CollectionError("API 데이터 대신 오류 문서가 반환됐습니다.")
+        raise CollectionError("API returned an error document instead of data")
     return root
 
 
@@ -105,7 +105,7 @@ class Client:
         url = f"{base}/{operation}?{urllib.parse.urlencode(params)}"
         for attempt in range(3):
             if self.requests >= self.max_requests:
-                raise CollectionError("실행 호출 예산 초과. 기존 JSON은 유지합니다.")
+                raise CollectionError("API call budget exceeded: existing JSON kept")
             if self.requests:
                 time.sleep(self.delay)
             self.requests += 1
@@ -114,20 +114,20 @@ class Client:
                 with urllib.request.urlopen(request, timeout=self.timeout) as response:
                     data = response.read(MAX_RESPONSE_BYTES + 1)
                 if len(data) > MAX_RESPONSE_BYTES:
-                    raise CollectionError("응답 크기 제한 초과. 페이지 크기를 줄이세요.")
+                    raise CollectionError("response size limit exceeded: reduce page size")
                 return data
             except urllib.error.HTTPError as exc:
                 # Never include str(exc), request URLs, or error bodies in logs.
                 if (exc.code == 429 or 500 <= exc.code <= 599) and attempt < 2:
                     time.sleep(2 ** attempt)
                     continue
-                raise CollectionError(f"{source}: HTTP {exc.code}. 인증·한도·서버 상태를 확인하세요.") from None
+                raise CollectionError(f"{source}: HTTP {exc.code}: check auth, quota, server status") from None
             except (urllib.error.URLError, TimeoutError, OSError):
                 if attempt < 2:
                     time.sleep(2 ** attempt)
                     continue
-                raise CollectionError(f"{source}: 연결 실패. 기존 JSON은 유지합니다.") from None
-        raise CollectionError("API 요청 실패")
+                raise CollectionError(f"{source}: connection failed: existing JSON kept") from None
+        raise CollectionError("API request failed")
 
     def local(self, operation, params):
         return parse_xml(self.get(LOCAL_BASE, operation, params, "bokjiro"))
@@ -137,11 +137,11 @@ class Client:
         try:
             value = json.loads(raw)
         except (json.JSONDecodeError, UnicodeDecodeError):
-            raise CollectionError("gov24: JSON 데이터 대신 다른 응답이 반환됐습니다.") from None
+            raise CollectionError("gov24: response is not JSON data") from None
         if not isinstance(value, dict) or not isinstance(value.get("data"), list):
-            raise CollectionError("gov24: 성공 응답 구조가 아닙니다.")
+            raise CollectionError("gov24: response is not a success structure")
         if not all(isinstance(row, dict) for row in value["data"]):
-            raise CollectionError("gov24: 서비스 행 구조가 올바르지 않습니다.")
+            raise CollectionError("gov24: invalid service row structure")
         return value
 
 
@@ -236,7 +236,7 @@ def normalize(source, item, detail, collected_at):
     record["application_start_date"], record["application_end_date"] = application_dates(record["application_period_text"])
     record.update(source=source, collected_at=collected_at, documentation_url=DOCUMENTATION[source])
     if not record["external_id"] or not record["title"]:
-        raise CollectionError(f"{source}: 서비스 식별자 또는 제목이 없어 저장을 중단합니다.")
+        raise CollectionError(f"{source}: service id or title missing: save aborted")
     required = ("eligibility_summary", "application_start_date", "application_end_date",
                 "application_method", "responsible_agency", "contact", "source_updated_at", "source_url")
     record["missing_fields"] = [field for field in required if record[field] is None]
@@ -261,18 +261,18 @@ def collect(client, source, region, province, limit, collected_at):
             rows = payload["data"]
             id_key, region_key = "서비스ID", "소관기관명"
         if expected is not None and total != expected:
-            raise CollectionError(f"{source}: 수집 중 목록 건수가 변경됐습니다. 다시 실행하세요.")
+            raise CollectionError(f"{source}: list count changed during collection: run again")
         expected = total
         for row in rows:
             if not isinstance(row, dict) or not text(row.get(id_key)):
-                raise CollectionError(f"{source}: 목록의 서비스 ID가 없습니다.")
+                raise CollectionError(f"{source}: list row has no service id")
             actual_region = text(row.get(region_key)) or ""
             if (source == "bokjiro" and actual_region != region) or (source == "gov24" and region not in actual_region):
-                raise CollectionError(f"{source}: 지역 필터와 다른 행이 반환돼 저장을 중단합니다.")
+                raise CollectionError(f"{source}: row outside region filter returned: save aborted")
             if province and source == "bokjiro" and text(row.get("ctpvNm")) != province:
-                raise CollectionError("bokjiro: 시도 필터와 다른 행이 반환됐습니다.")
+                raise CollectionError("bokjiro: row outside province filter returned")
             if row[id_key] in seen:
-                raise CollectionError(f"{source}: 페이지 간 중복 ID가 발견돼 재수집이 필요합니다.")
+                raise CollectionError(f"{source}: duplicate id across pages: collect again")
             seen.add(row[id_key])
             items.append(row)
         if limit is not None and len(items) >= limit:
@@ -281,10 +281,10 @@ def collect(client, source, region, province, limit, collected_at):
         if len(items) == total:
             break
         if not rows or len(items) > total:
-            raise CollectionError(f"{source}: 목록 건수가 맞지 않아 기존 JSON을 유지합니다.")
+            raise CollectionError(f"{source}: list count mismatch: existing JSON kept")
         page += 1
     if not items:
-        raise CollectionError(f"{source}: {region} 검색결과가 0건입니다. 필터 등록값을 확인하세요. 기존 JSON 유지.")
+        raise CollectionError(f"{source}: region search returned 0 rows: check filter value, existing JSON kept")
     result = []
     for item in items:
         service_id = item[id_key]
@@ -295,11 +295,11 @@ def collect(client, source, region, province, limit, collected_at):
         else:
             payload = client.gov24("serviceDetail", {"page": 1, "perPage": 2, "cond[서비스ID::EQ]": service_id})
             if len(payload["data"]) != 1:
-                raise CollectionError("gov24: 상세조회가 정확히 한 건을 반환하지 않았습니다.")
+                raise CollectionError("gov24: detail query did not return exactly one row")
             detail = payload["data"][0]
             detail_id = detail.get("서비스ID")
         if text(detail_id) != text(service_id):
-            raise CollectionError(f"{source}: 목록/상세의 ID가 일치하지 않습니다.")
+            raise CollectionError(f"{source}: list and detail ids do not match")
         result.append(normalize(source, item, detail, collected_at))
     return result, {"source": source, "matched_count": expected, "collected_count": len(result),
                     "complete": len(result) == expected, "documentation_url": DOCUMENTATION[source]}
@@ -310,9 +310,9 @@ def output_path(value):
     try:
         path.relative_to(SCRIPTS_DIR)
     except ValueError:
-        raise CollectionError("출력 경로는 이 스크립트가 있는 scripts 폴더 내부여야 합니다.") from None
+        raise CollectionError("output path must be inside the scripts folder") from None
     if path.suffix.lower() != ".json":
-        raise CollectionError("출력 파일은 .json 확장자여야 합니다.")
+        raise CollectionError("output file must have a .json extension")
     return path
 
 
@@ -367,15 +367,16 @@ def main(argv=None):
         # Catch an accidentally reflected service key before writing anything.
         serialized = json.dumps(payload, ensure_ascii=False)
         if any(key_for(source) in serialized for source in sources):
-            raise CollectionError("응답에 인증키가 포함돼 저장을 중단했습니다.")
+            raise CollectionError("response contains the API key: save aborted")
         atomic_write(path, payload)
-        print(f"저장 완료: {path.name} / {len(records)}건 / 호출 {client.requests}회 / complete={payload['complete']}")
+        # [백엔드 수정] 261106 서버의 복지 자동 갱신(app/core/welfare_refresher.py)에서도 돌아 docker 로그에 찍히므로 영어로 쓴다
+        print(f"[welfare_refresh] collect_done file={path.name} records={len(records)} api_calls={client.requests} complete={payload['complete']}", flush=True)
         return 0
     except CollectionError as exc:
-        print(f"수집 실패: {exc}", file=sys.stderr)
+        print(f"[welfare_refresh] collect_failed reason={exc}", file=sys.stderr)
         return 2
     except OSError:
-        print("수집 실패: 파일 저장 권한·디스크 공간을 확인하세요. 원격 오류 URL은 출력하지 않습니다.", file=sys.stderr)
+        print("[welfare_refresh] collect_failed reason=file write failed: check permissions and disk space", file=sys.stderr)
         return 2
 
 

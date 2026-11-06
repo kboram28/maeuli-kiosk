@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """[AI 추가] 261027 AI-029 CPU/GPU 처리시간 표 만들기 (app/ai/perf_log.py 가 남긴 perf 기록 → 마크다운 표)
 
-  python scripts/perf_table.py                         # 오늘 logs/perf_*.jsonl 에서 최근 5회
+  python scripts/perf_table.py                         # 오늘 logs/ai/perf_*.jsonl 에서 최근 5회
   python scripts/perf_table.py --date 20261027 --last 5
   python scripts/perf_table.py --traces 3f2a...,9b1c...   # 회차를 trace_id 로 직접 고르기 (앞 8자리만 써도 된다)
   python scripts/perf_table.py --docker-log api.log    # docker compose logs api > api.log 로 받은 파일도 읽는다
-  python scripts/perf_table.py --out logs/perf_report.md
+  python scripts/perf_table.py --out logs/ai/perf_report.md
 
 - 한 행 = 음성 발화 하나(trace_id). 브라우저 기록(browser_result)이 있는 발화만 회차로 센다.
 - CPU / GPU 는 그 발화 첫 TTS 문장을 합성한 모델의 실제 장치(tts_synth_model.device)로 나눈다.
@@ -265,8 +265,8 @@ def main():
     for stream in (sys.stdout, sys.stderr):  # Windows 콘솔(cp949)에서도 표가 깨지지 않게
         stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--date", default=datetime.now(KST).strftime("%Y%m%d"), help="logs/perf_YYYYMMDD.jsonl (all 이면 전부)")
-    ap.add_argument("--log-dir", default=str(ROOT / "logs"))
+    ap.add_argument("--date", default=datetime.now(KST).strftime("%Y%m%d"), help="logs/ai/perf_YYYYMMDD.jsonl (all 이면 전부)")
+    ap.add_argument("--log-dir", default=str(ROOT / "logs" / "ai"))
     ap.add_argument("--docker-log", help="docker compose logs api 출력 파일 (지정하면 jsonl 대신 읽는다)")
     ap.add_argument("--traces", help="쉼표로 구분한 trace_id (앞부분만 써도 된다)")
     ap.add_argument("--last", type=int, default=5, help="--traces 가 없을 때 장치별 최근 N회")

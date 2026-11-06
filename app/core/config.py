@@ -34,6 +34,14 @@ class Settings(BaseSettings):
     # [AI 추가] 261027 AI-029 처리시간 계측(app/ai/perf_log.py). 측정할 때만 PERF_LOG=true 로 켠다.
     perf_log: bool = False
 
+    # [AI 추가] 261106 시험 기록용 (app/core/run_info.py). 시작할 때 docker 로그 한 줄과 logs/ai/ai_turns_*.jsonl 모든 기록에 남는다.
+    # TEST_RUN_ID: 시험 회차 (예: AI-037-R1). 회차·재시험·소음 조건을 바꿀 때 바꾸고 api 를 재시작한다. 비우면 기록하지 않음
+    # TEST_ENV:    돌린 곳 (예: local, server-demo). CPU/GPU 는 [tts timing] device 로 따로 남는다
+    # APP_VERSION: 적용 버전. 비우면 .git 의 현재 커밋을 읽는다 (.git 이 없는 시연 이미지는 빌드한 커밋을 여기에 넣는다)
+    test_run_id: str = ""
+    test_env: str = ""
+    app_version: str = ""
+
     # [백엔드 수정] 병합 시 use_mock / backend_base_url / backend_timeout 가 중복 선언되어
     # 위쪽(주석이 있는) 선언만 남기고 중복 블록을 제거함
 

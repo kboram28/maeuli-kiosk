@@ -17,6 +17,7 @@ from app.core.redis_client import redis_client
 from app.models import KioskSession
 from app.models.base import utcnow as _utcnow
 
+# [백엔드 수정] 261106 로그 형식: [기능] 사건 키=값 (영어, 터미널에서 글자가 깨지지 않게). 역할·API 는 자동 표시(app/core/log_context.py)
 logger = logging.getLogger(__name__)
 
 INTERVAL_SEC = 60
@@ -44,23 +45,24 @@ async def reap_once() -> int:
         await db.commit()
 
     if ended:
-        try:
-            from app.ai.runtime import clear_session_threads
-            for sid in ended:
+        logger.info("[session_reaper] sessions_expired count=%d end_reason=no_response sessions=%s",
+                    len(ended), ",".join(sid[:8] for sid in ended))
+        from app.ai.runtime import clear_session_threads
+        # [백엔드 수정] 261106 한 세션에서 실패해도 나머지 세션의 대화 기록은 지우고, 실패한 세션을 로그에 남긴다
+        for sid in ended:
+            try:
                 clear_session_threads(sid)
-        except Exception:
-            logger.warning("만료 세션의 대화 기록 삭제 실패", exc_info=True)
+            except Exception:
+                logger.warning("[session_reaper] thread_cleanup_failed session=%s", sid[:8], exc_info=True)
     return len(ended)
 
 
 async def reaper_loop() -> None:
     while True:
         try:
-            count = await reap_once()
-            if count:
-                logger.info("만료된 세션 %d개를 no_response 로 종료", count)
+            await reap_once()
         except asyncio.CancelledError:
             raise
         except Exception:
-            logger.warning("세션 정리 중 오류", exc_info=True)
+            logger.warning("[session_reaper] reap_failed retry_in=%ds", INTERVAL_SEC, exc_info=True)
         await asyncio.sleep(INTERVAL_SEC)
