@@ -1,5 +1,5 @@
 # [AI 추가] 261027 AI-029 처리시간 계측. PERF_LOG=true 일 때만 동작한다 (기본 꺼짐).
-# 발화 하나(trace_id)의 단계별 시간을 logs/perf_YYYYMMDD.jsonl 에 남기고, 브라우저 기록이 도착하면 docker 로그에 한 줄 요약을 찍는다.
+# 발화 하나(trace_id)의 단계별 시간을 logs/ai/perf_YYYYMMDD.jsonl 에 남기고, 브라우저 기록이 도착하면 docker 로그에 한 줄 요약을 찍는다.
 # trace_id 는 프론트가 발화마다 만들어 X-Trace-Id 헤더로 보낸다 (프론트 계측은 scripts/perf_frontend.patch). 헤더가 없는 요청은 남기지 않는다.
 # 표는 scripts/perf_table.py 로 만든다.
 #
