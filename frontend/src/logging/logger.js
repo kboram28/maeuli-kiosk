@@ -6,6 +6,7 @@
 //   logger.info('click', { target: 'D-01_담기_버튼' })
 //
 // 자동으로 붙는 공통 항목 (키 이름은 BE와 같은 snake_case)
+//   role         항상 "FE" — BE 로그의 [BE]·[AI]·[SYS] 와 같은 역할 표시. "FE"로 검색하면 프론트 로그만 나온다
 //   client_time  기기 시각 KST "2026-11-06 15:17:32.481"  (server_time은 BE가 받을 때 붙인다)
 //   level        INFO / WARN / ERROR
 //   session_id   익명 세션 번호
@@ -33,6 +34,7 @@ export const getLogContext = () => ({ ...context });
 export function log(level, type, data = {}) {
   try {
     const entry = maskDeep({
+      role: 'FE',                // 역할 표시 (맨 앞에 둬서 파일을 열면 바로 보이게)
       client_time: nowKST(),
       level,
       type,

@@ -42,6 +42,11 @@ describe('시간 (KST)', () => {
     const e = log('INFO', 'session', {});
     expect(e.client_time).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}$/);
   });
+  it('모든 줄 맨 앞에 role: "FE"', () => {
+    const e = log('ERROR', 'error', { message: 'x' });
+    expect(Object.keys(e)[0]).toBe('role');
+    expect(e.role).toBe('FE');
+  });
 });
 
 describe('개인정보 제외 (가리지 않고 뺀다)', () => {
