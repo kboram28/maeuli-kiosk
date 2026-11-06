@@ -475,7 +475,7 @@ describe('장바구니 같은 상품', () => {
 
 // ── 신청내역 접기·펼치기 (11/06) ─────────────────────────────────────────────
 import { mergeVisitsByDay } from './marketHistory';
-import { HISTORY_AREA_H, HISTORY_GAP, HISTORY_PAGER_H, HISTORY_ROW_H, historyItemsPerPage, historyOpenHeight } from './marketLine';
+import { pickThisNextVisits } from './marketHistory';
 
 describe('같은 날 방문 합치기', () => {
   const row = (id, name) => ({ item_id: id, product_name: name, quantity: 1, status: { code: 'REQUESTED' } });
@@ -502,32 +502,26 @@ describe('같은 날 방문 합치기', () => {
   });
 });
 
-describe('펼친 방문 한 쪽 물건 수', () => {
-  const fits = (k, items, others, outerPaged) => historyOpenHeight(k, items > k) + others * (HISTORY_ROW_H + HISTORY_GAP)
-    <= HISTORY_AREA_H - (outerPaged ? HISTORY_PAGER_H + HISTORY_GAP : 0);
-
-  it('방문이 하나면 4개씩 보여 준다', () => {
-    expect(historyItemsPerPage({ items: 9, others: 0, outerPaged: false })).toBe(4);
+describe('이번 방문 · 다음 방문 고르기', () => {
+  const visits = [
+    { visit_id: 'V1', visit_date: '2026-11-10', order_deadline_at: '2026-11-08T18:00:00+09:00' },
+    { visit_id: 'V2', visit_date: '2026-11-17', order_deadline_at: '2026-11-15T18:00:00+09:00' },
+    { visit_id: 'V3', visit_date: '2026-11-24' },
+  ];
+  it('오늘 이후 방문 중 앞의 둘을 날짜순으로 고른다', () => {
+    const slots = pickThisNextVisits([], visits, '2026-11-06');
+    expect(slots.map((slot) => slot.day)).toEqual(['2026-11-10', '2026-11-17']);
+    expect(slots[0].group).toBeNull();
   });
-
-  it('다른 방문 줄이 많을수록 줄어들고, 언제나 칸 안에 들어간다', () => {
-    for (const others of [0, 1, 2, 3]) {
-      for (const outerPaged of [false, true]) {
-        for (const items of [1, 3, 4, 5, 9]) {
-          const k = historyItemsPerPage({ items, others, outerPaged });
-          expect(k).toBeGreaterThanOrEqual(1);
-          // 왜: 1개까지 줄여도 안 들어가는 경우는 없어야 한다(방문 4개 · 바깥 쪽 넘김 포함)
-          expect(fits(k, items, others, outerPaged)).toBe(true);
-        }
-      }
-    }
+  it('내 주문을 같은 날 방문에 붙이고, 지난 방문은 뺀다', () => {
+    const groups = [{ visit_id: 'V0', visit_date: '2026-11-03', items: [] }, { visit_id: 'V2', visit_date: '2026-11-17', items: [{ item_id: 'a' }] }];
+    const slots = pickThisNextVisits(groups, visits, '2026-11-06');
+    expect(slots[1].group.visit_id).toBe('V2');
+    expect(slots.every((slot) => slot.day >= '2026-11-06')).toBe(true);
   });
-
-  it('한 쪽 방문 3개 · 방문 쪽 넘김이 있어도 물건은 2개 이상 보인다', () => {
-    expect(historyItemsPerPage({ items: 9, others: 2, outerPaged: true })).toBeGreaterThanOrEqual(2);
-  });
-
-  it('물건이 적으면 그 수만큼만 쓴다', () => {
-    expect(historyItemsPerPage({ items: 2, others: 1, outerPaged: false })).toBe(2);
+  it('일정이 없어도 주문이 있는 방문은 칸이 된다', () => {
+    const slots = pickThisNextVisits([{ visit_id: 'V9', visit_date: '2026-11-12', items: [] }], [], '2026-11-06');
+    expect(slots).toHaveLength(1);
+    expect(slots[0].visit).toBeNull();
   });
 });

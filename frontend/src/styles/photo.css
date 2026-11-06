@@ -6378,120 +6378,426 @@ body[data-ending='1'] * { pointer-events: none !important; }
   margin-top: 12px;
 }
 
-/* ── D-06 신청내역 접기·펼치기 (Figma S-24 · 11/06) ──
-   높이는 marketLine.js 숫자와 같아야 한다: 접힌 줄 96 · 간격 12 · 안내 36 · 물건 120 · 쪽 넘김 56 · 합계 40 */
-.market-record-row {
+/* ── D-06 신청내역 PM b안 (Figma S-24t1~t4 · 주문 고치기 S-24e1~e6 · 11/06) ──
+   카드(.market-record-card 64,464 · 952×1112) 안 자리 고정 — 쪽 넘김이 생겨도 다른 칸이 움직이지 않는다
+   탭 132 · 맨 위 줄 256 · 안내 408 · 물건 468(줄 100 · 3줄) · 합계 780 · 쪽 넘김 846(4가지부터) · 버튼 980
+   주문 고치기: 안내 126 · 물건 196(줄 120 · 간격 12) · 합계 604 · [물건 더 담기] 680 · 쪽 넘김 846 · 버튼 980
+   글자 37 이상 · 버튼 높이 110 (PM b안) */
+.mr-tabs {
+  position: absolute;
+  top: 132px;
+  left: 48px;
   display: flex;
-  flex: 0 0 96px;
-  align-items: center;
-  justify-content: space-between;
-  box-sizing: border-box;
-  width: 856px;
-  height: 96px;
-  margin: 0;
-  padding: 0 20px 0 28px;
-  border: 0;
-  border-radius: 20px;
-  background: #f5f5f5;
-  text-align: left;
+  gap: 24px;
 }
 
-.market-record-row.is-open {
-  /* 왜: 펼친 방문 머리 줄은 연한 초록으로 구별한다 */
-  background: #e4f1ea;
-}
-
-.market-record-row-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.photo-shell .market-record-row .market-record-when {
-  color: #1b3529;
-  font-size: 34px;
-  font-weight: 700;
-  line-height: 42px;
-  white-space: nowrap;
-}
-
-.photo-shell .market-record-row .market-record-sub {
-  margin-top: 2px;
-  color: #4d5f55;
-  font-size: 26px;
-  line-height: 32px;
-  white-space: nowrap;
-}
-
-.market-record-row.is-past .market-record-when {
-  color: #4d5f55;
-}
-
-/* 왜: ≡ 대신 화살표 + 글자(11/06 결정 — 왼쪽 아래 [메뉴]와 헷갈리지 않게) */
-.market-record-toggle {
-  display: flex;
-  flex: 0 0 168px;
-  align-items: center;
-  justify-content: center;
-  height: 56px;
-  border: 2px solid #064b57;
+.mr-tab {
+  width: 416px;
+  height: 100px;
+  border: 3px solid #064b57;
   border-radius: 28px;
   background: #fff;
   color: #064b57;
-  font-size: 28px;
+  font-size: 40px;
   font-weight: 700;
-  white-space: nowrap;
 }
 
-.market-record-row.is-open .market-record-toggle {
+.mr-tab.is-on {
   background: #064b57;
   color: #fff;
 }
 
-.market-record-open {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.mr-head {
+  position: absolute;
+  top: 256px;
+  left: 48px;
+  box-sizing: border-box;
+  width: 856px;
+  height: 140px;
+  padding: 18px 32px 0;
+  border-radius: 28px;
+  background: #064b57;
+  color: #fff;
 }
 
-.photo-shell .market-record-info {
-  height: 36px;
-  margin: 0;
-  padding-left: 12px;
-  color: #4d5f55;
-  font-size: 26px;
-  line-height: 36px;
-  white-space: nowrap;
-}
-
-.photo-shell .market-record-info.is-error {
-  color: var(--color-danger);
-  font-weight: 500;
-}
-
-.market-record-items {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.market-record-inner-pager {
-  height: 56px;
-}
-
-.market-record-inner-pager .market-cart-pager {
-  width: 100%;
-  height: 56px;
-}
-
-.photo-shell .market-record-sum {
-  height: 40px;
-  margin: 0;
-  padding-left: 12px;
+/* 왜: 다음 방문은 연한 초록으로 이번 방문과 구별 */
+.mr-head.is-next {
+  background: #e4f1ea;
   color: #1b3529;
-  font-size: 30px;
+}
+
+.photo-shell .mr-head-title {
+  display: block;
+  font-size: 48px;
   font-weight: 700;
-  line-height: 40px;
+  line-height: 58px;
+}
+
+.photo-shell .mr-head-sub {
+  display: block;
+  margin-top: 6px;
+  font-size: 37px;
+  font-weight: 400;
+  line-height: 44px;
   white-space: nowrap;
+  opacity: 0.92;
+}
+
+.photo-shell .mr-note {
+  position: absolute;
+  top: 408px;
+  left: 60px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 844px;
+  height: 48px;
+  margin: 0;
+  color: #a14b00;
+  font-size: 37px;
+  font-weight: 700;
+  line-height: 48px;
+  white-space: nowrap;
+}
+
+.photo-shell .mr-note.is-closed {
+  color: #1b3529;
+  font-weight: 400;
+}
+
+.photo-shell .mr-note.is-error {
+  color: var(--color-danger);
+}
+
+.mr-chip {
+  padding: 0 18px;
+  border-radius: 24px;
+  background: #60756a;
+  color: #fff;
+  font-weight: 700;
+}
+
+.mr-rows {
+  position: absolute;
+  top: 468px;
+  left: 48px;
+  width: 856px;
+}
+
+.mr-row {
+  display: grid;
+  grid-template-columns: 1fr 160px 224px;
+  align-items: center;
+  box-sizing: border-box;
+  height: 100px;
+  padding: 0 12px;
+  border-bottom: 2px solid #dee0e3;
+  color: #1b3529;
+  font-size: 40px;
+}
+
+.photo-shell .mr-row-name {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-shell .mr-row-qty {
+  text-align: right;
+}
+
+.photo-shell .mr-row-won {
+  font-weight: 700;
+  text-align: right;
+}
+
+.mr-row.is-soldout .mr-row-name,
+.mr-row.is-soldout .mr-row-qty {
+  color: #8a9690;
+}
+
+.photo-shell .mr-sum {
+  position: absolute;
+  top: 780px;
+  left: 60px;
+  margin: 0;
+  color: #1b3529;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 48px;
+  white-space: nowrap;
+}
+
+.mr-pager {
+  position: absolute;
+  top: 846px;
+  left: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 856px;
+  height: 110px;
+}
+
+.mr-pager .mr-pager-btn {
+  width: 220px;
+}
+
+.photo-shell .mr-pager-now {
+  color: #1b3529;
+  font-size: 40px;
+  font-weight: 700;
+}
+
+.mr-actions {
+  position: absolute;
+  top: 980px;
+  left: 48px;
+  display: flex;
+  gap: 24px;
+}
+
+/* 우리 버튼 모양: 모서리 28 · 테두리 2 · 아래 그림자 8 · 높이 110 */
+.mr-btn {
+  width: 416px;
+  height: 110px;
+  border: 2px solid #1b3529;
+  border-radius: 28px;
+  background: #f7f4f1;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+  color: #1b3529;
+  font-size: 40px;
+  font-weight: 700;
+}
+
+.mr-btn.is-primary {
+  background: #064b57;
+  color: #fff;
+}
+
+.mr-btn.is-wide {
+  width: 856px;
+}
+
+.mr-btn:disabled {
+  opacity: 0.35;
+  box-shadow: none;
+}
+
+.mr-btn.is-pressed,
+.mr-tab.is-pressed {
+  transform: translateY(3px);
+}
+
+.mr-empty {
+  position: absolute;
+  top: 520px;
+  left: 48px;
+  width: 856px;
+  text-align: center;
+}
+
+.photo-shell .mr-empty-title {
+  display: block;
+  color: #1b3529;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 56px;
+}
+
+.photo-shell .mr-empty-sub {
+  display: block;
+  margin-top: 14px;
+  color: #4d5f55;
+  font-size: 37px;
+  line-height: 46px;
+}
+
+/* ── 주문 고치기 팝업 ── */
+.photo-shell .mr-edit-note {
+  top: 126px;
+}
+
+.me-rows {
+  position: absolute;
+  top: 196px;
+  left: 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 856px;
+}
+
+.me-row {
+  position: relative;
+  box-sizing: border-box;
+  height: 120px;
+  border: 2px solid #dee0e3;
+  border-radius: 22px;
+  background: #fff;
+}
+
+.me-row.is-changed {
+  background: #fff7eb;
+}
+
+.me-row.is-gone {
+  background: #f5f5f5;
+}
+
+.me-row-text {
+  position: absolute;
+  top: 0;
+  left: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 340px;
+  height: 116px;
+}
+
+.photo-shell .me-row-name {
+  overflow: hidden;
+  color: #1b3529;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 48px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.me-row.is-gone .me-row-name {
+  color: #4d5f55;
+  text-decoration: line-through;
+}
+
+.photo-shell .me-row-sub {
+  color: #a14b00;
+  font-size: 37px;
+  font-weight: 700;
+  line-height: 44px;
+}
+
+/* 왜: 같은 물건 두 줄 구별용 상태(준비 완료 등)는 주황이 아니라 회색 */
+.photo-shell .me-row-sub.is-status {
+  color: #4d5f55;
+  font-weight: 400;
+}
+
+.me-step {
+  position: absolute;
+  top: 18px;
+  left: 380px;
+  width: 80px;
+  height: 80px;
+  border: 0;
+  border-radius: 20px;
+  background: #064b57;
+  color: #fff;
+  font-size: 48px;
+  font-weight: 700;
+}
+
+.me-step.is-plus {
+  left: 560px;
+}
+
+.me-step:disabled {
+  opacity: 0.35;
+}
+
+.photo-shell .me-count {
+  position: absolute;
+  top: 18px;
+  left: 470px;
+  width: 80px;
+  color: #1b3529;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 80px;
+  text-align: center;
+}
+
+.photo-shell .me-count.is-fixed {
+  left: 560px;
+  width: 160px;
+  text-align: right;
+}
+
+.me-x {
+  position: absolute;
+  top: 22px;
+  left: 760px;
+  width: 72px;
+  height: 72px;
+  border: 2px solid #1b3529;
+  border-radius: 36px;
+  background: #fff;
+  color: #1b3529;
+  font-size: 34px;
+  font-weight: 700;
+}
+
+.me-row .me-undo {
+  position: absolute;
+  top: 18px;
+  left: 612px;
+  width: 220px;
+  height: 80px;
+  font-size: 36px;
+}
+
+.photo-shell .me-sum {
+  top: 604px;
+}
+
+.me-add {
+  position: absolute;
+  top: 680px;
+  left: 48px;
+  width: 856px;
+}
+
+/* 두 겹 확인 팝업 — 뒤 흐림 + 가운데 카드 */
+.mr-confirm-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(27, 53, 41, 0.45);
+}
+
+.mr-confirm {
+  box-sizing: border-box;
+  width: 952px;
+  padding: 48px;
+  border-radius: 32px;
+  background: #fff;
+  text-align: center;
+}
+
+.photo-shell .mr-confirm-title {
+  display: block;
+  color: #1b3529;
+  font-size: 52px;
+  font-weight: 700;
+  line-height: 64px;
+}
+
+.photo-shell .mr-confirm-line {
+  display: block;
+  margin-top: 16px;
+  color: #4d5f55;
+  font-size: 37px;
+  line-height: 46px;
+}
+
+.mr-confirm-actions {
+  display: flex;
+  gap: 24px;
+  margin-top: 40px;
 }
 

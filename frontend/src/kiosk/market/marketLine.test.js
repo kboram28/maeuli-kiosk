@@ -6,7 +6,7 @@ vi.hoisted(() => {
 });
 
 import {
-  HISTORY_ITEMS_MAX,
+  HISTORY_VIEW_PER_PAGE,
   canEditLine,
   lineAmount,
   pageWindow,
@@ -64,11 +64,11 @@ describe('신청내역 수량 나누기', () => {
     ]);
   });
 
-  it('펼친 방문 한 쪽(최대 4줄)을 넘기면 2쪽이고 둘째 쪽은 1줄', () => {
-    // 왜(11/06): 상세 화면 대신 펼친 방문 칸 안에서 쪽을 넘긴다. 최대 4줄
-    const rows = [1, 2, 3, 4, 5].map((n) => ({ key: n }));
-    expect(HISTORY_ITEMS_MAX).toBe(4);
-    expect(pageWindow(rows, 0, HISTORY_ITEMS_MAX).count).toBe(2);
-    expect(pageWindow(rows, 1, HISTORY_ITEMS_MAX).items).toHaveLength(1);
+  it('신청내역 한 쪽(3줄)을 넘기면 2쪽이고 둘째 쪽은 1줄', () => {
+    // 왜(11/06 PM b안): 물건 4가지부터 「물건 1 / 2쪽」
+    const rows = [1, 2, 3, 4].map((n) => ({ key: n }));
+    expect(HISTORY_VIEW_PER_PAGE).toBe(3);
+    expect(pageWindow(rows, 0, HISTORY_VIEW_PER_PAGE).count).toBe(2);
+    expect(pageWindow(rows, 1, HISTORY_VIEW_PER_PAGE).items).toHaveLength(1);
   });
 });

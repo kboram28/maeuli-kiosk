@@ -270,3 +270,23 @@ export function mergeVisitsByDay(groups, visitList) {
   return order.map((day) => byDay.get(day));
 }
 
+/**
+ * 신청내역 탭 두 칸 — [이번 방문][다음 방문].
+ * 오늘 이후 방문을 날짜순으로 놓고 앞의 둘을 고른다. 방문 일정(visitList)과 내 주문(groups)을 날짜로 맞춘다.
+ * 왜(11/06 결정): 마감(방문 2일 전 18시) 뒤에 담은 물건은 다음 방문으로 들어가서, 두 방문을 나눠 보여 준다.
+ * @returns {{ day: string, visit: object|null, group: object|null }[]} 0~2개
+ */
+export function pickThisNextVisits(groups, visitList, today) {
+  const byDay = new Map();
+  const put = (day, key, value) => {
+    if (!day || (today && day < today)) return;
+    const prev = byDay.get(day) || { day, visit: null, group: null };
+    // 왜: 같은 날 일정이 둘 이상이면 먼저 온 것을 쓴다
+    if (!prev[key]) prev[key] = value;
+    byDay.set(day, prev);
+  };
+  (visitList || []).forEach((visit) => put(String(visit?.visit_date || '').slice(0, 10), 'visit', visit));
+  (groups || []).forEach((group) => put(String(group?.visit_date || '').slice(0, 10), 'group', group));
+  return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)).slice(0, 2);
+}
+

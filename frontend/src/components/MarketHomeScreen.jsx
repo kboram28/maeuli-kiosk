@@ -37,12 +37,20 @@ import { formatDeadlineCountdown } from '../marketSummary';
 import { MARKET_EXTRA_ON } from '../kiosk/market/marketConfig';
 import { MARKET_CATEGORIES, categoryOf } from '../kiosk/market/marketCategories';
 import { failedQtyMessage, nextQtyAfterFailure, qtyFailureKind, serverQtyOf } from '../kiosk/market/cartQtyFailure';
-import { applyHistoryQuantity, deadlineClosed, isHistoryLineLocked, isHistoryVisitLocked, syncHistoryQuantity } from '../kiosk/market/historyQty';
+import {
+  deadlineClosed,
+  historySourceStamp,
+  historySourcesMoved,
+  isHistoryLineLocked,
+  isHistoryVisitLocked,
+  syncHistoryQuantity,
+} from '../kiosk/market/historyQty';
 import {
   isCancelledHistoryItem,
   isExtraHistoryItem,
   lastOrderLines,
   mergeVisitsByDay,
+  pickThisNextVisits,
   splitVisitRows,
   visitSummary,
 } from '../kiosk/market/marketHistory';
@@ -52,8 +60,8 @@ import {
 } from '../kiosk/market/marketCancelTarget';
 import {
   CART_PAGE_SIZE,
-  HISTORY_VISITS_PER_PAGE,
-  historyItemsPerPage,
+  HISTORY_EDIT_PER_PAGE,
+  HISTORY_VIEW_PER_PAGE,
   pageWindow,
 } from '../kiosk/market/marketLine';
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
@@ -241,117 +249,346 @@ function findSavedOrder(data, visitId, keys) {
   return keys.every(has) ? group : null;
 }
 
-// 왜: 지난 방문(방문일이 지남 · 마감 지남)은 「지난 방문」으로 묶어 아래에 둔다
-function isPastHistoryVisit(item, today, visitList) {
-  const day = String(item?.visit_date || '').slice(0, 10);
-  return (Boolean(day) && day < today) || deadlineClosed(item, visitList);
+// ── 신청내역(D-06) PM b안 (11/06) — Figma S-24t1~t4 · 주문 고치기 S-24e1~e6 ──
+// 왜: 접기·펼치기 + 줄마다 −/+·X 는 누를 곳이 14개라 어르신이 쓰기 어려웠다 → 보기만 하는 화면 + [주문 고치기] 팝업으로 나눈다
+
+/** 방문 칸의 마감 시각(Date) — 일정(visit)에 있으면 그것, 없으면 주문 묶음 */
+function slotDeadline(slot, visitList) {
+  const raw = slot?.visit?.order_deadline_at
+    || slot?.group?.order_deadline_at
+    || (visitList || []).find((visit) => visit.visit_id && visit.visit_id === slot?.group?.visit_id)?.order_deadline_at;
+  const when = raw ? new Date(raw) : null;
+  return when && !Number.isNaN(when.getTime()) ? when : null;
 }
 
-function historyVisitKey(item) {
-  return String(item?.visit_date || '').slice(0, 10) || item?.visit_id || '';
+/** 마감이 지났거나(방문 2일 전 18시) 서버가 닫은 방문이면 고칠 수 없다 */
+function slotLocked(slot, visitList, today) {
+  const due = slotDeadline(slot, visitList);
+  if (due && Date.now() >= due.getTime()) return true;
+  return Boolean(slot?.group && isHistoryVisitLocked(slot.group, visitList, today));
+}
+
+/** 맨 위 둘째 줄 — 받는 곳 · 시간 · 돈은 받을 때 내요 (받는 곳은 BE 칸 추가 뒤 pickup_place) */
+function slotSubLine(slot) {
+  const src = slot?.visit || slot?.group || {};
+  // 왜: 도착 시간 문장 앞의 요일(「금요일」·「다음 주 금요일」)은 제목 날짜와 겹치고, 줄이 칸(856)을 넘는다 → 떼어 낸다
+  const time = String(src.arrival_time_text || '').trim().replace(/^(다음\s*주\s*)?[월화수목금토일]요일\s*/, '');
+  const parts = [src.pickup_place, time].map((part) => String(part || '').trim()).filter(Boolean);
+  return [...parts, '돈은 받을 때 내요'].join(' · ');
+}
+
+/** 보기·고치기에 쓰는 물건 줄(살아 있는 줄 + 품절 줄) */
+function slotRows(groups, slot) {
+  if (!slot?.group) return [];
+  const { soldOut } = splitVisitRows(visitWithLocalExtra(groups, slot.group));
+  return [...historyRows(groups, slot.group), ...soldOut];
 }
 
 /**
- * 접힌 방문 한 줄 — 「11월 8일 일요일 방문 / 물건 6가지 · 총 예상금액 45,500원」 + 오른쪽 [▼ 펼치기]
- * 펼친 방문은 같은 줄이 맨 위에 남고 버튼만 [▲ 접기]로 바뀐다. 줄 어디를 눌러도 된다.
- * 왜: ≡ 모양은 왼쪽 아래 [메뉴]와 헷갈려서 화살표 + 글자로 한다(11/06 결정)
+ * 보기 화면 줄 — 같은 물건은 상태가 달라도 한 줄로 합친다(신라면 요청 접수 2 + 준비 완료 1 → 신라면 3개).
+ * 왜(11/06): 상태 칩을 뺀 보기 화면에서 같은 이름이 두 줄이면 어르신이 다른 물건으로 본다. 품절 줄은 따로 둔다.
  */
-function HistoryVisitRow({ item, groups, past, open, onToggle }) {
-  const summary = visitSummary(visitWithLocalExtra(groups, item));
-  const total = item?.expected_total?.amount ?? summary.total;
-  const sub = `${past ? '지난 방문 · ' : ''}물건 ${summary.kinds}가지 · 총 예상금액 ${formatWon(total)}`;
-  return (
-    <button
-      type="button"
-      className={`market-record-row${open ? ' is-open' : ''}${past ? ' is-past' : ''}`}
-      aria-expanded={open}
-      onClick={onToggle}
-    >
-      <span className="market-record-row-text">
-        <AccessibleText as="span" className="market-record-when">{`${dateWithWeekday(item.visit_date)} 방문`}</AccessibleText>
-        <AccessibleText as="span" className="market-record-sub">{sub}</AccessibleText>
-      </span>
-      <span className="market-record-toggle" aria-hidden="true">{open ? '▲ 접기' : '▼ 펼치기'}</span>
-    </button>
-  );
+function viewRows(rows) {
+  const merged = [];
+  const byProduct = new Map();
+  rows.forEach((row) => {
+    if (row.soldOut) { merged.push(row); return; }
+    const prev = byProduct.get(row.productKey);
+    const amount = row.expected_unit_price == null ? null : Number(row.expected_unit_price) * (Number(row.quantity) || 0);
+    if (!prev) {
+      const first = { ...row, key: `view:${row.productKey}`, viewAmount: amount };
+      byProduct.set(row.productKey, first);
+      merged.push(first);
+      return;
+    }
+    prev.quantity = (Number(prev.quantity) || 0) + (Number(row.quantity) || 0);
+    prev.viewAmount = prev.viewAmount == null || amount == null ? null : prev.viewAmount + amount;
+  });
+  return merged;
 }
 
-/**
- * 펼친 방문 — 머리 줄 아래에 고칠 수 있는 때 · 물건(−/+·X) · (넘치면) 칸 안 쪽 넘김 · 합계
- * 한 쪽 물건 수(perPage)는 같은 쪽의 접힌 줄까지 다 들어가게 historyItemsPerPage 가 정한다.
- */
-function HistoryOpenVisit({ item, groups, today, visitList, past, perPage, page, busyKeys, error, onPage, onToggle, onChange, onRemove }) {
-  // 왜: 마감 전에도 준비 완료·마트 전달 줄은 서버가 거절하므로, 그 줄만 −/+·X 를 뺀다.
-  const visitLocked = isHistoryVisitLocked(item, visitList, today);
-  const source = visitWithLocalExtra(groups, item);
-  const active = historyRows(groups, item);
-  const { soldOut } = splitVisitRows(source);
-  const shown = [...active, ...soldOut];
-  const view = pageWindow(shown, page, perPage);
-  const summary = visitSummary(source);
-  // 왜: 합계는 줄마다 더한 값이 아니라 서버가 준 expected_total 을 그대로 보여 준다.
-  const totalAmount = item?.expected_total?.amount ?? summary.total;
-  const info = visitLocked ? '지난 방문은 고칠 수 없어요' : (editUntilText(item, visitList) || '받는 날 마트에서 결제해요');
-  const soldNote = summary.soldOutKinds ? ` · 품절 ${summary.soldOutKinds}가지 뺌` : '';
+/** 줄 이름 — 규격이 있으면 붙인다(쌀 10kg). 「개」는 수량 칸에만 */
+function slotRowName(row) {
+  const unit = String(row?.unit || '').trim();
+  return unit && unit !== '개' ? `${historyItemName(row)} ${unit}` : historyItemName(row);
+}
+
+function slotRowWon(row, quantity = Number(row?.quantity) || 0) {
+  if (row?.soldOut) return '품절';
+  if (row?.viewAmount !== undefined) return row.viewAmount == null ? '-' : formatWon(row.viewAmount);
+  if (row?.expected_unit_price == null) return '-';
+  return formatWon(Number(row.expected_unit_price) * quantity);
+}
+
+// 큰 쪽 넘김(220×110 · 이전 · 물건 1 / 2쪽 · 다음). 한 쪽뿐이면 그리지 않고 자리만 비운다
+function BigPager({ page, count, onPage }) {
+  if (count < 2) return null;
   return (
-    <div className="market-record-open">
-      <HistoryVisitRow item={item} groups={groups} past={past} open onToggle={onToggle} />
-      {/* 왜: 오류 자리를 따로 두면 높이가 늘어 칸을 넘친다 → 안내 줄 자리에 오류를 보여 준다 */}
-      <AccessibleText className={`market-record-info${error ? ' is-error' : ''}`}>{error || info}</AccessibleText>
-      {shown.length === 0 ? (
-        <AccessibleText className="market-record-info">모두 취소됨</AccessibleText>
-      ) : (
-        <div className="market-record-items">
-          {view.items.map((row) => (
-            // 왜(FE-F51 11/02): 마감이 지나도 서버가 준 품목 상태(준비 완료·마트 전달 등)를 그대로 보여 준다.
-            <MarketLineCard
-              key={row.key}
-              name={historyItemName(row)}
-              unit={row.unit || ''}
-              unitPrice={row.expected_unit_price}
-              quantity={Number(row.quantity) || 0}
-              statusLabel={row.soldOut ? '품절' : (row.status?.label || (visitLocked ? '마트 전달' : ''))}
-              editable={!row.soldOut}
-              locked={isHistoryLineLocked(row, visitLocked, source.items)}
-              soldOut={Boolean(row.soldOut)}
-              cancelled={Boolean(row.cancelled)}
-              extra={MARKET_EXTRA_ON && isExtraHistoryItem(row)}
-              busy={busyKeys.has(row.key)}
-              onChange={(next) => onChange(row, next)}
-              onRemove={() => onRemove(row)}
-            />
-          ))}
-        </div>
-      )}
-      {/* 왜: 물건이 한 쪽에 다 안 들어갈 때만 펼친 칸 안에 쪽 넘김이 생긴다(11/06 결정) */}
-      {view.count > 1 ? (
-        <div className="market-record-inner-pager">
-          <CartPager page={view.page} count={view.count} onPage={onPage} what="물건" />
-        </div>
-      ) : null}
-      <AccessibleText className="market-record-sum">
-        {`물건 ${summary.kinds}가지 · 총 ${summary.count}개 · 총 예상금액 ${formatWon(totalAmount)}${soldNote}`}
-      </AccessibleText>
+    <div className="mr-pager">
+      <HelpPress className="mr-btn mr-pager-btn" label="이전" disabled={page <= 0} onActivate={() => onPage(page - 1)} />
+      <AccessibleText className="mr-pager-now">{`물건 ${page + 1} / ${count}쪽`}</AccessibleText>
+      <HelpPress className="mr-btn mr-pager-btn" label="다음" disabled={page >= count - 1} onActivate={() => onPage(page + 1)} />
     </div>
   );
 }
 
+// 두 겹 확인 팝업(뒤 흐림 + 가운데 카드). 「이대로 고칠까요?」·「고친 내용을 버릴까요?」·「먼저 저장할까요?」
+function HistoryConfirm({ title, lines, no, yes, busy, onNo, onYes }) {
+  return (
+    <div className="mr-confirm-layer">
+      <div className="mr-confirm" role="dialog" aria-modal="true" aria-label={title}>
+        <AccessibleText className="mr-confirm-title">{title}</AccessibleText>
+        {lines.map((line) => <AccessibleText className="mr-confirm-line" key={line}>{line}</AccessibleText>)}
+        <div className="mr-confirm-actions">
+          <HelpPress className="mr-btn" label={no} disabled={busy} onActivate={onNo} />
+          <HelpPress className="mr-btn is-primary" label={yes} disabled={busy} onActivate={onYes} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 보기 화면 — 탭 [이번 방문][다음 방문] · 맨 위 줄 · 마감 안내 · 물건 3줄 · 합계 · (4가지부터) 쪽 넘김 · 버튼
+ * 칸 자리는 photo.css .mr-* 에 고정(Figma S-24t1~t4).
+ */
+function HistoryView({ slot, tab, error, groups, today, visitList, page, onPage, onEdit, onClose }) {
+  const rows = slotRows(groups, slot);
+  const locked = slotLocked(slot, visitList, today);
+  const view = pageWindow(viewRows(rows), page, HISTORY_VIEW_PER_PAGE);
+  const source = slot?.group ? visitWithLocalExtra(groups, slot.group) : null;
+  const summary = source ? visitSummary(source) : null;
+  const total = slot?.group?.expected_total?.amount ?? summary?.total ?? 0;
+  // 왜: 고칠 줄이 하나라도 있어야 [주문 고치기]를 보인다(품절·별도 물품만 남으면 고칠 게 없다)
+  const canEdit = !locked && rows.some((row) => !row.soldOut && row.sources?.length);
+  const deadline = editUntilText(slot?.visit || slot?.group, visitList);
+  return (
+    <>
+      {slot ? (
+        <div className={`mr-head${tab === 'next' ? ' is-next' : ''}`}>
+          <AccessibleText className="mr-head-title">{`${dateWithWeekday(slot.day)} 받아요`}</AccessibleText>
+          <AccessibleText className="mr-head-sub">{slotSubLine(slot)}</AccessibleText>
+        </div>
+      ) : null}
+      {rows.length === 0 ? (
+        <div className="mr-empty">
+          <AccessibleText className="mr-empty-title">{slot ? '아직 담은 물건이 없어요' : '다가오는 방문이 없어요'}</AccessibleText>
+          <AccessibleText className="mr-empty-sub">
+            {tab === 'next' ? '마감 뒤에 담은 물건은 여기에 보여요' : '물건을 신청하시면 이곳에 담겨요'}
+          </AccessibleText>
+        </div>
+      ) : (
+        <>
+          {error ? (
+            <AccessibleText className="mr-note is-error">{error}</AccessibleText>
+          ) : locked ? (
+            <div className="mr-note is-closed">
+              <span className="mr-chip">마감됨</span>
+              <AccessibleText as="span">없는 물건은 받는 날 사장님이 말씀드려요</AccessibleText>
+            </div>
+          ) : (
+            <AccessibleText className="mr-note">{deadline || '받는 날 마트에서 결제해요'}</AccessibleText>
+          )}
+          <div className="mr-rows">
+            {view.items.map((row) => (
+              <div className={`mr-row${row.soldOut ? ' is-soldout' : ''}`} key={row.key}>
+                <AccessibleText as="span" className="mr-row-name">{slotRowName(row)}</AccessibleText>
+                <AccessibleText as="span" className="mr-row-qty">{`${Number(row.quantity) || 0}개`}</AccessibleText>
+                <AccessibleText as="span" className="mr-row-won">{slotRowWon(row)}</AccessibleText>
+              </div>
+            ))}
+          </div>
+          <AccessibleText className="mr-sum">{`물건 ${summary?.kinds ?? 0}가지 · 예상 ${formatWon(total)}`}</AccessibleText>
+          <BigPager page={view.page} count={view.count} onPage={onPage} />
+        </>
+      )}
+      <div className="mr-actions">
+        {canEdit ? <HelpPress className="mr-btn" label="주문 고치기" onActivate={onEdit} /> : null}
+        <HelpPress className={`mr-btn is-primary${canEdit ? '' : ' is-wide'}`} label="닫기" onActivate={onClose} />
+      </div>
+    </>
+  );
+}
+
+/**
+ * 주문 고치기 팝업 — 다 고친 뒤 한 번에 저장(11/06 결정).
+ * 숫자는 이 팝업 안에서만 바꾸고, [다 고쳤어요] → 「이대로 고칠까요?」 → 바뀐 줄만 서버에(onSave).
+ * X 나 1에서 [−] → 묻지 않고 바로 「뺄 물건」 표시(되돌리기 가능 · 11/06 PM: 「뺄까요?」 창 뺌).
+ * 실제로 빠지는 건 [다 고쳤어요] → 「이대로 고칠까요?」에서 한 번에.
+ * [그만두기]·[+ 물건 더 담기] 는 고친 게 있으면 한 번 묻는다.
+ */
+function OrderEditPopup({ slot, groups, today, visitList, onSave, onClose, onAddMore }) {
+  const rows = slotRows(groups, slot).filter((row) => !row.soldOut);
+  const visitLocked = slotLocked(slot, visitList, today);
+  const source = slot?.group ? visitWithLocalExtra(groups, slot.group) : { items: [] };
+  // 왜: 서버가 거절할 줄(준비 완료·마트 전달 등)·별도 물품은 숫자만 보여 주고 버튼을 뺀다
+  const editable = (row) => Boolean(row.sources?.length) && !isHistoryLineLocked(row, visitLocked, source.items);
+  // 손으로 고친 줄만 적는다 { [key]: { qty, gone, stamp } } — stamp = 고칠 때의 서버 줄 모양(11/06 가드레일)
+  const [edits, setEdits] = useState({});
+  const [page, setPage] = useState(0);
+  const [ask, setAsk] = useState(null); // { kind: 'save' } | { kind: 'discard' } | { kind: 'saveThenAdd' }
+  const [busy, setBusy] = useState(false);
+  const [fail, setFail] = useState('');
+  const view = pageWindow(rows, page, HISTORY_EDIT_PER_PAGE);
+  // 왜: 같은 물건이 상태별로 두 줄(요청 접수 · 준비 완료)이면 서버에서 따로 고친다 → 이름 아래에 상태를 적어 구별한다
+  const nameCount = rows.reduce((map, row) => map.set(slotRowName(row), (map.get(slotRowName(row)) || 0) + 1), new Map());
+  const serverQty = (row) => Number(row.quantity) || 0;
+  // 왜: 말로 주문이 바뀌어 서버 줄 모양이 달라졌으면 그 줄의 손 고침은 무시한다(말 = 가장 최근 뜻)
+  const liveEdit = (row) => {
+    const edit = edits[row.key];
+    return edit && edit.stamp === historySourceStamp(row) ? edit : null;
+  };
+  const qtyOf = (row) => liveEdit(row)?.qty ?? serverQty(row);
+  const isGone = (row) => Boolean(liveEdit(row)?.gone);
+  const editRow = (row, patch) => setEdits((prev) => {
+    const stamp = historySourceStamp(row);
+    const base = prev[row.key]?.stamp === stamp ? prev[row.key] : { qty: serverQty(row), gone: false, stamp };
+    return { ...prev, [row.key]: { ...base, ...patch } };
+  });
+  // 그사이 바뀐(또는 없어진) 줄의 손 고침 — 지우고 한 줄로 알린다
+  const staleKeys = Object.keys(edits)
+    .filter((key) => { const row = rows.find((item) => item.key === key); return !row || edits[key].stamp !== historySourceStamp(row); })
+    .join('|');
+  useEffect(() => {
+    // 왜: 저장하는 동안은 서버를 다시 읽어 도장이 바뀌는 게 당연하다 → 저장이 끝난 뒤에만 알린다
+    if (!staleKeys || busy) return;
+    const gone = staleKeys.split('|');
+    setEdits((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => !gone.includes(key))));
+    setAsk(null);
+    setFail('주문이 바뀌었어요. 바뀐 숫자를 다시 확인해 주세요.');
+  }, [staleKeys, busy]);
+  const changes = rows
+    .filter((row) => isGone(row) || qtyOf(row) !== serverQty(row))
+    .map((row) => ({ row, next: isGone(row) ? 0 : qtyOf(row) }));
+  const amountOf = (pick) => rows.reduce((sum, row) => {
+    const qty = pick(row);
+    return row.expected_unit_price == null ? sum : sum + Number(row.expected_unit_price) * qty;
+  }, 0);
+  const before = amountOf((row) => Number(row.quantity) || 0);
+  const after = amountOf((row) => (isGone(row) ? 0 : qtyOf(row)));
+  // 왜: 보기 화면과 같게 물건 가짓수로 센다(신라면 요청 접수·준비 완료 두 줄 = 1가지)
+  const kinds = new Set(rows.filter((row) => !isGone(row)).map((row) => row.productKey)).size;
+  // 줄을 「뺄 물건」으로 표시(서버에는 [다 고쳤어요] 때 0개로 보냄)
+  const markRemoved = (row) => editRow(row, { gone: true });
+  const setQty = (row, next) => {
+    // 왜: 1에서 [−] 는 0개로 만들지 않고 「뺄 물건」으로 표시한다 — 저장 전이라 [되돌리기]로 바로 살릴 수 있어 따로 묻지 않는다(11/06 PM)
+    if (next <= 0) { markRemoved(row); return; }
+    editRow(row, { qty: Math.min(20, next) });
+  };
+  const save = async (thenAdd) => {
+    if (busy) return;
+    setBusy(true);
+    setFail('');
+    const result = await onSave(changes);
+    setBusy(false);
+    if (result?.ended) return;
+    if (!result?.ok) { setAsk(null); setFail(result?.error || '고치지 못했어요. 다시 해 주세요.'); return; }
+    if (thenAdd) onAddMore(); else onClose();
+  };
+  const changeLines = changes.map(({ row, next }) => (
+    next === 0 ? `${slotRowName(row)} 빼기` : `${slotRowName(row)} ${Number(row.quantity) || 0}개 → ${next}개`
+  ));
+  return (
+    <>
+      <AccessibleText className={`mr-note mr-edit-note${fail ? ' is-error' : ''}`}>
+        {fail || editUntilText(slot?.visit || slot?.group, visitList) || '받는 날 마트에서 결제해요'}
+      </AccessibleText>
+      <div className="me-rows">
+        {view.items.map((row) => {
+          const gone = isGone(row);
+          const qty = qtyOf(row);
+          const changed = !gone && qty !== (Number(row.quantity) || 0);
+          return (
+            <div className={`me-row${changed ? ' is-changed' : ''}${gone ? ' is-gone' : ''}`} key={row.key}>
+              <span className="me-row-text">
+                <AccessibleText as="span" className="me-row-name">{slotRowName(row)}</AccessibleText>
+                {gone ? <AccessibleText as="span" className="me-row-sub">뺄 물건</AccessibleText> : null}
+                {changed ? <AccessibleText as="span" className="me-row-sub">{`처음 ${Number(row.quantity) || 0}개`}</AccessibleText> : null}
+                {!gone && !changed && nameCount.get(slotRowName(row)) > 1 ? (
+                  <AccessibleText as="span" className="me-row-sub is-status">{row.status?.label || '요청 접수'}</AccessibleText>
+                ) : null}
+              </span>
+              {gone ? (
+                <HelpPress
+                  className="mr-btn me-undo"
+                  label="되돌리기"
+                  onActivate={() => editRow(row, { gone: false })}
+                />
+              ) : editable(row) ? (
+                <>
+                  <HelpPress className="me-step" label="−" onActivate={() => setQty(row, qty - 1)} />
+                  <AccessibleText as="span" className="me-count">{String(qty)}</AccessibleText>
+                  <HelpPress className="me-step is-plus" label="+" disabled={qty >= 20} onActivate={() => setQty(row, qty + 1)} />
+                  <HelpPress className="me-x" label="X" onActivate={() => markRemoved(row)} />
+                </>
+              ) : (
+                <AccessibleText as="span" className="me-count is-fixed">{`${qty}개`}</AccessibleText>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <AccessibleText className="mr-sum me-sum">
+        {`물건 ${kinds}가지 · 예상 ${formatWon(after)}${changes.length ? ` (처음 ${formatWon(before)})` : ''}`}
+      </AccessibleText>
+      <HelpPress
+        className="mr-btn me-add"
+        label="+ 물건 더 담기"
+        onActivate={() => (changes.length ? setAsk({ kind: 'saveThenAdd' }) : onAddMore())}
+      />
+      <BigPager page={view.page} count={view.count} onPage={setPage} />
+      <div className="mr-actions">
+        <HelpPress className="mr-btn" label="그만두기" onActivate={() => (changes.length ? setAsk({ kind: 'discard' }) : onClose())} />
+        <HelpPress className="mr-btn is-primary" label="다 고쳤어요" onActivate={() => (changes.length ? setAsk({ kind: 'save' }) : onClose())} />
+      </div>
+      {ask?.kind === 'save' ? (
+        <HistoryConfirm
+          title="이대로 고칠까요?"
+          lines={[...changeLines, `예상 ${formatWon(before)} → ${formatWon(after)}`]}
+          no="더 고칠래요"
+          yes="네, 고칠래요"
+          busy={busy}
+          onNo={() => setAsk(null)}
+          onYes={() => save(false)}
+        />
+      ) : null}
+      {ask?.kind === 'discard' ? (
+        <HistoryConfirm
+          title="고친 내용을 버릴까요?"
+          lines={[`${changeLines.join(' · ')}가 없어져요`]}
+          no="아니요"
+          yes="네, 버릴래요"
+          onNo={() => setAsk(null)}
+          onYes={onClose}
+        />
+      ) : null}
+      {ask?.kind === 'saveThenAdd' ? (
+        <HistoryConfirm
+          title="고친 내용을 먼저 저장할까요?"
+          lines={['저장한 뒤 물건 고르기로 가요']}
+          no="아니요"
+          yes="네, 저장할래요"
+          busy={busy}
+          onNo={() => setAsk(null)}
+          onYes={() => save(true)}
+        />
+      ) : null}
+    </>
+  );
+}
+
 function HistoryPanel({
-  requests, today, visitList, failed, error, busyKeys, locked,
-  focus, listPage, detailPage, onFocus, onBack, onListPage, onDetailPage, onChange, onRemove, onClose,
+  requests, today, visitList, failed, error, locked,
+  tab, page, editing, onTab, onPage, onEdit, onEditClose, onSave, onAddMore, onClose,
 }) {
-  // 왜: 같은 날 신청이 여러 건이어도 방문 한 줄로 합친다(10/27 · 11/06)
+  // 왜: 같은 날 신청이 여러 건이어도 방문 하나로 합친다(실서버는 이미 묶어 줌 · 목 서버 대비)
   const groups = mergeVisitsByDay(requests, visitList);
-  const visits = orderedHistory(groups, today, visitList);
-  // 왜: 처음엔 가장 가까운 다가오는 방문 하나만 펼쳐 둔다. [▲ 접기]를 누르면 'none' 이 되어 모두 접힌다(11/06 결정)
-  const firstUpcoming = visits.find((item) => !isPastHistoryVisit(item, today, visitList));
-  const openKey = focus === 'none' ? null : (focus || (firstUpcoming ? historyVisitKey(firstUpcoming) : null));
-  // 왜: 방문은 한 쪽에 3개까지(HISTORY_VISITS_PER_PAGE). 쪽 수는 높이를 재지 않고 개수로 정한다
-  const outer = pageWindow(visits, listPage, HISTORY_VISITS_PER_PAGE);
-  const outerPaged = outer.count > 1;
+  const slots = pickThisNextVisits(groups, visitList, today);
+  const current = tab === 'next' ? 'next' : 'this';
+  const slot = current === 'next' ? slots[1] : slots[0];
   return (
     <div className="market-order-layer">
-      {/* D-06 신청내역. Figma S-24(11/06 접기·펼치기). 방문마다 한 줄로 접고, 펼친 방문만 물건을 보여 준다. */}
+      {/* D-06 신청내역. Figma S-24t1~t4(보기) · S-24e1~e6(주문 고치기). */}
       {/* 왜: 26-ai-keyword-bar 3번(11/03) — D-06은 듣고, 말하면 칩만 펼친다 */}
       <div
         className="market-record-card"
@@ -361,46 +598,54 @@ function HistoryPanel({
         data-voice-allowed
         inert={locked ? '' : undefined}
       >
-        <AccessibleText id="market-record-title" className="market-record-title">내 공동구매 신청내역</AccessibleText>
-        <div className="market-record-list">
-          {!failed && visits.length === 0 && requests.length === 0 ? <AccessibleText className="market-record-empty">아직 신청한 공동구매가 없어요</AccessibleText> : null}
-          {failed ? <AccessibleText className="market-record-error">{error || '신청 내역을 불러오지 못했어요.'}</AccessibleText> : null}
-          {outer.items.map((item) => {
-            const key = historyVisitKey(item);
-            const past = isPastHistoryVisit(item, today, visitList);
-            if (key === openKey) {
-              const shownCount = historyRows(groups, item).length + splitVisitRows(visitWithLocalExtra(groups, item)).soldOut.length;
-              const perPage = historyItemsPerPage({ items: shownCount, others: outer.items.length - 1, outerPaged });
-              return (
-                <HistoryOpenVisit
+        <AccessibleText id="market-record-title" className="market-record-title">
+          {editing && slot ? `${toKoreanDate(slot.day)} 주문 고치기` : '내 공동구매 신청내역'}
+        </AccessibleText>
+        {failed ? (
+          <>
+            <AccessibleText className="mr-note is-error">{error || '신청 내역을 불러오지 못했어요.'}</AccessibleText>
+            <div className="mr-actions">
+              <HelpPress className="mr-btn is-primary is-wide" label="닫기" onActivate={onClose} />
+            </div>
+          </>
+        ) : editing && slot ? (
+          <OrderEditPopup
+            key={`${slot.day}:${editing}`}
+            slot={slot}
+            groups={groups}
+            today={today}
+            visitList={visitList}
+            onSave={onSave}
+            onClose={onEditClose}
+            onAddMore={onAddMore}
+          />
+        ) : (
+          <>
+            {/* 왜: 탭 글자는 날짜 없이 「이번 방문」「다음 방문」만(11/06 결정) */}
+            <div className="mr-tabs" role="tablist">
+              {[['this', '이번 방문'], ['next', '다음 방문']].map(([key, label]) => (
+                <HelpPress
                   key={key}
-                  item={item}
-                  groups={groups}
-                  today={today}
-                  visitList={visitList}
-                  past={past}
-                  perPage={perPage}
-                  page={detailPage}
-                  busyKeys={busyKeys}
-                  error={failed ? '' : error}
-                  onPage={onDetailPage}
-                  onToggle={onBack}
-                  onChange={onChange}
-                  onRemove={onRemove}
+                  className={`mr-tab${current === key ? ' is-on' : ''}`}
+                  label={label}
+                  onActivate={() => onTab(key)}
                 />
-              );
-            }
-            // 왜: 한 번에 하나만 펼친다 — 다른 방문을 펼치면 앞서 펼친 방문은 접힌다
-            return <HistoryVisitRow key={key} item={item} groups={groups} past={past} open={false} onToggle={() => onFocus(key)} />;
-          })}
-        </div>
-        {/* 왜: 방문이 3개를 넘을 때만 방문 쪽 넘김. 펼친 칸 높이는 이 자리를 빼고 계산해 겹치지 않는다 */}
-        {outerPaged ? (
-          <div className="market-record-list-pager">
-            <CartPager page={outer.page} count={outer.count} onPage={onListPage} what="방문" />
-          </div>
-        ) : null}
-        <HelpPress className="market-record-close" label="닫기" onActivate={onClose} />
+              ))}
+            </div>
+            <HistoryView
+              slot={slot}
+              tab={current}
+              error={error}
+              groups={groups}
+              today={today}
+              visitList={visitList}
+              page={page}
+              onPage={onPage}
+              onEdit={onEdit}
+              onClose={onClose}
+            />
+          </>
+        )}
       </div>
     </div>
   );
@@ -659,18 +904,13 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     return saved.memo || saved.memoName || '';
   });
   const [page, setPage] = useState(0);
-  const [dropTarget, setDropTarget] = useState(null);
-  // 왜: 수량 저장 잠금을 화면 전체에 걸면 다른 품목과 「뺄게요」까지 같이 눌리지 않는다.
-  const [historyBusyKeys, setHistoryBusyKeys] = useState(() => new Set());
-  const [dropBusy, setDropBusy] = useState(false);
-  const dropBusyRef = useRef(false);
-  const historyBusyRef = useRef(new Set());
-  const historySaveChain = useRef(Promise.resolve());
+  // 11/06 신청내역 b안 — 목록은 보기만, 고치기는 주문 고치기 팝업에서 한 번에 저장(옛 줄별 바로 저장·S-24x 빼기 확인은 지움)
   const [cartPage, setCartPage] = useState(0);
   const [confirmPage, setConfirmPage] = useState(0);
   const [cartRemove, setCartRemove] = useState(null);
   // 신청내역은 방문 목록과 그 방문의 상세를 같은 팝업에서 가른다.
-  const [historyFocus, setHistoryFocus] = useState(null);
+  const [historyFocus, setHistoryFocus] = useState(null); // 왜(11/06): 신청내역 탭 'this' | 'next' 로 쓴다
+  const [historyEditing, setHistoryEditing] = useState(0); // 0 = 보기 화면, 그 밖 = 주문 고치기 팝업(열 때마다 새 번호 → 고친 숫자 초기화)
   const [historyPage, setHistoryPage] = useState(0);
   // 왜: 목록 쪽과 상세 쪽을 섞지 않는다. 상세에서 목록으로 돌아오면 보던 목록 쪽을 유지한다
   const [historyListPage, setHistoryListPage] = useState(0);
@@ -732,8 +972,10 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   useEffect(() => {
     // 왜: 신청내역에 새로 들어오면 가장 가까운 방문 하나만 펼친 처음 모양으로(11/06)
     if (mode === 'history') {
+      // 왜: 신청내역에 새로 들어오면 [이번 방문] 탭 · 보기 화면부터(11/06)
       setHistoryFocus(null);
       setHistoryPage(0);
+      setHistoryEditing(0);
     }
   }, [mode]);
 
@@ -1514,90 +1756,50 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     });
   };
 
-  const confirmDrop = () => {
-    const row = dropTarget;
-    if (!row || dropBusyRef.current) return;
-    if (!row.sources?.length) {
-      updateCart({ memoName: '', memo: '', memoTouched: true });
-      setDropTarget(null);
-      return;
-    }
-    dropBusyRef.current = true;
-    setDropBusy(true);
+  // 주문 고치기 [네, 고칠래요] — 바뀐 줄만 PATCH(수량 · 0 = 빼기). 하나라도 실패하면 어떤 줄인지 알려 준다(11/06)
+  const saveHistoryEdits = async (changes) => {
     setError('');
-    historySaveChain.current = historySaveChain.current.then(async () => {
-      try {
-        await syncHistoryQuantity(row, 0);
-        const data = await getMyMarketRequests();
-        setRequests(data?.visits ?? data?.requests ?? []);
-        setDropTarget(null);
-      } catch (err) {
-        if (isSessionEnded(err)) return;
-        if (needsIdentity(err)) {
-          reopenIdentity('D-06');
-          return;
-        }
-        setError(err?.sentences?.[0] || '품목을 빼지 못했어요.');
-      } finally {
-        dropBusyRef.current = false;
-        setDropBusy(false);
+    // 가드레일(11/06): 보내기 전에 서버 최신 신청을 다시 받아, 고칠 줄이 그사이(말 등으로) 바뀌었으면 저장하지 않는다
+    try {
+      const fresh = await getMyMarketRequests();
+      const groups = fresh?.visits ?? fresh?.requests ?? [];
+      if (changes.some(({ row }) => historySourcesMoved(groups, row))) {
+        setRequests(groups); // 팝업이 새 숫자로 다시 그려지고, 바뀐 줄의 손 고침은 버려진다
+        return { ok: false, moved: true, error: '주문이 바뀌었어요. 바뀐 숫자를 다시 확인해 주세요.' };
       }
-    });
-  };
-
-  const lockHistoryRow = (key) => {
-    historyBusyRef.current.add(key);
-    setHistoryBusyKeys(new Set(historyBusyRef.current));
-  };
-
-  const unlockHistoryRow = (key) => {
-    historyBusyRef.current.delete(key);
-    setHistoryBusyKeys(new Set(historyBusyRef.current));
-  };
-
-  const changeHistoryQty = (row, nextQty) => {
-    if (historyBusyRef.current.has(row.key)) return;
-    const next = Math.max(0, Math.min(20, nextQty));
-    if (next <= 0) {
-      setError('');
-      setDropTarget(row);
-      return;
+    } catch (err) {
+      if (isSessionEnded(err)) return { ok: false, ended: true };
+      if (needsIdentity(err)) {
+        reopenIdentity('D-06');
+        return { ok: false, ended: true };
+      }
+      // 다시 읽지 못하면 서버의 버전 검사(VERSION_CONFLICT)에 맡긴다
     }
-    if (next === Number(row.quantity)) return;
-    if (!row.sources?.length) {
-      const saved = readMarketCart();
-      updateCart({
-        memoName: saved.memoName || row.requested_name || '별도 물품',
-        memo: `${next}개`,
-        memoTouched: true,
-      });
-      return;
-    }
-    lockHistoryRow(row.key);
-    setError('');
-    setRequests((groups) => applyHistoryQuantity(groups, row, next));
-    historySaveChain.current = historySaveChain.current.then(async () => {
+    const failedNames = [];
+    let conflict = false;
+    for (const { row, next } of changes) {
       try {
+        // eslint-disable-next-line no-await-in-loop -- 왜: 같은 주문 줄의 버전이 엉키지 않게 한 줄씩 보낸다
         await syncHistoryQuantity(row, next);
-        const data = await getMyMarketRequests();
-        setRequests(data?.visits ?? data?.requests ?? []);
       } catch (err) {
-        if (isSessionEnded(err)) return;
+        if (isSessionEnded(err)) return { ok: false, ended: true };
         if (needsIdentity(err)) {
           reopenIdentity('D-06');
-          return;
+          return { ok: false, ended: true };
         }
-        setError(err?.sentences?.[0] || '수량을 바꾸지 못했어요.');
-        try {
-          const data = await getMyMarketRequests();
-          setRequests(data?.visits ?? data?.requests ?? []);
-        } catch {
-          // 화면 수량을 되돌리지 못하면 안내만 남긴다.
-        }
-      } finally {
-        unlockHistoryRow(row.key);
+        if (err?.code === 'VERSION_CONFLICT') conflict = true; // 보내는 사이 바뀜
+        failedNames.push(historyItemName(row));
       }
-    });
+    }
+    try {
+      const data = await getMyMarketRequests();
+      setRequests(data?.visits ?? data?.requests ?? []);
+    } catch {
+      // 다시 읽지 못하면 다음에 들어올 때 맞춰진다
+    }
+    if (conflict) return { ok: false, moved: true, error: '주문이 바뀌었어요. 바뀐 숫자를 다시 확인해 주세요.' };
+    if (failedNames.length) return { ok: false, error: `${failedNames.join(', ')}은 고치지 못했어요. 다시 해 주세요.` };
+    return { ok: true };
   };
 
   // 메모만 주문하려고 잠시 빼 둔 물건을 장바구니에 다시 담는다.
@@ -2147,17 +2349,16 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 visitList={visitList}
                 failed={failed}
                 error={error}
-                busyKeys={historyBusyKeys}
-                locked={Boolean(aiCancel || dropTarget)}
-                focus={historyFocus}
-                listPage={historyListPage}
-                detailPage={historyPage}
-                onFocus={(key) => { setHistoryFocus(key); setHistoryPage(0); }}
-                onBack={() => { setHistoryFocus('none'); setHistoryPage(0); }}
-                onListPage={setHistoryListPage}
-                onDetailPage={setHistoryPage}
-                onChange={changeHistoryQty}
-                onRemove={(row) => { setError(''); setDropTarget(row); }}
+                locked={Boolean(aiCancel)}
+                tab={historyFocus}
+                page={historyPage}
+                editing={historyEditing}
+                onTab={(key) => { setHistoryFocus(key); setHistoryPage(0); setError(''); }}
+                onPage={setHistoryPage}
+                onEdit={() => { setError(''); setHistoryEditing(Date.now()); }}
+                onEditClose={() => { setHistoryEditing(0); setHistoryPage(0); }}
+                onSave={saveHistoryEdits}
+                onAddMore={() => { setHistoryEditing(0); goToScreen('D-01'); }}
                 onClose={() => goToScreen('D-01')}
               />
               {cancelPick?.length && !aiCancel ? (
@@ -2247,16 +2448,6 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                     </div>
                   </div>
                 </div>
-              ) : null}
-              {dropTarget ? (
-                <MarketRemoveConfirm
-                  name={`${historyItemName(dropTarget)}${dropTarget.unit ? ` ${dropTarget.unit}` : ''}`}
-                  quantity={Number(dropTarget.quantity) || 0}
-                  hint={error || '신청에서 빠지고 총 예상금액이 줄어요'}
-                  busy={dropBusy}
-                  onCancel={() => { if (!dropBusy) setDropTarget(null); }}
-                  onConfirm={confirmDrop}
-                />
               ) : null}
             </>
           ) : null}
