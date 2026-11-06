@@ -119,3 +119,26 @@ export async function syncHistoryQuantity(row, nextQty) {
     });
   }
 }
+
+// ---- 11/06 주문 고치기 가드레일 ----
+// 키오스크는 말이 먼저라 고치기 팝업이 떠 있어도 말로 주문이 바뀔 수 있다.
+// 줄의 서버 모양(item_id · 수량 · 버전)을 도장처럼 찍어 두고, 손으로 고칠 때 그 도장을 같이 적는다.
+// 도장이 달라졌으면 「그사이 서버(말)가 바꿨다」는 뜻 → 그 줄의 손 고침은 버리고 새 서버 값을 보여 준다.
+export function historySourceStamp(row) {
+  return (row?.sources || [])
+    .map((source) => `${source.item_id}:${Number(source.quantity) || 0}:${versionOf(source)}`)
+    .sort()
+    .join('|');
+}
+
+// 저장 직전 서버에서 다시 받은 신청(groups)과 비교 — 줄의 서버 줄이 없어지거나 수량·버전이 다르면 true.
+export function historySourcesMoved(groups, row) {
+  const items = new Map();
+  (groups || []).forEach((group) => (group.items || []).forEach((item) => { if (item?.item_id) items.set(item.item_id, item); }));
+  return (row?.sources || []).some((source) => {
+    const now = items.get(source.item_id);
+    if (!now) return true;
+    if (String(now.status?.code || '').toUpperCase() === 'CANCELLED') return true;
+    return (Number(now.quantity) || 0) !== (Number(source.quantity) || 0) || versionOf(now) !== versionOf(source);
+  });
+}

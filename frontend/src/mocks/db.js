@@ -263,13 +263,14 @@ export const applications = [
 export const visits = [
   {
     visit_id: 'VS-401', mart_name: '해보 하나로마트',
-    visit_date: day(2), arrival_time_text: '금요일 오전 10시쯤',
+    // 왜(11/06): 받는 곳 칸은 BE 요청 중(pickup_place) — 목 서버에서 신청내역 맨 위 줄을 미리 본다
+    visit_date: day(2), arrival_time_text: '금요일 오전 10시쯤', pickup_place: '마을회관 앞',
     order_deadline_at: at(1, '18:00:00'),
     status: { code: 'OPEN', label: '주문 받는 중' },
   },
   {
     visit_id: 'VS-402', mart_name: '해보 하나로마트',
-    visit_date: day(9), arrival_time_text: '다음 주 금요일 오전',
+    visit_date: day(9), arrival_time_text: '다음 주 금요일 오전', pickup_place: '마을회관 앞',
     order_deadline_at: at(8, '18:00:00'),
     status: { code: 'SCHEDULED', label: '예정' },
   },
@@ -350,6 +351,18 @@ export const marketRequests = [
       },
     ],
     expected_total: { amount: 45500 },
+  },
+  // 왜(11/06): 신청내역 [다음 방문] 탭 — 이번 방문 마감 뒤에 담은 물건이 다음 방문으로 들어간 경우
+  {
+    market_request_id: 'MR-NEXT',
+    member_id: 'M-001',
+    visit_id: 'VS-402',
+    visit_date: day(9),
+    items: [
+      { item_id: 'NX-1', product_id: 'PD-EGG', product_name: '계란', quantity: 1, item_version: 1, expected_unit_price: 7250, status: { code: 'REQUESTED', label: '요청 접수' } },
+      { item_id: 'NX-2', product_id: 'PD-MILK', product_name: '우유', quantity: 2, item_version: 1, expected_unit_price: 3000, status: { code: 'REQUESTED', label: '요청 접수' } },
+    ],
+    expected_total: { amount: 13250 },
   },
   // 왜: 실서버 시험 계정에 지난 방문 주문이 없으면 노란 칸이 안 보여 흐름을 못 본다
   {
