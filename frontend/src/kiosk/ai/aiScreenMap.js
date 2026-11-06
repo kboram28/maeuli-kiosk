@@ -62,6 +62,10 @@ export const KNOWN_AI_ACTIONS = [
   'OPEN_MARKET_HISTORY',
   'market_confirm',
   'OPEN_MARKET_CART',
+  'VOLUME_UP',   // 소리 한 칸 크게 (AI kiosk_control — 이미 오는 이름)
+  'VOLUME_DOWN', // 소리 한 칸 작게
+  'GO_BACK',     // [뒤로]와 같은 이동 (11/06 AI 에 요청한 이름)
+  'GO_HOME',     // [처음으로 가기]와 같은 이동 (11/06 AI 에 요청한 이름)
 ];
 
 export const AI_RECORD_FALLBACK = {

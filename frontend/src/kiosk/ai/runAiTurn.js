@@ -7,6 +7,8 @@ import { BUSY, emit, markActivity, markBusy, setAiStatus } from '../events';
 import { announce } from '../speech/announce';
 import { addCaption } from './captions';
 import { aiResponseNeedsLook, handleAiResponse } from './handleAiResponse';
+import { getScreenFromUrl } from '../../screenFlow';
+import { tryVoiceNav } from '../menu/voiceNav'; // 「뒤로 가」「처음으로」 바로 이동
 
 const THREAD_KEY = 'kiosk-ai-thread';
 const BUSY_LIMIT_MS = 45000;
@@ -63,6 +65,21 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
   const trimmed = String(text || '').trim();
   if (!trimmed) return emptyResult();
   if (busy) return { busy: true };
+
+  // 「뒤로 가」「처음으로」는 AI 에 보내지 않고 버튼과 같은 이동을 바로 한다(voiceNav).
+  // 조종 창에서 친 글자, 키워드 확인창에서 [맞아요]를 누른 말도 여기로 온다. 화면을 옮겨도 될 때만.
+  if (canMove() !== false) {
+    const navKind = tryVoiceNav(trimmed);
+    if (navKind) {
+      addCaption('user', `나 : ${trimmed}`); // 문자로 보기에 남긴다
+      return {
+        ...emptyResult(),
+        ok: true,
+        action: navKind === 'back' ? 'GO_BACK' : 'GO_HOME', // 조종 창 로그에 보이는 이름(AI 요청 이름과 같게)
+        moved: getScreenFromUrl(),
+      };
+    }
+  }
 
   busy = true;
   const gen = ++busyGen;

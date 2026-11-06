@@ -40,6 +40,8 @@ import { stopSpeaking } from '../speech/speak';
 import { getScreenFromUrl } from '../../screenFlow';
 import { blockingDialogOpen } from '../dialogs';
 import { lowConfidenceRoute } from './lowConfidence';
+import { matchVoiceNav, runVoiceNav } from '../menu/voiceNav'; // 「뒤로 가」「처음으로」 바로 이동
+import { addCaption } from '../ai/captions'; // 문자로 보기 기록에 말한 문장 남기기
 import { finishNow, recordOnce } from './micRecorder';
 import { startConversation } from './startConversation';
 import { getLastTouchAt, getTouchGen } from './touchGuard';
@@ -207,6 +209,35 @@ async function handleSttError(error, my) {
   await announce(['잠시 뒤에 다시 말씀해 주세요.'], { listenAfter: false });
 }
 
+/**
+ * 말이 이동 명령이면 화면을 옮기고 true. 아니면(또는 갈 곳이 없으면) 아무것도 바꾸지 않고 false.
+ * true 면 AI 로 보내지 않는다.
+ */
+async function runNavTurn(text, startGen, my) {
+  if (dialogOpen() || getTouchGen() !== startGen) return false; // 팝업 중·터치 뒤에는 옮기지 않는다
+  const kind = matchVoiceNav(text);
+  if (!kind) return false;
+  // 화면이 바뀌는 순간 noteScreen 이 「사람이 옮긴 이동」으로 보고 직전 문장을 지우도록 처리 중 상태를 먼저 푼다.
+  const before = { phase, turnOpen };
+  phase = 'hold';
+  turnOpen = false;
+  if (!runVoiceNav(kind)) {
+    // 하단 바가 없는 화면이거나 [뒤로]가 꺼져 있으면 원래대로 AI 에 보낸다
+    phase = before.phase;
+    turnOpen = before.turnOpen;
+    return false;
+  }
+  cancelListening(); // 「알아듣는 중」 표시를 접는다
+  markBusy(false);
+  setAiStatus('idle'); // 상단 AI 버튼을 「생각하는 중」에서 대기로
+  addCaption('user', `나 : ${text}`); // 문자로 보기에 남긴다
+  failStreak = 0;
+  if (my !== listenGen || intent === 'off') return true;
+  // 같은 화면 안 이동(상품 고르기 → 분류, 내 정보 안쪽 → 고르는 화면)은 noteScreen 이 안 불리므로 직접 다시 듣기를 예약한다
+  scheduleResume();
+  return true;
+}
+
 async function handleHeard(blob, my, heard = {}) {
   noSpeechStreak = 0;
   phase = 'processing';
@@ -260,6 +291,10 @@ async function handleHeard(blob, my, heard = {}) {
     });
     return;
   }
+  // 「뒤로 가」「처음으로」 같은 짧은 이동 명령은 AI 로 보내지 않고 버튼과 같은 이동을 바로 한다(voiceNav).
+  // 왜: AI 서버에 이동 명령 분류가 없어 말로 뒤로가기가 안 됐다(11/06 음성 시험). 확인창(키워드창)도 띄우지 않는다.
+  // 팝업이 떠 있거나 말하는 사이 화면을 눌렀으면 하지 않는다 — AI 답으로 화면을 옮기는 규칙(canMove)과 같다.
+  if (await runNavTurn(text, startGen, my)) return;
   // 회원가입 이름·성별은 AI로 넘기지 않는다. 그 화면이 글자를 받아 칸에 적는다.
   if (getScreenFromUrl() === 'A-11' || getScreenFromUrl() === 'A-12') {
     turnOpen = false;
