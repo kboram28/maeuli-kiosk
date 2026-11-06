@@ -245,15 +245,9 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
   const endOpen = mode === 'end';
   const cardMode = isMember() ? 'member' : 'guest';
 
-  // 왜: 회원 홈은 아래쪽 로그아웃 안내(Figma S-00b 350,1615)를 말풍선이 덮지 않게
-  //     키워드창을 접힌 동그라미로 고정한다(26번 · 11/05 보충). 대기 화면 얼굴 확인 잠금과 같은 방식.
-  useEffect(() => {
-    if (cardMode !== 'member') return undefined;
-    const root = document.querySelector('.photo-shell');
-    if (!root) return undefined;
-    root.setAttribute('data-keyword-lock', '');
-    return () => root.removeAttribute('data-keyword-lock');
-  }, [cardMode]);
+  // 왜: 회원 홈(Figma S-00b)은 아래쪽 로그아웃 안내를 가리지 않게 키워드창을 처음엔 접힌 동그라미로 둔다.
+  //     잠그지는 않는다 — 동그라미를 누르거나 말을 시작하면 펼친다(11/06 · 11/05 잠금 되돌림).
+  //     처음 접힘은 따로 막을 필요가 없다: 말풍선은 말소리가 들릴 때(showListening)만 열린다.
 
   // 홈 안내는 세션당 한 번. 탭을 옮기거나 홈으로 돌아와도 다시 읽지 않는다.
   // 첫 인사(G-00)가 들어 있을 때만 다 읽은 뒤에 듣기를 켠다.
