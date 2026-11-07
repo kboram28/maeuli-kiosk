@@ -1,8 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource/hi-melody/400.css';
-import { getSessionToken } from './api/client';
+import { getSessionToken, getKioskKey } from './api/client';
 import App from './App';
+import { initLogging, reactRootErrorOptions } from './logging';   // [로그] 11/06
+import { getScreenFromUrl } from './screenFlow';
 import { clearMemberMark } from './guestAccess';
 import './styles.css';
 
@@ -18,6 +20,17 @@ if (!getSessionToken()) clearMemberMark();
 //  · onUnhandledRequest: 'bypass' — 목에 없는 요청(이미지·폰트 등)은 경고 없이 통과시킨다.
 // ─────────────────────────────────────────────────────────────────────────────
 async function boot() {
+  // [로그] 어느 앱인지 먼저 정하고 로그를 켠다. MSW보다 먼저 켜도 된다 —
+  //  로그는 5초마다 모아서 보내므로 첫 전송 때는 MSW가 이미 켜져 있다.
+  const p = window.location.pathname;
+  const app = (p === '/admin' || p.startsWith('/admin/')) ? 'admin'
+    : p === '/operator' ? 'operator' : 'kiosk';
+  initLogging({
+    app,
+    getScreen: app === 'kiosk' ? getScreenFromUrl : undefined, // 화면 이동 기록은 키오스크만
+    headers: () => ({ 'X-Kiosk-Key': getKioskKey() }),         // 세션 토큰은 붙이지 않는다
+  });
+
   // 가짜 서버(MSW)를 켜는 조건 (opt-in)
   //  · 개발 모드(npm run dev)이고
   //  · VITE_USE_MOCK === 'true' 일 때만 켠다
@@ -38,7 +51,7 @@ async function boot() {
   const path = window.location.pathname;
   if (path === '/admin' || path.startsWith('/admin/')) {
     const { default: AdminApp } = await import('./admin/AdminApp.jsx');
-    createRoot(document.getElementById('root')).render(
+    createRoot(document.getElementById('root'), reactRootErrorOptions()).render(
       <StrictMode>
         <AdminApp />
       </StrictMode>,
@@ -50,7 +63,7 @@ async function boot() {
   // 조종 창은 시연 모드에서만 연다. 끄면 이 분기는 빌드에서 빠진다.
   if (demoOn && window.location.pathname === '/operator') {
     const { default: OperatorPage } = await import('./operator/OperatorPage.jsx');
-    createRoot(document.getElementById('root')).render(
+    createRoot(document.getElementById('root'), reactRootErrorOptions()).render(
       <StrictMode>
         <OperatorPage />
       </StrictMode>,
@@ -62,7 +75,7 @@ async function boot() {
     ? (await import('./demo/DemoBridge.jsx')).default
     : null;
 
-  createRoot(document.getElementById('root')).render(
+  createRoot(document.getElementById('root'), reactRootErrorOptions()).render(
     <StrictMode>
       <App DemoBridge={DemoBridge} />
     </StrictMode>,

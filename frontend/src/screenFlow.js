@@ -1,5 +1,6 @@
 import { MARKET_EXTRA_ON } from './kiosk/market/marketConfig';
 import { stopSpeaking } from './kiosk/speech/speak';
+import { markNavigation } from './logging';   // [로그] 화면 이동 방식 알려 주기 (11/06)
 
 export const SCREEN_FLOW = ['A-01', 'A-02', 'A-03', 'A-04', 'A-06', 'A-07', 'A-08', 'A-09', 'A-05', 'A-10', 'A-11', 'A-12', 'A-13', 'C-01', 'C-02', 'C-03', 'C-04', 'C-05', 'C-06', 'C-07', 'E-01', 'E-02', 'E-03', 'E-03a', 'E-04', 'E-05', 'E-06', 'E-07', 'E-08', 'E-09', 'E-10', 'D-00', 'D-01', 'D-02', 'D-03', 'D-04', 'D-05', 'D-06', 'W-01', 'W-02', 'F-02', 'F-03'];
 
@@ -106,6 +107,9 @@ export function goToScreen(screenCode, { replace = false, reset = false, keepAud
   const method = replace ? 'replaceState' : 'pushState';
 
   window.history[method]({}, '', `${url.pathname}${url.search}${url.hash}`);
+  // [로그] popstate를 쏘기 직전에 "어떻게 옮겼는지"를 알려 둔다 → screenLog가 받아서 기록
+  //   reset(처음으로·세션 끝) > keepAudio(AI가 연 화면) > 그 외 버튼
+  markNavigation(reset ? 'reset' : keepAudio ? 'ai' : 'button');
   window.dispatchEvent(new PopStateEvent('popstate'));
   return nextScreen;
 }
@@ -125,6 +129,7 @@ export function goBack() {
   const url = new URL(window.location.href);
   url.searchParams.set('screen', prev);
   window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  markNavigation('back');                       // [로그] 화면 안 뒤로 버튼
   window.dispatchEvent(new PopStateEvent('popstate'));
   return prev;
 }

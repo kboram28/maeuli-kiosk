@@ -798,10 +798,14 @@ function visitGuideText(visit) {
   return `${visitDay} 방문 · 마감 ${num('day')}일 (${kstWeek(due)}) ${hourPhrase(num('hour'))}`;
 }
 
+// D-01 물건 고르기 한 쪽에 보이는 물건 수 (11/06 큰글씨 A안)
+const PICK_PAGE_SIZE = 4;
+
 function pickedSummary(lines) {
-  if (!lines.length) return '고른 물건이 없어요.';
+  if (!lines.length) return '고른 물건이 없어요';
   // 이름은 카탈로그 제목(단위 포함)이고 뒤에는 수량만 붙인다.
-  return lines.map((line) => `${catalogTitle(line.product)} ${line.quantity}`).join(' · ');
+  // 11/06: 숫자만 붙으면 단위(1단)와 헷갈려 「개」를 붙인다(「대파 1단 1개」)
+  return lines.map((line) => `${catalogTitle(line.product)} ${line.quantity}개`).join(' · ');
 }
 
 /** 노란 칸 글자. 담는 줄과 같은 목록에서 앞 두 개만 적는다. */
@@ -824,10 +828,14 @@ function CategoryTile({ item, onPick, empty }) {
   const { pressed, handlers } = usePressFeedback(() => onPick(item.key));
   return (
     <button type="button" className={`market-pick-cat${pressed ? ' is-pressed' : ''}`} {...handlers}>
-      <span className="market-pick-cat-name">{item.label}</span>
+      {/* 11/06 큰글씨 A안(Figma S-19c): 분류 이름 위 · 예시 물건 아래 한 줄 · 오른쪽에 › */}
+      <span className="market-pick-cat-copy">
+        <span className="market-pick-cat-name">{item.label}</span>
+        <span className="market-pick-cat-sample">{item.sample.replace(/\n/g, '')}</span>
+      </span>
       {/* 눌러 보기 전에 없음을 알린다. 칸은 남겨 음성으로 분류를 말해도 같은 안내가 나오게 한다. */}
       {empty ? <span className="market-pick-cat-empty">이번엔 없어요</span> : null}
-      <span className="market-pick-cat-sample">{item.sample}</span>
+      <span className="market-pick-cat-go" aria-hidden="true">›</span>
     </button>
   );
 }
@@ -1951,11 +1959,12 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const overlay = mode !== 'catalog';
   const catalogProducts = products.filter(isPricedProduct);
   const pickCategory = cart.pickCategory || '';
-  // 고른 분류의 상품만 6개씩 보여 준다.
+  // 고른 분류의 상품만 한 쪽에 4개씩 보여 준다.
+  // 왜: 11/06 큰글씨 A안 — 신청내역과 같은 줄 모양으로 글씨를 키우면서 6개 → 4개(Figma S-19a·S-19b)
   const pickedProducts = catalogProducts.filter((product) => categoryOf(product) === pickCategory);
-  const pageCount = Math.max(1, Math.ceil(pickedProducts.length / 6));
+  const pageCount = Math.max(1, Math.ceil(pickedProducts.length / PICK_PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
-  const visibleProducts = pickedProducts.slice(safePage * 6, safePage * 6 + 6);
+  const visibleProducts = pickedProducts.slice(safePage * PICK_PAGE_SIZE, safePage * PICK_PAGE_SIZE + PICK_PAGE_SIZE);
   const guide = visitGuideText(visit);
   const pickStep = mode === 'confirm' ? 2 : mode === 'done' ? 3 : 1;
   const reorderPlan = member ? lastOrderLines(requests, catalogProducts, today) : null;
@@ -2053,22 +2062,16 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             className="market-pick-steps"
             ariaLabel={`물품 고르기 ${pickStep}단계`}
           />
+          {/* 실시간 장바구니 — 11/06 큰글씨 A안: 신청내역 「받아요」 머리와 같은 청록 띠.
+              왜: 11/03 결정으로 「신청 확인」 자리에 예상 금액을 둔다(회원·비회원 같음). 말로 담아도 lines 가 바뀌어 바로 다시 그린다. */}
           <div className="market-pick-bag">
-            <div className="market-pick-bag-top">
-              <span className="market-pick-bag-title">지금까지 고른 물건</span>
-              {member ? (
-                <button type="button" className="market-pick-bag-count" onClick={openCart}>{`장바구니 ${totals.count}개`}</button>
-              ) : (
-                <span className="market-pick-bag-count">{`${totals.count}개 골랐어요`}</span>
-              )}
+            <div className="market-pick-bag-left">
+              <span className="market-pick-bag-title">{lines.length ? `지금까지 고른 물건 ${lines.length}가지` : '지금까지 고른 물건'}</span>
+              <p className="market-pick-bag-line">{pickedSummary(lines)}</p>
             </div>
-            <p className="market-pick-bag-line">{pickedSummary(lines)}</p>
-            <div className="market-pick-bag-foot">
-              {member ? (
-                <button type="button" className="market-pick-confirm" onClick={goConfirm}>신청 확인</button>
-              ) : (
-                <span className="market-pick-amount">{`예상 금액 ${formatWon(totals.amount)}`}</span>
-              )}
+            <div className="market-pick-bag-right">
+              <span className="market-pick-bag-est">예상</span>
+              <span className="market-pick-amount">{formatWon(totals.amount)}</span>
             </div>
           </div>
           {member && reorderPlan?.lines.length ? (
@@ -2086,13 +2089,16 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
           ) : null}
           {pickCategory && !categoryEmpty && !catalogEmpty && !loadFailed ? (
             <>
-              <div className="market-pick-grid is-products">
+              {/* 11/06 큰글씨 A안: 신청내역과 같은 줄 — 왼쪽 이름·예상 가격, 오른쪽 −·수량·+ · 고른 줄은 연초록 */}
+              <div className="market-pick-list">
                 {visibleProducts.map((product) => {
                   const qty = Number(cart.qtys?.[product.product_id] || 0);
                   return (
-                    <article className="market-pick-card" key={product.product_id}>
-                      <AccessibleText className="market-pick-name">{catalogTitle(product)}</AccessibleText>
-                      <AccessibleText className="market-pick-price">{`예상 ${formatWon(catalogUnitPrice(product))}`}</AccessibleText>
+                    <article className={`market-pick-row${qty > 0 ? ' is-picked' : ''}`} key={product.product_id}>
+                      <div className="market-pick-row-copy">
+                        <AccessibleText className="market-pick-name">{catalogTitle(product)}</AccessibleText>
+                        <AccessibleText className="market-pick-price">{`예상 ${formatWon(catalogUnitPrice(product))}`}</AccessibleText>
+                      </div>
                       <QtyStepper className="market-pick-qty" value={qty} onChange={(next) => setQty(product.product_id, next)} />
                     </article>
                   );
@@ -2100,7 +2106,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               </div>
               <div className="market-pick-pager">
                 <button type="button" className="market-pick-page" disabled={safePage === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>이전</button>
-                <span className="market-pick-page-now">{`${safePage + 1}/${pageCount}쪽`}</span>
+                {/* 왜: 분류를 먼저 고르니 지금 어느 분류인지 쪽 글자에 같이 적는다(「채소 1 / 2쪽」) */}
+                <span className="market-pick-page-now">{`${pickedLabel} ${safePage + 1} / ${pageCount}쪽`}</span>
                 <button type="button" className="market-pick-page" disabled={safePage >= pageCount - 1} onClick={() => setPage((current) => current + 1)}>다음</button>
               </div>
             </>
@@ -2121,7 +2128,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
           )}
           <div className="market-pick-actions">
             {/* 왜: 저장 여부를 모를 때는 화면 수량이 0이어도, 서버를 확인하러 장바구니를 연다. */}
-            <HelpPress className="market-pick-action" label="고른 물건 확인하기" disabled={totals.count === 0 && unsureRef.current.size === 0} onActivate={openCart} />
+            <HelpPress className="market-pick-action is-main" label="고른 물건 확인하기" disabled={totals.count === 0 && unsureRef.current.size === 0} onActivate={openCart} />
             <HelpPress className="market-pick-action" label="내 신청내역" onActivate={() => goIfMember('D-06', { entry: 'market' })} />
           </div>
           </div>

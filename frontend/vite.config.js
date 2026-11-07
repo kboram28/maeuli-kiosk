@@ -1,5 +1,18 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import { execSync } from 'node:child_process';
+
+// [로그] 앱 버전(커밋 번호)을 빌드할 때 자동으로 넣는다. 11/06
+//  · 우선순위: APP_VERSION 환경변수 > git 커밋 번호 > 'dev'
+//  · Docker 안에 git이 없으면 compose의 environment에 APP_VERSION 을 넘겨 준다.
+function readAppVersion() {
+  if (process.env.APP_VERSION) return process.env.APP_VERSION.trim();
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    return 'dev';
+  }
+}
 
 // compose.dev.yml 의 env_file(.env.docker)로 들어온 값. Vite 클라이언트에 노출하지 않는다.
 const backendUrl = (process.env.BACKEND_URL || '').trim();
@@ -38,6 +51,7 @@ export default defineConfig(({ mode }) => {
   plugins: [react()],
   define: {
     'import.meta.env.VITE_DEMO': JSON.stringify(viteDemo),
+    'import.meta.env.VITE_APP_VERSION': JSON.stringify(readAppVersion()), // [로그] 앱 버전
   },
   server: {
     host: true,       // 0.0.0.0 — Docker 포트 매핑으로 호스트에서 접속
