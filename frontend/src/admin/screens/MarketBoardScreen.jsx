@@ -5,18 +5,19 @@
 //   · MB-01 품목별 가져올 물건(마감) · MB-02 주민별 꾸러미 · MB-03 다음 방문(요청 받는 중, 회색 숫자)
 //   · [인쇄하기] → MB-04 A4 한 장 (MarketPrintSheet, 인쇄할 때만 보임)
 //   · 11/04: 주민 카드 높이 220 고정 · 물건 최대 4줄(넘치면 「외 n가지 · 모두 보기 ›」) · 카드를 누르면 모든 물건 팝업(MB-02a)
+//   · 11/07: 받는 곳(pickup_place)이 오면 받는 곳·시간을 나눠 보이고, 품목은 매장 동선 순서, 주민마다 봉지 번호
 //   API: MKT-08 방문 목록 1번 + MKT-10 pickup-list (이번 방문 · 다음 방문) — 새 API 없음
 //   회신·수령 화면(MarketVisitScreen · MarketReceiptsScreen)은 지우지 않고 라우트만 끊었다(PM: 코드는 그대로, 안 보이게).
 //   [수령 기록으로] · [지난 방문 기록 →](MB-05 보류)은 만들지 않는다.
 // ─────────────────────────────────────────────────────────────────────────────
 import { useEffect, useMemo, useState } from 'react';
 import { getPickupList, listMarketVisits } from '../adminApi';
-import { formatVisitDate, textMatch, todaySeoul } from '../adminFormat';
+import { textMatch, todaySeoul } from '../adminFormat';
 import { navigate } from '../adminRoutes';
 import { Badge, Button, Modal, useAsync } from '../AdminUi';
 import {
-  boardCounts, boardProductRows, boardResidentCards, cardPreview, formatDeadline, lateOrders, pageOf,
-  pickBoardVisits, POPUP_LINES_PER_PAGE, qtyText, shortDate, visitChipText,
+  bagText, boardCounts, boardProductRows, boardResidentCards, cardPreview, formatDeadline, lateOrders, pageOf,
+  pickBoardVisits, POPUP_LINES_PER_PAGE, qtyText, shortDate, visitChipText, visitPlace,
 } from '../marketBoard';
 import { Choice, VisitStatusBadge } from './marketParts';
 import MarketPrintSheet from './MarketPrintSheet';
@@ -78,7 +79,9 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
   const lateKeys = useMemo(() => new Map(movedIn.map((o) => [o.memberKey, o.time])), [movedIn]);
 
   const shownRows = rows.filter((r) => textMatch(r.name, itemQ));
-  const shownCards = cards.filter((c) => textMatch(c.label, residentQ));
+  // 주민 찾기는 이름 또는 봉지 번호(「3번」·「3」)로
+  const shownCards = cards.filter((c) => textMatch(c.label, residentQ) || textMatch(bagText(c.bag), residentQ)
+    || String(c.bag) === residentQ.trim());
   const cardPage = pageOf(shownCards, page);
 
   // 찾기·보기·방문이 바뀌면 주민 카드는 1쪽부터
@@ -111,6 +114,7 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
   }
 
   const deadlineText = formatDeadline(current.order_deadline_at);   // 11/04 BE 추가 — 옛 응답이면 ''
+  const where = visitPlace(current);                                // 받는 곳·시간 (pickup_place 오기 전엔 한 줄 그대로)
   const doneLike = !isOpen;                                         // 마감·방문 완료는 MB-01 모양
 
   return (
@@ -143,8 +147,9 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
         <div className="adm-mb-info">
           <div className="adm-mb-info__cell">
             <span className="adm-mb-info__label">받는 곳·시간</span>
-            {/* 서버 arrival_time_text(11/04 BE 추가). 등록 안 된 방문은 null → 방문 날짜로 대신 */}
-            <strong className="adm-mb-info__value is-green">{current.arrival_time_text ?? `${formatVisitDate(current.visit_date)} 방문`}</strong>
+            {/* pickup_place 가 오면: 큰 글씨 = 받는 곳, 작은 글씨 = 시간 / 안 오면: arrival_time_text 한 줄(없으면 방문 날짜) */}
+            <strong className="adm-mb-info__value is-green">{where.place ?? where.text}</strong>
+            {where.place && where.time && <span className="adm-mb-info__sub">{where.time}</span>}
           </div>
           <div className="adm-mb-info__cell">
             <span className="adm-mb-info__label">요청 마감</span>
@@ -163,7 +168,7 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
           <div className="adm-mb-guide">
             {view === 'item'
               ? '보기 전용이에요. 주민이 주문한 물건을 준비해서 방문일에 가져오시면 돼요. 돈은 물건을 건넬 때 받아요.'
-              : '주민마다 한 봉투로 담아 오시면 돼요. 같은 주민이 여러 번 주문했으면 한 꾸러미로 모아 보여 줘요.'}
+              : '봉지에 번호를 적고 주민마다 한 봉지로 담아 오시면 돼요. 같은 주민이 여러 번 주문했으면 한 꾸러미로 모아 보여 줘요.'}
           </div>
         ) : (
           <div className="adm-mb-guide is-open">
@@ -214,7 +219,7 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
             {view === 'item' ? (
               <input value={itemQ} onChange={(e) => setItemQ(e.target.value)} placeholder="품목 이름으로 찾기" aria-label="품목 이름으로 찾기" />
             ) : (
-              <input value={residentQ} onChange={(e) => setResidentQ(e.target.value)} placeholder="주민 이름으로 찾기" aria-label="주민 이름으로 찾기" />
+              <input value={residentQ} onChange={(e) => setResidentQ(e.target.value)} placeholder="주민 이름·봉지 번호로 찾기" aria-label="주민 이름이나 봉지 번호로 찾기" />
             )}
           </label>
         </div>
@@ -247,7 +252,10 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
   );
 }
 
-/** MB-01·03 품목별 표 — 분류 110 · 품목 260 · 수량 140 · 주문한 주민 120 · 주민별 수량 나머지 */
+/**
+ * MB-01·03 품목별 표 — 분류 110 · 품목 260 · 수량 140 · 주문한 주민 120 · 봉지별 수량 나머지
+ *   11/07: 줄 순서 = 매장 동선(분류 순 → 가나다) · 수량은 오른쪽 정렬 · 주민 앞에 봉지 번호(「1번 김영수 2」)
+ */
 function ProductTable({ rows, open, lateKeys, empty, onClear }) {
   if (empty) {
     return (
@@ -261,21 +269,21 @@ function ProductTable({ rows, open, lateKeys, empty, onClear }) {
     <table className="adm-table adm-table--box adm-mb-table">
       <colgroup><col style={{ width: 110 }} /><col style={{ width: 260 }} /><col style={{ width: 140 }} /><col style={{ width: 120 }} /><col /></colgroup>
       <thead>
-        <tr><th>분류</th><th>품목</th><th>{open ? '지금까지 수량' : '가져올 수량'}</th><th>주문한 주민</th><th>주민별 수량</th></tr>
+        <tr><th>분류</th><th>품목</th><th className="adm-right">{open ? '지금까지 수량' : '가져올 수량'}</th><th>주문한 주민</th><th>봉지별 수량</th></tr>
       </thead>
       <tbody>
         {rows.map((r) => (
           <tr key={r.key}>
             <td>{r.category}</td>
             <td><strong>{r.name}</strong></td>
-            <td><span className={`adm-mb-qty${open ? ' is-open' : ''}`}>{qtyText(r.quantity, r.unit)}</span></td>
+            <td className="adm-right"><span className={`adm-mb-qty${open ? ' is-open' : ''}`}>{qtyText(r.quantity, r.unit)}</span></td>
             <td>{`${r.memberCount}명`}</td>
             <td>
               {r.perMember.map((m, i) => {
                 const late = lateKeys.get(m.key);
                 return (
                   <span key={m.key} className={late ? 'adm-mb-late-text' : undefined}>
-                    {i > 0 && ' · '}{`${m.label} ${m.qty}`}{late && ` (마감 뒤 ${late})`}
+                    {i > 0 && ' · '}{[bagText(m.bag), m.label, m.qty].filter(Boolean).join(' ')}{late && ` (마감 뒤 ${late})`}
                   </span>
                 );
               })}
@@ -309,8 +317,10 @@ function ResidentCards({ pageData, open, setPage, pickedKey, onPick, empty, onCl
           const { shown, more } = cardPreview(c);
           return (
             <button key={c.key} type="button" className={`adm-mb-card${pickedKey === c.key ? ' is-picked' : ''}`}
-              onClick={() => onPick(c.key)} aria-label={`${c.label} 꾸러미 모든 물건 보기`}>
+              onClick={() => onPick(c.key)} aria-label={`${bagText(c.bag)} ${c.label} 꾸러미 모든 물건 보기`}>
               <div className="adm-mb-card__head">
+                {/* 봉지 번호 — 봉지에 이 번호만 적으면 된다(인쇄본 ②와 같은 번호) */}
+                <span className="adm-mb-card__bag">{bagText(c.bag)}</span>
                 <span className="adm-mb-card__name">{c.label}</span>
                 <span className="adm-grow" />
                 <Badge tone="green">{`물건 ${c.lines.length}가지`}</Badge>
@@ -351,7 +361,7 @@ function ResidentPopup({ card, open, onClose }) {
   return (
     <Modal onClose={onClose} width={640}>
       <div className="adm-mb-pop__head">
-        <h2 className="adm-modal__title">{`${card.label} 꾸러미`}</h2>
+        <h2 className="adm-modal__title">{`${bagText(card.bag)} ${card.label} 꾸러미`}</h2>
         <span className="adm-grow" />
         <Badge tone="green">{`물건 ${card.lines.length}가지`}</Badge>
       </div>

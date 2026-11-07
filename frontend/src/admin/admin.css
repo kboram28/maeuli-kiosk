@@ -381,6 +381,12 @@ button.adm-kpi:hover { border-color: var(--adm-point); }
 .adm-mb-card .adm-mb-card__item { line-height: 19px; }
 .adm-mb-card__head { display: flex; align-items: center; gap: 8px; }
 .adm-mb-card__name { font-family: 'Jua', sans-serif; font-size: 24px; color: var(--adm-text); line-height: 1.25; }
+/* 11/07 봉지 번호 — 이름 앞 작은 네모 칸. 인쇄본 ② 「봉지」 칸과 같은 번호 */
+.adm-mb-card__bag {
+  flex: none; min-width: 44px; padding: 2px 8px; box-sizing: border-box; text-align: center;
+  border: 1.5px solid var(--adm-text); border-radius: 6px;
+  font-size: 16px; font-weight: 700; color: var(--adm-text);
+}
 .adm-mb-card__sub { font-size: 12px; color: var(--adm-sub); }
 .adm-mb-card__line { border: 0; border-top: 1px solid #eef0f1; margin: 0; }
 .adm-mb-card__item { display: flex; gap: 8px; align-items: baseline; font-size: 16px; font-weight: 500; }
@@ -429,4 +435,15 @@ button.adm-kpi:hover { border-color: var(--adm-point); }
   .adm-mb-print__foot { display: flex; flex-direction: column; gap: 4px; border: 1px dashed #999; padding: 8px 10px; }
   .adm-mb-print__foot strong { font-size: 12px; }
   .adm-mb-print__foot span { font-size: 11px; color: #5b6166; }
+  /* 11/07 발주서 모양 — 칸마다 세로선 · 체크 네모 · 분류 머리줄 · 합계 줄 */
+  .adm-mb-print__table th, .adm-mb-print__table td { border-right: 1px solid #bbb; vertical-align: middle; }
+  .adm-mb-print__table th:last-child, .adm-mb-print__table td:last-child { border-right: 0; }
+  .adm-mb-print__table thead { display: table-header-group; }      /* 쪽이 넘어가도 머리줄을 다시 찍는다 */
+  .adm-mb-print__table .is-right { text-align: right; white-space: nowrap; }
+  .adm-mb-print__table .is-center { text-align: center; }
+  .adm-mb-print__table th.is-check { padding: 6px 2px; text-align: center; white-space: nowrap; }   /* 「확인」이 두 줄로 꺾이지 않게 */
+  .adm-mb-print__box { display: inline-block; width: 13px; height: 13px; border: 1.5px solid #333; box-sizing: border-box; vertical-align: middle; }
+  .adm-mb-print__cat td { background: #f2f2f2; font-size: 11px; font-weight: 700; padding: 4px 8px; border-right: 0; }
+  .adm-mb-print__cat { break-after: avoid; }                        /* 분류 머리줄만 쪽 끝에 홀로 남지 않게 */
+  .adm-mb-print__table tfoot td { font-size: 11px; font-weight: 700; text-align: right; padding: 5px 8px; border-top: 1.5px solid #999; border-right: 0; }
 }
