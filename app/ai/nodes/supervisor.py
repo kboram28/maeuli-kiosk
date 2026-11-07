@@ -149,6 +149,52 @@ FREE_ANSWER_ACTIONS = {
     "FEEDBACK_DETAIL": "member_request",
 }
 
+# 기능별로 진행 중이던 단계를 비우는 값 (기능 전환, 대화 종료 때 사용) [AI 추가] 260928
+def flow_state_reset() -> dict:
+    return {
+        "action": None,
+
+        # 장터
+        "market_intent": None,
+        "market_visit_list": [],
+        "market_order_phase": None,
+        "market_items_on_hold": {},  # [AI 수정] 261017
+        "market_missing_fields": [],
+        "market_confirm": None,
+        "market_product_list": [],  # [AI 추가] 260929
+        "market_cancel_list": [], "selected_market_cancel": None, "market_cancel_confirm": None,  # [AI 추가] 260929
+        "market_edit_list": [], "selected_market_edit": None, "market_edit_confirm": None, "market_edit_pending": None,  # [AI 추가] 261103
+
+        # 품앗이
+        "pumasi_intent": None,
+        "pumasi_help_request_list": [],
+        "my_pumasi_application_list": [],  # [AI 추가] 260929
+        "selected_pumasi": None,
+        "pumasi_apply_confirm": None,
+        "conflicting_pumasi": None,
+        "pumasi_apply_confirm_conflict": None,
+        "pumasi_apply_phase": None,
+        "pumasi_request_state": None,
+        "pumasi_missing_fields": [],
+        "pumasi_confirm": None,
+        "pumasi_cancel_list": [], "selected_pumasi_cancel": None, "pumasi_cancel_confirm": None,
+
+        # 마을 공지
+        "village_intent": None,
+        "notice_list": [],
+        "current_notice_id": None,
+        "current_notice_version_no": None,  # [AI 추가] 260929
+        "question": None,
+        "notice_context": {},
+        
+        # 회원 요청 [AI 추가] 261014
+        "member_request_intent": None,
+        "info_change_state": None,  # [AI 추가] 261015
+        "info_change_next": None,
+        "feedback_state": None,  # [AI 추가] 261015
+        "feedback_next": None,
+    }
+
 def supervisor_node(state: AppState):
     text = state.get("user_message", "").strip()
     waiting = WAITING_ACTIONS.get(state.get("action"))  # [AI 추가] 260928  사용자의 어떤 답을 기다리고 있는지
