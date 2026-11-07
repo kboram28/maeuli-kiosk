@@ -7167,3 +7167,10 @@ body[data-ending='1'] * { pointer-events: none !important; }
 .market-state-actions:not(.is-one) .market-state-btn:last-child span {
   color: #fff;
 }
+
+/* 11/07 다음 방문 마감 문구 — 칩(37)은 그대로, 문구만 35로 줄여 한 줄(카드 안 856)에 넣는다 (Figma 3079:22794) */
+.photo-shell .mr-note.is-closed.is-next .mr-note-text {
+  /* 왜: 칩 옆 남은 폭(약 690)에 35는 「에」가 다음 줄로 꺾인다 → 33 · 줄바꿈 막음 */
+  font-size: 33px;
+  white-space: nowrap;
+}

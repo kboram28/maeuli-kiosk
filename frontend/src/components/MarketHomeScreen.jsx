@@ -370,9 +370,13 @@ function HistoryView({ slot, tab, error, groups, today, visitList, page, onPage,
           {error ? (
             <AccessibleText className="mr-note is-error">{error}</AccessibleText>
           ) : locked ? (
-            <div className="mr-note is-closed">
+            <div className={`mr-note is-closed${tab === 'next' ? ' is-next' : ''}`}>
               <span className="mr-chip">마감됨</span>
-              <AccessibleText as="span">없는 물건은 받는 날 사장님이 말씀드려요</AccessibleText>
+              {/* 11/07: 다음 방문이 마감되면 이번 방문과 다른 문구(Figma 시안 「다음 방문 · 마감됨 문구」 3079:22794).
+                  왜: 다음 방문까지 마감되면 새로 담는 물건은 그다음 방문으로 간다 */}
+              <AccessibleText as="span" className="mr-note-text">
+                {tab === 'next' ? '이제 고칠 수 없어요 · 더 필요한 건 [다음 방문]에' : '없는 물건은 받는 날 사장님이 말씀드려요'}
+              </AccessibleText>
             </div>
           ) : (
             <AccessibleText className="mr-note">{deadline || '받는 날 마트에서 결제해요'}</AccessibleText>
