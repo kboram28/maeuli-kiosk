@@ -61,13 +61,38 @@ def _parse_published_at(value: str | None) -> datetime:
 
 def _parse_collected_at(value: str | None) -> datetime:
     # [백엔드 추가] 261103 — Data의 collected_at(ISO8601, 타임존 포함)을 그대로 쓴다.
-    # 없거나 형식이 깨졌으면 지금 시각으로 대신한다(기존 동작과 호환).
     if value:
         try:
             return datetime.fromisoformat(value)
         except ValueError:
             pass
-    return datetime.now(timezone.utc)
+    return None
+
+
+def _resolve_as_of(snapshot: dict) -> tuple[datetime, str]:
+    # [백엔드 수정] 261105 — 공공데이터 CSV 변환본처럼 collected_at이 아예 null인 입력이
+    # 새로 생겼다(영암군 공식 공지 CSV 181건, Data 전달). 예전처럼 null을 "지금 시각"으로
+    # 조용히 채우면, Back이 저장을 실행한 시각을 "Data가 실제 수집한 시각"으로 둔갑시켜
+    # 이 스크립트 설계 원칙(collected_at은 Back 실행 시각이 아니다)을 스스로 어기게 된다.
+    # collected_at이 있으면 그대로 쓰고, 없으면 원본 CSV의 데이터기준일자
+    # (source_snapshot.source_data_as_of, 영암군이 공식 발표한 기준일)로 대신한다 —
+    # 이것도 "수집 시각"은 아니지만 적어도 입력 파일에 실제로 적힌, 근거가 있는 날짜다.
+    # 그마저도 없으면 마지막 수단으로 지금 시각을 쓰되, 반드시 경고를 출력해 숨기지 않는다.
+    collected_at = _parse_collected_at(snapshot.get("collected_at"))
+    if collected_at is not None:
+        return collected_at, f"collected_at={snapshot.get('collected_at')}(Data 실제 수집 시각)"
+
+    as_of_dates = (snapshot.get("source_snapshot") or {}).get("source_data_as_of") or []
+    if as_of_dates:
+        latest = max(as_of_dates)
+        try:
+            return (datetime.combine(date.fromisoformat(latest), datetime.min.time(), tzinfo=timezone.utc),
+                    f"source_data_as_of={latest}(수집 시각 아님, 원본 데이터기준일자로 대체)")
+        except ValueError:
+            pass
+
+    now = datetime.now(timezone.utc)
+    return now, f"[경고] collected_at·source_data_as_of 둘 다 없음 — 지금 시각({now.isoformat()})으로 대체, 실제 수집 시각 아님"
 
 
 def _same_content(existing: NoticeVersion, fields: dict) -> bool:
@@ -104,7 +129,8 @@ async def main(path: str) -> None:
         print("[주의] 입력 파일이 production_ready=false(미검토 샘플)로 표시돼 있습니다 — "
               "개발 환경 확인 용도로만 쓰세요.")
 
-    collected_at = _parse_collected_at(snapshot.get("collected_at"))
+    collected_at, as_of_basis = _resolve_as_of(snapshot)
+    print(f"[as_of 기준] {as_of_basis}")
 
     async with SessionLocal() as s:
         villages = (await s.execute(select(Village.village_id))).scalars().all()
@@ -148,7 +174,7 @@ async def main(path: str) -> None:
 
         await s.commit()
         print(f"공지 {len(items)}건 처리 — 새로 만듦 {created}건, 새 버전 추가 {versioned}건, "
-              f"내용 동일(건너뜀) {unchanged}건. (수집 시각 {snapshot.get('collected_at', '모름')})")
+              f"내용 동일(건너뜀) {unchanged}건. (as_of 기준: {as_of_basis})")
     # [백엔드 추가] 261102 — CLI로 한 번 돌리고 끝나는 스크립트라 연결을 명시적으로 닫는다
     # (app.core.db의 공용 엔진을 쓰므로, 안 닫으면 테스트에서 같은 프로세스 안에 두 번째
     # 이벤트 루프로 다시 부를 때 "Event loop is closed"로 깨짐).
