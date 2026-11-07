@@ -38,7 +38,6 @@ import { MARKET_EXTRA_ON } from '../kiosk/market/marketConfig';
 import { MARKET_CATEGORIES, categoryOf } from '../kiosk/market/marketCategories';
 import { failedQtyMessage, nextQtyAfterFailure, qtyFailureKind, serverQtyOf } from '../kiosk/market/cartQtyFailure';
 import {
-  deadlineClosed,
   historySourceStamp,
   historySourcesMoved,
   isHistoryLineLocked,
@@ -207,17 +206,6 @@ function visitWithLocalExtra(groups, item) {
     }
   }
   return { ...item, items };
-}
-
-// 아직 신청할 수 있는 방문이 위, 마감이 지났거나 방문일이 지난 내역이 아래다.
-function orderedHistory(groups, today, visitList) {
-  const dayOf = (item) => String(item.visit_date || '').slice(0, 10);
-  const closedOf = (item) => (dayOf(item) && dayOf(item) < today) || deadlineClosed(item, visitList);
-  const upcoming = groups.filter((item) => !closedOf(item));
-  const past = groups.filter((item) => closedOf(item));
-  upcoming.sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
-  past.sort((a, b) => dayOf(b).localeCompare(dayOf(a)));
-  return [...upcoming, ...past];
 }
 
 function historyRows(groups, item) {
@@ -932,8 +920,6 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const [historyLoading, setHistoryLoading] = useState(false);
   const [serverReceipt, setServerReceipt] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
-  // 방문일이 지난 신청내역만 접어 둔다. 햄버거를 누르면 그 방문 품목이 아래에 나온다.
-  const [openPastVisits, setOpenPastVisits] = useState({});
 
   const screen = SCREENS[mode] || 'D-01';
   const member = isMember();
