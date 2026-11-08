@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 // 자막 구독은 키오스크 AI 에 있다. 하단 바가 시연 폴더를 가져오지 않는다.
 import { subscribeCaptions } from '../kiosk/ai/captions';
 import AccessibleText from '../AccessibleText';
@@ -13,6 +13,7 @@ import { clearSignupDraft } from '../kiosk/signup/signupDraft';
 import { ensureSession } from '../ensureSession';
 import { kioskBackTarget } from '../kioskBack';
 import { consumeMarketCatalogBack } from '../kiosk/market/marketPickBack';
+import { setVoiceNavHandler } from '../kiosk/menu/voiceNav'; // 말로 「뒤로 가」「처음으로」 → 버튼과 같은 함수
 import { canGoBack, getScreenFromUrl, goBack, goToScreen } from '../screenFlow';
 import HelpPress from './HelpPress';
 import SideMenu from './SideMenu';
@@ -75,6 +76,32 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
     goToScreen('A-05');
   };
 
+  // [뒤로] 버튼이 하는 일. 말로 「뒤로 가」도 이 함수를 그대로 쓴다(voiceNav).
+  const runBack = () => {
+    if (leaveIdentity) { // 본인 확인 화면이면 들어온 곳의 비회원 화면으로
+      cancelIdentity();
+      return;
+    }
+    if (current === 'A-09' && consumeMyInfoBack()) return; // 내 정보 안쪽 패널이면 한 칸만
+    // 상품 고르기면 분류로만 돌아간다. 분류 고르기면 아래가 공동구매 첫 화면으로 보낸다.
+    if (consumeMarketCatalogBack()) return;
+    goCategoryBack();
+  };
+
+  // 말 이동 함수는 화면이 바뀔 때마다 새 값(current·backEnabled)을 봐야 해서 ref 에 최신 함수를 넣어 둔다.
+  const voiceNavRef = useRef(null);
+  voiceNavRef.current = (kind) => {
+    if (kind === 'home') {
+      goHome(); // 쓰던 내용이 있으면 버튼처럼 「나갈까요?」(F-02)부터 묻는다
+      return true;
+    }
+    if (!backEnabled) return false; // [뒤로]가 꺼진 화면이면 AI 에 넘겨 안내하게 한다
+    runBack();
+    return true;
+  };
+  // 한 번만 등록하고, 실제 동작은 ref 의 최신 함수가 한다. 하단 바가 사라지면 등록을 지운다.
+  useEffect(() => setVoiceNavHandler((kind) => voiceNavRef.current?.(kind)), []);
+
   return (
     <>
       {open ? (
@@ -112,12 +139,7 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           member={isMember()}
           backEnabled={backEnabled}
           onHome={goHome}
-          onBack={leaveIdentity ? cancelIdentity : () => {
-            if (current === 'A-09' && consumeMyInfoBack()) return;
-            // 상품 고르기면 분류로만 돌아간다. 분류 고르기면 아래가 공동구매 첫 화면으로 보낸다.
-            if (consumeMarketCatalogBack()) return;
-            goCategoryBack();
-          }}
+          onBack={runBack} // 버튼·말 모두 같은 함수
           onText={() => setOpen(true)}
           onInfo={() => goToScreen('A-09')}
           onLogin={onLogin || (() => openIdentityHere())}

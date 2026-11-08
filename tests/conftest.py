@@ -29,11 +29,12 @@ LEE = ("01033334444", "6039")      # 이만석
 KIM = ("01022223333", "3947")      # 김영수
 
 
-# [백엔드 추가] 261106 — 테스트 출력이 실제 백엔드 로그 파일(logs/backend)에 섞이지 않게 한다
+# [백엔드 추가] 261106 — 테스트 출력이 실제 로그 파일(logs/backend, logs/all)에 섞이지 않게 한다
 @pytest.fixture(autouse=True, scope="session")
-def _separate_backend_log_file(tmp_path_factory):
+def _separate_log_files(tmp_path_factory):
     from app.core import log_context
     log_context._BACKEND_FILE._folder = tmp_path_factory.mktemp("backend_logs")
+    log_context._ALL_FILE._folder = tmp_path_factory.mktemp("all_logs")
 
 
 def db_run(coro_fn):

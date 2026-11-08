@@ -12,6 +12,8 @@ import { marketCancelCandidatesFromChat, marketCancelFromChat } from './marketCa
 import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, emit } from '../events';
 import { clearSignupDraft } from '../signup/signupDraft'; // 회원가입 입력 지우기 (메뉴 [회원가입] 버튼과 같은 함수)
 import { readMarketCart, saveMarketCart } from '../../marketCart';
+import { runVoiceNav } from '../menu/voiceNav'; // [뒤로]·[처음으로] 버튼과 같은 이동
+import { changeVolume } from '../speech/volume'; // 메뉴 소리 −/+ 와 같은 함수
 let endStarted = false;
 
 // 옛 코드명 → 새 코드명 (AI 서버가 새 이름으로 다 바뀌면 이 표는 지운다)
@@ -193,6 +195,18 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
   const rule = ruleFor(screen);
   // AI가 연 화면에서는 답을 이어서 읽게 한다.
   const audio = fromAi ? { keepAudio: true } : {};
+
+  // 키오스크 조작 명령 — AI 는 kiosk_command 를 action 칸에 담아 보낸다(BE ai.py 503).
+  // 소리: AI(kiosk_control.py)가 이미 보내고 있는데 프론트가 받지 않아 「소리를 키웠어요」라고만 하고 소리는 그대로였다.
+  if (action === 'VOLUME_UP' || action === 'VOLUME_DOWN') {
+    changeVolume(action === 'VOLUME_UP' ? 1 : -1); // 1~5단계 안에서 한 칸. 메뉴의 소리 표시도 이벤트로 같이 바뀐다
+    return null; // 화면은 그대로
+  }
+  // 이동: AI 에 요청한 이름(GO_BACK·GO_HOME). 아직 안 오지만 오면 버튼과 같은 이동을 한다.
+  if (action === 'GO_BACK' || action === 'GO_HOME') {
+    runVoiceNav(action === 'GO_BACK' ? 'back' : 'home');
+    return getScreenFromUrl();
+  }
 
   // 취소 확인이면 후보 목록을 닫고 신청내역 위에 확인 팝업을 연다.
   if (action === 'market_cancel_confirm') {
