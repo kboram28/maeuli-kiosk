@@ -10,6 +10,7 @@ from app.ai.services.notice_service import (
     fetch_notice_list, fetch_notice_detail,  # RAG 파이프라인의 문서 로더 역할
     NOTICE_UNCLEAR_MESSAGE, NOTICE_VIEWED_LIMIT,  # [백엔드 수정] 261013 — notice_service로 옮겨간 뒤 빠져 있었음
     fetch_welfare_programs, WELFARE_LIST_ERROR,  # [백엔드 추가] 261029 — 복지는 공지가 아니라 이 API를 본다
+    source_on_screen,  # [AI 추가] 261107
 )
 from app.ai.services.backend_client import BackendUserError  # [AI 추가] 260925
 from app.ai.services.list_filter import valid_day
@@ -82,6 +83,12 @@ def village_info_agent_node(state: AppState):
             "notice_context": {**notice_context, "query": query.model_dump(), "target": moved and moved["noticeId"],
                                "target_version": moved and moved.get("versionNo"), "nav_edge": edge},
         }
+
+    # [AI 추가] 261107 "첫 번째 공지" 처럼 출처를 말하지 않고 번호만 말하면, 지금 보고 있는 화면(C-06·C-07)의 출처로 센다
+    # 로그 261107: 터치로 지자체 공지(C-06)를 연 뒤 "첫 번째 공지" -> 앞서 말로 연 이장 공지 목록에서 골랐다
+    if query.intent != "BROWSE" and query.ordinal and not (query.source or query.category):
+        if screen_source := source_on_screen(state):
+            query = query.model_copy(update={"source": screen_source})
 
     # 복지 번호 고르기 [AI 추가] 261030
     # "복지 첫 번째 거" 처럼 복지를 말했거나, 마지막으로 보여준 목록이 복지 목록일 때(공지 목록은 items 를 채우고 복지 목록은 비운다)의 "1번 자세히"
