@@ -66,6 +66,66 @@ export const KNOWN_AI_ACTIONS = [
   'VOLUME_DOWN', // 소리 한 칸 작게
   'GO_BACK',     // [뒤로]와 같은 이동 (11/06 AI 에 요청한 이름)
   'GO_HOME',     // [처음으로 가기]와 같은 이동 (11/06 AI 에 요청한 이름)
+
+  // ── 11/09 AI 코드(app/ai/nodes/*.py)가 지금 실제로 보내는 이름을 모두 넣는다 ──
+  // 왜: 11/09 조종 창 시험에서 「우유는 몇 개?」(market_order_missing_info)처럼 정상 답인데도
+  //     목록에 없어 주황색으로 칠해져, 진짜 모르는 신호와 구별이 안 됐다.
+  //     이 목록은 조종 창 색칠에만 쓴다. 화면 이동은 서버가 주는 screen 값(AI_SCREEN_MAP)이 정한다.
+  //     AI 가 새 이름을 만들면(11/09 회신문 1·2번) 여기에 더한다.
+  'END_SESSION',      // 이용 종료 (supervisor)
+  'COMMUNITY_CHAT',   // 일상 대화 — 화면 이동 없음
+  'ERROR_RECOVERED',  // 오류 뒤 다시 듣기 (app/api/ai.py)
+  // 공동구매 — 목록·접수
+  'OPEN_MARKET_PRODUCT_LIST',
+  'OPEN_MARKET_VISIT_LIST',
+  'MARKET_REQUEST_SUBMITTED',
+  'market_order_missing_info', // 수량·물건을 되묻는 중 (첫마디 「우유 사고 싶어」 포함)
+  'MARKET_ORDER_KEPT_IN_CART',
+  'MARKET_ORDER_FAILED',
+  'MARKET_CART_EMPTY',
+  'MARKET_HISTORY_EMPTY',
+  'MARKET_SERVICE_ERROR',
+  // 공동구매 — 취소
+  'MARKET_CANCEL_SELECTED',
+  'MARKET_CANCEL_EMPTY',
+  'MARKET_CANCEL_MEMBER_ONLY',
+  'market_cancel_change',
+  // 공동구매 — 수량 고치기
+  'market_edit_selection',
+  'market_edit_quantity',
+  'market_edit_confirm',
+  'market_edit_change',
+  'MARKET_EDIT_SELECTED',
+  'MARKET_EDIT_COMPLETED',
+  'MARKET_EDIT_KEPT',
+  'MARKET_EDIT_EMPTY',
+  'MARKET_EDIT_FAILED',
+  'MARKET_EDIT_MEMBER_ONLY',
+  // 품앗이 — 지원·취소·모집
+  'PUMASI_APPLY_CLARIFY',
+  'PUMASI_APPLY_COMPLETED',
+  'PUMASI_APPLY_NOT_FOUND',
+  'PUMASI_APPLY_UNAVAILABLE',
+  'pumasi_apply_conflict_confirm',
+  'pumasi_cancel_confirm',
+  'PUMASI_CANCEL_SELECTED',
+  'PUMASI_CANCEL_EMPTY',
+  'PUMASI_CANCEL_KEPT',
+  'PUMASI_CANCEL_FAILED',
+  'PUMASI_CANCEL_MEMBER_ONLY',
+  'pumasi_request_confirm',
+  'PUMASI_REQUEST_FAILED',
+  'PUMASI_REQUEST_STOPPED',
+  'PUMASI_REQUEST_MEMBER_ONLY',
+  'PUMASI_RESULT_REPORT_MEMBER_ONLY',
+  // 공지 · 회원 요청(의견·정보 수정)
+  'NOTICE_API_ERROR',
+  'FEEDBACK_SERVICE',
+  'FEEDBACK_DETAIL',
+  'feedback_confirm',
+  'INFO_CHANGE_TOPIC',
+  'INFO_CHANGE_DETAIL',
+  'info_change_confirm',
 ];
 
 export const AI_RECORD_FALLBACK = {
