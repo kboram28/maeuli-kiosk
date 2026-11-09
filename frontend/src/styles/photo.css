@@ -1265,7 +1265,7 @@
 .screen-E-03 .photo-welcome,
 .screen-E-03a .photo-welcome,
 .screen-E-04 .photo-welcome { top: 283px; }
-.screen-A-07 .photo-consent-card { top: 468px; height: 1130px; }
+.screen-A-07 .photo-consent-card { top: 468px; height: 1130px; gap: 77.5px; } /* 11/09 Figma: 목록 끝 696 → 아래 안내 773.5 → 버튼 963 */
 .screen-A-08 .photo-reg-done { top: 520px; height: 1035px; }
 
 /* 11/09 읽는 순서 강조 (Figma 3099:784). 모든 칸이 위아래 16 여백을 미리 갖고 간격은 8 —
