@@ -3938,6 +3938,9 @@ button.my-card-open {
 .screen-W-02 .welfare-detail {
   position: relative;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 20px; /* 11/09 Figma S-31p: 제목·지원 사업·항목 칸·쪽 넘김·기준 날짜 사이 20 */
   width: 952px;
   height: 1080px;
   padding: 32px 40px 160px;
@@ -3989,13 +3992,15 @@ button.my-card-open {
 .nt-field { display: grid; grid-template-columns: 112px 736px; gap: 24px; }
 .nt-field dt { margin: 0; font-size: 40px; font-weight: 700; line-height: 56px; }
 .nt-field dd { margin: 0; overflow: hidden; font-size: 40px; line-height: 56px; white-space: nowrap; text-overflow: ellipsis; }
-/* 요약 3줄(168). 글은 자르지 않고 쪽만 나눈다. 쪽 넘김은 칸 안에 둔다. */
-.nt-summary { position: relative; flex: 0 0 168px; height: 168px; overflow: hidden; }
+/* 11/09 요약 5줄(294 = 42×1.4×5, Figma S-05sp). 글은 자르지 않고 쪽만 나눈다.
+   쪽 넘김은 칸 아래 DetailPager(.nt-pager)로 — 칸 위에 겹친 작은 버튼(72×44)은 지움. */
+.nt-summary { position: relative; flex: 0 0 294px; height: 294px; overflow: hidden; }
 .nt-summary .nt-summary-body,
 .nt-summary-measure {
-  font-size: 40px;
-  line-height: 56px;
+  font-size: 42px;
+  line-height: 58.8px;
   white-space: pre-line;
+  overflow-wrap: anywhere; /* 긴 주소(URL)도 칸 안에서 줄을 바꾼다 */
 }
 .nt-summary-measure {
   position: absolute;
@@ -4005,36 +4010,100 @@ button.my-card-open {
   visibility: hidden;
   pointer-events: none;
 }
-.nt-summary-pager {
-  position: absolute;
-  right: 0;
-  bottom: 0;
+/* 11/09 상세 쪽 넘김 공통(큰 글씨 안) — 복지 상세·복지 요약·공지 요약.
+   Figma S-31p·S-05sp: 이전·다음 240×96 흰 버튼, 가운데 「n / N쪽」 40 Bold, 줄 높이 96 */
+.nt-pager {
   display: flex;
+  flex: 0 0 96px;
   align-items: center;
-  gap: 8px;
-  height: 44px;
+  justify-content: space-between;
+  width: 872px;
+  height: 96px;
 }
-.nt-summary-pager .photo-notice-page {
-  width: 72px;
-  height: 44px;
-  min-height: 44px;
+.nt-pager-btn {
+  box-sizing: border-box;
+  width: 240px;
+  height: 96px;
+  min-height: 0;
   padding: 0;
-  border-radius: 12px;
-  font-size: 22px;
-  line-height: 28px;
-  box-shadow: none;
+  border: 2.5px solid #1b3529;
+  border-radius: 24px;
+  background: #fff;
+  color: #064b57;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 56px;
+  box-shadow: 0 6px 0 rgba(2, 48, 58, 0.4), 0 12px 20px rgba(0, 0, 0, 0.06), inset 0 3px 0 rgba(255, 255, 255, 0.07);
 }
-.nt-summary-pager .photo-notice-page span {
-  font-size: 22px;
-  line-height: 28px;
-}
-.nt-summary-pager .photo-notice-page-label {
-  width: auto;
+.nt-pager-btn span { font-size: 40px; font-weight: 700; line-height: 56px; }
+.nt-pager-btn:disabled { opacity: 0.45; box-shadow: none; }
+.nt-pager-label {
+  width: 360px;
   margin: 0;
-  color: var(--maeuli-photo-teal);
-  font-size: 22px;
-  line-height: 28px;
+  color: #064b57;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 56px;
+  text-align: center;
 }
+/* 11/09 복지 상세(W-02) 항목 — Figma S-31p. 이름 220 | 사이 24 | 내용 628, 항목 사이 28, 칸 515 고정. */
+.screen-W-02 .welfare-heading {
+  flex: 0 0 auto;
+  margin: 0;
+  overflow: hidden;
+  color: #064b57;
+  font-size: 50px;
+  font-weight: 700;
+  line-height: 70px;
+  white-space: nowrap;
+  text-overflow: ellipsis; /* 제목은 한 줄(70). 목록에서 전체 제목을 볼 수 있다 */
+}
+.screen-W-02 .welfare-kicker { flex: 0 0 auto; margin: 0; color: #b42318; font-size: 34px; font-weight: 700; line-height: 48px; }
+.screen-W-02 .welfare-info-rows {
+  position: relative;
+  display: flex;
+  flex: 0 0 515px;
+  flex-direction: column;
+  gap: 28px;
+  height: 515px;
+  overflow: hidden; /* 쪽 나누기가 칸에 맞춰 담으므로 실제로 넘치지 않는다 */
+}
+.screen-W-02 .welfare-row {
+  display: grid;
+  grid-template-columns: 220px 628px;
+  gap: 24px;
+  padding: 0;
+  border: 0;
+}
+.screen-W-02 .welfare-label {
+  margin: 0;
+  color: #064b57;
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 58.8px;
+  white-space: nowrap;
+}
+.screen-W-02 .welfare-value,
+.screen-W-02 .welfare-measure {
+  margin: 0;
+  color: #064b57;
+  font-size: 42px;
+  font-weight: 400;
+  line-height: 58.8px;
+  white-space: pre-line;
+  word-break: keep-all;     /* 한글은 낱말 단위로 줄 바꿈 */
+  overflow-wrap: anywhere;  /* 긴 주소(URL)는 아무 데서나 줄 바꿈 */
+}
+.screen-W-02 .welfare-measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 628px;
+  visibility: hidden;
+  pointer-events: none;
+}
+.screen-W-02 .welfare-asof { flex: 0 0 auto; margin: 0; color: #064b57; font-size: 42px; line-height: 58.8px; }
+.screen-W-02 .welfare-save-error { flex: 0 0 auto; margin: 0; color: #b42318; font-size: 34px; font-weight: 700; line-height: 58.8px; }
 /* 버튼 공통: 진한 바탕 · 테두리 2.5 · 입체 그림자 · 44 Bold */
 .nt-btn {
   box-sizing: border-box;

@@ -15,6 +15,7 @@ import iconOriginal from '../assets/photo/icon-open-original.svg';
 import NoticeShell from './NoticeShell';
 import PackedRows from './PackedRows';
 import PagedText from './PagedText';
+import WelfareInfoPages from './WelfareInfoPages';
 
 // 왜: 제목이 긴 소식이 있어도 스크롤 없이, 글자 손실 없이 모두 보이게. 3장은 한 쪽 최대다.
 // 11/02 공지 목록(NOTICE_PAGE_MAX)과 같게 2 → 3 (Figma S-30 · S-30p2). 넘치면 PackedRows가 줄 높이로 줄여 나눈다.
@@ -45,16 +46,6 @@ function periodText(start, end) {
   const to = end ? toKoreanDate(end) : '';
   if (from && to) return `${from} ~ ${to}`;
   return from || to;
-}
-
-function DetailRow({ label, value }) {
-  if (!value) return null;
-  return (
-    <div className="welfare-row">
-      <AccessibleText className="welfare-label">{label}</AccessibleText>
-      <AccessibleText className="welfare-value">{value}</AccessibleText>
-    </div>
-  );
 }
 
 function WelfareList({ fontSizeMode, onToggleFontSize }) {
@@ -281,20 +272,23 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
               <PagedText text={item.target_summary || '안내 없음'} />
             </>
           ) : (
-            <>
-              <DetailRow label="신청 기간" value={periodText(item.application_start, item.application_end)} />
-              <DetailRow label="신청 방법" value={item.how_to_apply} />
-              <DetailRow label="문의 기관" value={item.contact_org} />
-              <DetailRow label="전화" value={item.contact_phone} />
-              <DetailRow label="장소" value={item.contact_place} />
-              <DetailRow label="쉽게 말하면" value={item.target_summary} />
-            </>
+            // 11/09 A안: 이름|내용 한 줄 + 넘치면 쪽 넘김 (Figma S-31p·S-31p2). 값 없는 항목은 줄을 만들지 않는다.
+            <WelfareInfoPages
+              rows={[
+                { label: '신청 기간', value: periodText(item.application_start, item.application_end) },
+                { label: '신청 방법', value: item.how_to_apply },
+                { label: '문의 기관', value: item.contact_org },
+                { label: '전화', value: item.contact_phone },
+                { label: '장소', value: item.contact_place },
+                { label: '쉽게 말하면', value: item.target_summary },
+              ]}
+            />
           )}
-          {item.as_of ? (
-            <AccessibleText className="welfare-asof">{`기준 ${toKoreanDate(item.as_of)}`}</AccessibleText>
-          ) : null}
+          {/* 왜: 저장 실패 문구가 기준 날짜 아래로 붙으면 아래 버튼(920)과 겹친다. 실패하면 기준 날짜 자리에 보여 준다. */}
           {saveError ? (
             <AccessibleText className="welfare-save-error">저장하지 못했어요. 다시 눌러 주세요.</AccessibleText>
+          ) : item.as_of ? (
+            <AccessibleText className="welfare-asof">{`기준 ${toKoreanDate(item.as_of)}`}</AccessibleText>
           ) : null}
           {/* S-31 764:13049. 카드 안 40,920 · 888×128. 요약 보기·소식 저장 각 432×128, 사이 24. */}
           <div className="nt-actions">
