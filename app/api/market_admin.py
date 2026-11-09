@@ -39,6 +39,7 @@ from app.api.market import (
     StatusOut,
     _next_open_visit,
     _open_cart,
+    default_order_deadline,
     visit_status,
 )
 from app.core.admin_auth import DEVELOPER, accessible_villages, require_roles
@@ -184,7 +185,9 @@ class VisitCreateIn(BaseModel):
     village_ids: list[str]  # 이 마트가 이 날짜에 방문하는 마을들. 마을마다 회차를 하나씩 만든다
     visit_date: date
     arrival_time_text: str | None = None
-    order_deadline_at: datetime
+    pickup_place: str | None = None  # [백엔드 추가] 261109 — FE 요청: 받는 곳
+    # [백엔드 수정] 261109 — FE 요청(BE팀 결정 가): 비워 보내면 "방문 2일 전 18시"로 서버가 채움
+    order_deadline_at: datetime | None = None
 
 
 class VisitCreatedOut(BaseModel):
@@ -193,6 +196,7 @@ class VisitCreatedOut(BaseModel):
     visit_date: date
     mart_name: str | None
     arrival_time_text: str | None
+    pickup_place: str | None = None
     order_deadline_at: str
     status: StatusOut
 
@@ -210,7 +214,7 @@ async def create_visits(data: VisitCreateIn,
     village_ids = list(dict.fromkeys(data.village_ids))  # 중복 마을이 와도 회차를 중복 생성하지 않음
     if not village_ids:
         raise validation_failed([{"field": "village_ids", "reason": "empty"}])
-    deadline = data.order_deadline_at
+    deadline = data.order_deadline_at if data.order_deadline_at is not None else default_order_deadline(data.visit_date)
     if deadline.tzinfo is None:
         deadline = deadline.replace(tzinfo=timezone.utc)
     if deadline <= datetime.now(timezone.utc):
@@ -233,6 +237,7 @@ async def create_visits(data: VisitCreateIn,
         visit = MarketVisit(
             visit_id=f"mkv_{uuid.uuid4().hex[:12]}", mart_id=data.mart_id, mart_name=data.mart_name,
             village_id=vid, visit_date=data.visit_date, arrival_time_text=data.arrival_time_text,
+            pickup_place=data.pickup_place,
             order_deadline_at=deadline, visit_status="OPEN",
             created_by_account_id=str(account.account_id), created_at=now)
         db.add(visit)
@@ -244,6 +249,7 @@ async def create_visits(data: VisitCreateIn,
     return VisitsCreatedOut(visits=[
         VisitCreatedOut(visit_id=v.visit_id, village_id=v.village_id, visit_date=v.visit_date,
                         mart_name=v.mart_name, arrival_time_text=v.arrival_time_text,
+                        pickup_place=v.pickup_place,
                         order_deadline_at=to_kst_iso(v.order_deadline_at), status=visit_status(v))
         for v in created
     ])
@@ -251,6 +257,7 @@ async def create_visits(data: VisitCreateIn,
 
 class VisitUpdateIn(BaseModel):
     arrival_time_text: str | None = None
+    pickup_place: str | None = None  # [백엔드 추가] 261109 — FE 요청: 받는 곳
     order_deadline_at: datetime | None = None
     visit_status: Literal["OPEN", "CANCELLED", "DONE"] | None = None
     cancel_reason: str | None = None
@@ -275,6 +282,8 @@ async def update_visit(visit_id: str, data: VisitUpdateIn,
         visit.order_deadline_at = deadline
     if data.arrival_time_text is not None:
         visit.arrival_time_text = data.arrival_time_text
+    if data.pickup_place is not None:
+        visit.pickup_place = data.pickup_place
     if data.visit_status == "CANCELLED":
         if not data.cancel_reason:
             raise validation_failed([{"field": "cancel_reason", "reason": "required_when_cancelled"}])
@@ -290,6 +299,7 @@ async def update_visit(visit_id: str, data: VisitUpdateIn,
     return VisitCreatedOut(visit_id=visit.visit_id, village_id=visit.village_id,
                            visit_date=visit.visit_date, mart_name=visit.mart_name,
                            arrival_time_text=visit.arrival_time_text,
+                           pickup_place=visit.pickup_place,
                            order_deadline_at=to_kst_iso(visit.order_deadline_at),
                            status=visit_status(visit))
 
@@ -304,6 +314,7 @@ class VisitAdminOut(BaseModel):
     # [백엔드 추가] 261104 — FE 요청: 마트 준비 게시판(MB-01~03)의 「받는 곳·시간」「요청 마감」
     # 칸·「마감 뒤 넘어온 주문」 띠에 쓴다. order_deadline_at은 KST ISO 문자열.
     arrival_time_text: str | None
+    pickup_place: str | None = None  # [백엔드 추가] 261109 — FE 요청: 받는 곳
     order_deadline_at: str
 
 
@@ -344,6 +355,7 @@ async def admin_market_visits(
         VisitAdminOut(visit_id=v.visit_id, visit_date=v.visit_date, mart_name=v.mart_name,
                       status=visit_status(v), requested_item_count=counts.get(v.visit_id, 0),
                       arrival_time_text=v.arrival_time_text,  # [백엔드 추가] 261104
+                      pickup_place=v.pickup_place,  # [백엔드 추가] 261109
                       order_deadline_at=to_kst_iso(v.order_deadline_at))
         for v in visits
     ])
