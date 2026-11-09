@@ -310,6 +310,8 @@ export const createHelpRequest = (p) =>
     body: {
       task: p.task, task_type: p.taskType ?? 'ETC',
       work_date: p.workDate, time_slot: p.timeSlot,
+      // 시작·끝 시간 (11/09). 서버 칸이 생기기 전에는 무시되고 time_slot 만 저장된다
+      ...(p.startTime && p.endTime && { start_time: p.startTime, end_time: p.endTime }),
       place: p.place, ...(p.placeDetail && { place_detail: p.placeDetail }),
       headcount: p.headcount,
       equipment: p.equipment || '없음',

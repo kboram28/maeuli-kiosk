@@ -4,7 +4,7 @@
 export const IDENTITY_SCREENS = ['A-01', 'A-02', 'A-03', 'A-04', 'A-06', 'A-07', 'A-08'];
 // 본인 확인 뒤에만 볼 수 있는 화면. 취소하면 이 화면이 아니라 구역 홈으로 간다.
 // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. D-03 은 목록에 남고, 이동은 resolveScreen 이 D-01 로 보냄.
-const MEMBER_SCREENS = ['A-09', 'E-02', 'E-03', 'E-04', 'E-05', 'E-08', 'E-09', 'E-10', 'D-02', 'D-03', 'D-04', 'D-05', 'D-06'];
+const MEMBER_SCREENS = ['A-09', 'E-02', 'E-02d', 'E-03', 'E-03p', 'E-03a', 'E-03e', 'E-04', 'E-05', 'E-08', 'E-09', 'E-10', 'D-02', 'D-03', 'D-04', 'D-05', 'D-06'];
 const ZONE_HOME = { E: 'E-01', D: 'D-01', C: 'C-01', W: 'W-01' };
 
 function zoneHome(screen) {

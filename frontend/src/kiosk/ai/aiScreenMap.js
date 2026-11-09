@@ -10,7 +10,7 @@ export const AI_SCREEN_MAP = {
   'W-01': { to: 'S-30', member: false }, // 복지소식 목록 (AI action OPEN_WELFARE_NOTICE_LIST)
   'W-02': { to: 'S-31', member: false }, // 복지 상세 (AI action SHOW_WELFARE_ANSWER). 어느 사업인지는 focus_record_id
   'E-02': { to: 'S-10', member: true }, // 품앗이 모집 입력 시작
-  'E-03a': { to: 'S-10c', member: true }, // 인원·준비물. RUN077
+  'E-03a': { to: 'S-10c', member: true }, // 모집 5단계 인원 (11/09 6단계)
   'E-06': { to: 'S-14', member: false }, // 품앗이 지원 목록
   'E-07': { to: 'S-15', member: false }, // 품앗이 지원 상세
   'E-10': { to: 'S-18', member: true }, // 내 품앗이

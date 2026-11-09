@@ -7188,3 +7188,185 @@ body[data-ending='1'] * { pointer-events: none !important; }
   font-size: 33px;
   white-space: nowrap;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   품앗이 모집 6단계 (11/09 · Figma 3120:23391 「품앗이 모집 · 6단계 편집 시안」)
+   카드 안 좌표 = Figma 본문 프레임 y − 48(카드 위 여백). 폭 888.
+   단계 표시 0 · 안내 한 줄 142 · 질문 237 · 고르는 칸 344~879(535) · [다음] 896(기존 규칙)
+   색: 진한 청록 #074e58 · 선택 라임 #d1ef31(테두리 #3b634a 3) · 기본 흰색(테두리 #a8c1b6 2) · 연한 #eaf3ec
+   ═══════════════════════════════════════════════════════════════════════════ */
+.idle-shell .photo-notice--recruit .recruit-six { overflow: visible; }
+.idle-shell .photo-notice--recruit .recruit-six > .recruit-steps6,
+.idle-shell .photo-notice--recruit .recruit-six > .recruit-six-hint,
+.idle-shell .photo-notice--recruit .recruit-six > .recruit-six-question,
+.idle-shell .photo-notice--recruit .recruit-six > .recruit-six-body {
+  position: absolute;
+  left: 0;
+  width: 888px;
+  margin: 0;
+}
+
+/* ── 단계 표시: 칸 148 × 6 · 번호 원 70 · 이름 32 Bold ── */
+.idle-shell .photo-notice--recruit .recruit-steps6 {
+  top: 0;
+  display: grid;
+  grid-template-columns: repeat(6, 148px);
+  height: 130px;
+  padding: 0;
+  list-style: none;
+}
+.recruit-step6 { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.recruit-step6-num {
+  display: flex; align-items: center; justify-content: center;
+  width: 70px; height: 70px; box-sizing: border-box;
+  border: 2px solid #a8c1b6; border-radius: 35px;
+  background: #fff; color: #074e58;
+  font-size: 39px; font-weight: 700;
+}
+.recruit-step6-label { color: #527069 !important; font-size: 32px; font-weight: 700; line-height: 44px; }
+.recruit-step6.is-now .recruit-step6-num { border-color: #074e58; background: #074e58; color: #fff; }
+.recruit-step6.is-now .recruit-step6-label { color: #074e58 !important; }
+/* 끝난 단계: 연한 청록 원 (지금 단계와 구별) */
+.recruit-step6.is-done .recruit-step6-num { border-color: #a8c1b6; background: #eaf3ec; }
+
+/* ── 안내 한 줄 · 질문 ── */
+.idle-shell .photo-notice--recruit .recruit-six-hint {
+  top: 142px; height: 62px;
+  color: #456652 !important; font-size: 33px; font-weight: 700; line-height: 62px; text-align: center;
+}
+.idle-shell .photo-notice--recruit .recruit-six-hint.is-error { color: #c44747 !important; }
+.idle-shell .photo-notice--recruit .recruit-six-question {
+  top: 237px; height: 77px;
+  color: #074e58 !important; font-size: 49px; font-weight: 700; line-height: 77px; text-align: left;
+}
+
+/* ── 고르는 칸 영역 344~879 ── */
+.idle-shell .photo-notice--recruit .recruit-six-body {
+  top: 344px; height: 535px;
+  display: flex; flex-direction: column; gap: 20px;
+}
+
+/* 공통 버튼: 흰 바탕 · 테두리 2 · 모서리 22 · 글자 48 Bold */
+.recruit-six-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  box-sizing: border-box; min-width: 0; padding: 0 12px;
+  border: 2px solid #a8c1b6; border-radius: 22px;
+  background: #fff; color: #074e58;
+  font-size: 48px; font-weight: 700; line-height: 1.2;
+  cursor: pointer;
+}
+.recruit-six-btn:disabled { opacity: 0.4; }
+.recruit-six-btn.is-light { background: #eaf3ec; }
+.recruit-six-btn.is-selected { border: 3px solid #3b634a; background: #d1ef31; color: #074e58; }
+.recruit-six-btn-hint { color: #456652; font-size: 30px; font-weight: 400; }
+.recruit-six-wide { width: 888px; flex: 0 0 auto; }
+
+/* 1 할 일: 2열 3줄 432×130 · 직접 쓰기 85 */
+.recruit-six-grid { display: grid; grid-template-columns: repeat(2, 432px); grid-auto-rows: 130px; gap: 20px 24px; }
+.is-step1 .recruit-six-wide,
+.is-step1 .recruit-six-input { height: 85px; font-size: 42px; }
+
+/* 고른 값 막대 · 직접 쓰기 입력칸 */
+.recruit-six-value,
+.recruit-six-input {
+  display: flex; align-items: center; justify-content: center;
+  box-sizing: border-box; width: 888px; height: 105px; flex: 0 0 auto; padding: 0 24px;
+  border: 2px solid #a8c1b6; border-radius: 22px;
+  background: #fff; color: #074e58;
+  font-size: 44px; font-weight: 700; text-align: center;
+}
+.recruit-six-input { outline: none; font-family: inherit; }
+.recruit-six-input:focus { box-shadow: 0 0 0 4px rgba(208, 245, 42, 0.9); }
+.recruit-six-value.is-missing,
+.recruit-six-input.is-missing { border-color: #c44747; }
+
+/* 2 날짜: 고른 날짜 90 + 두 주 달력(칸 118×96) + 쪽 넘김 */
+.is-step2 .recruit-six-value { height: 90px; font-size: 43px; }
+.recruit-six .help-month { display: flex; flex-direction: column; gap: 6px; }
+.recruit-six .help-month-bar { display: grid; grid-template-columns: 118px 1fr 118px; align-items: center; height: 64px; }
+.recruit-six .help-month-nav {
+  width: 118px; height: 64px; padding: 0;
+  border: 2px solid #a8c1b6; border-radius: 22px; background: #f4f7f4;
+  color: #074e58; font-size: 40px; font-weight: 700;
+}
+.recruit-six .help-month-nav:disabled { opacity: 0.35; }
+.recruit-six .help-month-title { color: #074e58; font-size: 44px; font-weight: 700; text-align: center; }
+.recruit-six .help-month-week { display: grid; grid-template-columns: repeat(7, 118px); gap: 10px; height: 40px; }
+.recruit-six .help-month-week span { color: #074e58 !important; font-size: 32px; font-weight: 700; line-height: 40px; text-align: center; }
+.recruit-six .help-month-grid { display: grid; grid-template-columns: repeat(7, 118px); grid-template-rows: 96px 96px; gap: 10px; height: 202px; overflow: hidden; }
+.recruit-six .help-month-day {
+  width: 118px; height: 96px; padding: 0;
+  border: 2px solid #a8c1b6; border-radius: 22px;
+  background: #fff; color: #074e58 !important; font-size: 42px; font-weight: 700;
+}
+.recruit-six .help-month-day.is-selected { border-color: #074e58; background: #074e58; color: #fff !important; }
+.recruit-six .help-month-day.is-past { background: #f4f7f4; opacity: 0.42; }
+.recruit-six .recruit-date-pages { min-height: 72px; gap: 24px; }
+.recruit-six .recruit-date-page {
+  width: 300px; height: 72px;
+  border: 2px solid #a8c1b6; border-radius: 22px; background: #f4f7f4;
+  color: #074e58; font-size: 36px; font-weight: 700; line-height: 68px;
+}
+.recruit-six .recruit-date-page-label { color: #074e58; font-size: 34px; font-weight: 700; }
+
+/* 3 시간: 시작·끝 시간 상자 432×535 두 개 (11/09 오전·오후·하루 버튼 삭제 · Figma 03 · 03b)
+   상자 안: 제목 16 · 시간대 알약 80(160×56) · ▲ 140(160×96) · 숫자 242(80) · ▼ 344 · 아래 글 452 */
+.recruit-six-times { display: grid; grid-template-columns: repeat(2, 432px); gap: 24px; height: 535px; }
+.recruit-six-timebox {
+  position: relative; box-sizing: border-box; height: 535px;
+  border: 2px solid #a8c1b6; border-radius: 23px; background: #fff;
+}
+.recruit-six-timebox.is-next-day { border: 3px solid #3b634a; }
+.recruit-six-timebox.is-missing { border-color: #c44747; }
+.recruit-six-timebox > * { position: absolute; margin: 0; }
+.recruit-six-timebox-title { left: 0; right: 0; top: 16px; height: 60px; color: #074e58; font-size: 44px; font-weight: 700; line-height: 60px; text-align: center; }
+/* 다음 날 — 라임 알약 120×52 (끝 상자 오른쪽 위) */
+.recruit-six-timebox-badge {
+  left: 300px; top: 20px; width: 120px; height: 52px; box-sizing: border-box;
+  border: 2px solid #3b634a; border-radius: 26px; background: #d1ef31;
+  color: #074e58; font-size: 30px; font-weight: 700; line-height: 48px; text-align: center;
+}
+/* 숫자 위 시간대 — 낮: 연노랑·갈색 / 밤: 진한 청록·흰 글자 */
+.recruit-six-timebox-period {
+  left: 136px; top: 80px; width: 160px; height: 56px; box-sizing: border-box;
+  border: 2px solid #b37a00; border-radius: 28px; background: #ffec99;
+  color: #6e4800; font-size: 38px; font-weight: 700; line-height: 52px; text-align: center;
+}
+.recruit-six-timebox-period.is-night { border-color: #074e58; background: #074e58; color: #fff; }
+.recruit-six-timebox .recruit-six-btn { width: 160px; height: 96px; padding: 0; font-size: 48px; }
+.recruit-six-timebox .is-up-h,
+.recruit-six-timebox .is-down-h { left: 34px; }
+.recruit-six-timebox .is-up-m,
+.recruit-six-timebox .is-down-m { left: 234px; }
+.recruit-six-timebox .is-up-h,
+.recruit-six-timebox .is-up-m { top: 140px; }
+.recruit-six-timebox .is-down-h,
+.recruit-six-timebox .is-down-m { top: 344px; }
+.recruit-six-timebox-num { top: 242px; width: 160px; height: 96px; color: #074e58; font-size: 80px; font-weight: 700; line-height: 96px; text-align: center; }
+.recruit-six-timebox-num.is-h { left: 34px; }
+.recruit-six-timebox-num.is-m { left: 234px; }
+.recruit-six-timebox-colon { left: 194px; top: 242px; width: 40px; height: 96px; color: #074e58; font-size: 72px; font-weight: 700; line-height: 92px; text-align: center; }
+.recruit-six-timebox-caption { left: 0; right: 0; top: 452px; height: 60px; color: #074e58; font-size: 36px; font-weight: 700; line-height: 60px; text-align: center; }
+
+.recruit-six-row { display: grid; gap: 24px; }
+.recruit-six-row.is-three { grid-template-columns: repeat(3, 280px); }
+
+/* 4 장소: 고른 장소 105 · 진한 카드 280×180 · 안내 56 · 직접 입력하기 120 */
+.recruit-six-row.is-cards { grid-auto-rows: 180px; }
+.recruit-six-btn.is-card { border: 0; background: #074e58; color: #fff; font-size: 44px; }
+.recruit-six-btn.is-card.is-selected { border: 3px solid #3b634a; background: #d1ef31; color: #074e58; }
+.recruit-six-note { height: 56px; color: #456652 !important; font-size: 36px; font-weight: 400; line-height: 56px; }
+.recruit-six-note.is-center { text-align: center; }
+.is-step4 .recruit-six-body { gap: 16px; }
+.is-step4 .recruit-six-wide { height: 120px; font-size: 42px; }
+
+/* 5 인원: −/+ 220 · 숫자 104 */
+.recruit-six-count { display: flex; align-items: center; justify-content: center; gap: 24px; margin-top: 76px; }
+.recruit-six-count .recruit-six-btn { width: 220px; height: 220px; font-size: 96px; }
+.recruit-six-count span { width: 320px; color: #074e58; font-size: 104px; font-weight: 700; text-align: center; }
+.is-step5 .recruit-six-note { margin-top: 30px; font-size: 38px; }
+
+/* 6 준비물: 2열 3줄 432×118 · 필요 없어요 118 */
+.recruit-six-grid.is-gear { grid-auto-rows: 118px; }
+.recruit-six-grid.is-gear .recruit-six-btn { font-size: 46px; }
+.is-step6 .recruit-six-wide { height: 118px; font-size: 44px; }

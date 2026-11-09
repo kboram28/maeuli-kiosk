@@ -107,16 +107,29 @@ function E01Screen({ fontSizeMode, onToggleFontSize }) {
   return <HelpHomeScreen mode="home" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
+// 품앗이 모집 6단계 (11/09) — 번호표는 recruitSteps.js
 function E02Screen({ fontSizeMode, onToggleFontSize }) {
-  return <HelpRecruitScreen step={1} fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+  return <HelpRecruitScreen step={1} fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />; // 할 일
+}
+
+function E02dScreen({ fontSizeMode, onToggleFontSize }) {
+  return <HelpRecruitScreen step={2} fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />; // 날짜
 }
 
 function E03Screen({ fontSizeMode, onToggleFontSize }) {
-  return <HelpRecruitScreen step={2} fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+  return <HelpRecruitScreen step={3} fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />; // 시간
+}
+
+function E03pScreen({ fontSizeMode, onToggleFontSize }) {
+  return <HelpRecruitScreen step={4} fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />; // 장소
 }
 
 function E03aScreen({ fontSizeMode, onToggleFontSize }) {
-  return <HelpRecruitScreen step={3} fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+  return <HelpRecruitScreen step={5} fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />; // 인원
+}
+
+function E03eScreen({ fontSizeMode, onToggleFontSize }) {
+  return <HelpRecruitScreen step={6} fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />; // 준비물
 }
 
 function E04Screen({ fontSizeMode, onToggleFontSize }) {
@@ -211,8 +224,11 @@ const SCREENS = {
   'C-07': C07Screen,
   'E-01': E01Screen,
   'E-02': E02Screen,
+  'E-02d': E02dScreen,
   'E-03': E03Screen,
+  'E-03p': E03pScreen,
   'E-03a': E03aScreen,
+  'E-03e': E03eScreen,
   'E-04': E04Screen,
   'E-05': E05Screen,
   'E-06': E06Screen,

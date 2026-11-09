@@ -1,3 +1,4 @@
+import { recruitScreenStep } from '../recruitSteps';
 import AccessibleText from '../AccessibleText';
 import { useSpokenLines } from '../kiosk/speech/announce';
 import { discardUnsaved, readLeaveFrom, readLeaveTo } from '../draftGuard';
@@ -49,7 +50,8 @@ export default function LeaveDraftScreen({ fontSizeMode, onToggleFontSize }) {
     );
   }
 
-  const step = from === 'E-03' ? 2 : from === 'E-03a' ? 3 : from === 'E-04' ? 'confirm' : 1;
+  // 나가기를 물은 화면의 단계로 다시 그린다 (6단계 · recruitSteps.js)
+  const step = from === 'E-04' ? 'confirm' : (recruitScreenStep(from) ?? 1);
   return (
     <HelpRecruitScreen
       step={step}

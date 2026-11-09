@@ -1,9 +1,11 @@
+import { RECRUIT_STEP_SCREENS } from './recruitSteps';
 import { MARKET_EXTRA_ON } from './kiosk/market/marketConfig';
 import { HELP_DRAFT_KEY, LEAVE_FROM_KEY, LEAVE_TO_KEY, MARKET_CART_KEY } from './kioskSession';
 import { readMarketCart, saveMarketCart } from './marketCart';
 
 // E-03a(3단계)도 모집 입력 화면이다 — 빠져 있어서 3단계에서 [홈]을 누르면 묻지 않고 나갔다. ISSUE-018 (11/09)
-const HELP_SCREENS = ['E-02', 'E-03', 'E-03a', 'E-04'];
+// 6단계 입력 화면 + 확인(E-04). 단계 표는 recruitSteps.js (11/09)
+const HELP_SCREENS = [...RECRUIT_STEP_SCREENS, 'E-04'];
 // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. D-03 은 목록에 남고, 이동은 resolveScreen 이 D-01 로 보냄.
 const MARKET_SCREENS = ['D-01', 'D-02', 'D-03', 'D-04'];
 

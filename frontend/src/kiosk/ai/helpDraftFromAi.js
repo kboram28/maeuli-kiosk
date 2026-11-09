@@ -1,4 +1,5 @@
 // 서버가 수집 중인 모집 값을 화면 초안 키로 바꾼다. 필드 이름이 바뀌어도 여기만 고친다.
+import { SLOT_RANGE, normalizeTime, slotForRange } from '../../recruitTime';
 
 const STATE_KEYS = ['pumasi_request_state', 'pumasiRequestState', 'help_draft', 'helpDraft'];
 
@@ -65,7 +66,17 @@ export function helpDraftFromAi(res) {
 
   if (task) draft.task = String(task).trim();
   if (workDate) draft.workDate = workDate;
-  if (timeSlot) draft.timeSlot = timeSlot;
+  // 시간: 시작·끝 시간이 오면 그것을 쓰고(서버 시간대는 계산), time_slot 만 오면 그 시간대의 기본 범위로 채운다 (11/09)
+  const startTime = normalizeTime(firstValue(source, ['start_time', 'startTime']));
+  const endTime = normalizeTime(firstValue(source, ['end_time', 'endTime']));
+  if (startTime && endTime) {
+    draft.startTime = startTime;
+    draft.endTime = endTime;
+    draft.timeSlot = slotForRange(startTime, endTime);
+  } else if (timeSlot) {
+    [draft.startTime, draft.endTime] = SLOT_RANGE[timeSlot];
+    draft.timeSlot = timeSlot;
+  }
   if (place) draft.place = String(place).trim();
   if (headcount != null) draft.headcount = headcount;
   if (equipment) draft.equipment = String(equipment).trim();

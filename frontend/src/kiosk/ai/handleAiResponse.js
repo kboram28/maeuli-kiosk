@@ -1,5 +1,6 @@
 // AI 응답으로 화면만 옮긴다. 모집·지원·주문 저장은 여기서 다시 부르지 않는다.
 // 듣기(voice)와 화면 컴포넌트는 가져오지 않는다. 이동에 필요한 흐름만 쓴다.
+import { RECRUIT_STEPS } from '../../recruitSteps';
 import { goIfMember, isMember, openIdentityHere } from '../../guestAccess';
 import { HELP_DRAFT_KEY, HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSession';
 import { goToScreen, getScreenFromUrl, resolveScreen } from '../../screenFlow';
@@ -67,12 +68,11 @@ function blank(value) {
   return value == null || value === '';
 }
 
-// 할 일·날짜 → E-02, 시간·장소 → E-03, 인원·준비물 → E-03a, 모두 있으면 확인(E-04).
+// 6단계(할 일 E-02 → 날짜 E-02d → 시간 E-03 → 장소 E-03p → 인원 E-03a → 준비물 E-03e) 중
+// 아직 빈 첫 단계로 간다. 모두 있으면 확인(E-04). 단계 표는 recruitSteps.js 하나만 고친다 (11/09)
 function recruitScreen(draft) {
-  if (blank(draft.task) || blank(draft.workDate)) return 'E-02';
-  if (blank(draft.timeSlot) || blank(draft.place)) return 'E-03';
-  if (blank(draft.headcount) || blank(draft.equipment)) return 'E-03a';
-  return 'E-04';
+  const empty = RECRUIT_STEPS.find((row) => blank(draft[row.field]));
+  return empty ? empty.screen : 'E-04';
 }
 
 function goMemberScreen(target, audio) {
