@@ -1,13 +1,30 @@
 import { MARKET_EXTRA_ON } from './kiosk/market/marketConfig';
-import { HELP_DRAFT_KEY, LEAVE_FROM_KEY, MARKET_CART_KEY } from './kioskSession';
+import { HELP_DRAFT_KEY, LEAVE_FROM_KEY, LEAVE_TO_KEY, MARKET_CART_KEY } from './kioskSession';
 import { readMarketCart, saveMarketCart } from './marketCart';
 
-const HELP_SCREENS = ['E-02', 'E-03', 'E-04'];
+// E-03a(3단계)도 모집 입력 화면이다 — 빠져 있어서 3단계에서 [홈]을 누르면 묻지 않고 나갔다. ISSUE-018 (11/09)
+const HELP_SCREENS = ['E-02', 'E-03', 'E-03a', 'E-04'];
 // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. D-03 은 목록에 남고, 이동은 resolveScreen 이 D-01 로 보냄.
 const MARKET_SCREENS = ['D-01', 'D-02', 'D-03', 'D-04'];
 
+// 품앗이 초안이 실제로 있는지. 화면을 열기만 하고 아무것도 안 고쳤으면 저장된 초안이 없다(기본값만 보임).
+// aiFilled(방금 음성으로 채운 칸 표시)만 있는 것은 쓰던 내용으로 보지 않는다. ISSUE-018 (11/09)
+export function hasHelpDraft() {
+  try {
+    const stored = JSON.parse(window.sessionStorage.getItem(HELP_DRAFT_KEY) || '{}');
+    return Object.entries(stored || {}).some(([key, value]) => key !== 'aiFilled' && value !== '' && value != null);
+  } catch {
+    return false;
+  }
+}
+
+// 새 모집을 시작할 때 지난 초안을 비운다. 품앗이 첫 화면 [모집하기]가 부른다. ISSUE-018 (11/09)
+export function clearHelpDraft() {
+  window.sessionStorage.removeItem(HELP_DRAFT_KEY);
+}
+
 export function hasUnsavedWork(screen) {
-  if (HELP_SCREENS.includes(screen)) return true;
+  if (HELP_SCREENS.includes(screen)) return hasHelpDraft();
   if (!MARKET_SCREENS.includes(screen)) return false;
   try {
     const cart = JSON.parse(window.sessionStorage.getItem(MARKET_CART_KEY) || '{}');
@@ -19,8 +36,19 @@ export function hasUnsavedWork(screen) {
   }
 }
 
-export function rememberLeaveFrom(screen) {
+// to = 「나가기」를 고르면 갈 곳. [홈]이면 A-05, 품앗이 [뒤로]면 E-01. ISSUE-018 (11/09)
+export function rememberLeaveFrom(screen, to = 'A-05') {
   window.sessionStorage.setItem(LEAVE_FROM_KEY, screen);
+  window.sessionStorage.setItem(LEAVE_TO_KEY, to);
+}
+
+export function readLeaveTo() {
+  return window.sessionStorage.getItem(LEAVE_TO_KEY) || 'A-05';
+}
+
+// [뒤로]가 품앗이 모집 입력 밖으로 나가는데 쓰던 내용이 있으면 true. 공동구매는 지금 동작을 그대로 둔다.
+export function backLeavesHelpDraft(screen, target) {
+  return HELP_SCREENS.includes(screen) && !HELP_SCREENS.includes(target) && hasHelpDraft();
 }
 
 export function readLeaveFrom() {

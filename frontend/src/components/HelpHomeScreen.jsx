@@ -10,6 +10,7 @@ import { ensureSession } from '../ensureSession';
 // 자막·넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
 import { addCaption } from '../kiosk/ai/captions';
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
+import { clearHelpDraft } from '../draftGuard';
 import { goIfMember, isMember } from '../guestAccess';
 import { helpCancelErrorView } from '../kiosk/face/helpCancelError';
 import { canCancelHelp, canCorrectHelpResult, helpCancelDeadline, isPastWorkDate, slotLabel, toKoreanDate, toKstMonthDay } from '../helpFormat';
@@ -92,7 +93,8 @@ export function HelpBoard({ onMine }) {
           label="모집하기"
           caption={member ? `품앗이 ${active.length}건` : '일손을 구해요'}
           icon={<TileIcon src={recruitIcon} />}
-          onActivate={() => goIfMember('E-02', { entry: 'help' })} // 취소하면 품앗이 홈
+          // 새 모집은 빈 초안부터 — 지난 입력(예: 심기·11월 11일)이 남지 않게 한다. ISSUE-018 (11/09)
+          onActivate={() => { clearHelpDraft(); goIfMember('E-02', { entry: 'help' }); }} // 취소하면 품앗이 홈
         />
         <HelpTile
           label="함께하기"

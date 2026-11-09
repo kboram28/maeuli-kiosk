@@ -6,7 +6,7 @@ import backIcon from '../assets/dock/back.svg';
 import homeIcon from '../assets/dock/home.svg';
 import textIcon from '../assets/dock/text.svg';
 import { cancelIdentity, isMember, openIdentityHere } from '../guestAccess';
-import { hasUnsavedWork, rememberLeaveFrom } from '../draftGuard';
+import { backLeavesHelpDraft, hasUnsavedWork, rememberLeaveFrom } from '../draftGuard';
 import { consumeMyInfoBack, myInfoHasInner } from '../kiosk/face/myInfoNav';
 import { usesSideMenu } from '../kiosk/menu/sideMenu';
 import { clearSignupDraft } from '../kiosk/signup/signupDraft';
@@ -50,6 +50,12 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
   const goCategoryBack = () => {
     const target = kioskBackTarget(current);
     if (target) {
+      // 품앗이 모집을 쓰다가 [뒤로]로 품앗이 첫 화면에 나가면 「계속 작성·나가기」부터 묻는다. ISSUE-018 (11/09)
+      if (backLeavesHelpDraft(current, target)) {
+        rememberLeaveFrom(current, target);
+        goToScreen('F-02');
+        return;
+      }
       goToScreen(target);
       return;
     }

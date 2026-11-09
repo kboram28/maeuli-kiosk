@@ -1,6 +1,6 @@
 import AccessibleText from '../AccessibleText';
 import { useSpokenLines } from '../kiosk/speech/announce';
-import { discardUnsaved, readLeaveFrom } from '../draftGuard';
+import { discardUnsaved, readLeaveFrom, readLeaveTo } from '../draftGuard';
 import { goToScreen } from '../screenFlow';
 import CommonUiLayer from './CommonUiLayer';
 import HelpPress from './HelpPress';
@@ -31,7 +31,7 @@ export default function LeaveDraftScreen({ fontSizeMode, onToggleFontSize }) {
       onStay={() => goToScreen(from)}
       onLeave={() => {
         discardUnsaved(from);
-        goToScreen('A-05');
+        goToScreen(readLeaveTo()); // [홈]이면 A-05, 품앗이 [뒤로]면 E-01 (ISSUE-018 · 11/09)
       }}
     />
   );

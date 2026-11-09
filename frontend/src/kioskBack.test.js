@@ -5,9 +5,15 @@ describe('kioskBackTarget', () => {
   it('대분류 하위 화면은 그 첫 화면으로 간다', () => {
     expect(kioskBackTarget('C-06')).toBe('C-01');
     expect(kioskBackTarget('C-02')).toBe('C-01');
-    expect(kioskBackTarget('E-03a')).toBe('E-01');
     expect(kioskBackTarget('E-10')).toBe('E-01');
     expect(kioskBackTarget('D-04')).toBe('D-00');
+  });
+
+  it('품앗이 모집 입력은 입력 단계 안에서 한 단계씩 돌아간다 (ISSUE-018)', () => {
+    expect(kioskBackTarget('E-04')).toBe('E-02'); // PM 11/06: 확인 → 입력 첫 단계, 입력 유지
+    expect(kioskBackTarget('E-03a')).toBe('E-03');
+    expect(kioskBackTarget('E-03')).toBe('E-02');
+    expect(kioskBackTarget('E-02')).toBe('E-01'); // 입력 밖으로 — KioskBar 가 F-02 로 먼저 묻는다
   });
 
   it('대분류 첫 화면은 홈으로 간다', () => {

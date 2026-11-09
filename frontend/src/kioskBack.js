@@ -4,6 +4,12 @@
 
 const HOME = 'A-05';
 
+// 품앗이 모집 입력은 [뒤로]가 입력을 지우지 않고 입력 단계 안에서 돌아간다. ISSUE-018 (11/09)
+//  · E-04 확인 → E-02 (PM 11/06 지시: 「다시 고치기」와 같은 곳)
+//  · E-03a → E-03 → E-02 한 단계씩
+//  · E-02 에서 [뒤로]는 품앗이 첫 화면(E-01)으로 나가는 것 — 쓰던 내용이 있으면 KioskBar 가 「계속 작성·나가기」(F-02)부터 묻는다
+const RECRUIT_BACK = { 'E-03': 'E-02', 'E-03a': 'E-03', 'E-04': 'E-02' };
+
 const CATEGORY_ROOT = {
   C: 'C-01', // 공지
   E: 'E-01', // 품앗이
@@ -17,6 +23,7 @@ export function kioskBackTarget(screen) {
   if (screen === 'A-11') return 'A-01';
   if (screen === 'A-12') return 'A-11';
   if (screen === 'A-13') return 'A-12';
+  if (RECRUIT_BACK[screen]) return RECRUIT_BACK[screen];
   const root = CATEGORY_ROOT[String(screen || '').charAt(0)];
   if (!root) return null;
   return screen === root ? HOME : root;
