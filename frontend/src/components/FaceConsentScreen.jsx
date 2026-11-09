@@ -58,35 +58,40 @@ export function consentReadState(line, reached) {
 
 export { LINES as CONSENT_LINES };
 
+// 11/09 Figma 아이콘 그대로 (공통/얼굴등록동의/쓰는곳_신분확인 · 보관_자물쇠 · 기간_달력 · 불이익없음_보호체크)
+// 선 색은 currentColor — 평소 진한 녹색, 읽는 칸(.is-reading)에서는 흰색
+const ICON_PATHS = {
+  // 쓰는 곳: 신분증 + 사람
+  place: [
+    'M68 14H28C23.5817 14 20 17.5817 20 22V74C20 78.4183 23.5817 82 28 82H68C72.4183 82 76 78.4183 76 74V22C76 17.5817 72.4183 14 68 14Z',
+    'M48 46C53.5228 46 58 41.5228 58 36C58 30.4772 53.5228 26 48 26C42.4772 26 38 30.4772 38 36C38 41.5228 42.4772 46 48 46Z',
+    'M32 65C32 47 64 47 64 65',
+  ],
+  // 보관: 자물쇠 + 열쇠구멍
+  keep: [
+    'M70 38H26C21.5817 38 18 41.5817 18 46V74C18 78.4183 21.5817 82 26 82H70C74.4183 82 78 78.4183 78 74V46C78 41.5817 74.4183 38 70 38Z',
+    'M30 38V26C30 21.2261 31.8964 16.6477 35.2721 13.2721C38.6477 9.89642 43.2261 8 48 8C52.7739 8 57.3523 9.89642 60.7279 13.2721C64.1036 16.6477 66 21.2261 66 26V38',
+    'M48 56V66',
+  ],
+  // 기간: 달력 + 날짜 줄
+  period: [
+    'M74 20H22C17.5817 20 14 23.5817 14 28V76C14 80.4183 17.5817 84 22 84H74C78.4183 84 82 80.4183 82 76V28C82 23.5817 78.4183 20 74 20Z',
+    'M28 12V28M68 12V28M14 40H82M30 56H40M56 56H66M30 70H40',
+  ],
+  // 불이익 없음: 방패 + 체크
+  safe: [
+    'M48 10L80 24V48C80 70 62 80 48 86C34 80 16 70 16 48V24L48 10Z',
+    'M32 48L43 59L66 34',
+  ],
+};
+
 function ConsentIcon({ kind }) {
-  if (kind === 'keep') {
-    return (
-      <svg viewBox="0 0 96 96" aria-hidden="true">
-        <rect x="22" y="42" width="52" height="38" rx="6" fill="none" stroke="currentColor" strokeWidth="6" />
-        <path d="M34 42V32a14 14 0 0 1 28 0v10" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (kind === 'period') {
-    return (
-      <svg viewBox="0 0 96 96" aria-hidden="true">
-        <rect x="16" y="24" width="64" height="56" rx="8" fill="none" stroke="currentColor" strokeWidth="6" />
-        <path d="M16 40h64M32 16v16M64 16v16" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (kind === 'safe') {
-    return (
-      <svg viewBox="0 0 96 96" aria-hidden="true">
-        <path d="M48 14l26 10v22c0 18-12 30-26 36-14-6-26-18-26-36V24l26-10z" fill="none" stroke="currentColor" strokeWidth="6" strokeLinejoin="round" />
-        <path d="M36 48l8 8 16-18" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    );
-  }
+  const paths = ICON_PATHS[kind] || ICON_PATHS.place;
   return (
-    <svg viewBox="0 0 96 96" aria-hidden="true">
-      <circle cx="48" cy="34" r="14" fill="none" stroke="currentColor" strokeWidth="6" />
-      <path d="M22 78c4-16 14-24 26-24s22 8 26 24" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
+    <svg viewBox="0 0 96 96" fill="none" aria-hidden="true">
+      {paths.map((d) => (
+        <path key={d} d={d} stroke="currentColor" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+      ))}
     </svg>
   );
 }
