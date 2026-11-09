@@ -54,6 +54,12 @@ def notice_on_screen(state: AppState) -> dict:  # 화면에 띄운 공지 -> 보
         return {}
     return {"current_notice_id": screen["record_id"], "current_notice_version_no": screen.get("version_no")}
 
+# [AI 추가] 261107 출처별 공지 목록 화면. 터치로 연 화면도 "첫 번째 공지"를 그 화면 순서로 센다
+SCREEN_NOTICE_SOURCE = {"C-06": "LOCAL_GOV", "C-07": "VILLAGE_HEAD"}  # 지자체 공지 · 마을이장 공지
+
+def source_on_screen(state: AppState) -> Optional[str]:  # 지금 화면이 출처별 공지 목록이면 그 출처, 아니면 None [AI 추가] 261107
+    return SCREEN_NOTICE_SOURCE.get((state.get("screen_context") or {}).get("screen"))
+
 def without_turn_keys(notice_context: Optional[dict]) -> dict:
     return {k: v for k, v in (notice_context or {}).items() if k not in NOTICE_TURN_KEYS}
 

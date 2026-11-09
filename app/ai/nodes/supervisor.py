@@ -39,6 +39,17 @@ SUPERVISOR_ROUTE_CHOICE = Choice(
             "예: 소리 줄여줘, 소리 좀 낮춰, 볼륨 내려, 너무 시끄러워, 소리가 너무 커, 작게 말해 줘. "
             "단, 장터·품앗이 이용 후기처럼 다른 곳의 소리를 이야기하는 말은 포함하지 않는다."
         ),
+        # [AI 추가] 261108 뒤로 가기, 홈 화면으로 가기
+        "go_back": (
+            "키오스크 화면을 바로 전 화면으로 되돌려 달라는 요청. "
+            "예: 뒤로 가 줘, 아까 화면으로 가 줘, 전 화면 보여 줘, 뒤로 가서 다른 거 볼래. "
+            "단, 공지를 보는 중 '앞에 거', '이전 공지'처럼 공지를 넘기는 말은 village_info. "
+            "답을 기다리는 질문이 있을 때 화면 이야기가 없는 '아니 됐어' 같은 답은 other."
+        ), 
+        "go_home": (
+            "하던 것을 그만두고 키오스크 첫 화면(홈)으로 가자는 요청. "
+            "예: 처음으로 돌아가 줘, 홈 화면 보여 줘, 첫 화면으로 가, 처음부터 다시 할래."
+        ), 
         "village_info": (
             "마을 소식, 공지, 복지, 행사, 건강검진, 지원금, 공동수거 등 마을정보 관련 요청. "
             "마을 공지를 보고 있는 중 날짜, 기간, 키워드, 분류 등의 조건으로 공지 목록을 좁혀 달라는 요청도 포함한다. "
@@ -149,6 +160,52 @@ FREE_ANSWER_ACTIONS = {
     "FEEDBACK_DETAIL": "member_request",
 }
 
+# 기능별로 진행 중이던 단계를 비우는 값 (기능 전환, 대화 종료 때 사용) [AI 추가] 260928
+def flow_state_reset() -> dict:
+    return {
+        "action": None,
+
+        # 장터
+        "market_intent": None,
+        "market_visit_list": [],
+        "market_order_phase": None,
+        "market_items_on_hold": {},  # [AI 수정] 261017
+        "market_missing_fields": [],
+        "market_confirm": None,
+        "market_product_list": [],  # [AI 추가] 260929
+        "market_cancel_list": [], "selected_market_cancel": None, "market_cancel_confirm": None,  # [AI 추가] 260929
+        "market_edit_list": [], "selected_market_edit": None, "market_edit_confirm": None, "market_edit_pending": None,  # [AI 추가] 261103
+
+        # 품앗이
+        "pumasi_intent": None,
+        "pumasi_help_request_list": [],
+        "my_pumasi_application_list": [],  # [AI 추가] 260929
+        "selected_pumasi": None,
+        "pumasi_apply_confirm": None,
+        "conflicting_pumasi": None,
+        "pumasi_apply_confirm_conflict": None,
+        "pumasi_apply_phase": None,
+        "pumasi_request_state": None,
+        "pumasi_missing_fields": [],
+        "pumasi_confirm": None,
+        "pumasi_cancel_list": [], "selected_pumasi_cancel": None, "pumasi_cancel_confirm": None,
+
+        # 마을 공지
+        "village_intent": None,
+        "notice_list": [],
+        "current_notice_id": None,
+        "current_notice_version_no": None,  # [AI 추가] 260929
+        "question": None,
+        "notice_context": {},
+        
+        # 회원 요청 [AI 추가] 261014
+        "member_request_intent": None,
+        "info_change_state": None,  # [AI 추가] 261015
+        "info_change_next": None,
+        "feedback_state": None,  # [AI 추가] 261015
+        "feedback_next": None,
+    }
+
 def supervisor_node(state: AppState):
     text = state.get("user_message", "").strip()
     waiting = WAITING_ACTIONS.get(state.get("action"))  # [AI 추가] 260928  사용자의 어떤 답을 기다리고 있는지
@@ -251,6 +308,19 @@ def supervisor_node(state: AppState):
     if route in ("volume_up", "volume_down"):
         return {
             **clear_turn,
+            "selected_agent": "kiosk_control",
+            "kiosk_route": route,
+            "should_end": False,
+        }
+
+    # 2-1-2. 화면 이동: 보던 맥락을 떠나므로 답을 기다리던 단계를 지운다. [AI 추가] 261108
+    if route in ("go_back", "go_home"):
+        reset = flow_state_reset()
+        reset["market_items_on_hold"] = state.get("market_items_on_hold") or {}  # 담아 둔 물건은 유지
+        return {
+            **clear_turn,
+            **reset,
+            **({"active_flow": None} if route == "go_home" else {}),
             "selected_agent": "kiosk_control",
             "kiosk_route": route,
             "should_end": False,
@@ -405,52 +475,6 @@ def route_after_confirm_end_session(state: AppState):  # (라우팅 함수) 종�
         return "exit"
     
     return "continue"  # 계속 진행
-
-# 기능별로 진행 중이던 단계를 비우는 값 (기능 전환, 대화 종료 때 사용) [AI 추가] 260928
-def flow_state_reset() -> dict:
-    return {
-        "action": None,
-
-        # 장터
-        "market_intent": None,
-        "market_visit_list": [],
-        "market_order_phase": None,
-        "market_items_on_hold": {},  # [AI 수정] 261017
-        "market_missing_fields": [],
-        "market_confirm": None,
-        "market_product_list": [],  # [AI 추가] 260929
-        "market_cancel_list": [], "selected_market_cancel": None, "market_cancel_confirm": None,  # [AI 추가] 260929
-        "market_edit_list": [], "selected_market_edit": None, "market_edit_confirm": None, "market_edit_pending": None,  # [AI 추가] 261103
-
-        # 품앗이
-        "pumasi_intent": None,
-        "pumasi_help_request_list": [],
-        "my_pumasi_application_list": [],  # [AI 추가] 260929
-        "selected_pumasi": None,
-        "pumasi_apply_confirm": None,
-        "conflicting_pumasi": None,
-        "pumasi_apply_confirm_conflict": None,
-        "pumasi_apply_phase": None,
-        "pumasi_request_state": None,
-        "pumasi_missing_fields": [],
-        "pumasi_confirm": None,
-        "pumasi_cancel_list": [], "selected_pumasi_cancel": None, "pumasi_cancel_confirm": None,
-
-        # 마을 공지
-        "village_intent": None,
-        "notice_list": [],
-        "current_notice_id": None,
-        "current_notice_version_no": None,  # [AI 추가] 260929
-        "question": None,
-        "notice_context": {},
-        
-        # 회원 요청 [AI 추가] 261014
-        "member_request_intent": None,
-        "info_change_state": None,  # [AI 추가] 261015
-        "info_change_next": None,
-        "feedback_state": None,  # [AI 추가] 261015
-        "feedback_next": None,
-    }
 
 # 대화 종료 노드
 def end_session_node(state: AppState):

@@ -452,11 +452,14 @@ include_keywords:
 exclude_keywords: "말고", "빼고", "제외" 앞에 나온 말. "복지 말고 농업만" -> include ["농업"], exclude ["복지"]
 
 category: 사용자가 분류를 직접 말할 때만 고른다. 주제어(지원금·보청기·교육·행사 등)로 분류를 추측하지 않는다.
-  복지·복지 혜택 -> WELFARE, 버스·버스 시간 -> BUS, 지역별 소식 -> LOCAL, "공지사항만" -> NOTICE
+  복지·복지 혜택 -> WELFARE, 버스·버스 시간 -> BUS, "지역별 소식"·"지역 소식" -> LOCAL, "공지사항만" -> NOTICE
+  LOCAL 은 "지역별 소식"·"지역 소식"이라고 말할 때만 고른다. "소식"이라는 말만으로 LOCAL 을 고르지 않는다.
   "농사 지원 말고 복지 지원" -> category WELFARE, exclude ["농사"]
   분류로 고른 말은 include_keywords 에 다시 넣지 않는다.
 source: 공지를 올린 곳을 직접 말할 때만 고른다. 말하지 않으면 null.
   이장님·이장·마을 이장 -> VILLAGE_HEAD, 군청·면사무소·읍사무소·행정복지센터·지자체 -> LOCAL_GOV
+  올린 곳 뒤에 붙은 "소식"·"공지"는 같은 뜻이다. category 는 null 로 둔다.
+  "지자체 소식 보여줘", "지자체공지 열어줘", "군청 소식 좀 보자" -> intent BROWSE, source LOCAL_GOV, category null
 
 date_from, date_to: 날짜 조건. 반드시 YYYY-MM-DD.
   하루만 말하면 두 값을 같은 날로 ("25일에 올라온 거" -> 둘 다 이번 달 25일), 기간이면 시작일·끝나는 날.
@@ -473,7 +476,7 @@ step: 지금 공지 기준 게시 순서로 이동할 때만. 먼저 올라온 �
 field: QUESTION 에서 아래 항목 하나만 물을 때만 고른다. 뜻 설명·해석·자격 판단·부탁이면 null.
   applicationDeadline(신청 마감), eventDate(행사 날짜·일정), eventPlace(장소), targetConditions(대상),
   preparation(준비물·서류), cost(비용·금액), howToApply(신청 방법), contact(문의처)
-"""  # [AI 수정] 261029, 261101 목록 이름 + 열어·띄워 같은 동사는 BROWSE, 공지 하나를 가리키는 말이 있어야 REFERENCE
+"""  # [AI 수정] 261029, 261101 목록 이름 + 열어·띄워 같은 동사는 BROWSE, 공지 하나를 가리키는 말이 있어야 REFERENCE  [AI 수정] 261107 "지자체 소식" = source LOCAL_GOV (category LOCAL 아님)
 
 notice_query_model = model.with_structured_output(NoticeSearchQuery)
 

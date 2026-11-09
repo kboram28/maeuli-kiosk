@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.core import log_context
-from app.core.log_context import BackendFileHandler, LogContextFilter, _PrintContextStream, _ROOT, reset_api, set_api
+from app.core.log_context import BackendFileHandler, LogContextFilter, _AllLogTee, _PrintContextStream, _ROOT, reset_api, set_api
 
 
 def _record(rel_path, name="app.test", args=None, **extra):
@@ -133,3 +133,31 @@ def test_file_failure_does_not_break_logging(monkeypatch):
     monkeypatch.setattr(logging, "raiseExceptions", False)
     _backend_handler().emit(_record("app/core/session_reaper.py"))   # 예외가 밖으로 나오지 않는다
     print("msg", file=_PrintContextStream(io.StringIO(), log_context._BACKEND_FILE))
+
+
+def _all_lines(tmp_path):
+    return [line for f in sorted(tmp_path.glob("all_*.log")) for line in f.read_text(encoding="utf-8").splitlines()]
+
+
+def test_all_log_saves_every_role_as_whole_lines(tmp_path, monkeypatch):
+    monkeypatch.setattr(log_context._ALL_FILE, "_folder", tmp_path)
+    underlying = io.StringIO()
+    tee = _AllLogTee(underlying, log_context._ALL_FILE)
+    tee.write("(t) [AI][api=-] first")
+    assert _all_lines(tmp_path) == []   # 줄이 끝나기 전에는 저장하지 않는다
+    tee.write("\n")
+    tee.write("(t) [SYS][api=-] second\n")
+    tee.write("(t) [BE][api=-] third\nTraceback line\n")
+    assert _all_lines(tmp_path) == ["(t) [AI][api=-] first", "(t) [SYS][api=-] second",
+                                    "(t) [BE][api=-] third", "Traceback line"]
+    assert underlying.getvalue().splitlines() == _all_lines(tmp_path)   # docker 로그와 똑같다
+
+
+def test_all_log_file_failure_keeps_docker_log(monkeypatch):
+    def fail(_text):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(log_context._ALL_FILE, "append", fail)
+    underlying = io.StringIO()
+    _AllLogTee(underlying, log_context._ALL_FILE).write("line\n")
+    assert underlying.getvalue() == "line\n"

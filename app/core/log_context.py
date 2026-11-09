@@ -6,7 +6,9 @@
 #   ① logger → LogContextFilter (app/logging_config.json 에서 핸들러에 연결)
 #   ② print  → install_print_context 가 씌우는 출력 래퍼
 # 경로의 쿼리 문자열은 개인 정보가 섞일 수 있어 남기지 않는다.
-# BE 로그는 날짜(KST)별 파일에도 저장한다: logs/backend/backend_YYYYMMDD.log (시험 서버는 logs-test/, 시연은 logs-demo/ 아래)
+# 날짜(KST)별 파일에도 저장한다 (시험 서버는 logs-test/, 시연은 logs-demo/ 아래):
+#   logs/all/all_YYYYMMDD.log          docker 로그에 나가는 모든 줄 (역할 구분 없음)
+#   logs/backend/backend_YYYYMMDD.log  BE 로그만. 다른 담당의 기록은 각 담당이 따로 남긴다
 # uvicorn 이 로그 설정을 읽을 때 이 파일을 가져오므로 app 의 다른 모듈을 import 하지 않는다.
 import logging
 import sys
@@ -92,6 +94,7 @@ class _DailyFile:
 
 
 _BACKEND_FILE = _DailyFile("logs/backend", "backend")
+_ALL_FILE = _DailyFile("logs/all", "all")
 
 
 class KstFormatter(logging.Formatter):
@@ -164,7 +167,49 @@ class _PrintContextStream:
         return getattr(self._stream, name)
 
 
+class _AllLogTee:
+    """docker 로그로 나가는 내용을 줄 단위로 전체 로그 파일에도 저장한다. 나머지 속성은 원래 스트림을 그대로 쓴다."""
+
+    def __init__(self, stream, all_file: _DailyFile):
+        self._stream = stream
+        self._all_file = all_file
+        self._pending = threading.local()  # print 는 내용과 줄바꿈을 따로 쓰므로 줄이 끝날 때까지 스레드별로 모은다
+
+    def write(self, text):
+        written = self._stream.write(text)
+        pending = getattr(self._pending, "text", "") + text
+        if pending.endswith("\n"):
+            pending, line = "", pending
+            try:
+                self._all_file.append(line)
+            except OSError:
+                pass  # 파일을 못 써도 서버와 docker 로그는 그대로 동작한다
+        self._pending.text = pending
+        return written
+
+    def flush(self):
+        self._stream.flush()
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+def _install_all_log_file() -> None:
+    """시각을 붙이는 출력 래퍼(app/core/log_time.py) 바로 아래에 끼워, 시각까지 붙은 줄을 docker 로그와 똑같이 저장한다."""
+    from app.core.log_time import TimestampedStream
+
+    streams = [sys.stdout, sys.stderr]
+    for name in ("", "uvicorn", "uvicorn.error", "uvicorn.access"):
+        streams += [getattr(handler, "stream", None) for handler in logging.getLogger(name).handlers]
+    done = set()
+    for stream in streams:
+        if isinstance(stream, TimestampedStream) and id(stream) not in done:
+            done.add(id(stream))
+            stream._stream = _AllLogTee(stream._stream, _ALL_FILE)
+
+
 def install_print_context() -> None:
     """install_log_time() 다음에 한 번만 부른다 (시각 → 역할 순서로 찍히게)."""
+    _install_all_log_file()
     sys.stdout = _PrintContextStream(sys.stdout, _BACKEND_FILE)
     sys.stderr = _PrintContextStream(sys.stderr, _BACKEND_FILE)
