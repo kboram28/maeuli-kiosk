@@ -8,6 +8,7 @@ import { announce } from '../speech/announce';
 import { addCaption } from './captions';
 import { aiResponseNeedsLook, handleAiResponse } from './handleAiResponse';
 import { getScreenFromUrl } from '../../screenFlow';
+import { currentScreenContext } from './screenContext'; // /api/ai/chat 에 실을 지금 화면
 import { tryVoiceNav } from '../menu/voiceNav'; // 「뒤로 가」「처음으로」 바로 이동
 
 const THREAD_KEY = 'kiosk-ai-thread';
@@ -100,6 +101,8 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
       threadId,
       sessionId: window.sessionStorage.getItem(SESSION_ID_KEY) || '',
       sessionToken: getSessionToken() || '',
+      // 보내는 순간의 화면 코드·대상 ID — AI 가 「몇 번째 공지」를 지금 화면 목록에서 세고, 화면이 바뀌면 기다리던 질문을 지운다
+      ...currentScreenContext(),
     });
     const nextThread = res?.thread_id || res?.threadId;
     if (nextThread) window.sessionStorage.setItem(THREAD_KEY, nextThread);

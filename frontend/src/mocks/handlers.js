@@ -21,6 +21,7 @@ import {
   sessions, TIME_SLOT, day, at,
 } from './db';
 import { helpCancelDeadline, slotsOverlap } from '../helpFormat';
+import { logHandlers } from './logHandlers'; // [로그] 가짜 /api/logs (BE 창구 생기기 전 시험용) 11/06
 
 const BASE = '/api';
 const mockCart = new Map();
@@ -153,6 +154,7 @@ const newId = (prefix) => `${prefix}-${Date.now().toString().slice(-5)}${seq++}`
 
 // ─────────────────────────────────────────────────────────────────────────────
 export const handlers = [
+  ...logHandlers, // [로그] 맨 앞에 둔다 — 받은 로그를 콘솔에 표로 보여 주고 204로 답한다
 
   // 왜: 실제 STT 없이 낮은 신뢰도·빈 음성·정상 3가지를 마이크로 시험한다
   http.post(`${BASE}/stt`, () => {

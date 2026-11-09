@@ -131,7 +131,7 @@ const visitStatus = (v) => {
   return { code, label: VISIT_LABELS[code] };
 };
 const visits = [
-  { visit_id: 'VS-500', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(0),  order_deadline_at: at(-1, '18:00:00'), visit_status: 'OPEN', arrival_time_text: '가상마을 회관 앞 · 오후 2시' },
+  { visit_id: 'VS-500', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(0),  order_deadline_at: at(-1, '18:00:00'), visit_status: 'OPEN', arrival_time_text: '오후 2시부터', pickup_place: '가상마을 회관 앞' },  // 11/07 받는 곳 칸이 따로 온 모양(BE 요청 중)
   { visit_id: 'VS-501', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(7),  order_deadline_at: at(6, '18:00:00'),  visit_status: 'OPEN', arrival_time_text: '가상마을 회관 앞 · 오후 2시' },
   { visit_id: 'VS-502', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(14), order_deadline_at: at(13, '18:00:00'), visit_status: 'OPEN' },
   { visit_id: 'VS-498', mart_id: 'MART-001', mart_name: '가상마트(MART-001)', village_id: V1, visit_date: day(-7), order_deadline_at: at(-8, '18:00:00'), visit_status: 'DONE', arrival_time_text: '가상마을 회관 앞 · 오후 2시' },
@@ -513,12 +513,13 @@ export const adminHandlers = [
 
   // API-MKT-08 방문 일정 목록 (서버 응답 그대로) — 11/04 BE: arrival_time_text(없으면 null) · order_deadline_at(KST ISO) 추가
   //   VS-502 는 도착 안내가 없는 방문(null) — 화면 대체 글자 「11월 n일 (요일) 방문」 확인용
+  //   11/07: pickup_place(받는 곳)는 BE 요청 중인 새 칸 — VS-500 만 채워서 나눠 보이는 모양, 나머지는 옛 한 줄 모양을 본다
   http.get(`${A}/market/visits`, ({ request }) => {
     const { acc, err } = auth(request, ['MART_STAFF', 'VILLAGE_HEAD', 'DEVELOPER']); if (err) return err;
     const list = visits.filter((v) => canSeeVisit(acc, v)).sort((a, b) => b.visit_date.localeCompare(a.visit_date));
     return HttpResponse.json({ visits: list.map((v) => ({ visit_id: v.visit_id, visit_date: v.visit_date, mart_name: v.mart_name,
       status: visitStatus(v), requested_item_count: visitItems(v.visit_id).length,
-      arrival_time_text: v.arrival_time_text ?? null, order_deadline_at: v.order_deadline_at })) });
+      arrival_time_text: v.arrival_time_text ?? null, pickup_place: v.pickup_place ?? null, order_deadline_at: v.order_deadline_at })) });
   }),
 
   // API-MKT-10 주민별 수령 목록 (pickup_label · items · summary)

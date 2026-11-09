@@ -10,9 +10,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { SESSION_TOKEN_KEY } from '../kioskSession';
+import { beginApiLog, linkServerSession } from '../logging'; // [로그] API 기록·세션 연결 (11/06)
 
 const BASE = import.meta.env.VITE_API_BASE ?? '';               // 같은 주소면 비워 둔다
 const KIOSK_KEY = import.meta.env.VITE_KIOSK_KEY ?? 'dev-kiosk-key';
+// [로그] 로그 전송(/api/logs)도 같은 단말 키를 붙이려고 꺼내 준다. 토큰은 꺼내 주지 않는다.
+export const getKioskKey = () => KIOSK_KEY;
 
 // ── 세션 토큰 ────────────────────────────────────────────────────────────────
 // 새로고침하면 모듈 변수가 비므로, 이 탭에 남겨 둔 토큰을 다시 읽는다.
@@ -67,6 +70,11 @@ export async function api(path, { method = 'GET', body, query, noAuth = false, s
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   const hasBody = body !== undefined && body !== null;
   const skipJsonHeader = isForm || (!hasBody && method === 'DELETE');
+  // [로그] 요청 기록 시작 — 요청 ID를 만들고 걸린 시간을 재기 시작한다.
+  //  · 경로만 넘긴다(쿼리 X). 쿼리에는 개인정보가 들어갈 수 있다.
+  //  · X-Trace-Id(AI 발화 추적)가 붙은 요청이면 그 값도 같이 남긴다 (BE 답신 6번: 함께 사용)
+  const traceId = extraHeaders?.['X-Trace-Id'] ?? extraHeaders?.['x-trace-id'] ?? null;
+  const apiLog = beginApiLog({ method, path, traceId });
   let res;
   try {
     res = await fetch(url.toString(), {
@@ -75,6 +83,7 @@ export async function api(path, { method = 'GET', body, query, noAuth = false, s
         ...(skipJsonHeader ? {} : { 'Content-Type': 'application/json' }),
         ...(extraHeaders || {}),                  // 요청별 헤더를 먼저 — 아래 공통 헤더가 이긴다
         'X-Kiosk-Key': KIOSK_KEY,                 // 서버가 이 키로 어느 마을 단말인지 정한다
+        'X-Request-Id': apiLog.requestId,         // [로그] BE [http] 로그와 같은 요청을 짝짓는 번호 (BE 합의 11/06)
         ...(!noAuth && sessionToken && { Authorization: `Bearer ${sessionToken}` }),
       },
       ...(body ? { body: isForm ? body : JSON.stringify(body) } : {}),
@@ -83,18 +92,23 @@ export async function api(path, { method = 'GET', body, query, noAuth = false, s
   } catch (error) {
     // 우리가 끊은 요청은 네트워크 장애가 아니다.
     if (error?.name === 'AbortError') {
-      throw new ApiError(0, { error_code: 'ABORTED', next_action: 'none' });
+      const aborted = new ApiError(0, { error_code: 'ABORTED', next_action: 'none' });
+      apiLog.fail(aborted);                       // [로그] INFO — 일부러 끊은 건 에러가 아니다
+      throw aborted;
     }
     // 인터넷이 끊겼거나 서버에 닿지 못함 — 표 D의 NETWORK 문구를 쓴다
-    throw new ApiError(0, {
+    const network = new ApiError(0, {
       error_code: 'NETWORK', next_action: 'retry',
       user_sentences: ['연결을 확인하고', '잠시 뒤 다시 해 주세요.'],
     });
+    apiLog.fail(network);                         // [로그] ERROR
+    throw network;
   }
 
   if (!res.ok) {
     const errBody = await res.json().catch(() => null);
     const err = new ApiError(res.status, errBody);
+    apiLog.fail(err);                             // [로그] 4xx WARN · 5xx ERROR (code·next_action만, details는 안 남김)
     // ★ 세션이 끝났거나 없는 것 — 들고 있던 토큰은 이제 쓸모없다. 어느 화면에서 났든 먼저 버린다.
     //   대기 화면 이동과 P-01 팝업은 SessionEndedPopup 한 곳이 한다. 화면은 이 오류를 그냥 넘긴다.
     //   (명세: SESSION_INVALID → next_action none → 대기 화면)
@@ -105,6 +119,11 @@ export async function api(path, { method = 'GET', body, query, noAuth = false, s
     }
     throw err;
   }
+  apiLog.end(res.status);                         // [로그] 성공 INFO
   if (res.status === 204) return null;
-  return res.json();
+  const data = await res.json();
+  // [로그] 세션 시작(POST /api/sessions) 성공 → 이후 로그는 서버 session_id 로 남긴다 (BE 답신 4번)
+  //   session_token 은 넘기지 않는다. session_id 만.
+  if (String(method).toUpperCase() === 'POST' && path === '/api/sessions' && data?.session_id) linkServerSession(data.session_id);
+  return data;
 }

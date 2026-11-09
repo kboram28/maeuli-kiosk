@@ -6801,3 +6801,376 @@ body[data-ending='1'] * { pointer-events: none !important; }
   margin-top: 40px;
 }
 
+
+/* ===== D-01 공동구매 고르기 · 11/06 큰글씨 A안 (Figma 07 S-19c·S-19a·S-19b·S-19g·S-19e·S-19f) =====
+   왜: 신청내역(S-24t)과 결을 맞춘다 — 같은 카드(952×1112 · 연초록 98% · 모서리 32) · 글씨 40 안팎 · 버튼 높이 100~110.
+   아래 좌표는 판(화면 64, 464) 기준. 위쪽 옛 규칙을 덮어쓴다. */
+.market-pick-panel {
+  left: 64px;
+  width: 952px;
+  border: 1px solid #bfd6c9;
+  background: rgba(247, 251, 245, 0.98);
+}
+
+/* 단계 표시를 한 줄(동그라미 64 + 글자 38)로 줄여 그 자리를 물건 칸에 쓴다 */
+.market-pick-steps {
+  top: 28px;
+  width: 952px;
+  height: 64px;
+  gap: 14px;
+}
+.market-pick-steps .signup-step {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.market-pick-steps .photo-step {
+  flex-direction: row;
+  gap: 14px;
+  width: auto;
+}
+.market-pick-steps .photo-step-ball {
+  width: 64px;
+  height: 64px;
+  box-sizing: border-box;
+  border-radius: 32px;
+  font-size: 36px;
+  line-height: 44px;
+}
+.market-pick-steps .photo-step b {
+  font-size: 38px;
+  line-height: 46px;
+}
+.market-pick-steps .photo-step.is-next b,
+.market-pick-steps .photo-step.is-done b {
+  color: #50605a;
+  font-weight: 400;
+}
+.market-pick-steps .photo-step-arrow {
+  width: 32px;
+  height: 64px; /* 왜: 화살표 그림이 80×160 비율이라 높이를 줘야 보인다 */
+}
+
+/* 실시간 장바구니 — 신청내역 「○월 ○일 받아요」 머리와 같은 청록 띠 */
+.market-pick-bag {
+  left: 48px;
+  top: 116px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 856px;
+  height: 128px;
+  padding: 0 32px;
+  border: 0;
+  border-radius: 28px;
+  background: #064b57;
+  backdrop-filter: none;
+}
+.market-pick-bag-left {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.market-pick-bag-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.market-pick-bag-title {
+  font-size: 44px;
+  line-height: 52px;
+}
+.market-pick-bag-line {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 42px;
+}
+.market-pick-bag-est {
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 38px;
+}
+.market-pick-amount {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 52px;
+}
+
+/* 노란 칸 — 회원은 「지난번과 같아요」 버튼, 비회원은 본인 확인 안내(두 줄까지) */
+.market-pick-yellow {
+  left: 48px;
+  top: 264px;
+  justify-content: center;
+  width: 856px;
+  height: 96px;
+  border: 2px solid #1b3529;
+  font-size: 34px;
+  line-height: 40px;
+  white-space: normal;
+  text-align: center;
+  word-break: keep-all;
+}
+.market-pick-yellow.is-member,
+.market-pick-yellow.is-button {
+  font-size: 38px;
+  line-height: 46px;
+  white-space: nowrap;
+  text-align: center;
+  border: 2px solid #1b3529;
+}
+
+/* 분류 고르기 2열 × 3줄 (420×138) */
+.market-pick-grid {
+  left: 48px;
+  top: 380px;
+  grid-template-columns: 420px 420px;
+  gap: 16px;
+}
+.market-pick-cat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 420px;
+  height: 138px;
+  padding: 0 24px 0 28px;
+  border: 2px solid #1b3529;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+}
+.market-pick-cat-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.market-pick-cat-name,
+.market-pick-cat-sample {
+  position: static;
+  inset: auto;
+  display: block;
+  text-align: left;
+  white-space: nowrap;
+}
+.market-pick-cat-name {
+  font-size: 46px;
+  font-weight: 700;
+  line-height: 55px;
+}
+.market-pick-cat-sample {
+  color: #50605a;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 38px;
+}
+.market-pick-cat-go {
+  color: #064b57;
+  font-size: 60px;
+  font-weight: 700;
+  line-height: 60px;
+}
+.market-pick-cat-empty {
+  top: 14px;
+  right: 72px;
+}
+.market-pick-hint {
+  left: 48px;
+  top: 876px;
+  width: 856px;
+  color: #50605a;
+  font-size: 36px;
+  line-height: 44px;
+  text-align: center;
+}
+
+/* 물건 줄 — 신청내역과 같은 줄 모양(856×112) · 한 쪽 4개 */
+.market-pick-list {
+  position: absolute;
+  left: 48px;
+  top: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 856px;
+}
+.market-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 112px;
+  box-sizing: border-box;
+  padding: 0 8px 0 16px;
+  border-bottom: 2px solid #dee0e3;
+}
+.market-pick-row.is-picked {
+  border-bottom-color: transparent;
+  border-radius: 20px;
+  background: #e4f2ea;
+}
+.market-pick-row-copy {
+  flex: 1;
+  min-width: 0;
+}
+.market-pick-row .market-pick-name {
+  overflow: hidden;
+  font-size: 42px;
+  line-height: 50px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.market-pick-row .market-pick-price {
+  margin-top: 2px;
+  color: #50605a;
+  font-size: 32px;
+  line-height: 38px;
+}
+.market-pick-row .market-pick-qty {
+  margin-top: 0;
+  gap: 16px;
+}
+.market-pick-row .market-pick-qty .market-step {
+  width: 88px;
+  min-width: 88px;
+  height: 88px;
+  border-radius: 22px;
+}
+.market-pick-row .market-pick-qty .market-step span {
+  font-size: 52px;
+  line-height: 52px;
+}
+.market-pick-row .market-pick-qty .market-qty {
+  width: 72px;
+  font-size: 44px;
+  text-align: center;
+}
+
+/* 쪽 넘김 — 신청내역과 같은 [이전] 220 · 「채소 1 / 2쪽」 416 · [다음] 220 (높이 100) */
+.market-pick-pager {
+  top: 852px;
+  left: 48px;
+  justify-content: space-between;
+  gap: 0;
+  width: 856px;
+}
+.market-pick-page {
+  width: 220px;
+  height: 100px;
+  border: 2px solid #1b3529;
+  border-radius: 28px;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+  font-size: 40px;
+  font-weight: 700;
+}
+.market-pick-page:disabled {
+  border-color: #d2d4d2;
+  background: #eeeeec;
+  box-shadow: none;
+  color: #aaafac;
+  opacity: 1;
+}
+.market-pick-page-now {
+  width: 416px;
+  height: 100px;
+  background: transparent;
+  color: #1b3529;
+  font-size: 40px;
+  font-weight: 700;
+}
+
+/* 아래 두 버튼 416×110 — [고른 물건 확인하기]는 다음 단계라 진한 청록 */
+.market-pick-actions {
+  top: 978px;
+  left: 48px;
+  gap: 24px;
+}
+.market-pick-action {
+  width: 416px;
+  height: 110px;
+  border: 2px solid #1b3529;
+  font-size: 40px;
+  font-weight: 700;
+}
+.market-pick-action span {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 48px;
+}
+.market-pick-action.is-main {
+  border-color: #064b57;
+  background: #064b57;
+  color: #fff;
+}
+.market-pick-action.is-main span {
+  color: #fff;
+}
+
+/* 빈 분류·상품 없음·불러오기 실패 — 신청내역 팝업과 같은 흐림막(화면 0,258 · 1080×1370)과 카드(화면 64,640 · 952×560) */
+.market-state-scrim {
+  inset: auto;
+  left: -64px;
+  top: -206px;
+  width: 1080px;
+  height: 1370px;
+  border-radius: 0;
+}
+.market-state-card {
+  left: 64px;
+  top: 382px;
+  height: 560px;
+  border-width: 1px;
+}
+.market-state-card .accessible-text.market-state-title {
+  top: 64px;
+  text-align: center;
+}
+.market-state-card .accessible-text.market-state-body {
+  top: 176px;
+  font-size: 40px;
+  font-weight: 400;
+  line-height: 48px;
+  text-align: center;
+}
+.market-state-actions {
+  top: 390px;
+  height: 110px;
+}
+.market-state-btn {
+  width: 416px;
+  height: 110px;
+  font-size: 40px;
+  font-weight: 700;
+}
+.market-state-btn span {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 48px;
+}
+.market-state-actions.is-one .market-state-btn {
+  left: 268px;
+}
+.market-state-actions:not(.is-one) .market-state-btn:last-child {
+  left: 488px;
+}
+/* 하나뿐인 버튼, 두 개면 오른쪽 버튼이 진한 청록(다음 할 일) */
+.market-state-actions.is-one .market-state-btn,
+.market-state-actions:not(.is-one) .market-state-btn:last-child {
+  border-color: #064b57;
+  background: #064b57;
+  color: #fff;
+}
+.market-state-actions.is-one .market-state-btn span,
+.market-state-actions:not(.is-one) .market-state-btn:last-child span {
+  color: #fff;
+}
+
+/* 11/07 다음 방문 마감 문구 — 칩(37)은 그대로, 문구만 35로 줄여 한 줄(카드 안 856)에 넣는다 (Figma 3079:22794) */
+.photo-shell .mr-note.is-closed.is-next .mr-note-text {
+  /* 왜: 칩 옆 남은 폭(약 690)에 35는 「에」가 다음 줄로 꺾인다 → 33 · 줄바꿈 막음 */
+  font-size: 33px;
+  white-space: nowrap;
+}

@@ -1,8 +1,8 @@
 // 마트 준비 게시판(MB-01~04) 계산 함수 검사 — PM 11/03 v3
 import { describe, expect, it } from 'vitest';
 import {
-  boardCounts, boardProductRows, cardPreview, boardResidentCards, formatDeadline, formatShortTime, lateOrders,
-  pageOf, pickBoardVisits, qtyText, visitChipText,
+  bagNumbers, bagText, boardCounts, boardProductRows, cardLineText, cardPreview, boardResidentCards, formatDeadline,
+  formatShortTime, groupRowsByCategory, lateOrders, pageOf, pickBoardVisits, qtyText, visitChipText, visitPlace,
 } from './marketBoard';
 
 const st = (code, label = code) => ({ code, label });
@@ -61,22 +61,44 @@ describe('pickBoardVisits', () => {
 
 describe('boardProductRows', () => {
   const rows = boardProductRows(residents);
-  it('취소 품목은 빼고, 수량 많은 순', () => {
+  it('취소 품목은 빼고, 매장 동선 순서(분류 순 → 가나다)', () => {
     expect(rows.map((r) => r.name)).toEqual(['계란 15구', '우유 1L 팩', '두부 1모']);
   });
   it('같은 주민의 두 주문은 한 번만, 수량 합산 · 주민 순서는 첫 주문 시각', () => {
     const egg = rows[0];
     expect(egg.quantity).toBe(4);
     expect(egg.memberCount).toBe(2);
-    expect(egg.perMember.map((m) => [m.label, m.qty])).toEqual([['김영수', 2], ['이말순', 2]]);
+    expect(egg.perMember.map((m) => [m.bag, m.label, m.qty])).toEqual([[1, '김영수', 2], [2, '이말순', 2]]);
   });
   it('단위는 서버 값 그대로 · 없으면 숫자만', () => {
     expect(qtyText(rows[0].quantity, rows[0].unit)).toBe('4판');
     expect(qtyText(rows[2].quantity, rows[2].unit)).toBe('1');
   });
-  it('분류는 서버 값, 없으면 그 밖에', () => {
-    expect(rows[0].category).toBe('유제품');
-    expect(rows[1].category).toBe('그 밖에');
+  it('분류는 서버 값, 비었으면 품목 이름으로(키오스크와 같은 규칙), 못 찾으면 그 밖에', () => {
+    expect(rows[0].category).toBe('유제품');   // 서버 값
+    expect(rows[1].category).toBe('유제품');   // 서버 값 없음 → 「우유」로 유제품
+    expect(rows[2].category).toBe('그 밖에');  // 두부는 분류표에 없음
+  });
+  it('서버가 「그 밖에」로 준 품목도 이름으로 다시 본다(실서버 계란·우유가 「그 밖에」)', () => {
+    const r = boardProductRows([order('r-8', 'm8', '정순이', '2026-10-30T10:00:00+09:00', [
+      item('e1', '계란 15구', 1, '판', 'SENT', { category: '그 밖에' }),
+      item('e2', '생수 2L', 1, '병', 'SENT', { category: '그 밖에' }),
+    ])]);
+    expect(r.map((x) => [x.name, x.category])).toEqual([['계란 15구', '유제품'], ['생수 2L', '그 밖에']]);
+  });
+  it('11/07 매장 동선 순서: 채소 → 과일 → 고기 → 유제품 → 생선 → 그 밖에, 분류 안은 가나다', () => {
+    const mixed = [order('r-9', 'm9', '정순이', '2026-10-30T10:00:00+09:00', [
+      item('z1', '휴지 30롤', 9, '팩'),          // 그 밖에 (수량이 가장 많아도 맨 뒤)
+      item('z2', '고등어 2손', 1, '손'),         // 생선
+      item('z3', '양파 3kg', 1, '망'),           // 채소
+      item('z4', '대파 1단', 2, '단'),           // 채소
+      item('z5', '사과 5개', 1, '봉'),           // 과일
+      item('z6', '삼겹살 600g', 1, '팩'),        // 고기
+    ])];
+    expect(boardProductRows(mixed).map((r) => r.name)).toEqual(
+      ['대파 1단', '양파 3kg', '사과 5개', '삼겹살 600g', '고등어 2손', '휴지 30롤']);
+    expect(groupRowsByCategory(boardProductRows(mixed)).map((g) => [g.category, g.rows.length])).toEqual(
+      [['채소', 2], ['과일', 1], ['고기', 1], ['생선', 1], ['그 밖에', 1]]);
   });
 });
 
@@ -139,6 +161,46 @@ describe('글자 모양', () => {
     const list = Array.from({ length: 7 }, (_, i) => i);
     expect(pageOf(list, 0)).toMatchObject({ items: [0, 1, 2, 3, 4, 5], page: 0, pageCount: 2 });
     expect(pageOf(list, 5)).toMatchObject({ items: [6], page: 1 });
+  });
+});
+
+describe('봉지 번호 (11/07)', () => {
+  it('첫 주문 시각 순 1부터 · 취소만 있는 주민은 번호 없음', () => {
+    const cards = boardResidentCards(residents);
+    expect(cards.map((c) => [c.bag, c.label])).toEqual([[1, '김영수'], [2, '이말순']]);
+    const bags = bagNumbers(residents);
+    expect(bags.get('m1')).toBe(1);
+    expect(bags.get('m2')).toBe(2);
+    expect(bags.has('m3')).toBe(false);   // 박순자는 취소만
+    expect(bagText(3)).toBe('3번');
+    expect(bagText(null)).toBe('');
+  });
+  it('옛 응답(member_id 없음)도 카드와 표의 봉지 번호가 같다', () => {
+    const legacy = [{ pickup_label: '김영수 (001)', items: [item('l1', '쌀', 1)] }];
+    expect(boardResidentCards(legacy)[0].bag).toBe(1);
+    expect(boardProductRows(legacy)[0].perMember[0].bag).toBe(1);
+  });
+  it('인쇄 ② 칸 글자에 단위를 붙인다(없으면 숫자만)', () => {
+    expect(cardLineText(boardResidentCards(residents)[1])).toBe('계란 15구 2판 · 두부 1모 1');
+  });
+});
+
+describe('visitPlace — 받는 곳·시간 (11/07)', () => {
+  it('pickup_place 가 오면 받는 곳과 시간을 나누고 앞 요일은 뗀다', () => {
+    expect(visitPlace({ pickup_place: '경로당 앞', arrival_time_text: '금요일 오후 2시부터', visit_date: '2026-11-13' }))
+      .toEqual({ place: '경로당 앞', time: '오후 2시부터', text: '경로당 앞 · 오후 2시부터' });
+  });
+  it('pickup_place 가 없으면 arrival_time_text 한 줄 그대로(옛 서버)', () => {
+    expect(visitPlace({ arrival_time_text: '오후 2시부터 경로당 앞에서 상품 수령 가능', visit_date: '2026-11-13' }))
+      .toEqual({ place: null, time: '오후 2시부터 경로당 앞에서 상품 수령 가능', text: '오후 2시부터 경로당 앞에서 상품 수령 가능' });
+  });
+  it('둘 다 없으면 방문 날짜로 대신', () => {
+    const r = visitPlace({ arrival_time_text: null, visit_date: '2026-11-13' });
+    expect(r.place).toBe(null);
+    expect(r.text).toMatch(/방문$/);
+  });
+  it('받는 곳만 있고 시간이 없으면 받는 곳만', () => {
+    expect(visitPlace({ pickup_place: '마을회관 앞', arrival_time_text: null, visit_date: '2026-11-13' }).text).toBe('마을회관 앞');
   });
 });
 

@@ -2,6 +2,8 @@
 # 사용: docker compose -f compose.dev.yml up -d --build
 services:
   frontend:
+    environment:
+      APP_VERSION: ${APP_VERSION:-dev}   # 켜는 때 넘겨준 커밋 번호. 없으면 dev로 설정
     build:
       context: .
       dockerfile: Dockerfile.dev
