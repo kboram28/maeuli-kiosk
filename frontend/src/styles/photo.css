@@ -7310,29 +7310,23 @@ body[data-ending='1'] * { pointer-events: none !important; }
 .recruit-six .recruit-date-page-label { color: #074e58; font-size: 34px; font-weight: 700; }
 
 /* 3 시간: 시작·끝 시간 상자 432×535 두 개 (11/09 오전·오후·하루 버튼 삭제 · Figma 03 · 03b)
-   상자 안: 제목 16 · 시간대 알약 80(160×56) · ▲ 140(160×96) · 숫자 242(80) · ▼ 344 · 아래 글 452 */
+   상자 안: 제목 16(옆에 오전 AM·오후 PM) · ▲ 140(160×96) · 숫자 242(80) · ▼ 344 · 아래 글 452 */
 .recruit-six-times { display: grid; grid-template-columns: repeat(2, 432px); gap: 24px; height: 535px; }
 .recruit-six-timebox {
   position: relative; box-sizing: border-box; height: 535px;
   border: 2px solid #a8c1b6; border-radius: 23px; background: #fff;
 }
-.recruit-six-timebox.is-next-day { border: 3px solid #3b634a; }
 .recruit-six-timebox.is-missing { border-color: #c44747; }
 .recruit-six-timebox > * { position: absolute; margin: 0; }
-.recruit-six-timebox-title { left: 0; right: 0; top: 16px; height: 60px; color: #074e58; font-size: 44px; font-weight: 700; line-height: 60px; text-align: center; }
-/* 다음 날 — 라임 알약 120×52 (끝 상자 오른쪽 위) */
-.recruit-six-timebox-badge {
-  left: 300px; top: 20px; width: 120px; height: 52px; box-sizing: border-box;
-  border: 2px solid #3b634a; border-radius: 26px; background: #d1ef31;
-  color: #074e58; font-size: 30px; font-weight: 700; line-height: 48px; text-align: center;
-}
-/* 숫자 위 시간대 — 낮: 연노랑·갈색 / 밤: 진한 청록·흰 글자 */
+.recruit-six-timebox > .recruit-six-timebox-head { position: absolute; left: 0; right: 0; top: 16px; height: 60px; display: flex; align-items: center; justify-content: center; gap: 16px; }
+.recruit-six-timebox-title { color: #074e58; font-size: 44px; font-weight: 700; line-height: 60px; }
+/* 오전 AM — 연노랑 / 오후 PM — 진한 청록 · 176×56 (11/09 Figma 03 · 03b) */
 .recruit-six-timebox-period {
-  left: 136px; top: 80px; width: 160px; height: 56px; box-sizing: border-box;
+  width: 176px; height: 56px; box-sizing: border-box;
   border: 2px solid #b37a00; border-radius: 28px; background: #ffec99;
-  color: #6e4800; font-size: 38px; font-weight: 700; line-height: 52px; text-align: center;
+  color: #6e4800; font-size: 34px; font-weight: 700; line-height: 52px; text-align: center;
 }
-.recruit-six-timebox-period.is-night { border-color: #074e58; background: #074e58; color: #fff; }
+.recruit-six-timebox-period.is-pm { border-color: #074e58; background: #074e58; color: #fff; }
 .recruit-six-timebox .recruit-six-btn { width: 160px; height: 96px; padding: 0; font-size: 48px; }
 .recruit-six-timebox .is-up-h,
 .recruit-six-timebox .is-down-h { left: 34px; }
@@ -7370,3 +7364,36 @@ body[data-ending='1'] * { pointer-events: none !important; }
 .recruit-six-grid.is-gear { grid-auto-rows: 118px; }
 .recruit-six-grid.is-gear .recruit-six-btn { font-size: 46px; }
 .is-step6 .recruit-six-wide { height: 118px; font-size: 44px; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   품앗이 모집 확인 E-04 (11/09 · Figma 3121:24073 「할 일과 날짜 크게」)
+   카드 안 좌표 = Figma y − 504 · x − 96 (카드 위 여백 48)
+   진한 카드 −12 · 장소 512 · 준비물 617 · 안내 744 · 버튼 903
+   ═══════════════════════════════════════════════════════════════════════════ */
+.idle-shell .photo-notice--recruit .recruit-confirm2 > * { position: absolute; left: 0; width: 888px; margin: 0; }
+.recruit-confirm2-card {
+  top: -12px; height: 498px; box-sizing: border-box;
+  border-radius: 32px; background: #074e58;
+}
+.recruit-confirm2-card > * { position: absolute; left: 30px; width: 828px; margin: 0; color: #fff !important; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; }
+.recruit-confirm2-task { top: 21px; height: 143px; font-size: 106px; line-height: 143px; }
+.recruit-confirm2-task.is-l { font-size: 76px; }
+.recruit-confirm2-task.is-m { font-size: 54px; }
+.recruit-confirm2-date { top: 166px; height: 104px; color: #d1ef31 !important; font-size: 73px; line-height: 104px; }
+.recruit-confirm2-time { top: 273px; height: 75px; font-size: 52px; line-height: 75px; }
+.recruit-confirm2-time.is-long { font-size: 44px; } /* 「밤 11시 ~ 다음 날 새벽 4시」 */
+.recruit-confirm2-card > .recruit-confirm2-line { left: 116px; top: 366px; width: 656px; height: 2px; background: #bcd5d1; }
+.recruit-confirm2-count { top: 383px; height: 86px; font-size: 55px; line-height: 86px; }
+/* 장소·준비물 줄 888×92 · 이름 183 · 값 */
+.recruit-confirm2-row { display: flex; align-items: center; height: 92px; box-sizing: border-box; padding: 0 24px; border-radius: 20px; background: #eef2ed; }
+.recruit-confirm2-row.is-place { top: 512px; }
+.recruit-confirm2-row.is-gear { top: 617px; }
+.recruit-confirm2-row-name { flex: 0 0 186px; color: #074e58 !important; font-size: 43px; font-weight: 700; }
+.recruit-confirm2-row-value { flex: 1 1 auto; min-width: 0; color: #074e58 !important; font-size: 46px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+.recruit-confirm2-row-value.is-m { font-size: 36px; }
+.recruit-confirm2-note { top: 744px; left: 4px; height: 90px; color: #074e58 !important; font-size: 32px; line-height: 90px; }
+.recruit-confirm2-note.is-error { color: #c44747 !important; font-weight: 700; }
+/* 버튼 434×118 두 개 — [다시 고치기] 연한 · [모집 시작] 진한 */
+.recruit-confirm2-actions { top: 903px; display: flex; gap: 20px; }
+.idle-shell .photo-notice--recruit .recruit-confirm2-actions .recruit-next { position: static; width: 434px; height: 118px; min-height: 118px; font-size: 46px; }
+.idle-shell .photo-notice--recruit .recruit-confirm2-actions .recruit-next.is-light { border: 2px solid #a8c1b6; background: #eaf3ec; color: #074e58; font-size: 42px; }

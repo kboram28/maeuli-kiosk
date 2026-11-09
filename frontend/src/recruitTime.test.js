@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockText, crossesMidnight, hour12, isValidRange, normalizeTime, periodOf, rangeText, slotForRange, stepHour, stepMinute } from './recruitTime';
+import { clockText, crossesMidnight, hour12, isPm, isValidRange, normalizeTime, periodLabel, periodOf, rangeText, slotForRange, stepHour, stepMinute } from './recruitTime';
 
 // 품앗이 모집 시작·끝 시간 (11/09 — 오전·오후·하루 버튼 삭제)
 describe('recruitTime', () => {
@@ -31,15 +31,20 @@ describe('recruitTime', () => {
     expect(slotForRange('23:00', '04:00')).toBe('AFTERNOON'); // 자정 넘김도 「저녁」 값이 생기기 전엔 오후
   });
 
-  it('어르신이 읽기 쉬운 말로 보여 준다', () => {
+  it('오전 AM · 오후 PM 두 가지 — 12시를 넘으면 저절로 바뀐다', () => {
+    expect([periodLabel('11:00'), periodLabel(stepHour('11:00', 1))]).toEqual(['오전 AM', '오후 PM']); // 정오
+    expect([periodLabel('23:00'), periodLabel(stepHour('23:00', 1))]).toEqual(['오후 PM', '오전 AM']); // 자정
+    expect([isPm('12:00'), isPm('00:30'), hour12('23:00'), hour12('00:30')]).toEqual([true, false, '11', '12']);
+  });
+
+  it('읽는 글자는 오전·오후, 12시 두 경우만 낮·밤', () => {
     expect(clockText('07:00')).toBe('오전 7시');
+    expect(clockText('19:30')).toBe('오후 7시 30분');
     expect(clockText('12:00')).toBe('낮 12시');
-    expect(clockText('19:30')).toBe('저녁 7시 30분');
-    expect(clockText('22:00')).toBe('밤 10시');
-    expect(clockText('04:00')).toBe('새벽 4시');
+    expect(clockText('00:00')).toBe('밤 12시');
+    expect(clockText('04:00')).toBe('오전 4시');
     expect(rangeText('08:00', '15:00')).toBe('오전 8시 ~ 오후 3시');
-    expect(clockText('00:00')).toBe('밤 12시'); // 자정
-    expect(rangeText('23:00', '04:00')).toBe('밤 11시 ~ 다음 날 새벽 4시');
-    expect([periodOf('12:00'), periodOf('18:00'), hour12('23:00'), hour12('00:30')]).toEqual(['낮', '저녁', '11', '12']);
+    expect(rangeText('23:00', '04:00')).toBe('오후 11시 ~ 다음 날 오전 4시');
+    expect(rangeText('19:00', '00:00')).toBe('오후 7시 ~ 밤 12시'); // 자정에 끝나면 다음 날 아님
   });
 });

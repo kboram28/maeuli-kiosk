@@ -76,22 +76,24 @@ export function slotForRange(start, end) {
   return 'ALL_DAY';
 }
 
-// 숫자 위 시간대 (Figma 03 · 03b) — 새벽(1~5) · 오전(6~11) · 낮(12) · 오후(13~17) · 저녁(18~20) · 밤(21~23, 0시=자정)
+// 오전·오후 (11/09 결정 — 시간대를 오전 AM · 오후 PM 두 가지로, 「시작 시간」 글자 옆에 · Figma 03 · 03b)
+// 12시를 넘으면 저절로 바뀐다: 오전 11시 ▲ → 오후 12시(정오) · 오후 11시 ▲ → 오전 12시(자정)
 export function periodOf(time) {
   const text = normalizeTime(time);
   if (!text) return '';
-  const hour = Number(text.slice(0, 2));
-  if (hour === 0 || hour >= 21) return '밤';
-  if (hour < 6) return '새벽';
-  if (hour < 12) return '오전';
-  if (hour === 12) return '낮';
-  if (hour < 18) return '오후';
-  return '저녁';
+  return Number(text.slice(0, 2)) < 12 ? '오전' : '오후';
 }
 
-// 밤 시간대(저녁·밤·새벽)는 진한 알약, 낮 시간대(오전·낮·오후)는 연노랑 알약
-export function isNightPeriod(period) {
-  return period === '저녁' || period === '밤' || period === '새벽';
+// 제목 옆 알약 글자: 「오전 AM」 · 「오후 PM」
+export function periodLabel(time) {
+  const period = periodOf(time);
+  if (!period) return '';
+  return period === '오전' ? '오전 AM' : '오후 PM';
+}
+
+// 오후(PM)면 진한 청록 알약, 오전(AM)이면 연노랑 알약
+export function isPm(time) {
+  return periodOf(time) === '오후';
 }
 
 // 12시간 숫자: 0시 → 12, 13시 → 1
@@ -102,16 +104,21 @@ export function hour12(time) {
   return String(hour === 0 ? 12 : hour > 12 ? hour - 12 : hour);
 }
 
-// 어르신이 읽기 쉬운 말: 「오전 7시」 · 「저녁 7시 30분」 · 「밤 12시」(자정)
+// 읽는 글자(상자 아래 · 확인·완료 화면): 「오전 7시」 · 「오후 7시 30분」
+// 단, 12시 두 경우만 평소 말로 — 정오 12:00 → 「낮 12시」, 자정 00:00 → 「밤 12시」 (11/09 결정: 「오후 12시」·「오전 12시」는 어르신이 헷갈림)
 export function clockText(time) {
   const text = normalizeTime(time);
   if (!text) return '';
+  const hour = Number(text.slice(0, 2));
   const minute = Number(text.slice(3, 5));
-  return `${periodOf(text)} ${hour12(text)}시${minute ? ` ${minute}분` : ''}`;
+  const part = hour === 12 ? '낮' : hour === 0 ? '밤' : periodOf(text);
+  return `${part} ${hour12(text)}시${minute ? ` ${minute}분` : ''}`;
 }
 
-// 「오전 7시 ~ 낮 12시」 · 자정을 넘기면 「밤 11시 ~ 다음 날 새벽 4시」. 둘 중 하나라도 없으면 빈 글
+// 「오전 7시 ~ 낮 12시」 · 자정을 넘기면 「오후 11시 ~ 다음 날 오전 4시」. 둘 중 하나라도 없으면 빈 글
 export function rangeText(start, end) {
   if (!normalizeTime(start) || !normalizeTime(end)) return '';
-  return `${clockText(start)} ~ ${crossesMidnight(start, end) ? '다음 날 ' : ''}${clockText(end)}`;
+  // 끝이 딱 자정(00:00)이면 그날 「밤 12시」로 끝나는 것이라 「다음 날」을 붙이지 않는다
+  const nextDay = crossesMidnight(start, end) && normalizeTime(end) !== '00:00';
+  return `${clockText(start)} ~ ${nextDay ? '다음 날 ' : ''}${clockText(end)}`;
 }

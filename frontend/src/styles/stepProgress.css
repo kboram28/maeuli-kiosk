@@ -1,0 +1,87 @@
+/* 단계 표시 공통 부품 (components/StepProgress.jsx) — 11/09 Figma 「단계 개별 부품 / 대기·현재·완료」
+   크기는 변수 하나로 바꾼다: md = 원 70 (품앗이 모집 6단계) · lg = 원 96 (얼굴 등록 3단계)
+   색: 진한 글자 #1b3529 · 지금 단계 진한 청록 #074e58 · 완료 회색(진한 원 35% + 흐림) */
+.step-progress {
+  --sp-size: 70px;   /* 번호 원 지름 */
+  --sp-num: 39px;    /* 번호 글자 */
+  --sp-label: 32px;  /* 단계 이름 글자 */
+  --sp-gap: 10px;    /* 원과 이름 사이 */
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: visible; /* 완료 체크가 원 위로 튀어나온다 */
+}
+.step-progress--lg { --sp-size: 96px; --sp-num: 56px; --sp-label: 40px; --sp-gap: 8px; }
+
+.step-progress__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-gap);
+}
+
+/* 번호 원 — 대기: 흰 바탕 + 진한 테두리 2 */
+.step-progress__mark {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--sp-size);
+  height: var(--sp-size);
+  box-sizing: border-box;
+  border: 2px solid #1b3529;
+  border-radius: 50%;
+  background: #fff;
+  color: #1b3529;
+}
+.step-progress__num {
+  font-size: var(--sp-num);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* 현재: 진한 청록 원 + 흰 번호 */
+.step-progress__item.is-now .step-progress__mark { border-color: #074e58; background: #074e58; color: #fff; }
+
+/* 완료: 원 전체를 진한 색으로 채우고 35%·흐림 → 회색 원에 흐린 번호. 체크는 흐리지 않게 원 밖(겹침)에 둔다 */
+.step-progress__item.is-done .step-progress__mark { border-color: transparent; background: transparent; color: #fff; }
+.step-progress__item.is-done .step-progress__mark::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #1b3529;
+  opacity: 0.35;
+  filter: blur(2px);
+}
+.step-progress__item.is-done .step-progress__num { position: relative; opacity: 0.55; filter: blur(2px); }
+/* 체크 SVG 104×107 은 원 96 기준(왼쪽 -6 · 위 -9). 원 크기에 맞춰 같은 비율로 줄인다 */
+.step-progress__check {
+  position: absolute;
+  left: calc(var(--sp-size) * -6 / 96);
+  top: calc(var(--sp-size) * -9 / 96);
+  width: calc(var(--sp-size) * 104 / 96);
+  height: calc(var(--sp-size) * 107 / 96);
+  pointer-events: none;
+}
+
+/* 단계 이름 — 시안처럼 세 상태 모두 진한 글자 */
+.step-progress__label {
+  color: #1b3529 !important;
+  font-size: var(--sp-label);
+  font-weight: 700;
+  line-height: 1.375;
+  white-space: nowrap;
+}
+
+/* 화살표(얼굴 등록 시안) — 칸 왼쪽 바깥에 원 높이 가운데로 */
+.step-progress__arrow {
+  position: absolute;
+  right: 100%;
+  top: calc(var(--sp-size) / 2);
+  width: calc(var(--sp-size) * 0.5);
+  transform: translate(-25%, -50%);
+}
