@@ -1,0 +1,61 @@
+// /api/ai/chat 에 싣는 「지금 화면」 시험 — 화면 코드와 대상 ID 를 맞게 고르는지 본다.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// node 환경이라 sessionStorage 만 흉내 낸다
+vi.hoisted(() => {
+  const store = new Map();
+  const target = new EventTarget(); // 화면 이동 모듈이 불러올 때 이벤트를 건다
+  globalThis.window = {
+    location: { href: 'http://kiosk.test/?screen=C-06', search: '?screen=C-06', pathname: '/', hash: '' },
+    history: { pushState: () => {}, replaceState: () => {} },
+    addEventListener: (...args) => target.addEventListener(...args),
+    removeEventListener: (...args) => target.removeEventListener(...args),
+    dispatchEvent: (event) => target.dispatchEvent(event),
+    sessionStorage: {
+      getItem: (key) => (store.has(key) ? store.get(key) : null),
+      setItem: (key, value) => store.set(key, String(value)),
+      clear: () => store.clear(),
+    },
+  };
+});
+
+import { NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSession';
+import { currentScreenContext } from './screenContext';
+
+describe('AI 에 보내는 지금 화면', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    window.sessionStorage.setItem(NOTICE_ID_KEY, 'n-17');
+    window.sessionStorage.setItem(NOTICE_VERSION_KEY, '3');
+    window.sessionStorage.setItem(WELFARE_ID_KEY, 'w-5');
+  });
+
+  it('목록 화면(C-06·C-07)은 화면 코드만 보낸다 — 남아 있던 공지 ID 는 싣지 않는다', () => {
+    expect(currentScreenContext('C-06')).toEqual({ screen: 'C-06', focusRecordId: null, focusVersionNo: null });
+    expect(currentScreenContext('C-07')).toEqual({ screen: 'C-07', focusRecordId: null, focusVersionNo: null });
+  });
+
+  it('주소에 있는 화면을 기본으로 읽는다', () => {
+    expect(currentScreenContext().screen).toBe('C-06');
+  });
+
+  it('공지 상세(C-02~C-05)는 공지 ID·버전을 같이 보낸다', () => {
+    for (const screen of ['C-02', 'C-03', 'C-04', 'C-05']) {
+      expect(currentScreenContext(screen)).toEqual({ screen, focusRecordId: 'n-17', focusVersionNo: 3 });
+    }
+  });
+
+  it('버전이 숫자가 아니면 버전은 빼고 ID 만 보낸다', () => {
+    window.sessionStorage.setItem(NOTICE_VERSION_KEY, 'abc');
+    expect(currentScreenContext('C-02')).toEqual({ screen: 'C-02', focusRecordId: 'n-17', focusVersionNo: null });
+  });
+
+  it('복지 상세(W-02)는 사업 ID 를 보낸다', () => {
+    expect(currentScreenContext('W-02')).toEqual({ screen: 'W-02', focusRecordId: 'w-5', focusVersionNo: null });
+  });
+
+  it('다른 화면(품앗이·공동구매)은 화면 코드만', () => {
+    expect(currentScreenContext('E-02')).toEqual({ screen: 'E-02', focusRecordId: null, focusVersionNo: null });
+    expect(currentScreenContext('D-06').focusRecordId).toBe(null);
+  });
+});

@@ -438,7 +438,7 @@ export const patchMarketRequestItem = (itemId, { expectedVersion, action, quanti
  * 시연 AI 대화. 키오스크 창의 세션 토큰(Authorization)과 thread_id 를 그대로 쓴다.
  * 소리(tts)는 켜지 않는다. 읽기는 /api/tts 를 따로 부른다.
  */
-export const postAiChat = ({ message, threadId, sessionId, sessionToken }) =>
+export const postAiChat = ({ message, threadId, sessionId, sessionToken, screen, focusRecordId, focusVersionNo }) =>
   api('/api/ai/chat', {
     method: 'POST',
     body: {
@@ -447,6 +447,11 @@ export const postAiChat = ({ message, threadId, sessionId, sessionToken }) =>
       ...(threadId ? { thread_id: threadId } : {}),
       ...(sessionId ? { session_id: sessionId } : {}),
       ...(sessionToken ? { session_token: sessionToken } : {}),
+      // 11/09 AI 요청 — 매 요청마다 지금 보고 있는 화면 코드(터치로 바꾼 화면 포함). 안 보내면 AI 는 화면을 모른다
+      ...(screen ? { screen } : {}),
+      // 그 화면에 띄운 대상(공지 상세면 공지 ID·버전, 복지 상세면 사업 ID). 없으면 보내지 않는다
+      ...(screen && focusRecordId ? { focus_record_id: String(focusRecordId) } : {}),
+      ...(screen && focusRecordId && focusVersionNo ? { focus_version_no: focusVersionNo } : {}),
     },
   });
 
