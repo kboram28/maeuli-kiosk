@@ -43,7 +43,13 @@ describe('키워드 정규화', () => {
     expect(api).toHaveBeenCalledWith('/api/ai/keywords', expect.objectContaining({
       method: 'POST',
       body: { text: '배추', screen: 'B-01' },
-      noAuth: true,
     }));
+  });
+
+  it('세션 토큰을 붙여 보낸다 — 서버가 /api/stt 와 같이 세션을 확인한다 (11/09)', async () => {
+    api.mockResolvedValueOnce({});
+    await postKeywords('배추', { screen: 'D-01' });
+    const [, options] = api.mock.calls.at(-1);
+    expect(options.noAuth).toBeUndefined(); // noAuth 면 Authorization 이 빠져 401 SESSION_INVALID
   });
 });

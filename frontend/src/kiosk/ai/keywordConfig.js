@@ -3,10 +3,10 @@
 // 왜: false 로 끄면 예전처럼 말하자마자 바로 실행된다(시연 비상용)
 export const KEYWORD_CONFIRM_ON = import.meta.env.VITE_KEYWORD_CONFIRM !== 'false';
 
-// 'mock' 은 임시 규칙, 'api' 는 서버. 회신 전에는 mock 이 기본이다.
+// 'mock' 은 임시 규칙, 'api' 는 서버. 값이 없으면 mock(로컬·목 서버). 실서버 빌드는 .env.production 에서 api (11/09)
 export const KEYWORD_SOURCE = import.meta.env.VITE_KEYWORD_SOURCE || 'mock';
 
-// 왜: AI가 확정한 주소다. POST, 본문 { text, screen }, 세션 토큰은 붙이지 않는다
+// 왜: AI가 확정한 주소다. POST, 본문 { text, screen }, 세션 토큰을 붙인다(서버가 세션 확인 · 11/09)
 export const KEYWORD_PATH = '/api/ai/keywords';
 
 // 왜: 이보다 늦으면 키워드 없이 문장만 보여 준다

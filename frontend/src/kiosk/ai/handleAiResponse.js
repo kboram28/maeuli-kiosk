@@ -202,7 +202,7 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
     changeVolume(action === 'VOLUME_UP' ? 1 : -1); // 1~5단계 안에서 한 칸. 메뉴의 소리 표시도 이벤트로 같이 바뀐다
     return null; // 화면은 그대로
   }
-  // 이동: AI 에 요청한 이름(GO_BACK·GO_HOME). 아직 안 오지만 오면 버튼과 같은 이동을 한다.
+  // 이동: 말로 「뒤로 가」「처음으로」 — AI 가 11/08(e690877)부터 kiosk_command 로 보낸다. 버튼과 같은 이동을 한다.
   if (action === 'GO_BACK' || action === 'GO_HOME') {
     runVoiceNav(action === 'GO_BACK' ? 'back' : 'home');
     return getScreenFromUrl();

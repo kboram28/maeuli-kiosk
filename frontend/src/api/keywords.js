@@ -9,8 +9,10 @@ import { KEYWORD_PATH } from '../kiosk/ai/keywordConfig';
  * display 는 선택이다. 칩에만 쓰고 문장 강조는 word 를 쓴다.
  */
 export async function postKeywords(text, { signal, screen } = {}) {
-  // 왜: 지금 화면 코드를 같이 보내 그 화면 상품으로 짐작하게 한다(11/05). 이 주소는 토큰 없이 받는다
-  return api(KEYWORD_PATH, { method: 'POST', body: { text, screen: screen || null }, signal, noAuth: true });
+  // 왜: 지금 화면 코드를 같이 보내 그 화면 상품으로 짐작하게 한다(11/05).
+  // 왜: 서버는 10/28부터 /api/stt 와 같이 세션 토큰을 확인한다(BE a4466ba · require_valid_session).
+  //     예전처럼 토큰 없이(noAuth) 보내면 실서버에서 늘 401 SESSION_INVALID → 키워드 없이 문장만 보였다(11/09 실서버 확인)
+  return api(KEYWORD_PATH, { method: 'POST', body: { text, screen: screen || null }, signal });
 }
 
 function chipFromKeyword(item) {
