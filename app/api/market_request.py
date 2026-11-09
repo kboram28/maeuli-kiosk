@@ -91,6 +91,10 @@ class VisitGroupOut(BaseModel):
     visit_id: str | None
     mart_name: str | None
     visit_date: date | None
+    # [백엔드 추가] 261109 — FE 요청(신청내역 맨 위 줄: 받는 날·곳·시간)
+    arrival_time_text: str | None = None
+    pickup_place: str | None = None
+    order_deadline_at: datetime | None = None
     status: StatusOut | None
     request_count: int                       # 이 방문일 주문 건수
     items: list[RequestItemOut]
@@ -307,6 +311,9 @@ async def my_market_requests(visit_id: str | None = None,
         result.append(VisitGroupOut(
             visit_id=vid, mart_name=v.mart_name if v else None,
             visit_date=v.visit_date if v else None,
+            arrival_time_text=v.arrival_time_text if v else None,
+            pickup_place=v.pickup_place if v else None,
+            order_deadline_at=v.order_deadline_at if v else None,
             status=visit_status(v) if v else None,
             request_count=len(groups[vid]), items=items, expected_total=_total(items)))
     return MyMarketRequestsOut(total_request_count=total, visits=result)

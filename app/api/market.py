@@ -69,6 +69,7 @@ class VisitOut(BaseModel):
     mart_name: str | None
     visit_date: date
     arrival_time_text: str | None
+    pickup_place: str | None = None  # [백엔드 추가] 261109 — FE 요청: 받는 곳
     order_deadline_at: datetime
     status: StatusOut
     # ↓ 모델 호환용 (기존 이름)
@@ -151,6 +152,16 @@ class CartItemAddedOut(BaseModel):
 
 
 # ── 공통 도구 (주문 API 도 함께 쓴다) ──────────────────────────────
+# [백엔드 추가] 261109 — FE 요청(BE팀 결정 가): 관리자가 마감 시각을 비워 보내면 쓰는 기본값.
+# 방문 2일 전 18시(KST). 관리자가 직접 값을 넣으면 이 기본값은 쓰이지 않는다.
+def default_order_deadline(visit_date: date) -> datetime:
+    from datetime import timedelta
+
+    from app.core.time import KST
+    day = visit_date - timedelta(days=2)
+    return datetime.combine(day, datetime.min.time(), tzinfo=KST).replace(hour=18)
+
+
 def visit_status(visit: MarketVisit) -> StatusOut:
     """방문 상태. 요청 받는 중(OPEN)이어도 요청 마감 시각이 지나면 요청 마감(CLOSED)."""
     code = visit.visit_status
@@ -173,7 +184,8 @@ def total_of(lines: list[tuple[int | None, int]]) -> ExpectedTotalOut:
 def visit_out(v: MarketVisit) -> VisitOut:
     return VisitOut(
         visit_id=v.visit_id, mart_name=v.mart_name, visit_date=v.visit_date,
-        arrival_time_text=v.arrival_time_text, order_deadline_at=v.order_deadline_at,
+        arrival_time_text=v.arrival_time_text, pickup_place=v.pickup_place,
+        order_deadline_at=v.order_deadline_at,
         status=visit_status(v),
         mart_id=v.mart_id, village_id=v.village_id, visit_status=v.visit_status,
         cancel_reason=v.cancel_reason)

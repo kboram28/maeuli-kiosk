@@ -65,6 +65,7 @@ async def main() -> None:
                 village_id=village_id or v.get("village_id"),
                 visit_date=date.fromisoformat(v["visit_date"]) + shift,
                 arrival_time_text=v.get("arrival_time_text"),
+                pickup_place=v.get("pickup_place"),  # [백엔드 추가] 261109
                 order_deadline_at=to_dt(v["order_deadline_at"]) + shift,
                 visit_status=v.get("visit_status", "OPEN"),
                 cancel_reason=v.get("cancel_reason") or None,
@@ -81,7 +82,7 @@ async def main() -> None:
         s.add(MarketVisit(
             visit_id=DEMO_CLOSED_VISIT_ID, mart_id="MART-001", mart_name="가상마트(MART-001)",
             village_id=village_id, visit_date=today + timedelta(days=1),
-            arrival_time_text="오전 10시경 마을회관 앞 도착 예정",
+            arrival_time_text="오전 10시부터", pickup_place="마을회관 앞",
             order_deadline_at=datetime.now(timezone.utc) - timedelta(hours=1),  # 이미 마감
             visit_status="OPEN", created_at=datetime.now(timezone.utc)))
         await s.flush()

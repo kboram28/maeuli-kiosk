@@ -140,21 +140,27 @@ MOCK_MART_LIST = [
 #     "mart_id": "",  # 마트
 #     "village_id": "",  # 거래 마을
 #     "visit_date": "",  # 방문일
-#     "arrival_time_text": "",  # 도착 시간 안내(문구)
-#     "order_deadline_at": "",  # 요청 마감(기본 방문일 ~3일)
+#     "arrival_time_text": "",  # 도착 시간 안내(문구, 시간만 — [백엔드 수정] 261109)
+#     "pickup_place": "",  # 받는 곳 [백엔드 추가] 261109 — FE 요청으로 arrival_time_text에서 분리
+#     "order_deadline_at": "",  # 요청 마감(기본 방문일 -2일 18시 [백엔드 수정] 261109, 전엔 -3일이었음)
 #     "visit_status": "",  # OPEN, CLOSE, DONE, CANCELLED
 #     "cancel_reason": "",  # 취소 사유
 #     "created_by_account_id": "",  # 등록 계정
 #     "created_at": "",  # 등록 시각
 # },
+# [백엔드 수정] 261109 — FE 요청(261106·261108): 신청내역 맨 위 줄이 한 줄(약 21자)에 안 들어가서
+# "시간+장소" 합친 문구를 "장소(pickup_place)"와 "시간만(arrival_time_text)"으로 나눔. 마감도
+# "방문 2일 전 18시"로 팀 결정(전엔 이 목데이터가 3일 전으로 돼 있었음 — 신청내역에서 마감이
+# 하루 일찍 뜨던 버그 원인).
 MOCK_MARKET_VISIT_LIST = [
     {
         "visit_id": "VISIT-001",
         "mart_id": "MART-001",
         "village_id": "VILLAGE-001",
         "visit_date": "2026-09-22",
-        "arrival_time_text": "오전 10시경 마을회관 앞 도착 예정",
-        "order_deadline_at": "2026-09-19T18:00:00+09:00",
+        "arrival_time_text": "오전 10시부터",
+        "pickup_place": "마을회관 앞",
+        "order_deadline_at": "2026-09-20T18:00:00+09:00",
         "visit_status": "OPEN",
         "cancel_reason": "",
         "created_by_account_id": "ACCOUNT-ADMIN-001",
@@ -165,8 +171,9 @@ MOCK_MARKET_VISIT_LIST = [
         "mart_id": "MART-002",
         "village_id": "VILLAGE-002",
         "visit_date": "2026-09-25",
-        "arrival_time_text": "오후 2시부터 경로당 앞에서 상품 수령 가능",
-        "order_deadline_at": "2026-09-22T18:00:00+09:00",
+        "arrival_time_text": "오후 2시부터",
+        "pickup_place": "경로당 앞",
+        "order_deadline_at": "2026-09-23T18:00:00+09:00",
         "visit_status": "OPEN",
         "cancel_reason": "",
         "created_by_account_id": "ACCOUNT-ADMIN-001",
@@ -177,8 +184,9 @@ MOCK_MARKET_VISIT_LIST = [
         "mart_id": "MART-003",
         "village_id": "VILLAGE-003",
         "visit_date": "2026-09-17",
-        "arrival_time_text": "오전 11시경 마을 입구 도착 예정",
-        "order_deadline_at": "2026-09-14T18:00:00+09:00",
+        "arrival_time_text": "오전 11시부터",
+        "pickup_place": "마을 입구",
+        "order_deadline_at": "2026-09-15T18:00:00+09:00",
         "visit_status": "CANCELLED",
         "cancel_reason": "장터 운영 중단으로 방문 일정 취소",
         "created_by_account_id": "ACCOUNT-ADMIN-002",

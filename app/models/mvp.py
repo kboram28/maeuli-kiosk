@@ -401,6 +401,9 @@ class MarketVisit(Base):
     village_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
     visit_date: Mapped[date] = mapped_column(Date)
     arrival_time_text: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # [백엔드 추가] 261109 — FE 요청: 받는 곳(물건 수령 장소)을 arrival_time_text(시간 문구)와
+    # 분리. 기존 칸은 그대로 두고 칸만 더한다 — 비어도 됨(값이 없으면 Front가 시간 문구만 보여줌).
+    pickup_place: Mapped[str | None] = mapped_column(String(100), nullable=True)
     order_deadline_at: Mapped[datetime] = ts_column()
     visit_status: Mapped[str] = mapped_column(String(30), default="OPEN")
     cancel_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
