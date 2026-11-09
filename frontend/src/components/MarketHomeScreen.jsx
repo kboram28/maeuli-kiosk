@@ -799,7 +799,39 @@ function visitGuideText(visit) {
     day: 'numeric',
   }).formatToParts(due);
   const num = (type) => Number(parts.find((part) => part.type === type)?.value);
+  // 11/09 A안: 마감이 지난 방문은 「마감 7일 (토) 저녁 6시」 대신 마감됐다고만 적는다 (Figma 3107:23462)
+  if (isVisitClosed(visit)) return `${visitDay} 방문 · 신청 마감됐어요`;
   return `${visitDay} 방문 · 마감 ${num('day')}일 (${kstWeek(due)}) ${hourPhrase(num('hour'))}`;
+}
+
+/**
+ * 11/09 A안 — 이 방문이 더는 신청을 받지 않는지.
+ * 왜: 마감 전 방문이 하나도 없으면 불러오기가 마감 지난 방문을 그대로 띄워,
+ *     물건을 골라도 담기에서 「요청 받는 방문 없음」(VISIT_NOT_OPEN)으로 막혔다(11/09 시험).
+ * 서버가 닫은 방문(OPEN 아님)이거나 마감 시각이 지났으면 닫힌 것으로 본다. 마감 값이 없으면 열린 것으로 둔다.
+ */
+export function isVisitClosed(visit, now = Date.now()) {
+  if (!visit) return false;
+  const code = visit.status?.code;
+  if (code && code !== 'OPEN') return true;
+  if (!visit.order_deadline_at) return false;
+  const due = new Date(visit.order_deadline_at);
+  return !Number.isNaN(due.getTime()) && now >= due.getTime();
+}
+
+/** 「7일 (토) 저녁 6시」 — 마감 안내 창 본문에 쓴다. 값이 이상하면 빈 글자. */
+export function deadlineDayHour(iso) {
+  if (!iso) return '';
+  const due = new Date(iso);
+  if (Number.isNaN(due.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Seoul',
+    hour: 'numeric',
+    hourCycle: 'h23',
+    day: 'numeric',
+  }).formatToParts(due);
+  const num = (type) => Number(parts.find((part) => part.type === type)?.value);
+  return `${num('day')}일 (${kstWeek(due)}) ${hourPhrase(num('hour'))}`;
 }
 
 // D-01 물건 고르기 한 쪽에 보이는 물건 수 (11/06 큰글씨 A안)
@@ -2030,18 +2062,29 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     ];
   useSpokenLines(mode === 'cart' && !cartRemove, cartSpeech);
   const catalogEmpty = mode === 'catalog' && loaded && !failed && isCatalogEmpty(products);
-  // 분류를 고르는 단계만 제목을 읽는다. 상품 목록은 읽지 않는다.
-  useSpokenLines(mode === 'catalog' && loaded && !failed && !catalogEmpty && !pickCategory, ['무엇을 사실까요?', guide].filter(Boolean));
+  // 11/09 A안: 신청 받는 방문이 없으면(마감 지남·서버가 닫음) 고르기 대신 마감 안내 창을 띄운다.
+  const visitClosed = mode === 'catalog' && loaded && !failed && isVisitClosed(visit);
+  // 분류를 고르는 단계만 제목을 읽는다. 상품 목록은 읽지 않는다. 마감 안내 창이 뜨면 창이 대신 읽는다.
+  useSpokenLines(mode === 'catalog' && loaded && !failed && !catalogEmpty && !visitClosed && !pickCategory, ['무엇을 사실까요?', guide].filter(Boolean));
   useSpokenLines(failed && mode === 'history' && !error, ['신청 내역을 불러오지 못했어요.']);
 
   const categoryEmpty = mode === 'catalog' && Boolean(pickCategory) && loaded && !failed && !catalogEmpty && pickedProducts.length === 0;
   // 실패가 전체 없음보다, 전체 없음이 빈 분류보다 먼저다. 불러오는 중에는 없음 카드를 띄우지 않는다.
   const loadFailed = failed && mode === 'catalog';
-  const stateKind = loadFailed ? 'fail' : catalogEmpty ? 'none' : categoryEmpty ? 'gap' : null;
+  // 11/09: 마감(closed)은 상품 없음보다 먼저 — 상품이 있어도 담을 수 없기 때문
+  const stateKind = loadFailed ? 'fail' : visitClosed ? 'closed' : catalogEmpty ? 'none' : categoryEmpty ? 'gap' : null;
   const pickedLabel = MARKET_CATEGORIES.find((item) => item.key === pickCategory)?.label || '';
   const gapBody = `이번 방문에는 ${categoryPhrase(pickedLabel)} 물건이 없어요.\n다른 분류를 골라 주세요.`;
   const noneBody = '지금은 방문 상품이 없어요.\n정해지면 보여 드릴게요.';
   const failBody = '방문 일정과 상품을 불러오지 못했어요.\n잠시 뒤 다시 시도해 주세요.';
+  // 11/09 A안 본문 — 「11월 10일 (화) 방문은 / 7일 (토) 저녁 6시에 마감됐어요. / 다음 방문이 정해지면 담을 수 있어요.」
+  const closedVisitDay = visit?.visit_date ? dayPhrase(visit.visit_date) : '';
+  const closedDue = deadlineDayHour(visit?.order_deadline_at);
+  const closedBody = [
+    closedVisitDay ? `${closedVisitDay} 방문은` : '이번 방문은',
+    closedDue ? `${closedDue}에 마감됐어요.` : '신청이 마감됐어요.',
+    '다음 방문이 정해지면 담을 수 있어요.',
+  ].join('\n');
 
   return (
     <PhotoShell
@@ -2142,6 +2185,18 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               body={gapBody}
               spoken={['아직 없어요', ...gapBody.split('\n')]}
               actions={[{ label: '다른 분류 고르기', onActivate: () => chooseCategory('') }]}
+            />
+          ) : null}
+          {stateKind === 'closed' ? (
+            <MarketStateCard
+              title="지금은 신청 받는 날이 없어요"
+              body={closedBody}
+              spoken={['지금은 신청 받는 날이 없어요', ...closedBody.split('\n')]}
+              actions={[
+                // 이미 낸 신청은 볼 수 있게 — 비회원이면 goIfMember 가 본인 확인부터 연다
+                { label: '내 신청내역', onActivate: () => goIfMember('D-06', { entry: 'market' }) },
+                { label: '처음으로', onActivate: () => goToScreen('A-05') },
+              ]}
             />
           ) : null}
           {stateKind === 'none' ? (
