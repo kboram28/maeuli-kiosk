@@ -130,8 +130,9 @@ function showAudioToast() {
  * notify 가 켜져 있으면 실패 토스트만 띄우고, 이미 보인 글자는 남긴다.
  * 멈춤·양보·취소면 false, 끝까지 읽으면 true.
  * onToken 은 첫 await 전에 동기적으로 호출된다.
+ * onLine(i) 은 i번째 문장 소리를 틀기 바로 직전에 부른다. 화면이 「지금 읽는 줄」을 강조할 때 쓴다. 11/09
  */
-export async function speak(sentences, { notify = true, priority = 'normal', onToken } = {}) {
+export async function speak(sentences, { notify = true, priority = 'normal', onToken, onLine } = {}) {
   // 스위치는 여기만 본다. 꺼져 있으면 소리를 내지 않고, 자막은 announce 가 이미 띄웠다.
   if (!AUDIO_ON) {
     lastStopped = false;
@@ -193,6 +194,8 @@ export async function speak(sentences, { notify = true, priority = 'normal', onT
         emit(SPEAKING, { on: true });
         started = true;
       }
+      // 왜: 화면 강조가 소리와 같은 순간에 옮겨가게, 합성이 끝나고 틀기 직전에 알린다. 콜백 오류가 읽기를 끊지 않게 막는다. 11/09
+      try { onLine?.(i); } catch { /* 화면 쪽 오류는 무시 */ }
       await playUrl(url, token);
     }
     return playToken === token;

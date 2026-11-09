@@ -1268,18 +1268,31 @@
 .screen-A-07 .photo-consent-card { top: 468px; height: 1130px; }
 .screen-A-08 .photo-reg-done { top: 520px; height: 1035px; }
 
+/* 11/09 읽는 순서 강조 (Figma 3099:784). 모든 칸이 위아래 16 여백을 미리 갖고 간격은 8 —
+   강조가 옮겨가도 글자 줄이 움직이지 않는다. 전체 높이 656 그대로 */
 .photo-consent-rows {
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 8px;
   width: 872px;
 }
 
 .photo-consent-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 24px;
+  box-sizing: border-box;
   width: 872px;
+  padding: 16px;
+  border-radius: 18px;
+  color: var(--maeuli-photo-forest);
+  background: transparent;
+}
+
+/* 지금 AI가 읽는 항목: 진한 청록 바탕 + 흰 글자·아이콘 */
+.photo-consent-row.is-reading {
+  color: #ffffff;
+  background: #064b57;
 }
 
 .photo-consent-icon {
@@ -1298,10 +1311,11 @@
 
 .photo-shell .photo-consent-text {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  width: 752px;
+  width: 720px;
   margin: 0;
-  color: var(--maeuli-photo-forest);
+  color: inherit;
   font-size: 40px;
   font-weight: var(--fw-regular);
   line-height: 56px;
