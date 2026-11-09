@@ -3578,10 +3578,11 @@ button.my-card-open {
 .idle-shell .photo-notice--recruit .recruit-done { align-items: center; justify-content: flex-start; gap: 0; padding-top: 0; }
 .idle-shell .photo-notice--recruit-confirm:has(.recruit-done) { height: 800px; padding-top: 24px; }
 .recruit-done p { margin: 0; text-align: center; }
-.recruit-done-icon { width: 176px; height: 176px; }                                   /* y564 */
-.recruit-done-title { margin-top: 4px !important; height: 96px; color: #1b3529; font-size: 56px; font-weight: 700; line-height: 96px; } /* y744 */
-.recruit-done-task { margin-top: 10px !important; width: 856px; height: 72px; color: #064b57; font-size: 48px; font-weight: 700; line-height: 72px; } /* y850 */
-.recruit-done-when { margin-top: 4px !important; width: 856px; height: 128px; color: #064b57; font-size: 40px; font-weight: 700; line-height: 64px; white-space: pre-line; } /* y926 */
+/* 11/09 완료 시안: 체크 156 · 할 일 1줄 · 날짜/시간/장소 3줄. 넘치면 JS가 체크를 줄인다 (최소 96) */
+.recruit-done-icon { flex: none; width: 156px; height: 156px; }                      /* y564 */
+.recruit-done-title { margin-top: 4px !important; height: 96px; color: #1b3529; font-size: 56px; font-weight: 700; line-height: 96px; } /* y724 */
+.recruit-done-task { margin-top: 10px !important; width: 856px; min-height: 56px; color: #064b57; font-size: 48px; font-weight: 700; line-height: 56px; word-break: keep-all; } /* y830 */
+.recruit-done-when { margin-top: 0 !important; width: 856px; min-height: 168px; color: #064b57; font-size: 40px; font-weight: 700; line-height: 56px; white-space: pre-line; word-break: keep-all; } /* y886 · 3줄 */
 .recruit-done-status {                                                              /* y1080 · 368×80 */
   box-sizing: border-box; display: flex; align-items: center; justify-content: center;
   width: 368px; height: 80px; margin-top: 26px;
@@ -3589,6 +3590,13 @@ button.my-card-open {
   color: #064b57; font-size: 40px; font-weight: 700; line-height: 64px; white-space: pre;
 }
 .recruit-done .recruit-confirm-actions { margin-top: 28px; }                         /* y1188 */
+/* 11/09 — .accessible-text(styles.css, 뒤에 불러옴)의 white-space: normal 이 날짜·시간·장소 줄바꿈을 지워서 범위를 올린다 */
+.recruit-done .recruit-done-when { white-space: pre-line; }
+/* 긴 할 일·장소로 줄이 늘면 flex가 칸을 눌러 글이 겹친다 → 칸은 줄지 않게 하고, 늘어난 만큼 체크만 줄인다 (JS) */
+.recruit-done > * { flex: none; }
+/* 체크를 96까지 줄여도 넘칠 때만: 할 일 40px · 날짜/시간/장소 34px, 줄 높이 48 */
+.recruit-done.is-tight .recruit-done-task { min-height: 48px; font-size: 40px; line-height: 48px; }
+.recruit-done.is-tight .recruit-done-when { min-height: 144px; font-size: 34px; line-height: 48px; }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    품앗이 함께하기. 카드 64,456 · 952×1120 · 모서리 32 (E-02와 같음)

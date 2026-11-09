@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import doneRoundCheck from '../assets/photo/done-round-check.svg';
 import AccessibleText from '../AccessibleText';
 import StepProgress from './StepProgress';
@@ -18,6 +18,12 @@ import { SLOT_RANGE, clockText, hour12, isPm, isValidRange, periodLabel, rangeTe
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
 import SaveFailedPopup from './SaveFailedPopup';
+
+// 완료 카드 둥근 체크 크기 — 보통 156px, 글이 넘치면 96px까지 줄이고, 글자까지 줄인 때(tight)는 80px까지
+const DONE_ICON_MAX = 156;
+const DONE_ICON_MIN = 96;
+const DONE_ICON_TIGHT_MIN = 80;
+const DONE_BLOCK = 380; // 체크 156 + 할 일 1줄 56 + 날짜·시간·장소 3줄 168
 // 모집 6단계 표시 (11/09 · Figma 3120:23391) — 번호 원 70 · 이름 32 Bold, 칸 148 × 6
 // 지금 단계는 진한 원 + 흰 번호, 끝난 단계는 연한 원, 남은 단계는 흰 원
 // 단계 표시 — 공통 부품 StepProgress(대기·현재·완료). 지나간 단계는 회색 + 체크 (11/09 Figma 「단계 개별 부품」)
@@ -588,11 +594,31 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
   const doneWhen = serverRecruit
     ? `${dateWithWeekday(serverRecruit.work_date)} ${rowTimeText(serverRecruit)} · ${serverRecruit.place || ''}`
     : `${dateWithWeekday(draft.workDate)} ${draftTimeText(draft)} · ${draft.place}`;
-  // 완료 카드 2줄: 「10월 7일 수요일 · 오전 7시~12시」 ⏎ 「마을회관 앞」
+  // 완료 카드 3줄 (11/09 시안): 「10월 7일 수요일」 ⏎ 「오전 7시 ~ 낮 12시」 ⏎ 「마을회관 앞」
+  // 날짜·시간·장소를 한 줄씩 둬서 「오후 11시 ~ 다음 날 오전 4시」처럼 긴 시간도 한 줄에 들어가게 한다.
   const doneLines = serverRecruit
-    ? `${dateWithWeekday(serverRecruit.work_date)} · ${rowTimeText(serverRecruit)}\n${serverRecruit.place || ''}`
-    : `${dateWithWeekday(draft.workDate)} · ${draftTimeText(draft)}\n${draft.place}`;
+    ? `${dateWithWeekday(serverRecruit.work_date)}\n${rowTimeText(serverRecruit)}\n${serverRecruit.place || ''}`
+    : `${dateWithWeekday(draft.workDate)}\n${draftTimeText(draft)}\n${draft.place}`;
   useSpokenLines(step === 'done', ['품앗이 모집을 시작했습니다', doneWhen]);
+
+  // 완료 카드가 넘치면 위의 둥근 체크를 줄인다 (11/09 결정).
+  // 체크 + 할 일 + 날짜·시간·장소가 쓰는 높이는 늘 380px (보통: 체크 156 + 할 일 1줄 56 + 3줄 168).
+  // 글이 길어 줄이 늘면 늘어난 만큼 체크를 줄이고(최소 96), 그래도 모자라면 글자를 한 단계 작게(tight) 한다.
+  const doneRef = useRef(null);
+  const [doneIcon, setDoneIcon] = useState(DONE_ICON_MAX);
+  // tight는 「어떤 글」에서 줄였는지로 기억한다 — 글이 바뀌면 저절로 보통 크기부터 다시 잰다
+  const [tightFor, setTightFor] = useState(null);
+  const doneTight = tightFor === `${doneLines}|${serverRecruit?.task || draft.task}`;
+  useLayoutEffect(() => {
+    if (step !== 'done' || !doneRef.current) return;
+    const task = doneRef.current.querySelector('.recruit-done-task');
+    const when = doneRef.current.querySelector('.recruit-done-when');
+    if (!task || !when) return;
+    // scrollHeight가 아니라 칸 높이(clientHeight)로 잰다 — 48px 글자는 56px 줄보다 살짝 커서 scrollHeight가 63이 됨
+    const room = DONE_BLOCK - task.clientHeight - when.clientHeight;
+    if (room < DONE_ICON_MIN && !doneTight) { setTightFor(`${doneLines}|${serverRecruit?.task || draft.task}`); return; } // 글자를 줄인 뒤 다시 잰다
+    setDoneIcon(Math.min(DONE_ICON_MAX, Math.max(DONE_ICON_TIGHT_MIN, room)));
+  }, [step, doneLines, doneTight, serverRecruit?.task, draft.task]);
 
 
   return (
@@ -856,9 +882,15 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
         ) : null}
 
         {step === 'done' ? (
-          // RUN083 모집 완료 — 둥근 체크 176 · 제목 · 할 일 · 언제/어디 2줄 · 상태 알약 · 버튼 2개
-          <section className="help-form recruit-form recruit-done" data-geometry-lock>
-            <img className="recruit-done-icon" src={doneRoundCheck} alt="" />
+          // 11/09 완료 시안 — 둥근 체크 156 · 제목 · 할 일 · 날짜/시간/장소 3줄 · 상태 알약 · 버튼 2개
+          <section ref={doneRef} className={`help-form recruit-form recruit-done${doneTight ? ' is-tight' : ''}`} data-geometry-lock>
+            {/* 글이 길어 줄이 늘면 늘어난 높이만큼 체크가 작아져서, 상태 알약·버튼 자리는 그대로다 */}
+            <img
+              className="recruit-done-icon"
+              src={doneRoundCheck}
+              alt=""
+              style={{ width: doneIcon, height: doneIcon }}
+            />
             <AccessibleText className="recruit-done-title">품앗이 모집을 시작했어요</AccessibleText>
             <AccessibleText className="recruit-done-task">{serverRecruit?.task || draft.task}</AccessibleText>
             <AccessibleText className="recruit-done-when">{doneLines}</AccessibleText>
