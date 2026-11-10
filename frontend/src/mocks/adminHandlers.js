@@ -59,8 +59,9 @@ const accounts = [
     region_code: '46830', village_ids: [], mart_id: null, equipment_site_id: null, is_active: true, created_at: at(-28, '09:30:00') },
   { account_id: 'acc-head', login_id: 'head', password: 'head1234', display_name: '가상마을 이장님', role: 'VILLAGE_HEAD',
     region_code: null, village_ids: [V1], mart_id: null, equipment_site_id: null, is_active: true, created_at: at(-20, '14:00:00') },
+  // 11/10: 마트 담당자 마을 2곳 — 여러 마을 방문 만들기를 목 서버에서 시험
   { account_id: 'acc-mart', login_id: 'mart', password: 'mart1234', display_name: '가상마트 사장님', role: 'MART_STAFF',
-    region_code: null, village_ids: [V1], mart_id: 'MART-001', equipment_site_id: null, is_active: true, created_at: at(-20, '15:00:00') },
+    region_code: null, village_ids: [V1, V2], mart_id: 'MART-001', equipment_site_id: null, is_active: true, created_at: at(-20, '15:00:00') },
 ];
 const tokens = new Map();   // admin_token -> account_id
 
@@ -524,6 +525,53 @@ export const adminHandlers = [
 
   // API-MKT-10 주민별 수령 목록 (pickup_label · items · summary)
   // VITE_MOCK_PICKUP_LEGACY=true 이면 새 칸(request_id·submitted_at·member_*·category)을 빼 대비 화면(G4-05d)을 본다
+  // ── 11/10 방문 일정 만들기·고치기·취소 (서버 market_admin.py create_visits · update_visit 와 같은 규칙) ──
+  http.post(`${A}/market/visits`, async ({ request }) => {
+    const { acc, err } = auth(request, ['MART_STAFF', 'DEVELOPER']); if (err) return err;
+    const b = await request.json();
+    if (acc.role !== 'DEVELOPER' && acc.mart_id !== b.mart_id) return fail(403, 'PERMISSION_DENIED');
+    const ids = [...new Set(b.village_ids ?? [])];
+    if (!ids.length) return fail(422, 'VALIDATION_FAILED', null, [{ field: 'village_ids', reason: 'empty' }]);
+    if (ids.some((id) => !villages.some((v) => v.village_id === id))) return fail(404, 'RESOURCE_NOT_FOUND', ['찾는 마을이 없어요.']);
+    // 마감을 비우면 방문 2일 전 18시 (서버 default_order_deadline)
+    const [y, m, d] = b.visit_date.split('-').map(Number);
+    const two = new Date(Date.UTC(y, m - 1, d - 2));
+    const deadline = b.order_deadline_at
+      ?? `${two.getUTCFullYear()}-${String(two.getUTCMonth() + 1).padStart(2, '0')}-${String(two.getUTCDate()).padStart(2, '0')}T18:00:00+09:00`;
+    if (new Date(deadline) <= new Date()) return fail(422, 'VALIDATION_FAILED', ['마감 시각을 다시 확인해 주세요.']);
+    const made = ids.map((vid) => {
+      const v = { visit_id: `mkv_${Math.random().toString(16).slice(2, 14)}`, mart_id: b.mart_id, mart_name: b.mart_name ?? null,
+        village_id: vid, visit_date: b.visit_date, order_deadline_at: deadline, visit_status: 'OPEN',
+        arrival_time_text: b.arrival_time_text ?? null, pickup_place: b.pickup_place ?? null };
+      visits.push(v);
+      return v;
+    });
+    return HttpResponse.json({ visits: made.map((v) => ({ visit_id: v.visit_id, village_id: v.village_id, visit_date: v.visit_date,
+      mart_name: v.mart_name, arrival_time_text: v.arrival_time_text, pickup_place: v.pickup_place,
+      order_deadline_at: v.order_deadline_at, status: visitStatus(v) })) });
+  }),
+
+  http.patch(`${A}/market/visits/:id`, async ({ request, params }) => {
+    const { acc, err } = auth(request, ['MART_STAFF', 'DEVELOPER']); if (err) return err;
+    const v = visits.find((x) => x.visit_id === params.id);
+    if (!v) return fail(404, 'RESOURCE_NOT_FOUND', ['찾는 내용이 없어요.']);
+    if (acc.role !== 'DEVELOPER' && acc.mart_id !== v.mart_id) return fail(403, 'PERMISSION_DENIED');
+    const b = await request.json();
+    if (b.order_deadline_at != null) {
+      if (new Date(b.order_deadline_at) <= new Date()) return fail(422, 'VALIDATION_FAILED', ['마감 시각을 다시 확인해 주세요.']);
+      v.order_deadline_at = b.order_deadline_at;
+    }
+    if (b.arrival_time_text != null) v.arrival_time_text = b.arrival_time_text;   // null = 안 바꿈 (서버와 같음)
+    if (b.pickup_place != null) v.pickup_place = b.pickup_place;
+    if (b.visit_status === 'CANCELLED') {
+      if (!b.cancel_reason) return fail(422, 'VALIDATION_FAILED', null, [{ field: 'cancel_reason', reason: 'required_when_cancelled' }]);
+      v.visit_status = 'CANCELLED'; v.cancel_reason = b.cancel_reason;
+    } else if (b.visit_status) v.visit_status = b.visit_status;
+    return HttpResponse.json({ visit_id: v.visit_id, village_id: v.village_id, visit_date: v.visit_date, mart_name: v.mart_name,
+      arrival_time_text: v.arrival_time_text ?? null, pickup_place: v.pickup_place ?? null,
+      order_deadline_at: v.order_deadline_at, status: visitStatus(v) });
+  }),
+
   http.get(`${A}/market/visits/:id/pickup-list`, ({ request, params }) => {
     const { acc, err } = auth(request, ['MART_STAFF', 'VILLAGE_HEAD', 'DEVELOPER']); if (err) return err;
     const v = visits.find((x) => x.visit_id === params.id);

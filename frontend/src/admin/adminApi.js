@@ -122,6 +122,26 @@ export const updateAccount = (accountId, body) =>
 export const listMarketVisits = () => adminApi('/api/admin/market/visits');
 
 /**
+ * ✅ API-MKT-13 방문 일정(회차) 만들기 — MART_STAFF 만 (BE 261105 · 받는 곳 261109)
+ *   body { mart_id, mart_name, village_ids[], visit_date, arrival_time_text, pickup_place, order_deadline_at? }
+ *   · order_deadline_at 을 빼면 서버가 「방문 2일 전 18시」로 채운다. 넣을 때는 꼭 +09:00 (visitForm.seoulIso)
+ *   · village_ids 마다 방문이 하나씩 생기지만 받는 곳·시간은 하나뿐 → 화면은 마을마다 한 번씩 부른다
+ *   · 마감이 지금보다 앞이면 422 VALIDATION_FAILED
+ * → { visits[]{ visit_id, village_id, visit_date, mart_name, arrival_time_text, pickup_place, order_deadline_at, status } }
+ */
+export const createMarketVisit = (body) => adminApi('/api/admin/market/visits', { method: 'POST', body });
+
+/**
+ * ✅ API-MKT-14 방문 일정 고치기·취소 — MART_STAFF 만 (제작자 포함)
+ *   body 는 바뀐 칸만: { pickup_place?, arrival_time_text?, order_deadline_at? }
+ *   취소: { visit_status: 'CANCELLED', cancel_reason } — 이유가 없으면 422
+ *   ⚠ null 을 보내면 서버가 「안 바꿈」으로 본다 → 칸을 지울 때는 빈 글자('')
+ * → 만들기 응답의 visits[] 한 건 모양
+ */
+export const updateMarketVisit = (visitId, body) =>
+  adminApi(`/api/admin/market/visits/${visitId}`, { method: 'PATCH', body });
+
+/**
  * ✅ API-MKT-10 주민별 수령 목록
  * → { residents[]{ pickup_label, items[]{ item_id, product_name, requested_name, quantity, package_unit,
  *                                          status{code,label}, receipt_note } },

@@ -563,3 +563,120 @@ html:has(> body.adm-body) { background: #f7f6f2; }
   /* (5) 인쇄 제목도 화면과 같은 고딕(손질안: Jua 안 씀) */
   .adm-mb-print__top h1 { font-family: 'Noto Sans KR', sans-serif; font-weight: 800; }
 }
+
+/* ═════════════════════════════════════════════════════════════════════════════
+ * 11/10 방문 일정 만들기·고치기·취소 — Figma [G4화면] MB-05 · MB-05b · MB-06 (11/10 손질안)
+ *   adm-vf- 로 시작하는 것만 더한다. 지우면 화면 모양만 사라지고 다른 화면은 그대로.
+ * ═════════════════════════════════════════════════════════════════════════════ */
+/* 회색 바탕 보조 버튼 — Figma 「그만두기」·「게시판으로」·「이 방문 고치기」 */
+.adm-btn--soft { background: #efeee9; color: #2b2b2b; border-color: transparent; }
+.adm-btn--soft:hover { background: #e6e4de; }
+
+.adm-vf__state { font-size: 13px; font-weight: 700; color: var(--adm-point); }
+.adm-vf__alert { padding: 12px 16px; font-size: 14px; border: 1px solid #f0b4b4; background: #fdf1f1; color: #c62828; border-radius: 4px; }
+
+/* 왼쪽 입력 카드 + 오른쪽 키오스크 미리보기 (1440 기준 720 : 432) */
+.adm-vf__grid { display: grid; grid-template-columns: minmax(0, 1fr) 432px; gap: 24px; align-items: start; }
+.adm-vf__card { gap: 22px; padding: 28px; }
+.adm-vf__field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.adm-vf__label { font-size: 15px; font-weight: 700; color: #222; display: flex; align-items: baseline; gap: 8px; }
+.adm-vf__label-sub { font-size: 12px; font-weight: 400; color: var(--adm-muted); }
+
+/* 고칠 수 없는 칸 (회색 바탕) */
+.adm-vf__fixed {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 46px; padding: 0 16px; background: #f1f0ec; border: 1px solid var(--adm-line); border-radius: 4px;
+  font-size: 17px; color: #555;
+}
+.adm-vf__fixed small { font-size: 14px; color: #555; }
+
+/* 칸 아래 한 줄 — 왼쪽 안내 · 오른쪽 글자 수 */
+.adm-vf__below { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--adm-muted); }
+.adm-vf__below.is-error { color: var(--adm-red); }
+.adm-vf__below.is-warn { color: #8a6400; }
+.adm-vf__count { flex: none; }
+
+/* 방문 마을 체크 칩 */
+.adm-vf__villages { display: flex; flex-wrap: wrap; gap: 10px; }
+.adm-vf__villages .adm-choice { display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; font-size: 17px; border-radius: 4px; }
+.adm-vf__check {
+  width: 20px; height: 20px; border: 2px solid #9aa0a5; border-radius: 3px; display: inline-flex;
+  align-items: center; justify-content: center; font-size: 13px; color: #fff; flex: none;
+}
+.adm-vf__villages .adm-choice.is-on .adm-vf__check { background: var(--adm-point); border-color: var(--adm-point); }
+
+/* 방문일 — 날짜 칸 오른쪽에 요일 */
+.adm-vf__date { position: relative; display: block; }
+.adm-vf__date .adm-input { padding-right: 90px; }
+.adm-vf__date-day { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 14px; color: #555; pointer-events: none; }
+.adm-vf__date.is-error .adm-input, .adm-input.is-error { border: 2px solid var(--adm-red); background: #fff8f8; }
+
+.adm-vf__place { resize: vertical; min-height: 46px; line-height: 1.45; field-sizing: content; }   /* 글이 길면 칸이 늘어남(MB-05b 두 줄) */
+
+/* 마을별 받는 곳 · 시간 표 (마을 100 · 받는 곳 · 시간 236) */
+.adm-vf__table { display: grid; grid-template-columns: 96px minmax(0, 1fr) 236px; gap: 10px 12px; align-items: start; }
+.adm-vf__th { font-size: 12px; font-weight: 700; color: #555; }
+.adm-vf__td-name { font-size: 17px; font-weight: 700; color: var(--adm-point); line-height: 46px; }
+.adm-vf__td-name small { font-size: 12px; font-weight: 400; color: var(--adm-muted); }
+.adm-vf__td { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+
+/* 요청 마감 — 위아래 두 개 고르기 상자 */
+.adm-vf__deadline { display: flex; flex-direction: column; gap: 8px; }
+.adm-vf__radio {
+  display: flex; flex-direction: column; gap: 10px; width: 100%; text-align: left; font: inherit;
+  border: 1px solid var(--adm-line-strong); border-radius: 4px; background: #fff; padding: 14px 16px; cursor: pointer;
+}
+button.adm-vf__radio { flex-direction: row; align-items: center; gap: 14px; }
+.adm-vf__radio-btn { display: flex; align-items: center; gap: 14px; background: none; border: 0; padding: 0; font: inherit; text-align: left; cursor: pointer; }
+.adm-vf__radio.is-on { border: 1px solid var(--adm-line); border-left: 4px solid var(--adm-point); padding-left: 13px; }
+.adm-vf__radio.is-error { border: 2px solid var(--adm-red); background: #fdf1f1; }
+.adm-vf__radio.is-error strong, .adm-vf__radio.is-error small { color: var(--adm-red); }
+.adm-vf__dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #9aa0a5; flex: none; position: relative; }
+.adm-vf__radio.is-on .adm-vf__dot { border-color: var(--adm-point); }
+.adm-vf__radio.is-on .adm-vf__dot::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: var(--adm-point); }
+.adm-vf__radio.is-error .adm-vf__dot { border-color: var(--adm-red); }
+.adm-vf__radio.is-error .adm-vf__dot::after { background: var(--adm-red); }
+.adm-vf__radio-text { display: flex; flex-direction: column; gap: 2px; }
+.adm-vf__radio-text strong { font-size: 16px; color: var(--adm-point); }
+.adm-vf__radio:not(.is-on) .adm-vf__radio-text strong { color: #222; }
+.adm-vf__radio-text small { font-size: 13px; color: #555; }
+.adm-vf__manual { display: flex; gap: 10px; padding-left: 36px; }
+.adm-vf__manual .adm-input { max-width: 220px; }
+
+/* 오른쪽 — 키오스크 미리보기 */
+.adm-vf__side { gap: 12px; padding: 22px; }
+.adm-vf__side-title { margin: 0; font-size: 15px; font-weight: 700; color: #222; }
+.adm-vf__pv-wrap { display: flex; flex-direction: column; gap: 8px; }
+.adm-vf__pv-name { font-size: 12px; font-weight: 700; color: #555; }
+.adm-vf__pv { background: #eef5f0; border: 1px solid #cfe2d6; border-radius: 4px; padding: 18px 18px; display: flex; flex-direction: column; gap: 6px; }
+.adm-vf__pv strong { font-size: 22px; color: var(--adm-point); font-weight: 800; }
+.adm-vf__pv span { font-size: 16px; font-weight: 700; color: #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adm-vf__pv.is-long span { color: var(--adm-red); }
+.adm-vf__side-note { margin: 0; font-size: 13px; color: #555; }
+.adm-vf__side-note.is-error { color: var(--adm-red); }
+
+/* 아래 버튼 줄 — 왼쪽 [이 방문 취소하기] · 안내 글 · [그만두기] [저장] */
+.adm-vf__foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.adm-vf__foot-note { margin-right: auto; font-size: 14px; color: #555; }
+.adm-vf__foot-note.is-error { color: var(--adm-red); }
+.adm-vf__cancel {
+  background: none; border: 0; padding: 8px 4px; font: inherit; font-size: 15px; font-weight: 700;
+  color: var(--adm-red); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.adm-vf__cancel + .adm-vf__foot-note { margin-left: 20px; }
+
+/* 취소 확인 팝업 */
+.adm-vf__modal-lead { margin: 0; font-size: 16px; font-weight: 700; }
+.adm-vf__modal-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: #333; }
+.adm-vf__modal-list .is-warn { color: #b4470c; font-weight: 700; }
+.adm-vf__reason { resize: vertical; min-height: 64px; }
+
+/* 게시판 제목 줄 · 방문 없음 상태의 버튼 */
+.adm-mb-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+
+@media (max-width: 1100px) {
+  .adm-vf__grid { grid-template-columns: 1fr; }
+  .adm-vf__table { grid-template-columns: 1fr; }
+  .adm-vf__th { display: none; }
+  .adm-vf__td-name { line-height: 1.4; }
+}

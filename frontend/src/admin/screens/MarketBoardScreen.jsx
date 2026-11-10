@@ -9,9 +9,13 @@
 //   API: MKT-08 방문 목록 1번 + MKT-10 pickup-list (이번 방문 · 다음 방문) — 새 API 없음
 //   회신·수령 화면(MarketVisitScreen · MarketReceiptsScreen)은 지우지 않고 라우트만 끊었다(PM: 코드는 그대로, 안 보이게).
 //   [수령 기록으로] · [지난 방문 기록 →](MB-05 보류)은 만들지 않는다.
+//   · 11/10: 제목 줄 [인쇄하기] 왼쪽에 [이 방문 고치기] · [방문 일정 만들기] (마트 담당자만 · Figma MB-01 손질안)
+//            방문이 하나도 없을 때도 [방문 일정 만들기] — 처음 쓰는 사장님이 여기서 시작한다
 // ─────────────────────────────────────────────────────────────────────────────
 import { useEffect, useMemo, useState } from 'react';
 import { getPickupList, listMarketVisits } from '../adminApi';
+import { can, useAdmin } from '../adminContext';
+import { canEditVisit } from '../visitForm';
 import { martDisplayName, textMatch, todaySeoul } from '../adminFormat';
 import { navigate } from '../adminRoutes';
 import { Badge, Button, Modal, useAsync } from '../AdminUi';
@@ -26,6 +30,10 @@ const VIEW_TITLE = { item: '가져올 물건', resident: '주민별 꾸러미' }
 
 export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
   const view = viewParam === 'resident' ? 'resident' : 'item';   // 주소 ?view=resident 로 새로고침해도 유지
+  const { perms } = useAdmin();
+  // 방문 일정 만들기·고치기 = market_visit_manage(마트 담당자·제작자). 만들기는 마트가 정해진 계정만(제작자는 mart_id 없음)
+  const canManage = can(perms, 'market_visit_manage');
+  const canCreate = canManage && Boolean(perms?.scope?.mart_id);
 
   // 방문 목록 → 칩 두 개(이번 방문 · 같은 마트 다음 방문)는 오늘 기준으로 고정하고, 보고 있는 방문만 주소로 바꾼다
   //   (Figma MB-03: 다음 방문을 보고 있어도 「이번 방문」 칩은 그대로, 「다음 방문」 칩이 선택됨)
@@ -106,7 +114,10 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
   if (!current) {
     return (
       <div className="adm-stack">
-        <p className="adm-state">예정된 방문이 없어요.</p>
+        <div className="adm-state adm-mb-empty">
+          <p>{canCreate ? '예정된 방문이 없어요. 방문 일정을 만들면 키오스크 공동구매가 열려요.' : '예정된 방문이 없어요.'}</p>
+          {canCreate && <Button onClick={() => navigate('/admin/market/visits/new')}>방문 일정 만들기</Button>}
+        </div>
         <div><Button tone="ghost" onClick={() => navigate('/admin/market/list')}>목록으로</Button></div>
       </div>
     );
@@ -127,6 +138,10 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
           <VisitStatusBadge status={current.status} />
           <span className="adm-grow" />
           <Button tone="ghost" onClick={() => navigate('/admin/market/list')}>목록으로</Button>
+          {canManage && canEditVisit(current) && (
+            <Button tone="soft" onClick={() => navigate(`/admin/market/visits/${current.visit_id}/edit`)}>이 방문 고치기</Button>
+          )}
+          {canCreate && <Button onClick={() => navigate('/admin/market/visits/new')}>방문 일정 만들기</Button>}
           <Button tone="secondary" disabled={isOpen} title={isOpen ? '인쇄는 마감 뒤에 할 수 있어요' : undefined}
             onClick={() => window.print()}>인쇄하기</Button>
         </div>

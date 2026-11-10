@@ -12,6 +12,8 @@
 //   /admin/market/list                  MA-SC-09a 마트 방문 목록 (G4-03) — 게시판 [목록으로]에서만 들어옴
 //   /admin/market/visits/<id>           마트 준비 게시판 — 그 방문 (?view=resident 이면 주민별 꾸러미 MB-02)
 //   /admin/market/visits/<id>/receipts  옛 수령 기록(09c) 주소 → 게시판으로 돌려보냄 (PM v3: 회신·수령 숨김, 코드는 그대로)
+//   /admin/market/visits/new            MB-05 방문 일정 만들기 (11/10 · 마트 담당자만)
+//   /admin/market/visits/<id>/edit      MB-06 방문 일정 고치기 · 방문 취소 (11/10 · 마트 담당자만)
 //   /admin/members (?village=)          회원 목록 (마을별 탭)
 //   /admin/members/new                  회원 등록
 //   /admin/members/<id>                 회원 상세 (?unlock=1 → 잠금 해제 팝업)
@@ -29,6 +31,8 @@ export function parseRoute(pathname = window.location.pathname, search = window.
   const [, first, second, third, fourth] = parts;
   if (!first) return { name: 'home', params: {}, query };
   if (first === 'market' && second === 'visits' && third) {
+    if (third === 'new' && !fourth) return { name: 'marketVisitNew', params: {}, query };            // 11/10 MB-05
+    if (fourth === 'edit') return { name: 'marketVisitEdit', params: { visitId: third }, query };    // 11/10 MB-06
     if (fourth === 'receipts') return { name: 'marketReceipts', params: { visitId: third }, query };
     if (!fourth) return { name: 'marketVisit', params: { visitId: third }, query };
   }
@@ -61,7 +65,7 @@ export function navigate(to, { replace = false } = {}) {
  * 여기에 없는 값(서버가 새로 추가한 메뉴)도 이름 그대로 흐리게 보여 준다.
  */
 export const MENU_DEFS = {
-  market_dashboard: { label: '마트', path: '/admin/market', routes: ['market', 'marketList', 'marketVisit', 'marketReceipts'] },
+  market_dashboard: { label: '마트', path: '/admin/market', routes: ['market', 'marketList', 'marketVisit', 'marketReceipts', 'marketVisitNew', 'marketVisitEdit'] },
   members: { label: '회원', path: '/admin/members', routes: ['members', 'memberNew', 'memberDetail'] },
   info_change_requests: { label: '잠금 해제', path: '/admin/unlock-requests', routes: ['unlockRequests'] },
   accounts: { label: '권한 관리', path: '/admin/accounts', routes: ['accounts'] },   // 🆕 제작자 메뉴(백엔드 추가 후)
@@ -103,6 +107,8 @@ export function canOpenRoute(routeName, perms) {
   const item = menuItems(perms).find((m) => m.routes.includes(routeName));
   if (!item) return false;
   if (routeName === 'memberNew' && !perms?.actions?.includes('member_register')) return false;
+  // 방문 일정 만들기·고치기는 market_visit_manage(마트 담당자·제작자)만 — 이장님은 보기만
+  if (['marketVisitNew', 'marketVisitEdit'].includes(routeName) && !perms?.actions?.includes('market_visit_manage')) return false;
   return true;
 }
 

@@ -1,0 +1,20 @@
+---
+description: 관리자 마트 방문 일정 만들기·고치기·취소 규칙 (Figma MB-05·05b·06 · 11/10)
+globs: frontend/src/admin/**
+alwaysApply: false
+---
+# 관리자 마트 방문 일정 만들기·고치기·취소 (MB-05 · MB-05b · MB-06)
+
+- 게시판(MB-01~04)은 주문을 보기만 하는 화면 그대로다. 방문 일정 만들기·고치기·취소만 따로 화면(VisitEditScreen.jsx)에서 한다.
+- 주소: /admin/market/visits/new (만들기) · /admin/market/visits/<id>/edit (고치기 · 아래 [이 방문 취소하기]).
+- 권한: perms.actions 에 market_visit_manage 가 있을 때만(마트 담당자·제작자). 만들기는 perms.scope.mart_id 가 있어야 한다(제작자는 고치기·취소만).
+- 버튼 자리: 게시판 제목 줄 [인쇄하기] 왼쪽 [이 방문 고치기] · [방문 일정 만들기], 방문 목록 제목 줄 [방문 일정 만들기], 방문이 없을 때 빈 화면에도 [방문 일정 만들기].
+- 계산은 admin/visitForm.js(테스트 visitForm.test.js)에만 둔다. 화면 파일에서 날짜·마감을 따로 계산하지 않는다.
+- POST 는 마을마다 한 번씩 보낸다(서버는 받는 곳·시간을 하나만 받음). 중간에 실패하면 만들어진 마을은 다시 보내지 않는다.
+- 마감 자동 = order_deadline_at 을 보내지 않음(서버가 방문 2일 전 18시). 직접 정할 때는 꼭 +09:00 을 붙인다.
+- PATCH 는 바뀐 칸만. 칸을 지울 때는 null 이 아니라 빈 글자('') — 서버는 null 을 「안 바꿈」으로 본다.
+- 취소 = visit_status CANCELLED + cancel_reason(필수). 확인 팝업에서 이유를 받는다. 방문 완료·취소된 방문은 고치기 화면을 열지 않는다.
+- 받는 곳 100자 넘으면 막음 · 시간 12자 넘으면 노란 안내만 · 받는 곳·시간이 키오스크 한 줄(약 21자)을 넘으면 미리보기 빨간 글.
+- 화면 글자에 개발용 영어 칸 이름(village_ids · pickup_place 등)을 쓰지 않는다(11/10 손질 규칙).
+- 새 CSS 는 admin.css 맨 끝 「11/10 방문 일정」 구역에 adm-vf- 이름으로만 더한다.
+- 방문 목록 응답(MKT-08)에 마을이 없어서 고치기 화면의 마을 칸은 visit.village_name 이 오거나 담당 마을이 1곳일 때만 보인다(BE 요청).

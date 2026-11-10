@@ -9,6 +9,7 @@
 //             403 「이 계정으로는 마트 방문을 볼 수 없어요. 마트 담당 계정으로 로그인해 주세요.」
 //             그 밖 「방문 일정을 불러오지 못했어요.」 [다시 시도] · 401 은 AdminApp 이 08a 로 보냄
 import { listMarketVisits } from '../adminApi';
+import { can, useAdmin } from '../adminContext';
 import { formatVisitShort, martDisplayName, splitVisitSections, todaySeoul } from '../adminFormat';
 import { navigate } from '../adminRoutes';
 import { Button, useAsync } from '../AdminUi';
@@ -16,6 +17,9 @@ import { VisitStatusBadge } from './marketParts';
 
 export default function MarketScreen() {
   const visits = useAsync(() => listMarketVisits(), []);
+  const { perms } = useAdmin();
+  // 11/10: 마트 담당자는 목록에서도 방문 일정을 만들 수 있다 (MB-05)
+  const canCreate = can(perms, 'market_visit_manage') && Boolean(perms?.scope?.mart_id);
   const list = visits.data?.visits ?? [];
   const sec = splitVisitSections(list, todaySeoul());
 
@@ -25,6 +29,7 @@ export default function MarketScreen() {
         <h1 className="adm-page-title">마트 방문</h1>
         <span className="adm-grow" />
         <Button tone="secondary" onClick={visits.reload} disabled={visits.loading}>새로고침</Button>
+        {canCreate && <Button onClick={() => navigate('/admin/market/visits/new')}>방문 일정 만들기</Button>}
       </div>
       <p className="adm-muted adm-small">줄을 누르면 그 방문의 가져올 물건을 봐요. 오늘 · 다가오는 방문 · 지난 방문은 이 컴퓨터 날짜로 나눠요.</p>
 
