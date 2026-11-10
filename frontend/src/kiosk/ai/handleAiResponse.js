@@ -14,6 +14,7 @@ import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLO
 import { clearSignupDraft } from '../signup/signupDraft'; // 회원가입 입력 지우기 (메뉴 [회원가입] 버튼과 같은 함수)
 import { readMarketCart, saveMarketCart } from '../../marketCart';
 import { runVoiceNav } from '../menu/voiceNav'; // [뒤로]·[처음으로] 버튼과 같은 이동
+import { aiLeaveTarget } from '../../draftGuard'; // 쓰던 내용이 있으면 버튼처럼 F-02(나갈까요?)부터
 import { changeVolume } from '../speech/volume'; // 메뉴 소리 −/+ 와 같은 함수
 let endStarted = false;
 
@@ -51,8 +52,18 @@ function ruleFor(screen) {
   return found || null;
 }
 
+// AI 가 고른 화면으로 옮긴다. 쓰던 모집·장바구니가 있고 그 구역 밖으로 나가면 F-02(나갈까요?)를 먼저 띄운다.
+// 왜(FE-F12 11/10): 버튼 [처음으로 가기]·[내 정보]는 묻는데 말로 「공지 보여줘」 하면 묻지 않고 옮겨, 쓰던 내용이 몰래 사라졌다.
+// [나가기]를 고르면 AI 가 고른 화면(target)으로 가므로 최종 화면은 AI 와 같다. [계속 작성]이면 쓰던 화면에 남고,
+// 다음 대화 때 지금 화면(screen)을 같이 보내므로 AI 도 남은 화면을 안다.
+// F-02 를 띄울 때는 keepAudio 를 넘기지 않는다 → AI 답(「공지로 갈게요」) 소리를 끊고 F-02 안내를 읽는다.
+function aiGo(target, audio) {
+  const to = aiLeaveTarget(getScreenFromUrl(), target);
+  goToScreen(to, to === 'F-02' && target !== 'F-02' ? {} : audio);
+}
+
 function goInternal(figmaOrCode, audio) {
-  goToScreen(resolveScreen(figmaOrCode), audio);
+  aiGo(resolveScreen(figmaOrCode), audio);
 }
 
 function readStoredDraft() {
@@ -80,7 +91,7 @@ function goMemberScreen(target, audio) {
     goIfMember(target, audio);
     return getScreenFromUrl();
   }
-  goToScreen(target, audio);
+  aiGo(target, audio);
   return getScreenFromUrl();
 }
 
@@ -103,14 +114,14 @@ function openHelpDetail(res, audio) {
   // 번호가 있으면 상세가 그 모집을 바로 읽는다.
   if (pick.id) {
     window.sessionStorage.setItem(HELP_ID_KEY, pick.id);
-    goToScreen('E-07', audio);
+    aiGo('E-07', audio);
     return getScreenFromUrl();
   }
   // 목록 문장만 있으면 함께하기 목록이 같은 할 일·날짜를 찾아 상세로 연다.
   writeAiHandoff({ load: 'helpApplyDetail', task: pick.task, workDate: pick.workDate });
   // 목록이 신호를 받자마자 상세로 넘어가므로, 보내기 전에 지금 화면을 본다.
   if (getScreenFromUrl() !== 'E-06') {
-    goToScreen('E-06', audio);
+    aiGo('E-06', audio);
     return getScreenFromUrl();
   }
   emit(HELP_APPLY_DETAIL, pick);
@@ -125,7 +136,7 @@ function openHelpAlready(audio) {
     emit(HELP_APPLY_ALREADY);
     return current;
   }
-  goToScreen(window.sessionStorage.getItem(HELP_ID_KEY) ? 'E-07' : 'E-06', audio);
+  aiGo(window.sessionStorage.getItem(HELP_ID_KEY) ? 'E-07' : 'E-06', audio);
   return getScreenFromUrl();
 }
 
@@ -290,7 +301,7 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
   if (target === 'W-02') {
     const programId = field(res, 'focusRecordId');
     if (!programId) {
-      goToScreen('W-01', audio);
+      aiGo('W-01', audio);
       return getScreenFromUrl();
     }
     window.sessionStorage.setItem(WELFARE_ID_KEY, String(programId));
@@ -348,7 +359,7 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
     if (cart.pickCategory) saveMarketCart({ ...cart, pickCategory: '' });
     window.dispatchEvent(new CustomEvent('kiosk-market-pick-back'));
   }
-  goToScreen(target, audio);
+  aiGo(target, audio);
   return getScreenFromUrl();
 }
 

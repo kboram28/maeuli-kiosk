@@ -1,8 +1,10 @@
+import { useEffect } from 'react';
 import { recruitScreenStep } from '../recruitSteps';
 import AccessibleText from '../AccessibleText';
 import { useSpokenLines } from '../kiosk/speech/announce';
 import { discardUnsaved, readLeaveFrom, readLeaveTo } from '../draftGuard';
 import { goToScreen } from '../screenFlow';
+import { setLeaveAnswerHandler } from '../kiosk/menu/voiceNav'; // 말 「네·나갈래」「아니·계속 쓸래」
 import CommonUiLayer from './CommonUiLayer';
 import HelpPress from './HelpPress';
 import HelpRecruitScreen from './HelpRecruitScreen';
@@ -13,12 +15,15 @@ export const LEAVE_TITLE = '작성하던 내용을 그만둘까요?';
 export const LEAVE_GUIDE = '나가면 입력한 내용이 지워져요.';
 
 function LeaveOverlay({ onStay, onLeave }) {
+  // 말로 대답해도 버튼과 같은 함수를 부르게 등록한다. 창이 닫히면 해제(FE-F12 11/10)
+  useEffect(() => setLeaveAnswerHandler({ stay: onStay, leave: onLeave }), [onStay, onLeave]);
   // 이 화면은 팝업 자체가 본문이다. 열릴 때 제목과 안내만 읽는다.
   // 문구는 PM 11/10(UX-009 v30 21행) — [처음으로 가기]·[뒤로]·[내 정보]·장바구니 모두 이 창을 같이 쓴다
   useSpokenLines(true, [LEAVE_TITLE, LEAVE_GUIDE]);
   return (
     <CommonUiLayer>
-      <div className="home-modal common-ui-popup" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="leave-title">
+      {/* data-voice-allowed: 이 창이 떠 있어도 듣기를 멈추지 않는다 — 「네·나갈래」「아니·계속 쓸래」로 대답하게(FE-F12 11/10) */}
+      <div className="home-modal common-ui-popup" data-geometry-lock data-voice-allowed role="dialog" aria-modal="true" aria-labelledby="leave-title">
         <AccessibleText id="leave-title" className="home-modal-title">{LEAVE_TITLE}</AccessibleText>
         <AccessibleText className="home-modal-guide">{LEAVE_GUIDE}</AccessibleText>
         <div className="common-modal-actions">
