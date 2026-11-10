@@ -26,7 +26,7 @@ from app.core.app_config import get_config_bool
 from app.core.db import get_session
 from app.core.errors import AppError
 from app.core.kiosk import require_member, require_valid_session
-from app.core.time import now_kst, weekday_label
+from app.core.time import now_kst, to_kst_iso, weekday_label
 from app.models.mvp import MarketCart, MarketCartItem, MarketProduct, MarketVisit
 
 
@@ -70,7 +70,7 @@ class VisitOut(BaseModel):
     visit_date: date
     arrival_time_text: str | None
     pickup_place: str | None = None  # [백엔드 추가] 261109 — FE 요청: 받는 곳
-    order_deadline_at: datetime
+    order_deadline_at: str  # [백엔드 수정] 261110 — FE 요청: 관리자 API처럼 KST ISO(+09:00)로 통일
     status: StatusOut
     # ↓ 모델 호환용 (기존 이름)
     mart_id: str | None = None
@@ -185,7 +185,7 @@ def visit_out(v: MarketVisit) -> VisitOut:
     return VisitOut(
         visit_id=v.visit_id, mart_name=v.mart_name, visit_date=v.visit_date,
         arrival_time_text=v.arrival_time_text, pickup_place=v.pickup_place,
-        order_deadline_at=v.order_deadline_at,
+        order_deadline_at=to_kst_iso(v.order_deadline_at),
         status=visit_status(v),
         mart_id=v.mart_id, village_id=v.village_id, visit_status=v.visit_status,
         cancel_reason=v.cancel_reason)

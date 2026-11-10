@@ -36,7 +36,7 @@ from app.core.db import get_session
 from app.core.drafts import load_draft, save_draft
 from app.core.errors import AppError, validation_failed
 from app.core.kiosk import require_member
-from app.core.time import weekday_label
+from app.core.time import to_kst_iso, weekday_label
 from app.models.mvp import (
     MarketCart,
     MarketCartItem,
@@ -94,7 +94,7 @@ class VisitGroupOut(BaseModel):
     # [백엔드 추가] 261109 — FE 요청(신청내역 맨 위 줄: 받는 날·곳·시간)
     arrival_time_text: str | None = None
     pickup_place: str | None = None
-    order_deadline_at: datetime | None = None
+    order_deadline_at: str | None = None  # [백엔드 수정] 261110 — FE 요청: 관리자 API처럼 KST ISO(+09:00)로 통일
     status: StatusOut | None
     request_count: int                       # 이 방문일 주문 건수
     items: list[RequestItemOut]
@@ -313,7 +313,7 @@ async def my_market_requests(visit_id: str | None = None,
             visit_date=v.visit_date if v else None,
             arrival_time_text=v.arrival_time_text if v else None,
             pickup_place=v.pickup_place if v else None,
-            order_deadline_at=v.order_deadline_at if v else None,
+            order_deadline_at=to_kst_iso(v.order_deadline_at) if v else None,
             status=visit_status(v) if v else None,
             request_count=len(groups[vid]), items=items, expected_total=_total(items)))
     return MyMarketRequestsOut(total_request_count=total, visits=result)
