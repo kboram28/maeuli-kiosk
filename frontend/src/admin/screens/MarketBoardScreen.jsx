@@ -17,8 +17,7 @@ import { navigate } from '../adminRoutes';
 import { Badge, Button, Modal, useAsync } from '../AdminUi';
 import {
   bagText, boardCounts, boardProductRows, boardResidentCards, cardPreview, formatDeadline, lateOrders, pageOf,
-  pickBoardVisits, POPUP_LINES_PER_PAGE, qtyText, shortDate, visitChipText, visitPlace,
-} from '../marketBoard';
+  pickBoardVisits, POPUP_LINES_PER_PAGE, qtyText, shortDate, visitChipText, visitPlace, orderTimesSummary } from '../marketBoard';
 import { Choice, VisitStatusBadge } from './marketParts';
 import MarketPrintSheet from './MarketPrintSheet';
 
@@ -325,7 +324,10 @@ function ResidentCards({ pageData, open, setPage, pickedKey, onPick, empty, onCl
                 <span className="adm-grow" />
                 <Badge tone="green">{`물건 ${c.lines.length}가지`}</Badge>
               </div>
-              <span className="adm-mb-card__sub">{[`주문 ${c.orderCount}건`, ...c.orderTimes].join(' · ')}</span>
+              {/* 주문 시각은 한 줄만(3건부터 처음~마지막) — 전체 시각은 마우스를 올리거나 팝업에서 */}
+              <span className="adm-mb-card__sub" title={[`주문 ${c.orderCount}건`, ...c.orderTimes].join(' · ')}>
+                {[`주문 ${c.orderCount}건`, orderTimesSummary(c.orderTimes)].filter(Boolean).join(' · ')}
+              </span>
               <hr className="adm-mb-card__line" />
               {shown.map((l) => (
                 <div key={l.key} className="adm-mb-card__item">

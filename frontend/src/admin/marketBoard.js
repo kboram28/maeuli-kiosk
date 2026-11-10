@@ -45,6 +45,17 @@ export function formatShortTime(iso) {
   return p ? `${pad(p.month)}/${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}` : '';
 }
 
+/**
+ * 11/10: 주민 카드 한 줄용 주문 시각 — 2개까지는 다 쓰고, 3개부터는 「처음 ~ 마지막」으로 줄인다.
+ * (예전에는 7건이면 두 줄로 꺾여 물건 줄이 밀리고 「모두 보기」가 잘렸다. 팝업에서는 전부 보여 준다)
+ *   ['10/30 13:54','10/30 15:07','11/02 14:11'] → '10/30 13:54 ~ 11/02 14:11'
+ */
+export function orderTimesSummary(times = []) {
+  const list = times.filter(Boolean);
+  if (list.length <= 2) return list.join(' · ');
+  return `${list[0]} ~ ${list[list.length - 1]}`;
+}
+
 /** 마감 시각 → '11/03(화) 18:00'. 값 없으면 '' (11/04부터 관리자 API가 항상 줌 — 옛 응답 대비) */
 export function formatDeadline(iso) {
   if (!iso) return '';

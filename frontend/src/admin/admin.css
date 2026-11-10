@@ -538,3 +538,28 @@ button.adm-kpi:hover { background: var(--adm-point-soft); border-color: var(--ad
 .adm-login { background: #f7f6f2; }
 .adm-nav.is-active { font-weight: 700; }
 .adm-empty__icon { background: #f4f3ef; }
+
+/* ── 11/10 수정 ───────────────────────────────────────────────────────────────
+ * (1) 주민 카드: 주문 시각 줄이 두 줄로 꺾이면 카드(높이 220 고정) 안 물건 줄이 밀려
+ *     「외 N가지 · 모두 보기」가 잘렸다 → 시각 줄은 언제나 한 줄, 넘치면 … */
+.adm-mb-card .adm-mb-card__sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 17px; }
+
+/* (2) 인쇄: 예전엔 종이 여백 0 + 첫 장 위쪽에만 안쪽 여백 → 2쪽부터 표가 종이 맨 위에 붙었다.
+ *     Figma 는 A4 한 장 틀이라 이 문제가 안 보였음. 여백을 종이(@page)에 주면 모든 쪽이 같은 자리에 찍힌다. */
+@media print {
+  @page { size: A4 portrait; margin: 12mm 12mm 14mm; }
+  .adm-mb-print { width: auto; padding: 0; }
+  .adm-mb-print h2 { break-after: avoid; page-break-after: avoid; }      /* 제목만 쪽 끝에 홀로 남지 않게 */
+  .adm-mb-print__foot, .adm-mb-print__info { break-inside: avoid; }
+}
+
+/* (3) 키오스크 공통 :root 배경(무대색 진한 녹색 #16241E)이 관리자 화면 밖으로 비치지 않게.
+ *     인쇄가 2쪽으로 넘어가면 이 배경이 2쪽 아래에 검은 덩어리로 찍혔다. 관리자 화면(body.adm-body)일 때만 덮는다. */
+html:has(> body.adm-body) { background: #f7f6f2; }
+@media print { html:has(> body.adm-body) { background: #fff !important; } }
+@media print {
+  /* (4) 합계 줄(tfoot)은 표 맨 끝에 한 번만 — 기본값이면 쪽이 넘어갈 때마다 쪽 끝에 되풀이돼 「합계」가 표 중간에 찍혔다 */
+  .adm-mb-print__table tfoot { display: table-row-group; }
+  /* (5) 인쇄 제목도 화면과 같은 고딕(손질안: Jua 안 씀) */
+  .adm-mb-print__top h1 { font-family: 'Noto Sans KR', sans-serif; font-weight: 800; }
+}
