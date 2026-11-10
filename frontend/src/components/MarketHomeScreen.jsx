@@ -68,6 +68,8 @@ import { AI_REPLY, BUSY, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK,
 import { goToScreen } from '../screenFlow';
 import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
+// 왜(INT-007 11/10): 옛 주문 줄을 새 주문으로 세지 않는 확인을 화면 밖에서 시험한다.
+import { findSavedOrder, orderKeys } from '../kiosk/market/savedOrder';
 import usePressFeedback from '../usePressFeedback';
 import HelpPress from './HelpPress';
 import MarketLineCard from './MarketLineCard';
@@ -214,27 +216,6 @@ function historyRows(groups, item) {
   return [...active].sort(
     (a, b) => Number(isExtraHistoryItem(a)) - Number(isExtraHistoryItem(b)),
   );
-}
-
-// 저장 실패 뒤 내 주문에서 찾을 줄. 보내기 직전 장바구니로 만든다.
-// 실서버 내 주문 품목에는 product_id 가 없어 상품 이름(product_name)으로도 맞춘다.
-function orderKeys(lines, extraName) {
-  return [
-    ...lines.map((line) => ({ productId: line.product.product_id, name: line.product.product_name })),
-    ...(extraName ? [{ productId: null, name: extraName }] : []),
-  ];
-}
-
-// 같은 방문에 보낸 줄이 모두 있으면 저장된 것으로 본다. 취소된 줄은 세지 않는다.
-function findSavedOrder(data, visitId, keys) {
-  const group = (data?.visits ?? data?.requests ?? []).find((item) => item.visit_id === visitId);
-  if (!group || !keys.length) return null;
-  const rows = (group.items || []).filter((row) => !isCancelledHistoryItem(row));
-  const has = (key) => rows.some((row) => (
-    (key.productId && row.product_id === key.productId)
-    || (key.name && (row.product_name === key.name || row.requested_name === key.name))
-  ));
-  return keys.every(has) ? group : null;
 }
 
 // ── 신청내역(D-06) PM b안 (11/06) — Figma S-24t1~t4 · 주문 고치기 S-24e1~e6 ──
@@ -588,6 +569,9 @@ function HistoryPanel({
         aria-modal="true"
         aria-labelledby="market-record-title"
         data-voice-allowed
+        // 왜(FE-F17 11/10): 신청내역은 팝업이 아니라 화면이다. 이 표시가 없으면 카드 안을 한 번 누른 뒤
+        // SessionTimeout이 「다른 팝업이 떠 있음」으로 보고 무응답 시간을 세지 않아 세션이 끝나지 않았다(운영 재현 10:19).
+        data-allow-idle
         inert={locked ? '' : undefined}
       >
         <AccessibleText id="market-record-title" className="market-record-title">
@@ -1700,6 +1684,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     if (isSubmittingRef.current || !visit || (!lines.length && !hasExtra)) return;
     // 왜(UX-018·FE-F13 11/02): [나중에 하기]로 닫은 주문이 저장됐는지 아직 모르면, 다시 보내기 전에 저장 확인부터 한다.
     //      확인 순서는 [다시 확인하기]와 같다(조회 → 없을 때만 같은 cart_id 로 한 번 다시 보냄).
+    // 왜(INT-007 11/10): 이 경로도 recheckOrder 를 쓰므로, 적어 둔 옛 줄 번호는 새 주문으로 세지 않는다.
     const unsure = pendingRef.current;
     if (unsure?.kind === 'order' && unsure.visitId === visit.visit_id) { await recheckOrder(); return; }
     isSubmittingRef.current = true;
@@ -1731,7 +1716,11 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       const extraName = MARKET_EXTRA_ON
         ? (String(saved.memoName || '').trim() || String(saved.memo || '').trim())
         : '';
-      pending = { kind: 'order', cartId, visitId: visit.visit_id, keys: orderKeys(lines, extraName) };
+      // 왜(INT-007 11/10): 보내기 전에 있던 줄 번호를 적어 둔다. 이 조회가 실패하면 아직 주문을 보내지 않았으므로 저장 확인이 아니다.
+      const before = await getMyMarketRequests({ visit_id: visit.visit_id });
+      const beforeGroup = (before?.visits ?? before?.requests ?? []).find((item) => item.visit_id === visit.visit_id);
+      const beforeIds = (beforeGroup?.items || []).map((row) => row.item_id).filter(Boolean);
+      pending = { kind: 'order', cartId, visitId: visit.visit_id, keys: orderKeys(lines, extraName), beforeIds };
       try {
         // 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 주문 직전에 숨은 줄을 다시 확인한다.
         const latest = await getMarketCart(visit.visit_id);
@@ -1936,7 +1925,13 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     setBusy(true);
     setSaveFail({ checking: true });
     const out = await recheckSave({
-      check: async () => findSavedOrder(await getMyMarketRequests(), pending.visitId, pending.keys),
+      // 왜(INT-007 11/10): 이 방문만 다시 읽고, 보내기 전에 적어 둔 줄은 뺀 뒤 새 줄만 저장됨으로 본다.
+      check: async () => findSavedOrder(
+        await getMyMarketRequests({ visit_id: pending.visitId }),
+        pending.visitId,
+        pending.keys,
+        pending.beforeIds,
+      ),
       resend: async () => {
         const remote = await getMarketCart(pending.visitId);
         await dropHiddenCartLines(remote);

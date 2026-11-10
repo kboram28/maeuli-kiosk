@@ -2,8 +2,31 @@
 // 왜: AI 가 화면을 모르면 지자체 공지(C-06)를 보다가 이장 공지(C-07)로 넘어가도 「첫 번째 거」를 지자체 목록에서 센다.
 //     터치로 화면을 바꿨거나 「뒤로 가」를 프론트가 먼저 처리한 경우에도 AI 가 기다리던 질문을 지울 수 있게 매번 보낸다.
 // BE 요청 필드(app/api/ai.py ChatRequest, 10/29~): screen · focus_record_id · focus_version_no
+//   · visible_ids · page · page_count (11/10 AI 요청)
 import { NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSession';
 import { getScreenFromUrl } from '../../screenFlow';
+
+// 쪽 넘기기 목록 화면. 나중에 장터·품앗이를 여기에 더한다.
+export const VISIBLE_LIST_SCREENS = ['C-06', 'C-07', 'W-01'];
+
+// 지금 쪽 넘기기 목록 화면이 알려 준 「이번 쪽에 보이는 항목」. 한 번에 한 화면만.
+// sessionStorage 에 두지 않는다. 새로고침하면 화면이 다시 알려 준다.
+let visibleList = null; // { screen, ids: string[], page: number(1부터), pageCount: number }
+
+/** 목록 화면이 이번 쪽 항목을 알려 준다. ids 는 화면 위→아래 순서 */
+export function setVisibleList({ screen, ids, page, pageCount }) {
+  visibleList = {
+    screen,
+    ids: Array.isArray(ids) ? ids.map(String) : [],
+    page,
+    pageCount,
+  };
+}
+
+/** 목록 화면이 사라질 때(언마운트·빈 목록·실패) 지운다. 다른 화면 값은 지우지 않는다 */
+export function clearVisibleList(screen) {
+  if (visibleList?.screen === screen) visibleList = null;
+}
 
 // 공지 하나를 띄우는 화면 — AI notice_service.NOTICE_DETAIL_SCREENS 와 같은 목록
 export const NOTICE_FOCUS_SCREENS = ['C-02', 'C-03', 'C-04', 'C-05'];
@@ -22,10 +45,18 @@ function stored(key) {
 
 /**
  * 지금 화면 코드와, 그 화면에 띄운 대상 ID.
- * @returns {{ screen: string|null, focusRecordId: string|null, focusVersionNo: number|null }}
+ * 쪽 넘기기 목록이면 이번 쪽에 보이는 항목 ID 도 붙인다.
+ * @returns {{ screen: string|null, focusRecordId: string|null, focusVersionNo: number|null, visibleIds: string[]|null, page: number|null, pageCount: number|null }}
  */
 export function currentScreenContext(screen = getScreenFromUrl()) {
-  const context = { screen: screen || null, focusRecordId: null, focusVersionNo: null };
+  const context = {
+    screen: screen || null,
+    focusRecordId: null,
+    focusVersionNo: null,
+    visibleIds: null,
+    page: null,
+    pageCount: null,
+  };
   if (NOTICE_FOCUS_SCREENS.includes(screen)) {
     // 공지 상세는 공지 ID + 버전 — 「이거 읽어 줘」가 이 공지를 가리키게 한다
     context.focusRecordId = stored(NOTICE_ID_KEY);
@@ -33,6 +64,14 @@ export function currentScreenContext(screen = getScreenFromUrl()) {
     context.focusVersionNo = Number.isInteger(version) && version > 0 ? version : null;
   } else if (screen === WELFARE_FOCUS_SCREEN) {
     context.focusRecordId = stored(WELFARE_ID_KEY); // 복지 상세는 사업 ID
+  }
+  // 쪽 넘기기 목록이고, 등록된 화면과 지금 화면이 같고, 이번 쪽에 항목이 있을 때만.
+  // 떠나기 전에 말이 들어와도 옛 목록을 보내지 않는다.
+  const ids = visibleList?.ids;
+  if (VISIBLE_LIST_SCREENS.includes(screen) && visibleList?.screen === screen && Array.isArray(ids) && ids.length > 0) {
+    context.visibleIds = ids;
+    context.page = visibleList.page;
+    context.pageCount = visibleList.pageCount;
   }
   return context;
 }

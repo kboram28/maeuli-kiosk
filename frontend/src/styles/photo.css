@@ -6309,7 +6309,28 @@ button.my-card-open {
   line-height: 31px;
 }
 
+/* 11/10 동윤: 내 정보 > 내 신청 내역 > 공동구매 상세에서만 상태 글자(요청 접수·마트 전달·준비 완료)를 보인다.
+   왜: 같은 물건이 상태별로 두 줄로 오면(ISSUE-015) 상태 글자가 없을 때 똑같은 줄이 두 번 보였다.
+   자리: 개당 가격 줄 옆은 수량 칸(266)과 겹쳐서, 금액 바로 아래 오른쪽 끝에 맞춘다.
+   좌표는 글자 묶음(.market-cart-copy, 줄 안 left 18·top 16) 기준이다 —
+   금액 오른쪽 끝(줄 안쪽 852 − right 98 = 754) − 18 = 736, 칩 위쪽(줄 안 70) − 16 = 54.
+   금액은 칩 자리를 비우려고 39 → 24로 올린다(아래 :has 규칙, 칩이 있는 줄만).
+   공동구매 신청내역(D-06)은 이 칩을 그리지 않는 화면이라 그대로다. */
 .my-market-detail .market-cart-status {
+  position: absolute;
+  top: 54px;
+  left: 736px;
+  transform: translateX(-100%);
+  white-space: nowrap;
+}
+
+/* 칩이 있는 줄만 금액을 위로(24~62) — 칩(70~102)과 붙지 않고, 칩 아래 카드 끝까지 14px 남는다 */
+.my-market-detail .market-cart-line:not(.is-soldout):has(.market-cart-status) .market-cart-amount {
+  top: 24px;
+}
+
+/* 품절 줄은 금액 칸에 이미 「품절」이 있어 같은 글자를 두 번 쓰지 않는다 */
+.my-market-detail .market-cart-line.is-soldout .market-cart-status {
   display: none;
 }
 

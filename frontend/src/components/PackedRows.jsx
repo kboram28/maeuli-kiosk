@@ -38,7 +38,8 @@ export default function PackedRows({ items, maxPerPage, gap = FEED_ROW_GAP, page
       const next = packByHeight(heights, limit, gap, maxPerPage);
       setGroups((prev) => (sameGroups(prev, next) ? prev : next));
       const safe = Math.min(Math.max(0, page), Math.max(0, next.length - 1));
-      onLayout?.({ pages: Math.max(1, next.length), shown: (next[safe] || []).length });
+      // 왜: AI 가 「첫 번째 거」를 지금 쪽 맨 위로 세도록, 이번 쪽에 실제로 그린 순번을 알려 준다
+      onLayout?.({ pages: Math.max(1, next.length), shown: (next[safe] || []).length, indexes: next[safe] || [] });
     };
     read();
     if (typeof ResizeObserver === 'undefined') return undefined;

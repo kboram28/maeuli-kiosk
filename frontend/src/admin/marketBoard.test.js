@@ -216,3 +216,15 @@ describe('cardPreview — 카드 최대 4줄', () => {
     expect(r.more).toBe(3);
   });
 });
+
+// 11/10: 주민 카드 주문 시각 한 줄 요약
+import { orderTimesSummary } from './marketBoard';
+describe('orderTimesSummary — 카드 주문 시각 한 줄', () => {
+  it('2개까지는 다 쓴다', () => {
+    expect(orderTimesSummary(['10/30 16:04', '11/03 11:30'])).toBe('10/30 16:04 · 11/03 11:30');
+  });
+  it('3개부터는 처음 ~ 마지막', () => {
+    expect(orderTimesSummary(['11/02 14:53', '11/02 15:34', '11/02 17:05', '11/03 23:33'])).toBe('11/02 14:53 ~ 11/03 23:33');
+  });
+  it('비어 있으면 빈 글자', () => { expect(orderTimesSummary([])).toBe(''); });
+});

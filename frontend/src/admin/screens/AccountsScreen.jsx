@@ -42,8 +42,8 @@ export default function AccountsScreen() {
         권한을 바꾸거나 사용 중지하면 그 사람은 바로 다시 로그인해야 해요.
       </Banner>
       {accounts.data?.notReady && (
-        <Banner tone="warn" title="계정·권한 API 가 서버에 아직 없어요">
-          백엔드에 <code>/api/admin/accounts</code>(목록·만들기·바꾸기)를 요청해 두었어요. 열리면 이 화면이 바로 동작해요.
+        <Banner tone="warn" title="계정·권한 관리는 준비 중이에요">
+          서버가 준비되면 이 화면에서 바로 계정을 만들고 권한을 바꿀 수 있어요.
         </Banner>
       )}
       <div className="adm-filters">

@@ -43,6 +43,15 @@ function seoulParts(iso) {
   return { year: get('year'), month: get('month'), day: get('day'), hour: get('hour'), minute: get('minute') };
 }
 
+/**
+ * 11/10 손질: 화면에 보일 마트 이름 — 서버 mart_name 끝의 「(MART-001)」 같은 관리 코드만 뗀다.
+ * 같은 마트인지 비교할 때는 이 함수 말고 원래 mart_name 을 쓴다.
+ */
+export function martDisplayName(name) {
+  if (!name) return '';
+  return String(name).replace(/\s*\(MART-[A-Za-z0-9-]+\)\s*$/, '').trim();
+}
+
 /** '2026-10-23T14:12:05+09:00' → '10월 23일 14시 12분'. 값이 없으면 fallback. */
 export function formatOrderTime(iso, fallback = '') {
   if (!iso) return fallback;

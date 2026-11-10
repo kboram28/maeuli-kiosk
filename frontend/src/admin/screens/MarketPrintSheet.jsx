@@ -16,6 +16,7 @@ import { Fragment } from 'react';
 import {
   bagText, cardLineText, formatPrintedAt, groupRowsByCategory, qtyText, shortDate, visitPlace,
 } from '../marketBoard';
+import { martDisplayName } from '../adminFormat';
 
 /** 펜으로 체크할 빈 네모 — 글자 「□」는 글꼴마다 크기가 달라 선으로 그린다 */
 const CheckBox = () => <span className="adm-mb-print__box" aria-hidden="true" />;
@@ -35,7 +36,7 @@ export default function MarketPrintSheet({ visit, rows, cards, counts, movedOut,
 
   // 머리 칸: 받는 곳이 따로 오면 4칸(방문·받는 곳·시간·마감), 아니면 3칸(방문·받는 곳과 시간 한 칸·마감)
   const info = [
-    ['방문', `${shortDate(visit.visit_date)} ${visit.mart_name ?? ''}`],
+    ['방문', `${shortDate(visit.visit_date)} ${martDisplayName(visit.mart_name)}`],
     ...(where.place
       ? [['받는 곳', where.place], ['시간', where.time ?? '—']]
       : [['받는 곳·시간', where.text]]),

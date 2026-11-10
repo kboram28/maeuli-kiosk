@@ -206,7 +206,7 @@ function Header({ perms, villages, onLogout }) {
   );
 }
 
-/** 08b 왼쪽 메뉴 — 서버 menus[] 순서. 화면이 없는 값은 흐리게 「G4 이후」 */
+/** 08b 왼쪽 메뉴 — 서버 menus[] 순서. 11/10 손질: 화면이 없는 값(ready=false)은 메뉴에 그리지 않는다 */
 function Nav({ perms, route }) {
   const active = activeMenuKey(route.name, perms);
   return (
@@ -217,11 +217,7 @@ function Nav({ perms, route }) {
             onClick={() => navigate(item.path)}>
             {item.label}
           </button>
-        ) : (
-          <span key={item.key} className="adm-nav is-later" title="G4 이후 제공돼요" aria-disabled="true">
-            {item.label}<small>G4 이후 제공돼요</small>
-          </span>
-        )
+        ) : null /* 준비 안 된 메뉴는 숨김 (예전: 흐린 「G4 이후 제공돼요」) */
       ))}
     </nav>
   );

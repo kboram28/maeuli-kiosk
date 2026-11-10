@@ -447,3 +447,119 @@ button.adm-kpi:hover { border-color: var(--adm-point); }
   .adm-mb-print__cat { break-after: avoid; }                        /* 분류 머리줄만 쪽 끝에 홀로 남지 않게 */
   .adm-mb-print__table tfoot td { font-size: 11px; font-weight: 700; text-align: right; padding: 5px 8px; border-top: 1.5px solid #999; border-right: 0; }
 }
+
+/* ═════════════════════════════════════════════════════════════════════════════
+ * 11/10 손질 — 「AI 티 덜기」 (Figma 관리자 대시보드 [웹 11/09] 손질안과 같은 값)
+ * 위쪽 원래 규칙은 그대로 두고 여기서만 덮어쓴다 → 이 묶음을 지우면 예전 모양으로 돌아감.
+ *   1) 색: 쨍한 초록·파랑 → 깊은 녹색 #23513E · 먹색 #3A3F44 한 계열, 바탕은 따뜻한 미색
+ *   2) 모서리: 10~24 → 4~8, 알약(999) 없앰 · 그림자 전부 뺌
+ *   3) 알약 배지 → 배경 없는 색 글자
+ *   4) 색 바탕 안내 상자 → 흰 바탕 + 왼쪽 3px 선 한 줄
+ *   5) 똑같은 숫자 카드 4장 → 칸 나눈 상자 하나
+ *   6) 제목 글꼴 Jua → Noto Sans KR 굵게 (인쇄 머리글은 그대로)
+ *   7) 머리줄 「·」 구분자 숨김 · 보조 버튼(ghost)은 글자 버튼으로
+ * ═════════════════════════════════════════════════════════════════════════════ */
+
+/* 1) 색 바꾸기 — 변수만 바꾸면 버튼·메뉴·입력 칸이 함께 따라온다 */
+.adm-root, .adm-login, .adm-center {
+  --adm-point: #23513e;        /* 포인트 녹색 (예전 #1c7a5b) */
+  --adm-point-soft: #eef2ee;
+  --adm-line: #e8e6e0;         /* 선: 차가운 회색 → 따뜻한 회색 */
+  --adm-line-strong: #d6d3cb;
+  --adm-bg: #f7f6f2;           /* 바탕 미색 (예전 #f5f6f6) */
+  --adm-blue: #3a3f44;         /* 파랑 강조는 먹색으로 */
+  --adm-ink2: #3a3f44;
+}
+body.adm-body { background: #f7f6f2; }
+/* 직접 박혀 있던 초록·파랑 글자색도 같은 계열로 */
+.adm-mb-info__value.is-green, .adm-mb-qty, .adm-mb-card__item strong, .adm-mb-pop__table strong { color: var(--adm-point); }
+.adm-order-row td { color: var(--adm-ink2); }
+.adm-mb-table th, .adm-mb-pop__table th { background: #f4f3ef; }
+
+/* 2) 모서리 줄이기 · 그림자 빼기 */
+.adm-nav, .adm-btn, .adm-input, .adm-chip, .adm-choice, .adm-role, .adm-mb .adm-choice, .adm-mb-search { border-radius: 4px; }
+.adm-tab { border-radius: 4px; }
+.adm-card, .adm-kpi, .adm-box, .adm-table--box, .adm-mb-info, .adm-mb-card, .adm-lock-steps li, .adm-steps { border-radius: 6px; }
+.adm-pin__box { border-radius: 6px; }
+.adm-modal, .adm-login__card { border-radius: 8px; box-shadow: none; }
+.adm-modal { border: 1px solid var(--adm-line); }
+.adm-login__card { border: 1px solid var(--adm-line); }
+.adm-toast { border-radius: 6px; box-shadow: none; }
+.adm-table th:first-child, .adm-table th:last-child { border-radius: 0; }
+.adm-dim { background: rgba(34, 34, 34, .4); }
+
+/* 3) 알약 배지 → 배경 없는 색 글자 (색으로만 상태 구분) */
+.adm-badge { background: transparent !important; border-radius: 0; padding: 0; font-size: 13px; }
+.adm-badge--green { color: var(--adm-point); }
+.adm-badge--blue { color: var(--adm-ink2); }
+.adm-badge--gray { color: var(--adm-muted); }
+.adm-badges { gap: 10px; }
+
+/* 4) 안내 상자 → 흰 바탕 + 왼쪽 선 한 줄 */
+.adm-banner, .adm-mb-guide, .adm-mb-late, .adm-done-band, .adm-error-box, .adm-facelock, .adm-login__error.is-on {
+  background: #fff; border: 0; border-left: 3px solid var(--adm-sub); border-radius: 0;
+}
+.adm-banner--info { border-left-color: var(--adm-sub); color: #333; }
+.adm-banner--info .adm-banner__title { color: #222; }
+.adm-banner--warn, .adm-mb-guide.is-open { border-left-color: #8a6400; color: #4a3d10; background: #fff; }
+.adm-banner--error, .adm-error-box, .adm-login__error.is-on { border-left-color: var(--adm-red); color: #c62828; }
+.adm-mb-guide { color: #333; }
+.adm-mb-late { border-left-color: #b4470c; }
+.adm-done-band { border-left-color: var(--adm-point); color: var(--adm-point); }
+.adm-facelock { border-left-color: var(--adm-ink2); }
+.adm-facelock__head > strong { color: #222; }
+.adm-steps { background: #fff; border-left: 3px solid var(--adm-red); }
+
+/* 5) 숫자 카드 4장 → 칸 나눈 상자 하나 (사이 세로선) */
+.adm-kpis { gap: 0; background: #fff; border: 1px solid var(--adm-line); border-radius: 6px; overflow: hidden; }
+.adm-kpi { border: 0; border-radius: 0; border-right: 1px solid var(--adm-line); background: transparent; }
+.adm-kpi:last-child { border-right: 0; }
+.adm-kpi.is-danger { border-color: var(--adm-line); }
+button.adm-kpi:hover { background: var(--adm-point-soft); border-color: var(--adm-line); }
+@media (max-width: 1200px) {                 /* 2×2 로 접힐 때 가로선도 */
+  .adm-kpi { border-bottom: 1px solid var(--adm-line); }
+  .adm-kpi:nth-child(2n) { border-right: 0; }
+}
+
+/* 6) 제목 글꼴: 귀여운 Jua → 단단한 고딕 */
+.adm-head__brand, .adm-login__logo { font-family: 'Noto Sans KR', sans-serif; font-weight: 900; letter-spacing: -0.02em; }
+.adm-head__brand { font-size: 22px; }
+.adm-page-title, .adm-modal__title, .adm-empty h2, .adm-mb-card__name {
+  font-family: 'Noto Sans KR', sans-serif; font-weight: 700; letter-spacing: -0.01em;
+}
+.adm-page-title { font-size: 24px; }
+.adm-mb-card__name { font-size: 20px; }
+
+/* 7) 머리줄 점 숨김 · 보조 버튼은 글자 버튼 · 로그인 바탕 */
+.adm-head__dot { display: none; }
+.adm-head { gap: 16px; }
+.adm-btn--ghost { background: transparent; color: var(--adm-ink2); }
+.adm-btn--ghost:hover { background: var(--adm-bg); }
+.adm-login { background: #f7f6f2; }
+.adm-nav.is-active { font-weight: 700; }
+.adm-empty__icon { background: #f4f3ef; }
+
+/* ── 11/10 수정 ───────────────────────────────────────────────────────────────
+ * (1) 주민 카드: 주문 시각 줄이 두 줄로 꺾이면 카드(높이 220 고정) 안 물건 줄이 밀려
+ *     「외 N가지 · 모두 보기」가 잘렸다 → 시각 줄은 언제나 한 줄, 넘치면 … */
+.adm-mb-card .adm-mb-card__sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 17px; }
+
+/* (2) 인쇄: 예전엔 종이 여백 0 + 첫 장 위쪽에만 안쪽 여백 → 2쪽부터 표가 종이 맨 위에 붙었다.
+ *     Figma 는 A4 한 장 틀이라 이 문제가 안 보였음. 여백을 종이(@page)에 주면 모든 쪽이 같은 자리에 찍힌다. */
+@media print {
+  @page { size: A4 portrait; margin: 12mm 12mm 14mm; }
+  .adm-mb-print { width: auto; padding: 0; }
+  .adm-mb-print h2 { break-after: avoid; page-break-after: avoid; }      /* 제목만 쪽 끝에 홀로 남지 않게 */
+  .adm-mb-print__foot, .adm-mb-print__info { break-inside: avoid; }
+}
+
+/* (3) 키오스크 공통 :root 배경(무대색 진한 녹색 #16241E)이 관리자 화면 밖으로 비치지 않게.
+ *     인쇄가 2쪽으로 넘어가면 이 배경이 2쪽 아래에 검은 덩어리로 찍혔다. 관리자 화면(body.adm-body)일 때만 덮는다. */
+html:has(> body.adm-body) { background: #f7f6f2; }
+@media print { html:has(> body.adm-body) { background: #fff !important; } }
+@media print {
+  /* (4) 합계 줄(tfoot)은 표 맨 끝에 한 번만 — 기본값이면 쪽이 넘어갈 때마다 쪽 끝에 되풀이돼 「합계」가 표 중간에 찍혔다 */
+  .adm-mb-print__table tfoot { display: table-row-group; }
+  /* (5) 인쇄 제목도 화면과 같은 고딕(손질안: Jua 안 씀) */
+  .adm-mb-print__top h1 { font-family: 'Noto Sans KR', sans-serif; font-weight: 800; }
+}

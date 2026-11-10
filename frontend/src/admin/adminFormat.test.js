@@ -352,3 +352,16 @@ describe('단말 얼굴 잠금 카드 (ADM-10 아래)', () => {
     expect(faceLockLeftText(null)).toBe('');
   });
 });
+
+// 11/10 손질: 화면에 보이는 마트 이름에서 관리 코드만 뗀다
+import { martDisplayName } from './adminFormat';
+describe('martDisplayName — 마트 이름의 (MART-001) 떼기', () => {
+  it('끝의 관리 코드만 뗀다', () => {
+    expect(martDisplayName('가상마트(MART-001)')).toBe('가상마트');
+    expect(martDisplayName('가상마트 (MART-012)')).toBe('가상마트');
+  });
+  it('코드가 없거나 비어 있으면 그대로·빈 글자', () => {
+    expect(martDisplayName('행복마트')).toBe('행복마트');
+    expect(martDisplayName(null)).toBe('');
+  });
+});

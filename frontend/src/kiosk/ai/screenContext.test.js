@@ -20,7 +20,9 @@ vi.hoisted(() => {
 });
 
 import { NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSession';
-import { currentScreenContext } from './screenContext';
+import { clearVisibleList, currentScreenContext, setVisibleList } from './screenContext';
+
+const emptyList = { visibleIds: null, page: null, pageCount: null };
 
 describe('AI 에 보내는 지금 화면', () => {
   beforeEach(() => {
@@ -28,11 +30,14 @@ describe('AI 에 보내는 지금 화면', () => {
     window.sessionStorage.setItem(NOTICE_ID_KEY, 'n-17');
     window.sessionStorage.setItem(NOTICE_VERSION_KEY, '3');
     window.sessionStorage.setItem(WELFARE_ID_KEY, 'w-5');
+    clearVisibleList('C-06');
+    clearVisibleList('C-07');
+    clearVisibleList('W-01');
   });
 
   it('목록 화면(C-06·C-07)은 화면 코드만 보낸다 — 남아 있던 공지 ID 는 싣지 않는다', () => {
-    expect(currentScreenContext('C-06')).toEqual({ screen: 'C-06', focusRecordId: null, focusVersionNo: null });
-    expect(currentScreenContext('C-07')).toEqual({ screen: 'C-07', focusRecordId: null, focusVersionNo: null });
+    expect(currentScreenContext('C-06')).toEqual({ screen: 'C-06', focusRecordId: null, focusVersionNo: null, ...emptyList });
+    expect(currentScreenContext('C-07')).toEqual({ screen: 'C-07', focusRecordId: null, focusVersionNo: null, ...emptyList });
   });
 
   it('주소에 있는 화면을 기본으로 읽는다', () => {
@@ -41,21 +46,52 @@ describe('AI 에 보내는 지금 화면', () => {
 
   it('공지 상세(C-02~C-05)는 공지 ID·버전을 같이 보낸다', () => {
     for (const screen of ['C-02', 'C-03', 'C-04', 'C-05']) {
-      expect(currentScreenContext(screen)).toEqual({ screen, focusRecordId: 'n-17', focusVersionNo: 3 });
+      expect(currentScreenContext(screen)).toEqual({ screen, focusRecordId: 'n-17', focusVersionNo: 3, ...emptyList });
     }
   });
 
   it('버전이 숫자가 아니면 버전은 빼고 ID 만 보낸다', () => {
     window.sessionStorage.setItem(NOTICE_VERSION_KEY, 'abc');
-    expect(currentScreenContext('C-02')).toEqual({ screen: 'C-02', focusRecordId: 'n-17', focusVersionNo: null });
+    expect(currentScreenContext('C-02')).toEqual({ screen: 'C-02', focusRecordId: 'n-17', focusVersionNo: null, ...emptyList });
   });
 
   it('복지 상세(W-02)는 사업 ID 를 보낸다', () => {
-    expect(currentScreenContext('W-02')).toEqual({ screen: 'W-02', focusRecordId: 'w-5', focusVersionNo: null });
+    expect(currentScreenContext('W-02')).toEqual({ screen: 'W-02', focusRecordId: 'w-5', focusVersionNo: null, ...emptyList });
   });
 
   it('다른 화면(품앗이·공동구매)은 화면 코드만', () => {
-    expect(currentScreenContext('E-02')).toEqual({ screen: 'E-02', focusRecordId: null, focusVersionNo: null });
+    expect(currentScreenContext('E-02')).toEqual({ screen: 'E-02', focusRecordId: null, focusVersionNo: null, ...emptyList });
     expect(currentScreenContext('D-06').focusRecordId).toBe(null);
+  });
+
+  it('C-06 에 이번 쪽 항목을 등록하면 visibleIds·page·pageCount 를 보낸다', () => {
+    setVisibleList({ screen: 'C-06', ids: ['n-9', 'n-2'], page: 2, pageCount: 5 });
+    expect(currentScreenContext('C-06')).toEqual({
+      screen: 'C-06', focusRecordId: null, focusVersionNo: null,
+      visibleIds: ['n-9', 'n-2'], page: 2, pageCount: 5,
+    });
+  });
+
+  it('등록은 C-06 인데 지금 화면이 다르면 목록을 보내지 않는다', () => {
+    setVisibleList({ screen: 'C-06', ids: ['n-9'], page: 2, pageCount: 5 });
+    for (const screen of ['C-07', 'C-01', 'C-02']) {
+      const context = currentScreenContext(screen);
+      expect(context.visibleIds).toBe(null);
+      expect(context.page).toBe(null);
+      expect(context.pageCount).toBe(null);
+    }
+  });
+
+  it('다른 화면을 지워도 C-06 목록은 남고, C-06 을 지우면 빠진다', () => {
+    setVisibleList({ screen: 'C-06', ids: ['n-9'], page: 1, pageCount: 2 });
+    clearVisibleList('C-07');
+    expect(currentScreenContext('C-06').visibleIds).toEqual(['n-9']);
+    clearVisibleList('C-06');
+    expect(currentScreenContext('C-06')).toMatchObject(emptyList);
+  });
+
+  it('이번 쪽 항목이 비어 있으면 목록 필드는 보내지 않는다', () => {
+    setVisibleList({ screen: 'C-06', ids: [], page: 1, pageCount: 1 });
+    expect(currentScreenContext('C-06')).toMatchObject(emptyList);
   });
 });

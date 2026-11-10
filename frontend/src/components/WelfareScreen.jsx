@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { addWelfareInterest, getMyApplications, getWelfareProgram, getWelfarePrograms } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
@@ -14,12 +14,18 @@ import iconBookmark from '../assets/photo/icon-bookmark.svg';
 import iconOriginal from '../assets/photo/icon-open-original.svg';
 import NoticeShell from './NoticeShell';
 import PackedRows from './PackedRows';
+import { clearVisibleList, setVisibleList } from '../kiosk/ai/screenContext';
 import PagedText from './PagedText';
 import WelfareInfoPages from './WelfareInfoPages';
 
 // 왜: 제목이 긴 소식이 있어도 스크롤 없이, 글자 손실 없이 모두 보이게. 3장은 한 쪽 최대다.
 // 11/02 공지 목록(NOTICE_PAGE_MAX)과 같게 2 → 3 (Figma S-30 · S-30p2). 넘치면 PackedRows가 줄 높이로 줄여 나눈다.
 const WELFARE_PAGE_MAX = 3;
+
+function sameIndexes(left = [], right = []) {
+  if (left.length !== right.length) return false;
+  return left.every((value, at) => value === right[at]);
+}
 
 function kstToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
@@ -54,9 +60,13 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
   useSpokenLines(failed, ['잠시 문제가 생겼어요', '지금은 복지 정보를 불러오지 못했어요.']);
   const [reloadKey, setReloadKey] = useState(0);
   const [page, setPage] = useState(0);
-  const [feedLayout, setFeedLayout] = useState({ pages: 1, shown: WELFARE_PAGE_MAX });
+  const [feedLayout, setFeedLayout] = useState({ pages: 1, shown: WELFARE_PAGE_MAX, indexes: [] });
   const onFeedLayout = useCallback((layout) => {
-    setFeedLayout((prev) => (prev.pages === layout.pages && prev.shown === layout.shown ? prev : layout));
+    setFeedLayout((prev) => (
+      prev.pages === layout.pages && prev.shown === layout.shown && sameIndexes(prev.indexes, layout.indexes)
+        ? prev
+        : layout
+    ));
   }, []);
 
   useEffect(() => {
@@ -78,7 +88,7 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
 
   useEffect(() => {
     setPage(0);
-    setFeedLayout({ pages: 1, shown: WELFARE_PAGE_MAX });
+    setFeedLayout({ pages: 1, shown: WELFARE_PAGE_MAX, indexes: [] });
   }, [items]);
 
   const openProgram = (item) => {
@@ -87,9 +97,23 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
   };
 
   const empty = !failed && items && items.length === 0;
-  const rows = [...(items || [])].sort((a, b) => (isoDay(a.application_end) || '9999-99-99').localeCompare(isoDay(b.application_end) || '9999-99-99'));
+  const rows = useMemo(
+    () => [...(items || [])].sort((a, b) => (isoDay(a.application_end) || '9999-99-99').localeCompare(isoDay(b.application_end) || '9999-99-99')),
+    [items],
+  );
   const pages = Math.max(1, feedLayout.pages);
   const safePage = Math.min(page, pages - 1);
+
+  useEffect(() => {
+    // 실패·빈 목록이면 지운다. 이번 쪽에 그린 순번으로 사업 ID 를 고른다.
+    if (!failed && rows.length > 0) {
+      const ids = (feedLayout.indexes || []).map((index) => rows[index]?.program_id).filter(Boolean).map(String);
+      setVisibleList({ screen: 'W-01', ids, page: safePage + 1, pageCount: pages });
+    } else {
+      clearVisibleList('W-01');
+    }
+    return () => clearVisibleList('W-01');
+  }, [failed, rows, feedLayout, safePage, pages]);
   const shownCount = feedLayout.shown || Math.min(rows.length, WELFARE_PAGE_MAX);
   const todayLabel = (() => {
     const day = kstToday();

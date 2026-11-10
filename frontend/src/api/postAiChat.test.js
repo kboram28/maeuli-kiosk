@@ -31,4 +31,28 @@ describe('postAiChat 본문', () => {
     const { options } = await postAiChat({ message: '안녕' });
     expect(options.body).toEqual({ message: '안녕', tts: false });
   });
+
+  it('지금 쪽 항목이 있으면 visible_ids·page·page_count 를 싣는다', async () => {
+    const { options } = await postAiChat({
+      message: '첫 번째 공지 보여줘', screen: 'C-06', visibleIds: ['n-3', 'n-1'], page: 2, pageCount: 5,
+    });
+    expect(options.body).toEqual({
+      message: '첫 번째 공지 보여줘', tts: false, screen: 'C-06',
+      visible_ids: ['n-3', 'n-1'], page: 2, page_count: 5,
+    });
+  });
+
+  it('visibleIds 가 없거나 빈 배열이면 visible_ids·page·page_count 키 자체를 넣지 않는다', async () => {
+    const empty = await postAiChat({ message: '첫 번째', screen: 'C-06', visibleIds: [], page: 2, pageCount: 5 });
+    expect(empty.options.body).toEqual({ message: '첫 번째', tts: false, screen: 'C-06' });
+    expect(empty.options.body).not.toHaveProperty('visible_ids');
+    expect(empty.options.body).not.toHaveProperty('page');
+    expect(empty.options.body).not.toHaveProperty('page_count');
+
+    const missing = await postAiChat({ message: '첫 번째', screen: 'C-07', focusRecordId: null, focusVersionNo: null });
+    expect(missing.options.body).toEqual({ message: '첫 번째', tts: false, screen: 'C-07' });
+    expect(missing.options.body).not.toHaveProperty('visible_ids');
+    expect(missing.options.body).not.toHaveProperty('page');
+    expect(missing.options.body).not.toHaveProperty('page_count');
+  });
 });

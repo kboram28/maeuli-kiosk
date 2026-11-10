@@ -7,7 +7,7 @@
 import { useAdmin } from '../adminContext';
 import { loadAdminProfile } from '../adminClient';
 import { listAllMembers, listMarketVisits, listUnlockRequests } from '../adminApi';
-import { formatVisitDate, splitVisitSections, todaySeoul } from '../adminFormat';
+import { formatVisitDate, martDisplayName, splitVisitSections, todaySeoul } from '../adminFormat';
 import { navigate } from '../adminRoutes';
 import { Badge, Banner, Button, Card, LoadState, useAsync } from '../AdminUi';
 
@@ -23,7 +23,7 @@ export default function DashboardScreen() {
         <Badge tone={perms.role?.code === 'DEVELOPER' ? 'blue' : 'green'}>{perms.role?.label}</Badge>
       </div>
       {seesMembers ? <MemberSummary villageCount={villages.length} /> : (
-        <div className="adm-kpis"><Kpi label="담당 마을" value={`${villages.length}곳`} sub="API-ACC-05" /></div>
+        <div className="adm-kpis"><Kpi label="담당 마을" value={`${villages.length}곳`} sub="마을별로 보기" /></div>
       )}
       {seesMarket && <NextVisitCard />}
       <LockRules />
@@ -45,13 +45,13 @@ function MemberSummary({ villageCount }) {
   return (
     <>
       <div className="adm-kpis">
-        <Kpi label="담당 마을" value={`${villageCount}곳`} sub="API-ACC-05" onClick={() => navigate('/admin/villages')} />
+        <Kpi label="담당 마을" value={`${villageCount}곳`} sub="마을별로 보기" onClick={() => navigate('/admin/villages')} />
         <Kpi label="등록 회원" value={members.loading ? '…' : `${list.length}명`} sub="마을별 회원 합계" onClick={() => navigate('/admin/members')} />
         <Kpi label="잠긴 회원" value={members.loading ? '…' : `${locked.length}명`} sub="관리자가 풀어야 해요" danger={locked.length > 0} />
         <Kpi
           label="잠금 해제 요청"
           value={requests.loading ? '…' : `${reqCount ?? locked.length}건`}
-          sub={reqCount === null ? '요청 API 없음 — 잠긴 회원 수로 표시' : '처리할 요청'}
+          sub={reqCount === null ? '잠긴 회원 수로 표시' : '처리할 요청'}
           onClick={() => navigate('/admin/unlock-requests')}
         />
       </div>
@@ -96,7 +96,7 @@ function NextVisitCard() {
         <div className="adm-visit-mini">
           <strong>{formatVisitDate(focus.visit_date)}</strong>
           <Badge tone="green">{focus.visit_date === today ? '오늘' : '다가오는 방문'}</Badge>
-          <span>{focus.mart_name ?? ''}</span>
+          <span>{martDisplayName(focus.mart_name)}</span>
           <span className="adm-muted">주문 물품 {focus.requested_item_count}건 · {focus.status?.label}</span>
         </div>
       )}

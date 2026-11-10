@@ -93,7 +93,7 @@ export default function FaceLockCard() {
         </p>
 
         {notReady ? (
-          <Banner tone="warn" title="이 서버에는 단말 목록 API 가 없어요">10분이 지나면 저절로 풀려요.</Banner>
+          <Banner tone="warn" title="단말 목록은 아직 볼 수 없어요">10분이 지나면 저절로 풀려요.</Banner>
         ) : (
           <>
             <LoadState loading={firstLoading} error={devices.error} onRetry={devices.reload}
@@ -127,7 +127,7 @@ export default function FaceLockCard() {
           </>
         )}
       </div>
-      <p className="adm-muted adm-small">※ 횟수·시간은 서버 설정값(identity.lock_short_count 5 · lock_long_count 10 · account_lock_total 15 · face_fail_lock_count 10 · face_fail_lock_minutes 10) 기준</p>
+      <p className="adm-muted adm-small">※ 횟수·시간은 서버 설정에 따라 바뀔 수 있어요.</p>
     </Card>
   );
 }
