@@ -158,7 +158,8 @@ async def _reorder_to_next_visit(db: AsyncSession, member_id: str, village_id: s
     return True
 
 
-# ── 회차 만들기·수정 (API-MKT-13·14) [백엔드 추가] 261105 — BE-038 ──────────
+# ── 회차 만들기·수정 (API-MKT-07·13) [백엔드 추가] 261105 — BE-038 ──────────
+# [백엔드 수정] 261110 — 명세서 ID와 맞춤: 만들기 = API-MKT-07, 수정·완료·취소 = API-MKT-13 (전에는 13·14로 적혀 있었음)
 # 권한: market_visit_manage는 MART_STAFF만 갖고 있다(VILLAGE_HEAD는 market_read뿐,
 # 즉 조회만). _check_visit_access는 VILLAGE_HEAD도 통과시키므로(조회용) 만들기·수정에는
 # 쓰지 않고, 아래처럼 MART_STAFF(자기 마트만)·DEVELOPER(전체)만 통과시키는 걸 따로 둔다.
@@ -207,7 +208,7 @@ class VisitsCreatedOut(BaseModel):
 
 
 @router.post("/visits", response_model=VisitsCreatedOut,
-             summary="API-MKT-13 공동구매 회차 만들기(요청 마감 포함)")
+             summary="API-MKT-07 공동구매 회차 만들기(요청 마감 포함)")  # [백엔드 수정] 261110 ID 13 → 07
 async def create_visits(data: VisitCreateIn,
                         account: AdminAccount = Depends(require_roles("MART_STAFF")),
                         db: AsyncSession = Depends(get_session)):
@@ -266,7 +267,7 @@ class VisitUpdateIn(BaseModel):
 
 
 @router.patch("/visits/{visit_id}", response_model=VisitCreatedOut,
-              summary="API-MKT-14 회차 수정(요청 마감 변경·취소·완료 처리)")
+              summary="API-MKT-13 회차 수정(요청 마감 변경·취소·완료 처리)")  # [백엔드 수정] 261110 ID 14 → 13
 async def update_visit(visit_id: str, data: VisitUpdateIn,
                        account: AdminAccount = Depends(require_roles("MART_STAFF")),
                        db: AsyncSession = Depends(get_session)):

@@ -1028,7 +1028,7 @@ RECRUITING → FULL ⇄ RECRUITING → CLOSED → COMPLETED. CANCELLED는 COMPLE
 | **API-MKT-10** | 주민별 수령 목록 (신규) | **GET** | /api/admin/market/visits/{visitId}/pickup-list | MA-SC-09 마트 대시보드 (마트 담당자 · 주민별 수령 목록) | MA-FR-305, 309, 팀결정 5.3(주민별 수령 목록)·7장(마트 담당자 조회 범위) | market_request R · market_request_item R · member R(이름만) |
 | **API-MKT-11** | 품목 회신 (변경) | **POST** | /api/admin/market/visits/{visitId}/replies | MA-SC-09 마트 대시보드 (마트 담당자) | MA-FR-308, 503, 팀결정 5.2 ④ | market_request_item U · market_request_event C · notification C · audit_log C |
 | **API-MKT-12** | 수령 기록 (변경) | **POST** | /api/admin/market/visits/{visitId}/receipts | MA-SC-09 마트 대시보드 (마트 담당자 · 방문일 수령) | MA-FR-309, 팀결정 5.2 ⑥ | market_request_item U · market_request_event C · audit_log C |
-| **API-MKT-13** | 방문 완료·취소 (신규) | **POST** | /api/admin/market/visits/{visitId}/status | MA-SC-09 마트 대시보드 (마트 담당자) | MA-FR-307, 팀결정 5.2 ⑥ | market_visit U · market_request_item U(취소 시) · notification C · audit_log C · market_visit_event C · market_request_event C(방문 취소로 품목 취소 기록) |
+| **API-MKT-13** | 방문 일정 수정·완료·취소 (변경) | **PATCH** | /api/admin/market/visits/{visitId} | MA-SC-09 마트 대시보드 (마트 담당자) | MA-FR-307, 팀결정 5.2 ⑥ | market_visit U · market_request_item U(취소 시) · notification C · audit_log C · market_visit_event C · market_request_event C(방문 취소로 품목 취소 기록) |
 | **API-MKT-14** | 품목 목록 관리 (신규) | **PUT** | /api/admin/market/products | MA-SC-09 마트 대시보드 (마트 담당자) | MA-FR-301, 503, 협의 D-2·D-6 | market_product C/U · audit_log C · market_product_alias C/U/D · mart R |
 | **API-MKT-16** | 장바구니 담기 (신규) | **POST** | /api/market/cart/items | MA-SC-04 마트 주문하기 | MA-FR-302, 5.9.1 | market_cart C/U · market_cart_item C/U · market_product R · market_visit R |
 | **API-MKT-17** | 장바구니 보기 (신규) | **GET** | /api/market/cart | MA-SC-04(장바구니) 장바구니 | MA-FR-302, 5.9.1 | market_cart R · market_cart_item R · market_product R |
@@ -3458,7 +3458,7 @@ info_change는 request_type = info_change인 요청만 보여줍니다. 계정 �
 | **API-MKT-10** | 주민별 수령 목록 | **GET** | 마트 담당자, 이장님(조회) | MA-SC-09 마트 대시보드 (마트 담당자 · 주민별 수령 목록) |
 | **API-MKT-11** | 품목 회신 | **POST** | 마트 담당자 | MA-SC-09 마트 대시보드 (마트 담당자) |
 | **API-MKT-12** | 수령 기록 | **POST** | 마트 담당자 | MA-SC-09 마트 대시보드 (마트 담당자 · 방문일 수령) |
-| **API-MKT-13** | 방문 완료·취소 | **POST** | 마트 담당자 | MA-SC-09 마트 대시보드 (마트 담당자) |
+| **API-MKT-13** | 방문 일정 수정·완료·취소 | **PATCH** | 마트 담당자 | MA-SC-09 마트 대시보드 (마트 담당자) |
 | **API-MKT-14** | 품목 목록 관리 | **PUT** | 마트 담당자 | MA-SC-09 마트 대시보드 (마트 담당자) |
 
 **공동구매 흐름과 자동 처리**
@@ -3851,11 +3851,11 @@ info_change는 request_type = info_change인 요청만 보여줍니다. 계정 �
 
 이 밖에 관리자 API 공통 오류, INTERNAL_ERROR (2.4 참고)
 
-### API-MKT-13 방문 완료·취소 신규
+### API-MKT-13 방문 일정 수정·완료·취소 변경
 
-**POST** /api/admin/market/visits/{visitId}/status
+**PATCH** /api/admin/market/visits/{visitId}
 
-| 방문을 완료하거나 취소합니다. 취소하면 요청 품목을 모두 취소하고 요청자에게 문자를 보냅니다. 화면 MA-SC-09 마트 대시보드 (마트 담당자) 호출 주체 마트 담당자 근거 팀결정 5.2 ⑥ |
+| 방문 일정의 도착 시간 문구·받는 곳·요청 마감 시각을 고치거나, 방문을 완료(DONE)·취소(CANCELLED)합니다. 보낸 항목만 바꿉니다(보내지 않은 항목은 그대로). 화면 MA-SC-09 마트 대시보드 (마트 담당자) 호출 주체 마트 담당자(자기 마트의 방문 일정만) 근거 팀결정 5.2 ⑥ |
 | --- |
 
 **요청**
@@ -3863,25 +3863,28 @@ info_change는 request_type = info_change인 요청만 보여줍니다. 계정 �
 | **구분** | **내용** |
 | --- | --- |
 | **Path** | visitId |
-| **Body** | status: DONE │ CANCELLED reason(CANCELLED일 때) |
+| **Body** | arrival_time_text(선택) pickup_place(선택, 100자 이하) order_deadline_at(선택, 지금보다 뒤) visit_status: OPEN │ CANCELLED │ DONE(선택) cancel_reason(visit_status = CANCELLED일 때 필수) |
 | **Header** | Authorization: Bearer {관리자 토큰} |
 
 **응답**
 
 | **반환 데이터** |
 | --- |
+| visit_id · village_id · visit_date · mart_name · arrival_time_text · pickup_place · order_deadline_at |
 | status{code,label} |
-| unrecorded_item_count(DONE일 때 수령 기록이 없는 품목 수) |
-| notified_count(CANCELLED일 때) |
 
 **오류 응답**
 
 | **error_code** | **HTTP** | **상황** |
 | --- | --- | --- |
-| **ALREADY_PROCESSED** | 409 | 이미 DONE·CANCELLED |
-| **VALIDATION_FAILED** | 400 | CANCELLED인데 reason 없음 |
+| **RESOURCE_NOT_FOUND** | 404 | 없는 visitId |
+| **PERMISSION_DENIED** | 403 | 마트 담당자가 아니거나 다른 마트의 방문 일정 |
+| **VALIDATION_FAILED** | 400 | visit_status = CANCELLED인데 cancel_reason 없음 · pickup_place 100자 초과 · 정해진 값이 아닌 visit_status |
+| **VALIDATION_FAILED** | 422 | order_deadline_at이 지금보다 앞 |
 
 이 밖에 관리자 API 공통 오류, INTERNAL_ERROR (2.4 참고)
+
+[백엔드 수정] 261110 — 서버 코드(app/api/market_admin.py update_visit)와 맞춰 고침: 경로를 POST …/{visitId}/status → PATCH …/{visitId}로, 완료·취소만 하던 API를 일정 수정까지 하는 API로 바꿈. 아래는 원래 명세에 있었으나 **서버에 아직 없는** 동작입니다 — 구현 여부 확인 필요: ① 취소 시 그 방문 일정의 요청 품목 일괄 취소 + 요청자 문자(MARKET_VISIT_CANCELLED) ② 이미 DONE·CANCELLED인 일정에 대한 ALREADY_PROCESSED(409) ③ 응답의 unrecorded_item_count · notified_count.
 
 ### API-MKT-14 품목 목록 관리 신규
 
@@ -4367,7 +4370,7 @@ ERD를 고정하기 전 단계의 백엔드 설계안입니다. Table 이름과 
 | API-MKT-10 | 주민별 수령 목록 (신규) | MA-SC-09 마트 대시보드 (마트 담당자 · 주민별 수령 목록) | market_request R · market_request_item R · member R(이름만) |
 | API-MKT-11 | 품목 회신 (변경) | MA-SC-09 마트 대시보드 (마트 담당자) | market_request_item U · market_request_event C · notification C · audit_log C |
 | API-MKT-12 | 수령 기록 (변경) | MA-SC-09 마트 대시보드 (마트 담당자 · 방문일 수령) | market_request_item U · market_request_event C · audit_log C |
-| API-MKT-13 | 방문 완료·취소 (신규) | MA-SC-09 마트 대시보드 (마트 담당자) | market_visit U · market_request_item U(취소 시) · notification C · audit_log C · market_visit_event C · market_request_event C(방문 취소로 품목 취소 기록) |
+| API-MKT-13 | 방문 일정 수정·완료·취소 (변경) | MA-SC-09 마트 대시보드 (마트 담당자) | market_visit U · market_request_item U(취소 시) · notification C · audit_log C · market_visit_event C · market_request_event C(방문 취소로 품목 취소 기록) |
 | API-MKT-14 | 품목 목록 관리 (신규) | MA-SC-09 마트 대시보드 (마트 담당자) | market_product C/U · audit_log C · market_product_alias C/U/D · mart R |
 | API-MKT-16 | 장바구니 담기 (신규) | MA-SC-04 마트 주문하기 | market_cart C/U · market_cart_item C/U · market_product R · market_visit R |
 | API-MKT-17 | 장바구니 보기 (신규) | MA-SC-04(장바구니) 장바구니 | market_cart R · market_cart_item R · market_product R |
@@ -4438,3 +4441,13 @@ v15.4 추가·변경안을 본문에 합치고, 번호 없이 쓰던 PUT /api/me
 | 5 | API-INF-01 비교 규칙 | 주민이 ask_sentence에 답하면 API-INF-10(PUT)으로 저장한다는 연결 문장 추가 | 문서 안 연결 |
 | 6 | 7장 | v15.4 확인 항목 8건 옮김, v15.5 확인 항목 5건 추가(키오스크 표시 범위 · 입력 분류 · 동의 · 변경 이력 · 프론트 화면 이름) | 통합 검토 |
 | 7 | 데이터 사전 v15.5 | v15.4 변경(WELFARE_INTEREST 등) 반영. MEMBER_CATEGORY_VALUE 도출 근거에 API-INF-10 추가 — 엔터티·속성 변경 없음 | API-INF-10 추가분 |
+
+# 백엔드 수정 기록 (v15.5 이후 · 2026-11-10 · 명세서↔서버 코드 대조 결과)
+
+명세서 4장 API 목록과 서버에 실제로 등록된 주소(OpenAPI)를 하나씩 맞춰 본 결과, 명세서와 서버가 다르게 된 곳을 기록합니다. #1은 본문을 서버에 맞춰 고쳤고, #2·#3은 본문은 그대로 두고 서버가 실제로 쓰는 경로를 여기에 남깁니다.
+
+| **#** | **바꾼 곳** | **바꾼 내용** | **근거** |
+| --- | --- | --- | --- |
+| 1 | 4장 · 5.9 개요 표 · API-MKT-13 본문 · 9.2 | API-MKT-13 「방문 완료·취소」 POST /api/admin/market/visits/{visitId}/status → 「방문 일정 수정·완료·취소」 PATCH /api/admin/market/visits/{visitId}. Body는 arrival_time_text · pickup_place · order_deadline_at · visit_status(OPEN·CANCELLED·DONE) · cancel_reason, 응답은 방문 일정 한 건 + status. 원래 명세의 취소 시 품목 일괄 취소·문자 발송, ALREADY_PROCESSED(409), unrecorded_item_count · notified_count는 **서버에 아직 없음** — 구현 여부 확인 필요 | 서버 app/api/market_admin.py update_visit (BE-038, 2026-11-05) · 백엔드 결정 2026-11-10: 명세서를 서버에 맞춤 |
+| 2 | API-CNS-01 (본문 경로는 그대로) | 서버는 POST /api/me/consent-withdrawals 대신 **POST /api/me/consents** 를 씁니다. 동의와 철회를 한 API로 처리 — Body purpose(welfare_matching · sms · protected_info · biometric) · agreed(true = 동의, false = 철회), 응답 purpose · agreed · agreed_at · withdrawn_at. 본인 확인한 회원 세션 필요. 철회는 담당자 처리 단계 없이 바로 반영되므로 API-CNS-02 · 03(처리 대기 목록 · 처리 결과 기록)은 서버에 없음 | 서버 app/api/welfare.py save_consent (2026-10-22) |
+| 3 | API-MBR-11 (본문 경로는 그대로) | 서버는 POST /api/members/self-registrations 대신 **POST /api/sessions/{sessionId}/member-registration** 을 씁니다. 신청 → 담당자 승인 단계 없이 입력하면 바로 회원(REGISTERED). 마을은 입력받지 않고 그 세션을 연 단말(X-Kiosk-Key)의 마을을 씀. 유효한 세션 토큰 필요, Idempotency-Key로 중복 제출 방지. 승인 단계가 없으므로 API-MBR-12(현장 등록 신청 목록·처리)는 서버에 없음 | 서버 app/api/member_registration.py register_self · 팀 결정 2026-10-20(지자체 대리 등록 대신 키오스크 셀프 등록) |
