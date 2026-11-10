@@ -30,7 +30,7 @@ from datetime import date, datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -158,7 +158,8 @@ async def _reorder_to_next_visit(db: AsyncSession, member_id: str, village_id: s
     return True
 
 
-# ── 회차 만들기·수정 (API-MKT-13·14) [백엔드 추가] 261105 — BE-038 ──────────
+# ── 회차 만들기·수정 (API-MKT-07·13) [백엔드 추가] 261105 — BE-038 ──────────
+# [백엔드 수정] 261110 — 명세서 ID와 맞춤: 만들기 = API-MKT-07, 수정·완료·취소 = API-MKT-13 (전에는 13·14로 적혀 있었음)
 # 권한: market_visit_manage는 MART_STAFF만 갖고 있다(VILLAGE_HEAD는 market_read뿐,
 # 즉 조회만). _check_visit_access는 VILLAGE_HEAD도 통과시키므로(조회용) 만들기·수정에는
 # 쓰지 않고, 아래처럼 MART_STAFF(자기 마트만)·DEVELOPER(전체)만 통과시키는 걸 따로 둔다.
@@ -185,7 +186,8 @@ class VisitCreateIn(BaseModel):
     village_ids: list[str]  # 이 마트가 이 날짜에 방문하는 마을들. 마을마다 회차를 하나씩 만든다
     visit_date: date
     arrival_time_text: str | None = None
-    pickup_place: str | None = None  # [백엔드 추가] 261109 — FE 요청: 받는 곳
+    # [백엔드 수정] 261110 — DB 컬럼(String(100)) 넘기면 500으로 터지던 것, 깨끗한 422로 거부되게 길이 검증 추가
+    pickup_place: str | None = Field(default=None, max_length=100)  # [백엔드 추가] 261109 — FE 요청: 받는 곳
     # [백엔드 수정] 261109 — FE 요청(BE팀 결정 가): 비워 보내면 "방문 2일 전 18시"로 서버가 채움
     order_deadline_at: datetime | None = None
 
@@ -206,7 +208,7 @@ class VisitsCreatedOut(BaseModel):
 
 
 @router.post("/visits", response_model=VisitsCreatedOut,
-             summary="API-MKT-13 공동구매 회차 만들기(요청 마감 포함)")
+             summary="API-MKT-07 공동구매 회차 만들기(요청 마감 포함)")  # [백엔드 수정] 261110 ID 13 → 07
 async def create_visits(data: VisitCreateIn,
                         account: AdminAccount = Depends(require_roles("MART_STAFF")),
                         db: AsyncSession = Depends(get_session)):
@@ -257,14 +259,15 @@ async def create_visits(data: VisitCreateIn,
 
 class VisitUpdateIn(BaseModel):
     arrival_time_text: str | None = None
-    pickup_place: str | None = None  # [백엔드 추가] 261109 — FE 요청: 받는 곳
+    # [백엔드 수정] 261110 — DB 컬럼(String(100)) 넘기면 500으로 터지던 것, 깨끗한 422로 거부되게 길이 검증 추가
+    pickup_place: str | None = Field(default=None, max_length=100)  # [백엔드 추가] 261109 — FE 요청: 받는 곳
     order_deadline_at: datetime | None = None
     visit_status: Literal["OPEN", "CANCELLED", "DONE"] | None = None
     cancel_reason: str | None = None
 
 
 @router.patch("/visits/{visit_id}", response_model=VisitCreatedOut,
-              summary="API-MKT-14 회차 수정(요청 마감 변경·취소·완료 처리)")
+              summary="API-MKT-13 회차 수정(요청 마감 변경·취소·완료 처리)")  # [백엔드 수정] 261110 ID 14 → 13
 async def update_visit(visit_id: str, data: VisitUpdateIn,
                        account: AdminAccount = Depends(require_roles("MART_STAFF")),
                        db: AsyncSession = Depends(get_session)):

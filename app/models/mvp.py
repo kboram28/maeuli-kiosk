@@ -529,6 +529,9 @@ class WelfareProgram(Base):
     contact_place: Mapped[str | None] = mapped_column(String(200), nullable=True)
     as_of: Mapped[datetime] = ts_column()
     is_virtual: Mapped[bool] = mapped_column(Boolean, default=True)
+    # [백엔드 추가] 261110 — 신청 기간이 오래 지난 혜택을 지우지 않고 ARCHIVED로만 분리해서
+    # 목록에서 완전히 뺀다(scripts/archive_old_content.py). ACTIVE · ARCHIVED.
+    status: Mapped[str] = mapped_column(String(20), default="ACTIVE")
     # [백엔드 추가] 261015 — 데이터 담당 수집(scripts/import_welfare_yeongam.py)으로 들어오는
     # 실제 복지 정보. source+external_id로 재수집 때 같은 사업인지 식별(덮어쓰기), 원문 그대로
     # 둘 안내용 필드 보존. eligibility_conditions는 데이터 담당이 지원대상·선정기준 원문에서
