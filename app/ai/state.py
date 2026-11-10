@@ -20,8 +20,10 @@ class AppState(TypedDict, total=False):
     session_token: str
 
     # 사용자가 지금 보고 있는 화면 (프론트가 요청에 실어 보냄) [AI 추가] 261029
-    screen_context: Optional[dict]  # {"screen": "C-02", "record_id": 화면에 띄운 대상 ID, "version_no": 버전}. 무슨 기록인지는 화면 코드를 보고 각 기능이 해석한다
-
+    # {"screen": "C-02", "record_id": 화면에 띄운 대상 ID, "version_no": 버전}. 무슨 기록인지는 화면 코드를 보고 각 기능이 해석한다
+    # 페이지가 있는 화면이면 다음 3가지도 추가됨 "visible_ids": 지금 쪽에 보이는 항목 ID(위→아래), "page": 지금 쪽(0부터), "page_count": 전체 쪽 수
+    screen_context: Optional[dict]
+    
     # # Supervisor # #
     selected_agent: str  # 멀티에이전트: exit_check, login, other, 
     active_flow: Optional[str]  # 현재 활성화된 기능. 특정 기능이 완전히 끝나거나 빠져나오면 None
