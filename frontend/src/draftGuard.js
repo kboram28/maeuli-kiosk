@@ -44,6 +44,36 @@ export function rememberLeaveFrom(screen, to = 'A-05') {
   window.sessionStorage.setItem(LEAVE_TO_KEY, to);
 }
 
+// 쓰던 내용이 있으면 F-02(나갈까요?)부터, 없으면 바로 to 로. 갈 곳(to)은 [나가기]를 고르면 가는 곳으로 기억한다.
+// [처음으로 가기](A-05)와 메뉴 [내 정보](A-09)가 같이 쓴다 — FE-F12 · UX-T-003 (11/10)
+// 품앗이 모집 초안과 공동구매 장바구니(D-01~D-04) 둘 다 hasUnsavedWork 가 본다.
+export function leaveOrAsk(screen, to) {
+  if (hasUnsavedWork(screen)) {
+    rememberLeaveFrom(screen, to);
+    return 'F-02';
+  }
+  return to;
+}
+
+// 말(AI)로 화면을 옮길 때 쓰는 나가기 확인. 버튼(leaveOrAsk)과 같은 규칙에 두 가지를 더한다 — FE-F12 (11/10)
+//  ① 같은 구역 안 이동은 묻지 않는다 — AI 가 모집 칸을 채우며 다음 단계로 넘기거나(E-02→E-03…E-05),
+//     말로 물건을 담으며 고르기·장바구니·신청내역을 오가는 것(D-00~D-06)은 쓰던 일을 이어 하는 것이다.
+//  ② F-02(나갈까요?)가 떠 있는데 AI 가 또 화면을 옮기라고 하면, 묻던 화면 기준으로 다시 본다.
+//     같은 구역이면 그 화면으로 가고(이어서 쓰기), 밖이면 F-02 를 그대로 두고 [나가기] 뒤 갈 곳만 새 곳으로 바꾼다.
+// 반환: 실제로 갈 화면 — 묻게 되면 'F-02'.
+const HELP_AREA = [...HELP_SCREENS, 'E-05'];
+const MARKET_AREA = ['D-00', 'D-01', 'D-02', 'D-03', 'D-04', 'D-05', 'D-06'];
+
+export function aiLeaveTarget(screen, target) {
+  const from = screen === 'F-02' ? readLeaveFrom() : screen; // F-02 위에서는 묻던 화면이 기준
+  if (!target || target === from) return target;
+  const sameArea = (HELP_AREA.includes(from) && HELP_AREA.includes(target))
+    || (MARKET_AREA.includes(from) && MARKET_AREA.includes(target));
+  if (sameArea || !hasUnsavedWork(from)) return target;
+  rememberLeaveFrom(from, target); // [나가기]를 고르면 AI 가 고른 화면으로 간다
+  return 'F-02';
+}
+
 export function readLeaveTo() {
   return window.sessionStorage.getItem(LEAVE_TO_KEY) || 'A-05';
 }

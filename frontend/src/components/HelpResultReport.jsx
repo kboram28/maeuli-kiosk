@@ -276,11 +276,10 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
   };
 
   // S-18-Rs. 고르기 화면도 대화창이라 겹치지 않게 이 팝업만 그린다. 닫으면 고르기 화면이 그대로 보인다.
-  // data-allow-idle: 이 팝업이 떠 있어도 무응답 시간을 센다 (SessionTimeout).
   if (saveFail) {
     return (
       <div className="help-dialog-layer" role="presentation">
-        <div className="home-modal" data-allow-idle role="dialog" aria-modal="true" aria-labelledby="help-result-failed-title">
+        <div className="home-modal" role="dialog" aria-modal="true" aria-labelledby="help-result-failed-title">
           <AccessibleText id="help-result-failed-title" className="home-modal-title">{SAVE_UNKNOWN_TITLE}</AccessibleText>
           <AccessibleText className="home-modal-guide">{saveFail.checking ? '확인하고 있어요' : '다시 확인해 주세요.'}</AccessibleText>
           <div className="common-modal-actions">

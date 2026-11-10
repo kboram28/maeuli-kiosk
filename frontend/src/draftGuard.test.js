@@ -3,9 +3,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   backLeavesHelpDraft, clearHelpDraft, discardUnsaved, hasHelpDraft, hasUnsavedWork,
-  readLeaveFrom, readLeaveTo, rememberLeaveFrom,
+  aiLeaveTarget, leaveOrAsk, readLeaveFrom, readLeaveTo, rememberLeaveFrom,
 } from './draftGuard';
-import { HELP_DRAFT_KEY } from './kioskSession';
+import { HELP_DRAFT_KEY, MARKET_CART_KEY } from './kioskSession';
 
 const putDraft = (draft) => window.sessionStorage.setItem(HELP_DRAFT_KEY, JSON.stringify(draft));
 
@@ -81,5 +81,121 @@ describe('③ 새로 쓰면 비어 있다', () => {
     putDraft({ task: '심기', workDate: '2026-11-11' });
     clearHelpDraft();
     expect(window.sessionStorage.getItem(HELP_DRAFT_KEY)).toBeNull();
+  });
+});
+
+// FE-F12 · UX-T-003 (11/10): 메뉴 [내 정보]도 [처음으로 가기]처럼 쓰던 내용이 있으면 F-02부터 묻는다
+describe('④ [내 정보]·[처음으로 가기] 나가기 확인 (leaveOrAsk)', () => {
+  beforeEach(() => window.sessionStorage.clear());
+  const putCart = (cart) => window.sessionStorage.setItem(MARKET_CART_KEY, JSON.stringify(cart));
+
+  it('품앗이 모집 중 「풀 뽑기」를 골랐으면 [내 정보] → F-02, [나가기] 뒤 갈 곳은 A-09', () => {
+    putDraft({ task: '풀 뽑기' });
+    expect(leaveOrAsk('E-02', 'A-09')).toBe('F-02');
+    expect(readLeaveFrom()).toBe('E-02'); // [계속 작성]은 이 단계로 돌아온다
+    expect(readLeaveTo()).toBe('A-09');
+  });
+
+  it('6단계 중 어느 단계에서 눌러도 그 단계를 기억한다 (E-03a)', () => {
+    putDraft({ task: '거두기', workDate: '2026-11-19' });
+    expect(leaveOrAsk('E-03a', 'A-09')).toBe('F-02');
+    expect(readLeaveFrom()).toBe('E-03a');
+  });
+
+  it('[나가기]를 고르면 초안을 지운다 → 다시 [모집하기]는 빈 칸', () => {
+    putDraft({ task: '풀 뽑기' });
+    leaveOrAsk('E-02', 'A-09');
+    discardUnsaved(readLeaveFrom());
+    expect(hasHelpDraft()).toBe(false);
+  });
+
+  it('화면만 열고 아무것도 안 고쳤으면 묻지 않고 바로 A-09', () => {
+    expect(leaveOrAsk('E-02', 'A-09')).toBe('A-09');
+  });
+
+  it('공동구매 장바구니에 담은 게 있으면 D-01~D-04 모두 F-02', () => {
+    putCart({ qtys: { egg: 1 } });
+    for (const screen of ['D-01', 'D-02', 'D-04']) {
+      expect(leaveOrAsk(screen, 'A-09')).toBe('F-02');
+      expect(readLeaveTo()).toBe('A-09');
+    }
+  });
+
+  it('장바구니 [나가기]는 담은 수량을 비운다', () => {
+    putCart({ qtys: { egg: 2 } });
+    leaveOrAsk('D-02', 'A-09');
+    discardUnsaved(readLeaveFrom());
+    expect(hasUnsavedWork('D-02')).toBe(false);
+  });
+
+  it('장바구니가 비었거나 0개뿐이면 묻지 않는다', () => {
+    putCart({ qtys: { egg: 0 } });
+    expect(leaveOrAsk('D-01', 'A-09')).toBe('A-09');
+  });
+
+  it('신청내역(D-06)·공지 같은 보기 화면은 묻지 않는다', () => {
+    putCart({ qtys: { egg: 1 } });
+    putDraft({ task: '심기' });
+    expect(leaveOrAsk('D-06', 'A-09')).toBe('A-09');
+    expect(leaveOrAsk('C-01', 'A-09')).toBe('A-09');
+  });
+
+  it('[처음으로 가기]는 그대로 A-05 로 기억한다', () => {
+    putDraft({ task: '심기' });
+    expect(leaveOrAsk('E-02', 'A-05')).toBe('F-02');
+    expect(readLeaveTo()).toBe('A-05');
+  });
+});
+
+// FE-F12 (11/10): 말(AI)로 화면을 옮길 때도 버튼처럼 묻는다 — 같은 구역 안 이동과 F-02 위 이동은 예외
+describe('⑤ 말(AI) 이동 나가기 확인 (aiLeaveTarget)', () => {
+  beforeEach(() => window.sessionStorage.clear());
+  const putCart = (cart) => window.sessionStorage.setItem(MARKET_CART_KEY, JSON.stringify(cart));
+
+  it('모집을 쓰다가 「공지 보여줘」(C-01) → F-02, [나가기] 뒤 갈 곳은 AI 가 고른 C-01', () => {
+    putDraft({ task: '풀 뽑기' });
+    expect(aiLeaveTarget('E-02', 'C-01')).toBe('F-02');
+    expect(readLeaveFrom()).toBe('E-02');
+    expect(readLeaveTo()).toBe('C-01');
+  });
+
+  it('AI 가 모집 칸을 채우며 다음 단계로 넘기는 것은 묻지 않는다 (E-02 → E-03 · E-04 · E-05)', () => {
+    putDraft({ task: '심기' });
+    for (const to of ['E-02d', 'E-03', 'E-04', 'E-05']) expect(aiLeaveTarget('E-02', to)).toBe(to);
+  });
+
+  it('모집 중 다른 품앗이 지원 상세(E-07)로 가면 묻는다', () => {
+    putDraft({ task: '심기' });
+    expect(aiLeaveTarget('E-03', 'E-07')).toBe('F-02');
+  });
+
+  it('말로 물건을 담으며 고르기·장바구니·신청내역을 오가는 것은 묻지 않는다', () => {
+    putCart({ qtys: { egg: 1 } });
+    for (const to of ['D-00', 'D-01', 'D-02', 'D-04', 'D-06']) expect(aiLeaveTarget('D-01', to)).toBe(to);
+  });
+
+  it('장바구니에 담은 채 「복지 소식 보여줘」(W-01) → F-02', () => {
+    putCart({ qtys: { egg: 1 } });
+    expect(aiLeaveTarget('D-02', 'W-01')).toBe('F-02');
+    expect(readLeaveTo()).toBe('W-01');
+  });
+
+  it('쓰던 내용이 없으면 그대로 간다', () => {
+    expect(aiLeaveTarget('E-02', 'C-01')).toBe('C-01');
+    expect(aiLeaveTarget('A-05', 'C-01')).toBe('C-01');
+  });
+
+  it('F-02 위에서 AI 가 또 밖으로 옮기면 F-02 를 두고 갈 곳만 바꾼다', () => {
+    putDraft({ task: '심기' });
+    aiLeaveTarget('E-02', 'C-01');
+    expect(aiLeaveTarget('F-02', 'W-01')).toBe('F-02');
+    expect(readLeaveFrom()).toBe('E-02');
+    expect(readLeaveTo()).toBe('W-01');
+  });
+
+  it('F-02 위에서 AI 가 모집 칸을 이어 채우면(같은 구역) 그 단계로 간다 — 이어서 쓰기', () => {
+    putDraft({ task: '심기' });
+    aiLeaveTarget('E-02', 'C-01');
+    expect(aiLeaveTarget('F-02', 'E-03')).toBe('E-03');
   });
 });

@@ -76,3 +76,49 @@ export function tryVoiceNav(text, screen) {
   if (!kind) return null;
   return runVoiceNav(kind) ? kind : null;
 }
+
+// ── F-02(작성하던 내용을 그만둘까요?) 말 대답 ─────────────────────────────
+// 왜(FE-F12 11/10): AI 서버는 F-02 화면을 몰라 「나갈래」「계속 쓸래」를 엉뚱하게 처리한다.
+//     「처음으로」처럼 짧은 대답은 프론트가 바로 알아듣고 F-02 버튼과 같은 함수를 부른다. AI 로 보내지 않는다.
+// 질문이 「그만둘까요?」라서 「네·응」= 나가기, 「아니요」= 계속 작성이다.
+const POLITE = '(?:요|어요|게요|래요|할게요|세요|주세요|줘|줘요)?';
+const LEAVE_RE = new RegExp(`^(?:네|예|응|그래|그래요|좋아|좋아요|나가기|나가|나갈래|나갈게|나가자|나갈|그만|그만둘래|그만둘게|그만둬|그만할래|그만할게|그만하기|안쓸래|안할래|지워|지워줘|지워주세요|네나갈래|네그만둘게|응나갈래|응그만둘래)${POLITE}$`);
+const STAY_RE = new RegExp(`^(?:아니|아니요|아뇨|아니야|싫어|싫어요|계속|계속작성|계속쓸래|계속쓸게|계속할래|계속할게|계속하기|더쓸래|마저쓸래|마저할래|아니계속쓸래|아니요계속할게)${POLITE}$`);
+
+/**
+ * F-02 에서 들은 말이 대답이면 'leave' | 'stay', 아니면 null. 문장 전체가 대답일 때만 맞춘다.
+ * @param {string} text  STT 로 받은 말
+ * @param {string} [screen]  지금 화면 코드(없으면 주소에서 읽음)
+ */
+export function matchLeaveAnswer(text, screen = getScreenFromUrl()) {
+  if (screen !== 'F-02') return null;
+  const t = normalize(text);
+  if (!t || t.length > 14) return null; // 짧은 대답만. 긴 문장은 AI 가 판단한다
+  if (STAY_RE.test(t)) return 'stay'; // 「아니 계속」이 「나가」보다 먼저
+  if (LEAVE_RE.test(t)) return 'leave';
+  return null;
+}
+
+// F-02 화면(LeaveDraftScreen)이 떠 있는 동안 등록하는 버튼 함수 { stay, leave }
+let leaveHandler = null;
+
+/** LeaveDraftScreen 이 부른다. @returns {() => void} 등록 해제 함수 */
+export function setLeaveAnswerHandler(fns) {
+  leaveHandler = fns;
+  return () => {
+    if (leaveHandler === fns) leaveHandler = null;
+  };
+}
+
+/** 말이 F-02 대답이면 버튼과 같은 함수를 부르고 'leave' | 'stay' 를 돌려준다. 아니면 null(→ AI 로). */
+export function tryLeaveAnswer(text, screen) {
+  const kind = matchLeaveAnswer(text, screen);
+  if (!kind || !leaveHandler?.[kind]) return null;
+  try {
+    leaveHandler[kind]();
+    return kind;
+  } catch (error) {
+    console.warn('[voiceNav] F-02 대답 처리 실패', error); // 실패하면 AI 로 넘긴다
+    return null;
+  }
+}

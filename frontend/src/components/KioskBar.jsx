@@ -6,7 +6,7 @@ import backIcon from '../assets/dock/back.svg';
 import homeIcon from '../assets/dock/home.svg';
 import textIcon from '../assets/dock/text.svg';
 import { cancelIdentity, isMember, openIdentityHere } from '../guestAccess';
-import { backLeavesHelpDraft, hasUnsavedWork, rememberLeaveFrom } from '../draftGuard';
+import { backLeavesHelpDraft, leaveOrAsk, rememberLeaveFrom } from '../draftGuard';
 import { consumeMyInfoBack, myInfoHasInner } from '../kiosk/face/myInfoNav';
 import { usesSideMenu } from '../kiosk/menu/sideMenu';
 import { clearSignupDraft } from '../kiosk/signup/signupDraft';
@@ -73,14 +73,12 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
     goToScreen('A-11');
   };
 
-  const goHome = () => {
-    if (hasUnsavedWork(current)) {
-      rememberLeaveFrom(current);
-      goToScreen('F-02');
-      return;
-    }
-    goToScreen('A-05');
-  };
+  // [처음으로 가기]: 쓰던 내용이 있으면 F-02부터, [나가기]를 고르면 A-05
+  const goHome = () => goToScreen(leaveOrAsk(current, 'A-05'));
+
+  // 메뉴 [내 정보]: [처음으로 가기]와 같게 묻는다. [나가기]를 고르면 임시 입력을 지우고 A-09
+  // 왜(FE-F12 · UX-T-003 11/10): 품앗이 모집을 쓰다가 [내 정보]를 누르면 묻지 않고 바로 내 정보로 갔다
+  const goInfo = () => goToScreen(leaveOrAsk(current, 'A-09'));
 
   // [뒤로] 버튼이 하는 일. 말로 「뒤로 가」도 이 함수를 그대로 쓴다(voiceNav).
   const runBack = () => {
@@ -147,7 +145,7 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
           onHome={goHome}
           onBack={runBack} // 버튼·말 모두 같은 함수
           onText={() => setOpen(true)}
-          onInfo={() => goToScreen('A-09')}
+          onInfo={goInfo}
           onLogin={onLogin || (() => openIdentityHere())}
           onLogout={() => goToScreen('F-03')}
           onSignup={openSignup}

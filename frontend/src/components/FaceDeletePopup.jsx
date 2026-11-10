@@ -32,7 +32,7 @@ export default function FaceDeletePopup({
     // P-20: 아이콘 → 제목 44 → 본문 40 → 청록 버튼 두 개(432×110). 내 정보 얼굴 카드와 같은 글자·버튼 규격.
     return (
       <CommonUiLayer>
-        <div className="home-modal face-notice-card" data-allow-idle data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="face-delete-title">
+        <div className="home-modal face-notice-card" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="face-delete-title">
           <span className="my-face-mark">{icon}</span>
           <AccessibleText id="face-delete-title" className="my-face-lead">{title}</AccessibleText>
           <AccessibleText className="my-face-sub">{shownBody}</AccessibleText>
@@ -48,7 +48,7 @@ export default function FaceDeletePopup({
   return (
     <CommonUiLayer>
       {/* P-17: 본문이 두 줄이라 is-split(본문 y194). [지우기]는 되돌릴 수 없어서 갈색 is-stop. */}
-      <div className="home-modal common-ui-popup is-split" data-allow-idle data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="face-delete-title">
+      <div className="home-modal common-ui-popup is-split" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="face-delete-title">
         <AccessibleText id="face-delete-title" className="home-modal-title">{title}</AccessibleText>
         <AccessibleText className="home-modal-guide">{shownBody}</AccessibleText>
         <div className="common-modal-actions">

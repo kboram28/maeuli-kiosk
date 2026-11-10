@@ -253,7 +253,7 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
       {popup ? (
         <>
           <div className="photo-face-dim" />
-          <div className="photo-face-popup" data-allow-idle role="dialog" aria-modal="true" aria-labelledby="face-popup-title">
+          <div className="photo-face-popup" role="dialog" aria-modal="true" aria-labelledby="face-popup-title">
             <AccessibleText id="face-popup-title" className="photo-face-popup-title">{popupCopy.title}</AccessibleText>
             <AccessibleText className="photo-face-popup-guide">{popupCopy.sub}</AccessibleText>
             <div className={`photo-face-popup-actions${popup === 'camera' ? ' is-single' : ''}`}>
