@@ -35,10 +35,21 @@ function dayDiff(fromIso, toIso) {
 }
 
 /**
+ * 마감 시각(ms). 서버 order_deadline_at 을 쓰고, 없거나 못 읽으면 방문 2일 전 18:00(KST).
+ * @param {{ order_deadline_at?: string } | null} nextVisit
+ * @param {string} visitDate YYYY-MM-DD
+ */
+function deadlineOf(nextVisit, visitDate) {
+  const parsed = Date.parse(nextVisit?.order_deadline_at); // 왜(11/10): 서버가 내려준 마감 시각을 그대로 쓴다
+  if (Number.isFinite(parsed)) return parsed;
+  return Date.parse(`${shiftIso(visitDate, -2)}T18:00:00+09:00`); // 왜(11/10): 값이 없거나 못 읽으면 방문 2일 전 18시(KST)로 대신 계산한다
+}
+
+/**
  * 공동구매 칸·대기 슬라이드가 같이 쓰는 문구.
- * 마감 시각은 방문일 3일 전 18:00(한국 시간). 서버의 order_deadline_at을 그대로 읽지 않는다.
+ * 왜(11/10): 마감 시각은 서버 order_deadline_at 을 쓴다. 없거나 못 읽으면 방문 2일 전 18:00(한국 시간).
  * 마감 당일이면 "오늘 마감", 그 시각이 지나면 마감 줄은 빼고 방문일만 남긴다.
- * @param {{ visit_date?: string } | null} nextVisit SES-06 next_visit
+ * @param {{ visit_date?: string, order_deadline_at?: string } | null} nextVisit SES-06 next_visit
  * @param {Date} [now]
  * @returns {string[]}
  */
@@ -47,8 +58,8 @@ export function formatMarketSummary(nextVisit, now = new Date()) {
   if (!visitDate) return [];
 
   const lines = [];
-  const deadlineDate = shiftIso(visitDate, -3);
-  const deadlineAt = Date.parse(`${deadlineDate}T18:00:00+09:00`);
+  const deadlineAt = deadlineOf(nextVisit, visitDate); // 왜(11/10): 방문 3일 전으로 직접 계산하지 않고 서버 값(없으면 2일 전)을 쓴다
+  const deadlineDate = kstParts(new Date(deadlineAt)).date; // 왜(11/10): UTC(Z) 문자열 앞 10글자는 한국 날짜보다 하루 전이라, 한국 날짜로 뽑는다
   const today = kstParts(now).date;
 
   if (now.getTime() < deadlineAt) {

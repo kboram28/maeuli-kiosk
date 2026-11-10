@@ -264,13 +264,13 @@ export const visits = [
   {
     visit_id: 'VS-401', mart_name: '해보 하나로마트',
     // 왜(11/06): 받는 곳 칸은 BE 요청 중(pickup_place) — 목 서버에서 신청내역 맨 위 줄을 미리 본다
-    visit_date: day(2), arrival_time_text: '금요일 오전 10시쯤', pickup_place: '마을회관 앞',
+    visit_date: day(3), arrival_time_text: '금요일 오전 10시쯤', pickup_place: '마을회관 앞',
     order_deadline_at: at(1, '18:00:00'),
     status: { code: 'OPEN', label: '주문 받는 중' },
   },
   {
     visit_id: 'VS-402', mart_name: '해보 하나로마트',
-    visit_date: day(9), arrival_time_text: '다음 주 금요일 오전', pickup_place: '마을회관 앞',
+    visit_date: day(10), arrival_time_text: '다음 주 금요일 오전', pickup_place: '마을회관 앞',
     order_deadline_at: at(8, '18:00:00'),
     status: { code: 'SCHEDULED', label: '예정' },
   },
