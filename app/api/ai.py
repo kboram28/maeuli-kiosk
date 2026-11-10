@@ -324,85 +324,101 @@ class AIChatOut(BaseModel):
     selected_agent: str | None = None
     should_end: bool = False
     action: str | None = None  # [AI 추가] 260929 프론트엔드에 전달할 명령. 예) OPEN_IDENTITY: 본인 확인 화면을 띄움 (생년월일·비밀번호는 화면에서 받아 ACC-03 호출)
-    # [백엔드 추가] 261013 — 명세서 API-SES-02 next_action과 맞춰 보기 위해 추가. action을
-    # ACTION_NEXT_ACTION_MAP으로 분류한 값(reply/update_draft/confirm_draft/verify_identity/
-    # end_confirm 중 하나). 기존 action·screen 필드는 그대로 두었으니 지금 프론트 코드는
-    # 안 바꿔도 된다 — 이 필드는 참고용으로 추가된 것.
+    # [백엔드 추가] 261013
+    # 명세서 API-SES-02 next_action과 맞춰 보기 위해 추가. 
+    # action을 ACTION_NEXT_ACTION_MAP으로 분류한 값(reply/update_draft/confirm_draft/verify_identity/end_confirm 중 하나). 
+    # 기존 action·screen 필드는 그대로 두었으니 지금 프론트 코드는 안 바꿔도 된다 — 이 필드는 참고용으로 추가된 것.
     next_action: str = "reply"
     is_member: bool = False       # 이 대화가 본인 확인을 마친 회원 대화인지
     audio: TtsOut | None = None  # tts=true 요청일 때만. 합성에 실패하면 null (자막으로 대체)
-    # [백엔드 추가] 값이 있으면 프론트가 이 화면 코드로 이동해도 좋다(그 화면이 필요한 데이터는
-    # 자기가 알아서 다시 불러온다). null이면 화면은 그대로 두고 응답 문장·소리만 보여 주면 된다.
+    # [백엔드 추가]
+    # 값이 있으면 프론트가 이 화면 코드로 이동해도 좋다(그 화면이 필요한 데이터는 자기가 알아서 다시 불러온다).
+    # null이면 화면은 그대로 두고 응답 문장·소리만 보여 주면 된다.
     screen: str | None = None
-    # [백엔드 추가] screen이 E-05/E-09/D-05(완료 화면)일 때, 방금 실제로 저장된 건의 번호.
+    # [백엔드 추가]
+    # screen이 E-05/E-09/D-05(완료 화면)일 때, 방금 실제로 저장된 건의 번호.
     # 그 외에는 null. 완료 화면이 이 번호로 바로 조회하면 된다.
     help_request_id: str | None = None
     market_request_id: str | None = None
-    # [백엔드 추가] 260929 — screen이 SHOW_NOTICE_ANSWER(지금은 C-01로 매핑)일 때, 방금 답한
-    # 그 공지의 ID·버전. 있으면 공지 상세(C-02/C-03)로 정확히 이동시킬 수 있다.
+    # [백엔드 추가] 260929
+    # screen이 SHOW_NOTICE_ANSWER(지금은 C-01로 매핑)일 때, 방금 답한 그 공지의 ID·버전. 
+    # 있으면 공지 상세(C-02/C-03)로 정확히 이동시킬 수 있다.
     notice_id: str | None = None
     notice_version_no: int | None = None
-    # [백엔드 추가] 261013 — 명세서의 focus_record_id(화면 강조 대상, 범용 1개 필드)와
-    # 맞춰 보기 위해 추가. help_request_id/market_request_id/notice_id 중 이번 턴에
-    # 채워진 값 하나를 그대로 담는다. 기존 필드들은 그대로 두었으니 지금 프론트 코드는
-    # 안 바꿔도 된다 — 이 필드는 참고용으로 추가된 것.
+    # [AI 추가] 261110
+    # AI 가 검색으로 고른 항목의 ID 목록. 답변에서 읽어 준 번호 순서 그대로다 (1번 = 첫 번째).
+    # 프론트가 화면에도 말로 읽어 준 것과 같은 목록만 보여 주게 하려고 싣는다. 그래야 "두 번째 거" 가 화면과 AI 에서 같은 항목을 가리킨다.
+    # 공지 키워드 검색 결과가 여러 건일 때는 공지 ID(notice_id)로 채운다. 그 외에는 null.
+    # 장터·품앗이도 같은 필드를 쓸 예정 (무슨 항목인지는 screen·action 으로 안다).
+    searched_ids: list[str] | None = None
+    # [백엔드 추가] 261013
+    # 명세서의 focus_record_id(화면 강조 대상, 범용 1개 필드)와 맞춰 보기 위해 추가. 
+    # help_request_id/market_request_id/notice_id 중 이번 턴에 채워진 값 하나를 그대로 담는다.
+    # 기존 필드들은 그대로 두었으니 지금 프론트 코드는 안 바꿔도 된다 — 이 필드는 참고용으로 추가된 것.
     focus_record_id: str | None = None
-    # [백엔드 추가] 260930 — response를 문장 단위로 미리 쪼개 둔 것. 긴 답변(공지 목록 등)을
-    # 한 덩어리로 음성 합성하면 시간이 아주 오래 걸리거나(수십 초~분 단위) 글자 수 제한에 걸려
-    # 소리가 아예 안 나올 수 있다. speak() 처럼 문장 배열을 순서대로 재생하는 함수에 response
-    # 대신 이 배열을 넘기면, 문장마다 짧게 합성되어 훨씬 빨리·안정적으로 재생된다.
+    # [백엔드 추가] 260930
+    # response를 문장 단위로 미리 쪼개 둔 것. 긴 답변(공지 목록 등)을 한 덩어리로 음성 합성하면 시간이 아주 오래 걸리거나(수십 초~분 단위) 글자 수 제한에 걸려 소리가 아예 안 나올 수 있다. 
+    # speak() 처럼 문장 배열을 순서대로 재생하는 함수에 response 대신 이 배열을 넘기면, 문장마다 짧게 합성되어 훨씬 빨리·안정적으로 재생된다.
     response_sentences: list[str] = []
-    # [AI 추가] 261016 소리로 읽을 문장. 값이 있으면 response_sentences 대신 이것만 읽고,
-    # 자막은 그대로 response_sentences 를 쓴다. null 이면 지금처럼 response_sentences 를 읽는다.
+    # [AI 추가] 261016
+    # 소리로 읽을 문장. 값이 있으면 response_sentences 대신 이것만 읽고, 자막은 그대로 response_sentences 를 쓴다. 
+    # null 이면 지금처럼 response_sentences 를 읽는다.
     # 예) 상품 목록: 자막은 상품 20개까지 전부, 소리는 "현재 주문 가능한 상품이에요." + "어떤 상품을 주문하시겠어요?"
     speech_sentences: list[str] | None = None
-    # [백엔드 추가] 260930 — 품앗이 모집 입력 중(PUMASI_REQUEST_COLLECTING)과 최종 확인(PUMASI_REQUEST_COLLECTED)일 때만 채워진다.
+    # [백엔드 추가] 260930
+    # 품앗이 모집 입력 중(PUMASI_REQUEST_COLLECTING)과 최종 확인(PUMASI_REQUEST_COLLECTED)일 때만 채워진다.
     # task/work_date/time_slot/place/headcount/equipment 중 음성으로 이미 답한 값만 담긴다.
     pumasi_request_state: dict | None = None
     # [AI 추가] 261105 pumasi_request_state 를 요청의 screen 단계로 나눈 것 (Front 요청 3번).
     # screen 이 E-02·E-03·E-03a 가 아니면 전부 slots, later_slots 는 null.
     slots: dict | None = None  # 지금 단계 화면의 칸 값, 
     later_slots: dict | None = None  # 다른 단계 칸 값 (그 단계 화면에서 미리 채움).
-    # [백엔드 추가] 261008 — action이 market_cancel_confirm일 때만 채워진다. 취소 확인 팝업에
-    # 필요한 방문일·품목·예상금액(visit_date, item, expected_amount). 프론트 요청.
+    # [백엔드 추가] 261008
+    # action이 market_cancel_confirm일 때만 채워진다. 
+    # 취소 확인 팝업에 필요한 방문일·품목·예상금액(visit_date, item, expected_amount). 프론트 요청.
     # [백엔드 수정] 261028 모델 담당자 요청: 실제 취소 호출에 쓸 item_ids·visit_id 추가.
     market_cancel: dict | None = None
-    # [백엔드 추가] 261028 — action이 market_cancel_selection일 때만 채워진다. "몇 번 취소할까요?"
+    # [백엔드 추가] 261028
+    # action이 market_cancel_selection일 때만 채워진다. "몇 번 취소할까요?"
     # 안내에서 AI가 읽어 준 번호(no)와 화면이 같은 목록을 보여줄 수 있게 쓰는 후보 목록.
     # items[{no, item_ids, visit_id, visit_date, product_name, quantity, unit, expected_amount}] (모델 담당자 요청)
     market_cancel_candidates: list[dict] | None = None
-    # [AI 추가] 261103 — action이 market_edit_confirm일 때만 채워진다. 수량 변경 확인 팝업용.
+    # [AI 추가] 261103
+    # action이 market_edit_confirm일 때만 채워진다. 수량 변경 확인 팝업용.
     # market_cancel 과 같은 필드에 바꿀 수량(new_quantity)·바꾼 뒤 예상금액(new_expected_amount)을 더했다.
     # {visit_date, item, quantity, new_quantity, unit, expected_amount, new_expected_amount, item_ids, visit_id}
     market_edit: dict | None = None
-    # [AI 추가] 261103 — action이 market_edit_selection일 때만 채워진다. 모양은 market_cancel_candidates 와 같다.
+    # [AI 추가] 261103
+    # action이 market_edit_selection일 때만 채워진다. 모양은 market_cancel_candidates 와 같다.
     market_edit_candidates: list[dict] | None = None
-    # [AI 추가] 261105 — 「지난번과 같아요」로 지난번 물건을 담고 확인을 묻는 턴(action market_confirm)에만 채워진다.
-    # 장바구니 팝업의 「지난번과 같은 물건을 담았어요」·「n개는 이번에 없어요」 줄용 (Front 요청 261104).
+    # [AI 추가] 261105
+    # "지난번과 같아요"로 지난번 물건을 담고 확인을 묻는 턴(action market_confirm)에만 채워진다.
+    # 장바구니 팝업의 "지난번과 같은 물건을 담았어요", "n개는 이번에 없어요" 줄용 (Front 요청 261104).
     # {visit_date, added: [{product_id, name, quantity}], missing: [이름]}
     market_reorder: dict | None = None
-    # [AI 추가] 261012 요청에 debug_trace=true 일 때만. 그 외에는 null
+    # [AI 추가] 261012
+    # 요청에 debug_trace=true 일 때만. 그 외에는 null
     debug_trace: dict | None = None
-    # [백엔드 추가] 261014 — 장터 주문 담는 중(awaiting_product·collecting)일 때만 채워진다.
+    # [백엔드 추가] 261014
+    # 장터 주문 담는 중(awaiting_product·collecting)일 때만 채워진다.
     # items[{product, quantity}] — 수량을 아직 안 말한 상품은 quantity가 null.
     market_items_on_hold: list[dict] | None = None  # [AI 수정] 261017
-    # [백엔드 추가] 261014 — 명세서 1.4 intent(7종)와 맞춰 보기 위해 추가. 모델 담당자가 확인해 준
-    # 그래프의 *_intent를 GRAPH_TO_SPEC_INTENT로 옮긴 값. 대응이 없으면(PUMASI_LIST 등) null —
-    # 억지로 7종에 끼워 맞추지 않는다. pumasi_intent·market_intent·village_intent는 그래프가 실제로
-    # 쓰는 원래 값 그대로(참고용) — 이번 턴에 그 도메인이 실제로 선택됐을 때만 채워진다(상태가 다음
-    # 턴까지 남는 문제 방지).
+    # [백엔드 추가] 261014
+    # 명세서 1.4 intent(7종)와 맞춰 보기 위해 추가. 모델 담당자가 확인해 준 그래프의 *_intent를 GRAPH_TO_SPEC_INTENT로 옮긴 값.
+    # 대응이 없으면(PUMASI_LIST 등) null — 억지로 7종에 끼워 맞추지 않는다. 
+    # pumasi_intent·market_intent·village_intent는 그래프가 실제로 쓰는 원래 값 그대로(참고용) — 이번 턴에 그 도메인이 실제로 선택됐을 때만 채워진다(상태가 다음 턴까지 남는 문제 방지).
     intent: str | None = None
     pumasi_intent: str | None = None
     market_intent: str | None = None
     village_intent: str | None = None
 
 
-# [AI 추가] 261028 — STT 글자를 [맞아요] 확인 창에 보여 주기 전에, 요청을 이루는 말(기능·대상·수량·기간·장소)을
-# 역할별로 뽑아 돌려준다. GPT 없이 규칙으로만 뽑는다(1초 안 목표). 확인 창 전용이고 /ai/chat 판단과는 따로 간다.
+# [AI 추가] 261028
+# STT 글자를 [맞아요] 확인 창에 보여 주기 전에, 요청을 이루는 말(기능·대상·수량·기간·장소)을 역할별로 뽑아 돌려준다.
+# LLM 없이 규칙으로만 뽑는다(1초 안 목표). 확인 창 전용이고 /ai/chat 판단과는 따로 간다.
 class AIKeywordsIn(BaseModel):
     text: str
-    # [AI 추가] 261104 지금 보고 있는 화면 (/ai/chat 의 screen 과 같은 코드). 품앗이 모집 화면(E-02·E-03·E-03a·E-04)이면 날짜를 미리 확인한다
-    screen: str | None = None
+    screen: str | None = None  # [AI 추가] 261104 지금 보고 있는 화면 (/ai/chat 의 screen 과 같은 코드). 품앗이 모집 화면(E-02·E-03·E-03a·E-04)이면 날짜를 미리 확인한다
 
 
 class AIKeyword(BaseModel):
@@ -430,8 +446,7 @@ class AIKeywordsOut(BaseModel):
     text: str
     intent: str | None = None  # 그래프의 intent 이름 (NOTICE_BROWSE, MARKET_PURCHASE, PUMASI_APPLY ...). 알 수 없으면 null
     keywords: list[AIKeyword] = []
-    # [AI 추가] 261105 02 확인 단계 칩. 최대 3개, 지금 단계(요청 screen) 칸부터. keywords 는 그대로 둔다
-    chips: list[AIChip] = []
+    chips: list[AIChip] = []  # [AI 추가] 261105 02 확인 단계 칩. 최대 3개, 지금 단계(요청 screen) 칸부터. keywords 는 그대로 둔다
     # [AI 추가] 261104 FE 요청(키워드창 v2 날짜 규칙): 품앗이 모집 날짜를 02 확인 단계에서 미리 확인한다
     confirm_text: str | None = None  # 02 에서 읽을 문장. null 이면 지금처럼 소리 없이 칩만 ("11월 7일은 토요일이에요. 맞나요?")
     date_check: AIDateCheck | None = None  # 날짜와 요일이 다를 때만. 있으면 「아니」는 날짜만 다시 묻는다
@@ -512,6 +527,7 @@ async def chat(
 
     error = None  # [AI 추가] 261021 대화 기록 파일용
     welfare_program_id = None  # [AI 추가] 261030 번호로 고른 복지 사업 (오류 응답에서는 그대로 None)
+    searched_ids = None  # [AI 추가] 261110 키워드 검색으로 고른 공지 ID (오류 응답에서는 그대로 None)
     try:
         result = await run_in_threadpool(run)
         response_text = result.get("response", "")
@@ -609,6 +625,8 @@ async def chat(
         notice_version_no = result.get("current_notice_version_no") if action == "SHOW_NOTICE_ANSWER" else None
         # [AI 추가] 261030 복지 상세(W-02)를 연 턴에만 그 사업 ID 를 보낸다
         welfare_program_id = result.get("current_welfare_program_id") if action == "SHOW_WELFARE_ANSWER" else None
+        # [AI 추가] 261110 키워드 검색 결과 목록을 보여 준 턴에만 보낸다 (runtime 이 매 턴 비우므로 지난 턴 값은 남지 않는다)
+        searched_ids = result.get("searched_ids")
 
         pumasi_request_state = _pumasi_draft(result.get("pumasi_request_state")) if action in ("PUMASI_REQUEST_COLLECTING", "pumasi_request_confirm") else None  # [AI 수정] 261030 최종 확인도: 마지막 답·고친 값을 화면에 반영
         # [백엔드 추가] 261014 — *_intent는 thread state에 남아 다음 턴까지 이어질 수 있어서
@@ -759,6 +777,7 @@ async def chat(
         market_request_id=market_request_id,
         notice_id=notice_id,
         notice_version_no=notice_version_no,
+        searched_ids=searched_ids,  # [AI 추가] 261110
         focus_record_id=focus_record_id,  # [백엔드 추가] 261013
         response_sentences=_split_sentences(response_text),
         speech_sentences=speech,  # [AI 추가] 261016
