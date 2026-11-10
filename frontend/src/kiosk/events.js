@@ -5,6 +5,8 @@
 export const AI_STATUS = 'kiosk-ai-status';
 export const ACTIVITY = 'kiosk-activity';
 export const BUSY = 'kiosk-busy';
+// 왜(무응답 규칙 11/10): 저장 요청 중에는 무응답 시간을 멈춘다. 말하는 중(kiosk-busy)과 따로 둔다.
+export const SAVE_BUSY = 'kiosk-save-busy';
 export const PRESENCE = 'kiosk-presence';
 export const SPEAKING = 'kiosk-speaking';
 export const LISTEN_REQUEST = 'kiosk-listen-request';
@@ -45,6 +47,11 @@ export function markActivity() {
 /** true 면 답을 읽는 동안 무응답 종료를 세지 않는다. */
 export function markBusy(busy) {
   emit(BUSY, { busy });
+}
+
+/** 왜(무응답 규칙 11/10): true 면 저장 요청이 나가는 동안 무응답 시간을 멈춘다. 음성 멈춤과 따로다. */
+export function markSaving(on) {
+  emit(SAVE_BUSY, { on: Boolean(on) });
 }
 
 /** 구독을 켠다. 돌려받은 함수를 부르면 끈다. */

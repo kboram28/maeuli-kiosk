@@ -10,7 +10,30 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { SESSION_TOKEN_KEY } from '../kioskSession';
+import { markSaving } from '../kiosk/events';
 import { beginApiLog, linkServerSession } from '../logging'; // [로그] API 기록·세션 연결 (11/06)
+
+// 왜(무응답 규칙 11/10): 저장 요청이 여러 개여도 마지막 것이 끝날 때만 무응답 멈춤을 푼다.
+let saveBusyCount = 0;
+
+function tracksSave(method, path) {
+  const verb = String(method || 'GET').toUpperCase();
+  if (verb === 'GET') return false;
+  const clean = String(path || '').split('?')[0];
+  // 로그 전송은 사용자 저장이 아니다. 대화·음성은 이미 kiosk-busy 가 세므로 여기서 또 멈추지 않는다.
+  if (clean === '/api/logs' || clean === '/api/ai/chat' || clean === '/api/stt') return false;
+  return true;
+}
+
+function beginSaveHold() {
+  saveBusyCount += 1;
+  if (saveBusyCount === 1) markSaving(true);
+}
+
+function endSaveHold() {
+  saveBusyCount = Math.max(0, saveBusyCount - 1);
+  if (saveBusyCount === 0) markSaving(false);
+}
 
 const BASE = import.meta.env.VITE_API_BASE ?? '';               // 같은 주소면 비워 둔다
 const KIOSK_KEY = import.meta.env.VITE_KIOSK_KEY ?? 'dev-kiosk-key';
@@ -58,6 +81,17 @@ export class ApiError extends Error {
  * @param {object} [opt.headers]  이 요청에만 붙일 헤더 (예: Idempotency-Key). 공통 헤더(X-Kiosk-Key·Authorization)는 덮어쓰지 않는다. 10/21
  */
 export async function api(path, { method = 'GET', body, query, noAuth = false, signal, headers: extraHeaders } = {}) {
+  // 왜(무응답 규칙 11/10): GET 이 아닌 저장 요청 동안만 무응답 시간을 멈춘다. 끝나면 성공·실패·중단 모두 푼다.
+  const trackSave = tracksSave(method, path);
+  if (trackSave) beginSaveHold();
+  try {
+    return await apiRequest(path, { method, body, query, noAuth, signal, headers: extraHeaders });
+  } finally {
+    if (trackSave) endSaveHold();
+  }
+}
+
+async function apiRequest(path, { method = 'GET', body, query, noAuth = false, signal, headers: extraHeaders } = {}) {
   const url = new URL(BASE + path, window.location.origin);
   if (query) {
     for (const [k, v] of Object.entries(query)) {

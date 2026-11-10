@@ -9,7 +9,7 @@ import HelpPress from './HelpPress';
 export function NoticeAlert({ title, lines, actions }) {
   return (
     <div className="nt-alert-layer" role="presentation">
-      <div className="nt-alert" data-allow-idle role="dialog" aria-modal="true" aria-label={title}>
+      <div className="nt-alert" role="dialog" aria-modal="true" aria-label={title}>
         <AccessibleText className="nt-alert-title">{title}</AccessibleText>
         <AccessibleText className="nt-alert-desc">{lines.join('\n')}</AccessibleText>
         {actions.map((action) => (

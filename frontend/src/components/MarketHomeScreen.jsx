@@ -569,9 +569,6 @@ function HistoryPanel({
         aria-modal="true"
         aria-labelledby="market-record-title"
         data-voice-allowed
-        // 왜(FE-F17 11/10): 신청내역은 팝업이 아니라 화면이다. 이 표시가 없으면 카드 안을 한 번 누른 뒤
-        // SessionTimeout이 「다른 팝업이 떠 있음」으로 보고 무응답 시간을 세지 않아 세션이 끝나지 않았다(운영 재현 10:19).
-        data-allow-idle
         inert={locked ? '' : undefined}
       >
         <AccessibleText id="market-record-title" className="market-record-title">

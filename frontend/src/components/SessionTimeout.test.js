@@ -59,6 +59,8 @@ beforeEach(() => {
   speakBusy = false;
   endSession.mockClear();
   vi.useFakeTimers();
+  // 왜(무응답 규칙 11/10): 팝업 누름 시험이 첫 터치 무음 재생까지 건드리는데, jsdom 에는 play 가 없다.
+  HTMLMediaElement.prototype.play = () => Promise.resolve();
   window.history.pushState({}, '', '/?screen=A-10');
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -114,5 +116,80 @@ describe('무응답 경고', () => {
     await advance(200_000);
     expect(warningOpen()).toBe(false);
     expect(endSession).not.toHaveBeenCalled();
+  });
+
+  it('팝업이 열린 채 90초면 종료 안내가 뜨고 20초 뒤 세션이 끝난다', async () => {
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    document.body.appendChild(dialog);
+    await advance(90_000);
+    expect(warningOpen()).toBe(true);
+    await advance(20_000);
+    expect(endSession).toHaveBeenCalledWith({ reason: 'no_touch' });
+    dialog.remove();
+  });
+
+  it('팝업 안을 누른 뒤에도 90초면 종료 안내가 뜬다', async () => {
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    document.body.appendChild(dialog);
+    act(() => {
+      dialog.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    });
+    await advance(90_000);
+    expect(warningOpen()).toBe(true);
+    dialog.remove();
+  });
+
+  it('busy 가 풀린 뒤 90초가 지나야 종료 안내가 뜬다', async () => {
+    act(() => {
+      window.dispatchEvent(new CustomEvent('kiosk-busy', { detail: { busy: true } }));
+    });
+    await advance(90_000);
+    expect(warningOpen()).toBe(false);
+    act(() => {
+      window.dispatchEvent(new CustomEvent('kiosk-busy', { detail: { busy: false } }));
+    });
+    await advance(90_000);
+    expect(warningOpen()).toBe(true);
+  });
+
+  it('저장 중에는 안내가 안 뜨고, 30초가 넘으면 풀려 그 뒤 90초에 뜬다', async () => {
+    const { markSaving } = await import('../kiosk/events');
+    act(() => { markSaving(true); });
+    await advance(29_000);
+    expect(warningOpen()).toBe(false);
+    await advance(1_000);
+    await advance(89_000);
+    expect(warningOpen()).toBe(false);
+    await advance(1_000);
+    expect(warningOpen()).toBe(true);
+  });
+
+  it('음성 멈춤이 풀려도 저장 중이면 계속 멈춰 있다', async () => {
+    const { markSaving } = await import('../kiosk/events');
+    act(() => {
+      markSaving(true);
+      window.dispatchEvent(new CustomEvent('kiosk-busy', { detail: { busy: true } }));
+      window.dispatchEvent(new CustomEvent('kiosk-busy', { detail: { busy: false } }));
+    });
+    await advance(90_000);
+    expect(warningOpen()).toBe(false);
+    expect(endSession).not.toHaveBeenCalled();
+  });
+
+  it('경고가 떠 있는 동안 저장 신호는 카운트다운을 끄지 않는다', async () => {
+    const { markSaving } = await import('../kiosk/events');
+    await advance(90_000);
+    expect(warningOpen()).toBe(true);
+    act(() => {
+      window.dispatchEvent(new CustomEvent('kiosk-busy', { detail: { busy: true } }));
+      markSaving(true);
+    });
+    await advance(10_000);
+    expect(warningOpen()).toBe(true);
+    expect(endSession).not.toHaveBeenCalled();
+    await advance(10_000);
+    expect(endSession).toHaveBeenCalledWith({ reason: 'no_touch' });
   });
 });
