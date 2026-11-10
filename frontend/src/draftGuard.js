@@ -44,6 +44,17 @@ export function rememberLeaveFrom(screen, to = 'A-05') {
   window.sessionStorage.setItem(LEAVE_TO_KEY, to);
 }
 
+// 쓰던 내용이 있으면 F-02(나갈까요?)부터, 없으면 바로 to 로. 갈 곳(to)은 [나가기]를 고르면 가는 곳으로 기억한다.
+// [처음으로 가기](A-05)와 메뉴 [내 정보](A-09)가 같이 쓴다 — FE-F12 · UX-T-003 (11/10)
+// 품앗이 모집 초안과 공동구매 장바구니(D-01~D-04) 둘 다 hasUnsavedWork 가 본다.
+export function leaveOrAsk(screen, to) {
+  if (hasUnsavedWork(screen)) {
+    rememberLeaveFrom(screen, to);
+    return 'F-02';
+  }
+  return to;
+}
+
 export function readLeaveTo() {
   return window.sessionStorage.getItem(LEAVE_TO_KEY) || 'A-05';
 }

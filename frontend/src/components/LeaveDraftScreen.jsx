@@ -8,14 +8,19 @@ import HelpPress from './HelpPress';
 import HelpRecruitScreen from './HelpRecruitScreen';
 import MarketHomeScreen from './MarketHomeScreen';
 
+// F-02 제목·안내. 화면 글자와 읽어 주는 소리가 같은 값을 쓴다(한쪽만 바뀌지 않게)
+export const LEAVE_TITLE = '작성하던 내용을 그만둘까요?';
+export const LEAVE_GUIDE = '나가면 입력한 내용이 지워져요.';
+
 function LeaveOverlay({ onStay, onLeave }) {
   // 이 화면은 팝업 자체가 본문이다. 열릴 때 제목과 안내만 읽는다.
-  useSpokenLines(true, ['작성 중인 내용이 있습니다', '지금 나가면 입력한 내용이 사라집니다']);
+  // 문구는 PM 11/10(UX-009 v30 21행) — [처음으로 가기]·[뒤로]·[내 정보]·장바구니 모두 이 창을 같이 쓴다
+  useSpokenLines(true, [LEAVE_TITLE, LEAVE_GUIDE]);
   return (
     <CommonUiLayer>
       <div className="home-modal common-ui-popup" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="leave-title">
-        <AccessibleText id="leave-title" className="home-modal-title">작성 중인 내용이 있습니다</AccessibleText>
-        <AccessibleText className="home-modal-guide">지금 나가면 입력한 내용이 사라집니다</AccessibleText>
+        <AccessibleText id="leave-title" className="home-modal-title">{LEAVE_TITLE}</AccessibleText>
+        <AccessibleText className="home-modal-guide">{LEAVE_GUIDE}</AccessibleText>
         <div className="common-modal-actions">
           <HelpPress className="notice-ghost common-outline" label="계속 작성" onActivate={onStay} />
           <HelpPress className="notice-primary is-stop" label="나가기" onActivate={onLeave} />
@@ -32,7 +37,7 @@ export default function LeaveDraftScreen({ fontSizeMode, onToggleFontSize }) {
       onStay={() => goToScreen(from)}
       onLeave={() => {
         discardUnsaved(from);
-        goToScreen(readLeaveTo()); // [홈]이면 A-05, 품앗이 [뒤로]면 E-01 (ISSUE-018 · 11/09)
+        goToScreen(readLeaveTo()); // [홈]이면 A-05, 품앗이 [뒤로]면 E-01 (ISSUE-018 · 11/09), [내 정보]면 A-09 (FE-F12 · 11/10)
       }}
     />
   );

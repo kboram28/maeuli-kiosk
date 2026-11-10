@@ -3,9 +3,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   backLeavesHelpDraft, clearHelpDraft, discardUnsaved, hasHelpDraft, hasUnsavedWork,
-  readLeaveFrom, readLeaveTo, rememberLeaveFrom,
+  leaveOrAsk, readLeaveFrom, readLeaveTo, rememberLeaveFrom,
 } from './draftGuard';
-import { HELP_DRAFT_KEY } from './kioskSession';
+import { HELP_DRAFT_KEY, MARKET_CART_KEY } from './kioskSession';
 
 const putDraft = (draft) => window.sessionStorage.setItem(HELP_DRAFT_KEY, JSON.stringify(draft));
 
@@ -81,5 +81,68 @@ describe('③ 새로 쓰면 비어 있다', () => {
     putDraft({ task: '심기', workDate: '2026-11-11' });
     clearHelpDraft();
     expect(window.sessionStorage.getItem(HELP_DRAFT_KEY)).toBeNull();
+  });
+});
+
+// FE-F12 · UX-T-003 (11/10): 메뉴 [내 정보]도 [처음으로 가기]처럼 쓰던 내용이 있으면 F-02부터 묻는다
+describe('④ [내 정보]·[처음으로 가기] 나가기 확인 (leaveOrAsk)', () => {
+  beforeEach(() => window.sessionStorage.clear());
+  const putCart = (cart) => window.sessionStorage.setItem(MARKET_CART_KEY, JSON.stringify(cart));
+
+  it('품앗이 모집 중 「풀 뽑기」를 골랐으면 [내 정보] → F-02, [나가기] 뒤 갈 곳은 A-09', () => {
+    putDraft({ task: '풀 뽑기' });
+    expect(leaveOrAsk('E-02', 'A-09')).toBe('F-02');
+    expect(readLeaveFrom()).toBe('E-02'); // [계속 작성]은 이 단계로 돌아온다
+    expect(readLeaveTo()).toBe('A-09');
+  });
+
+  it('6단계 중 어느 단계에서 눌러도 그 단계를 기억한다 (E-03a)', () => {
+    putDraft({ task: '거두기', workDate: '2026-11-19' });
+    expect(leaveOrAsk('E-03a', 'A-09')).toBe('F-02');
+    expect(readLeaveFrom()).toBe('E-03a');
+  });
+
+  it('[나가기]를 고르면 초안을 지운다 → 다시 [모집하기]는 빈 칸', () => {
+    putDraft({ task: '풀 뽑기' });
+    leaveOrAsk('E-02', 'A-09');
+    discardUnsaved(readLeaveFrom());
+    expect(hasHelpDraft()).toBe(false);
+  });
+
+  it('화면만 열고 아무것도 안 고쳤으면 묻지 않고 바로 A-09', () => {
+    expect(leaveOrAsk('E-02', 'A-09')).toBe('A-09');
+  });
+
+  it('공동구매 장바구니에 담은 게 있으면 D-01~D-04 모두 F-02', () => {
+    putCart({ qtys: { egg: 1 } });
+    for (const screen of ['D-01', 'D-02', 'D-04']) {
+      expect(leaveOrAsk(screen, 'A-09')).toBe('F-02');
+      expect(readLeaveTo()).toBe('A-09');
+    }
+  });
+
+  it('장바구니 [나가기]는 담은 수량을 비운다', () => {
+    putCart({ qtys: { egg: 2 } });
+    leaveOrAsk('D-02', 'A-09');
+    discardUnsaved(readLeaveFrom());
+    expect(hasUnsavedWork('D-02')).toBe(false);
+  });
+
+  it('장바구니가 비었거나 0개뿐이면 묻지 않는다', () => {
+    putCart({ qtys: { egg: 0 } });
+    expect(leaveOrAsk('D-01', 'A-09')).toBe('A-09');
+  });
+
+  it('신청내역(D-06)·공지 같은 보기 화면은 묻지 않는다', () => {
+    putCart({ qtys: { egg: 1 } });
+    putDraft({ task: '심기' });
+    expect(leaveOrAsk('D-06', 'A-09')).toBe('A-09');
+    expect(leaveOrAsk('C-01', 'A-09')).toBe('A-09');
+  });
+
+  it('[처음으로 가기]는 그대로 A-05 로 기억한다', () => {
+    putDraft({ task: '심기' });
+    expect(leaveOrAsk('E-02', 'A-05')).toBe('F-02');
+    expect(readLeaveTo()).toBe('A-05');
   });
 });
