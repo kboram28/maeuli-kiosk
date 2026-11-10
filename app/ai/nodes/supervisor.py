@@ -296,6 +296,9 @@ def supervisor_node(state: AppState):
 
     # 2-1. 로그인(본인 확인) 요청: 창만 띄우고, 하던 기능(active_flow)은 그대로 둔다. [AI 추가] 260929
     # 본인 확인 뒤 "주문할래"처럼 이어서 말하면 하던 기능으로 돌아간다.
+    
+    PUMASI_REQUEST_SCREENS = {"E-02", "E-03", "E-03a", "E-04"}  # 품앗이 모집 입력 화면: 여기서 뒤로 가도 Front 가 입력을 남긴다 [AI 추가] 261109
+    
     # if decision.route == "login":  
     if route == "login":  # [AI 수정] 261007
         return {
@@ -317,6 +320,12 @@ def supervisor_node(state: AppState):
     if route in ("go_back", "go_home"):
         reset = flow_state_reset()
         reset["market_items_on_hold"] = state.get("market_items_on_hold") or {}  # 담아 둔 물건은 유지
+        
+        # 품앗이 모집 화면 안에서 뒤로 가면 Front 가 입력을 남기므로 모집 값도 남긴다 [AI 추가] 261109
+        screen = (state.get("screen_context") or {}).get("screen")
+        if route == "go_back" and screen in PUMASI_REQUEST_SCREENS:
+            reset["pumasi_request_state"] = state.get("pumasi_request_state")
+
         return {
             **clear_turn,
             **reset,
