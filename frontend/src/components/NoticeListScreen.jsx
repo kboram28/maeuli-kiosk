@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getNotices, getWelfarePrograms } from '../api/kiosk';
 import { goIfMember, isMember } from '../guestAccess';
@@ -12,6 +12,7 @@ import { isVillageNotice } from '../kiosk/notice/noticeOrigin';
 import { toKoreanDate, weekdayShort } from '../helpFormat';
 import HelpPress from './HelpPress';
 import PackedRows from './PackedRows';
+import { clearVisibleList, setVisibleList } from '../kiosk/ai/screenContext';
 // RUN007 마을소식 세 갈래 타일 아이콘 (224) · RUN053/054/064 분류 심볼 (154) · 목록 줄 문서 심볼 (88×96)
 import tileOffice from '../assets/photo/tile-office.svg';
 import tileVillage from '../assets/photo/tile-village.svg';
@@ -133,6 +134,11 @@ function NoticeRow({ title, meta, locked, onActivate }) {
 // 왜: 제목이 긴 공지가 있어도 스크롤 없이, 글자 손실 없이 모두 보이게. 3장은 한 쪽 최대다.
 const NOTICE_PAGE_MAX = 3;
 
+function sameIndexes(left = [], right = []) {
+  if (left.length !== right.length) return false;
+  return left.every((value, at) => value === right[at]);
+}
+
 function NoticePager({ page, pages, onPrev, onNext }) {
   return (
     <div className="photo-notice-pager">
@@ -218,9 +224,13 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [page, setPage] = useState(0);
-  const [feedLayout, setFeedLayout] = useState({ pages: 1, shown: NOTICE_PAGE_MAX });
+  const [feedLayout, setFeedLayout] = useState({ pages: 1, shown: NOTICE_PAGE_MAX, indexes: [] });
   const onFeedLayout = useCallback((layout) => {
-    setFeedLayout((prev) => (prev.pages === layout.pages && prev.shown === layout.shown ? prev : layout));
+    setFeedLayout((prev) => (
+      prev.pages === layout.pages && prev.shown === layout.shown && sameIndexes(prev.indexes, layout.indexes)
+        ? prev
+        : layout
+    ));
   }, []);
 
   useEffect(() => {
@@ -248,7 +258,7 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
 
   useEffect(() => {
     setPage(0); // 목록이 바뀌면 1쪽으로 돌아간다.
-    setFeedLayout({ pages: 1, shown: NOTICE_PAGE_MAX });
+    setFeedLayout({ pages: 1, shown: NOTICE_PAGE_MAX, indexes: [] });
   }, [mode, items]);
 
   const member = isMember();
@@ -270,18 +280,34 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
     goToScreen('W-02');
   };
 
-  const list = items ?? [];
   // 이장님 공지는 origin 으로만 가른다. 주제(category)가 LOCAL 이어도 지자체 쪽에 둔다.
-  const officeItems = list.filter((item) => !isVillageNotice(item));
-  const villageItems = list.filter(isVillageNotice);
+  const officeItems = useMemo(() => (items ?? []).filter((item) => !isVillageNotice(item)), [items]);
+  const villageItems = useMemo(() => (items ?? []).filter(isVillageNotice), [items]);
+  // 화면과 AI 에 보내는 ID 가 같은 순서를 쓰도록, 마감 가까운 순 정렬은 여기서만 한다.
+  const ordered = useMemo(() => {
+    const rows = mode === 'office' ? officeItems : mode === 'village' ? villageItems : [];
+    return [...rows].sort(byDeadline);
+  }, [mode, officeItems, villageItems]);
   const empty = !failed && items && items.length === 0;
   const screen = SCREEN[mode] || SCREEN.menu;
   const retry = () => setReloadKey((key) => key + 1);
+  const pages = Math.max(1, feedLayout.pages);
+  const safePage = Math.min(page, pages - 1);
 
-  const paged = (rows) => {
-    const ordered = [...rows].sort(byDeadline);
-    const pages = Math.max(1, feedLayout.pages);
-    const safePage = Math.min(page, pages - 1);
+  useEffect(() => {
+    if (mode !== 'office' && mode !== 'village') return undefined;
+    const code = SCREEN[mode].code;
+    // 실패·빈 목록이 아니면 이번 쪽에 그린 순번으로 공지 ID 를 고른다. 회원 전용도 화면에 보이므로 빼지 않는다.
+    if (!failed && ordered.length > 0) {
+      const ids = (feedLayout.indexes || []).map((index) => ordered[index]?.notice_id).filter(Boolean).map(String);
+      setVisibleList({ screen: code, ids, page: safePage + 1, pageCount: pages });
+    } else {
+      clearVisibleList(code);
+    }
+    return () => clearVisibleList(code);
+  }, [mode, failed, ordered, feedLayout, safePage, pages]);
+
+  const paged = () => {
     const shownCount = feedLayout.shown || Math.min(ordered.length, NOTICE_PAGE_MAX);
     return (
       <div className="photo-notice-board">
@@ -336,11 +362,11 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
     // 그 분류에 공지가 없으면 빈 목록 화면(S-04e)을 연다.
     body = officeItems.length === 0
       ? <NoticeState onRetry={retry} />
-      : paged(officeItems);
+      : paged();
   } else if (items && mode === 'village') {
     body = villageItems.length === 0
       ? <NoticeState onRetry={retry} />
-      : paged(villageItems);
+      : paged();
   }
 
   const guest = !member;

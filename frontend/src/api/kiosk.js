@@ -440,7 +440,9 @@ export const patchMarketRequestItem = (itemId, { expectedVersion, action, quanti
  * 시연 AI 대화. 키오스크 창의 세션 토큰(Authorization)과 thread_id 를 그대로 쓴다.
  * 소리(tts)는 켜지 않는다. 읽기는 /api/tts 를 따로 부른다.
  */
-export const postAiChat = ({ message, threadId, sessionId, sessionToken, screen, focusRecordId, focusVersionNo }) =>
+export const postAiChat = ({
+  message, threadId, sessionId, sessionToken, screen, focusRecordId, focusVersionNo, visibleIds, page, pageCount,
+}) =>
   api('/api/ai/chat', {
     method: 'POST',
     body: {
@@ -454,6 +456,11 @@ export const postAiChat = ({ message, threadId, sessionId, sessionToken, screen,
       // 그 화면에 띄운 대상(공지 상세면 공지 ID·버전, 복지 상세면 사업 ID). 없으면 보내지 않는다
       ...(screen && focusRecordId ? { focus_record_id: String(focusRecordId) } : {}),
       ...(screen && focusRecordId && focusVersionNo ? { focus_version_no: focusVersionNo } : {}),
+      // 11/10 AI 요청 — 쪽 넘기기 목록 화면일 때만. 지금 쪽에 보이는 항목 ID(위→아래). AI 는 「N 번째」를 이 목록에서 센다
+      ...(screen && Array.isArray(visibleIds) && visibleIds.length ? { visible_ids: visibleIds.map(String) } : {}),
+      // 지금 쪽(1부터)·전체 쪽 수 — 로그와 「마지막 쪽이에요」 안내용. visible_ids 가 있을 때만
+      ...(screen && visibleIds?.length && Number.isInteger(page) && page > 0 ? { page } : {}),
+      ...(screen && visibleIds?.length && Number.isInteger(pageCount) && pageCount > 0 ? { page_count: pageCount } : {}),
     },
   });
 
