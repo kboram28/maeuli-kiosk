@@ -212,8 +212,8 @@ def _numbers(text: str) -> list[dict]:  # [AI 추가] 261106 「두 번째」 ->
             found.append(_found("number", m, f"{count}번"))
     return found
 
-# [AI 추가] 261104 품앗이 모집 화면 (HelpRecruitScreen: 1단계 E-02, 2단계 E-03, 3단계 E-03a, 확인 E-04)
-PUMASI_REQUEST_SCREENS = {"E-02", "E-03", "E-03a", "E-04"}
+# [AI 추가] 261104 품앗이 모집 화면 (HelpRecruitScreen: 할 일 E-02, 날짜 E-02d, 시간 E-03, 장소 E-03p, 인원 E-03a, 준비물 E-03e, 확인 E-04) [AI 수정] 261109 3단계 -> 6단계
+PUMASI_REQUEST_SCREENS = {"E-02", "E-02d", "E-03", "E-03p", "E-03a", "E-03e", "E-04"}
 
 def extract_keywords(text: str, screen: Optional[str] = None) -> dict:
     """{"intent": "NOTICE_BROWSE" | ... | None, "keywords": [{word, type, value, start, end}, ...]} (원문 순서)
@@ -243,11 +243,14 @@ def extract_keywords(text: str, screen: Optional[str] = None) -> dict:
 MAX_CHIPS = 3
 NOT_CHIP_TYPES = {"domain"}  # 칩으로 만들지 않는 말: 기능 이름(품앗이·장터·공지). 동작 말(담기·취소·모집)은 애초에 keywords 에 없다 (11/04 결정)
 
-# 품앗이 모집 단계 화면마다 먼저 보여 줄 칸 (할 일은 아직 규칙으로 뽑지 않는다)
+# 품앗이 모집 단계 화면마다 먼저 보여 줄 칸 (할 일은 아직 규칙으로 뽑지 않는다)  # [AI 수정] 261110 칩 타입 3개 -> 6개
 STEP_CHIP_TYPES = {
-    "E-02": ("date_range", "task"),  # [AI 수정] 261106 할 일
-    "E-03": ("time", "place"),
-    "E-03a": ("quantity",),
+    "E-02":  ("task",),        # 할 일
+    "E-02d": ("date_range",),  # 날짜
+    "E-03":  ("time",),        # 시간
+    "E-03p": ("place",),       # 장소
+    "E-03a": ("quantity",),    # 인원
+    "E-03e": ("entity",),      # 준비물 (장갑·호미 등 — 맞는 type 있으면 바꿔 주세요)
 }
 MARKET_CHIP_TYPES = ("entity", "quantity", "number")  # [AI 수정] 261106 번호
 

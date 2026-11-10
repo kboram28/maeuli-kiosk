@@ -8,6 +8,7 @@ from langchain_typesafe import Choice, TypeSafeClassifier  # [AI 추가] 261007
 from app.ai.state import AppState
 from app.ai.llm import model
 
+from app.ai.keywords import PUMASI_REQUEST_SCREENS
 from app.ai.nodes.market import pause_market_order, is_market_reorder  # [AI 추가] 260929, 261105
 from app.ai.services.notice_service import notice_on_screen, source_on_screen, welfare_on_screen  # [AI 추가] 261029 [AI 수정] 261110 공지·복지 목록 화면
 
@@ -315,7 +316,6 @@ def supervisor_node(state: AppState):
         }
 
     # 5. 화면 이동 요청: 보던 맥락을 떠나므로 답을 기다리던 단계를 지운다. [AI 추가] 261108
-    PUMASI_REQUEST_SCREENS = {"E-02", "E-03", "E-03a", "E-04"}  # 품앗이 모집 입력 화면: 여기서 뒤로 가도 Front 가 입력을 남긴다 [AI 추가] 261109
     if route in ("go_back", "go_home"):
         reset = flow_state_reset()
         reset["market_items_on_hold"] = state.get("market_items_on_hold") or {}  # 담아 둔 물건은 유지
