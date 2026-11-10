@@ -4,7 +4,7 @@
 //   · 방문 머리줄: 「11/04(수) 가상마트(MART-001)」 + 상태 + 오른쪽 버튼
 //   · 선택 버튼: [준비됨]/[품절] · [받음]/[못 받음] (Figma G4/Choice)
 //   · summary 4칸
-import { formatVisitShort, itemStatusText } from '../adminFormat';
+import { formatVisitShort, itemStatusText, martDisplayName } from '../adminFormat';
 import { Badge } from '../AdminUi';
 
 // 방문 상태 code → 배지 색 (OPEN 요청 받는 중 · CLOSED 요청 마감 · DONE 방문 완료 · CANCELLED 방문 취소)
@@ -27,7 +27,7 @@ export function VisitHeader({ visit, suffix, children }) {
   return (
     <div className="adm-title-row">
       <h1 className="adm-page-title">
-        {visit ? `${formatVisitShort(visit.visit_date)} ${visit.mart_name ?? ''}` : '방문'}{suffix ? ` · ${suffix}` : ''}
+        {visit ? `${formatVisitShort(visit.visit_date)} ${martDisplayName(visit.mart_name)}` : '방문'}{suffix ? ` · ${suffix}` : ''}
       </h1>
       {visit && <VisitStatusBadge status={visit.status} />}
       <span className="adm-grow" />

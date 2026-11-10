@@ -12,7 +12,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { useEffect, useMemo, useState } from 'react';
 import { getPickupList, listMarketVisits } from '../adminApi';
-import { textMatch, todaySeoul } from '../adminFormat';
+import { martDisplayName, textMatch, todaySeoul } from '../adminFormat';
 import { navigate } from '../adminRoutes';
 import { Badge, Button, Modal, useAsync } from '../AdminUi';
 import {
@@ -123,7 +123,7 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
         {/* (1) 제목 줄 — Jua 26 + 서버 상태 배지 + [목록으로] [인쇄하기] */}
         <div className="adm-title-row">
           <h1 className="adm-page-title">
-            {`${shortDate(current.visit_date)} ${current.mart_name ?? ''} 방문 · ${VIEW_TITLE[view]}`}
+            {`${shortDate(current.visit_date)} ${martDisplayName(current.mart_name)} 방문 · ${VIEW_TITLE[view]}`}
           </h1>
           <VisitStatusBadge status={current.status} />
           <span className="adm-grow" />

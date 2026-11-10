@@ -9,7 +9,7 @@
 //             403 「이 계정으로는 마트 방문을 볼 수 없어요. 마트 담당 계정으로 로그인해 주세요.」
 //             그 밖 「방문 일정을 불러오지 못했어요.」 [다시 시도] · 401 은 AdminApp 이 08a 로 보냄
 import { listMarketVisits } from '../adminApi';
-import { formatVisitShort, splitVisitSections, todaySeoul } from '../adminFormat';
+import { formatVisitShort, martDisplayName, splitVisitSections, todaySeoul } from '../adminFormat';
 import { navigate } from '../adminRoutes';
 import { Button, useAsync } from '../AdminUi';
 import { VisitStatusBadge } from './marketParts';
@@ -67,7 +67,7 @@ function Section({ title, rows, highlight = false }) {
           <tr key={v.visit_id} className={`adm-click-row${highlight ? ' is-hl' : ''}`} tabIndex={0} onClick={go}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}>
             <td>{formatVisitShort(v.visit_date)}</td>
-            <td>{v.mart_name ?? '—'}</td>
+            <td>{martDisplayName(v.mart_name) || '—'}</td>
             <td><VisitStatusBadge status={v.status} /></td>
             <td>{v.requested_item_count}개</td>
             <td className="adm-right"><span className="adm-link">열기 ›</span></td>

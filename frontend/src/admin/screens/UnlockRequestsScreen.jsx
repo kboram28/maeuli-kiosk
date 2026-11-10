@@ -53,8 +53,8 @@ export default function UnlockRequestsScreen() {
   return (
     <div className="adm-stack">
       {data.data?.mode === 'fallback' && (
-        <Banner tone="warn" title="잠금 해제 요청 API 가 서버에 아직 없어요">
-          이 서버에는 <code>GET /api/admin/members/account-unlock-requests</code> 가 없어요. 잠긴 회원 목록으로 대신 보여 줘요(접수 시각은 비어 있어요).
+        <Banner tone="warn" title="잠금 해제 요청은 아직 받을 수 없어요">
+          지금은 잠긴 회원 목록으로 대신 보여 줘요(접수 시각은 비어 있어요).
         </Banner>
       )}
       <Card title={`처리할 잠금 해제 요청 ${data.loading ? '' : `${shown.length}건`}`}>
