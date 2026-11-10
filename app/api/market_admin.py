@@ -30,7 +30,7 @@ from datetime import date, datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -185,7 +185,8 @@ class VisitCreateIn(BaseModel):
     village_ids: list[str]  # 이 마트가 이 날짜에 방문하는 마을들. 마을마다 회차를 하나씩 만든다
     visit_date: date
     arrival_time_text: str | None = None
-    pickup_place: str | None = None  # [백엔드 추가] 261109 — FE 요청: 받는 곳
+    # [백엔드 수정] 261110 — DB 컬럼(String(100)) 넘기면 500으로 터지던 것, 깨끗한 422로 거부되게 길이 검증 추가
+    pickup_place: str | None = Field(default=None, max_length=100)  # [백엔드 추가] 261109 — FE 요청: 받는 곳
     # [백엔드 수정] 261109 — FE 요청(BE팀 결정 가): 비워 보내면 "방문 2일 전 18시"로 서버가 채움
     order_deadline_at: datetime | None = None
 
@@ -257,7 +258,8 @@ async def create_visits(data: VisitCreateIn,
 
 class VisitUpdateIn(BaseModel):
     arrival_time_text: str | None = None
-    pickup_place: str | None = None  # [백엔드 추가] 261109 — FE 요청: 받는 곳
+    # [백엔드 수정] 261110 — DB 컬럼(String(100)) 넘기면 500으로 터지던 것, 깨끗한 422로 거부되게 길이 검증 추가
+    pickup_place: str | None = Field(default=None, max_length=100)  # [백엔드 추가] 261109 — FE 요청: 받는 곳
     order_deadline_at: datetime | None = None
     visit_status: Literal["OPEN", "CANCELLED", "DONE"] | None = None
     cancel_reason: str | None = None

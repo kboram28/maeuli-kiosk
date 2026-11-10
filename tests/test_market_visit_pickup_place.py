@@ -74,6 +74,35 @@ def test_patch_updates_pickup_place(client):
         _cleanup_visits([visit_id])
 
 
+def test_create_visit_rejects_pickup_place_over_100_chars(client):
+    # [백엔드 추가] 261110 — PM 확인 요청: 100자 넘으면 500이 아니라 깨끗하게 거부돼야 한다
+    token = admin_token(client)
+    visit_date = (datetime.now(timezone.utc).date() + timedelta(days=10)).isoformat()
+    r = client.post("/admin/market/visits", headers={"Authorization": f"Bearer {token}"}, json={
+        "mart_id": "MART-001", "village_ids": [VILLAGE_ID],
+        "visit_date": visit_date, "pickup_place": "A" * 101,
+    })
+    assert r.status_code == 400, r.text
+    assert r.json()["error_code"] == "VALIDATION_FAILED"
+
+
+def test_patch_rejects_pickup_place_over_100_chars(client):
+    token = admin_token(client)
+    visit_date = (datetime.now(timezone.utc).date() + timedelta(days=10)).isoformat()
+    r = client.post("/admin/market/visits", headers={"Authorization": f"Bearer {token}"}, json={
+        "mart_id": "MART-001", "village_ids": [VILLAGE_ID], "visit_date": visit_date,
+    })
+    visit_id = r.json()["visits"][0]["visit_id"]
+    try:
+        r2 = client.patch(f"/admin/market/visits/{visit_id}",
+                          headers={"Authorization": f"Bearer {token}"},
+                          json={"pickup_place": "A" * 101})
+        assert r2.status_code == 400, r2.text
+        assert r2.json()["error_code"] == "VALIDATION_FAILED"
+    finally:
+        _cleanup_visits([visit_id])
+
+
 def test_kiosk_visit_list_includes_pickup_place(kiosk):
     visit_id = f"be_pickup_test_{uuid.uuid4().hex[:8]}"
     deadline = datetime.now(timezone.utc) + timedelta(hours=5)
