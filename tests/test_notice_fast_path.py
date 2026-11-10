@@ -126,7 +126,9 @@ def test_free_keyword_browse_no_llm_python_search(kiosk):  # [AI 수정] 261011 
 def test_rare_keyword_browse(kiosk):
     out = kiosk.say("보청기 관련 공지 찾아줘")
     assert kiosk.parser.calls == 0
-    assert [n["noticeId"] for n in shown(out)] == ["n_009"]
+    # [AI 수정] 261110 키워드로 찾은 공지가 1건이면 목록 대신 바로 연다
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == "n_009"
+    assert out["response"].startswith("'보청기' 관련 소식은 하나예요.")
 
 
 # 5
@@ -162,9 +164,9 @@ def test_reference_with_many_candidates_asks_and_number_picks(kiosk):
 
 def test_reference_with_one_candidate_selects(kiosk):
     kiosk.say("복지 공지 보여줘")  # 규칙 (LLM 0회)
-    target = shown(kiosk.say("보청기 관련 공지 찾아줘", Q(include_keywords=["보청기"])))[0]
+    target = kiosk.say("보청기 관련 공지 찾아줘", Q(include_keywords=["보청기"]))["current_notice_id"]  # [AI 수정] 261110 1건이면 바로 연다
     out = kiosk.say("아까 보청기 거", Q(intent="REFERENCE", include_keywords=["보청기"]))
-    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == target["noticeId"]
+    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == target
     assert kiosk.rag.calls == 0
 
 
@@ -443,7 +445,7 @@ def test_keyword_search_skips_jev_and_parser(kiosk):  # 공지를 보던 중이�
 def test_keyword_rule_no_result_falls_back_to_llm_once(kiosk):
     out = kiosk.say("도깨비 잔치 공지 찾아줘", Q(include_keywords=["보청기"]))
     assert kiosk.parser.calls == 1  # 규칙 검색어로 0건 -> LLM 으로 한 번 더
-    assert [n["noticeId"] for n in shown(out)] == ["n_009"]
+    assert out["current_notice_id"] == "n_009"  # [AI 수정] 261110 LLM 으로 다시 찾은 것도 1건이면 바로 연다
 
     out = kiosk.say("도깨비 잔치 공지 찾아줘", Q())  # LLM 도 조건이 없다고 읽으면 전체 목록
     assert out["response"].startswith("현재 등록된 마을 소식이에요.")
@@ -457,7 +459,10 @@ def test_no_current_notice_skips_jev(kiosk):
 
 # ── 최근에 본 공지 ("저번 공지") [AI 추가] 261011 ──
 def view(kiosk, keyword) -> dict:  # 검색 -> 첫 번째 거 (그 공지를 본 상태)
-    found = shown(kiosk.say(f"{keyword} 공지 찾아줘", Q(include_keywords=[keyword])))[0]
+    out = kiosk.say(f"{keyword} 공지 찾아줘", Q(include_keywords=[keyword]))
+    if out.get("action") == "SHOW_NOTICE_ANSWER":  # [AI 수정] 261110 1건이면 검색만으로 바로 열린다
+        return {"noticeId": out["current_notice_id"]}
+    found = shown(out)[0]
     kiosk.say("첫 번째 거")
     return found
 

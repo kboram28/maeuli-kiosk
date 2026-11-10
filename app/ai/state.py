@@ -47,6 +47,7 @@ class AppState(TypedDict, total=False):
 
     current_notice_id: Optional[str]
     current_notice_version_no: Optional[int]  # 답한 공지의 버전. 백엔드가 공지 상세 화면으로 이동할 때 쓴다 [AI 추가] 260929
+    searched_ids: Optional[list[str]]  # [AI 추가] 261110 이번 턴에 검색으로 골라 읽어 준 공지 ID (번호 순서). 응답 searched_ids 로 나가 화면이 같은 목록을 보여 준다. 매 턴 비운다
     question: Optional[str]
     notice_context: dict
     current_welfare_program_id: Optional[str]  # 번호로 고른 복지 사업. 응답의 focus_record_id 로 나가 복지 상세(W-02)를 연다 [AI 추가] 261030

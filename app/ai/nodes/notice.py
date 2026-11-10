@@ -96,10 +96,25 @@ def village_info_agent_node(state: AppState):
                                "target_version": moved and moved.get("versionNo"), "nav_edge": edge},
         }
 
-    # # 6. 번호로 고르기: 어느 목록에서 셀지 정하기 (화면 출처 -> 복지 -> 지자체·이장) # # [AI 추가] 261107
-    # 6-1. "첫 번째 공지" 처럼 출처를 말하지 않고 번호만 말하면, 지금 보고 있는 화면(C-06·C-07)의 출처로 센다
+    # # 6. 번호로 고르기: 어느 목록에서 셀지 정하기 (검색 결과 -> 화면 출처 -> 복지 -> 지자체·이장) # # [AI 추가] 261107
+    # 6-1. [AI 추가] 261110 키워드 검색 결과에 대해서 "N 번째 거"라고 말하는 것임을 명시하기 위한 목적 -> 키워드 검색 결과 밖으로 세어나가지 못하도록
+    # "searched": True -> 지금 기억하는 목록(items)이 키워드 검색 결과라는 표시 (browse_notices_node 4-3 이 남긴다)
+    is_searched = False
+    searched_notices = notice_context.get("items") if notice_context.get("searched") else None  # 키워드로 검색된 공지
+    if query.intent != "BROWSE" and query.ordinal and searched_notices and not (query.source or query.category):
+        searched_by_id = {n["noticeId"]: n for n in searched_notices}
+        visible_ids = visible_on_screen(state)
+        if not visible_ids:
+            shown, is_searched = searched_notices, True
+        elif all(i in searched_by_id for i in visible_ids):
+            shown, is_searched = [searched_by_id[i] for i in visible_ids], True
+        else:
+            notice_context = {**notice_context, "searched": False}
+
+    # 6-2. "첫 번째 공지" 처럼 출처를 말하지 않고 번호만 말하면, 지금 보고 있는 화면(C-06·C-07)의 출처로 센다
     # 터치로 지자체 공지(C-06)를 연 뒤 "첫 번째 공지" -> 앞서 말로 연 이장 공지 목록에서 골랐다
-    if query.intent != "BROWSE" and query.ordinal and not (query.source or query.category):
+    # [AI 수정] 261110 6-0 에서 검색 목록으로 세기로 했으면 화면 출처로 바꾸지 않는다
+    if not is_searched and query.intent != "BROWSE" and query.ordinal and not (query.source or query.category):
         # 지자체, 마을이장 공지 (C-06·C-07). 터치로 열어 지자체나 마을이장 공지 목록을 말로 보여준 적이 없어도 공지 목록에서 세지 않게
         if screen_source := source_on_screen(state):
             query = query.model_copy(update={"source": screen_source})
@@ -107,7 +122,7 @@ def village_info_agent_node(state: AppState):
         elif welfare_on_screen(state):
             query = query.model_copy(update={"category": "WELFARE"})
 
-    # 6-2. 복지 번호 고르기 [AI 추가] 261030
+    # 6-3. 복지 번호 고르기 [AI 추가] 261030
     # "복지 첫 번째 거" 처럼 복지를 말했거나, 마지막으로 보여준 목록이 복지 목록일 때(공지 목록은 items 를 채우고 복지 목록은 비운다)의 "1번 자세히"
     welfare_shown = notice_context.get("welfare_items") and not notice_context.get("items")
     if query.intent != "BROWSE" and query.ordinal and (query.category == "WELFARE" or (welfare_shown and not query.source)):
@@ -117,7 +132,7 @@ def village_info_agent_node(state: AppState):
             "notice_context": {**notice_context, "query": query.model_dump()},
         }
 
-    # 6-3. 출처 번호: "N번째"라는 말을 현재 공지 화면에서 무슨 기준으로 셀지 정하기 [AI 추가] 261029
+    # 6-4. 출처 번호: "N번째"라는 말을 현재 공지 화면에서 무슨 기준으로 셀지 정하기 [AI 추가] 261029
     #   - 출처 전체 기준: 다른 출처를 말했거나("이장 공지 보면서 지자체 첫 번째") 화면이 visible_ids 를 안 보냈을 때.
     #     화면(C-06·C-07)과 같은 순서(최근 20건 중 그 출처, 마감 임박순)라 터치로 연 화면이어도 순서가 같다
     #   - 현재 페이지 기준 ([AI 수정] 261110): 지금 화면의 출처를 말했고 화면이 지금 페이지의 공지(visible_ids)를 보냈을 때. "2쪽에서 첫 번째" = 2쪽 맨 위
@@ -128,7 +143,11 @@ def village_info_agent_node(state: AppState):
             shown = visible  # 지금 쪽 기준 (화면 위→아래)
         else:
             shown = search_notices(notice_list, NoticeSearchQuery(source=query.source))  # 출처 전체 기준
-        notice_context = {**notice_context, "items": shown}  # 이어서 "두 번째 거" 도 같은 목록 기준
+        notice_context = {  # 이어서 "두 번째 거" 도 같은 목록 기준
+            **notice_context, 
+            "items": shown, 
+            "searched": False  # 키워드로 검색해서 받은 목록이 아님
+        }
 
     # # 7. (키워드 검색하는 곳) 공지 하나 가리키기·묻기 (REFERENCE·QUESTION): 번호·이름·지시어로 대상 공지 찾기 # #
     if query.intent != "BROWSE":
@@ -272,9 +291,11 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
             found = search_notices(all_notices, q) if has_search_filter(q) else None
 
     # # 4. 보여줄 공지와 첫 문장 정하기: 조건 검색 결과 / "최근 3개" / 조건 없음 # #
+    searched_ids = None  # [AI 추가] 261110 키워드 검색 결과에 대한 아이디. 여러 건일 때만 채운다 (4-3)
     if found is not None:
         condition = describe_notice_query(q)
-
+        
+        # 4-1. 키워드 조건에 맞는 공지가 0건
         if not found:
             return {
                 "notice_list": notices,
@@ -283,7 +304,30 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
                 "response": f"{condition} 조건에 맞는 마을 소식이 없어요.\n다른 조건으로 찾아보시겠어요?",
             }
 
+        # 4-2. [AI 추가] 261110 키워드 조건에 맞는 공지가 딱 1건 -> 목록을 보여주지 않고 그 공지를 바로 연다.
+        # 단, "지자체 공지"처럼 묶음만 말했거나 날짜로만 거른 경우는 1건이어도 목록 화면을 보여준다
+        if len(found) == 1 and q.include_keywords:
+            only = found[0]
+            opened = question_notice_node({  # 공지는 question_notice_node 를 그대로 써서 연다 (번호로 골라 열 때와 같은 상세 조회·요약 답·보던 공지 기억)
+                **state,
+                "notice_list": notices,
+                "notice_context": {
+                    **context,
+                    "query": q.model_copy(update={"intent": "REFERENCE"}).model_dump(),  # intent 를 REFERENCE(고르기만 함)로 넘겨 LLM 없이 제목 + 쉬운 설명으로 답한다 (BROWSE 그대로면 RAG LLM 으로 간다)
+                    "target": only["noticeId"], "target_version": only.get("versionNo")
+                },
+            })
+            if opened.get("action") == "SHOW_NOTICE_ANSWER":  # 열었으면 왜 목록 없이 바로 열렸는지 먼저 알린다 (실패 응답은 그대로 둔다)
+                keywords = "·".join(q.include_keywords)
+                opened["response"] = f"'{keywords}' 관련 소식은 하나예요.\n{opened['response']}"
+            return opened
+
+        # 4-3. 키워드 조건에 맞는 공지가 여러건
         shown = found[:show_limit(q)]
+        # [AI 추가] 261110 키워드로 찾았으면 읽어 준 목록의 ID 를 응답 searched_ids 로 보낸다 -> 화면이 같은 목록만 보여 준다
+        # 묶음만("지자체 공지")·날짜로만 거른 경우는 안 보낸다: 화면(C-06·C-07)이 그 묶음 전체를 이미 쪽 넘기기로 보여 준다
+        if q.include_keywords or q.exclude_keywords:
+            searched_ids = [n["noticeId"] for n in shown]
         if len(found) > len(shown):
             order = "최근" if q.sort == "LATEST" else "마감이 가까운 순서로"  # [AI 수정] 261029 마감 임박순 정렬
             lines = [f"{condition} 조건에 맞는 마을 소식이 {len(found)}개 있어요. {order} {len(shown)}개를 보여드릴게요."]
@@ -307,9 +351,15 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
     return {
         "notice_list": notices,
         "action": notice_list_action(q),
-        "notice_context": {**context, "items": shown},  # [AI 수정] 260929 화면에 보여준 목록 (번호 선택 기준)
+        # [AI 수정] 260929 화면에 보여준 목록 (번호 선택 기준)
+        "notice_context": {
+            **context, 
+            "items": shown, 
+            "searched": bool(searched_ids)  # [AI 추가] 261110 True -> 이 목록은 키워드 검색 결과다 (6-1 이 화면 기준보다 이 목록을 먼저 쓴다). False -> 다른 목록.
+        },
         "response": "\n".join(lines),  # 화면·자막·테스트에는 공지 목록까지 전부 보여준다
         "speech": [heading, closing],  # [AI 추가] 261016 소리로는 첫 문장과 마지막 안내만 읽는다 (공지 목록은 화면에 보인다)
+        "searched_ids": searched_ids,  # [AI 추가] 261110 키워드 검색 결과 (응답 searched_ids). 그 밖에는 None
     }
 
 

@@ -44,11 +44,12 @@ def compact(value) -> str:  # "마을 회관" 과 "마을회관" 을 같게 보�
 
 
 def matches_keywords(text: str, include: list[str], exclude: list[str] = ()) -> bool:  # [AI 추가] 261011
-    # LLM 이 발화에서 뽑은 검색어로 목록을 거른다. include 는 모두 들어 있어야 하고, exclude 는 하나도 없어야 한다.
+    # LLM 이 발화에서 뽑은 검색어로 목록을 거른다. include 는 하나라도 들어 있어야 하고, exclude 는 하나도 없어야 한다.
     # 검색어 사전 없이 제목·요약 등에 그 말이 들어 있는지만 본다 (공지·장터·품앗이 목록에 함께 쓸 수 있다)
     text = compact(text)
     return (
-        all(compact(k) in text for k in include)
+        # all(compact(k) in text for k in include)
+        (not include or any(compact(k) in text for k in include))  # [AI 수정] 261109 하나라도 맞으면 (전부 → 하나라도)
         and not any(compact(k) in text for k in exclude)
     )
 
