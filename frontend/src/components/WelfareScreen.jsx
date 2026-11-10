@@ -108,7 +108,7 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
     // 실패·빈 목록이면 지운다. 이번 쪽에 그린 순번으로 사업 ID 를 고른다.
     if (!failed && rows.length > 0) {
       const ids = (feedLayout.indexes || []).map((index) => rows[index]?.program_id).filter(Boolean).map(String);
-      setVisibleList({ screen: 'W-01', ids, page: safePage + 1, pageCount: pages });
+      setVisibleList({ screen: 'W-01', ids, page: safePage, pageCount: pages }); // 왜(11/10): AI page 는 0부터. 1쪽을 1로 보내면 백엔드가 한 쪽 밀린다
     } else {
       clearVisibleList('W-01');
     }

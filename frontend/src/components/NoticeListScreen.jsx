@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getNotices, getWelfarePrograms } from '../api/kiosk';
 import { goIfMember, isMember } from '../guestAccess';
-import { NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../kioskSession';
+import { NOTICE_ID_KEY, NOTICE_RETURN_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import { useSpokenLines } from '../kiosk/speech/announce';
@@ -13,6 +13,7 @@ import { toKoreanDate, weekdayShort } from '../helpFormat';
 import HelpPress from './HelpPress';
 import PackedRows from './PackedRows';
 import { clearVisibleList, setVisibleList } from '../kiosk/ai/screenContext';
+import { loadNoticesByIds, readNoticeSearch } from '../kiosk/notice/noticeSearch'; // 왜(11/10): 검색 결과는 저장한 ID 순서대로 불러온다
 // RUN007 마을소식 세 갈래 타일 아이콘 (224) · RUN053/054/064 분류 심볼 (154) · 목록 줄 문서 심볼 (88×96)
 import tileOffice from '../assets/photo/tile-office.svg';
 import tileVillage from '../assets/photo/tile-village.svg';
@@ -110,6 +111,16 @@ function byDeadline(a, b) {
   return rank(a).localeCompare(rank(b));
 }
 
+function searchMeta(item) {
+  const source = isVillageNotice(item) ? '마을이장 공지' : '지자체 공지'; // 왜(11/10): 검색 줄은 날짜 앞에 출처를 붙인다
+  return (
+    <>
+      <span className="photo-notice-source">{source}</span>
+      {` · ${noticeMeta(item)}`}
+    </>
+  );
+}
+
 function NoticeRow({ title, meta, locked, onActivate }) {
   const { pressed, handlers } = usePressFeedback(onActivate);
 
@@ -188,6 +199,19 @@ function NewsTile({ icon, label, caption, onActivate }) {
   );
 }
 
+function SearchEmpty({ keywords }) {
+  const title = keywords.length
+    ? `지금 볼 수 있는\n'${keywords.join('·')}' 공지는 없어요` // 왜(11/10): 검색 0건(S-04s0)
+    : '지금 볼 수 있는\n찾은 공지는 없어요';
+  return (
+    <section className="nt-card nt-card--state">
+      <AccessibleText className="nt-title is-pre">{title}</AccessibleText>
+      <AccessibleText className="nt-text">다른 낱말로 찾거나 공지 목록에서 볼 수 있어요</AccessibleText>
+      <HelpPress className="nt-btn" label="공지 목록 보기" onActivate={() => goToScreen('C-01')} />
+    </section>
+  );
+}
+
 function NoticeState({ failed, onRetry }) {
   // 불러오기 실패 문장만 읽는다. 공지 목록 내용은 읽지 않는다.
   useSpokenLines(failed, ['잠시 문제가 생겼어요', '지금은 공지를 불러오지 못했어요.', '잠시 뒤 다시 시도해 주세요.']);
@@ -216,6 +240,7 @@ const SCREEN = {
   menu: { code: 'C-01', label: '공지 분류' },
   office: { code: 'C-06', label: '지자체 공지' },
   village: { code: 'C-07', label: '마을 이장 공지' },
+  search: { code: 'C-08', label: '공지 검색 결과' }, // 왜(11/10): 키워드 검색 결과 화면
 };
 
 export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggleFontSize }) {
@@ -224,6 +249,7 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [page, setPage] = useState(0);
+  const [keywords, setKeywords] = useState([]); // 왜(11/10): 검색 제목·0건 문구에 쓴 낱말
   const [feedLayout, setFeedLayout] = useState({ pages: 1, shown: NOTICE_PAGE_MAX, indexes: [] });
   const onFeedLayout = useCallback((layout) => {
     setFeedLayout((prev) => (
@@ -238,6 +264,29 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
     setItems(null);
     setWelfareLead(null);
     setFailed(false);
+    if (mode === 'search') {
+      const saved = readNoticeSearch();
+      const words = Array.isArray(saved?.keywords) ? saved.keywords.map(String) : [];
+      const ids = Array.isArray(saved?.ids) ? saved.ids : [];
+      setKeywords(words);
+      if (!saved || ids.length === 0) {
+        setItems([]); // 왜(11/10): 저장이 없거나 ID가 비면 검색 0건 화면
+        setFailed(false);
+        return () => { alive = false; };
+      }
+      ensureSession()
+        .then(() => loadNoticesByIds(ids))
+        .then((rows) => {
+          if (!alive) return;
+          setItems(rows);
+          setFailed(false);
+        })
+        .catch(() => {
+          if (!alive) return;
+          setFailed(true);
+        });
+      return () => { alive = false; };
+    }
     ensureSession()
       .then(() => Promise.all([
         getNotices({ limit: 20 }),
@@ -261,10 +310,22 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
     setFeedLayout({ pages: 1, shown: NOTICE_PAGE_MAX, indexes: [] });
   }, [mode, items]);
 
+  useEffect(() => {
+    if (mode !== 'search') return undefined;
+    const onRefresh = () => {
+      setPage(0); // 왜(11/10): 같은 검색 화면에서 새 결과가 오면 1쪽부터
+      setReloadKey((key) => key + 1);
+    };
+    window.addEventListener('kiosk-notice-search-refresh', onRefresh);
+    return () => window.removeEventListener('kiosk-notice-search-refresh', onRefresh);
+  }, [mode]);
+
   const member = isMember();
   const locked = (item) => Boolean(item.member_only) && !member;
 
   const openNotice = (item) => {
+    if (mode === 'search') window.sessionStorage.setItem(NOTICE_RETURN_KEY, 'C-08'); // 왜(11/10): 자세히 보기 [뒤로]가 검색 결과로 돌아온다
+    else window.sessionStorage.removeItem(NOTICE_RETURN_KEY); // 왜(11/10): 지자체·이장 목록에서 연 공지는 예전처럼 공지 분류로 돌아간다
     window.sessionStorage.setItem(NOTICE_ID_KEY, item.notice_id);
     window.sessionStorage.setItem(NOTICE_VERSION_KEY, String(item.version_no));
     if (locked(item)) {
@@ -285,9 +346,10 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   const villageItems = useMemo(() => (items ?? []).filter(isVillageNotice), [items]);
   // 화면과 AI 에 보내는 ID 가 같은 순서를 쓰도록, 마감 가까운 순 정렬은 여기서만 한다.
   const ordered = useMemo(() => {
+    if (mode === 'search') return items ?? []; // 왜(11/10): 검색은 마감순으로 바꾸지 않는다. searched_ids 순서가 AI 번호다
     const rows = mode === 'office' ? officeItems : mode === 'village' ? villageItems : [];
     return [...rows].sort(byDeadline);
-  }, [mode, officeItems, villageItems]);
+  }, [mode, items, officeItems, villageItems]);
   const empty = !failed && items && items.length === 0;
   const screen = SCREEN[mode] || SCREEN.menu;
   const retry = () => setReloadKey((key) => key + 1);
@@ -295,12 +357,12 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   const safePage = Math.min(page, pages - 1);
 
   useEffect(() => {
-    if (mode !== 'office' && mode !== 'village') return undefined;
+    if (mode !== 'office' && mode !== 'village' && mode !== 'search') return undefined; // 왜(11/10): 검색 결과도 이번 쪽 ID를 보낸다. 0건은 아래서 지운다
     const code = SCREEN[mode].code;
     // 실패·빈 목록이 아니면 이번 쪽에 그린 순번으로 공지 ID 를 고른다. 회원 전용도 화면에 보이므로 빼지 않는다.
     if (!failed && ordered.length > 0) {
       const ids = (feedLayout.indexes || []).map((index) => ordered[index]?.notice_id).filter(Boolean).map(String);
-      setVisibleList({ screen: code, ids, page: safePage + 1, pageCount: pages });
+      setVisibleList({ screen: code, ids, page: safePage, pageCount: pages }); // 왜(11/10): AI page 는 0부터. 1쪽을 1로 보내면 백엔드가 한 쪽 밀린다
     } else {
       clearVisibleList(code);
     }
@@ -309,12 +371,15 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
 
   const paged = () => {
     const shownCount = feedLayout.shown || Math.min(ordered.length, NOTICE_PAGE_MAX);
+    const searchTitle = keywords.length
+      ? `'${keywords.join('·')}' 검색 결과 ${ordered.length}건` // 왜(11/10): 건수는 끝난 공지를 뺀 수. 뺀 수는 안내하지 않는다
+      : `찾은 공지 ${ordered.length}건`;
     return (
       <div className="photo-notice-board">
         <section className="photo-notice-info" aria-label="이번 쪽 공지">
-          <AccessibleText className="photo-notice-info-title">{`이번 쪽 공지 ${shownCount}건`}</AccessibleText>
-          <AccessibleText className="photo-notice-info-guide">마감이 가까운 순서로 보여 드려요.</AccessibleText>
-          <AccessibleText className="photo-notice-info-asof">{`기준 ${toKoreanDate(kstToday())}`}</AccessibleText>
+          <AccessibleText className="photo-notice-info-title">{mode === 'search' ? searchTitle : `이번 쪽 공지 ${shownCount}건`}</AccessibleText>
+          <AccessibleText className="photo-notice-info-guide">{mode === 'search' ? '말씀드린 순서대로 보여 드려요.' : '마감이 가까운 순서로 보여 드려요.'}</AccessibleText>
+          {mode === 'search' ? null : <AccessibleText className="photo-notice-info-asof">{`기준 ${toKoreanDate(kstToday())}`}</AccessibleText>}
         </section>
         <PackedRows
           items={ordered}
@@ -325,7 +390,7 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
           renderRow={(item) => (
             <NoticeRow
               title={item.title}
-              meta={noticeMeta(item)}
+              meta={mode === 'search' ? searchMeta(item) : noticeMeta(item)}
               locked={locked(item)}
               onActivate={() => openNotice(item)}
             />
@@ -345,7 +410,7 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
 
   let body = null;
   if (failed && mode !== 'menu') body = <NoticeState failed onRetry={retry} />;
-  else if (empty && mode !== 'menu') body = <NoticeState onRetry={retry} />;
+  else if (empty && mode !== 'menu' && mode !== 'search') body = <NoticeState onRetry={retry} />; // 왜(11/10): 검색 0건은 아래 S-04s0 카드를 쓴다
   else if (mode === 'menu') {
     // RUN007 — 지자체소식 · 마을이장공지 · 복지소식 세 갈래. 목록을 기다리지 않고 바로 보인다.
     body = (
@@ -367,21 +432,27 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
     body = villageItems.length === 0
       ? <NoticeState onRetry={retry} />
       : paged();
+  } else if (items && mode === 'search') {
+    body = ordered.length === 0 ? <SearchEmpty keywords={keywords} /> : paged(); // 왜(11/10): 찾은 공지가 0이면 S-04s0
   }
 
   const guest = !member;
-  const stateCard = Boolean(body && body.type === NoticeState);
-  // RUN057·058 빈/실패 카드는 머리글을 「공지 목록」으로
-  const heading = stateCard && mode !== 'menu'
-    ? '공지 목록'
-    : mode === 'office'
-    ? '지자체공지'
-    : mode === 'village'
-      ? '마을이장공지'
-      : '마을소식';
-  const guide = mode === 'menu'
-    ? '어떤 소식을 보고 싶으세요?'
-    : (guest && mode === 'village' ? '마을의 소식을 확인해요. 「보기」를 누르세요.' : '마을의 소식을 확인해요.');
+  const stateCard = Boolean(body && (body.type === NoticeState || body.type === SearchEmpty));
+  // RUN057·058 빈/실패 카드는 머리글을 「공지 목록」으로. 검색 결과는 「공지 검색 결과」를 유지한다
+  const heading = mode === 'search'
+    ? '공지 검색 결과'
+    : stateCard && mode !== 'menu'
+      ? '공지 목록'
+      : mode === 'office'
+        ? '지자체공지'
+        : mode === 'village'
+          ? '마을이장공지'
+          : '마을소식';
+  const guide = mode === 'search'
+    ? '말씀하신 낱말이 들어간 소식이에요.'
+    : mode === 'menu'
+      ? '어떤 소식을 보고 싶으세요?'
+      : (guest && mode === 'village' ? '마을의 소식을 확인해요. 「보기」를 누르세요.' : '마을의 소식을 확인해요.');
   const feed = mode !== 'menu' && !stateCard;
 
   return (
@@ -391,7 +462,7 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
       onToggleFontSize={onToggleFontSize}
       title={heading}
       guide={guide}
-      tone={mode === 'menu' ? 'tiles' : (body && body.type === NoticeState ? 'sheet' : 'board')}
+      tone={mode === 'menu' ? 'tiles' : (stateCard ? 'sheet' : 'board')}
       feed={feed}
       note={guest && (mode === 'menu' || feed) ? '자세히 보기와 신청은\n로그인 후 이용할 수 있어요.' : null}
       noteInset={guest && feed}

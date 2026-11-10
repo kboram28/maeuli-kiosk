@@ -83,7 +83,7 @@ describe('AI 에 보내는 지금 화면', () => {
   });
 
   it('다른 화면을 지워도 C-06 목록은 남고, C-06 을 지우면 빠진다', () => {
-    setVisibleList({ screen: 'C-06', ids: ['n-9'], page: 1, pageCount: 2 });
+    setVisibleList({ screen: 'C-06', ids: ['n-9'], page: 0, pageCount: 2 }); // 왜(11/10): 1쪽은 page 0
     clearVisibleList('C-07');
     expect(currentScreenContext('C-06').visibleIds).toEqual(['n-9']);
     clearVisibleList('C-06');
@@ -91,7 +91,7 @@ describe('AI 에 보내는 지금 화면', () => {
   });
 
   it('이번 쪽 항목이 비어 있으면 목록 필드는 보내지 않는다', () => {
-    setVisibleList({ screen: 'C-06', ids: [], page: 1, pageCount: 1 });
+    setVisibleList({ screen: 'C-06', ids: [], page: 0, pageCount: 1 }); // 왜(11/10): 1쪽은 page 0
     expect(currentScreenContext('C-06')).toMatchObject(emptyList);
   });
 });

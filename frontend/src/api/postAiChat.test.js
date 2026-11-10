@@ -32,6 +32,16 @@ describe('postAiChat 본문', () => {
     expect(options.body).toEqual({ message: '안녕', tts: false });
   });
 
+  it('1쪽(page 0)도 body 에 page 를 싣는다', async () => {
+    const { options } = await postAiChat({
+      message: '첫 번째 공지 보여줘', screen: 'C-06', visibleIds: ['n-3'], page: 0, pageCount: 5,
+    });
+    expect(options.body).toEqual({
+      message: '첫 번째 공지 보여줘', tts: false, screen: 'C-06',
+      visible_ids: ['n-3'], page: 0, page_count: 5,
+    });
+  });
+
   it('지금 쪽 항목이 있으면 visible_ids·page·page_count 를 싣는다', async () => {
     const { options } = await postAiChat({
       message: '첫 번째 공지 보여줘', screen: 'C-06', visibleIds: ['n-3', 'n-1'], page: 2, pageCount: 5,

@@ -2,7 +2,7 @@
 // 듣기(voice)와 화면 컴포넌트는 가져오지 않는다. 이동에 필요한 흐름만 쓴다.
 import { RECRUIT_STEPS } from '../../recruitSteps';
 import { goIfMember, isMember, openIdentityHere } from '../../guestAccess';
-import { HELP_DRAFT_KEY, HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSession';
+import { HELP_DRAFT_KEY, HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_RETURN_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSession';
 import { goToScreen, getScreenFromUrl, resolveScreen } from '../../screenFlow';
 import { endSession } from '../session/endSession';
 import { AI_RECORD_FALLBACK, AI_SCREEN_MAP, HELP_RESULT_ACTIONS, KNOWN_AI_ACTIONS } from './aiScreenMap';
@@ -16,6 +16,7 @@ import { readMarketCart, saveMarketCart } from '../../marketCart';
 import { runVoiceNav } from '../menu/voiceNav'; // [뒤로]·[처음으로] 버튼과 같은 이동
 import { aiLeaveTarget } from '../../draftGuard'; // 쓰던 내용이 있으면 버튼처럼 F-02(나갈까요?)부터
 import { changeVolume } from '../speech/volume'; // 메뉴 소리 −/+ 와 같은 함수
+import { saveNoticeSearch } from '../notice/noticeSearch'; // 왜(11/10): 검색으로 읽어 준 공지 ID를 화면에 넘긴다
 let endStarted = false;
 
 // 옛 코드명 → 새 코드명 (AI 서버가 새 이름으로 다 바뀌면 이 표는 지운다)
@@ -269,6 +270,18 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
     return openMine('recruit', audio, { id: field(res, 'helpRequestId') });
   }
 
+  // 왜(11/10): 화면을 고르기 전에 검색 결과 ID를 저장한다. null 이면 지난 저장을 그대로 둔다.
+  const searched = field(res, 'searchedIds');
+  if (Array.isArray(searched)) { // 왜(11/10): 빈 배열은 검색 0건이라 저장하고 C-08로 간다
+    saveNoticeSearch({ ids: searched, keywords: field(res, 'searchedKeywords') || [] }); // 왜(11/10): 읽어 준 순서 그대로 덮어쓴다
+    if (getScreenFromUrl() === 'C-08') {
+      window.dispatchEvent(new Event('kiosk-notice-search-refresh')); // 왜(11/10): 이미 검색 화면이면 복지 상세처럼 다시 읽기만 한다
+      return 'C-08';
+    }
+    aiGo('C-08', audio); // 왜(11/10): AI가 screen을 C-01·C-07로 보내도 검색 결과 화면으로 간다
+    return getScreenFromUrl();
+  }
+
   if (!rule) {
     if (screen) console.warn('[ai] 표에 없는 화면이라 이동하지 않아요', screen);
     return null;
@@ -292,6 +305,10 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
     const noticeId = field(res, 'noticeId');
     const versionNo = field(res, 'noticeVersionNo');
     if (noticeId && versionNo) {
+      // 왜(11/10): 말로 연 상세도 [뒤로] 갈 곳을 버튼과 같게 정한다.
+      //   검색 결과(C-08)에서 열었으면 C-08 로, 그 밖에서 열었으면 지난 표시를 지워 C-01 로 (남아 있으면 엉뚱하게 C-08 로 갔다)
+      if (getScreenFromUrl() === 'C-08') window.sessionStorage.setItem(NOTICE_RETURN_KEY, 'C-08');
+      else window.sessionStorage.removeItem(NOTICE_RETURN_KEY);
       window.sessionStorage.setItem(NOTICE_ID_KEY, String(noticeId));
       window.sessionStorage.setItem(NOTICE_VERSION_KEY, String(versionNo));
       target = 'C-02';

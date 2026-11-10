@@ -7,6 +7,7 @@ export const AI_SCREEN_MAP = {
   // 이 세 줄이 없으면 「표에 없는 화면」으로 보고 이동하지 않았다. 셋 다 비회원도 목록은 볼 수 있다.
   'C-06': { to: 'S-04h', member: false }, // 지자체 공지 목록 (AI action OPEN_LOCAL_GOV_NOTICE_LIST)
   'C-07': { to: 'S-04i', member: false }, // 이장 공지 목록 (AI action OPEN_VILLAGE_HEAD_NOTICE_LIST)
+  'C-08': { to: 'S-04s', member: false }, // 공지 검색 결과 (AI searched_ids) 왜(11/10): 화면 컴포넌트는 B에서 연결한다
   'W-01': { to: 'S-30', member: false }, // 복지소식 목록 (AI action OPEN_WELFARE_NOTICE_LIST)
   'W-02': { to: 'S-31', member: false }, // 복지 상세 (AI action SHOW_WELFARE_ANSWER). 어느 사업인지는 focus_record_id
   'E-02': { to: 'S-10', member: true }, // 품앗이 모집 입력 시작

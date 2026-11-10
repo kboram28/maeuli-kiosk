@@ -7,11 +7,11 @@ import { NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSe
 import { getScreenFromUrl } from '../../screenFlow';
 
 // 쪽 넘기기 목록 화면. 나중에 장터·품앗이를 여기에 더한다.
-export const VISIBLE_LIST_SCREENS = ['C-06', 'C-07', 'W-01'];
+export const VISIBLE_LIST_SCREENS = ['C-06', 'C-07', 'C-08', 'W-01']; // 왜(11/10): 검색 결과(C-08)도 「N번째」를 지금 쪽 ID로 센다
 
 // 지금 쪽 넘기기 목록 화면이 알려 준 「이번 쪽에 보이는 항목」. 한 번에 한 화면만.
 // sessionStorage 에 두지 않는다. 새로고침하면 화면이 다시 알려 준다.
-let visibleList = null; // { screen, ids: string[], page: number(1부터), pageCount: number }
+let visibleList = null; // { screen, ids: string[], page: number(0부터), pageCount: number } 왜(11/10): 백엔드 AIChatIn page 는 0부터
 
 /** 목록 화면이 이번 쪽 항목을 알려 준다. ids 는 화면 위→아래 순서 */
 export function setVisibleList({ screen, ids, page, pageCount }) {

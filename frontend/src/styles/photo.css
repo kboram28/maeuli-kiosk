@@ -3984,6 +3984,7 @@ button.my-card-open {
 /* 질문 결과: 64,580 · 안쪽 40 · 사이 32 */
 .nt-card--qa { gap: 32px; margin-top: 60px; padding: 40px; }
 .nt-title { font-size: 48px; font-weight: 700; line-height: 67px; }
+.nt-title.is-pre { white-space: pre-line; } /* 왜(11/10): 검색 0건 제목만 두 줄. 다른 제목에는 줄바꿈이 없다 */
 .nt-label { font-size: 44px; font-weight: 700; line-height: 62px; }
 .nt-strong { font-size: 40px; font-weight: 700; line-height: 56px; }
 .nt-text { font-size: 40px; font-weight: 400; line-height: 56px; white-space: pre-line; }
@@ -4319,6 +4320,7 @@ button.my-card-open {
   width: 620px;
   margin: 0;
 }
+.photo-notice-source { color: var(--maeuli-photo-teal); font-weight: 700; } /* 왜(11/10): 검색 줄의 출처만 보기 버튼과 같은 청록·굵게 */
 .photo-notice-row.is-line .photo-notice-view { position: absolute; top: 47px; right: 32px; }
 .photo-notice--board.is-feed .photo-notice-pager {
   /* 왜: Figma S-04h·S-04i·S-04ib·S-30 「목록 이동」 96,1474 · 888×128.

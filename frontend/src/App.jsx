@@ -103,6 +103,10 @@ function C07Screen({ fontSizeMode, onToggleFontSize }) {
   return <NoticeListScreen mode="village" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
+function C08Screen({ fontSizeMode, onToggleFontSize }) {
+  return <NoticeListScreen mode="search" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />; // 왜(11/10): 검색 결과는 지자체·이장 공지와 같은 줄 화면
+}
+
 function E01Screen({ fontSizeMode, onToggleFontSize }) {
   return <HelpHomeScreen mode="home" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
@@ -222,6 +226,7 @@ const SCREENS = {
   'C-05': C05Screen,
   'C-06': C06Screen,
   'C-07': C07Screen,
+  'C-08': C08Screen, // 왜(11/10): 공지 검색 결과
   'E-01': E01Screen,
   'E-02': E02Screen,
   'E-02d': E02dScreen,
