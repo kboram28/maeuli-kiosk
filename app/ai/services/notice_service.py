@@ -31,12 +31,20 @@ NOTICE_SOURCE_LABELS = {
     NOTICE_SOURCE_VILLAGE_HEAD: "마을이장",
 }
 
-def source_tag(notice: dict) -> str:  # 예: "[마을이장] " — 출처를 모르면 빈 문자열 [AI 추가] 260929
+def source_tag(notice: dict) -> str:  # 공지 카테고리. [AI 추가] 260929
     label = NOTICE_SOURCE_LABELS.get(notice.get("noticeSource"))
-    return f"[{label}] " if label else ""
+    return f"[{label}] " if label else ""  # 예: "[마을이장] " — 출처를 모르면 빈 문자열 ""
 
-# notice_context 에 이번 턴에만 싣는 값 (다음 턴에 남지 않게 지운다)
-NOTICE_TURN_KEYS = ("query", "target", "candidates", "keyword_rule", "target_version", "nav_edge")
+# village_info_agent_node 가 발화를 해석해 이번 턴에 내린 결정을 다음 노드(browse_notices·question_notice)에 넘기는 값들의 키
+# village_info_agent_node는 무엇을 할지 정하기만 하고 응답을 만들지 않음: 실제로 목록을 읽어 주거나 공지 상세를 불러오는 건 다음 노드인 browse_notices와 question_notice가
+NOTICE_TURN_KEYS = (
+    "query",  # 검색 조건(NoticeSearchQuery)
+    "target",  # 사용자가 가리킨 공지 한개의 noticeId.
+    "candidates",  # 하나로 못 정했을 때 다시 물을 후보 공지들
+    "keyword_rule",  # 검색어를 rule-based 방법으로 뽑았다는 표시
+    "target_version",  # 이전/다음 공지의 버전 번호
+    "nav_edge"  # 이전이나 다음 공지로 이동하지 못한 이유: first(맨 첫번째 공지), last(맨 마지막 공지), no_current(보고있던 공지 없음)
+)
 NOTICE_UNCLEAR_MESSAGE = "제가 잘못 알아들었나 봐요. 어떤 소식이 필요하신지 다시 말씀해 주세요."  # [AI 추가] 261011
 NOTICE_VIEWED_LIMIT = 3  # 최근에 본 공지를 몇 개까지 기억할지 [AI 추가] 261011
 NOTICE_LIST_ERROR = "마을 소식을 불러오는 중 문제가 생겼어요. 잠시 후 다시 이용해 주세요."
@@ -47,7 +55,6 @@ def shown_notices(state: AppState) -> list[dict]:  # 사용자에게 번호를 �
 
 # 프론트 NoticeDetailScreen [AI 추가] 261029
 NOTICE_DETAIL_SCREENS = {"C-02", "C-03", "C-04", "C-05"}  # 공지 하나를 띄우는 화면: 상세(C-02)·답변(C-03)·답 없음(C-04)·관리자에게 묻기(C-05) — 
-
 def notice_on_screen(state: AppState) -> dict:  # 화면에 띄운 공지 -> 보던 공지 값. 공지 화면이 아니면 {} [AI 추가] 261029
     screen = state.get("screen_context") or {}
     if screen.get("screen") not in NOTICE_DETAIL_SCREENS or not screen.get("record_id"):
@@ -56,14 +63,22 @@ def notice_on_screen(state: AppState) -> dict:  # 화면에 띄운 공지 -> 보
 
 # [AI 추가] 261107 출처별 공지 목록 화면. 터치로 연 화면도 "첫 번째 공지"를 그 화면 순서로 센다
 SCREEN_NOTICE_SOURCE = {"C-06": "LOCAL_GOV", "C-07": "VILLAGE_HEAD"}  # 지자체 공지 · 마을이장 공지
+def visible_on_screen(state) -> list[str]:  # 현재 페이지에 보이는 항목의 id. 위에서 아래로 정렬. 없으면 [] [AI 추가] 261110
+    return (state.get("screen_context") or {}).get("visible_ids") or []
 
 def source_on_screen(state: AppState) -> Optional[str]:  # 지금 화면이 출처별 공지 목록이면 그 출처, 아니면 None [AI 추가] 261107
     return SCREEN_NOTICE_SOURCE.get((state.get("screen_context") or {}).get("screen"))
 
-def without_turn_keys(notice_context: Optional[dict]) -> dict:
+# [AI 추가] 261110 복지 목록 화면. 터치로 연 화면도 "첫 번째 거"를 그 화면(지금 쪽) 순서로 센다
+WELFARE_LIST_SCREEN = "W-01"
+def welfare_on_screen(state: AppState) -> bool:  # 지금 화면이 복지 목록이면 True [AI 추가] 261110
+    return (state.get("screen_context") or {}).get("screen") == WELFARE_LIST_SCREEN
+
+
+def without_turn_keys(notice_context: Optional[dict]) -> dict:  # notice_context 에서 이번 턴에만 쓰는 값(NOTICE_TURN_KEYS)을 뺀 사본
     return {k: v for k, v in (notice_context or {}).items() if k not in NOTICE_TURN_KEYS}
 
-def load_notice_list(state: AppState) -> tuple[list[dict], Optional[dict]]:  # (목록, 오류 응답)
+def load_notice_list(state: AppState) -> tuple[list[dict], Optional[dict]]:  # (목록, 오류 응답) — 받아 둔 목록이 있으면 그대로, 없으면 백엔드에서 최근 목록을 받는다. 실패하면 빈 목록 + 오류 응답
     if notices := state.get("notice_list"):
         return notices, None
     try:
@@ -73,7 +88,7 @@ def load_notice_list(state: AppState) -> tuple[list[dict], Optional[dict]]:  # (
     except requests.RequestException:
         return [], {"response": NOTICE_LIST_ERROR, "action": "NOTICE_API_ERROR", "notice_list": []}
 
-def notice_lines(notices: list[dict], with_source: bool = True, with_summary: bool = True) -> list[str]:
+def notice_lines(notices: list[dict], with_source: bool = True, with_summary: bool = True) -> list[str]:  # 공지마다 "1. [출처] 제목 — 요약" 한 줄씩 만든다 (사용자에게 읽어 줄 번호 목록) [AI 추가] 261109
     lines = []
     for i, n in enumerate(notices, 1):
         summary = n.get("summary") if with_summary else None  # 요약이 없는 공지는 제목만 [AI 수정] 260929
@@ -102,7 +117,7 @@ def _notice_source(item: dict) -> str | None:
     source = item.get("notice_source")
     return source.get("code") if isinstance(source, dict) else source
 
-def _to_model_notice_item(item: dict) -> dict:
+def _to_model_notice_item(item: dict) -> dict:  # 백엔드 공지 목록 항목(snake_case) -> 모델이 쓰는 camelCase 공지 [AI 추가] 261109
     category = item.get("category")
     return {
         "noticeId": item["notice_id"],
@@ -148,7 +163,7 @@ def get_mock_notices():  # 모의 데이터 용
 
     return result
 
-def fetch_notice_list(
+def fetch_notice_list(  # 게시 중인 공지 목록 (모의 모드면 모의 데이터, 세션이 없으면 빈 목록) [AI 추가] 261109
     session_id: str | None = None,
     session_token: str | None = None,
     fetch_all: bool = False,  # True: 최근 20건만이 아니라 다음 쪽까지 모두 가져온다 (공지 검색용) [AI 추가] 260929
@@ -204,7 +219,7 @@ def get_mock_welfare_programs(program_id: str | None = None):  # 모의 데이�
     return p and {"programId": p["programId"], "title": p["title"],  # 백엔드 read_sentences 처럼 제목·대상·신청 방법
                   "readSentences": [p["title"], p["summary"], p["howToApply"]]}
 
-def fetch_welfare_programs(session_id: str | None = None, session_token: str | None = None, program_id: str | None = None):
+def fetch_welfare_programs(session_id: str | None = None, session_token: str | None = None, program_id: str | None = None):  # 복지 사업 목록, program_id 를 주면 그 사업의 읽기용 상세 [AI 추가] 261109
     if settings.use_mock:
         return get_mock_welfare_programs(program_id)
 
@@ -280,7 +295,7 @@ def get_mock_notice_versions(notice_id: str):  # 모의 공지 내용
     }
 
 # [백엔드 수정] session_id / session_token 인자 추가 (백엔드 공지 API 인증용, 기본값 None 이라 기존 호출과 호환)
-def fetch_notice_detail(
+def fetch_notice_detail(  # 공지 하나의 상세 (언제·어디·대상·준비물 등). 없는 공지면 None [AI 추가] 261109
     notice_id: str,
     session_id: str | None = None,
     session_token: str | None = None,

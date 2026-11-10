@@ -7,8 +7,9 @@ from langchain_typesafe import Choice, TypeSafeClassifier  # [AI 추가] 261007
 
 from app.ai.state import AppState
 from app.ai.llm import model
+
 from app.ai.nodes.market import pause_market_order, is_market_reorder  # [AI 추가] 260929, 261105
-from app.ai.services.notice_service import notice_on_screen  # [AI 추가] 261029
+from app.ai.services.notice_service import notice_on_screen, source_on_screen, welfare_on_screen  # [AI 추가] 261029 [AI 수정] 261110 공지·복지 목록 화면
 
 
 # # 에이전트 감독관 # #
@@ -278,13 +279,14 @@ def supervisor_node(state: AppState):
         }
     )
 
-    # 공지를 띄운 화면(터치로 연 공지 포함)에서의 후속 발화 -> 그 공지 이야기 [AI 추가] 261029
-    # 진행 중인 기능보다 지금 보고 있는 화면이 먼저다 (품앗이를 하다 터치로 공지를 열고 "이거 읽어줘")
-    if route == "followup" and screen_notice:
-        route = "village_info"
+    # [AI 추가] 261029
+    # 마을 공지에 대한 후속 발화
+    # 다른 기능의(품앗이, 장터 등) 화면에서 화면 조작 등으로 지자체·이장·복지 공지 목록 화면(C-06·C-07·W-01)으로 옮겼을 때 "이거 읽어줘" 같은 발화를 현재 공지 화면에 대한 후속발화(followup)가 되도록. 즉, 화면을 기준으로 작동
+    # 진행 중인 기능이 있든 없든 해당 공지 화면에 대한 후속 발화로 본다
+    if route == "followup" and (screen_notice or source_on_screen(state) or welfare_on_screen(state)):  # [AI 수정] 261110 "첫 번째 거", "이거 읽어줘", "그거 신청할래" 같은 말을했고, 현재 화면은 공지일 때
+        route = "village_info"  # 공지에 대한 기능으로 판단 (공지 화면이니까)
 
-    # 2. 종료 의사
-    # if decision.route == "exit_check":  
+    # 2. 종료 의사 
     if route == "exit_check":  # [AI 수정] 261007
         return {
             **clear_login,  # [AI 추가] 260929
@@ -294,12 +296,8 @@ def supervisor_node(state: AppState):
             "active_flow": None,
         }
 
-    # 2-1. 로그인(본인 확인) 요청: 창만 띄우고, 하던 기능(active_flow)은 그대로 둔다. [AI 추가] 260929
+    # 3. 로그인(본인 확인) 요청: 창만 띄우고, 하던 기능(active_flow)은 그대로 둔다. [AI 추가] 260929
     # 본인 확인 뒤 "주문할래"처럼 이어서 말하면 하던 기능으로 돌아간다.
-    
-    PUMASI_REQUEST_SCREENS = {"E-02", "E-03", "E-03a", "E-04"}  # 품앗이 모집 입력 화면: 여기서 뒤로 가도 Front 가 입력을 남긴다 [AI 추가] 261109
-    
-    # if decision.route == "login":  
     if route == "login":  # [AI 수정] 261007
         return {
             **clear_turn,  # [AI 추가] 261014
@@ -307,7 +305,7 @@ def supervisor_node(state: AppState):
             "should_end": False,
         }
     
-    # 2-1-1. 소리 크기 조절: 하던 기능(active_flow)과 답을 기다리던 단계(action)는 그대로 둔다. [AI 추가] 261028
+    # 4. 소리 크기 조절 요청: 하던 기능(active_flow)과 답을 기다리던 단계(action)는 그대로 둔다. [AI 추가] 261028
     if route in ("volume_up", "volume_down"):
         return {
             **clear_turn,
@@ -316,7 +314,8 @@ def supervisor_node(state: AppState):
             "should_end": False,
         }
 
-    # 2-1-2. 화면 이동: 보던 맥락을 떠나므로 답을 기다리던 단계를 지운다. [AI 추가] 261108
+    # 5. 화면 이동 요청: 보던 맥락을 떠나므로 답을 기다리던 단계를 지운다. [AI 추가] 261108
+    PUMASI_REQUEST_SCREENS = {"E-02", "E-03", "E-03a", "E-04"}  # 품앗이 모집 입력 화면: 여기서 뒤로 가도 Front 가 입력을 남긴다 [AI 추가] 261109
     if route in ("go_back", "go_home"):
         reset = flow_state_reset()
         reset["market_items_on_hold"] = state.get("market_items_on_hold") or {}  # 담아 둔 물건은 유지
@@ -335,7 +334,7 @@ def supervisor_node(state: AppState):
             "should_end": False,
         }
 
-    # 2-2. 회원가입 요청 [AI 추가] 261021
+    # 6. 회원가입 요청 [AI 추가] 261021
     if route == "signup":
         return {
             **clear_turn, 
@@ -343,8 +342,7 @@ def supervisor_node(state: AppState):
             "should_end": False
         }
 
-    # 3. 명확하게 다른 기능을 요청했다면 그쪽으로 전환
-    # if decision.route in ["village_info", "market", "pumasi"]:  
+    # 7. 명확하게 다른 기능을 요청했다면 그쪽으로 전환
     if route in ["village_info", "market", "pumasi", "member_request"]:  # [AI 수정] 261014
         # 다른 기능으로 넘어가면 이전 기능에서 진행 중이던 단계(action 등)를 비운다.
         # 나중에 그 기능으로 돌아왔을 때 끝나지 않은 단계(예: 품앗이 취소 확인)에서 이어지는 현상 방지 목적
@@ -374,7 +372,6 @@ def supervisor_node(state: AppState):
         }
 
     # 4. 후속 발화(followup)·일상 대화(other)라면 기존 대화 문맥 유지 — 무엇을 가리키는지는 그 기능 노드가 판단한다
-    # if decision.route == "other" and active_flow:
     if route in ("followup", "other") and active_flow:  # [AI 수정] 261029 followup 추가
         return {
             **clear_login,  # [AI 추가] 260929

@@ -253,6 +253,12 @@ class AIChatIn(BaseModel):
     focus_record_id: str | None = None  # 그 화면에 띄운 대상 ID (공지·품앗이·장터 등)
     focus_version_no: int | None = None  # 대상에 버전이 있으면 (공지)
 
+    # [AI 추가] 261110 페이지가 있는 화면에서 현재 페이지에 보이는 항목. "첫 번째 거"를 지금 페이지 기준으로 판단하기 위해서
+    # (예: screen=C-06 이면 공지 ID, 장터·품앗이면 그 화면의 항목 ID). 쪽 넘기기 목록이 아니면 안 보낸다(null)
+    visible_ids: list[str] | None = None  # 지금 쪽에 실제로 보이는 항목 ID, 화면 위→아래 순서
+    page: int | None = None  # 현재 페이지 (0부터 시작. 사람에게 읽어 줄 때만 +1)
+    page_count: int | None = None  # 전체 페이지 수
+
     # [AI 추가] 261012
     # LangSmith 없이 시나리오 결과에서 확인하기 위한 개발용. 서버 설정 ai_debug_trace=false 면 무시한다.
     debug_trace: bool = False  # True => 이 턴의 실행 기록(노드·분기·Jev·GPT·토큰·시간)을 debug_trace 로 함께 돌려줌.
@@ -281,6 +287,12 @@ PUMASI_STEP_FIELDS = {
     "E-02": ("task", "work_date"),
     "E-03": ("time_slot", "place"),
     "E-03a": ("headcount", "equipment"),
+    # "E-02":  ("task",),        # 1 할 일
+    # "E-02d": ("work_date",),   # 2 날짜
+    # "E-03":  ("time_slot",),   # 3 시간
+    # "E-03p": ("place",),       # 4 장소
+    # "E-03a": ("headcount",),   # 5 인원
+    # "E-03e": ("equipment",),   # 6 준비물
 }
 
 
@@ -492,7 +504,10 @@ async def chat(
             user_profile={"is_member": member, "member_id": member_id},
             callbacks=[trace] if trace else None,
             # [AI 추가] 261029 지금 보고 있는 화면 (해석은 각 기능이 한다)
-            screen_context={"screen": data.screen, "record_id": data.focus_record_id, "version_no": data.focus_version_no} if data.screen else None,
+            screen_context={
+                "screen": data.screen, "record_id": data.focus_record_id, "version_no": data.focus_version_no,
+                "visible_ids": data.visible_ids, "page": data.page, "page_count": data.page_count,  # [AI 수정] 261110 페이지가 있는 화면이면 지금 페이지에 보이는 항목(visible_ids), 페이지 번호(page), 전체 페이지 개수(page_count)도 함께
+            } if data.screen else None,
         )
 
     error = None  # [AI 추가] 261021 대화 기록 파일용
