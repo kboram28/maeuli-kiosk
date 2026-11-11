@@ -126,7 +126,7 @@ export function productTitle(product) {
 
 // 카탈로그 문구는 신청내역 상품+단위와 같다. 쌀 10kg, 돼지고기 600g, 양파 1kg.
 const PRODUCT_LABELS = {
-  계란: { title: '계란 15구', name: '계란', unit: '15구', price: 7250 },
+  계란: { title: '계란 15구', name: '계란', unit: '15구' }, // 왜(11/11): 가격(7,250)은 지움 — 주문은 서버 단가로 저장되니 화면도 서버 단가만 쓴다
   두부: { title: '두부 1모', name: '두부', unit: '1모' },
   우유: { title: '우유 1L 팩', name: '우유', unit: '1L 팩' },
   봉지라면: { title: '신라면', name: '신라면', unit: '' },
@@ -164,10 +164,13 @@ export function catalogTitle(product) {
   return productLabel(product)?.title || productTitle(product);
 }
 
-/** 화면 단가. 계란은 카탈로그 문구(15구 · 7,250원)를 서버 규격보다 먼저 쓴다. */
+/**
+ * 화면 단가 = 서버 예상 단가(expected_unit_price) 그대로.
+ * 왜(11/11): 예전엔 계란만 화면에 7,250원을 고정해 서버 단가(8,500원)보다 먼저 썼다.
+ *   그러면 고르기(D-01)·장바구니(D-02)는 7,250원, 실제 저장된 신청내역(D-06)은 8,500원으로 어긋난다.
+ *   이름·규격 문구(「계란 15구」)는 카탈로그 이름표를 쓰되, 돈은 서버 값만 쓴다.
+ */
 export function catalogUnitPrice(product) {
-  const fixed = productLabel(product)?.price;
-  if (fixed != null) return fixed;
   return product?.expected_unit_price;
 }
 

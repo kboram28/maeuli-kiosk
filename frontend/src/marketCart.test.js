@@ -10,7 +10,7 @@ vi.hoisted(() => {
   globalThis.window = { sessionStorage: storage, localStorage: storage };
 });
 
-import { applyServerCart, cartAfterOrder, hiddenCartItemIds, isCatalogEmpty } from './marketCart';
+import { applyServerCart, cartAfterOrder, cartLines, catalogTitle, catalogUnitPrice, hiddenCartItemIds, isCatalogEmpty } from './marketCart';
 
 describe('isCatalogEmpty', () => {
   it('빈 배열은 비어 있다', () => {
@@ -111,5 +111,29 @@ describe('applyServerCart', () => {
     expect(next.memo).toBe('');
     expect(next.memoItemId).toBe('');
     expect(hiddenCartItemIds(data, false)).toEqual(['CI-2']);
+  });
+});
+
+// 왜(11/11): 계란 7,250원 고정값 때문에 고르기 화면과 신청내역(서버 8,500원) 금액이 달랐다
+describe('catalogUnitPrice — 화면 단가는 서버 값만', () => {
+  const egg = { product_id: 'g4_p001', product_name: '계란', spec_package: '10구 1판', expected_unit_price: 8500 };
+
+  it('계란도 서버 예상 단가를 그대로 쓴다 (고정 7,250원 안 씀)', () => {
+    expect(catalogUnitPrice(egg)).toBe(8500);
+  });
+
+  it('이름 문구는 카탈로그 이름표(계란 15구)를 그대로 쓴다', () => {
+    expect(catalogTitle(egg)).toBe('계란 15구');
+  });
+
+  it('서버 단가가 없으면 화면도 가격 없음(null/undefined)', () => {
+    expect(catalogUnitPrice({ ...egg, expected_unit_price: null })).toBeNull();
+  });
+
+  it('장바구니 줄 금액도 서버 단가 × 수량', () => {
+    const lines = cartLines([egg], { qtys: { g4_p001: 2 } });
+    expect(lines).toHaveLength(1);
+    expect(lines[0].unit).toBe(8500);
+    expect(lines[0].amount).toBe(17000);
   });
 });

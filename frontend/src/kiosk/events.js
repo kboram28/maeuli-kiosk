@@ -19,6 +19,9 @@ export const MARKET_CANCEL_CLOSE = 'kiosk-market-cancel-close';
 // 취소 후보가 여러 개일 때 D-06 위에 번호 목록을 연다. TTS가 목록을 읽지 않아 화면이 유일한 안내다.
 export const MARKET_CANCEL_PICK = 'kiosk-market-cancel-pick';
 export const MARKET_CANCEL_PICK_CLOSE = 'kiosk-market-cancel-pick-close';
+// 말로 쪽 넘기기(11/11). detail.dir: 1 = 다음 쪽, -1 = 이전 쪽.
+// 왜: 쪽 번호는 각 화면 안의 상태라 handleAiResponse 가 직접 못 바꾼다. 신호로 알리고 화면이 setPage 한다.
+export const PAGE_TURN = 'kiosk-page-turn';
 // 팝업 버튼이 고른 말. 듣기 없이 같은 대화로 보낸다.
 export const AI_REPLY = 'kiosk-ai-reply';
 // 지원할 품앗이 상세. 목록이 번호를 찾은 뒤 함께하기 상세로 연다.

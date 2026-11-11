@@ -100,6 +100,14 @@ describe('공지 검색 결과 화면', () => {
     expect(currentScreenContext('C-08').visibleIds).toEqual(['n-late', 'n-soon', 'n-mid']);
   });
 
+  it('검색 결과도 정보 카드에 기준 날짜를 보여 준다 (Figma S-04s · C-06 과 같게)', async () => {
+    saveNoticeSearch({ ids: ['n-late', 'n-soon'], keywords: ['마을회관'] });
+    await show();
+    const asof = document.querySelector('.photo-notice-info .photo-notice-info-asof'); // 정보 카드 안 기준 줄
+    expect(asof).toBeTruthy();
+    expect(asof.textContent).toMatch(/^기준 \d{1,2}월 \d{1,2}일/); // 오늘 날짜(한국 시간)
+  });
+
   it('키워드가 없으면 찾은 공지 건수로 보여 준다', async () => {
     saveNoticeSearch({ ids: ['n-late'], keywords: [] });
     await show();

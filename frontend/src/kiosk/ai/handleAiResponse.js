@@ -10,13 +10,14 @@ import { clearAiHandoff, readAiHandoff, writeAiHandoff } from './aiHandoff';
 import { helpDraftFromAi } from './helpDraftFromAi';
 import { helpAlreadyFromChat, helpApplyFromChat } from './helpApply';
 import { marketCancelCandidatesFromChat, marketCancelFromChat } from './marketCancel';
-import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, emit } from '../events';
+import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, PAGE_TURN, emit } from '../events';
 import { clearSignupDraft } from '../signup/signupDraft'; // 회원가입 입력 지우기 (메뉴 [회원가입] 버튼과 같은 함수)
 import { readMarketCart, saveMarketCart } from '../../marketCart';
 import { runVoiceNav } from '../menu/voiceNav'; // [뒤로]·[처음으로] 버튼과 같은 이동
 import { aiLeaveTarget } from '../../draftGuard'; // 쓰던 내용이 있으면 버튼처럼 F-02(나갈까요?)부터
 import { changeVolume } from '../speech/volume'; // 메뉴 소리 −/+ 와 같은 함수
 import { saveNoticeSearch } from '../notice/noticeSearch'; // 왜(11/10): 검색으로 읽어 준 공지 ID를 화면에 넘긴다
+import { logger } from '../../logging'; // 왜(11/11): 쪽 넘김이 화면에 안 먹힌 경우를 로그로 구분한다
 let endStarted = false;
 
 // 옛 코드명 → 새 코드명 (AI 서버가 새 이름으로 다 바뀌면 이 표는 지운다)
@@ -218,6 +219,18 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
   if (action === 'GO_BACK' || action === 'GO_HOME') {
     runVoiceNav(action === 'GO_BACK' ? 'back' : 'home');
     return getScreenFromUrl();
+  }
+  // 말로 쪽 넘기기(11/11 AI 요청) — 화면 이동이 아니라 지금 화면 안에서 [다음]/[이전] 버튼과 같은 동작.
+  // 받는 화면이 없으면(쪽이 없는 화면) 아무 일도 없다. 끝 쪽이면 받는 쪽에서 범위 제한으로 그대로 둔다.
+  if (action === 'NEXT_PAGE' || action === 'PREV_PAGE') {
+    emit(PAGE_TURN, { dir: action === 'NEXT_PAGE' ? 1 : -1 });
+    return null; // 화면은 그대로 (VOLUME_UP 과 같음)
+  }
+  // 더 넘길 쪽이 없음 — 안내 문장만 읽고 아무것도 안 한다.
+  // 왜: 여기서 끝내지 않으면 아래 화면 이동 코드로 내려가 지난 화면 명령을 다시 탈 수 있다.
+  if (action === 'PAGE_EDGE') {
+    logger.info('voice_page_edge', { screen: getScreenFromUrl() });
+    return null;
   }
 
   // 취소 확인이면 후보 목록을 닫고 신청내역 위에 확인 팝업을 연다.

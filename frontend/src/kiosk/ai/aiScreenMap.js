@@ -67,6 +67,9 @@ export const KNOWN_AI_ACTIONS = [
   'VOLUME_DOWN', // 소리 한 칸 작게
   'GO_BACK',     // [뒤로]와 같은 이동 (11/06 AI 에 요청한 이름)
   'GO_HOME',     // [처음으로 가기]와 같은 이동 (11/06 AI 에 요청한 이름)
+  'NEXT_PAGE', // 말로 다음 쪽 (11/11 AI) — 화면 안 [다음]과 같음
+  'PREV_PAGE', // 말로 이전 쪽
+  'PAGE_EDGE', // 넘길 쪽 없음 — 화면 그대로, 안내만 읽기
 
   // ── 11/09 AI 코드(app/ai/nodes/*.py)가 지금 실제로 보내는 이름을 모두 넣는다 ──
   // 왜: 11/09 조종 창 시험에서 「우유는 몇 개?」(market_order_missing_info)처럼 정상 답인데도

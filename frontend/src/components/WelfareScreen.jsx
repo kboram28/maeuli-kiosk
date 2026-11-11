@@ -15,6 +15,8 @@ import iconOriginal from '../assets/photo/icon-open-original.svg';
 import NoticeShell from './NoticeShell';
 import PackedRows from './PackedRows';
 import { clearVisibleList, setVisibleList } from '../kiosk/ai/screenContext';
+import { PAGE_TURN, on } from '../kiosk/events'; // 왜(11/11): 말로 한 쪽 넘김은 목록 [이전]/[다음]과 같은 setPage
+import { logger } from '../logging';
 import PagedText from './PagedText';
 import WelfareInfoPages from './WelfareInfoPages';
 
@@ -103,6 +105,16 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
   );
   const pages = Math.max(1, feedLayout.pages);
   const safePage = Math.min(page, pages - 1);
+
+  // 말로 쪽 넘기기 — W-01 목록이 보일 때만. W-02 상세 쪽과 같이 넘어가지 않게 이 컴포넌트에서만 받는다.
+  useEffect(() => on(PAGE_TURN, (event) => {
+    const dir = event.detail?.dir === -1 ? -1 : 1;
+    setPage((current) => {
+      const next = Math.min(pages - 1, Math.max(0, current + dir));
+      logger.info('voice_page_turn', { screen: 'W-01', dir, from: current, to: next, page_count: pages });
+      return next;
+    });
+  }), [pages]);
 
   useEffect(() => {
     // 실패·빈 목록이면 지운다. 이번 쪽에 그린 순번으로 사업 ID 를 고른다.
@@ -293,11 +305,13 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
           {showSummary ? (
             <>
               <AccessibleText className="nt-label">내용 요약</AccessibleText>
-              <PagedText text={item.target_summary || '안내 없음'} />
+              <PagedText text={item.target_summary || '안내 없음'} voicePaging voiceScreen="W-02" />
             </>
           ) : (
             // 11/09 A안: 이름|내용 한 줄 + 넘치면 쪽 넘김 (Figma S-31p·S-31p2). 값 없는 항목은 줄을 만들지 않는다.
             <WelfareInfoPages
+              voicePaging
+              voiceScreen="W-02"
               rows={[
                 { label: '신청 기간', value: periodText(item.application_start, item.application_end) },
                 { label: '신청 방법', value: item.how_to_apply },

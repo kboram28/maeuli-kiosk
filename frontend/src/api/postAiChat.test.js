@@ -52,8 +52,9 @@ describe('postAiChat 본문', () => {
     });
   });
 
-  it('visibleIds 가 없거나 빈 배열이면 visible_ids·page·page_count 키 자체를 넣지 않는다', async () => {
-    const empty = await postAiChat({ message: '첫 번째', screen: 'C-06', visibleIds: [], page: 2, pageCount: 5 });
+  it('목록은 이번 쪽 ID 가 없으면 page 도 보내지 않는다', async () => {
+    // 왜(11/11): 빈 목록은 currentScreenContext 가 page 를 null 로 준다. 그래서 예전과 같이 쪽 칸이 없다.
+    const empty = await postAiChat({ message: '첫 번째', screen: 'C-06', visibleIds: [], page: null, pageCount: null });
     expect(empty.options.body).toEqual({ message: '첫 번째', tts: false, screen: 'C-06' });
     expect(empty.options.body).not.toHaveProperty('visible_ids');
     expect(empty.options.body).not.toHaveProperty('page');
@@ -64,5 +65,11 @@ describe('postAiChat 본문', () => {
     expect(missing.options.body).not.toHaveProperty('visible_ids');
     expect(missing.options.body).not.toHaveProperty('page');
     expect(missing.options.body).not.toHaveProperty('page_count');
+  });
+
+  it('항목 ID 없이 쪽만 있으면 page·page_count 만 싣는다', async () => {
+    const { options } = await postAiChat({ message: '다음 장으로', screen: 'W-02', page: 0, pageCount: 2 });
+    expect(options.body).toEqual({ message: '다음 장으로', tts: false, screen: 'W-02', page: 0, page_count: 2 });
+    expect(options.body).not.toHaveProperty('visible_ids');
   });
 });

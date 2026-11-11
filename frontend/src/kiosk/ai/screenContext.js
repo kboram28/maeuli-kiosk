@@ -28,6 +28,18 @@ export function clearVisibleList(screen) {
   if (visibleList?.screen === screen) visibleList = null;
 }
 
+// 쪽 넘김이 있는 상세 화면. 항목 ID 없이 page·page_count 만 보낸다 (11/11)
+export const DETAIL_PAGE_SCREENS = ['W-02'];
+let detailPages = null; // { screen, page(0부터), pageCount }
+
+export function setDetailPages({ screen, page, pageCount }) {
+  detailPages = { screen, page, pageCount };
+}
+
+export function clearDetailPages(screen) {
+  if (detailPages?.screen === screen) detailPages = null;
+}
+
 // 공지 하나를 띄우는 화면 — AI notice_service.NOTICE_DETAIL_SCREENS 와 같은 목록
 export const NOTICE_FOCUS_SCREENS = ['C-02', 'C-03', 'C-04', 'C-05'];
 // 복지 사업 하나를 띄우는 화면
@@ -72,6 +84,11 @@ export function currentScreenContext(screen = getScreenFromUrl()) {
     context.visibleIds = ids;
     context.page = visibleList.page;
     context.pageCount = visibleList.pageCount;
+  }
+  // 왜(11/11): 복지 상세는 항목 목록이 없다. 지금 쪽만 알려야 AI 가 「다음 장으로」를 쪽 넘기기로 고른다.
+  if (DETAIL_PAGE_SCREENS.includes(screen) && detailPages?.screen === screen) {
+    context.page = detailPages.page;
+    context.pageCount = detailPages.pageCount;
   }
   return context;
 }
