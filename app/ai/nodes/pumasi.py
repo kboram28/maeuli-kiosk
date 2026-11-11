@@ -23,7 +23,8 @@ from app.ai.services.korean_dates import (
 )
 from app.ai.services.korean_time import (
     REQUEST_TIME_SLOTS, REQUEST_TIME_SLOT_RE, TIME_SLOT_LABELS,
-    clock_minutes, clock_text, _clock, time_slot_for_range, valid_time_range,
+    clock_minutes, clock_text, convert_to_24hour, time_slot_for_range, valid_time_range,
+    take_time_answer,  # [AI 추가] 261112
 )
 from app.ai.services.pumasi_service import (
     has_filter_cue, has_request_slot_cue, 
@@ -333,7 +334,7 @@ def pumasi_node(state: AppState):
         expected_field = missing_fields[0] if missing_fields else None
         disposition = None
 
-        is_request_answer = parse_request_answer(text, expected_field) is not None  # [AI 수정] 261111 변수명 변경 : 품앗이 모집에 대한 것인지?
+        is_request_answer = parse_request_answer(text, expected_field, state.get("pumasi_request_state")) is not None  # [AI 수정] 261111 변수명 변경 : 품앗이 모집에 대한 것인지?
         if expected_field and not is_request_answer:
             disposition = classify_pumasi_choice(
                 "slot_answer", PUMASI_SLOT_ANSWER_CHOICE, {"expected_field": expected_field, "user_message": text}
@@ -1458,13 +1459,13 @@ def keep_pumasi_apply_conflict_node(state: AppState):  # 기존에 지원했던 
 
 
 # # 품앗이 요청 # #
-class DecideTime(BaseModel):  # [AI 추가] 261111 말한 시각을 나눈 값. "HH:MM" 계산은 코드(_clock)가 한다
+class DecideTime(BaseModel):  # [AI 추가] 261111 말한 시각을 나눈 값. "HH:MM" 계산은 코드(convert_to_24hour)가 한다
     period: Optional[Literal["새벽", "아침", "오전", "낮", "점심", "오후", "저녁", "밤"]] = None  # 말한 시간대 (안 말했으면 null)
     hour: int  # 말한 시 ("14시"처럼 말했으면 14)
     minute: int = 0  # 말한 분 ("반"이면 30)
 
 def decide_time(c: DecideTime, start: Optional[str] = None) -> Optional[str]:  # [AI 추가] 261111 -> "HH:MM" (start: 끝 시각일 때 시작 시각)
-    return _clock(c.period, c.hour, c.minute, start)
+    return convert_to_24hour(c.period, c.hour, c.minute, start)
 
 class PumasiRequestInfo(BaseModel):  # [AI 수정] 261030 마감일 제외
     task: Optional[str] = None  # 할 일
@@ -1481,7 +1482,7 @@ pumasi_request_info_model = model.with_structured_output(
     PumasiRequestInfo
 )
 
-# [AI 수정] 260929 261111 (start_time, end_time 추가)
+# [AI 수정] 260929 261111 261112 (start_time, end_time 추가)
 PUMASI_REQUEST_INFO_SYSTEM = """
 사용자가 품앗이 도우미를 모집하기 위해 말한 정보에서 다음 항목만 추출하라.
 
@@ -1498,6 +1499,8 @@ PUMASI_REQUEST_INFO_SYSTEM = """
   지원을 언제까지 받을지 말한 시각("18일 오후 6시까지 받을게")은 작업 시각이 아니다. 넣지 않는다.
   "한 시간 정도"처럼 걸리는 시간은 시각이 아니다.
   "지금", "당장", "바로"는 시각이 아니다. null 로 둔다.
+  "열 시쯤", "10시경", "열 시 정도"는 그 시각(10시)으로 본다.
+  시(숫자)를 말하지 않았으면 시각을 만들지 않는다. "점심 먹고", "해 뜨면", "아침 일찍"은 null 로 둔다.
 
 - place:
   품앗이를 진행할 장소
@@ -1584,16 +1587,18 @@ def work_date_notice(day, said: str) -> Optional[str]:  # [AI 추가] 261104 모
         return f"오늘은 모집할 수 없어요. {DATE_PICK_GUIDE}"
     return None
 
-def parse_request_answer(text: str, expected_field: str) -> Optional[tuple[dict, Optional[str]]]:
-    """묻는 항목에 대한 명백한 답이면 (정한 값, 안내 문장), 아니면 None (그때만 Jev/LLM)."""
+def parse_request_answer(text: str, expected_field: str, current: Optional[dict] = None) -> Optional[tuple[dict, Optional[str]]]:  # [AI 수정] 261112
+    # 묻는 항목에 대한 명백한 답이면 (정한 값, 안내 문장) rule-based 방식으로 처리하기
+    # 아니면 None (그때만 Jev/LLM).
+    # current: 지금까지 모은 모집 값 (끝 시각만 말했을 때 시작 시각을 보고 오전·오후를 정한다)
     t = answer_text(text)
 
     if expected_field == "equipment":
         return ({"equipment": "없음"}, None) if REQUEST_EQUIPMENT_NONE_RE.fullmatch(fast_text(text)) else None
 
     values, notice = {}, None
-
-    if expected_field == "work_date":
+    
+    if expected_field == "work_date":  # 진행 날짜
         found = take_request_date(t, day_only=True)  # [AI 수정] 261104 「7일」도 받는다
         if found is None:
             return None
@@ -1603,13 +1608,18 @@ def parse_request_answer(text: str, expected_field: str) -> Optional[tuple[dict,
             notice = work_date_notice(day, said)  # [AI 수정] 261104 「…없는 날짜예요. 날짜는 내일부터 고를 수 있어요.」
         else:
             values["work_date"] = day.isoformat()
-    elif expected_field == "headcount":
+    elif expected_field in REQUEST_TIME_FIELDS:  # [AI 추가] 261112 진행시간 "(A부터 B까지"처럼 틀에 맞는 답만. 나머지는 LLM)
+        found = take_time_answer(t, expected_field == "end_time", (current or {}).get("start_time"))
+        if found is None:
+            return None
+        values, t = found
+    elif expected_field == "headcount":  # 인원 수
         found = take_request_headcount(t, expected=True)
         if found is None:
             return None
         values, t = found
-    else:
-        return None  # 장소·할 일·시각은 LLM으로 뽑는다
+    else:  # 장소, 할 일
+        return None  # 장소·할 일은 LLM으로 뽑는다
 
     # 함께 말한 인원 ("10월 20일 두 명"). 시각이 섞이면 맺음말이 아니라서 아래에서 None -> LLM
     if expected_field != "headcount" and (found := take_request_headcount(t, expected=False)):
@@ -1780,7 +1790,7 @@ def pumasi_request_node(state: AppState):
     # 항목을 묻는 중: 명백한 값은 Python -> 답의 성격은 Jev -> 값 추출이 필요할 때만 GPT [AI 추가] 261012
     disposition = None
     if collecting and expected_field:
-        fast = parse_request_answer(text, expected_field)
+        fast = parse_request_answer(text, expected_field, current_request)
         if fast is not None:
             values, notice = fast
             print(f"[품앗이] 모집 정보 답변을 규칙으로 해석: {expected_field} -> {values}")  # [AI 수정] 261021 [pumasi-fastpath] request answer
@@ -1810,8 +1820,8 @@ def pumasi_request_node(state: AppState):
     # 최종 확인에서 고치겠다고 함: "두 명으로 해줘", "모레로 바꿔줘" 처럼 새 값 하나가 명백하면 Python 으로 [AI 추가] 261012
     # ("세 명 말고 두 명", "장소를 마을회관으로" 처럼 부정·자유로운 값이 섞이면 아래 LLM)
     if modifying:
-        for field in ("work_date", "headcount"):  # [AI 수정] 261111 시각은 LLM
-            if (fast := parse_request_answer(text, field)) is not None:
+        for field in ("work_date", "start_time", "headcount"):  # [AI 수정] 261112 시각도 틀에 맞으면 규칙
+            if (fast := parse_request_answer(text, field, current_request)) is not None:
                 values, notice = fast
                 print(f"[품앗이] 최종 확인에서 고친 값을 규칙으로 반영: {field} -> {values}")  # [AI 수정] 261021 [pumasi-fastpath] modify
                 return {**collecting_result({**current_request, **values}, notice or "말씀하신 대로 바꿨어요."), "pumasi_confirm": None}
@@ -1854,7 +1864,7 @@ def pumasi_request_node(state: AppState):
 
     updated_request = current_request.copy()
 
-    # [AI 수정] 261111 time_slot_code -> start_time·end_time. LLM이 나눈 시간대·시·분을 _clock 이 "HH:MM" 으로 바꾼다
+    # [AI 수정] 261111 time_slot_code -> start_time·end_time. LLM이 나눈 시간대·시·분을 convert_to_24hour 함수가 "HH:MM" 으로 바꾼다
     if extracted.start_time and (start := decide_time(extracted.start_time)):
         updated_request["start_time"] = start
 

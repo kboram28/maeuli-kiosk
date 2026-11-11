@@ -9,7 +9,7 @@
 #   entity          장터 상품 (계란, 라면)
 #   quantity        수량·단위 (한 판, 1봉지)                value: "1판"
 #   date_range      날짜·기간 (이번 주, 내일, 25일, 월요일)
-#   time            시간대 (오전, 오후, 하루 종일)
+#   time            시간대 (오전, 오후, 하루 종일), 시각 (오전 10시)   value: 시각이면 "HH:MM" [AI 수정] 261112
 #   place           장소 (마을회관, 공동창고)
 # 위치(start, end)는 원문 text 기준이다: text[start:end] == word. 말 뒤의 조사("공지가" 의 "가")는 넣지 않는다.
 import re
@@ -21,6 +21,7 @@ from app.ai.nodes.notice_query import EXPLAIN_CUES, FIELD_CUES, NOTICE_GROUP_WOR
 from app.ai.nodes import pumasi  # [AI 추가] 261105 칩의 「7일」 -> 「11월 7일」
 from app.ai.nodes.pumasi import request_date_check  # [AI 추가] 261104 02 확인 단계의 날짜 확인
 from app.ai.services.korean_number import KOREAN_NUMBER_PATTERN, normalize_korean_number
+from app.ai.services.korean_time import CLOCK_RE, match_to_24hour, clock_words, time_range_words  # [AI 추가] 261112 시간 칩
 from app.core.text_parse import josa  # [AI 추가] 261105 확인 음성의 조사
 
 
@@ -58,6 +59,7 @@ NOTICE_CATEGORY_RE = _spaced_words(NOTICE_CATEGORY_WORDS)
 PRODUCT_RE = _spaced_words(PRODUCT_WORDS)
 PLACE_RE = _spaced_words(PLACE_WORDS)
 TIME_RE = _spaced_words(TIME_WORDS)
+
 DATE_RE = re.compile(
     r"(?:\d{4}\s*년\s*)?\d{1,2}\s*월\s*\d{1,2}\s*일"           # 10월 25일, 2026년 10월 25일
     r"|\d{1,2}\s*월|\d{1,2}\s*일"                                # 10월, 25일
@@ -99,6 +101,14 @@ def _quantity(m: re.Match) -> Optional[dict]:  # 수량이 앞말을 먹는 경�
             return _found("quantity", m, f"{count}{m.group('u')}", start=m.start("n") + i)
     return None
 
+def _spoken_times(text: str) -> list[dict]:  # [AI 추가] 261112 시각 -> {"type": "time", "value": "HH:MM"}. 두 번째 시각은 첫 시각보다 늦은 쪽
+    found, start = [], None
+    for m in CLOCK_RE.finditer(text):
+        if value := match_to_24hour(m, start):  # [AI 수정] 261112 /ai/chat 과 같은 계산
+            found.append(_found("time", m, value))
+            start = start or value
+    return found
+
 def _candidates(text: str) -> list[dict]:
     found = []
     found += [_found("domain", m, DOMAIN_WORDS[fast_text(m.group())]) for m in DOMAIN_RE.finditer(text)]
@@ -107,6 +117,7 @@ def _candidates(text: str) -> list[dict]:
     found += [_found("place", m) for m in PLACE_RE.finditer(text)]
     found += [_found("date_range", m) for m in DATE_RE.finditer(text)]
     found += [_found("time", m) for m in TIME_RE.finditer(text)]
+    found += _spoken_times(text)  # [AI 추가] 261112
     found += [q for q in map(_quantity, QUANTITY_RE.finditer(text)) if q]
     return found
 
@@ -259,6 +270,9 @@ def _chip(k: dict, text: str, source: str = "heard") -> dict:  # 장소, 시간�
     # 시간: 「오전」·「하루 종일」도 TIME_RE가 찾은 낱말 그대로 칩
     return {"text": text, "source": source, "type": k["type"]}
 
+def _time_chip(k: dict, text: str, pumasi_request: bool) -> dict:  # 시간 칩 [AI 추가] 261112
+    return _chip()
+
 def _date_chip(k: dict, text: str, pumasi_request: bool) -> dict:  # 날짜 칩
     # 모집할 때 "7일"만 말했으면 "11월 7일"로 월을 붙인다 -> 덧붙인 말(guessed). 
     # "11월 7일"처럼 다 말하거나 "17일까지" 같은 마감 말은 그대로 heard
@@ -277,6 +291,24 @@ def _quantity_chip(k: dict, market: bool) -> dict:  # 수량 칩
         return _chip(k, f"{count}개", "heard" if k["value"].endswith("개") else "guessed")
     return _chip(k, k["value"] or k["word"])
 
+def _time_keywords(text: str, keywords: list[dict]) -> list[dict]:  # [AI 추가] 261112 「오전에 오전에」 문제
+    """시각이 있으면 시간대만 말한 낱말(「오전」)은 빼고, 시각 두 개는 칩 하나(시작 ~ 끝)로 합친다. 같은 시간대 낱말은 하나만."""
+    clocks = [k for k in keywords if k["type"] == "time" and k["value"]]
+    if len(clocks) == 2:
+        a, b = clocks
+        clocks = [{**a, "word": text[a["start"]:b["end"]], "value": (a["value"], b["value"]), "end": b["end"]}]
+    kept, seen = [], set()
+    for k in keywords:
+        if k["type"] != "time":
+            kept.append(k)
+        elif clocks:
+            if k["start"] == clocks[0]["start"]:  # 첫 시각 자리에 시각 칩. 나머지 시간 낱말은 뺀다
+                kept.extend(clocks)
+        elif fast_text(k["word"]) not in seen:
+            seen.add(fast_text(k["word"]))
+            kept.append(k)
+    return kept
+
 # 02 확인 단계 칩. 최대 3개, 지금 단계 칸부터 (같은 단계 안에서는 말한 순서).
 def pick_chips(text: str, keywords: list[dict], intent: Optional[str], screen: Optional[str] = None) -> list[dict]:
     # [{"text": 칩 글자, "source": "heard"(말한 그대로) | "guessed"(덧붙이거나 바꾼 말), "type": keywords 의 type}]
@@ -284,6 +316,7 @@ def pick_chips(text: str, keywords: list[dict], intent: Optional[str], screen: O
     market = is_market(intent, screen)
     first = STEP_CHIP_TYPES.get(screen) or (MARKET_CHIP_TYPES if market else ())
 
+    keywords = _time_keywords(text, keywords)  # [AI 추가] 261112
     chips = []
     for k in keywords:
         if k["type"] in NOT_CHIP_TYPES:
@@ -297,6 +330,10 @@ def pick_chips(text: str, keywords: list[dict], intent: Optional[str], screen: O
             chips.append(_chip(k, k["value"], "heard" if heard else "guessed"))
         elif k["type"] == "number":  # [AI 추가] 261106 번호 「두 번째」 -> 「2번」
             chips.append(_chip(k, k["value"]))
+        elif k["type"] == "time" and k["value"]:  # [AI 추가] 261112 시각: 화면과 같은 읽기 (「낮 12시」). 말과 다르게 읽히면 guessed
+            text_ = time_range_words(*k["value"]) if isinstance(k["value"], tuple) else clock_words(k["value"])
+            said = fast_text(k["word"]).replace("부터", "").replace("에서", "")
+            chips.append(_chip(k, text_, "heard" if said == fast_text(text_.replace("~", "")) else "guessed"))
         else:  # 장소, 시간
             chips.append(_chip(k, k["word"]))
     chips.sort(key=lambda c: c["type"] not in first)  # 지금 단계 칸을 앞으로 (sort 는 순서를 지킨다)
@@ -369,7 +406,11 @@ def _pumasi_request_confirm(t: str, chips: list[dict]) -> str:
         elif c["type"] == "place":
             rest.append(c["text"] + "에서")
         elif c["type"] == "time":
-            rest.append(c["text"] if c["text"].endswith("종일") else c["text"] + "에")
+            if " ~ " in c["text"]:  # [AI 추가] 261112 「오전 10시 ~ 오전 11시」 -> 「오전 10시부터 오전 11시까지」
+                start, end = c["text"].split(" ~ ")
+                rest.append(f"{start}부터 {end}까지")
+            else:
+                rest.append(c["text"] if c["text"].endswith("종일") else c["text"] + "에")
         else:
             rest.append(c["text"])
     if task:  # [AI 추가] 261106 "11월 7일 토요일, 마을회관에서 풀 뽑기를 모집할까요?""

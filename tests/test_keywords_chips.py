@@ -118,3 +118,21 @@ def test_action_only(text, screen, expected):
 def test_task_not_on_apply_screen():  # 함께하기(E-06)는 아직 할 일 칩·확인 음성 없음
     out = kw.extract_keywords("감자 캐는 거 갈게", "E-06")
     assert out["confirm_text"] is None and all(c["type"] != "task" for c in out["chips"])
+
+
+# ── 시간 칩: 시각은 화면과 같은 읽기 (FE 261111 요청) ── [AI 추가] 261112
+@pytest.mark.parametrize("text, expected_chip, expected", [
+    ("오전 10시부터 오전 11시까지", ("오전 10시 ~ 오전 11시", "heard"), "오전 10시부터 오전 11시까지 모집할까요?"),  # 11/11 로그: 「오전에 오전에」
+    ("오후 2시부터 5시까지", ("오후 2시 ~ 오후 5시", "guessed"), "오후 2시부터 오후 5시까지 모집할까요?"),
+    ("밤 10시부터 새벽 2시까지", ("오후 10시 ~ 다음 날 오전 2시", "guessed"), "오후 10시부터 다음 날 오전 2시까지 모집할까요?"),
+    ("열한 시 반부터 열두 시까지", ("오전 11시 30분 ~ 낮 12시", "guessed"), "오전 11시 30분부터 낮 12시까지 모집할까요?"),
+    ("10시", ("오전 10시", "guessed"), "오전 10시에 모집할까요?"),
+    ("오전에 오전에", ("오전", "heard"), "오전에 모집할까요?"),  # 같은 시간대 낱말은 하나만
+])
+def test_time_chip(text, expected_chip, expected):
+    out = kw.extract_keywords(text, "E-03")
+    assert [(c["text"], c["source"]) for c in out["chips"]] == [expected_chip]
+    assert out["confirm_text"] == expected
+
+def test_duration_is_not_time_chip():  # 「한 시간」은 시각이 아니다
+    assert kw.extract_keywords("한 시간 정도면 돼", "E-03")["chips"] == []
