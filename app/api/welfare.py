@@ -43,6 +43,13 @@ class WelfareDetailOut(BaseModel):
     title: str
     target_summary: str | None
     how_to_apply: str | None
+    # [백엔드 추가] 261111 — Front 지적: 목록 응답에만 있고 상세 응답엔 없었음(화면의 "언제" 줄이 비어 보임).
+    # 시작·종료일로 못 나눈 원문(예: "상시신청")은 application_period_text로 따로 둔다(목록과 같은 기준).
+    application_start: date | None
+    application_end: date | None
+    application_period_text: str | None
+    # [백엔드 추가] 261111 — Front 지적: DB(welfare_program.required_documents)엔 있는데 응답에 빠져 있었음.
+    required_documents: str | None
     contact_org: str | None
     contact_phone: str | None
     contact_place: str | None
@@ -97,7 +104,11 @@ async def get_welfare_program(program_id: str,
                        ["찾는 내용이 없어요."])
     return WelfareDetailOut(
         program_id=p.program_id, title=p.title, target_summary=p.target_summary,
-        how_to_apply=p.how_to_apply, contact_org=p.contact_org, contact_phone=p.contact_phone,
+        how_to_apply=p.how_to_apply,
+        application_start=p.application_start, application_end=p.application_end,
+        application_period_text=p.application_period_text,
+        required_documents=p.required_documents,
+        contact_org=p.contact_org, contact_phone=p.contact_phone,
         contact_place=p.contact_place, as_of=p.as_of, is_virtual=p.is_virtual,
         read_sentences=[p.title, *_sentences(p.target_summary, p.how_to_apply)])
 
