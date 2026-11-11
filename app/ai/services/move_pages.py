@@ -1,0 +1,31 @@
+from app.ai.state import AppState
+
+# # 쪽 넘기기 (다음·이전 페이지) # # [AI 추가] 261110
+# 쪽 넘기기 목록 화면: 지자체(C-06)·마을이장(C-07) 공지, 복지 목록(W-01). 장터·품앗이 목록은 FE 가 page_count 를 보내면 그대로 따라간다
+PAGED_LIST_SCREENS = {"C-06", "C-07", "W-01"}
+PAGE_EDGE_MESSAGES = {  # 더 넘길 쪽이 없을 때 (이때는 화면에 명령을 보내지 않는다)
+    "next_page": "마지막 쪽이에요.",
+    "prev_page": "첫 쪽이에요.",
+}
+NO_PAGES_MESSAGE = "이 화면은 넘길 쪽이 없어요."
+# 넘길 수 없을 때 보내는 명령. 화면은 그대로 두고 안내만 한다 (ACTION_SCREEN_MAP 에 없어서 응답 screen 은 null)
+# None 으로 두면 ai.py 가 kiosk_command 대신 지난 턴의 action(예: SHOW_NOTICE_ANSWER)을 내보내 화면이 옛 공지로 옮겨질 수 있다
+PAGE_EDGE_COMMAND = "PAGE_EDGE"
+
+
+def is_paged_screen(state: AppState) -> bool:  # 지금 화면이 페이지가 있는 화면인지 [AI 추가] 261110
+    # FE 가 쪽 정보(page_count)를 보냈으면 그 화면은 쪽이 있는 목록이다 (장터·품앗이도 이걸로 따라간다)
+    # 아직 안 보내는 화면은 알려진 목록 화면(PAGED_LIST_SCREENS)으로 판단한다
+    screen = state.get("screen_context") or {}
+    return screen.get("page_count") is not None or screen.get("screen") in PAGED_LIST_SCREENS
+
+def page_edge(state: AppState, route: str) -> str | None:  # 양끝 페이지여서 더 넘길 페이지가 없을 때에 대한 안내 문장, 넘길 수 있거나 모르면 None [AI 추가] 261110
+    screen = state.get("screen_context") or {}
+    page, count = screen.get("page"), screen.get("page_count")  # page 는 0부터
+    if page is None or count is None:  # FE 가 쪽 정보를 안 보냈으면 판단하지 않고 명령을 보낸다 (FE 가 끝 쪽이면 무시)
+        return None
+    if route == "next_page" and page >= count - 1:
+        return PAGE_EDGE_MESSAGES["next_page"]
+    if route == "prev_page" and page <= 0:
+        return PAGE_EDGE_MESSAGES["prev_page"]
+    return None

@@ -8,19 +8,19 @@ from langchain_typesafe import Choice, TypeSafeClassifier  # [AI 추가] 261007
 from app.ai.state import AppState
 from app.ai.llm import model
 
+from app.ai.keywords import PUMASI_REQUEST_SCREENS
 from app.ai.nodes.market import pause_market_order, is_market_reorder  # [AI 추가] 260929, 261105
 from app.ai.services.notice_service import notice_on_screen, source_on_screen, welfare_on_screen  # [AI 추가] 261029 [AI 수정] 261110 공지·복지 목록 화면
+from app.ai.nodes.kiosk_control import is_paged_screen  # [AI 추가] 261110 페이지가 있는 화면인지
 
 
 # # 에이전트 감독관 # #
 supervisor_classifier = TypeSafeClassifier()
-SUPERVISOR_ROUTE_CHOICE = Choice(
-    instructions=(
-        "농촌 고령자용 AI 키오스크에서 사용자의 현재 발화를 "
-        "어느 담당 영역으로 전달해야 하는지 하나만 선택한다. "
-        "현재 진행 중인 기능과 답을 기다리는 상태를 반드시 함께 고려한다."
-    ),
-    criteria={
+SUPERVISOR_ROUTE_INSTRUCTIONS = (
+    "농촌 고령자용 AI 키오스크에서 사용자의 현재 발화를 어느 담당 영역으로 전달해야 하는지 하나만 선택한다. "
+    "현재 진행 중인 기능과 답을 기다리는 상태를 반드시 함께 고려한다."
+)
+SUPERVISOR_ROUTE_CRITERIA = {  # [AI 수정] 261110 페이지가 없는 화면용 선택지를 따로 만들려고 Choice 밖으로 꺼냈다
         "signup": (
             "회원가입이나 본인 등록을 명확하게 요청하는 경우. "
             "예: 회원가입할래, 가입할래, 가입하고 싶어, 가입 좀 시켜줘."
@@ -45,6 +45,7 @@ SUPERVISOR_ROUTE_CHOICE = Choice(
             "키오스크 화면을 바로 전 화면으로 되돌려 달라는 요청. "
             "예: 뒤로 가 줘, 아까 화면으로 가 줘, 전 화면 보여 줘, 뒤로 가서 다른 거 볼래. "
             "단, 공지를 보는 중 '앞에 거', '이전 공지'처럼 공지를 넘기는 말은 village_info. "
+            "'이전 페이지', '앞 쪽'처럼 목록의 쪽을 넘기는 말은 prev_page. "  # [AI 추가] 261110
             "답을 기다리는 질문이 있을 때 화면 이야기가 없는 '아니 됐어' 같은 답은 other."
         ), 
         "go_home": (
@@ -87,12 +88,32 @@ SUPERVISOR_ROUTE_CHOICE = Choice(
             "번호·개수·지시어로 고르기, 짧은 대답, 보고 있는 것을 읽거나 다시 보여 달라는 말. "
             "예: 첫 번째 거, 2개, 언제까지?, 그걸로 해줘, 응, 아니, 됐어, 이거 읽어줘, 다시 보여줘."
         ),
+        "next_page": (  # [AI 추가] 261110 쪽 넘기기와 헷갈리는 말의 경계
+            "현재 화면의 페이지에서 다음 페이지로 이동하기 위한 발화. "
+            "예: 다음 장으로, 다음 페이지로, 다음 쪽, 넘겨 줘, 새로운 소식 없어? "
+            "단, '다음 거', '다음 공지'처럼 공지 하나를 넘기는 말은 village_info."
+        ),
+        "prev_page": (  # [AI 추가] 261110
+            "현재 화면의 페이지에서 이전 페이지로 이동하기 위한 발화. "
+            "예: 전 장으로, 전 페이지로, 이전 페이지로, 앞 쪽. "  # '이전 화면으로'는 go_back 예시와 겹쳐서 뺐다
+            "단, '뒤로 가', '이전 화면'처럼 화면을 되돌리는 말은 go_back, '앞에 거', '이전 공지'처럼 공지 하나를 넘기는 말은 village_info."
+        ),
         "other": (
             "위 영역에 해당하지 않는 일상 대화. "
             "(예: 날씨, 안부, 건강 이야기, '손주가 라면을 좋아해'처럼 물건을 사거나 찾지 않는 이야기, '물 마시고 싶다', '배고프다'처럼 지금 먹거나 마시고 싶다는 말). "  # [AI 추가] 261007
             "번호·지시어·짧은 대답처럼 문맥이 있어야 뜻이 통하는 말은 followup."
         ),
-    },
+}
+
+# [AI 추가] 261110 페이지 넘기기(next_page·prev_page)는 페이지가 있는 화면에서만 고를 수 있게 선택지를 두 벌 둔다
+#   - 페이지가 있는 화면: 모든 선택지 ("새 소식 없어?" -> next_page)
+#   - 페이지가 없는 화면: 페이지 넘기기를 뺀 선택지 -> next_page 가 절대 나오지 않는다 ("새 소식 없어?" -> village_info)
+#   분류기는 화면을 모르므로 설명으로 막는 것보다 선택지에서 빼는 쪽이 확실하다
+PAGE_ROUTES = ("next_page", "prev_page")
+SUPERVISOR_ROUTE_CHOICE = Choice(instructions=SUPERVISOR_ROUTE_INSTRUCTIONS, criteria=SUPERVISOR_ROUTE_CRITERIA)
+SUPERVISOR_ROUTE_CHOICE_NO_PAGES = Choice(
+    instructions=SUPERVISOR_ROUTE_INSTRUCTIONS,
+    criteria={k: v for k, v in SUPERVISOR_ROUTE_CRITERIA.items() if k not in PAGE_ROUTES},
 )
 
 # [AI 수정] 260927, 260928, 260929
@@ -262,7 +283,8 @@ def supervisor_node(state: AppState):
                 "waiting": waiting,
             },
             "questions": {
-                "route": SUPERVISOR_ROUTE_CHOICE,
+                # [AI 수정] 261110 페이지가 없는 화면에서는 페이지 넘기기를 뺀 선택지
+                "route": SUPERVISOR_ROUTE_CHOICE if is_paged_screen(state) else SUPERVISOR_ROUTE_CHOICE_NO_PAGES,
             },
         }
     )
@@ -286,7 +308,7 @@ def supervisor_node(state: AppState):
     if route == "followup" and (screen_notice or source_on_screen(state) or welfare_on_screen(state)):  # [AI 수정] 261110 "첫 번째 거", "이거 읽어줘", "그거 신청할래" 같은 말을했고, 현재 화면은 공지일 때
         route = "village_info"  # 공지에 대한 기능으로 판단 (공지 화면이니까)
 
-    # 2. 종료 의사 
+    # 2. 종료 의사
     if route == "exit_check":  # [AI 수정] 261007
         return {
             **clear_login,  # [AI 추가] 260929
@@ -305,8 +327,10 @@ def supervisor_node(state: AppState):
             "should_end": False,
         }
     
-    # 4. 소리 크기 조절 요청: 하던 기능(active_flow)과 답을 기다리던 단계(action)는 그대로 둔다. [AI 추가] 261028
-    if route in ("volume_up", "volume_down"):
+    # 4. 소리 크기 조절·쪽 넘기기 요청: 하던 기능(active_flow)과 답을 기다리던 단계(action)는 그대로 둔다. [AI 추가] 261028
+    # [AI 수정] 261110 쪽 넘기기(next_page·prev_page)도 같은 목록을 계속 보는 것이라 대화를 지우지 않는다 (아래 go_back 과 다르다)
+    #   지우면 넘긴 뒤 "첫 번째 거"가 그 목록(검색 결과 등) 안에서 동작하지 않는다
+    if route in ("volume_up", "volume_down", "next_page", "prev_page"):
         return {
             **clear_turn,
             "selected_agent": "kiosk_control",
@@ -315,7 +339,6 @@ def supervisor_node(state: AppState):
         }
 
     # 5. 화면 이동 요청: 보던 맥락을 떠나므로 답을 기다리던 단계를 지운다. [AI 추가] 261108
-    PUMASI_REQUEST_SCREENS = {"E-02", "E-03", "E-03a", "E-04"}  # 품앗이 모집 입력 화면: 여기서 뒤로 가도 Front 가 입력을 남긴다 [AI 추가] 261109
     if route in ("go_back", "go_home"):
         reset = flow_state_reset()
         reset["market_items_on_hold"] = state.get("market_items_on_hold") or {}  # 담아 둔 물건은 유지

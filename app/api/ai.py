@@ -284,20 +284,17 @@ def _pumasi_draft(raw: dict | None) -> dict | None:
 
 # [AI 추가] 261105 품앗이 모집 단계 화면마다 받는 칸 (Front handleAiResponse.js 의 단계 나눔과 같다)
 PUMASI_STEP_FIELDS = {
-    "E-02": ("task", "work_date"),
-    "E-03": ("time_slot", "place"),
-    "E-03a": ("headcount", "equipment"),
-    # "E-02":  ("task",),        # 1 할 일
-    # "E-02d": ("work_date",),   # 2 날짜
-    # "E-03":  ("time_slot",),   # 3 시간
-    # "E-03p": ("place",),       # 4 장소
-    # "E-03a": ("headcount",),   # 5 인원
-    # "E-03e": ("equipment",),   # 6 준비물
+    "E-02":  ("task",),        # 1 할 일
+    "E-02d": ("work_date",),   # 2 날짜
+    "E-03":  ("time_slot",),   # 3 시간
+    "E-03p": ("place",),       # 4 장소
+    "E-03a": ("headcount",),   # 5 인원
+    "E-03e": ("equipment",),   # 6 준비물
 }
 
 
 # [AI 추가] 261105 Front 요청 3번: 지금 단계 칸 값(slots)과 다른 단계 칸 값(later_slots)을 나눈다.
-# 단계 화면(E-02·E-03·E-03a)이 아니면(E-04·화면 모름) 나누지 않고 전부 slots 로 보낸다.
+# 단계 화면(E-02·E-02d·E-03·E-03p·E-03a·E-03e)이 아니면(E-04·화면 모름) 나누지 않고 전부 slots 로 보낸다.  [AI 수정] 261110 3단계 -> 6단계
 def _split_pumasi_slots(draft: dict | None, screen: str | None) -> tuple[dict | None, dict | None]:
     if not draft:
         return None, None
@@ -370,7 +367,7 @@ class AIChatOut(BaseModel):
     # task/work_date/time_slot/place/headcount/equipment 중 음성으로 이미 답한 값만 담긴다.
     pumasi_request_state: dict | None = None
     # [AI 추가] 261105 pumasi_request_state 를 요청의 screen 단계로 나눈 것 (Front 요청 3번).
-    # screen 이 E-02·E-03·E-03a 가 아니면 전부 slots, later_slots 는 null.
+    # screen 이 6단계 화면(E-02·E-02d·E-03·E-03p·E-03a·E-03e)이 아니면 전부 slots, later_slots 는 null.
     slots: dict | None = None  # 지금 단계 화면의 칸 값, 
     later_slots: dict | None = None  # 다른 단계 칸 값 (그 단계 화면에서 미리 채움).
     # [백엔드 추가] 261008
@@ -418,7 +415,7 @@ class AIChatOut(BaseModel):
 # LLM 없이 규칙으로만 뽑는다(1초 안 목표). 확인 창 전용이고 /ai/chat 판단과는 따로 간다.
 class AIKeywordsIn(BaseModel):
     text: str
-    screen: str | None = None  # [AI 추가] 261104 지금 보고 있는 화면 (/ai/chat 의 screen 과 같은 코드). 품앗이 모집 화면(E-02·E-03·E-03a·E-04)이면 날짜를 미리 확인한다
+    screen: str | None = None  # [AI 추가] 261104 지금 보고 있는 화면 (/ai/chat 의 screen 과 같은 코드). 품앗이 모집 화면(E-02·E-02d·E-03·E-03p·E-03a·E-03e·E-04)이면 날짜를 미리 확인한다
 
 
 class AIKeyword(BaseModel):
