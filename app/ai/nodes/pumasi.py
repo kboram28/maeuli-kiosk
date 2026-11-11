@@ -35,7 +35,7 @@ from app.ai.services.pumasi_service import (
     cancel_existing_pumasi_application,  # 품앗이 지원 취소 (260928)
     is_my_application_request, 
     is_request_no_value, answer_text, 
-    take_request_time_slot, take_request_headcount,  
+    take_request_time_slot, take_request_headcount, 
     MY_APPLICATION_KEYWORDS, CANCEL_KEYWORDS, PUMASI_FAST_COMMON_WORDS, PUMASI_FAST_LIST_RE, 
     PUMASI_FAST_APPLY_WORDS, PUMASI_FAST_APPLY_RE, PUMASI_FAST_APPLY_SELECT_RE, 
     PUMASI_FAST_CANCEL_WORDS, PUMASI_FAST_CANCEL_RE, PUMASI_FAST_CANCEL_SELECT_RE, 
