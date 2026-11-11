@@ -181,6 +181,28 @@ export const notices = [
     },
     qna: [],
   },
+  {
+    // 왜(11/11): 준비·신청·문의가 비어 「안내 없음」이 되는 공지 상세를 목 서버에서 보려는 항목
+    notice_id: 'NTC-104', version_no: 1,
+    category: { code: 'LOCAL', label: '마을 공지' },
+    origin: { code: 'LOCAL_GOV', label: '지자체' },
+    title: '빈 항목 확인용 공지',
+    publish_start: at(-1, '09:00:00'),
+    event_date: day(3),
+    as_of: day(-1),
+    original_text: '빈 항목이 안내 없음으로 보이는지 확인하는 공지입니다.',
+    easy_description: '빠진 칸은 안내 없음으로 보여요.',
+    provider_org: '영암군',
+    fields: {
+      event_date: day(3),
+      event_place: '면사무소',
+      target_conditions: '마을 주민',
+      preparation: 'not_stated',
+      how_to_apply: 'not_stated',
+      contact: 'not_stated',
+    },
+    qna: [],
+  },
 ];
 
 // ── 품앗이 (MVP-07 ~ MVP-10 · MVP-14 ~ MVP-16) ──────────────────────────────
@@ -416,6 +438,7 @@ export const welfarePrograms = [
     target_summary: '만 65세 이상 독거·조손 가구',
     application_start: day(-30), application_end: day(30),
     how_to_apply: '면사무소 복지팀 방문 신청',
+    required_documents: '신분증, 건강보험증', // 왜(11/11): 준비 줄 확인용. 기존 항목은 그대로 두고 칸만 더한다
     contact_org: '해보면사무소 복지팀', contact_phone: '061-000-2222', contact_place: '해보면사무소 2층',
     as_of: day(-7),
   },
@@ -423,8 +446,33 @@ export const welfarePrograms = [
     program_id: 'PG-602', title: '농업인 건강검진 지원',
     target_summary: '농업경영체 등록 농업인',
     application_start: day(-10), application_end: day(60),
+    application_period_text: '접수기관 별 상이', // 왜(11/11): 날짜가 있으면 원문보다 날짜가 먼저 보이는지 확인
     how_to_apply: '농협 또는 면사무소 신청',
     contact_org: '영암군 농정과', contact_phone: '061-000-3333', contact_place: '영암군청 3층',
+    as_of: day(-7),
+  },
+  {
+    // 왜(11/11): 기간 원문·전화만 있고 장소·준비·기관이 빈 복지 상세 확인용
+    program_id: 'PG-603', title: '농가 도우미 지원',
+    target_summary: '농업경영체 등록 농가',
+    application_period_text: '상시 신청',
+    contact_place: null,
+    required_documents: null,
+    how_to_apply: '면사무소 방문 신청',
+    contact_org: null,
+    contact_phone: '061-470-2142',
+    as_of: day(-7),
+  },
+  {
+    // 왜(11/11): 문의 기관·전화가 모두 없을 때 「안내 없음」 확인용
+    program_id: 'PG-604', title: '농가 도우미 지원',
+    target_summary: '농업경영체 등록 농가',
+    application_period_text: null,
+    contact_place: null,
+    required_documents: null,
+    how_to_apply: '면사무소 방문 신청',
+    contact_org: null,
+    contact_phone: null,
     as_of: day(-7),
   },
 ];

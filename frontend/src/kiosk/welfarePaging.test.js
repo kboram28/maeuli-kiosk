@@ -6,13 +6,20 @@ const linesOf = (text) => Math.max(1, Math.ceil(String(text).length / 10));
 const OPTS = { lineHeight: 60, limit: 300, gap: 20 }; // 한 쪽 최대 5줄
 
 describe('pageWelfareRows', () => {
-  it('값이 없는 항목은 빼고, 짧으면 한 쪽', () => {
+  it('빈 값 줄도 남고 값은 안내 없음', () => {
+    // 왜(11/11): 빈 항목을 빼면 6줄이 줄어 공지 상세와 줄 수가 달라진다.
     const pages = pageWelfareRows([
       { label: '신청 기간', value: null },
       { label: '전화', value: '061-000-2222' },
       { label: '장소', value: '' },
-    ], linesOf, OPTS);
-    expect(pages).toEqual([[{ label: '전화', value: '061-000-2222' }]]);
+      { label: '준비', value: 'not_stated' },
+    ], () => 1, OPTS);
+    expect(pages).toEqual([[
+      { label: '신청 기간', value: '안내 없음' },
+      { label: '전화', value: '061-000-2222' },
+      { label: '장소', value: '안내 없음' },
+      { label: '준비', value: '안내 없음' },
+    ]]);
   });
 
   it('칸이 차면 다음 항목은 다음 쪽으로 (항목 순서 유지)', () => {

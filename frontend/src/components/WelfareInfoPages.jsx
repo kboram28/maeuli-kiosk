@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { clearDetailPages, setDetailPages } from '../kiosk/ai/screenContext';
 import { PAGE_TURN, on } from '../kiosk/events';
+import { guideText } from '../kiosk/detailText';
 import { pageWelfareRows } from '../kiosk/welfarePaging';
 import { logger } from '../logging';
 import DetailPager from './DetailPager';
@@ -16,7 +17,8 @@ const FALLBACK_LINE = 58.8; // 42 × 1.4 — 스타일을 못 읽을 때만 쓴�
 // voiceScreen: 지금 쪽을 AI 에 알릴 화면 코드 (예: 'W-02')
 export default function WelfareInfoPages({ rows, voicePaging = false, voiceScreen = null }) {
   const measureRef = useRef(null);
-  const [pages, setPages] = useState(() => [rows.filter((row) => row.value)]);
+  // 왜(11/11): 빈 값도 줄을 남긴다. 재기 전에는 「안내 없음」으로 채워 둔다.
+  const [pages, setPages] = useState(() => [rows.map((row) => ({ ...row, value: guideText(row.value) }))]);
   const [page, setPage] = useState(0);
   // 왜: rows 배열은 그릴 때마다 새로 만들어지므로 글 내용으로 다시 잴지 정한다.
   const contentKey = rows.map((row) => `${row.label}\u0000${row.value || ''}`).join('\u0001');

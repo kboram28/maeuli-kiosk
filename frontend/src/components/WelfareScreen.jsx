@@ -17,6 +17,7 @@ import PackedRows from './PackedRows';
 import { clearVisibleList, setVisibleList } from '../kiosk/ai/screenContext';
 import { PAGE_TURN, on } from '../kiosk/events'; // 왜(11/11): 말로 한 쪽 넘김은 목록 [이전]/[다음]과 같은 setPage
 import { logger } from '../logging';
+import { welfareDeadlineLine, welfareDetailRows } from '../kiosk/welfare/welfareDetailRows';
 import PagedText from './PagedText';
 import WelfareInfoPages from './WelfareInfoPages';
 
@@ -49,12 +50,6 @@ function welfareMeta(item) {
   return `신청 마감 ${when} · ${left}일 남음`;
 }
 
-function periodText(start, end) {
-  const from = start ? toKoreanDate(start) : '';
-  const to = end ? toKoreanDate(end) : '';
-  if (from && to) return `${from} ~ ${to}`;
-  return from || to;
-}
 
 function WelfareList({ fontSizeMode, onToggleFontSize }) {
   const [items, setItems] = useState(null);
@@ -287,8 +282,8 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
       screen="W-02"
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
-      title="복지소식"
-      guide="도움받을 수 있는 소식을 확인해요."
+      title="복지 자세히 보기"
+      guide="누가, 어떻게 받는지 확인해요."
       tone="sheet"
     >
       {failed ? (
@@ -301,25 +296,20 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
       {item ? (
         <article className="welfare-detail">
           <AccessibleText className="welfare-heading">{item.title}</AccessibleText>
-          <AccessibleText className="welfare-kicker">지원 사업</AccessibleText>
+          {welfareDeadlineLine(item) ? <AccessibleText className="welfare-kicker">{welfareDeadlineLine(item)}</AccessibleText> : null}
+          {/* 왜(11/11): 빨간 마감 줄 아래에 공지의 「지자체 공지」 자리처럼 둔다. 글자 모양은 nt-kicker 그대로. */}
+          <AccessibleText className="nt-kicker">지원 사업</AccessibleText>
           {showSummary ? (
             <>
               <AccessibleText className="nt-label">내용 요약</AccessibleText>
               <PagedText text={item.target_summary || '안내 없음'} voicePaging voiceScreen="W-02" />
             </>
           ) : (
-            // 11/09 A안: 이름|내용 한 줄 + 넘치면 쪽 넘김 (Figma S-31p·S-31p2). 값 없는 항목은 줄을 만들지 않는다.
+            // 11/09 A안: 이름|내용 한 줄 + 넘치면 쪽 넘김. 빈 값도 「안내 없음」으로 6줄을 남긴다.
             <WelfareInfoPages
               voicePaging
               voiceScreen="W-02"
-              rows={[
-                { label: '신청 기간', value: periodText(item.application_start, item.application_end) },
-                { label: '신청 방법', value: item.how_to_apply },
-                { label: '문의 기관', value: item.contact_org },
-                { label: '전화', value: item.contact_phone },
-                { label: '장소', value: item.contact_place },
-                { label: '쉽게 말하면', value: item.target_summary },
-              ]}
+              rows={welfareDetailRows(item)}
             />
           )}
           {/* 왜: 저장 실패 문구가 기준 날짜 아래로 붙으면 아래 버튼(920)과 겹친다. 실패하면 기준 날짜 자리에 보여 준다. */}
