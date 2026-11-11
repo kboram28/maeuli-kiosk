@@ -35,7 +35,8 @@ class SttOut(BaseModel):
     text: str
     language: str | None = None
     duration_sec: float | None = None
-    # [백엔드 추가] 261023 — STT 서버가 confidence를 주면(아직 안 줌) 그대로 내려준다.
+    # [백엔드 추가] 261023 — STT 서버(server_clova.py)가 주는 인식 신뢰도를 그대로 내려준다.
+    # [백엔드 수정] 261111 — Front 지적: "아직 안 줌" 옛 주석 정리(261102부터 실제로 줌).
     confidence: float | None = None
     # [AI 추가] 261102 신뢰도가 기준보다 낮으면 true. 화면이 "제가 이렇게 들었어요" 확인창으로 받는다
     low_confidence: bool = False
@@ -103,7 +104,10 @@ async def create_transcript(audio: UploadFile = File(...),
     # [AI 수정] 261102 신뢰도가 낮아도 글자가 있으면 422 로 버리지 않고 확인이 필요하다고 표시해 돌려준다.
     # 예전(명세 1.6, 팀 결정 261023)에는 여기서 422 로 다시 말해 달라고 했지만, 신뢰도만으로는 맞는 문장과 틀린 문장을 가를 수 없어(맞게 적힌 문장이 0.1 대로 거절, 틀린 문장이 0.5 이상으로 통과) 화면의 확인창에서 사용자가 판단하게 한다.
     # 빈 음성은 위에서 그대로 422 로 다시 말해 달라고 한다. 확인 전에는 AI 를 부르지 않으므로 후기 접수·저장도 일어나지 않는다.
-    low_confidence = confidence is not None and confidence < _LOW_CONFIDENCE_THRESHOLD
+    # [백엔드 수정] 261111 — Front 지적: 글자는 있는데 조각마다 confidence가 전부 null이면
+    # confidence가 None이 되어 "신뢰도 낮음"이 아니라 그냥 통과했다(정보 없음을 고신뢰로 오인).
+    # 정보가 없는 경우도 확인창을 거치게 한다(안전한 쪽으로).
+    low_confidence = confidence is None or confidence < _LOW_CONFIDENCE_THRESHOLD
     stt_transcript_id = uuid.uuid4()  # [AI 추가] 261102 기록 파일과 DB 행을 같은 id 로 잇는다
 
     # [AI 추가] 261021 대화 기록 파일: 알아들은 말과 걸린 시간 (이 text 가 다음 chat 의 message 로 간다). DB 저장이 실패해도 남도록 먼저 쓴다
