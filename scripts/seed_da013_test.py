@@ -119,7 +119,10 @@ async def reset_base(s):
     await s.execute(delete(HelpRequest).where(HelpRequest.help_request_id.like("g4_%")))
     await s.execute(delete(MarketVisit).where(MarketVisit.visit_id.like("g4_%")))
     await s.execute(delete(MarketProduct).where(MarketProduct.product_id.like("g4_%")))
-    await s.execute(delete(NoticeTargetVillage).where(NoticeTargetVillage.village_id == VILLAGE_ID))
+    # [백엔드 수정] 261111 — Front 지적(공지 목록이 텅 빔): 전에는 village_id로만 걸러서
+    # 이 마을에 연결된 "모든" 공지(실제 영암군 공지 181건 포함)의 연결까지 같이 지웠다.
+    # DA013 자기 공지(notice_ids) 3건만 지우도록 좁힌다.
+    await s.execute(delete(NoticeTargetVillage).where(NoticeTargetVillage.notice_id.in_(notice_ids)))
     await s.execute(delete(NoticeVersion).where(
         NoticeVersion.notice_id.in_([uid("g4_n1"), uid("g4_n2"), uid("g4_n3")])))
     await s.execute(delete(Notice).where(
@@ -128,14 +131,18 @@ async def reset_base(s):
     await s.execute(delete(AdminAccount).where(AdminAccount.login_id.like("da013_%")))
     await s.execute(delete(Member).where(Member.village_id == VILLAGE_ID))
     await s.execute(delete(KioskDevice).where(KioskDevice.village_id == VILLAGE_ID))
-    await s.execute(delete(Village).where(Village.village_id == VILLAGE_ID))
+    # [백엔드 수정] 261111 — village 자체는 더 이상 지우지 않는다(바로 아래 참고).
     await s.commit()
 
 
 async def load_base(s):
     # 마을
-    s.add(Village(village_id=VILLAGE_ID, village_name="[가상] 누리마을",
-                  sigungu_code="99999", eupmyeon_code="99999", is_virtual=True))
+    # [백엔드 수정] 261111 — village를 지우고 다시 만들면 NoticeTargetVillage의 FK 때문에
+    # 이 마을에 연결된 다른 공지(영암군 실공지 181건 등)의 연결까지 지워야만 했다.
+    # 있으면 그대로 두고(이름 등 내용은 고정값이라 매번 같음), 없을 때만 새로 만든다.
+    if (await s.execute(select(Village).where(Village.village_id == VILLAGE_ID))).scalar_one_or_none() is None:
+        s.add(Village(village_id=VILLAGE_ID, village_name="[가상] 누리마을",
+                      sigungu_code="99999", eupmyeon_code="99999", is_virtual=True))
     await s.flush()  # Member·AdminAccount·KioskDevice가 FK로 가리키기 전에 먼저 반영
     s.add(KioskDevice(device_id=DEVICE_ID, village_id=VILLAGE_ID,
                       device_key_hash=hash_device_key(KIOSK_KEY), device_status="ACTIVE"))
