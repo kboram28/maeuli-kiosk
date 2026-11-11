@@ -273,7 +273,9 @@ def _pumasi_draft(raw: dict | None) -> dict | None:
     draft = {
         "task": raw.get("task"),
         "work_date": raw.get("work_date"),
-        "time_slot": (raw.get("time_slot") or {}).get("code"),
+        "time_slot": (raw.get("time_slot") or {}).get("code"),  # 서버용 (시작·끝 시각이 다 있을 때 AI 가 계산)
+        "start_time": raw.get("start_time"),  # [AI 추가] 261111 FE 요청 ③ 시작 시각 "HH:MM"
+        "end_time": raw.get("end_time"),  # [AI 추가] 261111 끝나는 시각 "HH:MM"
         "place": raw.get("place"),
         "headcount": raw.get("headcount"),
         "equipment": raw.get("equipment"),
@@ -286,7 +288,7 @@ def _pumasi_draft(raw: dict | None) -> dict | None:
 PUMASI_STEP_FIELDS = {
     "E-02":  ("task",),        # 1 할 일
     "E-02d": ("work_date",),   # 2 날짜
-    "E-03":  ("time_slot",),   # 3 시간
+    "E-03":  ("start_time", "end_time", "time_slot"),   # 3 시간 [AI 수정] 261111 시작·끝 시각
     "E-03p": ("place",),       # 4 장소
     "E-03a": ("headcount",),   # 5 인원
     "E-03e": ("equipment",),   # 6 준비물

@@ -1,7 +1,10 @@
 from datetime import date, datetime, timedelta
 import requests
+import re
+from typing import Optional
 
 from app.ai.state import AppState
+from app.ai.nodes.fast_words import _fast_words, fast_text, ORDINAL_RE, SELECT_COMMON_WORDS
 
 from app.core.config import settings
 # [백엔드 수정] 세션 토큰 + 단말 키(X-Kiosk-Key) 헤더, 백엔드 오류 -> 사용자 문장 변환 도구
@@ -11,6 +14,18 @@ from app.ai.mocks.mock_data import (
     MOCK_PUMASI_HELP_APPLICATION
 )
 from app.ai.nodes.fast_words import _fast_words, SELECT_COMMON_WORDS  # 품앗이·장터 공통 fast path 도구 [AI 수정] 261016
+from app.ai.services.korean_time import REQUEST_TIME_SLOTS, REQUEST_TIME_SLOT_RE, TIME_SLOT_LABELS
+from app.ai.services.korean_number import KOREAN_COUNT_UNITS, KOREAN_COUNT_TENS, REQUEST_HEADCOUNT_RE
+
+# 공통 조건
+FILTER_WHEN_WHERE_RE = re.compile(  # 장소·날짜·기간·시간대 조건이 들어 있을 수 있는 말 (있으면 목록 검색 조건을 LLM으로 뽑는다)
+    r"\d|오전|오후|아침|점심|저녁|종일|하루|오늘|내일|모레|글피|어제|이번주|다음주|담주|지난주|이번달|다음달|"
+    r"주말|평일|[월화수목금토일]요일|에서|근처|장소"
+)
+def has_filter_cue(text: str) -> bool:
+    # "1번", "2번째" 의 숫자는 날짜 조건이 아니다 (번호를 지운 뒤에 본다) [AI 수정] 261008
+    return bool(FILTER_WHEN_WHERE_RE.search(ORDINAL_RE.sub("", fast_text(text))))
+
 
 # # 모집 목록
 # 품앗이 모집 목록 조회.
@@ -222,6 +237,83 @@ def fetch_my_pumasi_application_items(member_id: str) -> dict:
                 "품앗이 지원 내역을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
             ],
         }
+
+# # 품앗이 요청 # #
+
+def answer_text(text: str) -> str:  # 공백과 문장부호를 지우는 정리 함수. 단, 날짜·시각에 쓰는 - . / : 는 남긴다.
+    return re.sub(r"[^0-9A-Za-z가-힣\-./:]", "", text or "")
+
+# 모집 시작 발화에 모집 정보(slot)가 있는지 [AI 추가] 261012
+# 이 노드에 왔다면 의도는 이미 PUMASI_REQUEST 로 정해졌다. 그래서 '모집해줘' 같은 서술어는 따로 알아들을 필요가 없고,
+# 서술어 앞에 일반 명사(품앗이·사람·일손…)만 있으면 날짜·장소·할 일·인원 같은 값이 없는 것이다 -> GPT 추출을 건너뛴다.
+# 모르는 말이 하나라도 남으면(고추, 밭일, 청소, 내일, 두 명…) 값일 수 있으므로 기존대로 GPT 로 뽑는다.
+PUMASI_REQUEST_GENERIC_RE = _fast_words("품앗이", "사람", "일손", "도우미", "도와줄", "도울", "하나", "좀")
+# 모집하다·구하다·찾다·등록하다·올리다·부르다·요청하다 + 짧은 맺음말 ("모집해줘", "구해야겠어", "등록할래요")
+PUMASI_REQUEST_PREDICATE_RE = re.compile(
+    r"(?:모집|구해|구하|구합|구할|찾아|등록|올려|불러|요청)(?:[가-힣]{0,6}?(?:줘|요|래|게|자|어|다|까|해))?"
+)
+# 준비물이 없다는 답 ("없어", "필요 없어", "준비물은 따로 없어", "안 해도 돼")
+REQUEST_EQUIPMENT_NONE_RE = re.compile(
+    r"(?:(?:준비물|도구|장비|그런거|따로|딱히|별로|아무것도)(?:은|는|도|이|가)?)*(?:필요)?(?:없|안해도|안챙겨도|안가져와도)[가-힣]{0,4}"
+)
+
+def has_request_slot_cue(text: str) -> bool:
+    """모집 시작 발화에 날짜·장소·할 일·장비·인원 후보가 될 말이 있으면 True."""
+    rest = PUMASI_REQUEST_GENERIC_RE.sub("", fast_text(text))
+    if FILTER_WHEN_WHERE_RE.search(rest):  # 날짜·시간대·장소 표현이 서술어에 붙어 있는 경우 ("모집해줘내일")
+        return True
+    return not PUMASI_REQUEST_PREDICATE_RE.fullmatch(rest)
+
+# 값 뒤에 붙는 조사와 맺음말 ("10월 20일이요", "오전에 해줘", "2명 정도", "18일까지 받을게")
+# [AI 수정] 261016 서술어 뒤는 어미에 쓰이는 글자만 허용한다. 아무 글자나 받으면 "하우스에서", "와룡리" 같은
+# 장소가 서술어(하·와)로 읽혀 함께 말한 장소·할 일이 버려졌다. 맺음말이 아니면 None -> Jev/GPT 가 모두 뽑는다.
+REQUEST_ANSWER_ENDING = r"[줘주줄세요야지게께래자어아다고서라봐도면려기을는니까죠습시드릴거예에이겠돼해할합하될데네나볼음함]{0,4}"
+REQUEST_ANSWER_TAIL_RE = re.compile(
+    r"(?:은|는|이|가|을|를|에|로|으로|만|정도|까지|부터)?"
+    r"(?:(?:이|이에|에|예)?요|입니다|이야|야|(?:해|하|할|합|받|부탁|와|도와|필요|모집|구해|있|바꿔|바꾸|변경)" + REQUEST_ANSWER_ENDING + r")?"
+)
+REQUEST_NEGATION_RE = re.compile(r"안|말|아니|못|않|싫|지마")
+# 모집 정보가 없는 말 ("그대로 등록해", "응", "알아서 해줘", "뭐라고?"): Jev 가 OTHER 로 봤을 때 이런 말뿐이면 GPT 없이 다시 묻는다 [AI 추가] 261016
+# 모르는 말이 하나라도 남으면 다른 항목의 값일 수 있으므로 GPT 로 뽑는다
+REQUEST_NO_VALUE_RE = _fast_words(
+    "응", "어", "네", "예", "그래", "그럼", "좋아", "맞아", "그대로", "그냥", "알아서", "빨리", "얼른", "어서",
+    "등록", "올려줘", "올려", "모집", "뭐라고", "뭐", "다시", "말해줘", "몰라", "글쎄", "해줘", "줘",
+)
+
+def is_request_no_value(text: str) -> bool:
+    rest = REQUEST_NO_VALUE_RE.sub("", fast_text(text))
+    return not rest or bool(REQUEST_ANSWER_TAIL_RE.fullmatch(rest))
+
+
+def take_request_time_slot(t: str):  # 품앗이 진행 시간 : ({"time_slot": ...}, 나머지) 또는 None
+    matches = list(REQUEST_TIME_SLOT_RE.finditer(t))
+    codes = {REQUEST_TIME_SLOTS[m.group(0)] for m in matches}
+    if len(codes) != 1:
+        return None
+    code = codes.pop()
+    rest = REQUEST_TIME_SLOT_RE.sub("", t)
+    return {"time_slot": {"code": code, "label": TIME_SLOT_LABELS[code]}}, rest
+
+def take_request_headcount(t: str, expected: bool):  # ({"headcount": n}, 나머지) 또는 None
+    matches = list(REQUEST_HEADCOUNT_RE.finditer(t))
+    with_unit = [m for m in matches if m.group("u1") or m.group("u2")]
+    # 묻는 중이 아니면 '명/사람'이 붙은 것만 인원으로 본다. 묻는 중이면 "둘이요", "3" 도 인원이다
+    candidates = with_unit if (with_unit or not expected) else matches
+    if len(candidates) != 1:
+        return None
+    m = candidates[0]
+
+    if m.group("n"):
+        count = int(m.group("n"))
+    else:
+        word = m.group("k")
+        tens = next((v for k, v in KOREAN_COUNT_TENS.items() if word.startswith(k)), 0)
+        unit_word = word[len(next((k for k in KOREAN_COUNT_TENS if word.startswith(k)), "")):]
+        count = tens + KOREAN_COUNT_UNITS.get(unit_word, 0)
+
+    if count < 1:
+        return None
+    return {"headcount": count}, t[:m.start()] + t[m.end():]
 
 # 품앗이 인원 모집하기
 def create_pumasi_request(

@@ -8,11 +8,13 @@ import pytest
 
 from app.ai import keywords as kw
 from app.ai.nodes import pumasi as pm
+from app.ai.services import korean_dates  # [AI 추가] 261111
 
 
 @pytest.fixture(autouse=True)
 def today_is_nov_4(monkeypatch):
     monkeypatch.setattr(pm, "now_kst", lambda: datetime(2026, 11, 4, 10, 0))
+    monkeypatch.setattr(korean_dates, "now_kst", lambda: datetime(2026, 11, 4, 10, 0))  # [AI 추가] 261111 날짜 계산은 korean_dates
 
 def chips(text, screen=None):
     return [(c["text"], c["source"]) for c in kw.extract_keywords(text, screen)["chips"]]
