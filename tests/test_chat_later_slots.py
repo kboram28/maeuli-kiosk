@@ -4,10 +4,16 @@ from app.api.ai import _split_pumasi_slots
 DRAFT = {"task": "마을회관 주변 제초", "work_date": "2026-11-07", "headcount": 2}
 
 
-def test_step1_keeps_task_date_and_moves_headcount_later():
+def test_step1_keeps_task_and_moves_date_later():  # [AI 수정] 261111 6단계: E-02 는 할 일만, 날짜는 E-02d
     slots, later = _split_pumasi_slots(DRAFT, "E-02")
-    assert slots == {"task": "마을회관 주변 제초", "work_date": "2026-11-07"}
-    assert later == {"headcount": 2}
+    assert slots == {"task": "마을회관 주변 제초"}
+    assert later == {"work_date": "2026-11-07", "headcount": 2}
+
+
+def test_date_step_keeps_date():  # [AI 추가] 261111 6단계 E-02d (날짜)
+    slots, later = _split_pumasi_slots(DRAFT, "E-02d")
+    assert slots == {"work_date": "2026-11-07"}
+    assert later == {"task": "마을회관 주변 제초", "headcount": 2}
 
 
 def test_step3_moves_earlier_values_later():

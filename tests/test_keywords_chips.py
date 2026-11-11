@@ -21,13 +21,18 @@ def test_day_only_gets_month_as_guessed():
     assert chips("7일 마을회관 2명", "E-02") == [("11월 7일", "guessed"), ("마을회관", "heard"), ("2명", "heard")]  # [AI 수정] 261106 「제초」는 이제 할 일 칩이라 뺐다
 
 def test_full_date_is_heard():
-    assert chips("11월 7일 제초", "E-02") == [("11월 7일", "heard"), ("풀 뽑기", "guessed")]  # [AI 수정] 261106 할 일 칩
+    assert chips("11월 7일 제초", "E-02d") == [("11월 7일", "heard"), ("풀 뽑기", "guessed")]  # [AI 수정] 261106 할 일 칩 [AI 수정] 261111 6단계: 날짜 화면은 E-02d
+
+def test_task_step_puts_task_first():  # [AI 추가] 261111 6단계: E-02 는 할 일 화면
+    assert chips("11월 7일 제초", "E-02") == [("풀 뽑기", "guessed"), ("11월 7일", "heard")]
 
 def test_deadline_is_not_turned_into_date():
     assert chips("17일까지 모집", "E-02") == [("17일", "heard")]
 
 def test_current_step_first():
-    assert chips("2명 7일 오전 마을회관", "E-03") == [("오전", "heard"), ("마을회관", "heard"), ("2명", "heard")]
+    # [AI 수정] 261111 6단계: E-03 은 시간만, 장소는 E-03p
+    assert chips("2명 7일 오전 마을회관", "E-03") == [("오전", "heard"), ("2명", "heard"), ("11월 7일", "guessed")]
+    assert chips("2명 7일 오전 마을회관", "E-03p")[0] == ("마을회관", "heard")
     assert chips("7일 오전 마을회관 2명", "E-03a")[0] == ("2명", "heard")
 
 def test_at_most_three():
@@ -81,10 +86,11 @@ def test_no_confirm_sentence(text, screen):
 
 # ── 할 일·번호·동작만 말함 ── [AI 추가] 261106 FE 회신(남은 4건 우선순위·5-4)
 @pytest.mark.parametrize("text, screen, expected_chips, expected", [
-    ("7일 마을회관 제초", "E-02", [("11월 7일", "guessed"), ("풀 뽑기", "guessed"), ("마을회관", "heard")],
+    # [AI 수정] 261111 6단계: 날짜 칩이 먼저인 화면은 E-02d
+    ("7일 마을회관 제초", "E-02d", [("11월 7일", "guessed"), ("마을회관", "heard"), ("풀 뽑기", "guessed")],  # 날짜 다음은 말한 순서
      "11월 7일 토요일, 마을회관에서 풀 뽑기를 모집할까요?"),
-    ("7일 풀 뽑기", "E-02", [("11월 7일", "guessed"), ("풀 뽑기", "heard")], "11월 7일 토요일, 풀 뽑기를 모집할까요?"),
-    ("11월 7일 고추 따는 거 모집", "E-02", [("11월 7일", "heard"), ("거두기", "guessed")], "11월 7일 토요일, 거두기를 모집할까요?"),
+    ("7일 풀 뽑기", "E-02d", [("11월 7일", "guessed"), ("풀 뽑기", "heard")], "11월 7일 토요일, 풀 뽑기를 모집할까요?"),
+    ("11월 7일 고추 따는 거 모집", "E-02d", [("11월 7일", "heard"), ("거두기", "guessed")], "11월 7일 토요일, 거두기를 모집할까요?"),
     ("2번", "D-06", [("2번", "heard")], "2번 물건을 취소할까요?"),
     ("두 번째 거 취소", "D-06", [("2번", "heard")], "2번 물건을 취소할까요?"),
     ("2번 하나만 할래", "D-06", [("2번", "heard"), ("1개", "heard")], "2번 물건을 1개로 바꿀까요?"),
