@@ -1,5 +1,5 @@
 from app.ai.state import AppState
-fro, app.ai.services.move_pages import is_paged_screen, page_edge, NO_PAGES_MESSAGE, PAGE_EDGE_COMMAND
+from app.ai.services.move_pages import is_paged_screen, page_edge, NO_PAGES_MESSAGE, PAGE_EDGE_COMMAND  # [백엔드 수정] 261111 오타 fro, → from (이대로면 서버 시작 시 SyntaxError)
 
 
 # # 키오스크 조작 (소리 크기) # # [AI 수정] 261028
