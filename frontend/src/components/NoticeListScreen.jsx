@@ -379,7 +379,8 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
         <section className="photo-notice-info" aria-label="이번 쪽 공지">
           <AccessibleText className="photo-notice-info-title">{mode === 'search' ? searchTitle : `이번 쪽 공지 ${shownCount}건`}</AccessibleText>
           <AccessibleText className="photo-notice-info-guide">{mode === 'search' ? '말씀드린 순서대로 보여 드려요.' : '마감이 가까운 순서로 보여 드려요.'}</AccessibleText>
-          {mode === 'search' ? null : <AccessibleText className="photo-notice-info-asof">{`기준 ${toKoreanDate(kstToday())}`}</AccessibleText>}
+          {/* 왜(11/11): 검색 결과(C-08)도 C-06처럼 기준 날짜를 보여 준다 — Figma S-04s 와 같게, 카드 아래가 비어 보이지 않게 */}
+          <AccessibleText className="photo-notice-info-asof">{`기준 ${toKoreanDate(kstToday())}`}</AccessibleText>
         </section>
         <PackedRows
           items={ordered}
