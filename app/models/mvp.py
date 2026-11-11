@@ -215,9 +215,10 @@ class SttTranscript(Base):
     text: Mapped[str] = mapped_column(Text)
     language: Mapped[str | None] = mapped_column(String(20), nullable=True)
     duration_sec: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # [백엔드 추가] 261023 — STT 서버(CLOVA)가 인식 신뢰도를 주면 받아서 저장하는 자리.
-    # 지금은 STT 서버가 이 값을 안 보내서(server_clova.py가 CLOVA 응답에서 confidence를 아직
-    # 안 꺼냄) 항상 null — 모델 담당자가 그쪽에서 꺼내 주면 자동으로 채워진다.
+    # [백엔드 추가] 261023 — STT 서버(CLOVA)가 준 인식 신뢰도(조각별 최솟값, 0~1)를 저장한다.
+    # [백엔드 수정] 261111 — Front 지적: 옛 주석("항상 null")이 그대로 남아있었음.
+    # 261102부터 server_clova.py가 실제로 값을 꺼내 보내고 있어 null이 아닌 값도 들어온다
+    # (조각마다 confidence가 전부 null일 때만 null — app/api/stt.py 참고).
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = ts_column(default=utcnow)
 

@@ -119,7 +119,10 @@ async def reset_base(s):
     await s.execute(delete(HelpRequest).where(HelpRequest.help_request_id.like("g4_%")))
     await s.execute(delete(MarketVisit).where(MarketVisit.visit_id.like("g4_%")))
     await s.execute(delete(MarketProduct).where(MarketProduct.product_id.like("g4_%")))
-    await s.execute(delete(NoticeTargetVillage).where(NoticeTargetVillage.village_id == VILLAGE_ID))
+    # [백엔드 수정] 261111 — Front 지적(공지 목록이 텅 빔): 전에는 village_id로만 걸러서
+    # 이 마을에 연결된 "모든" 공지(실제 영암군 공지 181건 포함)의 연결까지 같이 지웠다.
+    # DA013 자기 공지(notice_ids) 3건만 지우도록 좁힌다.
+    await s.execute(delete(NoticeTargetVillage).where(NoticeTargetVillage.notice_id.in_(notice_ids)))
     await s.execute(delete(NoticeVersion).where(
         NoticeVersion.notice_id.in_([uid("g4_n1"), uid("g4_n2"), uid("g4_n3")])))
     await s.execute(delete(Notice).where(
@@ -128,14 +131,18 @@ async def reset_base(s):
     await s.execute(delete(AdminAccount).where(AdminAccount.login_id.like("da013_%")))
     await s.execute(delete(Member).where(Member.village_id == VILLAGE_ID))
     await s.execute(delete(KioskDevice).where(KioskDevice.village_id == VILLAGE_ID))
-    await s.execute(delete(Village).where(Village.village_id == VILLAGE_ID))
+    # [백엔드 수정] 261111 — village 자체는 더 이상 지우지 않는다(바로 아래 참고).
     await s.commit()
 
 
 async def load_base(s):
     # 마을
-    s.add(Village(village_id=VILLAGE_ID, village_name="[가상] 누리마을",
-                  sigungu_code="99999", eupmyeon_code="99999", is_virtual=True))
+    # [백엔드 수정] 261111 — village를 지우고 다시 만들면 NoticeTargetVillage의 FK 때문에
+    # 이 마을에 연결된 다른 공지(영암군 실공지 181건 등)의 연결까지 지워야만 했다.
+    # 있으면 그대로 두고(이름 등 내용은 고정값이라 매번 같음), 없을 때만 새로 만든다.
+    if (await s.execute(select(Village).where(Village.village_id == VILLAGE_ID))).scalar_one_or_none() is None:
+        s.add(Village(village_id=VILLAGE_ID, village_name="[가상] 누리마을",
+                      sigungu_code="99999", eupmyeon_code="99999", is_virtual=True))
     await s.flush()  # Member·AdminAccount·KioskDevice가 FK로 가리키기 전에 먼저 반영
     s.add(KioskDevice(device_id=DEVICE_ID, village_id=VILLAGE_ID,
                       device_key_hash=hash_device_key(KIOSK_KEY), device_status="ACTIVE"))
@@ -225,17 +232,19 @@ async def load_base(s):
                           applied_at=datetime(2026, 10, 26, 9, 0, tzinfo=KST),
                           updated_at=datetime(2026, 10, 26, 9, 0, tzinfo=KST)))
 
-    # 장터 상품 5종
+    # 장터 상품 5종 — 가격은 운영·시연 목데이터(scripts/seed_market.py)의 같은 품목과 맞춤
+    # [백엔드 수정] 261111 — Front 요청: 품목·가격 기준이 환경마다 다르면 혼란스러우니 통일
     products = [
-        ("g4_p016", "두루마리 휴지", "30롤 1묶음", "묶음"),
-        ("g4_p001", "계란", "10구 1판", "판"),
-        ("g4_p002", "두부", "300g 1모", "모"),
-        ("g4_p003", "우유", "1000mL 1팩", "팩"),
-        ("g4_p004", "신라면", "1봉", "봉"),
+        ("g4_p016", "두루마리 휴지", "30롤 1묶음", "묶음", 20000),
+        ("g4_p001", "계란", "10구 1판", "판", 8500),
+        ("g4_p002", "두부", "300g 1모", "모", 2000),
+        ("g4_p003", "우유", "1000mL 1팩", "팩", 3000),
+        ("g4_p004", "신라면", "1봉", "봉", 4500),
     ]
-    for pid, name, pack, unit in products:
+    for pid, name, pack, unit, price in products:
         s.add(MarketProduct(product_id=pid, mart_id=MART_ID, product_name=name,
-                            spec_package=pack, spec_count=unit, is_active=True, is_virtual=True))
+                            spec_package=pack, spec_count=unit, price_hint=price,
+                            is_active=True, is_virtual=True))
 
     # 방문 일정 2건 — 열린 회차(11/2)·마감된 회차(10/29, S14·S15용)
     s.add(MarketVisit(visit_id="g4_visit_open", mart_id=MART_ID, mart_name="[가상] 누리마트",
@@ -296,9 +305,10 @@ async def load_case_s14_s15(s):
                         request_status="SUBMITTED",
                         submitted_at=datetime(2026, 10, 26, 18, 0, tzinfo=KST)))
     await s.flush()  # MarketRequestItem이 FK로 가리키기 전에 먼저 반영
+    # [백엔드 수정] 261111 — 정상 주문처럼 주문 시점 단가(unit_price_hint)를 남긴다(T009~013과 동일 이유).
     s.add(MarketRequestItem(request_item_id="g4_order_item_a", request_id="g4_order_a",
                             product_id="g4_p016", product_name="두루마리 휴지", quantity=3,
-                            unit_note="묶음", item_status="SENT", item_version=1))
+                            unit_note="묶음", unit_price_hint=20000, item_status="SENT", item_version=1))
     await s.commit()
     print("S14/S15 추가: g4_order_a(A, 마감 회차, 휴지 3묶음, SENT)")
 
@@ -319,9 +329,6 @@ async def load_case_be_t009_013(s):
                       village_id=str(VILLAGE_ID), visit_date=date(2026, 11, 11),
                       order_deadline_at=datetime(2026, 11, 11, 18, 0, tzinfo=KST),
                       visit_status="OPEN", created_at=datetime.now(timezone.utc)))
-    await s.execute(
-        MarketProduct.__table__.update().where(MarketProduct.product_id == "g4_p003")
-        .values(price_hint=2500))
     await s.flush()
 
     now = datetime.now(timezone.utc)
@@ -333,12 +340,15 @@ async def load_case_be_t009_013(s):
                         visit_id="g4_visit_1111", cart_id="g4_cart_t013",
                         request_status="SUBMITTED", submitted_at=now))
     await s.flush()  # MarketRequestItem이 FK로 가리키기 전에 먼저 반영
+    # [백엔드 수정] 261111 — 시드로 직접 넣는 주문도 정상 주문(app/api/market_request.py:265)처럼
+    # 주문 시점 단가를 unit_price_hint에 그대로 남긴다. 이걸 빠뜨리면 상품 목록 가격(price_hint)과
+    # 신청내역 가격(unit_price_hint)이 어긋나 보이는 문제가 재발한다(FE-F51에서 실제로 발생).
     s.add(MarketRequestItem(request_item_id="g4_order_item_t013", request_id="g4_order_t013",
                             product_id="g4_p003", product_name="우유", quantity=2,
-                            unit_note="팩", item_status="SENT", item_version=1))
+                            unit_note="팩", unit_price_hint=3000, item_status="SENT", item_version=1))
     await s.commit()
-    print("T009~013 추가: g4_visit_1111(OPEN, 마감 2026-11-11 18:00), g4_p003(우유) price_hint=2500, "
-          "g4_order_t013(주민나, 우유 2팩, SENT — da013_martstaff로 처리 시험, DN-007과 분리)")
+    print("T009~013 추가: g4_visit_1111(OPEN, 마감 2026-11-11 18:00), g4_p003(우유) price_hint=3000, "
+          "g4_order_t013(주민나, 우유 2팩 @3000, SENT — da013_martstaff로 처리 시험, DN-007과 분리)")
 
 
 CASE_LOADERS = {"S11": load_case_s11, "S13": load_case_s13, "S14": load_case_s14_s15,
