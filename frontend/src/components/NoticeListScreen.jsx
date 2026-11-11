@@ -13,6 +13,8 @@ import { toKoreanDate, weekdayShort } from '../helpFormat';
 import HelpPress from './HelpPress';
 import PackedRows from './PackedRows';
 import { clearVisibleList, setVisibleList } from '../kiosk/ai/screenContext';
+import { PAGE_TURN, on } from '../kiosk/events'; // 왜(11/11): 말로 한 쪽 넘김은 [이전]/[다음]과 같은 setPage
+import { logger } from '../logging';
 import { loadNoticesByIds, readNoticeSearch } from '../kiosk/notice/noticeSearch'; // 왜(11/10): 검색 결과는 저장한 ID 순서대로 불러온다
 // RUN007 마을소식 세 갈래 타일 아이콘 (224) · RUN053/054/064 분류 심볼 (154) · 목록 줄 문서 심볼 (88×96)
 import tileOffice from '../assets/photo/tile-office.svg';
@@ -355,6 +357,20 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   const retry = () => setReloadKey((key) => key + 1);
   const pages = Math.max(1, feedLayout.pages);
   const safePage = Math.min(page, pages - 1);
+
+  // 말로 쪽 넘기기 — [이전]/[다음] 버튼과 같은 setPage. 끝 쪽이면 범위 제한으로 그대로.
+  useEffect(() => {
+    if (mode !== 'office' && mode !== 'village' && mode !== 'search') return undefined;
+    return on(PAGE_TURN, (event) => {
+      const dir = event.detail?.dir === -1 ? -1 : 1;
+      setPage((current) => {
+        const next = Math.min(pages - 1, Math.max(0, current + dir));
+        // 왜(11/11): AI 는 답했는데 화면이 안 움직인 경우를 이 한 줄로 구분한다.
+        logger.info('voice_page_turn', { screen: SCREEN[mode].code, dir, from: current, to: next, page_count: pages });
+        return next;
+      });
+    });
+  }, [mode, pages]);
 
   useEffect(() => {
     if (mode !== 'office' && mode !== 'village' && mode !== 'search') return undefined; // 왜(11/10): 검색 결과도 이번 쪽 ID를 보낸다. 0건은 아래서 지운다

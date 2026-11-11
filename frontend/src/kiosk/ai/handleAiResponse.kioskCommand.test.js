@@ -25,8 +25,10 @@ vi.hoisted(() => {
 vi.mock('../speech/speak', () => ({ stopSpeaking: () => {}, speak: () => {} }));
 vi.mock('../session/endSession', () => ({ endSession: async () => {} }));
 
+import { PAGE_TURN } from '../events';
 import { getVolumeLevel, setVolumeLevel } from '../speech/volume';
 import { setVoiceNavHandler } from '../menu/voiceNav';
+import { getScreenFromUrl } from '../../screenFlow';
 import { KNOWN_AI_ACTIONS } from './aiScreenMap';
 import { aiResponseNeedsLook, handleAiResponse } from './handleAiResponse';
 
@@ -61,6 +63,45 @@ describe('AI 키오스크 조작 명령', () => {
 
   it('네 이름 모두 조종 창이 「모르는 action」으로 칠하지 않는다', () => {
     for (const action of ['VOLUME_UP', 'VOLUME_DOWN', 'GO_BACK', 'GO_HOME']) {
+      expect(KNOWN_AI_ACTIONS).toContain(action);
+      expect(aiResponseNeedsLook({ action })).toBe(false);
+    }
+  });
+
+  it('NEXT_PAGE 는 다음 쪽 신호를 한 번 보내고 화면은 그대로다', async () => {
+    const seen = [];
+    const handler = (event) => seen.push(event.detail);
+    window.addEventListener(PAGE_TURN, handler);
+    const before = getScreenFromUrl();
+    expect(await handleAiResponse({ action: 'NEXT_PAGE', screen: null, response: '다음 장으로 갈게요.' }, { fromAi: true })).toBe(null);
+    expect(seen).toEqual([{ dir: 1 }]);
+    expect(getScreenFromUrl()).toBe(before);
+    window.removeEventListener(PAGE_TURN, handler);
+  });
+
+  it('PREV_PAGE 는 이전 쪽 신호를 보낸다', async () => {
+    const seen = [];
+    const handler = (event) => seen.push(event.detail);
+    window.addEventListener(PAGE_TURN, handler);
+    expect(await handleAiResponse({ action: 'PREV_PAGE' }, { fromAi: true })).toBe(null);
+    expect(seen).toEqual([{ dir: -1 }]);
+    window.removeEventListener(PAGE_TURN, handler);
+  });
+
+  it('PAGE_EDGE 는 신호를 보내지 않고 화면도 옮기지 않는다', async () => {
+    const seen = [];
+    const handler = () => seen.push('turn');
+    window.addEventListener(PAGE_TURN, handler);
+    const before = getScreenFromUrl();
+    expect(await handleAiResponse({ action: 'PAGE_EDGE', screen: null }, { fromAi: true })).toBe(null);
+    expect(await handleAiResponse({ action: 'PAGE_EDGE', screen: 'C-06' }, { fromAi: true })).toBe(null);
+    expect(seen).toEqual([]);
+    expect(getScreenFromUrl()).toBe(before);
+    window.removeEventListener(PAGE_TURN, handler);
+  });
+
+  it('쪽 넘기기 세 이름은 모르는 action 이 아니다', () => {
+    for (const action of ['NEXT_PAGE', 'PREV_PAGE', 'PAGE_EDGE']) {
       expect(KNOWN_AI_ACTIONS).toContain(action);
       expect(aiResponseNeedsLook({ action })).toBe(false);
     }

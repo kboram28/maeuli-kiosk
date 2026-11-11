@@ -20,7 +20,7 @@ vi.hoisted(() => {
 });
 
 import { NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSession';
-import { clearVisibleList, currentScreenContext, setVisibleList } from './screenContext';
+import { clearDetailPages, clearVisibleList, currentScreenContext, setDetailPages, setVisibleList } from './screenContext';
 
 const emptyList = { visibleIds: null, page: null, pageCount: null };
 
@@ -33,6 +33,7 @@ describe('AI 에 보내는 지금 화면', () => {
     clearVisibleList('C-06');
     clearVisibleList('C-07');
     clearVisibleList('W-01');
+    clearDetailPages('W-02');
   });
 
   it('목록 화면(C-06·C-07)은 화면 코드만 보낸다 — 남아 있던 공지 ID 는 싣지 않는다', () => {
@@ -93,5 +94,17 @@ describe('AI 에 보내는 지금 화면', () => {
   it('이번 쪽 항목이 비어 있으면 목록 필드는 보내지 않는다', () => {
     setVisibleList({ screen: 'C-06', ids: [], page: 0, pageCount: 1 }); // 왜(11/10): 1쪽은 page 0
     expect(currentScreenContext('C-06')).toMatchObject(emptyList);
+  });
+
+  it('복지 상세는 항목 ID 없이 지금 쪽만 보낸다', () => {
+    setDetailPages({ screen: 'W-02', page: 1, pageCount: 2 });
+    expect(currentScreenContext('W-02')).toMatchObject({ page: 1, pageCount: 2, visibleIds: null });
+  });
+
+  it('다른 화면이거나 지운 뒤에는 복지 상세 쪽을 싣지 않는다', () => {
+    setDetailPages({ screen: 'W-02', page: 1, pageCount: 2 });
+    expect(currentScreenContext('W-01')).toMatchObject(emptyList);
+    clearDetailPages('W-02');
+    expect(currentScreenContext('W-02')).toMatchObject({ page: null, pageCount: null, visibleIds: null });
   });
 });
