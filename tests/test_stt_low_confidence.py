@@ -95,7 +95,8 @@ def test_threshold_boundary_is_not_low(run):
     assert result.low_confidence is False  # 기준값(0.5) 자체는 바꾸지 않았고, 0.5 는 낮은 신뢰도가 아니다
 
 
-def test_missing_confidence_is_not_low(run):
-    # STT 서버가 신뢰도를 못 준 경우(조각이 모두 비어 있는 등)는 예전처럼 그대로 통과
+def test_missing_confidence_is_treated_as_low(run):
+    # [백엔드 수정] 261111 — Front 지적: 신뢰도 정보가 아예 없으면(조각이 전부 null 등)
+    # "낮음"이 아니라 그냥 통과했었는데, 정보 없음을 고신뢰로 오인하지 않게 확인창을 거치게 한다.
     result, _, _ = run({"text": "네", "confidence": None})
-    assert result.low_confidence is False and result.confidence is None
+    assert result.low_confidence is True and result.confidence is None
