@@ -446,7 +446,15 @@ button.adm-kpi:hover { border-color: var(--adm-point); }
   .adm-mb-print__cat td { background: #f2f2f2; font-size: 11px; font-weight: 700; padding: 4px 8px; border-right: 0; }
   .adm-mb-print__cat { break-after: avoid; }                        /* 분류 머리줄만 쪽 끝에 홀로 남지 않게 */
   .adm-mb-print__table tfoot td { font-size: 11px; font-weight: 700; text-align: right; padding: 5px 8px; border-top: 1.5px solid #999; border-right: 0; }
+  .adm-mb-print__table tr.is-soldout td { color: #666; }  /* 흑백 인쇄에서도 구분 */
 }
+
+/* 11/12 FE-F23: 전량 품절 줄 · 글자 — Figma 시안 #999999 */
+.adm-mb-table tr.is-soldout td, .adm-mb-table tr.is-soldout strong { color: #999999; }
+.adm-mb-qty.is-soldout { color: #999999; }
+.adm-mb-card__item.is-soldout, .adm-mb-card__item.is-soldout strong { color: #999999; }
+.adm-mb-pop__table tr.is-soldout td, .adm-mb-pop__table tr.is-soldout strong { color: #999999; }
+.adm-mb-soldout-note { margin-left: 4px; font-size: 13px; font-weight: 500; color: #999999; white-space: nowrap; }
 
 /* ═════════════════════════════════════════════════════════════════════════════
  * 11/10 손질 — 「AI 티 덜기」 (Figma 관리자 대시보드 [웹 11/09] 손질안과 같은 값)

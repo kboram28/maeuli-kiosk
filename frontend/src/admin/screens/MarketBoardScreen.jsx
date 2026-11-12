@@ -21,7 +21,7 @@ import { navigate } from '../adminRoutes';
 import { Badge, Button, Modal, useAsync } from '../AdminUi';
 import {
   bagText, boardCounts, boardProductRows, boardResidentCards, cardPreview, formatDeadline, lateOrders, pageOf,
-  pickBoardVisits, POPUP_LINES_PER_PAGE, qtyText, shortDate, visitChipText, visitPlace, orderTimesSummary } from '../marketBoard';
+  perMemberText, pickBoardVisits, POPUP_LINES_PER_PAGE, qtyText, shortDate, visitChipText, visitPlace, orderTimesSummary } from '../marketBoard';
 import { Choice, VisitStatusBadge } from './marketParts';
 import MarketPrintSheet from './MarketPrintSheet';
 
@@ -220,7 +220,12 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
             </>
           )}
           {isOpen && movedIn.length > 0 && <Badge tone="cream">{`마감 뒤 넘어온 주문 ${movedIn.length}건`}</Badge>}
-          {counts.cancelled > 0 && <Badge>{`주민 취소 ${counts.cancelled}개 빼고 셈`}</Badge>}
+          {(counts.cancelled > 0 || counts.soldOut > 0) && (
+            <Badge>
+              {[counts.cancelled > 0 && `주민 취소 ${counts.cancelled}개`, counts.soldOut > 0 && `품절 ${counts.soldOut}개`]
+                .filter(Boolean).join(' · ')} 빼고 셈
+            </Badge>
+          )}
         </div>
 
         {/* (7) 보기 · 찾기 */}
@@ -250,7 +255,7 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
         )}
 
         {view === 'item' && doneLike && rows.length > 0 && (
-          <p className="adm-mb-note">가져올 수량 = 주민이 취소한 물건을 뺀 합계 · 마감 뒤로 더 바뀌지 않아요</p>
+          <p className="adm-mb-note">가져올 수량 = 주민이 취소한 물건과 품절된 물건을 뺀 합계 · 마감 뒤로 더 바뀌지 않아요</p>
         )}
       </div>
 
@@ -287,20 +292,25 @@ function ProductTable({ rows, open, lateKeys, empty, onClear }) {
       </thead>
       <tbody>
         {rows.map((r) => (
-          <tr key={r.key}>
+          <tr key={r.key} className={r.allSoldOut ? 'is-soldout' : undefined}>
             <td>{r.category}</td>
             <td><strong>{r.name}</strong></td>
-            <td className="adm-right"><span className={`adm-mb-qty${open ? ' is-open' : ''}`}>{qtyText(r.quantity, r.unit)}</span></td>
+            <td className="adm-right">
+              {r.allSoldOut
+                ? <span className="adm-mb-qty is-soldout">품절</span>
+                : <span className={`adm-mb-qty${open ? ' is-open' : ''}`}>{qtyText(r.quantity, r.unit)}</span>}
+            </td>
             <td>{`${r.memberCount}명`}</td>
             <td>
               {r.perMember.map((m, i) => {
                 const late = lateKeys.get(m.key);
                 return (
                   <span key={m.key} className={late ? 'adm-mb-late-text' : undefined}>
-                    {i > 0 && ' · '}{[bagText(m.bag), m.label, m.qty].filter(Boolean).join(' ')}{late && ` (마감 뒤 ${late})`}
+                    {i > 0 && ' · '}{perMemberText(m)}{late && ` (마감 뒤 ${late})`}
                   </span>
                 );
               })}
+              {r.allSoldOut && ' — 가져오지 않아요'}
             </td>
           </tr>
         ))}
@@ -337,7 +347,9 @@ function ResidentCards({ pageData, open, setPage, pickedKey, onPick, empty, onCl
                 <span className="adm-mb-card__bag">{bagText(c.bag)}</span>
                 <span className="adm-mb-card__name">{c.label}</span>
                 <span className="adm-grow" />
-                <Badge tone="green">{`물건 ${c.lines.length}가지`}</Badge>
+                {c.goodCount > 0
+                  ? <Badge tone="green">{`물건 ${c.goodCount}가지`}</Badge>
+                  : <Badge>모두 품절</Badge>}
               </div>
               {/* 주문 시각은 한 줄만(3건부터 처음~마지막) — 전체 시각은 마우스를 올리거나 팝업에서 */}
               <span className="adm-mb-card__sub" title={[`주문 ${c.orderCount}건`, ...c.orderTimes].join(' · ')}>
@@ -345,10 +357,15 @@ function ResidentCards({ pageData, open, setPage, pickedKey, onPick, empty, onCl
               </span>
               <hr className="adm-mb-card__line" />
               {shown.map((l) => (
-                <div key={l.key} className="adm-mb-card__item">
+                <div key={l.key} className={`adm-mb-card__item${l.allSoldOut ? ' is-soldout' : ''}`}>
                   <span className="adm-mb-card__item-name">{l.name}</span>
                   <span className="adm-grow" />
-                  <strong className={open ? 'is-open' : undefined}>{qtyText(l.quantity, l.unit)}</strong>
+                  {l.allSoldOut ? <strong>품절</strong> : (
+                    <>
+                      <strong className={open ? 'is-open' : undefined}>{qtyText(l.quantity, l.unit)}</strong>
+                      {l.soldOut > 0 && <span className="adm-mb-soldout-note">{`(품절 ${l.soldOut})`}</span>}
+                    </>
+                  )}
                 </div>
               ))}
               {more > 0 && <span className="adm-mb-card__more">{`외 ${more}가지 · 모두 보기 ›`}</span>}
@@ -380,16 +397,25 @@ function ResidentPopup({ card, open, onClose }) {
       <div className="adm-mb-pop__head">
         <h2 className="adm-modal__title">{`${bagText(card.bag)} ${card.label} 꾸러미`}</h2>
         <span className="adm-grow" />
-        <Badge tone="green">{`물건 ${card.lines.length}가지`}</Badge>
+        {card.goodCount > 0
+          ? <Badge tone="green">{`물건 ${card.goodCount}가지`}</Badge>
+          : <Badge>모두 품절</Badge>}
       </div>
       <span className="adm-mb-pop__sub">{[`주문 ${card.orderCount}건`, ...card.orderTimes].join(' · ')}</span>
       <table className="adm-table adm-table--box adm-mb-pop__table">
         <thead><tr><th>품목</th><th className="adm-right">수량</th></tr></thead>
         <tbody>
           {items.map((l) => (
-            <tr key={l.key}>
+            <tr key={l.key} className={l.allSoldOut ? 'is-soldout' : undefined}>
               <td>{l.name}</td>
-              <td className="adm-right"><strong className={open ? 'is-open' : undefined}>{qtyText(l.quantity, l.unit)}</strong></td>
+              <td className="adm-right">
+                {l.allSoldOut ? <strong>품절</strong> : (
+                  <>
+                    <strong className={open ? 'is-open' : undefined}>{qtyText(l.quantity, l.unit)}</strong>
+                    {l.soldOut > 0 && <span className="adm-mb-soldout-note">{`(품절 ${l.soldOut})`}</span>}
+                  </>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -401,7 +427,7 @@ function ResidentPopup({ card, open, onClose }) {
           <Button tone="ghost" small disabled={cur >= pageCount - 1} onClick={() => setPage(cur + 1)}>다음</Button>
         </div>
       )}
-      <p className="adm-mb-pop__note">같은 주민의 여러 주문을 품목별로 합쳤어요 · 주민이 취소한 물건은 빼고 보여 줘요</p>
+      <p className="adm-mb-pop__note">같은 주민의 여러 주문을 품목별로 합쳤어요 · 주민이 취소한 물건은 빼고, 품절은 따로 적어요</p>
       <div className="adm-modal__buttons adm-mb-pop__buttons">
         <Button tone="ghost" onClick={onClose}>닫기</Button>
       </div>

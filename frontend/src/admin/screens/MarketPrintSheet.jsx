@@ -14,7 +14,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { Fragment } from 'react';
 import {
-  bagText, cardLineText, formatPrintedAt, groupRowsByCategory, qtyText, shortDate, visitPlace,
+  bagText, cardLineText, formatPrintedAt, groupRowsByCategory, perMemberText, qtyText, shortDate, visitPlace,
 } from '../marketBoard';
 import { martDisplayName } from '../adminFormat';
 
@@ -28,9 +28,12 @@ export default function MarketPrintSheet({ visit, rows, cards, counts, movedOut,
   const deadline = deadlineText || visit.status?.label || '—';
   const closedMark = visit.status?.code === 'OPEN' ? '' : ' (마감됨)';
   const groups = groupRowsByCategory(rows);
+  // 11/12 FE-F23: 화면 배지와 같은 말. 취소·품절이 없으면 이 조각은 없다
+  const omitted = [counts.cancelled > 0 && `주민 취소 ${counts.cancelled}개`, counts.soldOut > 0 && `품절 ${counts.soldOut}개`]
+    .filter(Boolean).join(' · ');
   const tail = [
     '돈은 물건을 건넬 때 받아요',
-    counts.cancelled > 0 && `주민 취소 ${counts.cancelled}개는 빼고 셈`,
+    omitted && `${omitted}는 빼고 셈`,
     movedOut.length > 0 && next && `마감 뒤 주문 ${movedOut.length}건은 다음 방문 ${shortDate(next.visit_date)} 목록에 있어요`,
   ].filter(Boolean).join(' · ');
 
@@ -67,17 +70,20 @@ export default function MarketPrintSheet({ visit, rows, cards, counts, movedOut,
             <Fragment key={g.category}>
               <tr className="adm-mb-print__cat"><td colSpan={4}>{`${g.category} · ${g.rows.length}가지`}</td></tr>
               {g.rows.map((r) => (
-                <tr key={r.key}>
+                <tr key={r.key} className={r.allSoldOut ? 'is-soldout' : undefined}>
                   <td className="is-center"><CheckBox /></td>
                   <td><strong>{r.name}</strong></td>
-                  <td className="is-right"><strong>{qtyText(r.quantity, r.unit)}</strong></td>
-                  <td>{r.perMember.map((m) => [bagText(m.bag), m.label, m.qty].filter(Boolean).join(' ')).join(' · ')}</td>
+                  <td className="is-right"><strong>{r.allSoldOut ? '품절' : qtyText(r.quantity, r.unit)}</strong></td>
+                  <td>
+                    {r.perMember.map((m) => perMemberText(m)).join(' · ')}
+                    {r.allSoldOut && ' — 가져오지 않아요'}
+                  </td>
                 </tr>
               ))}
             </Fragment>
           ))}
         </tbody>
-        <tfoot><tr><td colSpan={4}>{`합계 물건 ${rows.length}가지`}</td></tr></tfoot>
+        <tfoot><tr><td colSpan={4}>{`합계 물건 ${counts.products}가지`}</td></tr></tfoot>
       </table>
 
       {/* ② 주민별 — 봉지 번호 순(화면 카드와 같은 번호) */}

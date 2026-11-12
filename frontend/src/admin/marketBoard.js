@@ -13,12 +13,16 @@
 // 11/07 사장님 쓰기 편하게(동동 결정)
 //   · 품목 순서 = 매장 동선 순서(키오스크 분류 채소 → 과일 → 고기 → 유제품 → 생선 → 그 밖에, 분류 안은 가나다)
 //   · 주민마다 봉지 번호(1번·2번…) — 첫 주문 시각 순. 카드·표·인쇄본에 같은 번호를 써서 봉지에 번호만 적으면 된다
+// 11/12 FE-F23(PM 확정 v2): 품절(OUT_OF_STOCK)은 가져올 수량에서 빼고, 봉지별 칸·카드에 「품절 n」으로만 남긴다.
 // ─────────────────────────────────────────────────────────────────────────────
 import {
   flattenItems, formatVisitDate, groupOrdersByMember, isCancelled, itemName, mergeMemberItems,
 } from './adminFormat';
 // 키오스크 공동구매 화면과 같은 분류표를 쓴다(주민이 고른 분류 = 사장님이 보는 분류)
 import { categoryOf, MARKET_CATEGORIES } from '../kiosk/market/marketCategories';
+
+/** 마트가 품절로 회신한 품목 — 게시판에서는 가져올 수량에서 뺀다 (11/12 FE-F23) */
+export const isSoldOut = (it) => it.status?.code === 'OUT_OF_STOCK';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -161,8 +165,9 @@ function memberLabels(residents = []) {
 
 /**
  * ② 품목별 가져올 물건 (MB-01·03 표)
- *   → [{ key, category, name, quantity, unit, memberCount, perMember: [{ key, label, qty, submittedAt }] }]
+ *   → [{ key, category, name, quantity, soldOut, allSoldOut, unit, memberCount, perMember }]
  *   · 취소 품목은 뺀다(합계·주민 수·주민별 수량 모두)
+ *   · 품절은 soldOut 으로 따로 · allSoldOut = 모두 품절(회색 줄)
  *   · product_name 으로 묶고, product_name 없는 줄(말로 요청)은 requested_name 한 줄씩
  *   · 같은 주민의 여러 주문은 수량을 더해 한 번만 · 주민 순서 = 봉지 번호 순(첫 주문 시각 순)
  *   · 분류 = 키오스크 분류(서버 category, 비었으면 품목 이름으로) · perMember 에 봉지 번호(bag)
@@ -179,21 +184,21 @@ export function boardProductRows(residents = []) {
     const key = it.product_name ? `p:${it.product_name}` : `i:${it.item_id}`;
     if (!rows.has(key)) {
       // 분류는 키오스크와 같은 규칙(서버 값이 분류 이름이면 그대로, 비었으면 품목 이름으로) — 동선 순서 정렬에 쓴다
-      rows.set(key, { key, category: storeCategory(it), name: itemName(it), quantity: 0, units: new Set(), members: new Map() });
+      rows.set(key, { key, category: storeCategory(it), name: itemName(it), quantity: 0, soldOut: 0, units: new Set(), members: new Map() });
     }
     const row = rows.get(key);
     const qty = Number(it.quantity) || 0;
-    row.quantity += qty;
     row.units.add(it.package_unit ?? '');
     const mk = memberKey(it);
     if (!row.members.has(mk)) {
       row.members.set(mk, {
         key: mk, bag: bags.get(mk) ?? null,
-        label: labels.get(mk) ?? it.member_name ?? it.pickup_label, qty: 0, submittedAt: it.submitted_at ?? null,
+        label: labels.get(mk) ?? it.member_name ?? it.pickup_label, qty: 0, soldOut: 0, submittedAt: it.submitted_at ?? null,
       });
     }
     const m = row.members.get(mk);
-    m.qty += qty;
+    if (isSoldOut(it)) { row.soldOut += qty; m.soldOut += qty; }   // 11/12: 품절은 가져올 수량에 안 더함
+    else { row.quantity += qty; m.qty += qty; }
     // 「마감 뒤」 표시는 그 주민의 가장 늦은 주문 시각으로 본다
     if (String(it.submitted_at ?? '') > String(m.submittedAt ?? '')) m.submittedAt = it.submitted_at;
   }
@@ -203,6 +208,8 @@ export function boardProductRows(residents = []) {
       category: r.category,
       name: r.name,
       quantity: r.quantity,
+      soldOut: r.soldOut,
+      allSoldOut: r.quantity === 0 && r.soldOut > 0,
       // 단위가 모두 같을 때만 붙인다 — 다르거나 없으면 숫자만
       unit: r.units.size === 1 ? [...r.units][0] : '',
       memberCount: r.members.size,
@@ -212,18 +219,46 @@ export function boardProductRows(residents = []) {
     .sort((a, b) => categoryRank(a.category) - categoryRank(b.category) || a.name.localeCompare(b.name, 'ko'));
 }
 
+/** 봉지 번호 글자 '3번' (번호가 없으면 '') */
+export function bagText(bag) {
+  return bag ? `${bag}번` : '';
+}
+
+/**
+ * 봉지별 수량 한 사람 글자 (11/12 FE-F23)
+ *   가져올 것만    → '2번 이말순 1'
+ *   일부 품절      → '5번 강덕수 1 (품절 1)'
+ *   그 사람 전부 품절 → '4번 최복례 품절 1'
+ */
+export function perMemberText(m) {
+  const head = [bagText(m.bag), m.label].filter(Boolean).join(' ');
+  if (!m.soldOut) return `${head} ${m.qty}`;
+  if (!m.qty) return `${head} 품절 ${m.soldOut}`;
+  return `${head} ${m.qty} (품절 ${m.soldOut})`;
+}
+
 /**
  * ③ 주민별 꾸러미 카드 (MB-02)
- *   → [{ key, memberKey, bag, label, orderCount, orderTimes: ['10/30 14:05'], lines: [{ key, name, quantity, unit }] }]
+ *   → [{ key, memberKey, bag, label, orderCount, goodCount, orderTimes, lines }]
  *   · 카드 1장 = 주민 1명(member_id). 같은 주민의 여러 주문은 같은 품목끼리 합침(취소 제외)
  *   · 취소만 있어 담을 물건이 0개인 주민은 카드를 만들지 않는다
+ *   · 품절만 있는 주민도 카드·봉지 번호는 그대로 둔다(받는 날 말씀드려야 해서)
  *   · bag = 봉지 번호(1부터, 카드 순서 = 첫 주문 시각 순) · memberKey = 품목 표 perMember.key 와 같은 열쇠
+ *   · goodCount = 전량 품절이 아닌 줄 수(배지 「물건 n가지」. 0이면 「모두 품절」)
  */
 export function boardResidentCards(residents = []) {
   return groupOrdersByMember(residents)
     .map((g) => {
       // 취소만 있는 주문은 「주문 n건」에서 뺀다
       const liveOrders = g.orders.filter((o) => o.itemCount > 0);
+      const lines = mergeMemberItems(g, false).map((l) => {
+        const soldOut = l.items.filter(isSoldOut).reduce((s, it) => s + (Number(it.quantity) || 0), 0);
+        const quantity = l.quantity - soldOut;
+        return {
+          key: l.key, name: l.name, quantity, soldOut,
+          allSoldOut: quantity === 0 && soldOut > 0, unit: l.unit ?? '',
+        };
+      });
       return {
         key: g.key,
         // 옛 응답(member_id 없음)은 카드 열쇠가 legacy:n 이라 품목 표 열쇠(label:pickup_label)로 맞춘다
@@ -231,7 +266,8 @@ export function boardResidentCards(residents = []) {
         label: g.label,
         orderCount: liveOrders.length,
         orderTimes: liveOrders.map((o) => formatShortTime(o.submittedAt)).filter(Boolean),
-        lines: mergeMemberItems(g, false).map((l) => ({ key: l.key, name: l.name, quantity: l.quantity, unit: l.unit ?? '' })),
+        lines,
+        goodCount: lines.filter((l) => !l.allSoldOut).length,   // 11/12: 전량 품절 줄은 「물건 n가지」에서 뺌
       };
     })
     .filter((c) => c.lines.length > 0)
@@ -239,9 +275,10 @@ export function boardResidentCards(residents = []) {
 }
 
 /**
- * ④ 숫자 배지 → { orders, members, products, cancelled }
+ * ④ 숫자 배지 → { orders, members, products, cancelled, soldOut }
  *   · orders = 취소 아닌 품목이 있는 주문 수 · members = 그 주문의 서로 다른 주민 수
- *   · products = 품목별 표 줄 수 · cancelled = 주민이 취소한 품목 줄 수(「주민 취소 n개 빼고 셈」)
+ *   · products = 전량 품절이 아닌 품목 줄 수 · cancelled = 주민이 취소한 품목 줄 수
+ *   · soldOut = 품절 품목 줄 수(cancelled 와 같은 단위 · 「품절 n개 빼고 셈」)
  */
 export function boardCounts(residents = []) {
   const live = residents.filter((r) => (r.items ?? []).some((i) => !isCancelled(i)));
@@ -249,8 +286,9 @@ export function boardCounts(residents = []) {
   return {
     orders: live.length,
     members: members.size,
-    products: boardProductRows(residents).length,
+    products: boardProductRows(residents).filter((r) => !r.allSoldOut).length,   // 11/12: 전량 품절 줄은 「물건 N가지」에서 뺌
     cancelled: flattenItems(residents).filter(isCancelled).length,
+    soldOut: flattenItems(residents).filter(isSoldOut).length,   // cancelled 와 같은 단위(품목 줄 수)
   };
 }
 
@@ -322,11 +360,14 @@ export function cardPreview(card) {
 /** 모든 물건 팝업(MB-02a) 한 쪽에 보일 물건 수 — 넘치면 쪽 넘김(스크롤 없음) */
 export const POPUP_LINES_PER_PAGE = 10;
 
-/** 인쇄 ② 칸 글자: '계란 15구 1판 · 우유 1L 팩 2팩' (단위는 서버 값이 있을 때만) */
-export const cardLineText = (card) => card.lines.map((l) => `${l.name} ${qtyText(l.quantity, l.unit)}`).join(' · ');
-
-/** 봉지 번호 글자 '3번' (번호가 없으면 '') */
-export const bagText = (bag) => (bag ? `${bag}번` : '');
+/** 인쇄 ② 칸 글자. 전량 품절은 「이름 품절」, 일부 품절은 「이름 수량(품절 n)」 (11/12 FE-F23) */
+export function cardLineText(card) {
+  return card.lines.map((l) => {
+    if (l.allSoldOut) return `${l.name} 품절`;
+    if (l.soldOut) return `${l.name} ${qtyText(l.quantity, l.unit)}(품절 ${l.soldOut})`;
+    return `${l.name} ${qtyText(l.quantity, l.unit)}`;
+  }).join(' · ');
+}
 
 /**
  * 인쇄 ① 표를 분류마다 묶기 → [{ category, rows }] (rows 는 이미 동선 순서라 순서를 그대로 둔다)
