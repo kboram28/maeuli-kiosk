@@ -41,6 +41,7 @@ from app.core.db import get_session
 from app.core.drafts import load_draft, save_draft
 from app.core.errors import AppError
 from app.core.kiosk import require_member
+from app.core.text_parse import parse_time_slot
 from app.core.time import KST, now_kst, to_kst_iso
 from app.models.mvp import HelpApplication, HelpRequest, HelpRequestEvent, Member
 
@@ -437,6 +438,13 @@ async def create_help_request(data: HelpRequestCreateIn, response: Response,
                        "날짜는 내일부터 고를 수 있어요.")  # [AI 수정] 261104
         slot = (data.time_slot if isinstance(data.time_slot, TimeSlotIn)
                 else TimeSlotIn(code=data.time_slot))
+        # [백엔드 추가] 261112 — Front 발견(HR001 code="AM"): time_slot.code가 서버 검사 없이
+        # 그대로 저장되던 구멍. 시작·끝 시간으로 다시 정해지는 경우(아래)는 제외하고, 직접 보낸
+        # 코드는 반드시 MORNING·AFTERNOON·ALL_DAY 중 하나여야 한다(EVENING은 시간 계산에서만 나옴).
+        if parse_time_slot(slot.code) is None and not (data.start_time and data.end_time):
+            raise AppError("VALIDATION_FAILED", 400, "time_slot 값이 올바르지 않음", "reprompt",
+                           ["시간대를 다시 확인해 주세요."],
+                           field_errors=[{"field": "time_slot", "reason": "must_be_morning_afternoon_or_all_day"}])
         values = dict(work_date=data.work_date, slot=slot,
                       start_time=data.start_time, end_time=data.end_time,
                       place=data.place,
