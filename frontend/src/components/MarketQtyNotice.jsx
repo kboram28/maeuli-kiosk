@@ -1,8 +1,7 @@
-import AccessibleText from '../AccessibleText';
 import { useSpokenLines } from '../kiosk/speech/announce';
-import HelpPress from './HelpPress';
+import MarketNoticeCard from './MarketNoticeCard';
 
-// ISSUE-017 단순 실패 안내(Front 안 · Figma 없음 — PM 확인·Figma S-19h 가칭 추가 요청). 모양은 S-22d·S-22s 와 같은 공통 팝업 틀.
+// ISSUE-017 단순 실패 안내. 11/12부터 Figma S-22d·S-22v 큰글씨 카드(MarketNoticeCard).
 
 export default function MarketQtyNotice({ open, title, body, onClose }) {
   const lines = String(body || '').split('\n').map((line) => line.trim()).filter(Boolean);
@@ -11,16 +10,14 @@ export default function MarketQtyNotice({ open, title, body, onClose }) {
 
   if (!open) return null;
 
+  // 11/12 큰글씨 카드 (Figma S-22d 주문 마감 · S-22v 주문 안 받음). 문구·버튼은 그대로([확인] = 닫기).
+  // 왜: 공동구매에서만 쓰는 팝업이라 범위를 좁히지 않고 바로 바꾼다.
   return (
-    <div className="help-dialog-layer" role="presentation">
-      <div className="home-modal" role="dialog" aria-modal="true" aria-labelledby="qty-notice-title">
-        <AccessibleText id="qty-notice-title" className="home-modal-title">{title}</AccessibleText>
-        {/* 왜: 안내 문장의 줄바꿈을 팝업 안에서 그대로 보여 준다. */}
-        <AccessibleText className="home-modal-guide" style={{ whiteSpace: 'pre-line' }}>{body}</AccessibleText>
-        <div className="common-modal-actions">
-          <HelpPress className="notice-primary" label="확인" onActivate={onClose} />
-        </div>
-      </div>
-    </div>
+    <MarketNoticeCard
+      title={title}
+      body={body}
+      titleId="qty-notice-title"
+      actions={[{ label: '확인', main: true, onActivate: onClose }]}
+    />
   );
 }

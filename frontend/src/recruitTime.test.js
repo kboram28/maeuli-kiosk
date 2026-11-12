@@ -24,11 +24,11 @@ describe('recruitTime', () => {
     expect(isValidRange('07:00', '06:00')).toBe(false); // 아침 7시~다음 날 6시는 잘못 맞춘 것으로 본다
   });
 
-  it('서버 시간대는 예전 「시간 정하기」 규칙으로 계산한다', () => {
+  it('서버와 같게 저녁 6시 이후·자정 넘김은 EVENING', () => {
     expect(slotForRange('07:00', '12:00')).toBe('MORNING');
-    expect(slotForRange('19:00', '22:00')).toBe('AFTERNOON'); // 밤 일도 서버 칸이 생기기 전에는 오후로 들어간다
+    expect(slotForRange('19:00', '22:00')).toBe('EVENING');
     expect(slotForRange('08:00', '15:00')).toBe('ALL_DAY');
-    expect(slotForRange('23:00', '04:00')).toBe('AFTERNOON'); // 자정 넘김도 「저녁」 값이 생기기 전엔 오후
+    expect(slotForRange('23:00', '04:00')).toBe('EVENING');
   });
 
   it('오전 AM · 오후 PM 두 가지 — 12시를 넘으면 저절로 바뀐다', () => {

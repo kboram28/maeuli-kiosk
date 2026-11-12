@@ -6,7 +6,7 @@ import { clearAiHandoff, readAiHandoff, writeAiHandoff } from '../kiosk/ai/aiHan
 import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, on } from '../kiosk/events';
 import { ensureSession } from '../ensureSession';
 import { isSessionEnded, needsIdentity, reopenIdentity } from '../guestAccess';
-import { dateWithWeekday, isoPlus, slotLabel } from '../helpFormat';
+import { dateWithWeekday, helpTimeText, isoPlus } from '../helpFormat';
 import { HELP_APPLY_KEY, HELP_DATE_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import { announce, useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
@@ -64,17 +64,10 @@ function ConflictCard({ kind, item }) {
       <AccessibleText className="tg-conflict-label">{kind === 'now' ? '지금 신청한 일' : '새로 신청할 일'}</AccessibleText>
       <AccessibleText className="tg-conflict-task">{item?.task || '품앗이'}</AccessibleText>
       <AccessibleText className="tg-conflict-when">
-        {[item?.work_date ? dateWithWeekday(item.work_date) : '', item?.time_slot?.code ? slotRange(item.time_slot.code) : ''].filter(Boolean).join(' · ')}
+        {[item?.work_date ? dateWithWeekday(item.work_date) : '', helpTimeText(item)].filter(Boolean).join(' · ')}
       </AccessibleText>
     </article>
   );
-}
-
-// 시간대 → 시안 표기 (모집하기 RUN075 와 같은 범위)
-function slotRange(code) {
-  if (code === 'AFTERNOON') return '오후 1시~5시';
-  if (code === 'ALL_DAY') return '하루 7시~5시';
-  return '오전 7시~12시';
 }
 
 // 장소 + 세부 위치
@@ -491,7 +484,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
 
   const conflict = preview?.checks?.slot_duplicate;
   const doneNote = detail?.task
-    ? `${detail.task} · ${dateWithWeekday(detail.work_date)} ${slotLabel(detail.time_slot?.code)}`
+    ? `${detail.task} · ${dateWithWeekday(detail.work_date)} ${helpTimeText(detail)}`.trim()
     : '내 품앗이에서 다시 볼 수 있어요';
   // 확인·완료·막힘 팝업의 제목과 안내만 읽는다.
   useSpokenLines(mode === 'confirm', [
@@ -713,7 +706,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
                   <li className="tg-item" key={item.help_request_id}>
                     <AccessibleText className="tg-item-task">{item.task}</AccessibleText>
                     <span className="tg-badge">{remainingText(item)}</span>
-                    <AccessibleText className="tg-item-when">{`${dateWithWeekday(item.work_date)} · ${slotLabel(item.time_slot?.code)}`}</AccessibleText>
+                    <AccessibleText className="tg-item-when">{[dateWithWeekday(item.work_date), helpTimeText(item)].filter(Boolean).join(' · ')}</AccessibleText>
                     <AccessibleText className="tg-item-place">{placeText(item)}</AccessibleText>
                     <HelpPress className="tg-btn tg-item-open" label="보기" onActivate={() => openDetail(item)} />
                   </li>
@@ -750,7 +743,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
           <InfoRows
             rows={[
               ['날짜', dateWithWeekday(detail.work_date)],
-              ['시간', slotRange(detail.time_slot?.code)],
+              ['시간', helpTimeText(detail)],
               ['장소', placeText(detail)],
               ['할 일', detail.task],
               ['준비물', detail.equipment || '없음'],
@@ -773,7 +766,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
           <InfoRows
             rows={[
               ['날짜', dateWithWeekday(detail?.work_date)],
-              ['시간', slotRange(detail?.time_slot?.code)],
+              ['시간', helpTimeText(detail)],
               ['장소', placeText(detail)],
               ['준비물', detail?.equipment || '없음'],
             ]}
@@ -795,7 +788,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
             {detail?.task
               ? [
                 detail.task,
-                `${dateWithWeekday(detail.work_date)} · ${slotRange(detail.time_slot?.code)}`,
+                [dateWithWeekday(detail.work_date), helpTimeText(detail)].filter(Boolean).join(' · '),
                 preview?.result?.replaced_application_id ? '이전 신청은 취소되고 이 품앗이로 바뀌었어요' : placeText(detail),
               ].join('\n')
               : '내 품앗이에서 다시 볼 수 있어요'}

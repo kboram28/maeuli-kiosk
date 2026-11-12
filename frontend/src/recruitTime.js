@@ -1,14 +1,6 @@
 // 품앗이 모집 시간 — 시작·끝 시간(HH:MM)만 쓴다 (11/09 회의: 오전·오후·하루 버튼 삭제)
 // 왜: 애매한 시간·밤 작업이 있어 세 칸 버튼으로는 정할 수 없다.
-// 서버는 아직 time_slot(MORNING·AFTERNOON·ALL_DAY)만 받으므로, 시작·끝 시간으로 time_slot 을 계산해 함께 보낸다.
-// 서버에 start_time·end_time 칸이 생기면 그 값이 그대로 저장된다 (요청서 261109_FE→BE·AI).
-
-// 옛 시간대 → 기본 시간 범위 (AI 가 time_slot 만 보낼 때 시간 상자를 채우는 데 쓴다)
-export const SLOT_RANGE = {
-  MORNING: ['07:00', '12:00'],
-  AFTERNOON: ['13:00', '17:00'],
-  ALL_DAY: ['07:00', '17:00'],
-};
+// 서버가 start_time·end_time 을 저장하고 time_slot 은 서버가 다시 계산한다 (BE cd915cc·46c238b, 11/12)
 
 export const MINUTE_STEP = 10; // ▲▼ 한 번에 10분
 
@@ -64,13 +56,13 @@ export function isValidRange(start, end) {
   return b > a || a >= NIGHT_START;
 }
 
-// 서버 time_slot 계산 — 끝이 낮 12시 이하면 오전, 시작이 12시 이후면 오후, 그 밖은 하루 (예전 「시간 정하기」 창과 같은 규칙)
+// 서버 time_slot 계산과 같게 (11/12 · BE cd915cc·46c238b)
+// ① 시작이 저녁 6시 이후이거나 자정을 넘기면 저녁 ② 끝이 낮 12시 이하면 오전 ③ 시작이 12시 이후면 오후 ④ 그 밖은 하루
 export function slotForRange(start, end) {
   const a = toMinutes(start);
   const b = toMinutes(end);
   if (a == null || b == null) return null;
-  // 서버에 「저녁」 값이 생기기 전까지 밤 일은 오후로 보낸다 (요청 v3)
-  if (crossesMidnight(start, end)) return a >= 12 * 60 ? 'AFTERNOON' : 'ALL_DAY';
+  if (a >= 18 * 60 || b < a) return 'EVENING';
   if (b <= 12 * 60) return 'MORNING';
   if (a >= 12 * 60) return 'AFTERNOON';
   return 'ALL_DAY';

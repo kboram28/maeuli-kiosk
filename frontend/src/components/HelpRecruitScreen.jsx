@@ -7,14 +7,14 @@ import { ensureSession } from '../ensureSession';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { isSessionEnded, needsIdentity, reopenIdentity } from '../guestAccess';
-import { dateWithWeekday, findRecruitOverlap, isFutureWorkDate, isoPlus, slotLabel } from '../helpFormat';
+import { applySavedRecruitDraft, dateWithWeekday, findRecruitOverlap, helpTimeText, isFutureWorkDate, isoPlus } from '../helpFormat';
 import { HELP_CREATED_KEY, HELP_DRAFT_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import { announce, useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import { MonthDatePicker } from './HelpCalendar';
 import { RECRUIT_STEPS, recruitStepScreen } from '../recruitSteps';
-import { SLOT_RANGE, clockText, hour12, isPm, isValidRange, periodLabel, rangeText, slotForRange, stepHour, stepMinute } from '../recruitTime';
+import { clockText, hour12, isPm, isValidRange, periodLabel, slotForRange, stepHour, stepMinute } from '../recruitTime';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
 import SaveFailedPopup from './SaveFailedPopup';
@@ -48,17 +48,6 @@ const PLACES = ['경로당 앞', '우리 집 앞', '말로 하기'];
 const OTHER = '기타 (직접 쓰기)';
 // 기타로 골라 놓고 비워 둔 채 넘어가려 할 때 보여 주고 읽는 문장 (10/12 · Figma S-10e · S-11e)
 const MISSING_TEXT = { task: '할 일을 입력해 주세요', place: '장소를 입력해 주세요' };
-// 서버에서 시간대(time_slot)만 온 모집을 보여 줄 때 쓰는 범위 글자. 모집 화면의 버튼은 11/09 지움
-const TIMES = [
-  { code: 'MORNING', label: '오전', hint: '7시~12시' },
-  { code: 'AFTERNOON', label: '오후', hint: '1시~5시' },
-  { code: 'ALL_DAY', label: '하루', hint: '7시~5시' },
-];
-
-function timeText(code) {
-  const item = TIMES.find((row) => row.code === code);
-  return item ? `${item.label} ${item.hint}` : slotLabel(code);
-}
 // 6단계 화면마다 카드 안 안내 한 줄과 질문 (Figma 3120:23391)
 // 03 시간: 오전·오후·하루 버튼은 지움 — 시작·끝 시간만 ▲▼로 맞춘다 (11/09 회의: 애매한 시간·밤 작업)
 const STEP_TEXT = {
@@ -81,9 +70,10 @@ function gearList(equipment) {
 const DEFAULT_DRAFT = {
   task: TASKS[0],
   workDate: isoPlus(7),
-  timeSlot: 'MORNING', // 서버가 아직 받는 시간대 — 시작·끝 시간으로 계산해 둔다
-  startTime: SLOT_RANGE.MORNING[0], // 07:00
-  endTime: SLOT_RANGE.MORNING[1], // 12:00
+  timeSlot: 'MORNING', // 시작·끝 시간으로 다시 계산한다 (11/12)
+  // ▲▼ 상자가 처음 서 있는 자리일 뿐, 시간대에서 채운 저장 값이 아니다 (11/12)
+  startTime: '07:00',
+  endTime: '12:00',
   place: PLACES[0],
   headcount: 2, // 시안 예시 인원
   equipment: '장갑, 모자',
@@ -96,19 +86,14 @@ function readDraft() {
   } catch {
     saved = {};
   }
-  // 시간대만 있는 예전 초안이면 그 시간대 범위로 시작·끝 시간을 채운다
-  if (saved.timeSlot && !(saved.startTime && saved.endTime) && SLOT_RANGE[saved.timeSlot]) {
-    [saved.startTime, saved.endTime] = SLOT_RANGE[saved.timeSlot];
-  }
-  return { ...DEFAULT_DRAFT, ...saved };
+  return applySavedRecruitDraft(DEFAULT_DRAFT, saved);
 }
 
-// 화면에 보이는 시간: 시작·끝이 있으면 「오전 7시 ~ 낮 12시」, 서버에서 시간대만 온 모집은 「오전 7시~12시」
 function draftTimeText(draft) {
-  return rangeText(draft.startTime, draft.endTime) || timeText(draft.timeSlot);
+  return helpTimeText(draft);
 }
 function rowTimeText(row) {
-  return rangeText(row?.start_time, row?.end_time) || timeText(row?.time_slot?.code || row?.time_slot);
+  return helpTimeText(row);
 }
 
 // 시작·끝 시간 상자 하나 (Figma 03 · 03b)
@@ -388,6 +373,8 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
       task: draft.task,
       work_date: draft.workDate,
       time_slot: { code: draft.timeSlot },
+      start_time: draft.startTime,
+      end_time: draft.endTime,
     },
   });
 
@@ -397,6 +384,8 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
     const overlap = findRecruitOverlap(mine?.items ?? mine?.requests ?? [], {
       workDate: draft.workDate,
       timeSlot: draft.timeSlot,
+      startTime: draft.startTime,
+      endTime: draft.endTime,
     });
     if (!overlap) return false;
     setDuplicate(buildDuplicate(overlap));
@@ -438,6 +427,8 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
         existing = findRecruitOverlap(mine?.items ?? mine?.requests ?? [], {
           workDate: draft.workDate,
           timeSlot: draft.timeSlot,
+          startTime: draft.startTime,
+          endTime: draft.endTime,
         });
       } catch {
         existing = null;

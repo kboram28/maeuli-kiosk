@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { getHelpRequest } from '../adminApi';
 import { formatVisitDate } from '../adminFormat';
+import { helpTimeText } from '../../helpFormat';
 import { recallHelpRow, rememberHelpRows } from '../helpCache';
 import { helpQueryFrom, helpQueryString, navigate } from '../adminRoutes';
 import { Badge, Button, Card } from '../AdminUi';
@@ -83,7 +84,7 @@ export default function HelpDetailScreen({ helpRequestId, query }) {
 
   const applicants = row.applicants ?? [];
   const conflicts = row.conflicts ?? [];
-  const when = [formatVisitDate(row.work_date), row.time_slot?.label].filter(Boolean).join(' · ');
+  const when = [formatVisitDate(row.work_date), helpTimeText(row)].filter(Boolean).join(' · ');
 
   return (
     <div className="adm-stack">

@@ -206,17 +206,18 @@ export const notices = [
 ];
 
 // ── 품앗이 (MVP-07 ~ MVP-10 · MVP-14 ~ MVP-16) ──────────────────────────────
-// time_slot은 3종 고정 — MORNING · AFTERNOON · ALL_DAY (v14 3.10)
+// time_slot은 서버가 시간으로 계산하는 4종 — MORNING · AFTERNOON · ALL_DAY · EVENING (11/12 BE cd915cc)
 export const TIME_SLOT = {
   MORNING:   { code: 'MORNING',   label: '오전' },
   AFTERNOON: { code: 'AFTERNOON', label: '오후' },
   ALL_DAY:   { code: 'ALL_DAY',   label: '종일' },
+  EVENING:   { code: 'EVENING',   label: '저녁' },
 };
 
 export const helpRequests = [
   {
     help_request_id: 'HR-201', request_version: 2,
-    work_date: day(3), time_slot: TIME_SLOT.MORNING,
+    work_date: day(3), time_slot: TIME_SLOT.MORNING, start_time: '09:00', end_time: '11:00',
     place: '마을회관 앞 밭', place_detail: '회관에서 100m 위쪽 비닐하우스', // verified만 노출
     task: '고추 따기', task_type: 'HARVEST',
     equipment: '장갑', other_notes: '새참 드려요',
@@ -240,7 +241,7 @@ export const helpRequests = [
   },
   {
     help_request_id: 'HR-203', request_version: 1,
-    work_date: day(4), time_slot: TIME_SLOT.AFTERNOON,
+    work_date: day(4), time_slot: TIME_SLOT.AFTERNOON, start_time: '14:00', end_time: '17:00',
     place: '마을 창고',
     task: '벼 말리기', task_type: 'FARM_WORK',
     equipment: '없음', other_notes: '',
@@ -264,6 +265,19 @@ export const helpRequests = [
     helped_me: false,
     applicants: [{ application_id: 'AP-904', display_name: '박순자' }],
   },
+  {
+    // 밤 일. 달력에는 오후 점으로 보인다 (11/12 EVENING)
+    help_request_id: 'HR-205', request_version: 1,
+    work_date: day(5), time_slot: TIME_SLOT.EVENING, start_time: '23:00', end_time: '04:00',
+    place: '양계장',
+    task: '양계장 돌보기', task_type: 'FARM_WORK',
+    equipment: '없음', other_notes: '',
+    headcount: 2, applied_count: 0,
+    status: { code: 'RECRUITING', label: '모집 중' },
+    apply_deadline_at: at(4, '18:00:00'),
+    requester_member_id: 'M-002', requester_display_name: '박순자',
+    helped_me: false,
+  },
 ];
 
 // 내 지원 내역 (MVP-10). M-001이 HR-201에 이미 지원해 둔 상태로 시작한다.
@@ -271,7 +285,8 @@ export const helpRequests = [
 export const applications = [
   {
     application_id: 'AP-301', help_request_id: 'HR-201', member_id: 'M-001',
-    task: '고추 따기', work_date: day(3), time_slot: TIME_SLOT.MORNING, place: '마을회관 앞 밭',
+    task: '고추 따기', work_date: day(3), time_slot: TIME_SLOT.MORNING,
+    start_time: '09:00', end_time: '11:00', place: '마을회관 앞 밭',
     status: { code: 'APPLIED', label: '지원 완료' }, applied_at: at(-1, '14:00:00'),
   },
   {
@@ -474,6 +489,35 @@ export const welfarePrograms = [
     contact_org: null,
     contact_phone: null,
     as_of: day(-7),
+  },
+  // 왜(11/12 PM 확정 「W-02 온라인 신청 표기」): 실제 원문(영암 복지 API) 그대로 — 긴 링크·○ 머리표·빈 줄.
+  //   화면에서 「온라인 신청 - 정부24 (www.gov.kr)」·「방문 신청 - …」 두 항목으로 보이는지 확인용.
+  {
+    program_id: 'PG-605', title: '출산장려금 지원',
+    application_start: null,
+    application_end: null,
+    application_period_text: '상시신청',
+    contact_place: null,
+    required_documents: '출산서비스 통합처리 신청서',
+    target_summary: '○ 지원대상 : 신생아의 출생일 또는 입양일을 기준으로 부 또는 모의 주민등록이 영암군에 등록되어 있는 가구',
+    how_to_apply: '○ 온라인 신청 \r\n - https://www.gov.kr/portal/onestopSvc/happyBirth\r\n\r\n○ 방문 신청\r\n - 주민센터 : 거주지 관할 읍면동 주민센터에 방문 신청',
+    contact_org: '전남광주통합특별시 영암군 보건소 보건소',
+    contact_phone: '061-470-6540',
+    as_of: day(-3),
+  },
+  // 왜(11/12): 「방문 신청 - 주민센터 : …」처럼 쌍점이 남던 실제 원문 확인용 → 「방문 신청 - 해당 과 및 …」
+  {
+    program_id: 'PG-606', title: '농번기 마을공동급식 지원',
+    application_start: null,
+    application_end: null,
+    application_period_text: '사업신청 안내 시( 2~3월)',
+    contact_place: null,
+    required_documents: '사업신청서, 조리원보건증',
+    target_summary: '○ 영암군 관내 마을',
+    how_to_apply: '○ 방문 신청\r\n - 주민센터 : 해당 과 및 읍면 문의 및 해당 읍면 방문하여 신청접수',
+    contact_org: '전남광주통합특별시 영암군 농업정책과',
+    contact_phone: '061-470-2813',
+    as_of: day(-3),
   },
 ];
 

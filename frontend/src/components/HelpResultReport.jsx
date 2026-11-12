@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getMyHelpRequest, reportHelpCompletion } from '../api/kiosk';
-import { slotLabel, toKoreanDate } from '../helpFormat';
+import { helpTimeText, toKoreanDate } from '../helpFormat';
 import { pageWindow } from '../kiosk/market/marketLine';
 import {
   firstMissingPage,
@@ -29,7 +29,7 @@ function attendedFromResponse(res, results) {
 }
 
 function summaryLine(request) {
-  const slot = request?.time_slot?.label || (request?.time_slot?.code ? slotLabel(request.time_slot.code) : '');
+  const slot = helpTimeText(request);
   const place = typeof request?.place === 'string' ? request.place : '';
   return [toKoreanDate(request?.work_date), slot].filter(Boolean).join(' ')
     + (place ? ` · ${place}` : '');
@@ -106,7 +106,7 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
     : '오신 분과 못 오신 분을 골라 주세요';
   const pickTitle = correcting ? '품앗이 결과 고치기' : '품앗이 결과 알리기';
   const confirmTitle = correcting ? '이대로 고칠까요?' : '이대로 알릴까요?';
-  const confirmSlot = request?.time_slot?.label || (request?.time_slot?.code ? slotLabel(request.time_slot.code) : '');
+  const confirmSlot = helpTimeText(request);
   const confirmWhen = [toKoreanDate(request?.work_date), confirmSlot].filter(Boolean).join(' ');
   const confirmLine1 = [request?.task, confirmWhen].filter(Boolean).join(' · ');
   const confirmLine3 = correcting ? '고친 결과로 바뀌어요' : '알린 뒤 7일 안에는 고칠 수 있어요';

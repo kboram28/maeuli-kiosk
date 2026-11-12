@@ -12,6 +12,24 @@ function RemoveMark({ label, disabled, onActivate }) {
   );
 }
 
+// 왜: 11/12 — 어르신이 X 표시보다 「빼기」 글자를 더 쉽게 알아본다. 누르면 지금과 같은 빼기 확인을 연다.
+function BigRemove({ label, disabled, onActivate }) {
+  const { pressed, handlers } = usePressFeedback(onActivate, { enabled: !disabled });
+  return (
+    <button type="button" className={`market-cart-drop${pressed ? ' is-pressed' : ''}`} aria-label={label} disabled={disabled} {...handlers}>
+      빼기
+    </button>
+  );
+}
+
+// 왜: 수량 1개면 개당과 줄 합계가 같아서 금액을 한 번만 적는다.
+function bigPriceLine({ unitPrice, quantity, soldOut, amount }) {
+  if (soldOut) return '품절';
+  if (unitPrice == null || amount == null) return '가격 미정';
+  if (Number(quantity) <= 1) return formatWon(amount);
+  return `${formatWon(unitPrice)} × ${quantity}개 = ${formatWon(amount)}`;
+}
+
 function StepButton({ label, ariaLabel, disabled, onActivate }) {
   const { pressed, handlers } = usePressFeedback(onActivate, { enabled: !disabled });
   return (
@@ -41,10 +59,12 @@ export default function MarketLineCard({
   extra = false,
   busy = false,
   max = 20,
+  size,
   onChange,
   onRemove,
 }) {
   const title = `${name}${unit ? ` ${unit}` : ''}`;
+  const big = size === 'big';
   const shown = !soldOut && canEditLine({ editable, locked, cancelled, extra });
   const amount = lineAmount(unitPrice, quantity);
   const down = () => {
@@ -54,12 +74,12 @@ export default function MarketLineCard({
     else onChange(next.next);
   };
   return (
-    <article className={`market-cart-line${cancelled ? ' is-cancelled' : ''}${soldOut ? ' is-soldout' : ''}`} data-geometry-lock>
+    <article className={`market-cart-line${big ? ' is-big' : ''}${cancelled ? ' is-cancelled' : ''}${soldOut ? ' is-soldout' : ''}`} data-geometry-lock>
       <div className="market-cart-copy">
         <AccessibleText className="market-cart-name">{cancelled ? `${name} (취소)${unit ? ` ${unit}` : ''}` : title}</AccessibleText>
         <div className="market-cart-meta">
           <AccessibleText as="span" className="market-cart-unit">
-            {unitPrice == null ? '가격 미정' : `개당 ${formatWon(unitPrice)}`}
+            {big ? bigPriceLine({ unitPrice, quantity, soldOut, amount }) : (unitPrice == null ? '가격 미정' : `개당 ${formatWon(unitPrice)}`)}
           </AccessibleText>
           {statusLabel ? <span className="market-cart-status">{statusLabel}</span> : null}
         </div>
@@ -73,8 +93,11 @@ export default function MarketLineCard({
       ) : (
         <AccessibleText className="market-cart-fixed">{`${quantity}개`}</AccessibleText>
       )}
-      <AccessibleText className="market-cart-amount">{soldOut ? '품절' : (amount == null ? '—' : formatWon(amount))}</AccessibleText>
-      {shown ? <RemoveMark label={`${title} 빼기`} disabled={busy} onActivate={onRemove} /> : null}
+      {/* 왜: big 은 가격 줄에 합계가 들어가서 오른쪽 금액 칸을 그리지 않는다 */}
+      {big ? null : <AccessibleText className="market-cart-amount">{soldOut ? '품절' : (amount == null ? '—' : formatWon(amount))}</AccessibleText>}
+      {shown ? (big
+        ? <BigRemove label={`${title} 빼기`} disabled={busy} onActivate={onRemove} />
+        : <RemoveMark label={`${title} 빼기`} disabled={busy} onActivate={onRemove} />) : null}
     </article>
   );
 }

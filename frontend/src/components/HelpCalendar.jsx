@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { dateWithWeekday, isoPlus, monthTitle, slotLabel } from '../helpFormat';
+import { normalizeTime, toMinutes } from '../recruitTime';
 import HelpPress from './HelpPress';
 
 export function marksFromRequests(items, mineIds = new Set()) {
@@ -11,8 +12,14 @@ export function marksFromRequests(items, mineIds = new Set()) {
     if (!marks[date]) {
       marks[date] = { morning: false, afternoon: false, mine: false, recruit: 0, together: 0 };
     }
-    const code = item.time_slot?.code;
-    if (code === 'AFTERNOON') marks[date].afternoon = true;
+    // 11/12: 점은 오전·오후 두 개. 저녁(EVENING)은 오후 점. 시간이 있으면 시작·끝으로 칠한다
+    const code = item.time_slot?.code || (typeof item.time_slot === 'string' ? item.time_slot : '');
+    const start = normalizeTime(item.start_time);
+    const end = normalizeTime(item.end_time);
+    if (start && end) {
+      if (toMinutes(start) < 12 * 60) marks[date].morning = true;
+      if (toMinutes(end) > 12 * 60 || code === 'EVENING') marks[date].afternoon = true;
+    } else if (code === 'AFTERNOON' || code === 'EVENING') marks[date].afternoon = true;
     else if (code === 'ALL_DAY') {
       marks[date].morning = true;
       marks[date].afternoon = true;

@@ -15,7 +15,7 @@ const NOW = new Date('2026-10-10T09:00:00+09:00');
 describe('품앗이 상세', () => {
   it('없는 값은 줄을 만들지 않는다', () => {
     const lines = pumasiDetailLines(
-      { task: '마늘 뽑기', work_date: '2026-10-17', time_slot: { label: '오전' }, headcount: 2 },
+      { task: '마늘 뽑기', work_date: '2026-10-17', time_slot: { code: 'MORNING', label: '오전' }, headcount: 2 },
       { status: { code: 'APPLIED', label: '지원 완료' } },
     );
     expect(lines.map((line) => line.label)).toEqual(['날짜', '시간', '상태']);
@@ -26,7 +26,7 @@ describe('품앗이 상세', () => {
     const lines = pumasiDetailLines({
       requester_display_name: '김영희',
       work_date: '2026-10-17',
-      time_slot: { label: '오전' },
+      time_slot: { code: 'MORNING', label: '오전' },
       place: '마을회관',
       place_detail: '마당',
       headcount: 2,

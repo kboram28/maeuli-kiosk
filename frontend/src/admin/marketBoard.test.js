@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bagNumbers, bagText, boardCounts, boardProductRows, cardLineText, cardPreview, boardResidentCards, formatDeadline,
-  formatShortTime, groupRowsByCategory, lateOrders, pageOf, pickBoardVisits, qtyText, visitChipText, visitPlace,
+  formatShortTime, groupRowsByCategory, lateOrders, pageOf, perMemberText, pickBoardVisits, qtyText, visitChipText, visitPlace,
 } from './marketBoard';
 
 const st = (code, label = code) => ({ code, label });
@@ -124,7 +124,7 @@ describe('boardResidentCards', () => {
 
 describe('boardCounts', () => {
   it('주문·주민은 취소만 있는 주문을 빼고 셈, 취소 품목은 따로', () => {
-    expect(boardCounts(residents)).toEqual({ orders: 3, members: 2, products: 3, cancelled: 2 });
+    expect(boardCounts(residents)).toEqual({ orders: 3, members: 2, products: 3, cancelled: 2, soldOut: 0 });
   });
 });
 
@@ -219,6 +219,56 @@ describe('cardPreview — 카드 최대 4줄', () => {
 
 // 11/10: 주민 카드 주문 시각 한 줄 요약
 import { orderTimesSummary } from './marketBoard';
+describe('품절 빼기 (11/12 FE-F23)', () => {
+  const sold = [
+    order('req-s1', 'm-ims', '이말순', '2026-11-01T10:00:00+09:00', [
+      item('s1', '두부 1모', 1, '모', 'READY'),
+    ]),
+    order('req-s2', 'm-gds', '강덕수', '2026-11-01T11:00:00+09:00', [
+      item('s2', '두부 1모', 1, '모', 'READY'),
+      item('s3', '두부 1모', 1, '모', 'OUT_OF_STOCK'),
+    ]),
+    order('req-s3', 'm-cbl', '최복례', '2026-11-01T12:00:00+09:00', [
+      item('s4', '화장지 24롤', 1, '롤', 'OUT_OF_STOCK'),
+    ]),
+    order('req-s4', 'm-kys', '김영수', '2026-11-01T09:00:00+09:00', [
+      item('s5', '계란 15구', 1, '판', 'CANCELLED'),
+    ]),
+  ];
+  const rows = boardProductRows(sold);
+  const dubu = rows.find((r) => r.name === '두부 1모');
+  const tissue = rows.find((r) => r.name === '화장지 24롤');
+
+  it('가져올 수량은 품절을 빼고, 전량 품절 줄은 남긴다', () => {
+    expect(dubu).toMatchObject({ quantity: 2, soldOut: 1, allSoldOut: false, memberCount: 2 });
+    expect(tissue).toMatchObject({ quantity: 0, soldOut: 1, allSoldOut: true, memberCount: 1 });
+    expect(rows.some((r) => r.name === '계란 15구')).toBe(false);
+  });
+  it('봉지별 글자: 가져올 것만 · 일부 품절 · 그 사람 전부 품절', () => {
+    expect(perMemberText({ bag: 2, label: '이말순', qty: 1, soldOut: 0 })).toBe('2번 이말순 1');
+    expect(perMemberText({ bag: 5, label: '강덕수', qty: 1, soldOut: 1 })).toBe('5번 강덕수 1 (품절 1)');
+    expect(perMemberText({ bag: 4, label: '최복례', qty: 0, soldOut: 1 })).toBe('4번 최복례 품절 1');
+  });
+  it('물건 가지 수에서 전량 품절을 빼고, 품절·취소 줄 수를 센다', () => {
+    expect(boardCounts(sold)).toMatchObject({ products: 1, soldOut: 2, cancelled: 1 });
+  });
+  it('카드는 품절만 있는 주민도 남기고, 그 줄 수량은 가져올 것만', () => {
+    const cards = boardResidentCards(sold);
+    const gang = cards.find((c) => c.label === '강덕수');
+    expect(gang.lines.find((l) => l.name === '두부 1모')).toMatchObject({ quantity: 1, soldOut: 1 });
+    const choi = cards.find((c) => c.label === '최복례');
+    expect(choi).toBeTruthy();
+    expect(choi.goodCount).toBe(0);
+    expect(choi.bag).toBeGreaterThan(0);
+    expect(cards.some((c) => c.label === '김영수')).toBe(false);
+  });
+  it('인쇄 ② 글자에 품절을 적는다', () => {
+    const cards = boardResidentCards(sold);
+    expect(cardLineText(cards.find((c) => c.label === '최복례'))).toBe('화장지 24롤 품절');
+    expect(cardLineText(cards.find((c) => c.label === '강덕수'))).toBe('두부 1모 1모(품절 1)');
+  });
+});
+
 describe('orderTimesSummary — 카드 주문 시각 한 줄', () => {
   it('2개까지는 다 쓴다', () => {
     expect(orderTimesSummary(['10/30 16:04', '11/03 11:30'])).toBe('10/30 16:04 · 11/03 11:30');

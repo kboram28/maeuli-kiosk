@@ -20,6 +20,7 @@ import { logger } from '../logging';
 import { welfareDeadlineLine, welfareDetailRows } from '../kiosk/welfare/welfareDetailRows';
 import PagedText from './PagedText';
 import WelfareInfoPages from './WelfareInfoPages';
+import { targetText } from '../kiosk/welfare/applyText'; // 「○ 지원대상 :」 머리말 떼기
 
 // 왜: 제목이 긴 소식이 있어도 스크롤 없이, 글자 손실 없이 모두 보이게. 3장은 한 쪽 최대다.
 // 11/02 공지 목록(NOTICE_PAGE_MAX)과 같게 2 → 3 (Figma S-30 · S-30p2). 넘치면 PackedRows가 줄 높이로 줄여 나눈다.
@@ -302,7 +303,8 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
           {showSummary ? (
             <>
               <AccessibleText className="nt-label">내용 요약</AccessibleText>
-              <PagedText text={item.target_summary || '안내 없음'} voicePaging voiceScreen="W-02" />
+              {/* 왜(11/12): 요약에도 「○ 지원대상 :」 머리말을 떼고 보인다(대상 줄과 같은 글) */}
+              <PagedText text={targetText(item.target_summary) || '안내 없음'} voicePaging voiceScreen="W-02" />
             </>
           ) : (
             // 11/09 A안: 이름|내용 한 줄 + 넘치면 쪽 넘김. 빈 값도 「안내 없음」으로 6줄을 남긴다.

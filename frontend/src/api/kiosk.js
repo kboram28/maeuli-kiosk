@@ -301,8 +301,8 @@ export const cancelHelpRequest = (requestId, { expectedVersion, reason = null })
 /**
  * MVP-15 품앗이 모집 등록 — 화면 10·11 모집 신청 → 12 최종 확인 → 13 완료
  * ★ MVP는 초안(draft)을 쓰지 않는다 — 화면에서 모은 값을 한 번에 보낸다.
- * timeSlot은 'MORNING'|'AFTERNOON'|'ALL_DAY' 셋 중 하나(시각을 받지 않는다).
- * workDate는 내일 이후여야 한다(하루 전 마감).
+ * timeSlot은 서버가 시작·끝 시간으로 다시 계산한다. workDate는 내일 이후여야 한다(하루 전 마감).
+ * 서버가 start_time·end_time 저장 (BE cd915cc, 11/12)
  */
 export const createHelpRequest = (p) =>
   api('/api/help-requests', {
@@ -310,7 +310,7 @@ export const createHelpRequest = (p) =>
     body: {
       task: p.task, task_type: p.taskType ?? 'ETC',
       work_date: p.workDate, time_slot: p.timeSlot,
-      // 시작·끝 시간 (11/09). 서버 칸이 생기기 전에는 무시되고 time_slot 만 저장된다
+      // 시작·끝 시간. 서버가 start_time·end_time 저장 (BE cd915cc, 11/12)
       ...(p.startTime && p.endTime && { start_time: p.startTime, end_time: p.endTime }),
       place: p.place, ...(p.placeDetail && { place_detail: p.placeDetail }),
       headcount: p.headcount,
