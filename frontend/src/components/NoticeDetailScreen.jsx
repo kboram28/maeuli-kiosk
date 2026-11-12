@@ -19,6 +19,7 @@ import iconBookmark from '../assets/photo/icon-bookmark.svg';
 import NoticeShell from './NoticeShell';
 import PagedText from './PagedText';
 import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳에서
+import { deadlineLine, noticeDetailFields } from '../kiosk/detailText';
 import { isVillageNotice } from '../kiosk/notice/noticeOrigin';
 
 
@@ -46,32 +47,6 @@ function dateWithWeekday(isoDate) {
   const date = toKoreanDate(isoDate);
   const weekday = weekdayFromIso(isoDate);
   return [date, weekday].filter(Boolean).join(' ');
-}
-
-function kstToday() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
-}
-
-function weekdayShort(isoDate) {
-  const iso = dateOnly(isoDate);
-  if (!iso) return '';
-  return ['일', '월', '화', '수', '목', '금', '토'][new Date(`${iso}T00:00:00+09:00`).getDay()];
-}
-
-// 신청 마감이 날짜일 때만. 지난 마감은 남은 날을 붙이지 않는다.
-function deadlineLine(value) {
-  const day = dateOnly(value);
-  if (!day) return '';
-  const when = `${toKoreanDate(day)} (${weekdayShort(day)})`;
-  const left = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${kstToday()}T00:00:00Z`)) / 86400000);
-  if (left < 0) return `신청 마감 ${when}`;
-  if (left === 0) return `신청 마감 ${when} - 오늘 마감`;
-  return `신청 마감 ${when} - ${left}일 남음`;
-}
-
-function fieldText(value) {
-  if (!value || value === 'not_stated') return '안내 없음';
-  return value;
 }
 
 function TextButton({ className, label, onActivate }) {
@@ -279,16 +254,10 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
             </>
           ) : (
             <dl className="nt-fields">
-              {[
-                ['언제', when],
-                ['어디', fields.event_place],
-                ['대상', fields.target_conditions],
-                ['준비', fields.preparation],
-                ['신청', fields.how_to_apply],
-              ].map(([name, value]) => (
-                <div className="nt-field" key={name}>
-                  <dt><AccessibleText as="span">{name}</AccessibleText></dt>
-                  <dd><AccessibleText as="span">{fieldText(value)}</AccessibleText></dd>
+              {noticeDetailFields(fields, when).map((row) => (
+                <div className="nt-field" key={row.label}>
+                  <dt><AccessibleText as="span">{row.label}</AccessibleText></dt>
+                  <dd><AccessibleText as="span">{row.value}</AccessibleText></dd>
                 </div>
               ))}
             </dl>

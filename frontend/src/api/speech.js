@@ -18,7 +18,7 @@ const STT_WAIT_MS = 35000;
 /**
  * 녹음 파일을 글자로 바꾼다. BE POST /api/stt, multipart 칸 이름은 audio.
  * 서버가 30초를 기다리므로 35초가 넘으면 이쪽에서 끊고 code 'STT_TIMEOUT' 을 던진다.
- * webm 은 그대로 보낸다. 서버 whisper 가 ffmpeg 로 읽는다.
+ * webm 은 그대로 보낸다. 서버가 소리 형식을 바꿔 CLOVA 로 넘긴다.
  * @param {Blob} blob
  * @param {{ signal?: AbortSignal }} [options]
  * @returns {Promise<{ text: string, confidence: number|null, lowConfidence: boolean, sttTranscriptId: string|null }>}
@@ -33,7 +33,7 @@ export async function postStt(blob, { signal } = {}) {
   signal?.addEventListener('abort', onAbort);
   try {
     const res = await api('/api/stt', { method: 'POST', body, signal: timeout.signal });
-    // 왜: BE 가 신뢰도 낮은 글자도 200 으로 주고 low_confidence 로 알린다(11/04 회신). 지금은 text 만 꺼내 나머지를 버렸다
+    // 왜: BE 가 신뢰도 낮은 글자도 200 으로 주고 low_confidence 로 알린다(11/04 회신). 신뢰도 숫자가 없어도(null) low_confidence 가 true 면 확인창으로 간다(11/11 회신)
     return {
       text: String(res?.text || '').trim(),
       confidence: typeof res?.confidence === 'number' ? res.confidence : null,

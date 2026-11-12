@@ -168,6 +168,15 @@ export const handlers = [
       return fail(422, 'SPEECH_RECOGNITION_FAILED', 'reprompt',
         ['잘 못 들었어요. 다시 한번 말씀해 주세요.']);
     }
+    // 왜: BE 11/11 수정 — 신뢰도 숫자가 없을 때(CLOVA 조각이 모두 null)도 확인창으로 간다. localStorage maeuliMockStt=lownull 로 시험
+    if (mode === 'lownull') {
+      return HttpResponse.json({
+        text: '품앗이 신청할래',
+        confidence: null,
+        low_confidence: true,
+        stt_transcript_id: 'mock-stt-3',
+      });
+    }
     if (mode === 'low') {
       return HttpResponse.json({
         text: '서비스 신청 마감이 언제야',
