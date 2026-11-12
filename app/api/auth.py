@@ -23,7 +23,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.turn_log import write_turn  # [AI 추가] 261106 얼굴 대조 시간을 logs/ai/ai_turns_*.jsonl 에
@@ -41,6 +41,7 @@ from app.core.time import to_kst_iso, utcnow
 from app.models import (DeviceMemberLock, IdentityAttempt, InfoChangeRequest, KioskDevice,
                         KioskSession, Member, Village)
 from app.models.mvp import FACE_EMBEDDING_DIM  # [백엔드 추가] 261012
+from app.models.mvp import Consent  # [백엔드 추가] 261112 탈퇴 시 동의 기록 삭제용
 
 router = APIRouter()
 
@@ -527,6 +528,10 @@ async def withdraw_member(session_id: uuid.UUID, data: WithdrawalIn,
     member.face_consent_at = None
     member.pin_hash = hash_secret(uuid.uuid4().hex)  # 아무도 알 수 없는 값으로 — 이 PIN으로는 로그인 불가
     member.registration_status = "WITHDRAWN"
+    # [백엔드 추가] 261112 — PM·Data 결정: 탈퇴 시 Consent(동의 기록)·DeviceMemberLock(로그인 실패 기록)도
+    # 완전히 삭제한다(BE-053에서 발견한 공백). 신청 내역 등 member_id를 참조하는 다른 기록은 그대로 둔다.
+    await db.execute(delete(Consent).where(Consent.member_id == member.member_id))
+    await db.execute(delete(DeviceMemberLock).where(DeviceMemberLock.member_id == member.member_id))
     write_audit(db, stage="SAVE", actor_type="MEMBER", result="SUCCESS",
                 session_id=session_id, member_id=member.member_id,
                 target_type="member", target_id=str(member.member_id))
