@@ -16,6 +16,50 @@ from app.models.mvp import HelpRequestEvent, Member
 
 RESULT_REPORTED = "COMPLETED"   # HELP_REQUEST_EVENT.change_type: 결과 보고 (정정은 CORRECTED)
 
+# [백엔드 추가] 261112 — Front 재요청(v4 🟡4~6): 시작·끝 시간 검사와 time_slot 재계산.
+# 등록(pumasi_apply.py)·수정(pumasi_manage.py)·초안(drafts.py)이 모두 같은 규칙을 쓰게 여기 모아 둔다.
+
+
+def pumasi_time_validation_error(start: time, end: time) -> str | None:
+    """시작·끝 시간이 규칙에 맞는지. 통과하면 None, 아니면 실패 이유.
+    분은 10분 단위 · 시작 ≠ 끝 · 끝이 시작보다 이르면(자정 넘김) 시작이 저녁 6시 이후여야 한다."""
+    if start.minute % 10 != 0 or end.minute % 10 != 0:
+        return "must_be_10_minute_increments"
+    if start == end:
+        return "start_equals_end"
+    if end < start and start < time(18, 0):
+        return "midnight_cross_requires_evening_start"
+    return None
+
+
+def pumasi_time_slot_code(start: time, end: time) -> str:
+    """시작·끝 시간으로 time_slot을 다시 정한다 (pumasi_time_validation_error를 먼저 통과한 값이어야 한다).
+    ① 시작 ≥ 18:00 또는 자정 넘김 → EVENING  ② 끝 ≤ 12:00 → MORNING
+    ③ 시작 ≥ 12:00 → AFTERNOON  ④ 그 밖 → ALL_DAY"""
+    if start >= time(18, 0) or end < start:
+        return "EVENING"
+    if end <= time(12, 0):
+        return "MORNING"
+    if start >= time(12, 0):
+        return "AFTERNOON"
+    return "ALL_DAY"
+
+
+def pumasi_times_overlap(a_start: time | None, a_end: time | None, a_slot: str,
+                        b_start: time | None, b_end: time | None, b_slot: str) -> bool:
+    """두 모집(같은 날)의 시간이 겹치는가. 둘 다 시작·끝 시간이 있으면 실제 시간으로(자정 넘김은
+    끝에 24시간 더해서) 비교하고, 하나라도 없으면 time_slot으로 비교한다(종일은 저녁과는 안 겹침)."""
+    if a_start and a_end and b_start and b_end:
+        def minutes(s: time, e: time) -> tuple[int, int]:
+            s_m, e_m = s.hour * 60 + s.minute, e.hour * 60 + e.minute
+            return s_m, (e_m + 24 * 60 if e_m <= s_m else e_m)
+        a_s, a_e = minutes(a_start, a_end)
+        b_s, b_e = minutes(b_start, b_end)
+        return a_s < b_e and b_s < a_e
+    if {a_slot, b_slot} == {"ALL_DAY", "EVENING"}:
+        return False
+    return a_slot == b_slot or "ALL_DAY" in (a_slot, b_slot)
+
 
 def deadline_passed(deadline: datetime, now: datetime | None = None) -> bool:
     """지원·취소 마감이 지났는가. 마감 시각 정각부터 지난 것으로 본다(>=)."""

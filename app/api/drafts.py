@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.market import open_visit_for, product_out, weekday_label
 from app.core.app_config import get_config_bool
 from app.core.db import get_session
-from app.core.help_rules import help_deadline_for
+from app.core.help_rules import help_deadline_for, pumasi_time_slot_code, pumasi_time_validation_error
 from app.core.drafts import expires_at, load_draft, new_draft_id, save_draft
 from app.core.errors import AppError, session_invalid
 from app.core.kiosk import require_member
@@ -34,13 +34,15 @@ from app.models.mvp import MarketProduct
 
 router = APIRouter(tags=["drafts"])
 
-TIME_SLOT_LABELS = {"MORNING": "오전", "AFTERNOON": "오후", "ALL_DAY": "종일"}
+# [백엔드 수정] 261112 — Front 재요청(v4 🟡4): EVENING 추가(시작·끝 시간으로 재계산될 때만 나옴)
+TIME_SLOT_LABELS = {"MORNING": "오전", "AFTERNOON": "오후", "ALL_DAY": "종일", "EVENING": "저녁"}
 TASK_TYPES = {"FARM_WORK", "HARVEST", "CARRY", "HOUSEWORK", "ETC"}
 
 HELP_REQUIRED = ["work_date", "time_slot", "place", "task", "headcount"]
 HELP_REPROMPTS = {
     "work_date": "언제 하실 건가요?",
-    "time_slot": "오전, 오후, 종일 중에 언제가 좋으세요?",
+    # [백엔드 수정] 261112 — Front 재요청(v4 🟡8): 시간대 말 대신 시작·끝 시간을 묻는 문장으로.
+    "time_slot": "몇 시부터 몇 시까지 하실까요?",
     "place": "어디에서 하나요?",
     "task": "어떤 일을 도와줄 분이 필요하세요?",
     "headcount": "몇 분이 필요하세요?",
@@ -98,10 +100,28 @@ def normalize_help(slots: dict, today: date) -> tuple[dict, list[dict], list[str
         work_date = None
     norm["work_date"] = work_date
 
+    # [백엔드 추가] 261112 — Front 재요청(v4): 시작·끝 시간("HH:MM"). AI가 말에서 뽑아 보내면 받는다.
+    for field in ("start_time", "end_time"):
+        raw = slots.get(field)
+        parsed = None
+        if raw:
+            try:
+                parsed = datetime.strptime(raw, "%H:%M").time()
+            except ValueError:
+                invalid.append({"field": field, "reason": "unreadable"})
+        norm[field] = parsed
+
     ts_raw = slots.get("time_slot") or slots.get("time_slot_text")
     time_slot = parse_time_slot(ts_raw) if ts_raw else None
     if ts_raw and time_slot is None:
         invalid.append({"field": "time_slot", "reason": "must_be_morning_afternoon_or_all_day"})
+    # 시간대 말(오전/오후/종일)이 없어도 시작·끝 시간이 둘 다 있으면 거기서 시간대를 다시 정한다.
+    if time_slot is None and norm["start_time"] and norm["end_time"]:
+        reason = pumasi_time_validation_error(norm["start_time"], norm["end_time"])
+        if reason:
+            invalid.append({"field": "start_time", "reason": reason})
+        else:
+            time_slot = pumasi_time_slot_code(norm["start_time"], norm["end_time"])
     norm["time_slot"] = time_slot
 
     hc_raw = slots.get("headcount")
@@ -110,18 +130,6 @@ def normalize_help(slots: dict, today: date) -> tuple[dict, list[dict], list[str
         invalid.append({"field": "headcount", "reason": "must_be_positive_integer"})
         headcount = None
     norm["headcount"] = headcount
-
-    # [백엔드 추가] 261112 — Front 재요청(v4): 시작·끝 시간. 10분 단위·자정 넘김 등 자세한 검사는
-    # 나중에(🟡 5번) 넣고, 지금은 "HH:MM" 형식만 읽어서 넘긴다 — 못 읽으면 time_slot만 쓰던 그대로.
-    for field in ("start_time", "end_time"):
-        raw = slots.get(field)
-        parsed = None
-        if raw:
-            try:
-                parsed = datetime.strptime(raw, "%H:%M").time()
-            except ValueError:
-                pass
-        norm[field] = parsed
 
     norm["place"] = (slots.get("place") or "").strip() or None
     norm["task"] = (slots.get("task") or "").strip() or None

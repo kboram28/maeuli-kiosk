@@ -23,7 +23,7 @@ S09·S10이 기대하는 "A가 h1에 아직 지원 안 함"과 반대라 기본�
 import argparse
 import asyncio
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from sqlalchemy import delete, select
 
@@ -206,19 +206,26 @@ async def load_base(s):
         s.add(NoticeTargetVillage(notice_id=notice_id, village_id=VILLAGE_ID))
         await s.flush()
 
-    # 품앗이 모집 3건
+    # 품앗이 모집 4건 — [백엔드 수정] 261112 Front 재요청(v4 🟡9): 시작·끝 시간(h1·h2는 넣고, h3는
+    # 옛 글처럼 비워 둠) + 자정 넘기는 밤 일 예시 1건(h4, 양계장 23:00~04:00 → EVENING)
     requests = [
-        ("g4_h1", "회관 텃밭 정리", "2026-10-29", "MORNING", "오전", "회관 텃밭", "2026-10-28",
-         3, 0, "RECRUITING", "모집중"),
-        ("g4_h2", "창고 정돈", "2026-10-30", "AFTERNOON", "오후", "공동창고", "2026-10-29",
-         1, 1, "FULL", "정원완료"),
-        ("g4_h3", "쉼터 청소", "2026-10-31", "MORNING", "오전", "누리쉼터", "2026-10-30",
-         2, 0, "CANCELLED", "취소됨"),
+        ("g4_h1", "회관 텃밭 정리", "2026-10-29", "MORNING", "오전", "08:00", "11:00",
+         "회관 텃밭", "2026-10-28", 3, 0, "RECRUITING", "모집중"),
+        ("g4_h2", "창고 정돈", "2026-10-30", "AFTERNOON", "오후", "13:00", "16:00",
+         "공동창고", "2026-10-29", 1, 1, "FULL", "정원완료"),
+        ("g4_h3", "쉼터 청소", "2026-10-31", "MORNING", "오전", None, None,
+         "누리쉼터", "2026-10-30", 2, 0, "CANCELLED", "취소됨"),
+        ("g4_h4", "양계장 야간 관리", "2026-11-01", "EVENING", "저녁", "23:00", "04:00",
+         "양계장", "2026-10-31", 1, 0, "RECRUITING", "모집중"),
     ]
-    for hid, task, work_date, slot_code, slot_label, place, deadline, cap, applied, status, label in requests:
+    for (hid, task, work_date, slot_code, slot_label, start_s, end_s,
+         place, deadline, cap, applied, status, label) in requests:
         s.add(HelpRequest(
             help_request_id=hid, request_version=1, work_date=date.fromisoformat(work_date),
-            time_slot_code=slot_code, time_slot_label=slot_label, place=place,
+            time_slot_code=slot_code, time_slot_label=slot_label,
+            start_time=time.fromisoformat(start_s) if start_s else None,
+            end_time=time.fromisoformat(end_s) if end_s else None,
+            place=place,
             task=f"[합성시험] {task}", task_type="ETC", headcount=cap, applied_count=applied,
             request_status_code=status, request_status_label=label,
             apply_deadline_at=datetime.fromisoformat(deadline).replace(hour=18, tzinfo=KST),

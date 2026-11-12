@@ -16,7 +16,8 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.help_rules import correctable_until, display_names as _display_names, help_deadline_for
+from app.core.help_rules import (correctable_until, display_names as _display_names, help_deadline_for,
+                                 pumasi_time_slot_code, pumasi_time_validation_error)
 from app.api.pumasi import (
     APPLICATION_ACTIVE,
     STATUS_LABELS,
@@ -131,6 +132,9 @@ async def my_help_request_detail(help_request_id: str,
 class HelpChanges(BaseModel):
     work_date: str | None = None
     time_slot: str | None = None
+    # [백엔드 추가] 261112 — Front 재요청(v4 🟡7): 시작·끝 시간("HH:MM")도 바꿀 수 있게.
+    start_time: str | None = None
+    end_time: str | None = None
     place: str | None = None
     place_detail: str | None = None
     task: str | None = None
@@ -212,6 +216,26 @@ async def change_help_request(help_request_id: str, body: HelpChangeRequestIn,
         new_slot = parse_time_slot(ch["time_slot"])
         if new_slot is None:
             raise _invalid("time_slot", "must_be_morning_afternoon_or_all_day")
+    # [백엔드 추가] 261112 — Front 재요청(v4 🟡7): 시작·끝 시간도 바꿀 수 있다. 하나만 보내면
+    # 다른 쪽은 지금 저장된 값을 그대로 쓴다. 둘 다 있으면 5번과 같은 검사를 하고 time_slot을 다시 정한다.
+    new_start, new_end = req.start_time, req.end_time
+    if "start_time" in ch:
+        try:
+            new_start = datetime.strptime(ch["start_time"], "%H:%M").time()
+        except (ValueError, TypeError):
+            raise _invalid("start_time", "unreadable")
+    if "end_time" in ch:
+        try:
+            new_end = datetime.strptime(ch["end_time"], "%H:%M").time()
+        except (ValueError, TypeError):
+            raise _invalid("end_time", "unreadable")
+    if "start_time" in ch or "end_time" in ch:
+        if not (new_start and new_end):
+            raise _invalid("start_time", "both_required")
+        reason = pumasi_time_validation_error(new_start, new_end)
+        if reason:
+            raise _invalid("start_time", reason)
+        new_slot = pumasi_time_slot_code(new_start, new_end)
     new_headcount = req.headcount
     if "headcount" in ch:
         new_headcount = parse_headcount(ch["headcount"])
@@ -226,9 +250,12 @@ async def change_help_request(help_request_id: str, body: HelpChangeRequestIn,
         changed["work_date"] = new_date.isoformat()
         req.work_date = new_date
         req.apply_deadline_at = await help_deadline_for(db, new_date)    # 작업일을 바꾸면 마감 시각을 다시 계산
-    if new_slot != req.time_slot_code:
+    if new_slot != req.time_slot_code or new_start != req.start_time or new_end != req.end_time:
         changed["time_slot"] = new_slot
+        changed["start_time"] = new_start.strftime("%H:%M") if new_start else None
+        changed["end_time"] = new_end.strftime("%H:%M") if new_end else None
         req.time_slot_code, req.time_slot_label = new_slot, TIME_SLOT_LABELS[new_slot]
+        req.start_time, req.end_time = new_start, new_end
     for field in ("place", "place_detail", "task", "equipment", "other_notes"):
         if field in ch and ch[field] != getattr(req, field):
             changed[field] = ch[field]

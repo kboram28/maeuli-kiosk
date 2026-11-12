@@ -34,7 +34,9 @@ from app.api.pumasi import (
 from app.api.drafts import normalize_help
 from app.core.app_config import get_config_bool
 from app.core.help_rules import (correctable_until, correctable_until_map, deadline_hour_label,
-                                 deadline_passed, display_names, help_deadline_for)
+                                 deadline_passed, display_names, help_deadline_for,
+                                 pumasi_time_slot_code, pumasi_time_validation_error,
+                                 pumasi_times_overlap)
 from app.core.db import get_session
 from app.core.drafts import load_draft, save_draft
 from app.core.errors import AppError
@@ -45,7 +47,8 @@ from app.models.mvp import HelpApplication, HelpRequest, HelpRequestEvent, Membe
 
 router = APIRouter()
 
-TIME_SLOT_LABELS = {"MORNING": "오전", "AFTERNOON": "오후", "ALL_DAY": "종일"}
+# [백엔드 수정] 261112 — Front 재요청(v4 🟡4): EVENING 추가(시작·끝 시간으로 재계산될 때만 나옴)
+TIME_SLOT_LABELS = {"MORNING": "오전", "AFTERNOON": "오후", "ALL_DAY": "종일", "EVENING": "저녁"}
 
 
 # ── 입력 ─────────────────────────────────────────────────────
@@ -229,9 +232,10 @@ def _refresh_status(req: HelpRequest) -> None:
     req.updated_at = datetime.now(timezone.utc)   # 인원이 바뀐 시각 (현황 화면 갱신 판단용)
 
 
-def _slots_overlap(a: str, b: str) -> bool:
-    """같은 시간대이거나 종일(ALL_DAY)이면 겹친다."""
-    return a == b or "ALL_DAY" in (a, b)
+def _slots_overlap(a: HelpRequest, b: HelpRequest) -> bool:
+    """같은 날 두 모집의 시간대가 겹치는가. (🟡6) 실제 시작·끝 시간이 둘 다 있으면 그걸로 비교한다."""
+    return pumasi_times_overlap(a.start_time, a.end_time, a.time_slot_code,
+                                b.start_time, b.end_time, b.time_slot_code)
 
 
 def _brief(req: HelpRequest, application_id: str | None) -> dict:
@@ -270,7 +274,7 @@ async def _conflicts(db: AsyncSession, member_id: str, req: HelpRequest) -> list
         .where(HelpApplication.applicant_member_id == member_id,
                HelpApplication.application_status == APPLICATION_ACTIVE,
                HelpRequest.work_date == req.work_date))).all()
-    return [(a, r) for a, r in rows if _slots_overlap(r.time_slot_code, req.time_slot_code)]
+    return [(a, r) for a, r in rows if _slots_overlap(r, req)]
 
 
 def _slot_duplicate(existing: tuple, req: HelpRequest) -> AppError:
@@ -441,6 +445,22 @@ async def create_help_request(data: HelpRequestCreateIn, response: Response,
                       headcount=data.headcount,
                       # 지원 마감은 작업일 하루 전 18:00 (KST). 보내오면 그 값을 쓴다.
                       deadline=data.apply_deadline_at or await help_deadline_for(db, data.work_date))
+
+    # [백엔드 추가] 261112 — Front 재요청(v4 🟡4~5): 시작·끝 시간이 오면 검사하고, 거기서 time_slot을
+    # 다시 정한다(터치·음성 경로 공통). 둘 다 없으면(옛 방식) time_slot 글자를 그대로 쓴다.
+    start_time, end_time = values.get("start_time"), values.get("end_time")
+    if start_time and end_time:
+        reason = pumasi_time_validation_error(start_time, end_time)
+        if reason:
+            raise AppError("VALIDATION_FAILED", 400, "시작·끝 시간 형식 오류", "reprompt",
+                           ["시작·끝 시간을 다시 확인해 주세요."],
+                           field_errors=[{"field": "start_time", "reason": reason}])
+        code = pumasi_time_slot_code(start_time, end_time)
+        values["slot"] = TimeSlotIn(code=code, label=TIME_SLOT_LABELS.get(code, code))
+    elif start_time or end_time:
+        raise AppError("VALIDATION_FAILED", 400, "시작·끝 시간은 둘 다 와야 함", "reprompt",
+                       ["시작 시간과 끝 시간을 같이 알려주세요."],
+                       field_errors=[{"field": "start_time", "reason": "both_required"}])
 
     slot = values["slot"]
     row = HelpRequest(
