@@ -16,6 +16,7 @@ from app.ai.services.market_service import (
     fetch_market_product_list, 
     fetch_market_visit_list, 
     last_past_market_visit, market_reorder_lines, _reorder_items_text,  # [AI 추가] 261104
+    _visit_day,  # [AI 추가] 261112 주문 내역: 오늘 이후 방문만 읽기
     save_market_cart_item, fetch_market_cart, update_market_cart_item, delete_market_cart_item,  # [AI 추가] 260929
     submit_market_request, fetch_my_market_requests, 
     _order_item_text, 
@@ -1451,15 +1452,15 @@ def market_cart_node(state: AppState):
 def market_history_node(state: AppState):  # 주문 내역 확인 노드
     session_token = state.get("session_token")
 
-    if not state.get("member_id"):
+    if not state.get("member_id"):  # 로그인을 안하면 주문 내역 조회 불가
         return {
             "action": "MARKET_SERVICE_ERROR",
             "response": "주문 내역은 본인 확인을 하신 뒤에 볼 수 있어요."
         }
 
-    data = fetch_my_market_requests(session_token)
+    data = fetch_my_market_requests(session_token)  # 장터 주문 내역
 
-    if data.get("success") is False:
+    if data.get("success") is False:  # 주문 내역을 불러오지 못함
         # 실패 안내는 백엔드의 user_sentences 를 그대로 읽어 준다
         return {
             "action": "MARKET_SERVICE_ERROR",
@@ -1469,12 +1470,20 @@ def market_history_node(state: AppState):  # 주문 내역 확인 노드
             )
         }
 
-    visits = [v for v in data.get("visits") or [] if v.get("items")]
+    visits = [v for v in data.get("visits") or [] if v.get("items")]  # 방문: 주문/신청 내역
 
-    if not visits:
+    # [AI 추가] 261112 화면 신청내역(pickThisNextVisits)처럼 오늘(한국 날짜) 이후 방문만 읽는다. 지난 방문은 뺀다.
+    # 서버는 최근 방문일부터(내림차순) 주므로, 화면 탭 순서(이번 방문 → 다음 방문)대로 가까운 날부터 다시 정렬한다
+    today = now_kst().date()
+    visits = sorted(
+        (v for v in visits if (day := _visit_day(v)) is not None and day >= today),
+        key=_visit_day,
+    )
+
+    if not visits:  # 오늘 이후로 주문/신청 내역 없으면 그냥 표시안하는 것이니
         return {
             "action": "MARKET_HISTORY_EMPTY",
-            "response": "아직 장터에 주문하신 내역이 없어요."
+            "response": "이번 방문에 신청하신 물건이 없어요."  # [AI 수정] 261112 "아직 장터에 주문하신 내역이 없어요." -> "이번 방문에 신청하신 물건이 없어요.
         }
 
     # 단위(판·팩 등)는 상품 목록의 spec_package 로 찾는다. 못 불러오면 "개"로 읽는다.
@@ -1485,7 +1494,7 @@ def market_history_node(state: AppState):  # 주문 내역 확인 노드
     lines = ["장터 주문 내역이에요."]
     has_extra = False  # 별도 물품이 하나라도 있으면 마지막에 화면과 같은 안내를 한 번 읽는다 [AI 추가] 260930
 
-    for visit in visits:
+    for visit in visits:  # 모든 방문 내역
         header = _visit_date_text(visit.get("visit_date")) + " 방문"
         details = [
             x for x in [
@@ -1538,7 +1547,8 @@ def market_history_node(state: AppState):  # 주문 내역 확인 노드
 
     return {
         "action": "OPEN_MARKET_HISTORY",
-        "response": "\n".join(lines)
+        "response": "\n".join(lines),
+        "speech": [lines[0]],  # [AI 추가] 261112 목록은 화면(신청내역)에 보이므로 소리로는 첫 문장("장터 주문 내역이에요.")만 읽는다
     }
 
 
