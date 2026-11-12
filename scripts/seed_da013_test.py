@@ -368,7 +368,7 @@ async def main(cases: list[str]) -> None:
     async with SessionLocal() as s:
         await reset_base(s)
         await load_base(s)
-        print(f"기본 fixtures 적재 완료 (마을 1 · 단말 1 · 주민 3 · 관리자 3 · 공지 3 · 품앗이 3 · "
+        print(f"기본 fixtures 적재 완료 (마을 1 · 단말 1 · 주민 3 · 관리자 3 · 공지 3 · 품앗이 4 · "
               f"상품 5 · 방문 2 · 공통 지원 1건)")
         print(f"  X-Kiosk-Key: {KIOSK_KEY}")
         print(f"  주민 로그인: 전화번호/PIN — 주민가 {TEST_PHONES['g4_a']}/4826, "
