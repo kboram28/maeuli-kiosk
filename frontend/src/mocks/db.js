@@ -475,6 +475,35 @@ export const welfarePrograms = [
     contact_phone: null,
     as_of: day(-7),
   },
+  // 왜(11/12 PM 확정 「W-02 온라인 신청 표기」): 실제 원문(영암 복지 API) 그대로 — 긴 링크·○ 머리표·빈 줄.
+  //   화면에서 「온라인 신청 - 정부24 (www.gov.kr)」·「방문 신청 - …」 두 항목으로 보이는지 확인용.
+  {
+    program_id: 'PG-605', title: '출산장려금 지원',
+    application_start: null,
+    application_end: null,
+    application_period_text: '상시신청',
+    contact_place: null,
+    required_documents: '출산서비스 통합처리 신청서',
+    target_summary: '○ 지원대상 : 신생아의 출생일 또는 입양일을 기준으로 부 또는 모의 주민등록이 영암군에 등록되어 있는 가구',
+    how_to_apply: '○ 온라인 신청 \r\n - https://www.gov.kr/portal/onestopSvc/happyBirth\r\n\r\n○ 방문 신청\r\n - 주민센터 : 거주지 관할 읍면동 주민센터에 방문 신청',
+    contact_org: '전남광주통합특별시 영암군 보건소 보건소',
+    contact_phone: '061-470-6540',
+    as_of: day(-3),
+  },
+  // 왜(11/12): 「방문 신청 - 주민센터 : …」처럼 쌍점이 남던 실제 원문 확인용 → 「방문 신청 - 해당 과 및 …」
+  {
+    program_id: 'PG-606', title: '농번기 마을공동급식 지원',
+    application_start: null,
+    application_end: null,
+    application_period_text: '사업신청 안내 시( 2~3월)',
+    contact_place: null,
+    required_documents: '사업신청서, 조리원보건증',
+    target_summary: '○ 영암군 관내 마을',
+    how_to_apply: '○ 방문 신청\r\n - 주민센터 : 해당 과 및 읍면 문의 및 해당 읍면 방문하여 신청접수',
+    contact_org: '전남광주통합특별시 영암군 농업정책과',
+    contact_phone: '061-470-2813',
+    as_of: day(-3),
+  },
 ];
 
 // ── 세션 저장소 (메모리) ─────────────────────────────────────────────────────

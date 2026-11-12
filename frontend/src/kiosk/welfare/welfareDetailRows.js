@@ -1,5 +1,6 @@
 import { toKoreanDate } from '../../helpFormat';
 import { deadlineLine, guideText } from '../detailText';
+import { applyMethodText, targetText } from './applyText'; // 왜(11/12 PM 확정): 긴 링크 → 사이트 이름, 머리표·머리말 정리
 
 function periodText(start, end) {
   const from = start ? toKoreanDate(start) : '';
@@ -27,9 +28,9 @@ export function welfareDetailRows(item) {
   return [
     { label: '신청 기간', value: applicationPeriod(item) },
     { label: '어디', value: guideText(item?.contact_place) },
-    { label: '대상', value: guideText(item?.target_summary) },
+    { label: '대상', value: guideText(targetText(item?.target_summary)) }, // 「○ 지원대상 :」 머리말 뗌
     { label: '준비', value: guideText(item?.required_documents) },
-    { label: '신청', value: guideText(item?.how_to_apply) },
+    { label: '신청', value: guideText(applyMethodText(item?.how_to_apply)) }, // 온라인·방문 신청을 각각 한 항목으로
     { label: '문의', value: inquiryText(item) },
   ];
 }
