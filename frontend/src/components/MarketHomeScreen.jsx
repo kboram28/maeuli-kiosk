@@ -78,6 +78,7 @@ import MarketStateCard from './MarketStateCard';
 import PhotoShell from './PhotoShell';
 import { PhotoSteps } from './PhotoSteps';
 import MarketQtyNotice from './MarketQtyNotice';
+import MarketNoticeCard from './MarketNoticeCard'; // 11/12 큰글씨 확인 카드 (S-24-C 주문 정말 취소)
 import SaveFailedPopup from './SaveFailedPopup';
 
 const SCREENS = {
@@ -733,14 +734,17 @@ function CancelPickModal({ rows, page, busy, onPage, onPick, onClose }) {
             >
               <span className="market-cancel-pick-no">{row.no}</span>
               <span className="market-cancel-pick-copy">
-                <AccessibleText as="span" className="market-cancel-pick-visit">{row.visitLabel}</AccessibleText>
+                {/* 왜(11/12 S-24p): 어르신이 고르는 기준은 물건 이름 → 번호·이름이 먼저 보이게 이름을 위로 */}
                 <AccessibleText as="span" className="market-cancel-pick-item">{row.itemLabel}</AccessibleText>
+                <AccessibleText as="span" className="market-cancel-pick-visit">{row.visitLabel}</AccessibleText>
               </span>
               <AccessibleText as="span" className="market-cancel-pick-amount">{row.amountLabel}</AccessibleText>
             </button>
           ))}
         </div>
-        {/* 왜: 한 쪽뿐이면 CartPager는 안 그린다. 56px 자리는 비워 두어 [닫기]가 여러 쪽일 때와 같은 자리에 있게 한다. */}
+        {/* 왜: 줄이 4개보다 적어도 쪽 넘김·[닫기]가 움직이지 않게 빈칸을 둔다 (11/12 큰글씨) */}
+        <div className="market-cancel-pick-grow" aria-hidden="true" />
+        {/* 왜: 한 쪽뿐이면 CartPager는 안 그린다. 높이 100 자리는 비워 두어 [닫기]가 여러 쪽일 때와 같은 자리에 있게 한다(11/01). */}
         <div className="market-cancel-pick-pager">
           <CartPager page={view.page} count={view.count} onPage={onPage} />
         </div>
@@ -2260,6 +2264,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                   name={catalogTitle(cartRemove.product)}
                   quantity={cartRemove.quantity}
                   hint="장바구니에서 빠져요"
+                  big // 11/12 큰글씨 카드 (Figma S-20x)
                   busy={busy}
                   onCancel={() => setCartRemove(null)}
                   onConfirm={() => {
@@ -2367,14 +2372,16 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
           {mode === 'done' ? (
             <div className="market-order-layer">
               {/* D-05 신청완료. Figma 2347:38129 */}
+              {/* 11/12 큰글씨 (Figma S-23): 완료 표시를 맨 위 가운데로, 방문일은 청록 띠, [내 주문 보기]가 다음 할 일(청록) */}
               <div className="market-done-card" role="dialog" aria-modal="true" aria-labelledby="market-done-title">
+                <img className="market-done-mark" src={doneMark} alt="" />
                 <AccessibleText id="market-done-title" className="market-done-title">주문이 접수되었어요</AccessibleText>
                 <AccessibleText className="market-done-count">{doneNote}</AccessibleText>
                 {doneVisit ? <span className="market-done-badge">{doneVisit}</span> : null}
-                <img className="market-done-mark" src={doneMark} alt="" />
-                <AccessibleText className="market-done-price">가격은 조금 달라질 수 있어요.</AccessibleText>
+                <AccessibleText className="market-done-price">가격은 조금 달라질 수 있어요</AccessibleText>
                 <div className="market-done-actions">
-                  <HelpPress className="market-done-btn" label="내 주문 보기" onActivate={() => goToScreen('D-06')} />
+                  {/* 왜: 흐름상 다음 단계가 신청내역 확인이라 [내 주문 보기]를 청록으로 (11/06 흐름) */}
+                  <HelpPress className="market-done-btn is-main" label="내 주문 보기" onActivate={() => goToScreen('D-06')} />
                   <HelpPress className="market-done-btn market-done-btn--next" label="더 주문하기" onActivate={() => goToScreen('D-01')} />
                 </div>
               </div>
@@ -2425,69 +2432,58 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 />
               ) : null}
               {aiCancel ? (
-                <div className="home-modal-layer" role="presentation">
-                  {/* 왜: 확인 팝업은 듣지 않는다(data-voice-allowed 없음). 대신 동그라미는 보인다(data-keyword-icon, 11/03) */}
-                  <div
-                    className="home-modal market-cancel-modal"
-                    data-geometry-lock
-                    data-keyword-icon
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="market-cancel-title"
-                  >
-                    <AccessibleText id="market-cancel-title" className="home-modal-title">이 주문을 정말 취소할까요?</AccessibleText>
-                    <div className="market-cancel-lines">
-                      {/* 왜: 날짜로 목록을 다시 찾지 않고, 검증 때 고정한 표시값만 보여 준다 */}
-                      <AccessibleText>{aiCancel.visit}</AccessibleText>
-                      <AccessibleText>{aiCancel.item}</AccessibleText>
-                      <AccessibleText>{aiCancel.amountLabel}</AccessibleText>
-                    </div>
-                    <AccessibleText className="home-modal-caption">취소하면 목록에서 빠져요</AccessibleText>
-                    <div className="common-modal-actions market-cancel-actions">
-                      <HelpPress
-                        className="notice-ghost"
-                        label="아니요"
-                        disabled={aiCancelBusy || historyLoading}
-                        onActivate={() => {
-                          if (aiCancelLockRef.current || aiCancelBusy || historyLoading) return;
-                          aiCancelLockRef.current = true;
-                          setAiCancelBusy(true);
-                          pendingCancelRef.current = null;
-                          clearAiHandoff();
-                          setAiCancel(null);
-                          emit(AI_REPLY, { text: '아니요' });
-                          unlockAiCancel();
-                        }}
-                      />
-                      <HelpPress
-                        className="notice-primary"
-                        label="네, 취소할래요"
-                        disabled={aiCancelBusy || historyLoading}
-                        onActivate={() => {
-                          const gate = canSendCancelYes({
-                            locked: aiCancelLockRef.current,
-                            busy: aiCancelBusy,
-                            loading: historyLoading,
-                            aiCancel,
-                            requestGroups: requests,
-                          });
-                          if (!gate.ok) {
-                            if (gate.reason === 'MISMATCH') {
-                              setAiCancel(null);
-                              clearAiHandoff();
-                              failAiCancel('신청 내용이 바뀌었어요. 다시 확인해 주세요.');
-                              setReloadKey((key) => key + 1);
-                            }
-                            return;
+                // 11/12 큰글씨 카드 (Figma S-24-C). 잠금·음성 처리는 예전 그대로.
+                // 왜: 확인 팝업은 듣지 않는다(data-voice-allowed 없음). 대신 동그라미는 보인다(data-keyword-icon, 11/03)
+                <MarketNoticeCard
+                  title="이 주문을 정말 취소할까요?"
+                  titleId="market-cancel-title"
+                  // 왜: 날짜로 목록을 다시 찾지 않고, 검증 때 고정한 표시값만 보여 준다. 방문·물건 한 줄, 금액 다음 줄
+                  body={[[aiCancel.visit, aiCancel.item].filter(Boolean).join(' · '), aiCancel.amountLabel].filter(Boolean).join('\n')}
+                  caption="취소하면 목록에서 빠져요"
+                  dialogProps={{ 'data-keyword-icon': '' }}
+                  actions={[
+                    {
+                      label: '아니요',
+                      disabled: aiCancelBusy || historyLoading,
+                      onActivate: () => {
+                        if (aiCancelLockRef.current || aiCancelBusy || historyLoading) return;
+                        aiCancelLockRef.current = true;
+                        setAiCancelBusy(true);
+                        pendingCancelRef.current = null;
+                        clearAiHandoff();
+                        setAiCancel(null);
+                        emit(AI_REPLY, { text: '아니요' });
+                        unlockAiCancel();
+                      },
+                    },
+                    {
+                      label: '네, 취소할래요',
+                      main: true,
+                      disabled: aiCancelBusy || historyLoading,
+                      onActivate: () => {
+                        const gate = canSendCancelYes({
+                          locked: aiCancelLockRef.current,
+                          busy: aiCancelBusy,
+                          loading: historyLoading,
+                          aiCancel,
+                          requestGroups: requests,
+                        });
+                        if (!gate.ok) {
+                          if (gate.reason === 'MISMATCH') {
+                            setAiCancel(null);
+                            clearAiHandoff();
+                            failAiCancel('신청 내용이 바뀌었어요. 다시 확인해 주세요.');
+                            setReloadKey((key) => key + 1);
                           }
-                          aiCancelLockRef.current = true;
-                          setAiCancelBusy(true);
-                          emit(AI_REPLY, { text: '네, 취소할래요' });
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
+                          return;
+                        }
+                        aiCancelLockRef.current = true;
+                        setAiCancelBusy(true);
+                        emit(AI_REPLY, { text: '네, 취소할래요' });
+                      },
+                    },
+                  ]}
+                />
               ) : null}
             </>
           ) : null}
@@ -2498,6 +2494,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             checking={Boolean(saveFail?.checking)}
             onCheck={recheckOrder}
             onLater={closeSaveFail}
+            variant="market" // 11/12 큰글씨 카드 (Figma S-22s) — 품앗이 화면은 옛 모양 그대로
           />
           {/* 왜: 수량 저장만의 확인 팝업. 주문 확정 팝업과 같은 문구를 쓰되 상태는 따로 둔다. */}
           <SaveFailedPopup
@@ -2505,6 +2502,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             checking={Boolean(cartSaveFail?.checking)}
             onCheck={recheckCartQty}
             onLater={closeCartSaveFail}
+            variant="market"
           />
           <MarketQtyNotice
             open={Boolean(qtyNotice) && !cartSaveFail}

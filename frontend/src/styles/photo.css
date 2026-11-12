@@ -5626,16 +5626,7 @@ button.my-card-open {
   left: 495px;
 }
 
-.market-done-btn::before {
-  content: "";
-  position: absolute;
-  top: 4px;
-  left: 11px;
-  width: 384px;
-  height: 5px;
-  background: rgba(255, 255, 255, 0.8);
-  pointer-events: none;
-}
+/* 왜: 11/12 — 버튼 위 흰 막대(위쪽 하이라이트)는 줄이 그어진 것처럼만 보여 지운다 (Figma 레이어도 삭제) */
 
 .photo-shell .market-done-btn span {
   font-size: 34px;
@@ -7753,6 +7744,7 @@ body[data-ending='1'] * { pointer-events: none !important; }
 .photo-shell .market-order-card .market-order-each {
   display: block;
   margin-top: 2px;
+  text-align: left; /* 왜(11/12 검수): 옛 표 규칙(.market-order-row 2번째 칸 가운데)이 이 줄에 걸려서 막는다 */
   color: #50605a;
   font-size: 32px;
   font-weight: 400;
@@ -7769,7 +7761,8 @@ body[data-ending='1'] * { pointer-events: none !important; }
 }
 .photo-shell .market-order-card .market-order-qty { width: 110px; }
 .photo-shell .market-order-card .market-order-won { width: 240px; }
-.photo-shell .market-order-card .market-order-row .accessible-text:nth-child(2) { text-align: right; }
+/* 왜(11/12 검수): 수량 칸만 오른쪽 정렬 — nth-child(2)로 잡으면 이름 칸 안 「개당」 줄에도 걸렸다 */
+.photo-shell .market-order-card .market-order-qty { text-align: right; }
 .photo-shell .market-order-card .market-order-pager-slot { height: 100px; }
 /* 왜: 있을 때만 빈칸이 줄어 버튼이 밀리지 않게 띠 바로 위에 둔다 */
 .photo-shell .market-order-card .market-order-error {
@@ -7841,3 +7834,334 @@ body[data-ending='1'] * { pointer-events: none !important; }
 .photo-shell .market-order-card .market-order-no span,
 .photo-shell .market-order-card .market-order-yes span { font-size: 40px; font-weight: 700; line-height: 48px; }
 .photo-shell .market-order-card .market-order-yes span { color: #fff; }
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   공동구매 확인·안내창 9장 — 11/12 큰글씨 (Figma 07 ⑧ S-20x·S-22d·S-22v·S-22s·S-24-C·S-23·S-24p·p2·p1)
+   왜: 물품 고르기·장바구니·주문 확인은 큰글씨(제목 56 · 본문 40 · 버튼 416×110)인데
+       그 위에 뜨는 확인·안내창은 옛 공통 팝업(본문 28 · 버튼 408×72)이라 한 흐름에서 크기가 들쭉날쭉했다.
+       기준은 MarketStateCard(빈 분류·불러오기 실패, S-19e). 버튼 위 흰 막대는 넣지 않는다.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── A. 상태 안내 카드 (MarketNoticeCard) — 공동구매에서만 쓰는 클래스라 다른 화면에 안 걸린다 */
+.mk-notice-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 7; /* 왜: 장바구니 층(5)·수량 저장 팝업 층(6) 위, 사용시간 끝남(8) 아래 */
+  pointer-events: auto; /* 왜: 공통 흐림 층은 클릭을 넘기지 않는다. 카드 안 버튼은 눌려야 한다 */
+}
+.mk-notice-scrim {
+  /* 왜: 공동구매 흐림막과 같은 자리 — 화면 0,258 · 1080×1370 */
+  position: absolute;
+  left: 0;
+  top: 258px;
+  width: 1080px;
+  height: 1370px;
+  background: var(--popup-dim-bg);
+  backdrop-filter: blur(var(--popup-dim-blur));
+}
+.mk-notice-card {
+  /* 왜: 화면 x64 · y640 · 폭 952, 높이는 내용만큼 (문구 길이가 달라도 빈칸이 생기지 않게) */
+  position: absolute;
+  left: 64px;
+  top: 640px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  width: 952px;
+  padding: 64px 48px 56px;
+  border: 1px solid #bfd6c9;
+  border-radius: 32px;
+  background: rgba(247, 251, 245, 0.98);
+  box-shadow: 0 8px 28px var(--c-ink-a16);
+}
+.photo-shell .mk-notice-card .accessible-text.mk-notice-title,
+.mk-notice-card .mk-notice-title {
+  width: 856px;
+  max-width: 856px;
+  margin: 0;
+  color: #1b3529;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 78px;
+  text-align: center;
+  word-break: keep-all;
+}
+.photo-shell .mk-notice-card .accessible-text.mk-notice-body,
+.mk-notice-card .mk-notice-body {
+  width: 856px;
+  max-width: 856px;
+  margin: 32px 0 0;
+  color: #1b3529;
+  font-size: 40px;
+  font-weight: 400;
+  line-height: 50px;
+  text-align: center;
+  white-space: pre-line; /* 왜: 「이름 · 2개」 줄과 안내 줄을 줄바꿈 그대로 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.photo-shell .mk-notice-card .accessible-text.mk-notice-caption,
+.mk-notice-card .mk-notice-caption {
+  width: 856px;
+  max-width: 856px;
+  margin: 16px 0 0;
+  color: #50605a;
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 42px;
+  text-align: center;
+}
+.mk-notice-actions {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin-top: 48px;
+}
+
+/* 버튼 공통 — 확인 카드·주문 접수·취소할 물건 [닫기]가 같이 쓴다 */
+.mk-notice-btn,
+.photo-shell .market-done-card .market-done-btn,
+.photo-shell .market-cancel-pick-card .market-cancel-pick-close.notice-ghost {
+  position: relative;
+  top: auto;
+  left: auto; /* 왜: 옛 완료 버튼은 자리 고정(left 495)이라 그대로 두면 오른쪽 버튼이 카드 밖으로 밀린다 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 416px;
+  height: 110px;
+  min-height: 110px;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 2px solid #1b3529;
+  border-radius: 28px;
+  background: #f7f4f1;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+  color: #1b3529;
+}
+.mk-notice-btn span,
+.photo-shell .market-done-card .market-done-btn span,
+.photo-shell .market-cancel-pick-card .market-cancel-pick-close.notice-ghost span {
+  color: inherit;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 48px;
+}
+/* 다음 할 일 버튼 = 진한 청록 */
+.mk-notice-btn.is-main,
+.photo-shell .market-done-card .market-done-btn.is-main {
+  border-color: #064b57;
+  background: #064b57;
+  color: #fff;
+}
+.mk-notice-btn.is-pressed,
+.photo-shell .market-done-card .market-done-btn.is-pressed,
+.photo-shell .market-cancel-pick-card .market-cancel-pick-close.notice-ghost.is-pressed {
+  transform: translateY(4px);
+  box-shadow: 0 4px 0 rgba(27, 53, 41, 0.35);
+}
+.mk-notice-btn:disabled {
+  opacity: 0.5;
+}
+
+/* ── B. S-23 주문 접수 완료 — 흐림막(top 258) 안이라 화면 y520 = top 262. 위에서부터 차례로 쌓는다 */
+.photo-shell .market-done-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  top: 262px;
+  height: auto;
+  padding: 64px 48px 56px;
+  overflow: visible;
+  box-shadow: 0 8px 28px var(--c-ink-a16);
+}
+.photo-shell .market-done-card > * {
+  position: static; /* 왜: 옛 카드는 자리 고정(absolute)이라 순서를 바꿀 수 없었다 */
+  flex-shrink: 0;
+}
+.photo-shell .market-done-card .market-done-mark {
+  width: 140px;
+  height: 140px;
+}
+.photo-shell .market-done-card .market-done-title {
+  width: 856px;
+  margin: 24px 0 0;
+  color: #1b3529;
+  font-size: 56px;
+  line-height: 78px;
+  text-align: center;
+}
+.photo-shell .market-done-card .market-done-count {
+  width: 856px;
+  margin: 24px 0 0;
+  color: #1b3529;
+  font-size: 40px;
+  font-weight: 400;
+  line-height: 50px;
+  text-align: center;
+  white-space: normal;
+  word-break: keep-all;
+}
+.photo-shell .market-done-card .market-done-badge {
+  /* 왜: 방문일은 받을 날이라 눈에 띄게 청록 띠 (장바구니 합계 띠와 같은 색) */
+  width: auto;
+  height: auto;
+  margin-top: 28px;
+  padding: 20px 40px;
+  border-radius: 28px;
+  background: #064b57;
+  color: #fff;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 50px;
+}
+.photo-shell .market-done-card .market-done-price {
+  width: 856px;
+  margin: 20px 0 0;
+  color: #50605a;
+  font-size: 32px;
+  line-height: 40px;
+}
+.photo-shell .market-done-card .market-done-actions {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  width: auto;
+  height: auto;
+  margin-top: 48px;
+}
+
+/* ── C. S-24p·p2·p1 어느 물건을 취소할까요? — 장바구니·주문 확인과 같은 자리 (화면 64,466 = 흐림막 안 top 208 · 952×1110) */
+.photo-shell .market-cancel-pick-card {
+  display: flex;
+  flex-direction: column;
+  top: 208px;
+  height: 1110px;
+  padding: 40px 48px 44px;
+  overflow: visible;
+  border-radius: 32px;
+  box-shadow: 0 8px 28px var(--c-ink-a16);
+}
+.photo-shell .market-cancel-pick-card > * {
+  position: static;
+  flex-shrink: 0;
+  top: auto;
+  left: auto;
+}
+.photo-shell .market-cancel-pick-card .market-cancel-pick-title {
+  width: 856px;
+  color: #1b3529;
+  font-size: 56px;
+  line-height: 78px;
+}
+.photo-shell .market-cancel-pick-card .market-cancel-pick-guide {
+  width: 856px;
+  margin-top: 8px;
+  color: #50605a;
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 42px;
+}
+.photo-shell .market-cancel-pick-card .market-cancel-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: auto;
+  margin-top: 24px;
+}
+.photo-shell .market-cancel-pick-card .market-cancel-pick-row {
+  /* 왜: 줄을 눌러 고르므로 밝은 버튼 모양 (테두리·아래 그림자) */
+  grid-template-columns: 72px 1fr auto;
+  column-gap: 20px;
+  height: 112px;
+  padding: 0 28px 0 20px;
+  border: 2px solid #1b3529;
+  border-radius: 28px;
+  background: #f7f4f1;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+}
+.photo-shell .market-cancel-pick-card .market-cancel-pick-row:active {
+  transform: translateY(4px);
+  box-shadow: 0 4px 0 rgba(27, 53, 41, 0.35);
+}
+.photo-shell .market-cancel-pick-card .market-cancel-pick-copy {
+  gap: 4px;
+}
+.photo-shell .market-cancel-pick-card .market-cancel-pick-item {
+  overflow: hidden;
+  color: #1b3529;
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 50px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.photo-shell .market-cancel-pick-card .market-cancel-pick-visit {
+  color: #50605a;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 38px;
+}
+.photo-shell .market-cancel-pick-card .market-cancel-pick-amount {
+  color: #1b3529;
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 50px;
+  white-space: nowrap;
+}
+.photo-shell .market-cancel-pick-card .market-cancel-pick-grow {
+  flex: 1 1 auto; /* 왜: 줄이 4개보다 적어도 쪽 넘김·[닫기] 자리가 그대로 */
+  min-height: 0;
+}
+.photo-shell .market-cancel-pick-card .market-cancel-pick-pager {
+  /* 11/01 결정: 한 쪽뿐이면 버튼은 숨기고 높이 100 자리만 비워 둔다 */
+  width: 856px;
+  height: 100px;
+}
+.photo-shell .market-cancel-pick-card .market-cart-pager {
+  justify-content: space-between;
+  gap: 0;
+  width: 856px;
+  height: 100px;
+  margin: 0;
+}
+.photo-shell .market-cancel-pick-card .market-cart-page {
+  width: 220px;
+  height: 100px;
+  border: 2px solid #1b3529;
+  border-radius: 28px;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+  font-size: 40px;
+  font-weight: 700;
+}
+.photo-shell .market-cancel-pick-card .market-cart-page:disabled {
+  border-color: #d2d4d2;
+  background: #eeeeec;
+  box-shadow: none;
+  color: #aaafac;
+  opacity: 1;
+}
+.photo-shell .market-cancel-pick-card .market-cart-page-now {
+  width: 416px;
+  background: transparent;
+  color: #1b3529;
+  font-size: 40px;
+  font-weight: 700;
+}
+.photo-shell .market-cancel-pick-card .market-cancel-pick-actions {
+  justify-content: center;
+  width: 856px;
+  height: auto;
+  margin-top: 28px;
+}
+
+/* 왜(11/12 검수): D-04 「개당 2,000원」이 이름 아래가 아니라 가운데로 밀려 보였다.
+   위의 「.market-order-row .accessible-text:nth-child(2) → 오른쪽」 규칙이 수량 칸뿐 아니라
+   이름 칸 안 두 번째 줄(개당)에도 걸렸다. 개당 줄만 왼쪽으로 되돌린다. */
+.photo-shell .market-order-card .market-order-copy .market-order-each {
+  text-align: left;
+}
