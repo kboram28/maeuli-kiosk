@@ -71,6 +71,8 @@ services:
       - caddy_config:/config
       # [백엔드 수정] 프론트 빌드 결과(frontend/dist, scripts/build_frontend.sh 로 만듦)를 정적으로 서빙
       - ./frontend/dist:/srv/frontend:ro
+      # [백엔드 추가] 261112 — test.maeuli.kr 전용(카메라 HTTPS 시험). 시험서버 화면(frontend-test/dist) 그대로 서빙
+      - ./frontend-test/dist:/srv/frontend-test:ro
     depends_on: [api]
     restart: unless-stopped
 

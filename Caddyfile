@@ -11,3 +11,17 @@
         file_server
     }
 }
+
+# [백엔드 추가] 261112 — Data 요청: 카메라(얼굴 인식) 시험은 HTTPS가 있어야 브라우저가 허용한다.
+# 시험서버(8002, api-test)는 도메인이 없어 HTTPS가 안 됐어서, 이 주소로 같은 서버의 api-test에
+# 묶어 HTTPS만 따로 받는다(화면·API 둘 다 시험서버 것 그대로, 운영과는 무관).
+test.maeuli.kr {
+    handle /api/* {
+        reverse_proxy api-test:8000
+    }
+    handle {
+        root * /srv/frontend-test
+        try_files {path} /index.html
+        file_server
+    }
+}
