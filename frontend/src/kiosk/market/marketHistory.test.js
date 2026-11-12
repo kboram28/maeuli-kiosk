@@ -380,6 +380,7 @@ describe('지난번 담기 줄', () => {
       ]),
     ], catalog, today);
     expect(got.lines.map((line) => line.product_id)).toEqual(['egg']);
+    expect(got.lines.map((line) => line.name)).not.toContain('두부');
     expect(got.missing).toEqual(['두부']);
   });
 

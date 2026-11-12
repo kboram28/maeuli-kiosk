@@ -4870,20 +4870,12 @@ button.my-card-open {
 }
 
 .market-cart-guide,
-.market-cart-edit,
-.market-cart-repeat {
+.market-cart-edit {
   margin: 0;
   color: #1b3529;
   font-size: 28px;
   font-weight: 500;
   line-height: 40px;
-}
-
-.market-cart-repeat.is-reorder {
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .market-cart-list {
@@ -5502,18 +5494,7 @@ button.my-card-open {
   color: #fff;
 }
 
-.market-order-no::before,
-.market-order-yes::before {
-  content: "";
-  position: absolute;
-  top: 4px;
-  left: 11px;
-  width: 384px;
-  height: 5px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.8);
-  pointer-events: none;
-}
+/* 왜: 11/12 — 밝은 버튼 위 흰 막대는 줄이 그어진 것처럼만 보여 지운다 */
 
 .photo-shell .market-order-no span,
 .photo-shell .market-order-yes span {
@@ -6432,7 +6413,7 @@ body[data-ending='1'] * { pointer-events: none !important; }
 }
 
 .market-cart-popup .market-cart-list {
-  /* 왜: 안내(또는 지난번 담김 줄)와 물건 사이 16 (gap 12 + 4) */
+  /* 왜: 안내와 물건 사이 16 (gap 12 + 4) */
   margin-top: 4px;
 }
 
@@ -7497,3 +7478,366 @@ body[data-ending='1'] * { pointer-events: none !important; }
 .recruit-confirm2-actions { top: 903px; display: flex; gap: 20px; }
 .idle-shell .photo-notice--recruit .recruit-confirm2-actions .recruit-next { position: static; width: 434px; height: 118px; min-height: 118px; font-size: 46px; }
 .idle-shell .photo-notice--recruit .recruit-confirm2-actions .recruit-next.is-light { border: 2px solid #a8c1b6; background: #eaf3ec; color: #074e58; font-size: 42px; }
+
+/* ===== D-02·D-04 장바구니·주문 확인 · 11/12 큰글씨 (Figma 07 S-20·S-20r·S-22·S-22a·S-22b) =====
+   왜: 물품 고르기(D-01)와 한 흐름인데 글씨·버튼만 옛 크기라, 그 블록 값으로 맞춘다. 자리는 화면 64,466 · 952×1110(아래 끝 1576). */
+.photo-shell .market-cart-popup {
+  top: 466px;
+  height: 1110px;
+  gap: 0;
+  padding: 40px 48px 44px;
+  border: 1px solid #bfd6c9;
+  border-radius: 32px;
+  background: rgba(247, 251, 245, 1);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+}
+.photo-shell .market-cart-popup > * { flex-shrink: 0; }
+/* 왜: 물건 수가 달라도 쪽 넘김·합계·버튼이 같은 높이에 온다 */
+.photo-shell .market-cart-popup .market-cart-grow { flex: 1 1 auto; min-height: 0; }
+.photo-shell .market-cart-popup .market-cart-guide {
+  margin-top: 0;
+  color: #50605a;
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 42px;
+}
+.photo-shell .market-cart-popup .market-cart-list { gap: 4px; margin-top: 8px; }
+/* 왜: 물품 고르기 .market-pick-row 와 같은 줄 — 상자 테두리 없이 아래 구분선 */
+.photo-shell .market-cart-popup .market-cart-line.is-big {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 856px;
+  height: 112px;
+  padding: 0 8px 0 16px;
+  border: 0;
+  border-bottom: 2px solid #dee0e3;
+  border-radius: 0;
+  background: transparent;
+}
+.photo-shell .market-cart-popup .market-cart-line.is-big .market-cart-copy {
+  position: static;
+  top: auto;
+  left: auto;
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.photo-shell .market-cart-popup .market-cart-line.is-big .market-cart-name {
+  color: #1b3529;
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 50px;
+}
+.photo-shell .market-cart-popup .market-cart-line.is-big .market-cart-meta { margin-top: 2px; }
+.photo-shell .market-cart-popup .market-cart-line.is-big .market-cart-unit {
+  color: #50605a;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 38px;
+}
+.photo-shell .market-cart-popup .market-cart-line.is-big.is-soldout .market-cart-unit { color: #8a8a8a; }
+.photo-shell .market-cart-popup .market-cart-line.is-big .market-cart-qty {
+  position: static;
+  top: auto;
+  left: auto;
+  flex-shrink: 0;
+  gap: 16px;
+}
+.photo-shell .market-cart-popup .market-cart-line.is-big .market-cart-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 22px;
+  background: #064b57;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+  font-size: 52px;
+  font-weight: 700;
+}
+.photo-shell .market-cart-popup .market-cart-line.is-big .market-cart-step span {
+  color: #fff;
+  font-size: 52px;
+  font-weight: 700;
+  line-height: 52px;
+}
+.photo-shell .market-cart-popup .market-cart-line.is-big .market-cart-count {
+  width: 56px;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 52px;
+}
+.photo-shell .market-cart-popup .market-cart-line.is-big .market-cart-drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 120px;
+  height: 88px;
+  border: 2px solid #1b3529;
+  border-radius: 28px;
+  background: #f7f4f1;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+  color: #1b3529;
+  font-size: 36px;
+  font-weight: 700;
+}
+.photo-shell .market-cart-popup .market-cart-line.is-big .market-cart-drop.is-pressed { transform: translateY(2px); }
+.photo-shell .market-cart-popup .market-cart-pager-slot { height: 100px; }
+.photo-shell .market-cart-popup .market-cart-pager,
+.photo-shell .market-order-card .market-cart-pager {
+  justify-content: space-between;
+  gap: 0;
+  width: 856px;
+  height: 100px;
+  margin: 0;
+}
+.photo-shell .market-cart-popup .market-cart-page,
+.photo-shell .market-order-card .market-cart-page {
+  width: 220px;
+  height: 100px;
+  border: 2px solid #1b3529;
+  border-radius: 28px;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+  font-size: 40px;
+  font-weight: 700;
+}
+.photo-shell .market-cart-popup .market-cart-page:disabled,
+.photo-shell .market-order-card .market-cart-page:disabled {
+  border-color: #d2d4d2;
+  background: #eeeeec;
+  box-shadow: none;
+  color: #aaafac;
+  opacity: 1;
+}
+.photo-shell .market-cart-popup .market-cart-page-now,
+.photo-shell .market-order-card .market-cart-page-now {
+  width: 416px;
+  background: transparent;
+  color: #1b3529;
+  font-size: 40px;
+  font-weight: 700;
+}
+.photo-shell .market-cart-popup .market-cart-sum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: 856px;
+  height: 132px;
+  margin: 0;
+  padding: 16px 32px;
+  border-radius: 28px;
+  background: #064b57;
+  color: #fff;
+}
+.photo-shell .market-cart-popup .market-cart-sum-left,
+.photo-shell .market-cart-popup .market-cart-sum-right {
+  display: flex;
+  flex-direction: column;
+  grid-column: auto;
+  grid-row: auto;
+  margin: 0;
+}
+.photo-shell .market-cart-popup .market-cart-sum-right { align-items: flex-end; }
+.photo-shell .market-cart-popup .market-cart-sum-count {
+  margin: 0;
+  color: #fff;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 52px;
+}
+.photo-shell .market-cart-popup .market-cart-sum-pay,
+.photo-shell .market-cart-popup .market-cart-sum-label {
+  margin: 0;
+  color: #fff;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 38px;
+  text-align: right;
+}
+
+/* 왜(11/12 검수): 「결제는 받을 때 해요」는 왼쪽 「물건 N가지」 아래 줄이라 왼쪽에 붙인다.
+   위 묶음의 right 가 같이 걸려 오른쪽으로 밀려 보였다 (주문 확인 띠와 같게) */
+.photo-shell .market-cart-popup .market-cart-sum-pay {
+  text-align: left;
+}
+.photo-shell .market-cart-popup .market-cart-sum-won {
+  color: #fff;
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 56px;
+}
+.photo-shell .market-cart-popup .market-cart-price-note {
+  margin: 8px 0 0;
+  color: #50605a;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 40px;
+}
+.photo-shell .market-cart-popup .market-cart-actions { gap: 24px; margin-top: 8px; }
+.photo-shell .market-cart-popup .market-cart-back,
+.photo-shell .market-cart-popup .market-cart-next {
+  width: 416px;
+  height: 110px;
+  border: 2px solid #1b3529;
+  font-size: 40px;
+  font-weight: 700;
+}
+.photo-shell .market-cart-popup .market-cart-back span,
+.photo-shell .market-cart-popup .market-cart-next span {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 48px;
+}
+.photo-shell .market-cart-popup .market-cart-next {
+  border-color: #064b57;
+  background: #064b57;
+  color: #fff;
+}
+.photo-shell .market-cart-popup .market-cart-next span { color: #fff; }
+
+/* 왜: 흐림막이 화면 258부터라 카드 top 208 이 화면 466 이다 */
+.photo-shell .market-order-card {
+  display: flex;
+  flex-direction: column;
+  top: 208px;
+  height: 1110px;
+  padding: 40px 48px 44px;
+  background: rgba(247, 251, 245, 1);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+}
+.photo-shell .market-order-card > * { position: static; flex-shrink: 0; }
+.photo-shell .market-order-card .market-order-grow { flex: 1 1 auto; min-height: 0; }
+.photo-shell .market-order-card .market-order-title,
+.photo-shell .market-order-card .market-order-when {
+  position: static;
+  top: auto;
+  left: auto;
+  width: 856px;
+}
+.photo-shell .market-order-card .market-order-when {
+  color: #50605a;
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 42px;
+}
+.photo-shell .market-order-card .market-order-lines {
+  height: auto;
+  width: 856px;
+  margin-top: 8px;
+}
+.photo-shell .market-order-card .market-order-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 856px;
+  height: 112px;
+  padding: 0 8px 0 16px;
+  border: 0;
+  border-bottom: 2px solid #dee0e3;
+}
+.photo-shell .market-order-card .market-order-lines .market-order-row + .market-order-row { margin-top: 4px; }
+.photo-shell .market-order-card .market-order-copy { flex: 1; min-width: 0; }
+.photo-shell .market-order-card .market-order-name {
+  display: block;
+  overflow: hidden;
+  color: #1b3529;
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 50px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.photo-shell .market-order-card .market-order-each {
+  display: block;
+  margin-top: 2px;
+  color: #50605a;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 38px;
+}
+.photo-shell .market-order-card .market-order-qty,
+.photo-shell .market-order-card .market-order-won {
+  flex-shrink: 0;
+  color: #1b3529;
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 50px;
+  text-align: right;
+}
+.photo-shell .market-order-card .market-order-qty { width: 110px; }
+.photo-shell .market-order-card .market-order-won { width: 240px; }
+.photo-shell .market-order-card .market-order-row .accessible-text:nth-child(2) { text-align: right; }
+.photo-shell .market-order-card .market-order-pager-slot { height: 100px; }
+/* 왜: 있을 때만 빈칸이 줄어 버튼이 밀리지 않게 띠 바로 위에 둔다 */
+.photo-shell .market-order-card .market-order-error {
+  position: static;
+  top: auto;
+  left: auto;
+  width: 856px;
+  margin: 0 0 8px;
+  color: #b3540f;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 40px;
+}
+.photo-shell .market-order-card .market-order-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 856px;
+  height: 132px;
+  padding: 16px 32px;
+  border: 0;
+  border-radius: 28px;
+  background: #064b57;
+}
+.photo-shell .market-order-card .market-order-total-left,
+.photo-shell .market-order-card .market-order-total-right { display: flex; flex-direction: column; }
+.photo-shell .market-order-card .market-order-total-right { align-items: flex-end; }
+.photo-shell .market-order-card .market-order-total .accessible-text { color: #fff; line-height: 40px; }
+.photo-shell .market-order-card .market-order-total-count { font-size: 44px; font-weight: 700; line-height: 52px; }
+.photo-shell .market-order-card .market-order-total-pay,
+.photo-shell .market-order-card .market-order-total-label { font-size: 32px; font-weight: 400; line-height: 38px; }
+.photo-shell .market-order-card .market-order-total-won { font-size: 48px; font-weight: 700; line-height: 56px; }
+.photo-shell .market-order-card .market-order-note {
+  position: static;
+  top: auto;
+  left: auto;
+  width: 856px;
+  margin: 8px 0 0;
+  color: #50605a;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 40px;
+}
+.photo-shell .market-order-card .market-order-actions {
+  position: static;
+  top: auto;
+  left: auto;
+  display: flex;
+  gap: 24px;
+  width: 856px;
+  height: 110px;
+  margin-top: 8px;
+}
+.photo-shell .market-order-card .market-order-no,
+.photo-shell .market-order-card .market-order-yes {
+  position: static;
+  left: auto;
+  width: 416px;
+  height: 110px;
+  border: 2px solid #1b3529;
+  border-radius: 28px;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+  font-size: 40px;
+  font-weight: 700;
+  overflow: visible;
+}
+.photo-shell .market-order-card .market-order-no { background: #f7f4f1; color: #1b3529; }
+.photo-shell .market-order-card .market-order-yes { border-color: #064b57; background: #064b57; color: #fff; }
+.photo-shell .market-order-card .market-order-no span,
+.photo-shell .market-order-card .market-order-yes span { font-size: 40px; font-weight: 700; line-height: 48px; }
+.photo-shell .market-order-card .market-order-yes span { color: #fff; }

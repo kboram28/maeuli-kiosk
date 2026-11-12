@@ -834,13 +834,6 @@ function reorderYellowText(plan) {
   return `지난번과 같아요 · ${names.join(' · ')}${rest > 0 ? ` 외 ${rest}가지` : ''}`;
 }
 
-/** 장바구니에 붙는 재주문 질문 한 줄. */
-function reorderLine(note) {
-  const missing = Number(note?.missing) || 0;
-  if (missing > 0) return `지난번 물건 중 ${missing}가지는 이번에 없어요 · 이대로 신청할까요?`;
-  return '지난번 물건을 담았어요 · 이대로 신청할까요?';
-}
-
 function CategoryTile({ item, onPick, empty }) {
   const { pressed, handlers } = usePressFeedback(() => onPick(item.key));
   return (
@@ -954,6 +947,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     //     「장바구니가 아닌 공동구매 화면에 들어옴」 = 장바구니를 떠났다는 뜻이고, 두 번 해도 결과가 같다
     if (mode === 'cart') return;
     const saved = readMarketCart();
+    // 옛 저장값 정리용
     if (!saved.reorderNote) return;
     const next = { ...saved, reorderNote: null };
     saveMarketCart(next);
@@ -2011,7 +2005,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const cartView = pageWindow(lines, cartPage, CART_PAGE_SIZE);
   // 신청 확인도 스크롤 없이, 장바구니와 같이 한 쪽에 4줄만 보여 준다.
   const confirmView = pageWindow(lines, confirmPage, CART_PAGE_SIZE);
-  const cartPriceNote = `가격은 조금 달라질 수 있어요. 결제는 물건을 받을 때 해요.${asOf ? ` ${asOf} 기준` : ''}`;
+  const cartPriceNote = `가격은 조금 달라질 수 있어요${asOf ? ` · ${asOf} 기준` : ''}`;
   useSpokenLines(mode === 'confirm', ['이대로 주문할까요?', confirmSub]);
   useSpokenLines(mode === 'done', ['주문이 접수되었어요', doneNote, doneVisit]);
   // 수량을 바꿀 때는 읽지 않는다. 빼기 확인이 떠 있으면 그 카드가 대신 읽는다.
@@ -2031,7 +2025,6 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       });
       const err = await settleQty();
       if (err) return;
-      updateCart({ reorderNote: { visitDate: reorderPlan.visitDate, missing: reorderPlan.missing.length } });
       await openCart();
     } finally {
       reorderBusyRef.current = false;
@@ -2039,19 +2032,10 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     }
   };
   const { pressed: reorderPressed, handlers: reorderHandlers } = usePressFeedback(reorderLast);
-  // 왜: 「담은 물건이 없어요」 위에 「이대로 신청할까요?」가 남는다
-  const showReorderAsk = Boolean(cart.reorderNote) && lines.length > 0;
-  const cartSpeech = showReorderAsk
-    ? [
-      '지난번 물건을 담았어요',
-      Number(cart.reorderNote.missing) > 0 ? `${cart.reorderNote.missing}가지는 이번에 없어요` : null,
-      `물건 ${lines.length}가지, 총 예상 금액 ${formatWon(totals.amount)}`,
-      '이대로 신청할까요?',
-    ].filter(Boolean)
-    : [
-      '장바구니',
-      `물건 ${lines.length}가지, 총 예상 금액 ${formatWon(totals.amount)}`,
-    ];
+  const cartSpeech = [
+    '장바구니',
+    `물건 ${lines.length}가지, 총 예상 금액 ${formatWon(totals.amount)}`,
+  ];
   useSpokenLines(mode === 'cart' && !cartRemove, cartSpeech);
   const catalogEmpty = mode === 'catalog' && loaded && !failed && isCatalogEmpty(products);
   // 11/09 A안: 신청 받는 방문이 없으면(마감 지남·서버가 닫음) 고르기 대신 마감 안내 창을 띄운다.
@@ -2218,39 +2202,27 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               <div className="market-cart-popup" role="dialog" aria-modal="true" aria-label="장바구니" data-voice-allowed>
                 <AccessibleText className="market-cart-title">장바구니</AccessibleText>
                 {guide ? <AccessibleText className="market-cart-guide">{guide}</AccessibleText> : null}
-                {/* 왜: 담지도 않았는데 글자만 찍어 담긴 것처럼 보였다(11/04 확인) */}
-                {showReorderAsk ? <AccessibleText className="market-cart-repeat is-reorder">{reorderLine(cart.reorderNote)}</AccessibleText> : null}
                 {lines.length === 0 ? (
                   <div className="market-cart-empty">
                     <AccessibleText className="market-cart-empty-title">담은 물건이 없어요</AccessibleText>
                     <HelpPress className="market-cart-empty-go" label="물건 고르러 가기" onActivate={() => goToScreen('D-01')} />
                   </div>
                 ) : (
-                  <>
-                    <div className="market-cart-list">
-                      {cartView.items.map((line) => (
-                        <MarketLineCard
-                          key={line.product.product_id}
-                          name={catalogTitle(line.product)}
-                          unitPrice={line.unit}
-                          quantity={line.quantity}
-                          busy={busy}
-                          onChange={(next) => setQty(line.product.product_id, next)}
-                          onRemove={() => setCartRemove(line)}
-                        />
-                      ))}
-                    </div>
-                    <CartPager page={cartView.page} count={cartView.count} onPage={setCartPage} />
-                  </>
-                )}
-                <div className="market-cart-sum">
-                  <AccessibleText className="market-cart-sum-left">{`물건 ${lines.length}가지 · 총 ${cartPieces}개`}</AccessibleText>
-                  <div className="market-cart-sum-right">
-                    <AccessibleText className="market-cart-sum-label">총 예상 금액</AccessibleText>
-                    <AccessibleText className="market-cart-sum-won">{formatWon(totals.amount)}</AccessibleText>
+                  <div className="market-cart-list">
+                    {cartView.items.map((line) => (
+                      <MarketLineCard
+                        key={line.product.product_id}
+                        size="big"
+                        name={catalogTitle(line.product)}
+                        unitPrice={line.unit}
+                        quantity={line.quantity}
+                        busy={busy}
+                        onChange={(next) => setQty(line.product.product_id, next)}
+                        onRemove={() => setCartRemove(line)}
+                      />
+                    ))}
                   </div>
-                  <AccessibleText className="market-cart-sum-note">{cartPriceNote}</AccessibleText>
-                </div>
+                )}
                 {/* 10/27 스위치 — 꺼지면 6fc8a00 과 같음. extraLabel 이 비어 칩을 안 그린다. */}
                 {extraLabel ? (
                   <div className="market-chip-row">
@@ -2258,6 +2230,25 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                     <AccessibleText className="market-chip-note">가격은 나중에 정해져요</AccessibleText>
                   </div>
                 ) : null}
+                {/* 왜: 물건 수가 달라도 쪽 넘김·합계·버튼이 같은 높이에 오게 빈칸이 늘어난다 */}
+                <div className="market-cart-grow" />
+                {/* 왜: 한 쪽뿐이면 넘김 버튼은 안 그리되 높이 100 자리는 비워 둔다 */}
+                {lines.length > 0 ? (
+                  <div className="market-cart-pager-slot">
+                    <CartPager page={cartView.page} count={cartView.count} onPage={setCartPage} />
+                  </div>
+                ) : null}
+                <div className="market-cart-sum">
+                  <div className="market-cart-sum-left">
+                    <AccessibleText className="market-cart-sum-count">{`물건 ${lines.length}가지 · 총 ${cartPieces}개`}</AccessibleText>
+                    <AccessibleText className="market-cart-sum-pay">결제는 받을 때 해요</AccessibleText>
+                  </div>
+                  <div className="market-cart-sum-right">
+                    <AccessibleText className="market-cart-sum-label">총 예상</AccessibleText>
+                    <AccessibleText className="market-cart-sum-won">{formatWon(totals.amount)}</AccessibleText>
+                  </div>
+                </div>
+                <AccessibleText className="market-cart-price-note">{cartPriceNote}</AccessibleText>
                 {error && mode === 'cart' ? <AccessibleText className="help-error">{error}</AccessibleText> : null}
                 <div className="market-cart-actions">
                   <HelpPress className="market-cart-back" label="계속 고르기" onActivate={() => goToScreen('D-01')} />
@@ -2325,41 +2316,46 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               >
                 <AccessibleText id="market-order-title" className="market-order-title">이대로 주문할까요?</AccessibleText>
                 {confirmWhen ? <AccessibleText className="market-order-when">{confirmWhen}</AccessibleText> : null}
-                <div className="market-order-stack">
-                  <div className="market-order-table">
-                    <div className="market-order-head">
-                      <AccessibleText as="span">상품</AccessibleText>
-                      <AccessibleText as="span">수량</AccessibleText>
-                      <AccessibleText as="span">금액</AccessibleText>
+                <div className="market-order-lines">
+                  {confirmView.items.map((line) => (
+                    <div className="market-order-row" key={line.product.product_id}>
+                      <div className="market-order-copy">
+                        <AccessibleText as="span" className="market-order-name">{catalogTitle(line.product)}</AccessibleText>
+                        {/* 왜: 1개면 오른쪽 금액과 같은 값이 두 번 보여 개당 줄을 뺀다 */}
+                        {line.quantity >= 2 && line.unit != null ? (
+                          <AccessibleText as="span" className="market-order-each">{`개당 ${formatWon(line.unit)}`}</AccessibleText>
+                        ) : null}
+                      </div>
+                      <AccessibleText as="span" className="market-order-qty">{`${line.quantity}개`}</AccessibleText>
+                      <AccessibleText as="span" className="market-order-won">{formatWon(line.amount)}</AccessibleText>
                     </div>
-                    <div className="market-order-lines">
-                      {confirmView.items.map((line) => (
-                        <div className="market-order-row" key={line.product.product_id}>
-                          <AccessibleText as="span">{catalogTitle(line.product)}</AccessibleText>
-                          <AccessibleText as="span">{String(line.quantity)}</AccessibleText>
-                          <AccessibleText as="span">{formatWon(line.amount)}</AccessibleText>
-                        </div>
-                      ))}
-                      {/* 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 확인 카드의 별도 물품을 안 그린다. */}
-                      {extraLabel && confirmView.page >= confirmView.count - 1 ? (
-                        <div className="market-order-extra">
-                          <AccessibleText as="span">{`별도 물품 1건 · ${[extraLabel, memo && memo !== extraLabel ? memo : ''].filter(Boolean).join(' · ')}`}</AccessibleText>
-                          <AccessibleText as="span">가격은 나중에 정해져요 · 합계에서 빠져요</AccessibleText>
-                        </div>
-                      ) : null}
+                  ))}
+                  {/* 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 확인 카드의 별도 물품을 안 그린다. */}
+                  {extraLabel && confirmView.page >= confirmView.count - 1 ? (
+                    <div className="market-order-extra">
+                      <AccessibleText as="span">{`별도 물품 1건 · ${[extraLabel, memo && memo !== extraLabel ? memo : ''].filter(Boolean).join(' · ')}`}</AccessibleText>
+                      <AccessibleText as="span">가격은 나중에 정해져요 · 합계에서 빠져요</AccessibleText>
                     </div>
-                    <div className="market-order-total">
-                      <AccessibleText as="span">총 예상금액</AccessibleText>
-                      <AccessibleText as="span">{formatWon(totals.amount)}</AccessibleText>
-                    </div>
+                  ) : null}
+                </div>
+                {/* 왜: 물건 수가 달라도 쪽 넘김·합계·버튼이 같은 높이에 오게 빈칸이 늘어난다 */}
+                <div className="market-order-grow" />
+                {/* 10/29 쪽 넘김 자리 고정 — 한 쪽뿐이라 버튼이 없어도 높이 100 자리는 비워 둔다. */}
+                <div className="market-order-pager-slot">
+                  <CartPager page={confirmView.page} count={confirmView.count} onPage={setConfirmPage} />
+                </div>
+                {error ? <AccessibleText className="market-order-error">{error}</AccessibleText> : null}
+                <div className="market-order-total">
+                  <div className="market-order-total-left">
+                    <AccessibleText as="span" className="market-order-total-count">{`물건 ${lines.length}가지 · 총 ${cartPieces}개`}</AccessibleText>
+                    <AccessibleText as="span" className="market-order-total-pay">결제는 받을 때 마트에서 해요</AccessibleText>
                   </div>
-                  {/* 10/29 쪽 넘김 자리 고정 — 한 쪽뿐이라 버튼이 없어도 자리는 비워 둔다. */}
-                  <div className="market-order-pager-slot">
-                    <CartPager page={confirmView.page} count={confirmView.count} onPage={setConfirmPage} />
+                  <div className="market-order-total-right">
+                    <AccessibleText as="span" className="market-order-total-label">총 예상</AccessibleText>
+                    <AccessibleText as="span" className="market-order-total-won">{formatWon(totals.amount)}</AccessibleText>
                   </div>
                 </div>
-                <AccessibleText className="market-order-note">가격은 조금 달라질 수 있어요 · 결제는 받을 때 마트에서 해요</AccessibleText>
-                {error ? <AccessibleText className="market-order-error">{error}</AccessibleText> : null}
+                <AccessibleText className="market-order-note">가격은 조금 달라질 수 있어요</AccessibleText>
                 <div className="market-order-actions">
                   <HelpPress className="market-order-no" label="아니요" onActivate={() => goToScreen('D-02')} />
                   <HelpPress className="market-order-yes" label="네, 주문할래요" disabled={busy || (!lines.length && !extraLabel)} onActivate={submit} />
