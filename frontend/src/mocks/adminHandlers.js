@@ -230,7 +230,7 @@ const helpRequests = [
   },
   { // 완료
     help_request_id: 'HR-H02', village_id: V1, request_version: 1, work_date: day(1),
-    time_slot: { code: 'ALL_DAY', label: '종일' }, place: '마을 길', place_detail: null,
+    time_slot: { code: 'ALL_DAY', label: '종일' }, start_time: '08:00', end_time: '15:00', place: '마을 길', place_detail: null,
     task: '마을 청소', task_type: 'CLEAN', equipment: null, other_notes: '간식 있어요',
     headcount: 2, applied_count: 1, status: helpStatus('COMPLETED'), apply_deadline_at: at(0, '18:00:00'),
     requester_display_name: '이말순',
@@ -299,6 +299,8 @@ function helpOut(row, conflicts) {
     request_version: row.request_version,
     work_date: row.work_date,
     time_slot: row.time_slot,
+    start_time: row.start_time ?? null,
+    end_time: row.end_time ?? null,
     place: row.place,
     task: row.task,
     task_type: row.task_type,

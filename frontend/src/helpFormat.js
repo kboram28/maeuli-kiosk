@@ -1,3 +1,5 @@
+import { normalizeTime, rangeText, toMinutes } from './recruitTime';
+
 export function isoPlus(days) {
   const date = new Date();
   date.setDate(date.getDate() + days);
@@ -35,33 +37,101 @@ export function daysInMonth(isoDate = isoPlus(0)) {
   return new Date(year, month, 0).getDate();
 }
 
-export function slotLabel(code) {
-  if (code === 'AFTERNOON') return '오후';
-  if (code === 'ALL_DAY') return '하루';
-  return '오전';
-}
-
 function slotCode(value) {
   if (!value) return '';
   return typeof value === 'string' ? value : (value.code || '');
 }
 
-/** 하루는 오전·오후와 모두 겹친다. */
+/**
+ * 화면 시간대 글자. 서버 label(저녁·종일)은 쓰지 않는다.
+ * 저녁(EVENING)은 오후로 보여 준다. 모르는 값은 빈 글자. (11/12 · BE cd915cc)
+ */
+export function slotLabel(code) {
+  const value = slotCode(code);
+  if (value === 'MORNING') return '오전';
+  if (value === 'AFTERNOON' || value === 'EVENING') return '오후';
+  if (value === 'ALL_DAY') return '하루';
+  return '';
+}
+
+/**
+ * 화면에 보이는 시간. 시작·끝이 둘 다 있으면 실제 시간, 아니면 시간대 글자만.
+ * 시간대에 기본 범위를 붙이지 않는다. (11/12 · BE cd915cc·46c238b)
+ */
+export function helpTimeText(item) {
+  if (!item || typeof item !== 'object') return '';
+  const start = normalizeTime(item.start_time ?? item.startTime);
+  const end = normalizeTime(item.end_time ?? item.endTime);
+  if (start && end) return rangeText(start, end);
+  return slotLabel(item.time_slot ?? item.timeSlot);
+}
+
+/** 하루는 오전·오후와 겹친다. 하루와 저녁은 겹치지 않는다. 저녁끼리는 겹친다. (11/12 서버와 같음) */
 export function slotsOverlap(a, b) {
   const left = slotCode(a);
   const right = slotCode(b);
   if (!left || !right) return false;
+  if ((left === 'ALL_DAY' && right === 'EVENING') || (left === 'EVENING' && right === 'ALL_DAY')) return false;
   return left === 'ALL_DAY' || right === 'ALL_DAY' || left === right;
 }
 
-/** 내가 이미 모집 중인 일 가운데 같은 날·같은 시간인 것. 취소·완료는 빼 둔다. */
-export function findRecruitOverlap(items, { workDate, timeSlot }) {
+function clockSpan(start, end) {
+  const begin = toMinutes(start);
+  let finish = toMinutes(end);
+  if (finish <= begin) finish += 24 * 60; // 자정을 넘기면 끝을 다음날로
+  return [begin, finish];
+}
+
+/**
+ * 같은 날 두 모집의 시간이 겹치는가. 둘 다 시작·끝이 있으면 실제 시간, 하나라도 없으면 시간대.
+ * 끝과 시작이 같으면 겹치지 않는다. (11/12 · 서버 help_rules.pumasi_times_overlap)
+ */
+export function helpTimesOverlap(a, b) {
+  const aStart = normalizeTime(a?.start_time ?? a?.startTime);
+  const aEnd = normalizeTime(a?.end_time ?? a?.endTime);
+  const bStart = normalizeTime(b?.start_time ?? b?.startTime);
+  const bEnd = normalizeTime(b?.end_time ?? b?.endTime);
+  if (aStart && aEnd && bStart && bEnd) {
+    const [as, ae] = clockSpan(aStart, aEnd);
+    const [bs, be] = clockSpan(bStart, bEnd);
+    return as < be && bs < ae;
+  }
+  return slotsOverlap(a?.time_slot ?? a?.timeSlot, b?.time_slot ?? b?.timeSlot);
+}
+
+/**
+ * 내가 이미 모집 중인 일 가운데 같은 날·겹치는 시간인 것. 취소·완료는 빼 둔다.
+ * startTime·endTime 이 없으면 예전처럼 timeSlot 만으로 비교한다.
+ */
+export function findRecruitOverlap(items, { workDate, timeSlot, startTime, endTime } = {}) {
   const day = String(workDate || '').slice(0, 10);
+  const probe = { start_time: startTime, end_time: endTime, time_slot: timeSlot };
   return (items || []).find((item) => {
     const status = item?.status?.code;
     if (status === 'CANCELLED' || status === 'COMPLETED') return false;
-    return String(item?.work_date || '').slice(0, 10) === day && slotsOverlap(item?.time_slot, timeSlot);
+    return String(item?.work_date || '').slice(0, 10) === day && helpTimesOverlap(item, probe);
   }) || null;
+}
+
+/** 같은 날 정렬용 분. 시작 시간이 없으면 시간대 대표 시각. 화면 글자에는 쓰지 않는다. (11/12) */
+const SORT_START = { MORNING: 7 * 60, ALL_DAY: 7 * 60, AFTERNOON: 13 * 60, EVENING: 18 * 60 };
+export function helpSortMinutes(item) {
+  const start = normalizeTime(item?.start_time ?? item?.startTime);
+  if (start) return toMinutes(start);
+  return SORT_START[slotCode(item?.time_slot ?? item?.timeSlot)] ?? 24 * 60;
+}
+
+/**
+ * 모집 초안. 시간대만 있는 옛 초안은 시간을 비워 시간 단계에서 다시 정하게 한다.
+ * HelpRecruitScreen readDraft 가 쓴다. (11/12 · 시간대로 7~12시를 채우지 않음)
+ */
+export function applySavedRecruitDraft(defaults, saved = {}) {
+  const draft = { ...defaults, ...saved };
+  if (saved.timeSlot && !(saved.startTime && saved.endTime)) {
+    draft.startTime = '';
+    draft.endTime = '';
+  }
+  return draft;
 }
 
 /** 목·금처럼 짧은 요일. 날짜로 계산하고 화면 문구에 요일을 적지 않는다. */

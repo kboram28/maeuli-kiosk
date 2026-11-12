@@ -20,7 +20,8 @@ import {
   visits, products, marketRequests, welfarePrograms,
   sessions, TIME_SLOT, day, at,
 } from './db';
-import { helpCancelDeadline, slotsOverlap } from '../helpFormat';
+import { helpCancelDeadline, helpTimeText, helpTimesOverlap } from '../helpFormat';
+import { normalizeTime, slotForRange } from '../recruitTime';
 import { logHandlers } from './logHandlers'; // [로그] 가짜 /api/logs (BE 창구 생기기 전 시험용) 11/06
 
 const BASE = '/api';
@@ -632,7 +633,8 @@ export const handlers = [
       personalized: verified,
       items: list.map((h) => ({
         help_request_id: h.help_request_id, request_version: h.request_version,
-        work_date: h.work_date, time_slot: h.time_slot, place: h.place,
+        work_date: h.work_date, time_slot: h.time_slot,
+        start_time: h.start_time ?? null, end_time: h.end_time ?? null, place: h.place,
         task: h.task, task_type: h.task_type, equipment: h.equipment,
         headcount: h.headcount, applied_count: h.applied_count,
         status: h.status, apply_deadline_at: h.apply_deadline_at,
@@ -684,6 +686,7 @@ export const handlers = [
     return HttpResponse.json({
       help_request_id: h.help_request_id, request_version: h.request_version,
       task: h.task, task_type: h.task_type, work_date: h.work_date, time_slot: h.time_slot,
+      start_time: h.start_time ?? null, end_time: h.end_time ?? null,
       place: h.place,
       // ★ 세부 위치는 본인 확인한 사람에게만
       ...(session.identity_status === 'verified' && { place_detail: h.place_detail }),
@@ -720,12 +723,10 @@ export const handlers = [
           : ['지금은 참여할 수 없는 품앗이예요.', '다른 모집을 확인해 주세요.']);
     }
 
-    // 같은 날·같은 시간대에 이미 지원한 게 있는지 (종일은 오전·오후 모두와 겹침)
-    const overlaps = (a, b) =>
-      a.code === 'ALL_DAY' || b.code === 'ALL_DAY' || a.code === b.code;
+    // 같은 날 시간이 겹치면 막는다. 시간이 있으면 실제 시간, 없으면 시간대 (11/12)
     const dup = applications.find(
       (a) => a.member_id === session.member_id && a.status.code === 'APPLIED'
-        && a.work_date === h.work_date && overlaps(a.time_slot, h.time_slot),
+        && a.work_date === h.work_date && helpTimesOverlap(a, h),
     );
 
     // preview — 확인 문구와 검사 결과만 돌려준다 (저장하지 않음)
@@ -751,10 +752,10 @@ export const handlers = [
       }
       return HttpResponse.json({
         confirm: {
-          sentences: [`${h.work_date} ${h.time_slot.label}에 ${h.task} 맞나요?`],
+          sentences: [`${h.work_date} ${helpTimeText(h)}에 ${h.task} 맞나요?`],
           items: [
             { field: 'work_date', label: '날짜', display: h.work_date },
-            { field: 'time_slot', label: '시간', display: h.time_slot.label },
+            { field: 'time_slot', label: '시간', display: helpTimeText(h) },
             { field: 'place',     label: '장소', display: h.place },
             { field: 'task',      label: '하는 일', display: h.task },
           ],
@@ -798,7 +799,8 @@ export const handlers = [
     const application_id = newId('AP');
     applications.push({
       application_id, help_request_id: h.help_request_id, member_id: session.member_id,
-      task: h.task, work_date: h.work_date, time_slot: h.time_slot, place: h.place,
+      task: h.task, work_date: h.work_date, time_slot: h.time_slot,
+      start_time: h.start_time ?? null, end_time: h.end_time ?? null, place: h.place,
       status: { code: 'APPLIED', label: '지원 완료' }, applied_at: at(0, '12:00:00'),
     });
     h.applied_count += 1;
@@ -826,6 +828,7 @@ export const handlers = [
       items: mine.map((a) => ({
         application_id: a.application_id, help_request_id: a.help_request_id,
         task: a.task, work_date: a.work_date, time_slot: a.time_slot,
+        start_time: a.start_time ?? null, end_time: a.end_time ?? null,
         place: a.place, status: a.status, applied_at: a.applied_at,
       })),
       is_empty: mine.length === 0,
@@ -845,6 +848,8 @@ export const handlers = [
         task: item.task,
         work_date: item.work_date,
         time_slot: item.time_slot,
+        start_time: item.start_time ?? null,
+        end_time: item.end_time ?? null,
         place: item.place,
         status: item.status,
         apply_deadline_at: item.apply_deadline_at,
@@ -1124,13 +1129,18 @@ export const handlers = [
     if (!b.confirmed) return fail(400, 'CONFIRMATION_REQUIRED', 'reprompt',
       ['내용을 확인해 주세요.', '고칠 내용이 있으면 말씀해 주세요.']);
 
-    const slot = TIME_SLOT[b.time_slot] ?? TIME_SLOT.MORNING;
+    const start = normalizeTime(b.start_time);
+    const end = normalizeTime(b.end_time);
+    // 11/12: 시작·끝이 있으면 서버처럼 시간대로 다시 계산한다
+    const slotCode = (start && end && slotForRange(start, end)) || b.time_slot;
+    const slot = TIME_SLOT[slotCode] ?? TIME_SLOT.MORNING;
+    const incoming = { start_time: start, end_time: end, time_slot: slot };
     const dup = helpRequests.find((item) => (
       item.requester_member_id === session.member_id
       && item.status?.code !== 'CANCELLED'
       && item.status?.code !== 'COMPLETED'
       && item.work_date === b.work_date
-      && slotsOverlap(item.time_slot, slot)
+      && helpTimesOverlap(item, incoming)
     ));
     if (dup) {
       return fail(409, 'SLOT_DUPLICATE_REQUEST', 'reprompt',
@@ -1143,7 +1153,7 @@ export const handlers = [
     const help_request_id = newId('HR');
     helpRequests.push({
       help_request_id, request_version: 1,
-      work_date: b.work_date, time_slot: TIME_SLOT[b.time_slot] ?? TIME_SLOT.MORNING,
+      work_date: b.work_date, time_slot: slot, start_time: start, end_time: end,
       place: b.place, place_detail: b.place_detail ?? '',
       task: b.task, task_type: b.task_type ?? 'ETC',
       equipment: b.equipment || '없음', other_notes: b.other_notes ?? '',

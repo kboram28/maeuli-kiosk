@@ -1,4 +1,4 @@
-import { canCancelHelp, dateWithWeekday, helpCancelDeadline, isPastWorkDate, slotLabel, toKoreanDate, weekdayFromIso } from '../../helpFormat';
+import { canCancelHelp, dateWithWeekday, helpCancelDeadline, helpTimeText, isPastWorkDate, toKoreanDate, weekdayFromIso } from '../../helpFormat';
 
 function withNim(name) {
   const text = String(name || '').trim();
@@ -28,7 +28,7 @@ export function pumasiDetailLines(detail, application) {
   if (host) lines.push({ key: 'host', label: '모집한 분', value: host });
   const day = String(detail?.work_date || application?.work_date || '').slice(0, 10);
   if (day) lines.push({ key: 'date', label: '날짜', value: dateWithWeekday(day) });
-  const time = detail?.time_slot?.label || (detail?.time_slot?.code ? slotLabel(detail.time_slot.code) : '');
+  const time = helpTimeText(detail) || helpTimeText(application);
   if (time) lines.push({ key: 'time', label: '시간', value: time });
   const place = [detail?.place, detail?.place_detail].filter(Boolean).join(' ');
   if (place) lines.push({ key: 'place', label: '장소', value: place });
@@ -83,7 +83,7 @@ export function matchHelpApplication(items, row) {
 export function pumasiConfirmCopy(detail, application) {
   const task = detail?.task || application?.task || '';
   const day = toKoreanDate(detail?.work_date || application?.work_date);
-  const time = detail?.time_slot?.code ? slotLabel(detail.time_slot.code) : (detail?.time_slot?.label || '');
+  const time = helpTimeText(detail) || helpTimeText(application);
   const when = [day, time].filter(Boolean).join(' ');
   return {
     title: '신청을 취소할까요?',

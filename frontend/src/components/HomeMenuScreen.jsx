@@ -5,7 +5,7 @@ import {
   getHelpRequests, getIdlePanel, getMyHelpApplications, getMyMarketRequests, getNotices,
 } from '../api/kiosk';
 import { isMember } from '../guestAccess';
-import { slotLabel, toKoreanDate, weekdayShort } from '../helpFormat';
+import { helpSortMinutes, helpTimeText, toKoreanDate, weekdayShort } from '../helpFormat';
 import { MEMBER_NAME_KEY } from '../kioskSession';
 import { formatMarketDueLine, formatMarketSummary, formatVisitDay } from '../marketSummary';
 import houseIcon from '../assets/photo/house.svg';
@@ -115,8 +115,6 @@ const STAT_ICONS = {
   market: <IconMarketMini />,
 };
 
-const SLOT_RANK = { MORNING: 0, ALL_DAY: 1, AFTERNOON: 2 };
-
 /** 오늘 이후 모집 중 가장 가까운 일정. 지난 날짜는 가까운 일정으로 쓰지 않는다. */
 function nearestRecruit(items) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
@@ -124,7 +122,7 @@ function nearestRecruit(items) {
     .filter((item) => item.work_date && item.work_date >= today)
     .sort((a, b) => (
       a.work_date.localeCompare(b.work_date)
-      || (SLOT_RANK[a.time_slot?.code] ?? 9) - (SLOT_RANK[b.time_slot?.code] ?? 9)
+      || helpSortMinutes(a) - helpSortMinutes(b) // 11/12: 시작 시간 순. 시간이 없으면 시간대 대표 시각
     ))[0] || null;
 }
 
@@ -153,7 +151,7 @@ function nearestApplied(items) {
     .filter((item) => item.status?.code === 'APPLIED' && item.work_date && item.work_date >= today)
     .sort((a, b) => (
       a.work_date.localeCompare(b.work_date)
-      || (SLOT_RANK[a.time_slot?.code] ?? 9) - (SLOT_RANK[b.time_slot?.code] ?? 9)
+      || helpSortMinutes(a) - helpSortMinutes(b)
     ))[0] || null;
 }
 
@@ -169,7 +167,7 @@ function memberNewsRows(data) {
   }
   const help = nearestApplied(data.helpApps?.items);
   if (help?.work_date) {
-    const slot = help.time_slot?.label || (help.time_slot?.code ? slotLabel(help.time_slot.code) : '');
+    const slot = helpTimeText(help);
     rows.push({
       title: help.task ? `품앗이 · ${help.task}` : '품앗이',
       detail: [toKoreanDate(help.work_date), `(${weekdayShort(help.work_date)})`, slot].filter(Boolean).join(' '),
@@ -182,7 +180,7 @@ function memberHelpLines(res) {
   const lines = [countLine(appliedCount(res), '지원 완료')].filter(Boolean);
   const nearest = nearestApplied(res?.items);
   if (!nearest?.work_date) return lines;
-  const when = nearest.time_slot?.label || (nearest.time_slot?.code ? slotLabel(nearest.time_slot.code) : '');
+  const when = helpTimeText(nearest);
   lines.push([toKoreanDate(nearest.work_date), weekdayShort(nearest.work_date), when].filter(Boolean).join(' '));
   return lines;
 }

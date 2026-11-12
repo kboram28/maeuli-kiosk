@@ -206,17 +206,18 @@ export const notices = [
 ];
 
 // ── 품앗이 (MVP-07 ~ MVP-10 · MVP-14 ~ MVP-16) ──────────────────────────────
-// time_slot은 3종 고정 — MORNING · AFTERNOON · ALL_DAY (v14 3.10)
+// time_slot은 서버가 시간으로 계산하는 4종 — MORNING · AFTERNOON · ALL_DAY · EVENING (11/12 BE cd915cc)
 export const TIME_SLOT = {
   MORNING:   { code: 'MORNING',   label: '오전' },
   AFTERNOON: { code: 'AFTERNOON', label: '오후' },
   ALL_DAY:   { code: 'ALL_DAY',   label: '종일' },
+  EVENING:   { code: 'EVENING',   label: '저녁' },
 };
 
 export const helpRequests = [
   {
     help_request_id: 'HR-201', request_version: 2,
-    work_date: day(3), time_slot: TIME_SLOT.MORNING,
+    work_date: day(3), time_slot: TIME_SLOT.MORNING, start_time: '09:00', end_time: '11:00',
     place: '마을회관 앞 밭', place_detail: '회관에서 100m 위쪽 비닐하우스', // verified만 노출
     task: '고추 따기', task_type: 'HARVEST',
     equipment: '장갑', other_notes: '새참 드려요',
@@ -240,7 +241,7 @@ export const helpRequests = [
   },
   {
     help_request_id: 'HR-203', request_version: 1,
-    work_date: day(4), time_slot: TIME_SLOT.AFTERNOON,
+    work_date: day(4), time_slot: TIME_SLOT.AFTERNOON, start_time: '14:00', end_time: '17:00',
     place: '마을 창고',
     task: '벼 말리기', task_type: 'FARM_WORK',
     equipment: '없음', other_notes: '',
@@ -264,6 +265,19 @@ export const helpRequests = [
     helped_me: false,
     applicants: [{ application_id: 'AP-904', display_name: '박순자' }],
   },
+  {
+    // 밤 일. 달력에는 오후 점으로 보인다 (11/12 EVENING)
+    help_request_id: 'HR-205', request_version: 1,
+    work_date: day(5), time_slot: TIME_SLOT.EVENING, start_time: '23:00', end_time: '04:00',
+    place: '양계장',
+    task: '양계장 돌보기', task_type: 'FARM_WORK',
+    equipment: '없음', other_notes: '',
+    headcount: 2, applied_count: 0,
+    status: { code: 'RECRUITING', label: '모집 중' },
+    apply_deadline_at: at(4, '18:00:00'),
+    requester_member_id: 'M-002', requester_display_name: '박순자',
+    helped_me: false,
+  },
 ];
 
 // 내 지원 내역 (MVP-10). M-001이 HR-201에 이미 지원해 둔 상태로 시작한다.
@@ -271,7 +285,8 @@ export const helpRequests = [
 export const applications = [
   {
     application_id: 'AP-301', help_request_id: 'HR-201', member_id: 'M-001',
-    task: '고추 따기', work_date: day(3), time_slot: TIME_SLOT.MORNING, place: '마을회관 앞 밭',
+    task: '고추 따기', work_date: day(3), time_slot: TIME_SLOT.MORNING,
+    start_time: '09:00', end_time: '11:00', place: '마을회관 앞 밭',
     status: { code: 'APPLIED', label: '지원 완료' }, applied_at: at(-1, '14:00:00'),
   },
   {

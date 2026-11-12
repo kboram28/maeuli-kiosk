@@ -13,7 +13,7 @@ import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { clearHelpDraft } from '../draftGuard';
 import { goIfMember, isMember } from '../guestAccess';
 import { helpCancelErrorView } from '../kiosk/face/helpCancelError';
-import { canCancelHelp, canCorrectHelpResult, helpCancelDeadline, isPastWorkDate, slotLabel, toKoreanDate, toKstMonthDay } from '../helpFormat';
+import { canCancelHelp, canCorrectHelpResult, helpCancelDeadline, helpTimeText, isPastWorkDate, toKoreanDate, toKstMonthDay } from '../helpFormat';
 import { HELP_CREATED_KEY, HELP_DATE_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import { useSpokenLines } from '../kiosk/speech/announce';
@@ -157,7 +157,7 @@ function cameLine(item) {
 
 // 왜: 시안 S-18c 는 카드 오른쪽에 상태 버튼 하나만 둔다
 function recruitView(item) {
-  const slot = item.time_slot?.label || (item.time_slot?.code ? slotLabel(item.time_slot.code) : '');
+  const slot = helpTimeText(item); // 11/12: 시작·끝 시간이 있으면 그 시간, 없으면 오전·오후·하루
   const place = typeof item.place === 'string' ? item.place : '';
   const meta = [toKoreanDate(item.work_date), slot, place].filter(Boolean).join(' · ');
   const support = supportCount(item);
@@ -193,7 +193,7 @@ function recruitView(item) {
 }
 
 function togetherCopy(item) {
-  const slot = item.time_slot?.label || (item.time_slot?.code ? slotLabel(item.time_slot.code) : '');
+  const slot = helpTimeText(item); // 11/12: 시작·끝 시간이 있으면 그 시간, 없으면 오전·오후·하루
   const when = [toKoreanDate(item.work_date), slot].filter(Boolean).join(' ');
   const place = typeof item.place === 'string' ? item.place : '';
   const meta = [when, place].filter(Boolean).join(' · ');
@@ -255,7 +255,7 @@ function MinePopup() {
     ? (confirmItem.kind === 'recruit' ? '모집을 취소할까요?' : '신청을 취소할까요?')
     : '';
   const cancelGuide = confirmItem
-    ? `${confirmItem.task} · ${toKoreanDate(confirmItem.work_date)} ${confirmItem.time_slot?.code ? slotLabel(confirmItem.time_slot.code) : ''}`.trim()
+    ? `${confirmItem.task} · ${toKoreanDate(confirmItem.work_date)} ${helpTimeText(confirmItem)}`.trim()
     : '';
   const cancelCaption = confirmItem
     ? (confirmItem.kind === 'recruit' ? '취소하면 모집 글이 내려가요' : '취소하면 다른 분이 신청할 수 있어요')
@@ -532,7 +532,7 @@ function MinePopup() {
               {confirmItem.kind === 'recruit' ? '모집을 취소할까요?' : '신청을 취소할까요?'}
             </AccessibleText>
             <AccessibleText className="home-modal-guide">
-              {`${confirmItem.task} · ${toKoreanDate(confirmItem.work_date)} ${confirmItem.time_slot?.code ? slotLabel(confirmItem.time_slot.code) : ''}`.trim()}
+              {`${confirmItem.task} · ${toKoreanDate(confirmItem.work_date)} ${helpTimeText(confirmItem)}`.trim()}
             </AccessibleText>
             <AccessibleText className="home-modal-caption">
               {confirmItem.kind === 'recruit' ? '취소하면 모집 글이 내려가요' : '취소하면 다른 분이 신청할 수 있어요'}

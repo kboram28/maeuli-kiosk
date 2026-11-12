@@ -11,6 +11,7 @@
 import { useEffect, useState } from 'react';
 import { listHelpRequests } from '../adminApi';
 import { formatVisitDate } from '../adminFormat';
+import { helpTimeText } from '../../helpFormat';
 import { rememberHelpRows } from '../helpCache';
 import { helpQueryFrom, helpQueryString, navigate } from '../adminRoutes';
 import { Badge, Button } from '../AdminUi';
@@ -176,7 +177,7 @@ function HelpTable({ title, rows, filters }) {
                 <tr key={row.help_request_id} className="adm-click-row" tabIndex={0} onClick={go}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}>
                   <td>{formatVisitDate(row.work_date)}</td>
-                  <td>{row.time_slot?.label ?? '—'}</td>
+                  <td>{helpTimeText(row) || '—'}</td>
                   <td>{row.task}</td>
                   <td>{row.place}</td>
                   <td>{row.requester_display_name ?? '—'}</td>
