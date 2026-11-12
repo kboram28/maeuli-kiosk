@@ -531,6 +531,8 @@ class WelfareProgram(Base):
     application_end: Mapped[date | None] = mapped_column(Date, nullable=True)
     contact_org: Mapped[str | None] = mapped_column(String(120), nullable=True)
     contact_phone: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # [백엔드 수정] 261112 — 이름은 "문의 장소"지만 실제로 들어가는 값은 원문의 "접수기관명/접수기관"
+    # (신청을 받는 기관/장소)이다 — 데이터사전 v15.4도 "신청 접수 장소"로 이름 정정함.
     contact_place: Mapped[str | None] = mapped_column(String(200), nullable=True)
     as_of: Mapped[datetime] = ts_column()
     is_virtual: Mapped[bool] = mapped_column(Boolean, default=True)

@@ -285,7 +285,9 @@ async def update_visit(visit_id: str, data: VisitUpdateIn,
         visit.order_deadline_at = deadline
     if data.arrival_time_text is not None:
         visit.arrival_time_text = data.arrival_time_text
-    if data.pickup_place is not None:
+    # [백엔드 수정] 261112 — PM 지적: null을 보내도 "안 바꿈"으로 처리돼 받는 곳을 지울 방법이 없던 버그.
+    # 보낸 필드인지(model_fields_set)로 구분해서, null을 명시적으로 보내면 지우기로 처리한다.
+    if "pickup_place" in data.model_fields_set:
         visit.pickup_place = data.pickup_place
     if data.visit_status == "CANCELLED":
         if not data.cancel_reason:
