@@ -74,6 +74,36 @@ def test_patch_updates_pickup_place(client):
         _cleanup_visits([visit_id])
 
 
+def test_patch_null_clears_pickup_place(client):
+    # [백엔드 추가] 261112 — PM 지적: pickup_place에 null을 보내도 기존 값이 안 지워지던 버그
+    token = admin_token(client)
+    visit_date = (datetime.now(timezone.utc).date() + timedelta(days=10)).isoformat()
+    r = client.post("/admin/market/visits", headers={"Authorization": f"Bearer {token}"}, json={
+        "mart_id": "MART-001", "village_ids": [VILLAGE_ID],
+        "visit_date": visit_date, "pickup_place": "경로당 앞",
+    })
+    visit_id = r.json()["visits"][0]["visit_id"]
+    try:
+        r2 = client.patch(f"/admin/market/visits/{visit_id}",
+                          headers={"Authorization": f"Bearer {token}"},
+                          json={"pickup_place": None})
+        assert r2.status_code == 200, r2.text
+        assert r2.json()["pickup_place"] is None
+
+        # 필드를 아예 안 보내면("생략") 기존 값이 그대로 유지돼야 한다
+        r3 = client.patch(f"/admin/market/visits/{visit_id}",
+                          headers={"Authorization": f"Bearer {token}"},
+                          json={"pickup_place": "다시 채움"})
+        assert r3.json()["pickup_place"] == "다시 채움"
+        r4 = client.patch(f"/admin/market/visits/{visit_id}",
+                          headers={"Authorization": f"Bearer {token}"},
+                          json={"arrival_time_text": "오전 9시"})
+        assert r4.status_code == 200, r4.text
+        assert r4.json()["pickup_place"] == "다시 채움"
+    finally:
+        _cleanup_visits([visit_id])
+
+
 def test_create_visit_rejects_pickup_place_over_100_chars(client):
     # [백엔드 추가] 261110 — PM 확인 요청: 100자 넘으면 500이 아니라 깨끗하게 거부돼야 한다
     token = admin_token(client)
