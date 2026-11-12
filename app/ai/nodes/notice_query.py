@@ -1,4 +1,4 @@
-# 공지 발화 -> 검색 조건(NoticeSearchQuery) [AI 추가] 261011
+# 사용자가 공지에 대해 한 말을 검색 조건(NoticeSearchQuery)으로 변환(무엇을 찾는지 구조화해서 정리) [AI 추가] 261011
 #
 # 1) 유한한 문법(번호·개수·출처/분류 묶음·지시어·상세 항목 질문·설명 요청)은 규칙으로 읽는다 -> LLM 0회
 # 2) 그 밖의 자유로운 말은 LLM 이 "사용자 발화만" 보고 검색 조건으로 바꾼다 -> LLM 1회
@@ -45,19 +45,14 @@ class NoticeSearchQuery(BaseModel):
 def fast_text(text: str) -> str:  # 공백·문장부호를 뺀 발화 ("공지 3개만 보여줘?" -> "공지3개만보여줘")
     return re.sub(r"[^0-9A-Za-z가-힣]", "", text or "")
 
-
 def _words(*words: str) -> re.Pattern:  # 긴 말부터 지우고, 말 뒤에 붙은 조사도 함께 지운다
     alternation = "|".join(sorted(map(re.escape, words), key=len, reverse=True))
     return re.compile(f"(?P<w>{alternation})(?:은|는|이|가|을|를|도|만|좀|들|으로|로)?")
 
-
 # 숫자: 덩어리를 먼저 뽑고 normalize_korean_number 로 정수화한다 (숫자 표현을 사전에 하나씩 넣지 않는다) [AI 수정] 261011
-_N = KOREAN_NUMBER_PATTERN
-COUNT_RE = re.compile(rf"(?P<n>\d+|{_N})(?:개|건|가지)")  # "3개", "세 건", "스무 개", "백 개"
-# "첫 번째", "스물한 번째", "백이십 번째", "20번째" / 숫자 + "번" 은 아라비아 숫자만 ("이번 주", "한번" 은 번호가 아니다) / "둘째"
-ORDINAL_RE = re.compile(rf"(?P<n>\d+|첫|{_N})번째|(?P<d>\d+)번(?!째)|(?P<alias>첫|둘|셋|넷)째")
+COUNT_RE = re.compile(rf"(?P<n>\d+|{KOREAN_NUMBER_PATTERN})(?:개|건|가지)")  # "3개", "세 건", "스무 개", "백 개"
+ORDINAL_RE = re.compile(rf"(?P<n>\d+|첫|{KOREAN_NUMBER_PATTERN})번째|(?P<d>\d+)번(?!째)|(?P<alias>첫|둘|셋|넷)째")  # "첫 번째", "스물한 번째", "백이십 번째", "20번째" / 숫자 + "번" 은 아라비아 숫자만 ("이번 주", "한번" 은 번호가 아니다) / "둘째"
 ORDINAL_ALIASES = {"첫": 1, "둘": 2, "셋": 3, "넷": 4}  # 아주 흔한 서수형만
-
 
 def _ordinal_value(m: re.Match) -> Optional[int]:
     word = m.group("n") or m.group("d") or m.group("alias")
@@ -107,18 +102,13 @@ EXPLAIN_CUES = ("설명", "무슨뜻", "뭔뜻", "무슨말", "뭔말", "뭐라�
 
 # "온라인 주소", "홈페이지 주소" 는 장소가 아니라 웹 주소다 -> 항목으로 답하지 않고 RAG 가 원문 출처에서 찾는다 [AI 추가] 261011
 WEB_ADDRESS_RE = re.compile(r"(?:온라인|인터넷|홈페이지|누리집|사이트|링크|웹)주소")
-
-
 def match_notice_field(t: str) -> Optional[str]:
     if WEB_ADDRESS_RE.search(t):
         return None
     return next((field for field, cues in FIELD_CUES if any(c in t for c in cues)), None)
 
-
 # "공지 번호 이 번" — '번호' 와 함께 말하면 한자어 한 글자("이", "삼")도 번호로 읽는다 ("이번 주" 와 헷갈리지 않는다) [AI 추가] 261011
-SPOKEN_NUMBER_RE = re.compile(rf"번호(?:는|가|로)?(?P<n>{_N})번(?!째)")
-
-
+SPOKEN_NUMBER_RE = re.compile(rf"번호(?:는|가|로)?(?P<n>{KOREAN_NUMBER_PATTERN})번(?!째)")
 def _parse_ordinal(t: str) -> Optional[NoticeSearchQuery]:
     matches = list(ORDINAL_RE.finditer(t))
     if not matches and (m := SPOKEN_NUMBER_RE.search(t)):
@@ -138,7 +128,6 @@ def _parse_ordinal(t: str) -> Optional[NoticeSearchQuery]:
         return NoticeSearchQuery(intent="QUESTION", ordinal=ordinal, field=field)
     return _parse_group_ordinal(rest, ordinal)  # [AI 수정] 261029
 
-
 def _parse_group_ordinal(rest: str, ordinal: int) -> Optional[NoticeSearchQuery]:  # "지자체 공지에서 첫 번째 소식 보여줘" [AI 추가] 261029
     # 있는 사전(묶음 이름·목록 말)만 쓴다. 그 밖의 말이 남으면 LLM 으로
     groups = {NOTICE_GROUP_WORDS[m.group("w")] for m in GROUP_RE.finditer(rest)}
@@ -152,7 +141,6 @@ def _parse_group_ordinal(rest: str, ordinal: int) -> Optional[NoticeSearchQuery]
         return None
     return NoticeSearchQuery(intent="REFERENCE", ordinal=ordinal, **{kind: value})
 
-
 def _parse_current(t: str) -> Optional[NoticeSearchQuery]:  # 지금 보던 공지에 대한 말
     if NAMED_NOTICE_RE.search(DEMONSTRATIVE_RE.sub("", t)):
         return None
@@ -165,7 +153,6 @@ def _parse_current(t: str) -> Optional[NoticeSearchQuery]:  # 지금 보던 공�
     if any(c in t for c in EXPLAIN_CUES):  # "쉽게 설명해줘"
         return NoticeSearchQuery(intent="QUESTION", previous=previous)
     return None
-
 
 def _parse_list(t: str) -> Optional[NoticeSearchQuery]:  # "공지 보여줘", "최근 3개", "이장님 공지", "복지 공지"
     q = NoticeSearchQuery()
@@ -188,7 +175,7 @@ def _parse_list(t: str) -> Optional[NoticeSearchQuery]:  # "공지 보여줘", "
     return None if t else q  # 모르는 말이 남았다 -> 검색어일 수 있으니 아래 키워드 규칙이나 LLM 으로
 
 
-# ── 단순 키워드 검색: "보청기 관련 공지 찾아줘", "농기계 지원 소식" [AI 추가] 261011 ─────
+# ── 단순 키워드 검색: "보청기 관련 공지 찾아줘", "농기계 지원 소식" [AI 추가] 261011 ───── # 키워드 관련 변수가 너무 복잡해서 정리 필요
 # 검색어 사전 없이, 검색 표지(공지·소식·관련·찾아·검색) 앞에 놓인 말을 그대로 검색어로 쓴다.
 # 기능어(조사, "보여줘", 어느 공지에나 붙는 "지원")만 지운다. 아래처럼 문장으로 봐야 하는 말은 LLM 으로 넘긴다.
 #   - 표지 뒤에 모르는 말이 붙음 ("이건 진짜 군청 공지야")
@@ -208,21 +195,16 @@ PARTICLE_RE = re.compile(r"(?<=..)(?:에서|으로|이랑|하고|은|는|이|가
 MODIFIER_END_RE = re.compile(r"(?:할|던|될)$")  # 꾸밈말 판별
 KEYWORD_MAX = 5  # 제목을 말하며 찾을 때도 있어서 ("노인복지관 2기 교육 수강생 모집")
 
-
 VERB_END_RE = re.compile(r"(?:어|아|요|야|지|까|니|고|서|면|다|해|래|냐|자)$")  # 동사·형용사로 끝나는 말 ("싶어", "신청하고") [AI 추가] 261011
 EXCLUDE_RE = re.compile(r"(?:말고|빼고|제외하고|제외)$")  # "농사 말고" [AI 추가] 261011
 REFERENCE_START_RE = re.compile(r"[그이저]|아까|방금|저번|지난번|예전")  # "그 지원금", "아까 보청기 거" [AI 추가] 261011
 PAST_WORDS = ("아까", "저번", "지난번", "예전")
 
-
 def _words_of(text: str) -> list[str]:
     return re.findall(r"[0-9A-Za-z가-힣]+", text or "")
 
-
-def _read_words(words: list[str], q: NoticeSearchQuery, anchor: Optional[int] = None,
-                groups: bool = True, nouns_only: bool = False) -> Optional[list[str]]:
-    """단어마다 개수·정렬·기능어·묶음을 q 에 반영하고, 남은 말을 검색어로 돌려준다. 문장으로 봐야 하면 None. [AI 수정] 261011
-
+def _read_words(words: list[str], q: NoticeSearchQuery, anchor: Optional[int] = None, groups: bool = True, nouns_only: bool = False) -> Optional[list[str]]:  # [AI 수정] 261011
+    """단어마다 개수·정렬·기능어·묶음을 q 에 반영하고, 남은 말을 검색어로 돌려준다. 문장으로 봐야 하면 None.
     anchor: 이 위치(검색 표지)부터는 검색어가 올 수 없다 / groups=False: "복지" 도 글자 그대로 검색어로 (제외 쪽)
     nouns_only: 동사로 끝나는 말이 있으면 문장으로 본다 ("그거 신청하고 싶어")
     """
@@ -241,6 +223,7 @@ def _read_words(words: list[str], q: NoticeSearchQuery, anchor: Optional[int] = 
         if anchor is not None and i >= anchor:  # 표지 뒤에 모르는 말 -> 질문일 수 있다
             return None
         word = PARTICLE_RE.sub("", word)
+        
         # 지시어, "나" 같은 한 글자, "신청할"·"받던" 같은 꾸밈말 -> 문장으로 본다
         if REFERENCE_WORD_RE.fullmatch(word) or len(word) < 2 or MODIFIER_END_RE.search(word):
             return None
@@ -255,8 +238,8 @@ def _read_words(words: list[str], q: NoticeSearchQuery, anchor: Optional[int] = 
         if nouns_only and VERB_END_RE.search(word):
             return None
         keywords.append(word)
-    return keywords if len(keywords) <= KEYWORD_MAX else None
 
+    return keywords if len(keywords) <= KEYWORD_MAX else None
 
 def _parse_keywords(text: str) -> Optional[NoticeSearchQuery]:
     if NOT_KEYWORD_RE.search(fast_text(text)):
@@ -270,7 +253,6 @@ def _parse_keywords(text: str) -> Optional[NoticeSearchQuery]:
         return None
     q.include_keywords = list(dict.fromkeys(keywords))
     return q  # 검색어 없이 묶음·정렬만 있어도 목록 요청이다 ("복지 공지 찾아줘") [AI 수정] 261011
-
 
 def _parse_exclusion(text: str) -> Optional[NoticeSearchQuery]:  # "농사 지원 말고 복지 지원", "복지 말고 농업만" [AI 추가] 261011
     words = _words_of(text)
@@ -290,7 +272,6 @@ def _parse_exclusion(text: str) -> Optional[NoticeSearchQuery]:  # "농사 지�
     q.exclude_keywords = list(dict.fromkeys(exclude))
     q.include_keywords = [w for w in dict.fromkeys(include) if w not in q.exclude_keywords]
     return q
-
 
 def _parse_reference_keywords(text: str) -> Optional[NoticeSearchQuery]:  # "그 지원금 알려줘", "아까 보청기 거", "그 행사" [AI 추가] 261011
     words = _words_of(text)
@@ -315,17 +296,15 @@ NAV_DIRECTIONS = {
     "바로다음": 1, "그다음": 1, "다음": 1, "이후": 1, "앞으로": 1, "뒤": 1,
 }
 NAV_DIRECTION_RE = re.compile("|".join(sorted(NAV_DIRECTIONS, key=len, reverse=True)))
-NAV_COUNT_RE = re.compile(rf"(?P<n>\d+|{_N})(?:개|번|칸|건|단계)")
+NAV_COUNT_RE = re.compile(rf"(?P<n>\d+|{KOREAN_NUMBER_PATTERN})(?:개|번|칸|건|단계)")
 NAV_FILLER_RE = _words(
     "그공지", "이공지", "공지", "소식", "거", "것", "글", "게시된", "게시한", "게시", "올라온", "올린", "에", "의", "으로", "로",
     "이동해줘", "이동", "넘어가줘", "넘어가", "넘겨줘", "가줘", "가", "보여주세요", "보여줘", "알려줘", "읽어줘", "줘", "좀", "그", "이",
 )
 
-
 def nav_count(t: str) -> Optional[int]:  # "두 개", "3번" -> 2, 3 / 없으면 1
     m = NAV_COUNT_RE.search(t)
     return normalize_korean_number(m.group("n")) if m else 1
-
 
 def _parse_nav(t: str) -> Optional[NoticeSearchQuery]:
     directions = NAV_DIRECTION_RE.findall(t)
@@ -339,9 +318,9 @@ def _parse_nav(t: str) -> Optional[NoticeSearchQuery]:
         return None
     return NoticeSearchQuery(intent="REFERENCE", step=NAV_DIRECTIONS[directions[0]] * n)
 
-
-# ── 1-2) Jev: 보던 공지가 있을 때 "그 공지 얘기인가" 만 빠르게 가른다 [AI 추가] 261011 ─────
+# ── 2) Jev: 보던 공지가 있을 때 "그 공지 얘기인가" 만 빠르게 가른다 [AI 추가] 261011 ─────
 # "예전에 본 거", "아까 읽어 준 거", "우리 남편도 받을까" 처럼 규칙 목록에 없는 말도 지시어 사전 없이 알아듣는다.
+# 다시 보기, 예전 공지, 그 공지에 대한 질문, 이전/다음 공지, 다른 공지 중 하나로 분류
 # GPT 파서(1~3초) 대신 Jev(0.2~0.5초). 다른 공지·검색이라고 답할 때만 GPT 파서로 검색 조건을 뽑는다.
 notice_followup_classifier = TypeSafeClassifier()
 NOTICE_FOLLOWUP_CHOICE = Choice(
@@ -379,14 +358,27 @@ NOTICE_FOLLOWUP_CHOICE = Choice(
     },
 )
 
-# 현재 사용자가 보던 공지에 대한 처리: 다시 보기, 전/후 공지 조회, 현 공지 질문. 보던 것이 아니면 None.
+# [AI 추가] 261112 로그용: 보고있던 공지에 대한 choice 의 한국어 뜻
+NOTICE_FOLLOWUP_LABELS = {
+    "current_notice": "보던 공지 다시 보기",
+    "previous_notice": "예전에 본 공지 다시 보기",
+    "current_question": "보던 공지에 대한 질문",
+    "older_notice": "보던 공지보다 먼저 올라온 공지",
+    "newer_notice": "보던 공지보다 나중에 올라온 공지",
+    "other": "다른 공지 찾기 (GPT로 넘어감)",
+}
+
+# (follow up) 현재 사용자가 보고있던 공지에 대한 처리: 다시 보기, 전/후 공지 조회, 현 공지 질문. 보던 것이 아니면 None.
 def classify_current_followup(text: str, current_title: Optional[str]) -> Optional[NoticeSearchQuery]:
     # 미리 규칙으로 거르지 않는다 ("이건 진짜 군청 공지야" 도 그 공지에 대한 질문이다)
     answer = notice_followup_classifier.invoke({  # 사용자가 보던 공지면 Jev로 처리
         "state": {"user_message": text, "current_notice_title": current_title},
         "questions": {"followup": NOTICE_FOLLOWUP_CHOICE},
     }).choices["followup"]
-    print("[notice-jev] followup ->", {"choice": answer.choice, "confidence": answer.confidence})
+    print(
+        f"[공지] 보고있던 공지에 대한 말인지 판단 (jev) -> {NOTICE_FOLLOWUP_LABELS.get(answer.choice, answer.choice)}",  # [AI 수정] 261112 choice 뜻도 함께
+        {"choice": answer.choice, "confidence": answer.confidence}
+    )
     if answer.choice == "current_notice":  # 현 공지 다시 보기
         return NoticeSearchQuery(intent="REFERENCE")
     if answer.choice == "previous_notice":  # 예전 공지 보기
@@ -401,7 +393,6 @@ def classify_current_followup(text: str, current_title: Optional[str]) -> Option
 
 # 목록을 가리키는 말. 공지를 보던 중에 이 말 없이 "읽어줘", "보여줘" 만 하면 목록인지 보던 공지인지 규칙으로 정하지 않는다 [AI 추가] 261029
 LIST_NOUN_RE = re.compile(r"공지|소식|목록|전체|전부")
-
 def _parse_list_unless_bare(t: str, current_notice_id: Optional[str]) -> Optional[NoticeSearchQuery]:  # [AI 추가] 261029
     q = _parse_list(t)
     if current_notice_id and q == NoticeSearchQuery() and not LIST_NOUN_RE.search(t):
@@ -421,7 +412,7 @@ def parse_notice_rules(text: str, current_notice_id: Optional[str]) -> Optional[
     )
 
 
-# ── 2) LLM: 사용자 발화만 보고 검색 조건으로 ───────────────────
+# ── 3) LLM: 사용자 발화만 보고 검색 조건으로 ───────────────────
 
 NOTICE_QUERY_SYSTEM = """
 너는 마을 공지(마을 소식) 기능에서 사용자 발화를 검색 조건으로 바꾼다.
@@ -480,10 +471,8 @@ field: QUESTION 에서 아래 항목 하나만 물을 때만 고른다. 뜻 설�
 
 notice_query_model = model.with_structured_output(NoticeSearchQuery)
 
-
 def _clean_words(words: list[str]) -> list[str]:
     return list(dict.fromkeys(w.strip() for w in words if w and w.strip()))
-
 
 def parse_notice_query(text: str) -> NoticeSearchQuery:  # 현재 발화에 예측 가능한 용어가 들어가지 않으면 LLM 1회 호출해서 현재 발화에서 의도와 검색조건을 구조화 및 해석
     q = notice_query_model.invoke([
