@@ -71,6 +71,10 @@ class PumasiHelpRequestOut(BaseModel):
     request_version: int
     work_date: date
     time_slot: PumasiTimeSlot
+    # [백엔드 추가] 261112 — Front 재요청(v4): "HH:MM" 글자로 내려준다(초 단위 없이, FE가 보낸 형식과 같게).
+    # 옛 모집 글은 이 칸 없이 time_slot만 있었으므로 null.
+    start_time: str | None = None
+    end_time: str | None = None
     place: str                          # 공개 장소 (누구나)
     place_detail: str | None = None     # 세부 위치 (요청자·지원한 본인만, 그 외 null)
     task: str
@@ -151,6 +155,8 @@ def build_help_request_out(row: HelpRequest, can_see_place_detail: bool,
         request_version=row.request_version,
         work_date=row.work_date,
         time_slot=PumasiTimeSlot(code=row.time_slot_code, label=row.time_slot_label),
+        start_time=row.start_time.strftime("%H:%M") if row.start_time else None,
+        end_time=row.end_time.strftime("%H:%M") if row.end_time else None,
         place=row.place,
         place_detail=row.place_detail if can_see_place_detail else None,
         task=row.task,

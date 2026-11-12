@@ -59,6 +59,9 @@ class HelpRequestCreateIn(BaseModel):
     draft_id: str | None = None
     work_date: date | None = None
     time_slot: TimeSlotIn | str | None = None
+    # [백엔드 추가] 261112 — Front 재요청(v4): 시작·끝 시간("HH:MM"). 안 보내면 time_slot만 저장(옛 방식).
+    start_time: time | None = None
+    end_time: time | None = None
     place: str | None = None
     place_detail: str | None = None
     task: str | None = None
@@ -141,6 +144,9 @@ class MyRequestItemOut(BaseModel):
     task_type: str
     work_date: date
     time_slot: PumasiTimeSlot
+    # [백엔드 추가] 261112 — Front 재요청(v4)
+    start_time: str | None = None
+    end_time: str | None = None
     place: str
     place_detail: str | None     # 내가 등록한 것이므로 세부 위치도 보인다
     headcount: int
@@ -157,6 +163,9 @@ class MyApplicationItemOut(BaseModel):
     task: str
     work_date: date
     time_slot: PumasiTimeSlot
+    # [백엔드 추가] 261112 — Front 재요청(v4): "HH:MM" 글자로("요청" 등록 쪽과 같은 형식)
+    start_time: str | None = None
+    end_time: str | None = None
     place: str
     status: PumasiStatus
     applied_at: datetime
@@ -402,6 +411,7 @@ async def create_help_request(data: HelpRequestCreateIn, response: Response,
         if missing or invalid:
             raise _err("DRAFT_INCOMPLETE", 422, "필수값이 남아 있음", "빠진 내용이 있어요.")
         values = dict(work_date=norm["work_date"], slot=TimeSlotIn(code=norm["time_slot"]),
+                      start_time=norm.get("start_time"), end_time=norm.get("end_time"),
                       place=norm["place"], place_detail=norm["place_detail"], task=norm["task"],
                       task_type=norm["task_type"], equipment=norm["equipment"] or "없음",
                       other_notes=norm["other_notes"], headcount=norm["headcount"],
@@ -423,7 +433,9 @@ async def create_help_request(data: HelpRequestCreateIn, response: Response,
                        "날짜는 내일부터 고를 수 있어요.")  # [AI 수정] 261104
         slot = (data.time_slot if isinstance(data.time_slot, TimeSlotIn)
                 else TimeSlotIn(code=data.time_slot))
-        values = dict(work_date=data.work_date, slot=slot, place=data.place,
+        values = dict(work_date=data.work_date, slot=slot,
+                      start_time=data.start_time, end_time=data.end_time,
+                      place=data.place,
                       place_detail=data.place_detail, task=data.task, task_type=data.task_type,
                       equipment=data.equipment, other_notes=data.other_notes,
                       headcount=data.headcount,
@@ -436,6 +448,7 @@ async def create_help_request(data: HelpRequestCreateIn, response: Response,
         request_version=1, work_date=values["work_date"],
         time_slot_code=slot.code,
         time_slot_label=slot.label or TIME_SLOT_LABELS.get(slot.code, slot.code),
+        start_time=values.get("start_time"), end_time=values.get("end_time"),
         place=values["place"], place_detail=values["place_detail"],
         task=values["task"], task_type=values["task_type"],
         equipment=values["equipment"], other_notes=values["other_notes"],
@@ -521,6 +534,8 @@ async def my_help_applications(status: str | None = None, limit: int = 20,
         application_id=a.application_id, help_request_id=r.help_request_id, task=r.task,
         work_date=r.work_date,
         time_slot=PumasiTimeSlot(code=r.time_slot_code, label=r.time_slot_label),
+        start_time=r.start_time.strftime("%H:%M") if r.start_time else None,
+        end_time=r.end_time.strftime("%H:%M") if r.end_time else None,
         place=r.place, status=application_status_out(a.application_status),
         applied_at=a.applied_at, apply_deadline_at=r.apply_deadline_at.astimezone(KST).isoformat()) for a, r in rows]   # 저장값 그대로(초 미만 포함)
     return {"items": items, "is_empty": len(items) == 0}
@@ -579,6 +594,8 @@ async def my_help_requests(status: str | None = None, limit: int = 20,
             help_request_id=r.help_request_id, task=r.task, task_type=r.task_type,
             work_date=r.work_date,
             time_slot=PumasiTimeSlot(code=r.time_slot_code, label=r.time_slot_label),
+            start_time=r.start_time.strftime("%H:%M") if r.start_time else None,
+            end_time=r.end_time.strftime("%H:%M") if r.end_time else None,
             place=r.place, place_detail=r.place_detail, headcount=r.headcount,
             applied_count=r.applied_count,
             remaining_count=max(0, r.headcount - r.applied_count),

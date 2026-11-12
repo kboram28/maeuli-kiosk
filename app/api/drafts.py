@@ -66,6 +66,9 @@ class HelpSlots(BaseModel):
     work_date_text: str | None = None
     time_slot: str | None = None
     time_slot_text: str | None = None
+    # [백엔드 추가] 261112 — Front 재요청(v4): 시작·끝 시간("HH:MM"). AI가 _pumasi_draft()에 실어 보내면 받는다.
+    start_time: str | None = None
+    end_time: str | None = None
     place: str | None = None
     place_detail: str | None = None
     task: str | None = None
@@ -107,6 +110,18 @@ def normalize_help(slots: dict, today: date) -> tuple[dict, list[dict], list[str
         invalid.append({"field": "headcount", "reason": "must_be_positive_integer"})
         headcount = None
     norm["headcount"] = headcount
+
+    # [백엔드 추가] 261112 — Front 재요청(v4): 시작·끝 시간. 10분 단위·자정 넘김 등 자세한 검사는
+    # 나중에(🟡 5번) 넣고, 지금은 "HH:MM" 형식만 읽어서 넘긴다 — 못 읽으면 time_slot만 쓰던 그대로.
+    for field in ("start_time", "end_time"):
+        raw = slots.get(field)
+        parsed = None
+        if raw:
+            try:
+                parsed = datetime.strptime(raw, "%H:%M").time()
+            except ValueError:
+                pass
+        norm[field] = parsed
 
     norm["place"] = (slots.get("place") or "").strip() or None
     norm["task"] = (slots.get("task") or "").strip() or None

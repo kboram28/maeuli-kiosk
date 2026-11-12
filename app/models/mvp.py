@@ -1,9 +1,9 @@
 """MVP 테이블 — 컬럼 이름은 데이터 사전 v14 / 논리 데이터 모델 v14 그대로."""
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 from sqlalchemy import (Boolean, Date, DateTime, Float, ForeignKey, Integer, LargeBinary, String,
-                        Text, UniqueConstraint)
+                        Text, Time, UniqueConstraint)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -327,6 +327,10 @@ class HelpRequest(Base):
 
     time_slot_code: Mapped[str] = mapped_column(String(30))
     time_slot_label: Mapped[str] = mapped_column(String(30))
+    # [백엔드 추가] 261112 — Front 재요청(v4): 시작·끝 시간("HH:MM"에 해당하는 시각만, 날짜 없음).
+    # 비어도 됨(nullable) — 옛 모집 글은 이 칸 없이 time_slot만 있다.
+    start_time: Mapped[time | None] = mapped_column(Time, nullable=True)
+    end_time: Mapped[time | None] = mapped_column(Time, nullable=True)
 
     place: Mapped[str] = mapped_column(String(200))
     task: Mapped[str] = mapped_column(Text)
