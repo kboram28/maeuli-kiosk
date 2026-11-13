@@ -8190,3 +8190,157 @@ body[data-ending='1'] * { pointer-events: none !important; }
 .photo-shell .market-order-card .market-order-copy .market-order-each {
   text-align: left;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   품앗이 함께하기(E-06~E-09) 큰글씨 — 11/13 (Figma 07 ⑥ 「시안 · S-14·S-14a·S-14e·S-14r·S-15·S-16·S-17 · 큰글씨」)
+   왜: 모집하기·공동구매와 같은 큰글씨 결로 맞춘다. .tg-big 이 붙은 카드만 바뀐다(옛 규칙은 그대로 둠).
+   카드 자리는 그대로 화면 64,456 · 952×1120 · 버튼은 아래 32 띄움.
+   ═══════════════════════════════════════════════════════════════════════════ */
+/* 버튼 — 높이 110 · 글자 44 · 모서리 28 · 밝은 버튼은 청록 테두리 3 */
+.tg-big .tg-actions { bottom: 32px; gap: 20px; }
+.tg-big .tg-actions > .tg-btn { height: 110px; border-radius: 28px; font-size: 44px; font-weight: 700; }
+.tg-big .tg-actions--list > .tg-btn:first-child,
+.tg-big .tg-actions--pair > .tg-btn:first-child { flex: 0 0 434px; }
+.tg-big .tg-actions--list > .tg-btn:last-child { font-size: 44px; }
+.tg-big .tg-btn.is-light { border: 3px solid #064b57; color: #064b57; }
+
+/* ── S-14 목록 · S-14a 날짜 고른 목록 ── */
+.tg-big-list { position: absolute; left: 32px; top: 32px; display: flex; flex-direction: column; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.tg-big-list.is-date { top: 160px; } /* 위 날짜 줄(32~136) 아래 */
+.tg-big-item { margin: 0; padding: 0; list-style: none; }
+/* 일 카드 888×290 — 카드 전체가 버튼 */
+.tg-big-card {
+  display: flex; align-items: center; gap: 28px; box-sizing: border-box;
+  width: 888px; height: 290px; padding: 16px 32px 16px 16px;
+  border: 2px solid #cfd5cf; border-radius: 28px; background: #f7f4f1;
+  box-shadow: 0 7px 10px rgba(0, 0, 0, 0.12);
+  color: #1b3529; text-align: left; cursor: pointer;
+}
+.tg-big-card.is-pressed { transform: translateY(4px); box-shadow: 0 3px 6px rgba(0, 0, 0, 0.12); }
+/* 왼쪽 청록 날짜 칸 220×258 — 월 36 · 일 112 · 요일 36 */
+.tg-big-date {
+  display: flex; flex: 0 0 220px; flex-direction: column; align-items: center; justify-content: center;
+  height: 258px; border-radius: 24px; background: #064b57; color: #fff; font-weight: 700;
+}
+.tg-big-date-month, .tg-big-date-week { font-size: 36px; line-height: 44px; }
+.tg-big-date-day { font-size: 112px; line-height: 120px; }
+/* 오른쪽 — 할 일 58 · 장소 40(아이콘 40) · 남은 자리 알약 36 (주황) */
+.tg-big-copy { display: flex; flex: 1 1 auto; flex-direction: column; align-items: flex-start; gap: 14px; min-width: 0; }
+.photo-shell .tg-big-task { max-width: 100%; overflow: hidden; color: #1b3529; font-size: 58px; font-weight: 700; line-height: 70px; text-overflow: ellipsis; white-space: nowrap; }
+.tg-big-place { display: flex; align-items: center; gap: 10px; max-width: 100%; color: #1b3529; }
+.tg-big-pin { flex: 0 0 40px; }
+.photo-shell .tg-big-place .accessible-text { overflow: hidden; color: #1b3529; font-size: 40px; line-height: 48px; text-overflow: ellipsis; white-space: nowrap; }
+.photo-shell .tg-big-left { display: inline-flex; align-items: center; padding: 4px 24px; border-radius: 32px; background: #ffd7a3; color: #e8590c; font-size: 36px; font-weight: 700; line-height: 46px; }
+.tg-big-arrow { flex: 0 0 48px; color: #1b3529; }
+/* 날짜 고른 목록 — 날짜 56(청록) · [날짜 바꾸기] 332×104 · 아래 안내 40 */
+.tg-big .tg-list-head.is-date { left: 32px; top: 32px; width: 888px; height: 104px; }
+.photo-shell .tg-big .tg-list-date { padding-left: 8px; color: #064b57; font-size: 56px; font-weight: 700; line-height: 104px; }
+.tg-big .tg-list-head.is-date .tg-btn { top: 0; width: 332px; height: 104px; border-radius: 28px; font-size: 44px; font-weight: 700; }
+.photo-shell .tg-big .tg-list-help { left: 40px; top: 790px; width: 872px; color: #50605a; font-size: 40px; line-height: 60px; }
+
+/* ── S-14e 빈 목록 — 상자 자리는 원래대로(36,210 · 880×650), 글자만 크게: 0건 96 · 제목 64 · 설명 44 ── */
+.tg-big .tg-empty { padding-top: 58px; }
+.photo-shell .tg-big .tg-empty-count { height: 140px; font-size: 96px; line-height: 140px; }
+.photo-shell .tg-big .tg-empty-title { margin-top: 42px !important; height: 180px; color: #1b3529; font-size: 64px; line-height: 90px; white-space: pre-line; } /* 「지금은 모집 중인 / 품앗이가 없어요」 두 줄 그대로 */
+.photo-shell .tg-big .tg-empty-desc { margin-top: 40px !important; height: 100px; color: #50605a; font-size: 44px; line-height: 100px; }
+
+/* ── S-15 상세 · S-16 확인 — 위에서부터 차례로 쌓는다 (안 32 · 사이 24) ── */
+.tg-big--flow { display: flex; flex-direction: column; gap: 24px; box-sizing: border-box; padding: 32px; }
+/* 청록 칸 888 — 할 일 96 · 날짜 62(연두) · 시간 54 · 구분선 720 · 남은 자리 52 */
+.tg-big-hero {
+  display: flex; flex: 0 0 auto; flex-direction: column; align-items: center; gap: 14px; box-sizing: border-box;
+  width: 888px; padding: 36px 40px; border-radius: 32px; background: #064b57; text-align: center;
+}
+.photo-shell .tg-big-hero .accessible-text { max-width: 808px; color: #fff; font-weight: 700; line-height: 1.2; }
+.photo-shell .tg-big-hero .tg-big-hero-task { overflow: hidden; font-size: 96px; text-overflow: ellipsis; white-space: nowrap; }
+.photo-shell .tg-big-hero .tg-big-hero-date { color: #e4f33f; font-size: 62px; }
+.photo-shell .tg-big-hero .tg-big-hero-time { font-size: 54px; }
+.photo-shell .tg-big-hero .tg-big-hero-left { font-size: 52px; }
+.photo-shell .tg-big-hero .tg-big-hero-place { font-size: 46px; font-weight: 400; }
+.tg-big-hero-line { display: block; width: 720px; height: 3px; background: rgba(255, 255, 255, 0.7); }
+/* 장소 · 준비물 줄 888×112 — 이름 46 Bold 청록 170 · 내용 46 */
+.tg-big--flow .tg-info { position: static; gap: 16px; }
+.tg-big--flow .tg-info-row { border-radius: 24px; background: #f3f1ec; }
+.photo-shell .tg-big--flow .tg-info-row dt { flex: 0 0 170px; margin-left: 32px; font-size: 46px; }
+.photo-shell .tg-big--flow .tg-info-row dd { flex: 1 1 auto; margin-left: 24px; padding-right: 24px; font-size: 46px; }
+/* 확인 안내 42 Bold 청록 · 가운데 */
+.photo-shell .tg-big--flow .tg-confirm-note { position: static; margin-top: 16px; color: #064b57; font-size: 42px; font-weight: 700; line-height: 60px; text-align: center; }
+.tg-big--flow .tg-error { position: static; }
+/* 상세 [함께하기] 하나는 888×120 · 글자 52 */
+.tg-big--flow .tg-actions:not(.tg-actions--pair) > .tg-btn { height: 120px; font-size: 52px; }
+
+/* ── S-17 완료 — 체크 168 · 제목 64 · 청록 칸 · 「참여 예정」 연두 알약, 차례로 쌓는다 ── */
+.tg-card--done.tg-big { display: flex; flex-direction: column; align-items: center; gap: 24px; box-sizing: border-box; padding: 40px 32px; }
+.tg-big-check { flex: 0 0 168px; }
+.photo-shell .tg-card--done.tg-big .tg-done-title { position: static; width: auto; color: #1b3529; font-size: 64px; line-height: 80px; }
+.tg-card--done.tg-big .tg-done-lines { position: static; height: auto; }
+.photo-shell .tg-card--done.tg-big .tg-done-status { position: static; width: auto; height: auto; margin-top: 8px; padding: 8px 32px; border-radius: 40px; background: #e4f33f; color: #064b57; font-size: 44px; line-height: 60px; }
+
+/* ── S-14r 목록 불러오기 실패 — 큰글씨 안내 카드 (화면 64,640 · 952 · 높이는 내용만큼) ── */
+.tg-popup--status.is-big {
+  left: 64px; top: 640px; display: flex; flex-direction: column; align-items: center; gap: 24px;
+  width: 952px; height: auto; padding: 64px 48px 56px;
+  border: 1px solid #bfd6c9; background: rgba(247, 251, 245, 0.98); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+}
+.tg-popup.is-big > * { position: static; }
+.tg-popup--status.is-big .tg-status-mark { width: 120px; height: 120px; border: 3px solid #064b57; border-radius: 60px; background: transparent; font-size: 72px; line-height: 112px; }
+.photo-shell .tg-popup--status.is-big .tg-status-title { width: auto; color: #1b3529; font-size: 56px; line-height: 72px; }
+.photo-shell .tg-popup--status.is-big .tg-status-desc { width: auto; height: auto; color: #50605a; font-size: 40px; line-height: 56px; }
+.tg-popup--status.is-big .tg-status-actions { justify-content: center; width: auto; margin-top: 8px; }
+.tg-popup--status.is-big .tg-status-actions .tg-btn { flex: none; width: 416px; height: 110px; border-radius: 28px; font-size: 44px; font-weight: 700; }
+/* 긴 장소(세부 위치 포함)는 두 줄까지 보여 주고 줄 칸이 늘어난다 — 한 줄 112 고정이면 글자가 칸 밖으로 나갔다(11/13 목 서버 확인) */
+.tg-big--flow .tg-info-row { box-sizing: border-box; height: auto; min-height: 112px; padding: 12px 0; }
+.photo-shell .tg-big--flow .tg-info-row dd { overflow: visible; line-height: 56px; white-space: normal; word-break: keep-all; }
+
+/* ── 함께하기 안내 팝업 큰글씨 (11/13 · Figma S-16f·S-16n·S-16r·S-16e·P-08·P-09·P-10) ──
+   왜: 「!」 없는 팝업도 같은 큰글씨 안내 카드를 쓴다(PlainPopup → StatusPopup mark=false). 버튼 둘이면 416 두 개 · 사이 24 */
+.tg-popup--status.is-big.is-pair { top: 600px; height: auto; }
+.tg-popup--status.is-big .tg-status-actions { gap: 24px; }
+.photo-shell .tg-popup--status.is-big .tg-status-desc { white-space: pre-line; }
+
+/* ── S-16x 시간 겹침 큰글씨 — 화면 64,466 · 952 · 높이는 내용만큼 ── */
+.tg-popup--conflict.is-big {
+  top: 466px; display: flex; flex-direction: column; align-items: center; gap: 24px;
+  height: auto; padding: 56px 48px 48px; border: 1px solid #bfd6c9; border-radius: 32px;
+  background: rgba(247, 251, 245, 0.98); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16); text-align: center;
+}
+.photo-shell .tg-popup--conflict.is-big .tg-popup-title { width: auto; color: #1b3529; font-size: 56px; font-weight: 700; line-height: 72px; }
+.photo-shell .tg-popup--conflict.is-big .tg-popup-desc { width: auto; color: #50605a; font-size: 40px; line-height: 56px; white-space: pre-line; }
+/* 두 일 카드 856 — 구분 38 · 할 일 58 · 날짜·시간 40 · 지금 일은 밝은 칸, 새 일은 청록 칸 */
+.tg-popup--conflict.is-big .tg-conflict-card { position: static; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; width: 856px; height: auto; padding: 24px 32px; border: 0; border-radius: 24px; background: #f3f1ec; text-align: left; }
+.tg-popup--conflict.is-big .tg-conflict-card > * { position: static; width: auto; }
+.photo-shell .tg-popup--conflict.is-big .tg-conflict-label { color: #064b57; font-size: 38px; line-height: 52px; }
+.photo-shell .tg-popup--conflict.is-big .tg-conflict-task { color: #1b3529; font-size: 58px; line-height: 72px; }
+.photo-shell .tg-popup--conflict.is-big .tg-conflict-when { color: #1b3529; font-size: 40px; line-height: 56px; }
+.tg-popup--conflict.is-big .tg-conflict-card.is-new { background: #064b57; }
+.photo-shell .tg-popup--conflict.is-big .tg-conflict-card.is-new .tg-conflict-label { color: #e4f33f; }
+.photo-shell .tg-popup--conflict.is-big .tg-conflict-card.is-new .tg-conflict-task,
+.photo-shell .tg-popup--conflict.is-big .tg-conflict-card.is-new .tg-conflict-when { color: #fff; }
+.tg-popup--conflict.is-big .tg-actions { position: static; justify-content: center; width: auto; margin-top: 8px; gap: 24px; }
+.tg-popup--conflict.is-big .tg-btn { flex: none; width: 416px; height: 110px; border-radius: 28px; font-size: 44px; font-weight: 700; }
+.tg-popup--conflict.is-big .tg-btn.is-light { border: 3px solid #064b57; color: #064b57; }
+
+/* ── 함께하기 큰글씨 버튼 입체 (11/13) ──
+   왜: 평평한 버튼은 어디가 버튼인지 알기 어렵다는 지적. 팀 규칙 「모든 버튼은 입체감 있게(25-kiosk-layout 5번)」 ·
+   공동구매 큰글씨 버튼(Figma S-20 3313:929·931)과 같은 값: 외곽선 2 · 아래 그림자 8 (rgba 27,53,41,.35) · 모서리 28
+   진한 버튼 = 청록 바탕·청록 외곽선 / 밝은 버튼 = #f7f4f1 바탕·진한 초록 외곽선·글자 */
+.tg-big .tg-btn,
+.tg-popup.is-big .tg-btn {
+  border: 2px solid #064b57;
+  border-radius: 28px;
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+}
+.tg-big .tg-btn.is-light,
+.tg-popup.is-big .tg-btn.is-light {
+  border: 2px solid #1b3529;
+  background: #f7f4f1;
+  color: #1b3529;
+}
+.photo-shell .tg-big .tg-btn.is-light .accessible-text,
+.photo-shell .tg-popup.is-big .tg-btn.is-light .accessible-text { color: #1b3529; }
+/* 누르면 4 내려가고 그림자가 줄어든다 — 눌렸다는 느낌 */
+.tg-big .tg-btn.is-pressed,
+.tg-popup.is-big .tg-btn.is-pressed { transform: translateY(4px); box-shadow: 0 4px 0 rgba(27, 53, 41, 0.35); }
+/* 못 누르는 버튼은 그림자 없이 흐리게 */
+.tg-big .tg-btn:disabled,
+.tg-popup.is-big .tg-btn:disabled { box-shadow: none; }
