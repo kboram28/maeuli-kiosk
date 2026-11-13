@@ -911,11 +911,18 @@ def check_market_purchase_node(state: AppState):  # 주문정보가(물건 이�
             }
 
     if missing_items:
-        names = ", ".join(missing_items)
+        # [AI 수정] 261113 「몇 개」 대신 상품 단위로 묻는다 (「신라면은 몇 봉」 「계란은 몇 판」). 조사도 받침에 맞춘다 (전엔 「은」 고정)
+        # 상품은 담을 때와 같은 방법(_find_product)으로 찾는다. 못 찾으면 _unit_of 가 「개」로 둔다
+        products = fetch_market_product_list(state.get("session_token"))
+        products = products if isinstance(products, list) else []
+        asks = ", ".join(
+            f"{_with_topic(name)} 몇 {_unit_of(_find_product(products, name))}"
+            for name in missing_items
+        )
 
         return {
             "market_missing_fields": ["quantity"],
-            "response": f"{names}은 몇 개 주문하시겠어요?",
+            "response": f"{asks} 주문하시겠어요?",
             "action": "market_order_missing_info",
             "market_order_phase": "collecting",
         }
