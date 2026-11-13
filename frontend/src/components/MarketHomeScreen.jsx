@@ -2200,7 +2200,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               {/* 왜: 26-ai-keyword-bar.mdc 3번 — 장바구니는 말로 물건을 담는 곳(10/29 결정) */}
               <div className="market-cart-popup" role="dialog" aria-modal="true" aria-label="장바구니" data-voice-allowed>
                 <AccessibleText className="market-cart-title">장바구니</AccessibleText>
-                {guide ? <AccessibleText className="market-cart-guide">{guide}</AccessibleText> : null}
+                {/* 방문 일정이 없으면 글자는 비우고 자리(41)만 남긴다 — 물건 목록·쪽 넘김이 Figma 자리에서 안 움직이게 (11/13) */}
+                {guide ? <AccessibleText className="market-cart-guide">{guide}</AccessibleText> : <div className="market-cart-guide-slot" aria-hidden="true" />}
                 {lines.length === 0 ? (
                   <div className="market-cart-empty">
                     <AccessibleText className="market-cart-empty-title">담은 물건이 없어요</AccessibleText>
@@ -2358,7 +2359,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                     <AccessibleText as="span" className="market-order-total-won">{formatWon(totals.amount)}</AccessibleText>
                   </div>
                 </div>
-                <AccessibleText className="market-order-note">가격은 조금 달라질 수 있어요</AccessibleText>
+                {/* 11/13: 장바구니와 같은 문구 — 상품 가격 기준 날짜가 있으면 「· ○월 ○일 기준」을 붙인다 (Figma S-22·S-23) */}
+                <AccessibleText className="market-order-note">{cartPriceNote}</AccessibleText>
                 <div className="market-order-actions">
                   <HelpPress className="market-order-no" label="아니요" onActivate={() => goToScreen('D-02')} />
                   <HelpPress className="market-order-yes" label="네, 주문할래요" disabled={busy || (!lines.length && !extraLabel)} onActivate={submit} />
@@ -2376,7 +2378,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 <AccessibleText id="market-done-title" className="market-done-title">주문이 접수되었어요</AccessibleText>
                 <AccessibleText className="market-done-count">{doneNote}</AccessibleText>
                 {doneVisit ? <span className="market-done-badge">{doneVisit}</span> : null}
-                <AccessibleText className="market-done-price">가격은 조금 달라질 수 있어요</AccessibleText>
+                {/* 11/13: 장바구니와 같은 문구 — 상품 가격 기준 날짜가 있으면 「· ○월 ○일 기준」을 붙인다 (Figma S-22·S-23) */}
+                <AccessibleText className="market-done-price">{cartPriceNote}</AccessibleText>
                 <div className="market-done-actions">
                   {/* 왜: 흐름상 다음 단계가 신청내역 확인이라 [내 주문 보기]를 청록으로 (11/06 흐름) */}
                   <HelpPress className="market-done-btn is-main" label="내 주문 보기" onActivate={() => goToScreen('D-06')} />

@@ -7491,7 +7491,8 @@ body[data-ending='1'] * { pointer-events: none !important; }
   top: 208px; /* 화면 466 − 흐림막 258 — 신청 확인 카드(.market-order-card 208)와 같은 높이 */
   height: 1110px;
   gap: 0;
-  padding: 40px 48px 44px;
+  /* 11/13: Figma S-20 3313:860 자리에 맞춘다 — 제목 41 · 안내 116 · 목록 173 · 쪽 넘김 641 · 합계 753 · 가격 안내 895 · 버튼 955~1065 */
+  padding: 40px 48px 44px; /* + 테두리 1 = Figma 안쪽 41 · 아래 45 */
   border: 1px solid #bfd6c9;
   border-radius: 32px;
   background: rgba(247, 251, 245, 1);
@@ -7500,14 +7501,18 @@ body[data-ending='1'] * { pointer-events: none !important; }
 .photo-shell .market-cart-popup > * { flex-shrink: 0; }
 /* 왜: 물건 수가 달라도 쪽 넘김·합계·버튼이 같은 높이에 온다 */
 .photo-shell .market-cart-popup .market-cart-grow { flex: 1 1 auto; min-height: 0; }
+.photo-shell .market-cart-popup .market-cart-title { line-height: 67px; } /* Figma 제목 높이 67 (41~108) */
 .photo-shell .market-cart-popup .market-cart-guide {
-  margin-top: 0;
+  margin-top: 8px; /* Figma 제목과 안내 사이 8 */
   color: #50605a;
   font-size: 34px;
   font-weight: 400;
-  line-height: 42px;
+  line-height: 41px;
 }
-.photo-shell .market-cart-popup .market-cart-list { gap: 4px; margin-top: 8px; }
+/* 방문 일정이 없어 안내 줄이 비어도 그 자리는 남긴다.
+   왜: 줄이 빠지면 물건 목록이 47 올라가 쪽 넘김 위에 빈 칸이 생겼다(11/13 시험 화면) */
+.photo-shell .market-cart-popup .market-cart-guide-slot { height: 41px; margin-top: 8px; }
+.photo-shell .market-cart-popup .market-cart-list { gap: 4px; margin-top: 16px; } /* Figma 안내와 목록 사이 16 → 목록 173 */
 /* 왜: 물품 고르기 .market-pick-row 와 같은 줄 — 상자 테두리 없이 아래 구분선 */
 .photo-shell .market-cart-popup .market-cart-line.is-big {
   display: flex;
@@ -7591,6 +7596,8 @@ body[data-ending='1'] * { pointer-events: none !important; }
 }
 .photo-shell .market-cart-popup .market-cart-line.is-big .market-cart-drop.is-pressed { transform: translateY(2px); }
 .photo-shell .market-cart-popup .market-cart-pager-slot { height: 100px; }
+/* Figma 쪽 넘김–합계 12 */
+.photo-shell .market-cart-popup .market-cart-pager-slot + .market-cart-sum { margin-top: 12px; }
 .photo-shell .market-cart-popup .market-cart-pager,
 .photo-shell .market-order-card .market-cart-pager {
   justify-content: space-between;
@@ -7676,13 +7683,13 @@ body[data-ending='1'] * { pointer-events: none !important; }
   line-height: 56px;
 }
 .photo-shell .market-cart-popup .market-cart-price-note {
-  margin: 8px 0 0;
+  margin: 10px 0 0; /* Figma 합계–가격 안내 10 */
   color: #50605a;
   font-size: 32px;
   font-weight: 400;
-  line-height: 40px;
+  line-height: 38px; /* Figma 높이 38 (895~933) */
 }
-.photo-shell .market-cart-popup .market-cart-actions { gap: 24px; margin-top: 8px; }
+.photo-shell .market-cart-popup .market-cart-actions { gap: 22px; margin-top: 22px; } /* Figma 가격 안내–버튼 22 · 두 버튼 사이 22 (416+22+416=854) */
 .photo-shell .market-cart-popup .market-cart-back,
 .photo-shell .market-cart-popup .market-cart-next {
   width: 416px;
