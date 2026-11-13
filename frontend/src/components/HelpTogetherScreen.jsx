@@ -6,7 +6,7 @@ import { clearAiHandoff, readAiHandoff, writeAiHandoff } from '../kiosk/ai/aiHan
 import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, on } from '../kiosk/events';
 import { ensureSession } from '../ensureSession';
 import { isSessionEnded, needsIdentity, reopenIdentity } from '../guestAccess';
-import { dateWithWeekday, helpTimeText, isoPlus } from '../helpFormat';
+import { dateWithWeekday, helpTimeText, isoPlus, weekdayFromIso } from '../helpFormat';
 import { HELP_APPLY_KEY, HELP_DATE_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import { announce, useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
@@ -14,6 +14,7 @@ import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
 import SaveFailedPopup from './SaveFailedPopup';
+import usePressFeedback from '../usePressFeedback';
 
 const STATUS_POLL_MS = 10000;
 
@@ -60,13 +61,78 @@ function conflictPlace(item) { // 예전 겹침 카드용 — 지금은 쓰지 �
 // RUN092 겹침 카드 888×272 — 구분 38 Bold · 할 일 48 Bold · 날짜·시간 38
 function ConflictCard({ kind, item }) {
   return (
-    <article className="tg-conflict-card">
+    <article className={`tg-conflict-card is-${kind}`}>
       <AccessibleText className="tg-conflict-label">{kind === 'now' ? '지금 신청한 일' : '새로 신청할 일'}</AccessibleText>
       <AccessibleText className="tg-conflict-task">{item?.task || '품앗이'}</AccessibleText>
       <AccessibleText className="tg-conflict-when">
         {[item?.work_date ? dateWithWeekday(item.work_date) : '', helpTimeText(item)].filter(Boolean).join(' · ')}
       </AccessibleText>
     </article>
+  );
+}
+
+// ── 11/13 큰글씨 (Figma 07 ⑥ 「시안 · S-14~S-17 · 큰글씨」) ──
+// 위치 아이콘 40 · 다음 화살표 48 — 화면 글자색(#1b3529)
+function PinIcon() {
+  return (
+    <svg className="tg-big-pin" width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" />
+      <circle cx="12" cy="9.5" r="2.6" stroke="currentColor" strokeWidth="2.4" />
+    </svg>
+  );
+}
+
+// 일 카드 888×290 — 카드 전체를 누른다(11/13 결정 · 예전 [보기] 버튼 대신 오른쪽 ›)
+// 왼쪽 청록 날짜 칸 220×258(월 · 일 · 요일) · 오른쪽 할 일 58 · 장소 40 · 남은 자리 알약
+// 시간은 넣지 않는다(11/13 결정 — 할 일·장소·남은 자리만, 시간은 상세에서)
+function TogetherCard({ item, onOpen }) {
+  const { pressed, handlers } = usePressFeedback(onOpen);
+  const day = isoDay(item.work_date);
+  const [, m, d] = day.split('-');
+  const place = placeText(item);
+  const left = remainingText(item);
+  return (
+    <li className="tg-big-item">
+      <button
+        type="button"
+        className={`tg-big-card${pressed ? ' is-pressed' : ''}`}
+        aria-label={[item.task, dateWithWeekday(day), place, left].filter(Boolean).join(', ')}
+        data-geometry-lock
+        {...handlers}
+      >
+        <span className="tg-big-date" aria-hidden="true">
+          <span className="tg-big-date-month">{m ? `${Number(m)}월` : ''}</span>
+          <span className="tg-big-date-day">{d ? Number(d) : ''}</span>
+          <span className="tg-big-date-week">{weekdayFromIso(day)}</span>
+        </span>
+        <span className="tg-big-copy">
+          <AccessibleText as="span" className="tg-big-task">{item.task}</AccessibleText>
+          <span className="tg-big-place"><PinIcon /><AccessibleText as="span">{place}</AccessibleText></span>
+          <AccessibleText as="span" className="tg-big-left">{left}</AccessibleText>
+        </span>
+        <svg className="tg-big-arrow" width="48" height="48" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="m9 5 7 7-7 7" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+    </li>
+  );
+}
+
+// 위 청록 칸 888 — 할 일 96 · 날짜 62(연두) · 시간 54 · (구분선 · 남은 자리 52) — 상세·확인·완료가 같이 쓴다
+function TogetherHero({ item, showLeft = true, extra = null }) {
+  return (
+    <div className="tg-big-hero">
+      <AccessibleText className="tg-big-hero-task">{item?.task || '품앗이'}</AccessibleText>
+      <AccessibleText className="tg-big-hero-date">{dateWithWeekday(isoDay(item?.work_date))}</AccessibleText>
+      {helpTimeText(item) ? <AccessibleText className="tg-big-hero-time">{helpTimeText(item)}</AccessibleText> : null}
+      {showLeft && item ? (
+        <>
+          <span className="tg-big-hero-line" aria-hidden="true" />
+          <AccessibleText className="tg-big-hero-left">{remainingText(item)}</AccessibleText>
+        </>
+      ) : null}
+      {extra}
+    </div>
   );
 }
 
@@ -515,23 +581,28 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
   useSpokenLines(failed, ['품앗이를 불러오지 못했어요. 목록에서 다시 골라 주세요.']);
 
   // ── 화면별 머리글 (RUN084~089) ──
+  // 11/13 큰글씨: 목록 제목에 건수를 붙인다(「함께할 품앗이 3건」) · 없으면 건수 없이
+  const listCount = pickedDate ? items.filter((item) => isoDay(item.work_date) === pickedDate).length : items.length;
   const head = mode === 'list'
     ? {
-      title: '함께할 품앗이',
+      title: loaded && listCount > 0 ? `함께할 품앗이 ${listCount}건` : '함께할 품앗이',
       guide: pickedDate
         ? '고른 날짜의 모집을 보여드려요.'
-        : (loaded && items.length === 0 ? '지금 모집 중인 일을 확인해보세요.' : '원하는 일을 골라 내용을 확인해보세요.'),
+        : (loaded && items.length === 0 ? '지금 모집 중인 일을 확인해보세요.' : '원하는 일을 골라보세요.'),
     }
     : mode === 'detail'
-      ? { title: '품앗이 자세히 보기', guide: '참여할 날짜와 장소를 확인해주세요.' }
+      ? { title: '품앗이 자세히 보기', guide: '날짜와 장소를 확인해주세요.' }
       : mode === 'confirm'
         ? { title: '함께하기 전 확인', guide: '신청할 내용을 한 번 더 살펴보세요.' }
         : { title: '함께하기 신청 완료', guide: '신청한 내역을 확인할 수 있어요.' };
 
   // 목록: 날짜를 골랐으면 그날 것만, 아니면 3개씩 넘겨 본다
   const dayItems = pickedDate ? items.filter((item) => isoDay(item.work_date) === pickedDate) : [];
-  const pageCount = Math.max(1, Math.ceil(items.length / 3));
-  const pageItems = pickedDate ? dayItems.slice(0, 3) : items.slice((page % pageCount) * 3, (page % pageCount) * 3 + 3);
+  // 전체 목록은 한 쪽 3장, 날짜 고른 목록은 위에 날짜 줄이 있어 2장(11/13 큰글씨 카드 290)
+  const pageSize = pickedDate ? 2 : 3;
+  const source = pickedDate ? dayItems : items;
+  const pageCount = Math.max(1, Math.ceil(source.length / pageSize));
+  const pageItems = source.slice((page % pageCount) * pageSize, (page % pageCount) * pageSize + pageSize);
 
   return (
     <NoticeShell
@@ -559,9 +630,10 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
           {/* RUN092 같은 시간 겹침 — 확인 카드 위에 뜬다 */}
           {mode === 'confirm' && conflict && !block ? (
             <div className="recruit-popup-scrim tg-popup-scrim">
-              <div className="tg-popup tg-popup--conflict" data-geometry-lock role="dialog" aria-modal="true" aria-label="같은 시간에 신청한 일이 있어요">
+              {/* 11/13 큰글씨(Figma S-16x): 952 · 제목 56 · 안내 40 · 지금 일(밝은 칸)·새 일(청록 칸) · 버튼 416×110 */}
+              <div className="tg-popup tg-popup--conflict is-big" data-geometry-lock role="dialog" aria-modal="true" aria-label="같은 시간에 신청한 일이 있어요">
                 <AccessibleText className="tg-popup-title">같은 시간에 신청한 일이 있어요</AccessibleText>
-                <AccessibleText className="tg-popup-desc">두 품앗이 중 하나를 골라주세요.</AccessibleText>
+                <AccessibleText className="tg-popup-desc">{'두 품앗이의 시간이 겹쳐요.\n하나를 골라 주세요.'}</AccessibleText>
                 <ConflictCard kind="now" item={preview?.conflict?.existing} />
                 <ConflictCard kind="new" item={preview?.conflict?.new || detail} />
                 <div className="tg-actions tg-actions--pair">
@@ -575,7 +647,6 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
           {/* P-08·P-09·P-10 은 느낌표 없는 흰 팝업. 인원·교체 실패는 기존 상태 팝업 */}
           {block === 'deadline' || block === 'self' || blockKind === 'already' ? (
             <PlainPopup
-              single={block === 'self'}
               title={block === 'deadline' ? '신청 시간이 지났어요' : block === 'self' ? '본인이 올린 모집이에요' : '이미 신청한 내용이에요'}
               desc={block === 'deadline'
                 ? '신청하거나 취소할 수 있는 시간이 지났어요.\n이장님께 말씀해 주세요.'
@@ -655,6 +726,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
           {/* RUN094 목록을 불러오지 못함 */}
           {failed && !block ? (
             <StatusPopup
+              big
               title="목록을 불러오지 못했어요"
               desc="잠시 후 다시 확인해 주세요."
               actions={[{ label: '다시 확인하기', onActivate: () => { setFailed(false); setReloadKey((key) => key + 1); } }]}
@@ -676,9 +748,10 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     >
       {/* ── RUN084 목록 · RUN085 날짜 고른 목록 · RUN089 빈 목록 ── */}
       {mode === 'list' ? (
-        <section className="tg-card" data-geometry-lock>
+        <section className="tg-card tg-big" data-geometry-lock>
           {loaded && !pickedDate && items.length === 0 ? (
             <>
+              {/* RUN089 빈 목록 — 상자 36,210 · 880×650 (원래 S-14e 여백 그대로, 글자만 크게) */}
               <div className="tg-empty">
                 <AccessibleText className="tg-empty-count">0건</AccessibleText>
                 <AccessibleText className="tg-empty-title">{'지금은 모집 중인\n품앗이가 없어요'}</AccessibleText>
@@ -690,26 +763,16 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
             </>
           ) : (
             <>
+              {/* 11/13 큰글씨: 건수는 화면 제목으로 올렸다. 날짜를 골랐을 때만 맨 위에 날짜 줄 */}
               {pickedDate ? (
                 <div className="tg-list-head is-date">
                   <AccessibleText className="tg-list-date">{dateWithWeekday(pickedDate)}</AccessibleText>
                   <HelpPress className="tg-btn tg-btn--small" label="날짜 바꾸기" onActivate={() => setDateOpen(true)} />
                 </div>
-              ) : (
-                <div className="tg-list-head">
-                  <AccessibleText className="tg-list-title">모집 중인 품앗이</AccessibleText>
-                  <span className="tg-list-count">{`${items.length}건`}</span>
-                </div>
-              )}
-              <ul className="tg-list">
+              ) : null}
+              <ul className={`tg-big-list${pickedDate ? ' is-date' : ''}`}>
                 {pageItems.map((item) => (
-                  <li className="tg-item" key={item.help_request_id}>
-                    <AccessibleText className="tg-item-task">{item.task}</AccessibleText>
-                    <span className="tg-badge">{remainingText(item)}</span>
-                    <AccessibleText className="tg-item-when">{[dateWithWeekday(item.work_date), helpTimeText(item)].filter(Boolean).join(' · ')}</AccessibleText>
-                    <AccessibleText className="tg-item-place">{placeText(item)}</AccessibleText>
-                    <HelpPress className="tg-btn tg-item-open" label="보기" onActivate={() => openDetail(item)} />
-                  </li>
+                  <TogetherCard key={item.help_request_id} item={item} onOpen={() => openDetail(item)} />
                 ))}
               </ul>
               {pickedDate ? (
@@ -717,9 +780,13 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
                   {dayItems.length ? '날짜를 바꾸거나 전체 목록을 볼 수 있어요.' : '이 날짜에는 모집이 없어요. 날짜를 바꿔 보세요.'}
                 </AccessibleText>
               ) : null}
-              <div className={`tg-actions${pickedDate ? '' : ' tg-actions--list'}`}>
+              <div className={`tg-actions${pickedDate && pageCount < 2 ? '' : ' tg-actions--list'}`}>
                 {pickedDate ? (
-                  <HelpPress className="tg-btn is-light" label="전체 보기" onActivate={() => { setPickedDate(null); setPage(0); }} />
+                  <>
+                    <HelpPress className="tg-btn is-light" label="전체 보기" onActivate={() => { setPickedDate(null); setPage(0); }} />
+                    {/* 그날 모집이 3건 이상이면 2장씩 넘긴다 */}
+                    {pageCount > 1 ? <HelpPress className="tg-btn is-light" label="다른 일정 보기" onActivate={() => setPage((current) => (current + 1) % pageCount)} /> : null}
+                  </>
                 ) : (
                   <>
                     <HelpPress className="tg-btn" label="날짜 고르기" onActivate={() => setDateOpen(true)} />
@@ -735,17 +802,12 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
 
       {/* ── RUN086 자세히 보기 ── */}
       {mode === 'detail' && detail ? (
-        <section className="tg-card" data-geometry-lock>
-          <div className="tg-detail-head">
-            <AccessibleText className="tg-detail-task">{detail.task}</AccessibleText>
-            <span className="tg-badge">{remainingText(detail)}</span>
-          </div>
+        <section className="tg-card tg-big tg-big--flow" data-geometry-lock>
+          {/* 11/13 큰글씨: 할 일·날짜·시간·남은 자리는 위 청록 칸 하나로, 아래는 장소·준비물만 */}
+          <TogetherHero item={detail} />
           <InfoRows
             rows={[
-              ['날짜', dateWithWeekday(detail.work_date)],
-              ['시간', helpTimeText(detail)],
               ['장소', placeText(detail)],
-              ['할 일', detail.task],
               ['준비물', detail.equipment || '없음'],
             ]}
           />
@@ -758,15 +820,11 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
 
       {/* ── RUN087 함께하기 전 확인 ── */}
       {mode === 'confirm' ? (
-        <section className="tg-card" data-geometry-lock>
-          <div className="tg-detail-head is-confirm">
-            <AccessibleText className="tg-detail-task">{detail?.task}</AccessibleText>
-            {detail ? <span className="tg-badge">{remainingText(detail)}</span> : null}
-          </div>
+        <section className="tg-card tg-big tg-big--flow" data-geometry-lock>
+          {/* 11/13 큰글씨: 상세와 같은 청록 칸 + 장소·준비물 */}
+          <TogetherHero item={detail} />
           <InfoRows
             rows={[
-              ['날짜', dateWithWeekday(detail?.work_date)],
-              ['시간', helpTimeText(detail)],
               ['장소', placeText(detail)],
               ['준비물', detail?.equipment || '없음'],
             ]}
@@ -781,19 +839,27 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
 
       {/* ── RUN088 신청 완료 ── */}
       {mode === 'done' ? (
-        <section className="tg-card tg-card--done" data-geometry-lock>
-          <span className="tg-done-mark" aria-hidden="true">✓</span>
+        <section className="tg-card tg-card--done tg-big" data-geometry-lock>
+          {/* 11/13 큰글씨: 연두 체크 168 · 제목 64 · 청록 칸(할 일·날짜·시간·장소) · 「참여 예정」 */}
+          <svg className="tg-big-check" width="168" height="168" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="11" fill="#E4F33F" />
+            <path d="m6.8 12.4 3.4 3.4 7-7.4" stroke="#064B57" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
           <AccessibleText className="tg-done-title">함께하기를 신청했어요</AccessibleText>
-          <AccessibleText className="tg-done-lines">
-            {detail?.task
-              ? [
-                detail.task,
-                [dateWithWeekday(detail.work_date), helpTimeText(detail)].filter(Boolean).join(' · '),
-                preview?.result?.replaced_application_id ? '이전 신청은 취소되고 이 품앗이로 바뀌었어요' : placeText(detail),
-              ].join('\n')
-              : '내 품앗이에서 다시 볼 수 있어요'}
-          </AccessibleText>
-          <span className="tg-done-status">현재 상태  ·  참여 예정</span>
+          {detail?.task ? (
+            <TogetherHero
+              item={detail}
+              showLeft={false}
+              extra={(
+                <AccessibleText className="tg-big-hero-place">
+                  {preview?.result?.replaced_application_id ? '이전 신청은 취소되고 이 품앗이로 바뀌었어요' : placeText(detail)}
+                </AccessibleText>
+              )}
+            />
+          ) : (
+            <AccessibleText className="tg-done-lines">내 품앗이에서 다시 볼 수 있어요</AccessibleText>
+          )}
+          <span className="tg-done-status">참여 예정</span>
           <div className="tg-actions tg-actions--pair is-done">
             <HelpPress className="tg-btn" label="내역 확인" onActivate={() => goToScreen('E-10')} />
             <HelpPress className="tg-btn is-light" label="목록으로" onActivate={() => goToScreen('E-06')} />
@@ -819,33 +885,19 @@ function InfoRows({ rows }) {
 }
 
 // 왜: 신청 시간·본인 모집·이미 신청은 느낌표 없이 제목과 버튼만 있는 흰 팝업이다.
-function PlainPopup({ title, desc, actions, single }) {
-  return (
-    <div className="recruit-popup-scrim tg-popup-scrim">
-      <div className={`tg-popup tg-popup--plain${single ? ' is-single' : ''}`} data-geometry-lock role="dialog" aria-modal="true" aria-label={title}>
-        <AccessibleText className="tg-plain-title">{title}</AccessibleText>
-        <AccessibleText className="tg-plain-desc">{desc}</AccessibleText>
-        <div className="tg-plain-actions">
-          {actions.map((action) => (
-            <HelpPress
-              key={action.label}
-              className={`tg-plain-btn${action.light ? ' is-light' : ''}`}
-              label={action.label}
-              onActivate={action.onActivate}
-            />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
+// 11/13 큰글씨: 상태 팝업과 같은 큰글씨 안내 카드에서 「!」만 뺀다 (Figma P-08·P-09·P-10)
+function PlainPopup({ title, desc, actions }) {
+  return <StatusPopup title={title} desc={desc} actions={actions} mark={false} />;
 }
 
 // 가운데 알림 팝업 (RUN091·093·094·095) — 880 너비, 「!」 원 180, 제목 53, 설명 40, 버튼 1~2개
-function StatusPopup({ title, desc, actions }) {
+// big: 11/13 큰글씨 안내 카드(공동구매 MarketNoticeCard 와 같은 크기 — 화면 64,640 · 952 · 높이는 내용만큼 · 제목 56 · 본문 40 · 버튼 416×110)
+// 11/13: 함께하기 안내 팝업은 모두 큰글씨(big)로 연다. mark=false 면 「!」 원을 뺀다
+function StatusPopup({ title, desc, actions, big = true, mark = true }) {
   return (
     <div className="recruit-popup-scrim tg-popup-scrim">
-      <div className={`tg-popup tg-popup--status${actions.length > 1 ? ' is-pair' : ''}`} data-geometry-lock role="dialog" aria-modal="true" aria-label={title}>
-        <span className="tg-status-mark" aria-hidden="true">!</span>
+      <div className={`tg-popup tg-popup--status${actions.length > 1 ? ' is-pair' : ''}${big ? ' is-big' : ''}`} data-geometry-lock role="dialog" aria-modal="true" aria-label={title}>
+        {mark ? <span className="tg-status-mark" aria-hidden="true">!</span> : null}
         <AccessibleText className="tg-status-title">{title}</AccessibleText>
         <AccessibleText className="tg-status-desc">{desc}</AccessibleText>
         <div className="tg-status-actions">

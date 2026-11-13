@@ -822,20 +822,12 @@ export function deadlineDayHour(iso) {
 // D-01 물건 고르기 한 쪽에 보이는 물건 수 (11/06 큰글씨 A안)
 const PICK_PAGE_SIZE = 4;
 
-function pickedSummary(lines) {
-  if (!lines.length) return '고른 물건이 없어요';
-  // 이름은 카탈로그 제목(단위 포함)이고 뒤에는 수량만 붙인다.
-  // 11/06: 숫자만 붙으면 단위(1단)와 헷갈려 「개」를 붙인다(「대파 1단 1개」)
-  return lines.map((line) => `${catalogTitle(line.product)} ${line.quantity}개`).join(' · ');
-}
-
-/** 노란 칸 글자. 담는 줄과 같은 목록에서 앞 두 개만 적는다. */
+/** 노란 칸 글자(회원). 지난번 물건이 있을 때만 버튼을 보여 준다.
+ * 왜: 11/13 결정 — 품목 이름을 늘어놓으면 칸을 넘쳐 잘린다. 버튼 이름만 적고,
+ * 누르면 지난번 물건이 그대로 장바구니에 담긴다(담기는 목록은 reorderPlan 그대로). */
 function reorderYellowText(plan) {
-  const names = (plan?.lines || []).slice(0, 2).map((line) => line.name);
-  if (!names.length) return '';
-  const rest = plan.lines.length - names.length;
-  // 왜: 글자에 보인 물건과 담기는 물건이 같은 목록이어야 한다(29번 2)
-  return `지난번과 같아요 · ${names.join(' · ')}${rest > 0 ? ` 외 ${rest}가지` : ''}`;
+  if (!plan?.lines?.length) return '';
+  return '지난번 물건 그대로 담기';
 }
 
 function CategoryTile({ item, onPick, empty }) {
@@ -2093,8 +2085,9 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               왜: 11/03 결정으로 「신청 확인」 자리에 예상 금액을 둔다(회원·비회원 같음). 말로 담아도 lines 가 바뀌어 바로 다시 그린다. */}
           <div className="market-pick-bag">
             <div className="market-pick-bag-left">
+              {/* 11/13 결정: 가짓수만 보여 준다. 품목 줄(「대파 1단 1개 · …」)은 뺐다.
+                  고른 물건이 없으면 숫자 없이 「지금까지 고른 물건」만((가)안). 예상 금액은 오른쪽에 그대로 */}
               <span className="market-pick-bag-title">{lines.length ? `지금까지 고른 물건 ${lines.length}가지` : '지금까지 고른 물건'}</span>
-              <p className="market-pick-bag-line">{pickedSummary(lines)}</p>
             </div>
             <div className="market-pick-bag-right">
               <span className="market-pick-bag-est">예상</span>
@@ -2105,7 +2098,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             <button
               type="button"
               className={`market-pick-yellow is-member is-button${reorderPressed ? ' is-pressed' : ''}${reorderBusy ? ' is-busy' : ''}`}
-              aria-label="지난번과 같은 물건 담기"
+              aria-label="지난번 물건 그대로 담기"
               disabled={reorderBusy}
               {...reorderHandlers}
             >
@@ -2201,11 +2194,14 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
         </div>
 
           {mode === 'cart' ? (
+            <>
+            {/* 11/13: 흐림막은 헤더 아래(top 258)부터 깔린다 — 공통 헤더를 가리지 않게 (Figma 764:5362) */}
             <div className="market-cart-layer">
               {/* 왜: 26-ai-keyword-bar.mdc 3번 — 장바구니는 말로 물건을 담는 곳(10/29 결정) */}
               <div className="market-cart-popup" role="dialog" aria-modal="true" aria-label="장바구니" data-voice-allowed>
                 <AccessibleText className="market-cart-title">장바구니</AccessibleText>
-                {guide ? <AccessibleText className="market-cart-guide">{guide}</AccessibleText> : null}
+                {/* 방문 일정이 없으면 글자는 비우고 자리(41)만 남긴다 — 물건 목록·쪽 넘김이 Figma 자리에서 안 움직이게 (11/13) */}
+                {guide ? <AccessibleText className="market-cart-guide">{guide}</AccessibleText> : <div className="market-cart-guide-slot" aria-hidden="true" />}
                 {lines.length === 0 ? (
                   <div className="market-cart-empty">
                     <AccessibleText className="market-cart-empty-title">담은 물건이 없어요</AccessibleText>
@@ -2259,6 +2255,9 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                   <HelpPress className="market-cart-next" label="확인으로 이동" disabled={lines.length === 0 && !extraLabel} onActivate={goConfirm} />
                 </div>
               </div>
+            </div>
+              {/* 왜: 「뺄까요?」 카드는 화면 기준 자리(흐림 0,258 · 카드 y640)를 쓴다.
+                  흐림막 안에 두면 흐림막이 내려간 258px 만큼 같이 밀려서 밖(형제)으로 꺼냈다(11/13) */}
               {cartRemove ? (
                 <MarketRemoveConfirm
                   name={catalogTitle(cartRemove.product)}
@@ -2273,7 +2272,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                   }}
                 />
               ) : null}
-            </div>
+            </>
           ) : null}
 
           {/* 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 메모 팝업을 안 그린다. */}
@@ -2360,7 +2359,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                     <AccessibleText as="span" className="market-order-total-won">{formatWon(totals.amount)}</AccessibleText>
                   </div>
                 </div>
-                <AccessibleText className="market-order-note">가격은 조금 달라질 수 있어요</AccessibleText>
+                {/* 11/13: 장바구니와 같은 문구 — 상품 가격 기준 날짜가 있으면 「· ○월 ○일 기준」을 붙인다 (Figma S-22·S-23) */}
+                <AccessibleText className="market-order-note">{cartPriceNote}</AccessibleText>
                 <div className="market-order-actions">
                   <HelpPress className="market-order-no" label="아니요" onActivate={() => goToScreen('D-02')} />
                   <HelpPress className="market-order-yes" label="네, 주문할래요" disabled={busy || (!lines.length && !extraLabel)} onActivate={submit} />
@@ -2378,7 +2378,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 <AccessibleText id="market-done-title" className="market-done-title">주문이 접수되었어요</AccessibleText>
                 <AccessibleText className="market-done-count">{doneNote}</AccessibleText>
                 {doneVisit ? <span className="market-done-badge">{doneVisit}</span> : null}
-                <AccessibleText className="market-done-price">가격은 조금 달라질 수 있어요</AccessibleText>
+                {/* 11/13: 장바구니와 같은 문구 — 상품 가격 기준 날짜가 있으면 「· ○월 ○일 기준」을 붙인다 (Figma S-22·S-23) */}
+                <AccessibleText className="market-done-price">{cartPriceNote}</AccessibleText>
                 <div className="market-done-actions">
                   {/* 왜: 흐름상 다음 단계가 신청내역 확인이라 [내 주문 보기]를 청록으로 (11/06 흐름) */}
                   <HelpPress className="market-done-btn is-main" label="내 주문 보기" onActivate={() => goToScreen('D-06')} />

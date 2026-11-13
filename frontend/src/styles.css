@@ -3248,12 +3248,23 @@ button {
 
 .help-scrim:has(.help-popup--mine),
 .help-scrim:has(.help-result) {
-  /* 왜: 품앗이 카드는 화면 520에 있다. 가림판을 그만큼 올려 팝업이 시안 458에 오게 한다. */
+  /* 왜: 품앗이 카드는 화면 520에 있다. 가림판을 그만큼 올려 팝업이 시안 458에 오게 한다.
+     11/13 팀 규칙(25-kiosk-layout.mdc 5번): 헤더는 항상 보인다 → 가림판 틀은 투명(누름만 막음), 흐림은 ::before 로 258부터 */
   top: -520px;
   left: -64px;
   width: 1080px;
   height: 1632px;
   padding: 0;
+  background: transparent;
+}
+.help-scrim:has(.help-popup--mine)::before,
+.help-scrim:has(.help-result)::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 258px;      /* 헤더(0~258) 아래부터 — 가림판 틀이 화면 맨 위(0)에 있어 화면 258과 같다 */
+  width: 1080px;
+  height: 1374px;  /* 258 + 1374 = 1632 */
   background: var(--popup-dim-bg);
   backdrop-filter: blur(var(--popup-dim-blur));
 }
