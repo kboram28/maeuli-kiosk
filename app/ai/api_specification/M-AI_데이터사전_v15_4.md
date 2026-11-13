@@ -417,7 +417,7 @@
 | 8 | application_end | date |  | Y | 신청 마감 | API-INF-03 · **[v15.4]** API-INF-07 application_closed 계산 · API-STS-01 reference_date · 3.11 APPLICATION_CLOSED 판정 |
 | 9 | contact_org | string |  | Y | 문의 기관 | API-INF-03 contact |
 | 10 | contact_phone | string |  | Y | 문의 전화 | API-INF-03 contact |
-| 11 | contact_place | string |  | Y | 문의 장소 | API-INF-03 contact |
+| 11 | contact_place | string |  | Y | 신청 접수 장소 | API-INF-03 contact · **[v15.5]** 261112 Back 확인: 수집 코드(`scripts/import_welfare_yeongam.py`)가 실제로는 원문의 "접수기관명/접수기관"(신청을 받는 기관)을 넣음 — "문의 장소"가 아니라 "신청 접수 장소"로 이름 정정 |
 | 12 | how_to_apply | string |  | Y | 신청 방법(원문 그대로) | **[v15.4]** API-INF-07(= MVP-17) how_to_apply · v13 9.1 welfare_program 신청 방법 |
 | 13 | created_by_account_id | id | FK | N | 등록 계정 | API-INF-03 |
 | 14 | program_version | int |  | N | 사업 정보 버전(동시 수정 검사) | API-INF-03·04·05 version |
