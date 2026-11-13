@@ -93,12 +93,12 @@ def test_request_start_without_slot_no_gpt(kiosk, text):
     out = kiosk.say(text, route="PUMASI_REQUEST")
     assert kiosk.request_info.calls == 0
     assert out["action"] == "PUMASI_REQUEST_COLLECTING"
-    assert out["response"] == "품앗이는 언제 진행하실 건가요?"
-    assert out["pumasi_missing_fields"][0] == "work_date"
+    assert out["response"] == "어떤 일을 도와줄 사람을 모집하시나요?"  # [AI 수정] 261113 질문 순서: 할 일 -> 날짜 -> 시간 -> 장소 -> 인원 -> 준비물
+    assert out["pumasi_missing_fields"][0] == "task"
 
 
 def test_request_start_then_vague_answer_uses_gpt(kiosk):  # Python 으로 정해지지 않는 답만 Jev(답의 성격) -> GPT
-    kiosk.say("품앗이 사람 모집해줘", route="PUMASI_REQUEST")
+    start_request(kiosk)  # [AI 수정] 261113 할 일을 먼저 묻는다
     kiosk.request_info.results = [pm.PumasiRequestInfo(work_date="2099-10-20")]
     out = kiosk.say("모레쯤 아무 때나", slot_answer="VALUE")
     assert kiosk.request_info.calls == 1
@@ -123,9 +123,14 @@ def test_request_nonmember_no_gpt(kiosk):
     assert out["action"] == "PUMASI_REQUEST_MEMBER_ONLY"
 
 
-def start_request(kiosk):  # "품앗이 사람 모집해줘" -> 날짜를 묻는 단계
+def start_request(kiosk):  # "품앗이 사람 모집해줘" -> 할 일 답 -> 날짜를 묻는 단계 [AI 수정] 261113 할 일을 먼저 묻는다
     out = kiosk.say("품앗이 사람 모집해줘", route="PUMASI_REQUEST")
+    assert out["response"] == "어떤 일을 도와줄 사람을 모집하시나요?"
+    kiosk.request_info.results = [pm.PumasiRequestInfo(task="화단 물주기")]  # 할 일은 자유로운 말이라 GPT
+    out = kiosk.say("화단 물주기", slot_answer="VALUE")
+    assert out["pumasi_request_state"]["task"] == "화단 물주기"
     assert out["response"] == "품앗이는 언제 진행하실 건가요?"
+    kiosk.request_info.calls = 0  # 여기부터 센다 (뒤의 테스트는 날짜 단계부터의 GPT 호출만 본다)
     return out
 
 
@@ -151,19 +156,19 @@ def test_request_slots_python_first(kiosk):
     assert out["pumasi_request_state"]["time_slot"]["code"] == "MORNING"  # 서버용으로 계산
     assert out["response"] == "품앗이를 어디에서 진행하실 건가요?"
 
-    kiosk.request_info.results = [pm.PumasiRequestInfo(place="마을회관")]  # 장소·할 일은 자유로운 말이라 GPT
+    kiosk.request_info.results = [pm.PumasiRequestInfo(place="마을회관")]  # 장소는 자유로운 말이라 GPT
     out = kiosk.say("마을회관", slot_answer="VALUE")
-    kiosk.request_info.results = [pm.PumasiRequestInfo(task="화단 물주기")]
-    out = kiosk.say("화단 물주기", slot_answer="VALUE")
-    assert kiosk.request_info.calls == 2
+    assert kiosk.request_info.calls == 1
+    assert out["response"] == "몇 명을 모집하시나요?"  # [AI 수정] 261113 장소 -> 인원 -> 준비물
 
-    out = kiosk.say("필요 없어")  # 준비물 없음: 그만두기(STOP)가 아니다
-    assert kiosk.jev.calls == [] and out["pumasi_request_state"]["equipment"] == "없음"
-    assert out["response"] == "몇 명을 모집하시나요?"
-
-    out = kiosk.say("두 명이요")  # 마지막 항목: 지원 마감은 묻지 않고 바로 확인 안내 [AI 수정] 261030
-    assert kiosk.jev.calls == [] and kiosk.request_info.calls == 2
+    out = kiosk.say("두 명이요")
+    assert kiosk.jev.calls == [] and kiosk.request_info.calls == 1
     assert out["pumasi_request_state"]["headcount"] == 2
+    assert out["response"] == "필요한 도구나 준비물이 있나요? 없으면 '없음'이라고 말씀해 주세요."
+
+    out = kiosk.say("필요 없어")  # 준비물 없음: 그만두기(STOP)가 아니다. 마지막 항목: 지원 마감은 묻지 않고 바로 확인 안내 [AI 수정] 261030
+    assert kiosk.jev.calls == [] and kiosk.request_info.calls == 1
+    assert out["pumasi_request_state"]["equipment"] == "없음"
     assert out["action"] == "pumasi_request_confirm"
     assert out["response"] == pm.PUMASI_REQUEST_CONFIRM_GUIDE
     assert "apply_deadline_at" not in out["pumasi_request_state"]
@@ -303,7 +308,7 @@ def test_request_place_deferred_is_undecided(kiosk):
     out = kiosk.say("주소는 나중에 알려줄게", slot_answer="DEFER")
     assert kiosk.request_info.calls == 0 and kiosk.jev.calls == ["slot_answer"]
     assert out["pumasi_request_state"]["place"] == "미정"
-    assert out["response"] == "장소는 '미정'으로 둘게요.\n어떤 일을 도와줄 사람을 모집하시나요?"
+    assert out["response"] == "장소는 '미정'으로 둘게요.\n몇 명을 모집하시나요?"  # [AI 수정] 261113 장소 다음은 인원
 
 
 def test_request_date_cannot_be_deferred(kiosk):
@@ -339,11 +344,11 @@ def test_confirm_words_with_missing_field_asks_again(kiosk):
 # D-2. 물은 항목과 다른 항목을 답함: 물은 항목은 참고용이고, 답에 든 값은 모두 받는다 [AI 추가] 261016
 @pytest.mark.parametrize("disposition", ["VALUE", "OTHER"])  # Jev 가 OTHER 로 보더라도 버리지 않는다
 def test_other_field_answer_is_kept(kiosk, disposition):
-    start_request(kiosk)
-    kiosk.request_info.results = [pm.PumasiRequestInfo(task="콩 수확")]
-    out = kiosk.say("콩 수확할거야", slot_answer=disposition, route="PUMASI_REQUEST")
+    start_request(kiosk)  # 날짜를 묻는 중에 장소를 답한다 [AI 수정] 261113 할 일은 먼저 물으므로 장소로
+    kiosk.request_info.results = [pm.PumasiRequestInfo(place="마을회관 앞")]
+    out = kiosk.say("마을회관 앞에서 할 거야", slot_answer=disposition, route="PUMASI_REQUEST")
     assert kiosk.request_info.calls == 1
-    assert out["pumasi_request_state"]["task"] == "콩 수확"
+    assert out["pumasi_request_state"]["place"] == "마을회관 앞"
     assert out["response"] == "품앗이는 언제 진행하실 건가요?"  # 날짜는 여전히 비어 있어 다시 묻는다
     assert not out.get("pumasi_request_notice")  # "날짜로 말씀해 주세요" 같은 잘못된 안내 없이
 
@@ -745,25 +750,29 @@ def test_performance_targets_no_gpt(kiosk, monkeypatch):
     monkeypatch.setattr(pm, "create_pumasi_request", lambda request: {"success": True, "request": {"help_request_id": "HR-NEW"}})
     work_day = pm.now_kst().date() + timedelta(days=8)  # "10월 20일" 처럼 말하되 언제 돌려도 앞날이 되도록
 
+    # [AI 수정] 261113 질문 순서: 할 일 -> 날짜 -> 시간 -> 장소 -> 인원 -> 준비물
     out = kiosk.say("품앗이 사람 모집해줘", route="PUMASI_REQUEST")
-    assert out["response"] == "품앗이는 언제 진행하실 건가요?"
-    out = kiosk.say("그대로 등록해", slot_answer="OTHER", route="PUMASI_REQUEST")  # 날짜가 빠졌으니 같은 질문
+    assert out["response"] == "어떤 일을 도와줄 사람을 모집하시나요?"
+    out = kiosk.say("그대로 등록해", slot_answer="OTHER", route="PUMASI_REQUEST")  # 할 일이 빠졌으니 같은 질문
+    assert out["response"] == "어떤 일을 도와줄 사람을 모집하시나요?"
+    assert kiosk.gpt_calls() == 0
+
+    kiosk.request_info.results = [pm.PumasiRequestInfo(task="청소"), pm.PumasiRequestInfo(place="마을회관")]
+    out = kiosk.say("청소", slot_answer="VALUE")  # 할 일·장소는 자유로운 말이라 GPT 가 맞다
     assert out["response"] == "품앗이는 언제 진행하실 건가요?"
     out = kiosk.say(f"{work_day.month}월 {work_day.day}일")
     assert out["response"] == "품앗이는 몇 시부터 몇 시까지 하실 건가요?"  # [AI 수정] 261111 오전·오후 -> 시각
     out = answer_time(kiosk)  # [AI 수정] 261112 틀에 맞는 시각은 규칙
     assert out["pumasi_request_state"]["start_time"] == "10:00" and out["pumasi_request_state"]["time_slot"]["code"] == "MORNING"
-    assert kiosk.gpt_calls() == 0
+    assert kiosk.gpt_calls() == 1  # 할 일 1회뿐
 
-    kiosk.request_info.results = [pm.PumasiRequestInfo(place="마을회관"), pm.PumasiRequestInfo(task="청소")]
-    kiosk.say("마을회관", slot_answer="VALUE")  # 장소·할 일은 자유로운 말이라 GPT 가 맞다
-    kiosk.say("청소", slot_answer="VALUE")
+    kiosk.say("마을회관", slot_answer="VALUE")
     assert kiosk.gpt_calls() == 2
 
-    out = kiosk.say("없어")
-    assert out["pumasi_request_state"]["equipment"] == "없음"
     out = kiosk.say("2명")
     assert out["pumasi_request_state"]["headcount"] == 2
+    out = kiosk.say("없어")
+    assert out["pumasi_request_state"]["equipment"] == "없음"
     assert out["action"] == "pumasi_request_confirm"  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
     out = kiosk.say("세 명으로 바꿔줘", request_confirm="modify")  # 고치기도 새 값이 명백하면 Python
     assert out["action"] == "pumasi_request_confirm" and out["pumasi_request_state"]["headcount"] == 3  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
@@ -810,6 +819,7 @@ def test_result_report_while_collecting_keeps_draft(kiosk):
     assert out["action"] == "PUMASI_RESULT_REPORT"
     assert out["response"] == "품앗이 결과보고 화면을 열어드릴게요. 작성하던 모집 내용은 그대로 남겨 둘게요."
     assert out["pumasi_request_state"]["work_date"]  # [AI 수정] 261111
+    assert out["pumasi_request_state"]["task"] == "화단 물주기"  # [AI 추가] 261113 먼저 답한 할 일도 남는다
 
     out = kiosk.say("품앗이 사람 모집해줘", route="PUMASI_REQUEST")  # 이어서: 빠진 것부터 묻는다
     assert out["action"] == "PUMASI_REQUEST_COLLECTING"
