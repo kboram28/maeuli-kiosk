@@ -18,20 +18,25 @@ CLOCK_RE = re.compile(
     r"(?:\s*(?:쯤|경|정도))?"  # [AI 추가] 261112 "열 시쯤"은 10시로 본다
 )
 CLOCK_HOURS = {w: i for i, w in enumerate(reversed(CLOCK_HOUR_WORDS), start=1)}  # [AI 추가] 261112 한 -> 1 ... 열두 -> 12
-def match_to_24hour(m: re.Match, start: Optional[str] = None) -> Optional[str]:  # [AI 추가] 261112 CLOCK_RE 한 개 -> "HH:MM"
+def clock_parts(m: re.Match) -> dict:  # [AI 추가] 261113 CLOCK_RE 한 개 -> 말한 그대로 {"period", "hour", "minute"} (LLM 의 DecideTime 과 같은 모양)
     raw = m.group("h")
     hour = int(raw) if raw.isdigit() else CLOCK_HOURS[raw]
     minute = 30 if m.group("half") else int(m.group("m") or 0)
-    return convert_to_24hour(m.group("p"), hour, minute, start)
+    return {"period": m.group("p"), "hour": hour, "minute": minute}
+
+def match_to_24hour(m: re.Match, start: Optional[str] = None) -> Optional[str]:  # [AI 추가] 261112 CLOCK_RE 한 개 -> "HH:MM"
+    # [AI 수정] 261113 키워드 확인 창의 시간 칩만 쓴다 (시간대가 없으면 짐작한 값. 화면에서 보고 고칠 수 있다). /ai/chat 은 resolve_request_times
+    p = clock_parts(m)
+    return convert_to_24hour(p["period"], p["hour"], p["minute"], start)
 
 TIME_START_MARKS = ("부터", "에서", "-")
 TIME_MARK_RE = re.compile(r"부터|에서|까지|-")
-def take_time_answer(t: str, end_expected: bool = False, start_time: Optional[str] = None):  # [AI 추가] 261112
-    # 시간을 물었을 때 사용자가 "A부터 B까지" 처럼 정해진 형식으로 말했는지 확인하고, 그렇게했으면 여기에서 시작과 끝 시각을 추출하는 함수
-    # 그렇지 않으면 None 취급 -> LLM에게 분석을 맡김
-    """시간을 물었을 때 틀에 맞는 답 -> ({"start_time"?, "end_time"?}, 시각을 지운 나머지). 아니면 None (LLM 이 나눈다).
-    「A부터 B까지」 「A부터」 「B까지」 「A」(시작을 묻는 중이면 시작, 끝을 묻는 중이면 끝).
-    시각이 셋 이상이거나, 두 시각 사이에 다른 말이 있거나, 「A까지 B부터」처럼 순서가 다르면 None."""
+def take_time_answer(t: str, end_expected: bool = False):  # [AI 추가] 261112 [AI 수정] 261113 "HH:MM" 대신 말한 그대로의 조각
+    # 시간을 물었을 때 사용자가 "A부터 B까지" 처럼 정해진 형식으로 말했는지 확인하고, 그렇게했으면 여기에서 시작과 끝 시각을 추출하는 함수 ({"start"?, "end"?}, 시각을 지운 나머지)
+    # 조각은 {"period", "hour", "minute"}. "HH:MM" 계산과 오전·오후 되묻기는 resolve_request_times 가 한다
+    # 그렇지 않으면(시각이 없거나, 순서가 거꾸로거나) None 취급 -> LLM에게 분석을 맡김
+    # "A부터 B까지", "A부터", "B까지", "A" (시작을 묻는 중이면 시작, 끝을 묻는 중이면 끝).
+    # 시각이 셋 이상이거나, 두 시각 사이에 다른 말이 있거나, 「A까지 B부터」처럼 순서가 다르면 None.
     matches = list(CLOCK_RE.finditer(t))
     if not 1 <= len(matches) <= 2:
         return None
@@ -42,20 +47,57 @@ def take_time_answer(t: str, end_expected: bool = False, start_time: Optional[st
             return None
         if marks[1] and marks[1].group() != "까지":
             return None
-        start = match_to_24hour(a)
-        values = {"start_time": start, "end_time": match_to_24hour(b, start)}
+        said = {"start": clock_parts(a), "end": clock_parts(b)}
     else:
         mark = marks[0].group() if marks[0] else None
-        if mark == "까지" or (mark is None and end_expected):
-            values = {"end_time": match_to_24hour(matches[0], start_time)}
-        else:
-            values = {"start_time": match_to_24hour(matches[0])}
-    if None in values.values():
+        key = "end" if mark == "까지" or (mark is None and end_expected) else "start"
+        said = {key: clock_parts(matches[0])}
+    if any(convert_to_24hour(p["period"], p["hour"], p["minute"]) is None for p in said.values()):  # 없는 시각 (「25시」)
         return None
     rest = t
     for m, mark in reversed(list(zip(matches, marks))):
         rest = rest[:m.start()] + rest[(mark.end() if mark else m.end()):]
-    return values, rest
+    return said, rest
+
+# [AI 추가] 261113 FE 회신(261113 오전·오후 되묻기 규칙): 시작 시각에 시간대가 없고 1~12시면 짐작하지 않고 묻는다
+# 시간대를 말했거나 13~23시·0시면 바로 정한다. 끝 시각은 시작이 정해지면 시작보다 늦은 가까운 시각으로 정한다 (묻지 않는다)
+def needs_period(said: dict, start: Optional[str] = None) -> bool:  # start: 끝 시각일 때 정해진 시작 시각 (있으면 묻지 않는다)
+    return not said.get("period") and 1 <= said["hour"] <= 12 and not start
+
+def said_clock(said: dict) -> str:  # {"hour": 10, "minute": 30} -> "10시 30분"
+    return f"{said['hour']}시" + (f" {said['minute']}분" if said.get("minute") else "")
+
+def period_question(said: dict) -> str:  # 「오전 10시인가요, 오후 10시인가요?」, 12시면 「낮 12시인가요, 밤 12시인가요?」 (화면 읽기 clock_words 와 같다)
+    a, b = ("낮", "밤") if said["hour"] == 12 else ("오전", "오후")
+    return f"{a} {said_clock(said)}인가요, {b} {said_clock(said)}인가요?"
+
+def period_retry_notice(said: dict) -> str:  # 대답을 못 알아들었을 때 질문 앞에 붙인다
+    return "낮이면 '낮', 밤이면 '밤'이라고 말씀해 주세요." if said["hour"] == 12 else "오전이면 '오전', 오후면 '오후'라고 말씀해 주세요."
+
+END_PERIOD_NOTICE = "끝나는 시간을 다시 확인할게요. 오전·오후도 같이 말씀해 주세요."  # FE 회신 §3: 시작보다 늦은 쪽으로 계산했는데 맞지 않는 시간
+
+def resolve_request_times(start: Optional[dict], end: Optional[dict], current_start: Optional[str] = None):
+    """말한 시작·끝 시각 조각 -> (정한 값 {"start_time"?, "end_time"?}, 물어볼 시각 또는 None, 안내 문장 또는 None).
+    규칙(take_time_answer)·LLM(DecideTime) 두 경로가 같이 쓴다. current_start: 이미 정해진 시작 시각.
+    - 시작 시각이 애매함: 끝 조각도 같이 기억해 둔다 {"start": 조각, "end": 조각?} (시작이 정해지면 끝을 계산)
+    - 시작 시각을 모르는 채 끝 시각만 애매함: {"end": 조각}
+    - 끝 시각을 시간대 없이 말했는데 계산하면 다음 날로 넘어가고 시작이 저녁 6시 전: 끝은 비우고 END_PERIOD_NOTICE"""
+    values = {}
+    if start:
+        if needs_period(start):
+            return values, {"start": start, "end": end}, None
+        if (value := convert_to_24hour(start["period"], start["hour"], start.get("minute", 0))) is not None:
+            values["start_time"] = value
+    if end:
+        base = values.get("start_time") or current_start
+        if needs_period(end, base):
+            return values, {"end": end}, None
+        value = convert_to_24hour(end["period"], end["hour"], end.get("minute", 0), base)
+        if value is not None and base and not end.get("period") and not valid_time_range(base, value):
+            return values, None, END_PERIOD_NOTICE
+        if value is not None:
+            values["end_time"] = value
+    return values, None, None
 
 def clock_minutes(value) -> Optional[int]:  # "9:30" · "09:30" -> 570. 알 수 없으면 None
     m = re.fullmatch(r"(\d{1,2}):(\d{2})(?::\d{2})?", str(value or "").strip())
@@ -86,7 +128,7 @@ def convert_to_24hour(period: Optional[str], h: int, minute: int = 0, start: Opt
     elif start and (s := clock_minutes(start)) is not None:  # 끝 시각: 시작보다 늦은 쪽 (오후 2시부터 5시 -> 17시)
         later = [x for x in (h % 12, h % 12 + 12) if x * 60 + minute > s]
         hour = later[0] if later else h % 12  # 늦은 쪽이 없으면 다음 날 (밤 10시부터 2시 -> 2시)
-    else:  # 오전·오후를 안 말한 시작 시각: 1~6시는 오후로 본다 (새벽 일은 「새벽」이라고 말한다)
+    else:  # 오전·오후를 안 말한 시작 시각: 1~6시는 오후로 본다. [AI 수정] 261113 키워드 칩의 짐작에만 쓴다 (/ai/chat 은 needs_period 로 먼저 묻는다)
         hour = h + 12 if 1 <= h <= 6 else h % 24
     return clock_text(hour * 60 + minute)
 
