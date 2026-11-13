@@ -53,6 +53,15 @@ def _unit_of(product: dict | None) -> str:  # 물건 단위
         return package.strip()
     return "개"  # 값이 없으면 "개".
 
+def _capacity_of(product: dict | None) -> str:  # [AI 추가] 261113 물건 용량 (spec_capacity: 1L·300g). 없으면 빈 글자
+    capacity = (product or {}).get("spec_capacity")
+    return capacity.strip() if isinstance(capacity, str) else ""
+
+def _amount_text(name: str, quantity, unit: str, capacity: str | None = "") -> str:  # [AI 추가] 261113
+    # 「우유 1L 6팩」 (용량이 있으면 이름 뒤에 붙인다. 신청내역 화면처럼) / 「계란 2판」 (용량 없음)
+    head = f"{name} {capacity}" if capacity else name
+    return f"{head} {quantity}{unit}"
+
 def _product_line(i: int, product: dict) -> str:  # [AI 추가] 260929 물건, 개수, 단위
     specs = [
         product.get("spec_capacity"),
@@ -106,7 +115,7 @@ def _order_item_text(item: dict) -> str:  # [AI 추가] 260929 [AI 수정] 26110
     # 예: "9월 22일 방문 - 계란 2판"
     return (
         f"{_visit_date_text(item.get('visit_date'))} 방문 - "
-        f"{item['name']} {item['quantity']}{item['unit']}"
+        f"{_amount_text(item['name'], item['quantity'], item['unit'], item.get('capacity'))}"  # [AI 수정] 261113 용량 붙이기
     )
 
 # # 장터 구매 # #
@@ -215,7 +224,10 @@ def market_reorder_lines(visit: dict, products: list[dict]) -> tuple[list[dict],
     return [row for row in lines.values() if row["quantity"] > 0], missing
 
 def _reorder_items_text(added: list[dict]) -> str:  # 「계란 1판, 대파 2단 외 2가지」 (3가지 이상이면 줄여 말한다. 화면 장바구니에 다 보인다)
-    names = [f"{row['product']['product_name']} {row['quantity']}{_unit_of(row['product'])}" for row in added]
+    names = [  # [AI 수정] 261113 용량 붙이기 (「우유 1L 6팩」)
+        _amount_text(row['product']['product_name'], row['quantity'], _unit_of(row['product']), _capacity_of(row['product']))
+        for row in added
+    ]
     if len(names) > 2:
         return f"{', '.join(names[:2])} 외 {len(names) - 2}가지"
     return ", ".join(names)

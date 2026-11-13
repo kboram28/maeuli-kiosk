@@ -13,6 +13,7 @@ from app.ai.nodes.fast_words import (  # 품앗이·장터 공통 fast path 도�
 )
 from app.ai.services.market_service import (
     _unit_of, _product_line, _normalize_product_name, _find_product, _with_topic,
+    _capacity_of, _amount_text,  # [AI 추가] 261113 「우유 1L 6팩」처럼 용량 붙이기
     fetch_market_product_list, 
     fetch_market_visit_list, 
     last_past_market_visit, market_reorder_lines, _reorder_items_text,  # [AI 추가] 261104
@@ -68,6 +69,7 @@ def load_market_cart(state: AppState, products: list[dict]) -> dict:
             ),
             "quantity": quantity,
             "unit": _unit_of(product),
+            "capacity": _capacity_of(product),  # [AI 추가] 261113
             "amount": amount,
         })
 
@@ -161,6 +163,7 @@ def my_open_market_items(session_token: str | None) -> dict:  # [AI 수정] 2611
                     "name": name + (" (별도 물품)" if is_extra else ""),
                     "quantity": quantity,
                     "unit": _unit_of(product),
+                    "capacity": _capacity_of(product),  # [AI 추가] 261113
                     "expected_amount": item.get("expected_amount"),
                     "visit_date": visit.get("visit_date"),
                     "visit_id": visit.get("visit_id"),  # [백엔드 추가] 261028 FE 회신: 취소 후보 목록에 필요
@@ -920,7 +923,7 @@ def check_market_purchase_node(state: AppState):  # 주문정보가(물건 이�
     # [AI 수정] 261028 다 담았으면 바로 확정 질문을 하지 않고 담은 내용만 알려 준다
     # (같은 물건을 다시 말해도 확정으로 넘어가지 않게. 확정 질문은 '주문할게' 라고 할 때만)
     lines = ["장바구니에 담긴 물건이에요."]
-    lines += [f"- {line['name']} {line['quantity']}{line['unit']}" for line in cart["lines"]]
+    lines += [f"- {_amount_text(line['name'], line['quantity'], line['unit'], line.get('capacity'))}" for line in cart["lines"]]  # [AI 수정] 261113 용량
     lines.append("더 담으시거나, 주문하시려면 '주문할게'라고 말씀해 주세요.")
 
     return {
@@ -1022,7 +1025,7 @@ def confirm_market_purchase_node(state: AppState):  # [AI 수정] 260929
 
         # [AI 수정] 260929
         for line in cart["lines"]:
-            text_line = f"- {line['name']} {line['quantity']}{line['unit']}"  # [AI 수정] 260926
+            text_line = f"- {_amount_text(line['name'], line['quantity'], line['unit'], line.get('capacity'))}"  # [AI 수정] 260926 [AI 수정] 261113 용량
             if line["amount"] is not None:
                 total_price += line["amount"]
                 text_line += f" (약 {line['amount']:,}원)"
@@ -1147,7 +1150,7 @@ def connect_backend_market_node(state: AppState):
             "market_confirm": None,
         }
 
-    saved_items = [f"{line['name']} {line['quantity']}{line['unit']}" for line in cart["lines"]]
+    saved_items = [_amount_text(line['name'], line['quantity'], line['unit'], line.get('capacity')) for line in cart["lines"]]  # [AI 수정] 261113 용량
     cart_id = cart["cart_id"]
 
     # [AI 추가] 260927 확인 질문에 "응"이라고 답했으므로 담은 장바구니를 바로 주문으로 확정한다
@@ -1182,7 +1185,7 @@ def connect_backend_market_node(state: AppState):
             (p for p in products if p.get("product_name") == ordered.get("product_name")),
             None
         )
-        ordered_items.append(f"{name} {ordered.get('quantity', 0)}{_unit_of(product)}")
+        ordered_items.append(_amount_text(name, ordered.get('quantity', 0), _unit_of(product), _capacity_of(product)))  # [AI 수정] 261113 용량
 
     lines = [", ".join(ordered_items or saved_items) + " 주문했어요."]
 
@@ -1296,7 +1299,7 @@ def market_reorder_node(state: AppState):
         }
 
     # 5. 대답: 담은 물건을 알리고 지금의 주문 확인 단계로 넘긴다 (다음 말 「응」/「아니」/「계란은 빼 줘」는 confirm_market_purchase 가 받는다)
-    sentences = [f"지난번 {_visit_date_text(visit.get('visit_date'))}에 사신 {_reorder_items_text(saved)}를 장바구니에 담았어요."]
+    sentences = [f"지난번 {_visit_date_text(visit.get('visit_date'))}에 사신 {_with_object(_reorder_items_text(saved))} 장바구니에 담았어요."]  # [AI 수정] 261113 「6팩를」 -> 「6팩을」 (받침 따라 을/를)
     if missing:  # 이번 상품 목록에 없는 물건이 있으면 함께 알린다
         sentences.append(f"지난번 물건 중 {_with_topic(', '.join(missing))} 이번에 없어요.")
     sentences += problems
@@ -1425,7 +1428,7 @@ def market_cart_node(state: AppState):
             total_cart_price += item_total
 
             lines.append(
-                f"{i}. {product_name} - {quantity}{_unit_of(product)} "  # [AI 수정] 260926
+                f"{i}. {' '.join(x for x in [product_name, _capacity_of(product)] if x)} - {quantity}{_unit_of(product)} "  # [AI 수정] 260926 [AI 수정] 261113 용량 (「1. 우유 1L - 6팩」)
                 f"/ 약 {item_total:,}원"
             )
         else:
@@ -1528,7 +1531,7 @@ def market_history_node(state: AppState):  # 주문 내역 확인 노드
                 (p for p in products if p.get("product_name") == item.get("product_name")),
                 None
             )
-            line = f"- {name} {item['quantity']}{_unit_of(product)}"
+            line = f"- {_amount_text(name, item['quantity'], _unit_of(product), _capacity_of(product))}"  # [AI 수정] 261113 용량
             if item["labels"]:
                 line += f" ({', '.join(item['labels'])})"
             if item["mart_notes"]:
@@ -1539,7 +1542,7 @@ def market_history_node(state: AppState):  # 주문 내역 확인 노드
         expected_total = visit.get("expected_total") or {}
         total_amount = expected_total.get("amount")
         if total_amount:
-            lines.append(f"예상 합계는 약 {total_amount:,}원이에요.")
+            lines.append(f"예상 합계는 약 {total_amount:,}원이에요.\n")
 
     # [AI 수정] 260930 "가격을 모르는 N개 품목" 대신 화면 안내 문구를 그대로 읽는다
     if has_extra:
@@ -1999,7 +2002,7 @@ def connect_backend_market_cancel_node(state: AppState):  # 취소를 확정할 
             response = result.get("user_message", "주문을 취소하지 못했어요.")
             if cancelled_quantity:
                 response = (
-                    f"{selected['name']} {cancelled_quantity}{selected['unit']}만 취소했고, "
+                    f"{_amount_text(selected['name'], cancelled_quantity, selected['unit'], selected.get('capacity'))}만 취소했고, "  # [AI 수정] 261113 용량
                     f"나머지는 취소하지 못했어요.\n{response}"
                 )
 
@@ -2013,7 +2016,7 @@ def connect_backend_market_cancel_node(state: AppState):  # 취소를 확정할 
 
     return {
         **clear,
-        "response": f"{selected['name']} {selected['quantity']}{selected['unit']} 주문을 취소했어요.",
+        "response": f"{_amount_text(selected['name'], selected['quantity'], selected['unit'], selected.get('capacity'))} 주문을 취소했어요.",  # [AI 수정] 261113 용량
         "action": "MARKET_CANCEL_COMPLETED"
     }
 
