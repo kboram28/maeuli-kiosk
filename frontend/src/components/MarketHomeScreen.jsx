@@ -822,20 +822,12 @@ export function deadlineDayHour(iso) {
 // D-01 물건 고르기 한 쪽에 보이는 물건 수 (11/06 큰글씨 A안)
 const PICK_PAGE_SIZE = 4;
 
-function pickedSummary(lines) {
-  if (!lines.length) return '고른 물건이 없어요';
-  // 이름은 카탈로그 제목(단위 포함)이고 뒤에는 수량만 붙인다.
-  // 11/06: 숫자만 붙으면 단위(1단)와 헷갈려 「개」를 붙인다(「대파 1단 1개」)
-  return lines.map((line) => `${catalogTitle(line.product)} ${line.quantity}개`).join(' · ');
-}
-
-/** 노란 칸 글자. 담는 줄과 같은 목록에서 앞 두 개만 적는다. */
+/** 노란 칸 글자(회원). 지난번 물건이 있을 때만 버튼을 보여 준다.
+ * 왜: 11/13 결정 — 품목 이름을 늘어놓으면 칸을 넘쳐 잘린다. 버튼 이름만 적고,
+ * 누르면 지난번 물건이 그대로 장바구니에 담긴다(담기는 목록은 reorderPlan 그대로). */
 function reorderYellowText(plan) {
-  const names = (plan?.lines || []).slice(0, 2).map((line) => line.name);
-  if (!names.length) return '';
-  const rest = plan.lines.length - names.length;
-  // 왜: 글자에 보인 물건과 담기는 물건이 같은 목록이어야 한다(29번 2)
-  return `지난번과 같아요 · ${names.join(' · ')}${rest > 0 ? ` 외 ${rest}가지` : ''}`;
+  if (!plan?.lines?.length) return '';
+  return '지난번 물건 그대로 담기';
 }
 
 function CategoryTile({ item, onPick, empty }) {
@@ -2093,8 +2085,9 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               왜: 11/03 결정으로 「신청 확인」 자리에 예상 금액을 둔다(회원·비회원 같음). 말로 담아도 lines 가 바뀌어 바로 다시 그린다. */}
           <div className="market-pick-bag">
             <div className="market-pick-bag-left">
+              {/* 11/13 결정: 가짓수만 보여 준다. 품목 줄(「대파 1단 1개 · …」)은 뺐다.
+                  고른 물건이 없으면 숫자 없이 「지금까지 고른 물건」만((가)안). 예상 금액은 오른쪽에 그대로 */}
               <span className="market-pick-bag-title">{lines.length ? `지금까지 고른 물건 ${lines.length}가지` : '지금까지 고른 물건'}</span>
-              <p className="market-pick-bag-line">{pickedSummary(lines)}</p>
             </div>
             <div className="market-pick-bag-right">
               <span className="market-pick-bag-est">예상</span>
@@ -2105,7 +2098,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
             <button
               type="button"
               className={`market-pick-yellow is-member is-button${reorderPressed ? ' is-pressed' : ''}${reorderBusy ? ' is-busy' : ''}`}
-              aria-label="지난번과 같은 물건 담기"
+              aria-label="지난번 물건 그대로 담기"
               disabled={reorderBusy}
               {...reorderHandlers}
             >

@@ -6971,12 +6971,6 @@ body[data-ending='1'] * { pointer-events: none !important; }
   font-size: 44px;
   line-height: 52px;
 }
-.market-pick-bag-line {
-  margin: 0;
-  font-size: 34px;
-  font-weight: 400;
-  line-height: 42px;
-}
 .market-pick-bag-est {
   font-size: 32px;
   font-weight: 400;
@@ -6988,7 +6982,7 @@ body[data-ending='1'] * { pointer-events: none !important; }
   line-height: 52px;
 }
 
-/* 노란 칸 — 회원은 「지난번과 같아요」 버튼, 비회원은 본인 확인 안내(두 줄까지) */
+/* 노란 칸 — 회원은 「지난번 물건 그대로 담기」 버튼, 비회원은 본인 확인 안내(두 줄까지) */
 .market-pick-yellow {
   left: 48px;
   top: 264px;
