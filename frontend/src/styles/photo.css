@@ -8352,6 +8352,7 @@ body[data-ending='1'] * { pointer-events: none !important; }
    밝은 버튼은 진한 초록 외곽선 2 + 연한 바탕 #f7f4f1. 색·크기·자리는 그대로 두고 입체만 더한다.
    대상: 공통 팝업 버튼(사용 시간 끝남·나가기 확인·얼굴 지우기 등) · 흰 버튼(notice-ghost) · 내 정보 메뉴 줄(A-09) ·
          회원가입 [다음]·[다시 말하기](A-11) · 쪽 넘김(내 품앗이 E-10 · 모집 날짜 E-02d) · 모집 6단계 타일·▲▼·−+(E-02~E-03e)
+   + 15:30 내 품앗이 [닫기](E-10) · 복지 관심 [바꾸기]·[빼기]·[보기]·[복지 혜택 더 보기](A-09)
    뺀 것: 달력 날짜 칸 · 탭 · 사이드 메뉴(10/15 흰 입체 규격 따로) · AI 상태 아이콘 · 넘김 점
    ═══════════════════════════════════════════════════════════════════════════ */
 .photo-shell .common-ui-popup .common-modal-actions .notice-ghost,
@@ -8364,14 +8365,20 @@ body[data-ending='1'] * { pointer-events: none !important; }
 .photo-shell .list-pager-btn,
 .photo-shell .recruit-date-page,
 .photo-shell .help-month-nav,
-.photo-shell .recruit-six-btn {
+.photo-shell .recruit-six-btn,
+.photo-shell .help-mine-close .help-mine-close-btn,
+.photo-shell .my-welfare-change,
+.photo-shell .my-welfare .my-welfare-more,
+.photo-shell .my-welfare-actions .photo-teal,
+.photo-shell .my-welfare-drop {
   box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
 }
 /* 밝은 버튼 — 외곽선을 진하게 해 버튼 테두리가 보이게 */
 .photo-shell .common-ui-popup .common-modal-actions .notice-ghost,
 .photo-shell .notice-ghost,
 .photo-shell .list-pager-btn,
-.photo-shell .recruit-date-page {
+.photo-shell .recruit-date-page,
+.photo-shell .help-mine-close .help-mine-close-btn {
   border: 2px solid #1b3529;
   background: #f7f4f1;
   color: #1b3529;
@@ -8386,7 +8393,12 @@ body[data-ending='1'] * { pointer-events: none !important; }
 .photo-shell .recruit-date-page:active,
 .photo-shell .help-month-nav:active,
 .photo-shell .recruit-six-btn.is-pressed,
-.photo-shell .recruit-six-btn:active {
+.photo-shell .recruit-six-btn:active,
+.photo-shell .help-mine-close .help-mine-close-btn.is-pressed,
+.photo-shell .my-welfare-change.is-pressed,
+.photo-shell .my-welfare .my-welfare-more.is-pressed,
+.photo-shell .my-welfare-actions .photo-teal.is-pressed,
+.photo-shell .my-welfare-drop.is-pressed {
   transform: translateY(4px);
   box-shadow: 0 4px 0 rgba(27, 53, 41, 0.35);
 }

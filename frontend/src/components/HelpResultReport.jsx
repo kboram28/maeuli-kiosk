@@ -13,7 +13,7 @@ import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import HelpPress from './HelpPress';
 import ListPager from './ListPager';
-import { SAVE_UNKNOWN_TITLE } from './SaveFailedPopup';
+import SaveFailedPopup from './SaveFailedPopup';
 import { readApplicants, sameReportSaved } from '../kiosk/help/reportSaved';
 
 const PAGE_SIZE = 4;
@@ -133,7 +133,6 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
   useSpokenError(error);
   useSpokenLines(loadFailed, ['지원한 분을 불러오지 못했어요.']);
   // 왜: 11/02 PM 확정: 결과 알리기도 저장 여부를 모를 때는 공용 팝업과 같은 제목·음성·버튼
-  useSpokenLines(Boolean(saveFail) && !saveFail.checking, [SAVE_UNKNOWN_TITLE, '다시 확인해 주세요.']);
 
   const choose = (applicationId, attended) => {
     setChoices((current) => ({ ...current, [applicationId]: attended }));
@@ -276,18 +275,16 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
   };
 
   // S-18-Rs. 고르기 화면도 대화창이라 겹치지 않게 이 팝업만 그린다. 닫으면 고르기 화면이 그대로 보인다.
+  // 11/13: 다른 화면과 같은 큰글씨 저장 확인 카드(SaveFailedPopup)를 쓴다. 흐림은 헤더 아래 258부터.
+  //        읽어 주기도 SaveFailedPopup 이 맡는다.
   if (saveFail) {
     return (
-      <div className="help-dialog-layer" role="presentation">
-        <div className="home-modal" role="dialog" aria-modal="true" aria-labelledby="help-result-failed-title">
-          <AccessibleText id="help-result-failed-title" className="home-modal-title">{SAVE_UNKNOWN_TITLE}</AccessibleText>
-          <AccessibleText className="home-modal-guide">{saveFail.checking ? '확인하고 있어요' : '다시 확인해 주세요.'}</AccessibleText>
-          <div className="common-modal-actions">
-            <HelpPress className="notice-ghost common-outline" label="나중에 하기" disabled={saveFail.checking} onActivate={closeSaveFail} />
-            <HelpPress className="notice-primary" label="다시 확인하기" disabled={saveFail.checking} onActivate={resend} />
-          </div>
-        </div>
-      </div>
+      <SaveFailedPopup
+        open
+        checking={saveFail.checking}
+        onCheck={resend}
+        onLater={closeSaveFail}
+      />
     );
   }
 
