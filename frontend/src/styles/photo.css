@@ -8344,3 +8344,58 @@ body[data-ending='1'] * { pointer-events: none !important; }
 /* 못 누르는 버튼은 그림자 없이 흐리게 */
 .tg-big .tg-btn:disabled,
 .tg-popup.is-big .tg-btn:disabled { box-shadow: none; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   버튼 입체 통일 (11/13) — 팀 규칙 「모든 버튼은 입체감 있게(25-kiosk-layout 5번)」
+   왜: 평평하거나 번진 그림자만 있는 버튼은 어디가 버튼인지 알기 어렵다는 지적(11/13).
+   값은 공동구매·함께하기 큰글씨 버튼과 같다: 아래 그림자 8 (번짐 없음 · rgba 27,53,41,.35) · 누르면 4 내려감.
+   밝은 버튼은 진한 초록 외곽선 2 + 연한 바탕 #f7f4f1. 색·크기·자리는 그대로 두고 입체만 더한다.
+   대상: 공통 팝업 버튼(사용 시간 끝남·나가기 확인·얼굴 지우기 등) · 흰 버튼(notice-ghost) · 내 정보 메뉴 줄(A-09) ·
+         회원가입 [다음]·[다시 말하기](A-11) · 쪽 넘김(내 품앗이 E-10 · 모집 날짜 E-02d) · 모집 6단계 타일·▲▼·−+(E-02~E-03e)
+   뺀 것: 달력 날짜 칸 · 탭 · 사이드 메뉴(10/15 흰 입체 규격 따로) · AI 상태 아이콘 · 넘김 점
+   ═══════════════════════════════════════════════════════════════════════════ */
+.photo-shell .common-ui-popup .common-modal-actions .notice-ghost,
+.photo-shell .common-ui-popup .common-modal-actions .notice-primary,
+.photo-shell .notice-primary,
+.photo-shell .notice-ghost,
+.photo-shell .my-hub-row,
+.photo-shell .signup-next,
+.photo-shell .signup-side,
+.photo-shell .list-pager-btn,
+.photo-shell .recruit-date-page,
+.photo-shell .help-month-nav,
+.photo-shell .recruit-six-btn {
+  box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+}
+/* 밝은 버튼 — 외곽선을 진하게 해 버튼 테두리가 보이게 */
+.photo-shell .common-ui-popup .common-modal-actions .notice-ghost,
+.photo-shell .notice-ghost,
+.photo-shell .list-pager-btn,
+.photo-shell .recruit-date-page {
+  border: 2px solid #1b3529;
+  background: #f7f4f1;
+  color: #1b3529;
+}
+/* 누르면 4 내려가고 그림자가 줄어든다 */
+.photo-shell .notice-primary.is-pressed,
+.photo-shell .notice-ghost.is-pressed,
+.photo-shell .my-hub-row.is-pressed,
+.photo-shell .signup-next.is-pressed,
+.photo-shell .signup-side.is-pressed,
+.photo-shell .list-pager-btn:active,
+.photo-shell .recruit-date-page:active,
+.photo-shell .help-month-nav:active,
+.photo-shell .recruit-six-btn.is-pressed,
+.photo-shell .recruit-six-btn:active {
+  transform: translateY(4px);
+  box-shadow: 0 4px 0 rgba(27, 53, 41, 0.35);
+}
+/* 못 누르는 버튼은 그림자 없이 */
+.photo-shell .notice-primary:disabled,
+.photo-shell .notice-ghost:disabled,
+.photo-shell .list-pager-btn:disabled,
+.photo-shell .recruit-date-page:disabled,
+.photo-shell .help-month-nav:disabled,
+.photo-shell .recruit-six-btn:disabled {
+  box-shadow: none;
+}
