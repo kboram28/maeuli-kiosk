@@ -3843,6 +3843,9 @@ button.my-card-open {
   box-sizing: border-box; width: 112px; height: 100%; padding: 0;
   border: 2px solid #667870; border-radius: 22px; background: #fff;
   color: #1b3529; font-size: 42px; font-weight: 700;
+  /* 11/13: 숫자를 칸 한가운데에. 6줄 달(예: 2027년 1월)은 칸이 53px 로 낮아지는데
+     글자 줄 높이(약 61px)가 더 커서 숫자가 아래로 밀렸다 → 줄 높이 1 · 가운데 정렬 */
+  display: flex; align-items: center; justify-content: center; line-height: 1;
 }
 .tg-date-day.is-selected { border-color: #064b57; background: #064b57; color: #fff; }
 .tg-date-day.is-today { background: #f7f4f1; opacity: 0.42; }
