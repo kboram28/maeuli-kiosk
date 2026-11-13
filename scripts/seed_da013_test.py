@@ -241,17 +241,21 @@ async def load_base(s):
 
     # 장터 상품 5종 — 가격은 운영·시연 목데이터(scripts/seed_market.py)의 같은 품목과 맞춤
     # [백엔드 수정] 261111 — Front 요청: 품목·가격 기준이 환경마다 다르면 혼란스러우니 통일
+    # [AI 수정] 261113 규격 칸을 운영 데이터(MOCK_MARKET_PRODUCT_LIST.json)와 같은 뜻으로 나눈다.
+    #   spec_capacity = 용량(1L·300g), spec_package = 수량 단위(팩·판), spec_count = 포장 안 개수(30구·1개)
+    #   전엔 spec_package 에 "1000mL 1팩" 전체가 들어가 AI 가 단위로 붙여 「우유 61000mL 1팩」으로 읽었다
     products = [
-        ("g4_p016", "두루마리 휴지", "30롤 1묶음", "묶음", 20000),
-        ("g4_p001", "계란", "10구 1판", "판", 8500),
-        ("g4_p002", "두부", "300g 1모", "모", 2000),
-        ("g4_p003", "우유", "1000mL 1팩", "팩", 3000),
-        ("g4_p004", "신라면", "1봉", "봉", 4500),
+        # (상품 ID, 이름, 용량, 수량 단위, 포장 안 개수, 가격)
+        ("g4_p016", "두루마리 휴지", None, "묶음", "30롤", 20000),
+        ("g4_p001", "계란", None, "판", "10구", 8500),
+        ("g4_p002", "두부", "300g", "모", "1개", 2000),
+        ("g4_p003", "우유", "1L", "팩", "1개", 3000),
+        ("g4_p004", "신라면", None, "봉", "1개", 4500),
     ]
-    for pid, name, pack, unit, price in products:
+    for pid, name, capacity, unit, count, price in products:
         s.add(MarketProduct(product_id=pid, mart_id=MART_ID, product_name=name,
-                            spec_package=pack, spec_count=unit, price_hint=price,
-                            is_active=True, is_virtual=True))
+                            spec_capacity=capacity, spec_package=unit, spec_count=count,
+                            price_hint=price, is_active=True, is_virtual=True))
 
     # 방문 일정 2건 — 열린 회차(11/2)·마감된 회차(10/29, S14·S15용)
     s.add(MarketVisit(visit_id="g4_visit_open", mart_id=MART_ID, mart_name="[가상] 누리마트",

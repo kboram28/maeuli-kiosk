@@ -93,12 +93,12 @@ def test_request_start_without_slot_no_gpt(kiosk, text):
     out = kiosk.say(text, route="PUMASI_REQUEST")
     assert kiosk.request_info.calls == 0
     assert out["action"] == "PUMASI_REQUEST_COLLECTING"
-    assert out["response"] == "품앗이는 언제 진행하실 건가요?"
-    assert out["pumasi_missing_fields"][0] == "work_date"
+    assert out["response"] == "어떤 일을 도와줄 사람을 모집하시나요?"  # [AI 수정] 261113 질문 순서: 할 일 -> 날짜 -> 시간 -> 장소 -> 인원 -> 준비물
+    assert out["pumasi_missing_fields"][0] == "task"
 
 
 def test_request_start_then_vague_answer_uses_gpt(kiosk):  # Python 으로 정해지지 않는 답만 Jev(답의 성격) -> GPT
-    kiosk.say("품앗이 사람 모집해줘", route="PUMASI_REQUEST")
+    start_request(kiosk)  # [AI 수정] 261113 할 일을 먼저 묻는다
     kiosk.request_info.results = [pm.PumasiRequestInfo(work_date="2099-10-20")]
     out = kiosk.say("모레쯤 아무 때나", slot_answer="VALUE")
     assert kiosk.request_info.calls == 1
@@ -123,9 +123,14 @@ def test_request_nonmember_no_gpt(kiosk):
     assert out["action"] == "PUMASI_REQUEST_MEMBER_ONLY"
 
 
-def start_request(kiosk):  # "품앗이 사람 모집해줘" -> 날짜를 묻는 단계
+def start_request(kiosk):  # "품앗이 사람 모집해줘" -> 할 일 답 -> 날짜를 묻는 단계 [AI 수정] 261113 할 일을 먼저 묻는다
     out = kiosk.say("품앗이 사람 모집해줘", route="PUMASI_REQUEST")
+    assert out["response"] == "어떤 일을 도와줄 사람을 모집하시나요?"
+    kiosk.request_info.results = [pm.PumasiRequestInfo(task="화단 물주기")]  # 할 일은 자유로운 말이라 GPT
+    out = kiosk.say("화단 물주기", slot_answer="VALUE")
+    assert out["pumasi_request_state"]["task"] == "화단 물주기"
     assert out["response"] == "품앗이는 언제 진행하실 건가요?"
+    kiosk.request_info.calls = 0  # 여기부터 센다 (뒤의 테스트는 날짜 단계부터의 GPT 호출만 본다)
     return out
 
 
@@ -151,19 +156,19 @@ def test_request_slots_python_first(kiosk):
     assert out["pumasi_request_state"]["time_slot"]["code"] == "MORNING"  # 서버용으로 계산
     assert out["response"] == "품앗이를 어디에서 진행하실 건가요?"
 
-    kiosk.request_info.results = [pm.PumasiRequestInfo(place="마을회관")]  # 장소·할 일은 자유로운 말이라 GPT
+    kiosk.request_info.results = [pm.PumasiRequestInfo(place="마을회관")]  # 장소는 자유로운 말이라 GPT
     out = kiosk.say("마을회관", slot_answer="VALUE")
-    kiosk.request_info.results = [pm.PumasiRequestInfo(task="화단 물주기")]
-    out = kiosk.say("화단 물주기", slot_answer="VALUE")
-    assert kiosk.request_info.calls == 2
+    assert kiosk.request_info.calls == 1
+    assert out["response"] == "몇 명을 모집하시나요?"  # [AI 수정] 261113 장소 -> 인원 -> 준비물
 
-    out = kiosk.say("필요 없어")  # 준비물 없음: 그만두기(STOP)가 아니다
-    assert kiosk.jev.calls == [] and out["pumasi_request_state"]["equipment"] == "없음"
-    assert out["response"] == "몇 명을 모집하시나요?"
-
-    out = kiosk.say("두 명이요")  # 마지막 항목: 지원 마감은 묻지 않고 바로 확인 안내 [AI 수정] 261030
-    assert kiosk.jev.calls == [] and kiosk.request_info.calls == 2
+    out = kiosk.say("두 명이요")
+    assert kiosk.jev.calls == [] and kiosk.request_info.calls == 1
     assert out["pumasi_request_state"]["headcount"] == 2
+    assert out["response"] == "필요한 도구나 준비물이 있나요? 없으면 '없음'이라고 말씀해 주세요."
+
+    out = kiosk.say("필요 없어")  # 준비물 없음: 그만두기(STOP)가 아니다. 마지막 항목: 지원 마감은 묻지 않고 바로 확인 안내 [AI 수정] 261030
+    assert kiosk.jev.calls == [] and kiosk.request_info.calls == 1
+    assert out["pumasi_request_state"]["equipment"] == "없음"
     assert out["action"] == "pumasi_request_confirm"
     assert out["response"] == pm.PUMASI_REQUEST_CONFIRM_GUIDE
     assert "apply_deadline_at" not in out["pumasi_request_state"]
@@ -303,7 +308,7 @@ def test_request_place_deferred_is_undecided(kiosk):
     out = kiosk.say("주소는 나중에 알려줄게", slot_answer="DEFER")
     assert kiosk.request_info.calls == 0 and kiosk.jev.calls == ["slot_answer"]
     assert out["pumasi_request_state"]["place"] == "미정"
-    assert out["response"] == "장소는 '미정'으로 둘게요.\n어떤 일을 도와줄 사람을 모집하시나요?"
+    assert out["response"] == "장소는 '미정'으로 둘게요.\n몇 명을 모집하시나요?"  # [AI 수정] 261113 장소 다음은 인원
 
 
 def test_request_date_cannot_be_deferred(kiosk):
@@ -339,11 +344,11 @@ def test_confirm_words_with_missing_field_asks_again(kiosk):
 # D-2. 물은 항목과 다른 항목을 답함: 물은 항목은 참고용이고, 답에 든 값은 모두 받는다 [AI 추가] 261016
 @pytest.mark.parametrize("disposition", ["VALUE", "OTHER"])  # Jev 가 OTHER 로 보더라도 버리지 않는다
 def test_other_field_answer_is_kept(kiosk, disposition):
-    start_request(kiosk)
-    kiosk.request_info.results = [pm.PumasiRequestInfo(task="콩 수확")]
-    out = kiosk.say("콩 수확할거야", slot_answer=disposition, route="PUMASI_REQUEST")
+    start_request(kiosk)  # 날짜를 묻는 중에 장소를 답한다 [AI 수정] 261113 할 일은 먼저 물으므로 장소로
+    kiosk.request_info.results = [pm.PumasiRequestInfo(place="마을회관 앞")]
+    out = kiosk.say("마을회관 앞에서 할 거야", slot_answer=disposition, route="PUMASI_REQUEST")
     assert kiosk.request_info.calls == 1
-    assert out["pumasi_request_state"]["task"] == "콩 수확"
+    assert out["pumasi_request_state"]["place"] == "마을회관 앞"
     assert out["response"] == "품앗이는 언제 진행하실 건가요?"  # 날짜는 여전히 비어 있어 다시 묻는다
     assert not out.get("pumasi_request_notice")  # "날짜로 말씀해 주세요" 같은 잘못된 안내 없이
 
@@ -372,18 +377,131 @@ def test_date_with_plain_ending_is_fast_path(kiosk, text):
     (said("오후", 2), said(None, 5), ("14:00", "17:00"), "AFTERNOON"),  # 끝에 오후가 없으면 시작보다 늦은 쪽
     (said("저녁", 7), said(None, 10), ("19:00", "22:00"), "AFTERNOON"),
     (said("밤", 10), said("새벽", 2), ("22:00", "02:00"), "AFTERNOON"),  # 다음 날로 넘김
-    (said(None, 9, 30), said(None, 12), ("09:30", "12:00"), "MORNING"),
     (said("오전", 10), said(None, 1), ("10:00", "13:00"), "ALL_DAY"),
-    (said(None, 2), said(None, 5), ("14:00", "17:00"), "AFTERNOON"),  # 오전·오후 없는 1~6시는 오후
     (said("낮", 12), said(None, 3), ("12:00", "15:00"), "AFTERNOON"),
     (said(None, 14), said(None, 17), ("14:00", "17:00"), "AFTERNOON"),  # 「14시」
+    (said(None, 0), said(None, 4), ("00:00", "04:00"), "MORNING"),  # 0시는 애매하지 않다 [AI 추가] 261113
 ])
-def test_request_time_range(start, end, expected, slot):
-    start_time = pm.decide_time(start)
-    values = {"start_time": start_time, "end_time": pm.decide_time(end, start_time)}
+def test_request_time_range(start, end, expected, slot):  # [AI 수정] 261113 decide_time -> time_values (/ai/chat 과 같은 계산)
+    values, notice = pm.time_values(start.model_dump(), end.model_dump())
+    assert notice is None and "time_pending" not in values
     assert (values["start_time"], values["end_time"]) == expected
     request, _ = pm.check_request_values(values)
     assert request["time_slot"]["code"] == slot
+
+
+# [AI 추가] 261113 FE 회신 261113: 시작 시각에 시간대가 없고 1~12시면 짐작하지 않고 오전·오후를 묻는다
+@pytest.mark.parametrize("start, end", [
+    (said(None, 9, 30), said(None, 12)),
+    (said(None, 2), said(None, 5)),  # 예전에는 1~6시를 오후로 짐작했다
+    (said(None, 7), None),
+    (said(None, 12), said(None, 3)),
+])
+def test_request_time_without_period_is_pending(start, end):
+    values, notice = pm.time_values(start.model_dump(), end.model_dump() if end else None)
+    assert notice is None and "start_time" not in values and "end_time" not in values
+    assert values["time_pending"] == {"start": start.model_dump(), "end": end.model_dump() if end else None}
+
+
+def test_end_only_without_start_is_pending():  # 시작을 모르는 채 끝 시각만 「5시까지」
+    values, _ = pm.time_values(None, said(None, 5).model_dump())
+    assert values == {"time_pending": {"end": said(None, 5).model_dump()}}
+
+
+@pytest.mark.parametrize("hour, question, retry", [
+    (10, "오전 10시인가요, 오후 10시인가요?", "오전이면 '오전', 오후면 '오후'라고 말씀해 주세요."),
+    (12, "낮 12시인가요, 밤 12시인가요?", "낮이면 '낮', 밤이면 '밤'이라고 말씀해 주세요."),
+])
+def test_period_question_words(hour, question, retry):
+    assert pm.period_question({"hour": hour, "minute": 0}) == question
+    assert pm.period_retry_notice({"hour": hour}) == retry
+    assert pm.period_question({"hour": 9, "minute": 30}) == "오전 9시 30분인가요, 오후 9시 30분인가요?"
+
+
+def to_time_step(kiosk):  # 할 일·날짜까지 답하고 시간을 묻는 단계
+    start_request(kiosk)
+    out = kiosk.say("모레 해줘")
+    assert out["response"] == "품앗이는 몇 시부터 몇 시까지 하실 건가요?"
+
+
+# FE 회신의 예시 표 그대로
+@pytest.mark.parametrize("text, question, answer, expected", [
+    ("오후 2시부터 5시까지", None, None, ("14:00", "17:00")),
+    ("10시부터 11시까지", "오전 10시인가요, 오후 10시인가요?", "오전", ("10:00", "11:00")),
+    ("2시부터 6시까지", "오전 2시인가요, 오후 2시인가요?", "새벽", ("02:00", "06:00")),
+    ("12시부터 3시까지", "낮 12시인가요, 밤 12시인가요?", "낮", ("12:00", "15:00")),
+    ("14시부터 17시까지", None, None, ("14:00", "17:00")),
+    ("밤 11시부터 4시까지", None, None, ("23:00", "04:00")),
+    ("7시부터 9시까지", "오전 7시인가요, 오후 7시인가요?", "저녁이요", ("19:00", "21:00")),
+    ("10시부터 12시까지", "오전 10시인가요, 오후 10시인가요?", "오전으로 해줘", ("10:00", "12:00")),
+])
+def test_period_asked_by_rule(kiosk, text, question, answer, expected):
+    to_time_step(kiosk)
+    out = kiosk.say(text)
+    if question:
+        assert out["response"] == question
+        assert "start_time" not in out["pumasi_request_state"] and "end_time" not in out["pumasi_request_state"]
+        out = kiosk.say(answer)
+    state = out["pumasi_request_state"]
+    assert (state["start_time"], state["end_time"]) == expected
+    assert "time_pending" not in state
+    assert out["response"] == "품앗이를 어디에서 진행하실 건가요?"
+    assert kiosk.request_info.calls == 0 and kiosk.jev.calls == []  # 묻고 답하는 동안 GPT·Jev 없이
+
+
+def test_period_answer_not_understood_asks_again(kiosk):
+    to_time_step(kiosk)
+    kiosk.say("10시부터")
+    out = kiosk.say("글쎄", slot_answer="VALUE")
+    assert kiosk.request_info.calls == 0  # 시각을 다시 말한 게 아니면 GPT 없이
+    assert out["response"] == "오전이면 '오전', 오후면 '오후'라고 말씀해 주세요.\n오전 10시인가요, 오후 10시인가요?"
+    out = kiosk.say("오전 말고", slot_answer="VALUE")  # 부정이 섞이면 다시
+    assert out["response"].startswith("오전이면 '오전'")
+    out = kiosk.say("오후")
+    assert out["pumasi_request_state"]["start_time"] == "22:00"
+    assert out["response"] == "몇 시까지 하실 건가요?"  # 끝은 아직 말하지 않았다
+
+
+def test_period_answer_with_clock_resays_time(kiosk):  # 「저녁 7시」처럼 시간대를 붙여 다시 말함
+    to_time_step(kiosk)
+    kiosk.say("7시부터")
+    out = kiosk.say("저녁 7시요")
+    assert out["pumasi_request_state"]["start_time"] == "19:00"
+    assert kiosk.request_info.calls == 0
+
+
+def test_period_stop_while_asking(kiosk):
+    to_time_step(kiosk)
+    kiosk.say("10시부터")
+    out = kiosk.say("아 됐다 그만할래", slot_answer="STOP")
+    assert out["action"] == "PUMASI_REQUEST_STOPPED"
+
+
+def test_inferred_end_crossing_day_asks_end_again(kiosk):  # FE 회신 §3: 오후 2시부터 1시 -> 다음 날 1시는 맞지 않는 시간
+    to_time_step(kiosk)
+    out = kiosk.say("오후 2시부터 1시까지")
+    assert out["pumasi_request_state"]["start_time"] == "14:00" and "end_time" not in out["pumasi_request_state"]
+    assert out["response"] == "끝나는 시간을 다시 확인할게요. 오전·오후도 같이 말씀해 주세요.\n몇 시까지 하실 건가요?"
+    out = kiosk.say("오후 6시")
+    assert out["pumasi_request_state"]["end_time"] == "18:00"
+
+
+def test_period_asked_when_modifying_time(kiosk):  # 최종 확인에서 「9시부터로 바꿔줘」: 다른 항목이 다 있어도 오전·오후를 먼저 묻는다
+    kiosk.request_info.results = [pm.PumasiRequestInfo(**FULL_REQUEST)]
+    kiosk.say("10월 20일 오전 10시부터 12시까지 마을회관 앞 화단 물주기 3명 모집해줘. 준비물 없음", route="PUMASI_REQUEST")
+    kiosk.request_info.results = [pm.PumasiRequestInfo(start_time=said(None, 9))]
+    out = kiosk.say("시간을 9시부터로 바꿔줘", request_confirm="modify")
+    assert out["action"] == "PUMASI_REQUEST_COLLECTING"
+    assert out["response"] == "오전 9시인가요, 오후 9시인가요?"
+    assert out["pumasi_request_state"]["start_time"] == "10:00"  # 답하기 전에는 그대로
+    out = kiosk.say("아침")
+    assert out["action"] == "pumasi_request_confirm"
+    assert out["pumasi_request_state"]["start_time"] == "09:00" and out["pumasi_request_state"]["end_time"] == "12:00"
+
+
+def test_keyword_chip_still_guesses():  # 키워드 확인 창의 시간 칩은 지금처럼 짐작한 값 (화면에서 보고 고친다)
+    from app.ai.services.korean_time import CLOCK_RE, match_to_24hour
+    assert match_to_24hour(CLOCK_RE.search("2시")) == "14:00"
 
 
 def test_request_time_start_then_end(kiosk):  # 시작만 말함 -> 「몇 시까지 하실 건가요?」 -> 끝 시각은 시작보다 늦은 쪽
@@ -402,8 +520,9 @@ def test_request_time_start_then_end(kiosk):  # 시작만 말함 -> 「몇 시�
 @pytest.mark.parametrize("text, field, current, expected", [
     ("오전 10시부터 오전 11시까지", "start_time", None, {"start_time": "10:00", "end_time": "11:00"}),
     ("오후 2시부터 5시까지로 해줘", "start_time", None, {"start_time": "14:00", "end_time": "17:00"}),
-    ("열 시쯤", "start_time", None, {"start_time": "10:00"}),  # 「쯤」은 그 시각
-    ("열한 시 반부터", "start_time", None, {"start_time": "11:30"}),
+    ("열 시쯤", "start_time", None, {"time_pending": {"start": {"period": None, "hour": 10, "minute": 0}, "end": None}}),  # 「쯤」은 그 시각. [AI 수정] 261113 시간대가 없으니 묻는다
+    ("열한 시 반부터", "start_time", None, {"time_pending": {"start": {"period": None, "hour": 11, "minute": 30}, "end": None}}),
+    ("저녁 일곱 시부터", "start_time", None, {"start_time": "19:00"}),  # [AI 추가] 261113
     ("5시까지", "end_time", {"start_time": "14:00"}, {"end_time": "17:00"}),
     ("밤 10시부터 새벽 2시까지", "start_time", None, {"start_time": "22:00", "end_time": "02:00"}),
 ])
@@ -428,6 +547,9 @@ def test_request_time_outside_pattern_uses_gpt(kiosk):  # 틀 밖의 말: GPT �
     kiosk.say("모레 해줘")
     kiosk.request_info.results = [pm.PumasiRequestInfo(start_time=said(None, 1), end_time=said(None, 4))]
     out = kiosk.say("점심 먹고 1시부터 4시까지 할게", slot_answer="VALUE")
+    assert kiosk.request_info.calls == 1
+    assert out["response"] == "오전 1시인가요, 오후 1시인가요?"  # [AI 수정] 261113 GPT 경로도 시간대가 없으면 묻는다
+    out = kiosk.say("오후")
     assert kiosk.request_info.calls == 1
     assert (out["pumasi_request_state"]["start_time"], out["pumasi_request_state"]["end_time"]) == ("13:00", "16:00")
 
@@ -745,25 +867,29 @@ def test_performance_targets_no_gpt(kiosk, monkeypatch):
     monkeypatch.setattr(pm, "create_pumasi_request", lambda request: {"success": True, "request": {"help_request_id": "HR-NEW"}})
     work_day = pm.now_kst().date() + timedelta(days=8)  # "10월 20일" 처럼 말하되 언제 돌려도 앞날이 되도록
 
+    # [AI 수정] 261113 질문 순서: 할 일 -> 날짜 -> 시간 -> 장소 -> 인원 -> 준비물
     out = kiosk.say("품앗이 사람 모집해줘", route="PUMASI_REQUEST")
-    assert out["response"] == "품앗이는 언제 진행하실 건가요?"
-    out = kiosk.say("그대로 등록해", slot_answer="OTHER", route="PUMASI_REQUEST")  # 날짜가 빠졌으니 같은 질문
+    assert out["response"] == "어떤 일을 도와줄 사람을 모집하시나요?"
+    out = kiosk.say("그대로 등록해", slot_answer="OTHER", route="PUMASI_REQUEST")  # 할 일이 빠졌으니 같은 질문
+    assert out["response"] == "어떤 일을 도와줄 사람을 모집하시나요?"
+    assert kiosk.gpt_calls() == 0
+
+    kiosk.request_info.results = [pm.PumasiRequestInfo(task="청소"), pm.PumasiRequestInfo(place="마을회관")]
+    out = kiosk.say("청소", slot_answer="VALUE")  # 할 일·장소는 자유로운 말이라 GPT 가 맞다
     assert out["response"] == "품앗이는 언제 진행하실 건가요?"
     out = kiosk.say(f"{work_day.month}월 {work_day.day}일")
     assert out["response"] == "품앗이는 몇 시부터 몇 시까지 하실 건가요?"  # [AI 수정] 261111 오전·오후 -> 시각
     out = answer_time(kiosk)  # [AI 수정] 261112 틀에 맞는 시각은 규칙
     assert out["pumasi_request_state"]["start_time"] == "10:00" and out["pumasi_request_state"]["time_slot"]["code"] == "MORNING"
-    assert kiosk.gpt_calls() == 0
+    assert kiosk.gpt_calls() == 1  # 할 일 1회뿐
 
-    kiosk.request_info.results = [pm.PumasiRequestInfo(place="마을회관"), pm.PumasiRequestInfo(task="청소")]
-    kiosk.say("마을회관", slot_answer="VALUE")  # 장소·할 일은 자유로운 말이라 GPT 가 맞다
-    kiosk.say("청소", slot_answer="VALUE")
+    kiosk.say("마을회관", slot_answer="VALUE")
     assert kiosk.gpt_calls() == 2
 
-    out = kiosk.say("없어")
-    assert out["pumasi_request_state"]["equipment"] == "없음"
     out = kiosk.say("2명")
     assert out["pumasi_request_state"]["headcount"] == 2
+    out = kiosk.say("없어")
+    assert out["pumasi_request_state"]["equipment"] == "없음"
     assert out["action"] == "pumasi_request_confirm"  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
     out = kiosk.say("세 명으로 바꿔줘", request_confirm="modify")  # 고치기도 새 값이 명백하면 Python
     assert out["action"] == "pumasi_request_confirm" and out["pumasi_request_state"]["headcount"] == 3  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
@@ -810,6 +936,7 @@ def test_result_report_while_collecting_keeps_draft(kiosk):
     assert out["action"] == "PUMASI_RESULT_REPORT"
     assert out["response"] == "품앗이 결과보고 화면을 열어드릴게요. 작성하던 모집 내용은 그대로 남겨 둘게요."
     assert out["pumasi_request_state"]["work_date"]  # [AI 수정] 261111
+    assert out["pumasi_request_state"]["task"] == "화단 물주기"  # [AI 추가] 261113 먼저 답한 할 일도 남는다
 
     out = kiosk.say("품앗이 사람 모집해줘", route="PUMASI_REQUEST")  # 이어서: 빠진 것부터 묻는다
     assert out["action"] == "PUMASI_REQUEST_COLLECTING"
