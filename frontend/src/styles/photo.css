@@ -3120,7 +3120,10 @@ button.my-card-open {
 }
 
 /* ── 고르기 팝업 ── */
-/* 가림막 1080×1632 · rgba(5,36,38,.14) · 배경 블러 5. 단계가 비치고, 아래 메뉴·뒤로는 가리지 않는다. (S-10p 2041:12706 · RUN082) */
+/* 가림막 틀 1080×1632 — 팝업 카드 자리의 기준이고, 팝업 뒤 화면 누름을 막는다. 아래 메뉴·뒤로는 가리지 않는다. (S-10p 2041:12706 · RUN082)
+   11/13 팀 규칙(25-kiosk-layout.mdc 5번): 헤더는 항상 보인다 → 틀 자체는 투명, 흐림은 ::before 로 헤더 아래 258부터만.
+   왜 틀을 안 옮기나: 팝업 카드(recruit-popup·tg-popup)가 이 틀 안 절대 자리라, 틀을 내리면 팝업이 전부 258 밀린다.
+   예전(10/22 시안): 0부터 흐려 「마을이」 글자까지 흐리거나 숨겼다(S-10s 2041:12238 · S-10d 2041:12292 · RUN090) */
 .recruit-popup-scrim {
   position: absolute;
   left: 0;
@@ -3128,24 +3131,22 @@ button.my-card-open {
   z-index: 5;
   width: 1080px;
   height: 1632px;
+  background: transparent;
+}
+/* 함께하기 팝업(tg-popup-scrim)도 같은 흐림 층을 쓴다 */
+.recruit-popup-scrim::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 258px;      /* 헤더(0~258) 아래부터 */
+  width: 1080px;
+  height: 1374px;  /* 258 + 1374 = 1632 */
   background: var(--popup-dim-bg);
   backdrop-filter: blur(var(--popup-dim-blur));
 }
 /* AI 상태(새싹·대기 중)는 가림막 위에 선명하게 */
 .idle-shell:has(.recruit-popup-scrim) .photo-ai { z-index: 6; }
-.idle-shell:has(.recruit-popup-scrim) .photo-brand { opacity: 0; }
-/* 할 일·날짜 팝업은 마을이 글자를 흐리게 남긴다. (S-10s 2041:12238 · S-10d 2041:12292 · RUN090) */
-.idle-shell:has(.recruit-popup.is-tiles) .photo-brand,
-.idle-shell:has(.recruit-popup--date) .photo-brand,
-.idle-shell:has(.recruit-popup--time) .photo-brand,
-.idle-shell:has(.recruit-popup.is-place) .photo-brand,
-.idle-shell:has(.recruit-popup.is-gear) .photo-brand { opacity: 1; }
-/* 함께하기 팝업 가림막. 시안 1080×1632 · rgba(5,36,38,.14) · 블러 16. 마을이 글자는 흐리게 남기고 새싹만 선명하다. */
-.recruit-popup-scrim.tg-popup-scrim {
-  background: var(--popup-dim-bg);
-  backdrop-filter: blur(var(--popup-dim-blur));
-}
-.idle-shell:has(.tg-popup-scrim) .photo-brand { opacity: 1; }
+/* 11/13: 「마을이」 글자를 숨기던(opacity 0) 규칙과 팝업별로 다시 보이게 하던(opacity 1) 규칙은 지웠다 — 헤더는 항상 보인다 */
 
 /* 할 일 6칸. 팝업 64,762 · 952×834 · 모서리 32. (S-10s 2041:12241 · RUN078) */
 .recruit-popup.is-tiles {
@@ -4836,9 +4837,14 @@ button.my-card-open {
 
 /* 장바구니·신청내역은 흰 판 밖 팝업이라 화면 전체를 가린다. */
 .market-cart-layer {
+  /* 왜: 11/13 — 예전 inset:0 은 화면 전체를 덮어 공통 헤더(마을이·새싹·대기 중)까지 흐렸다.
+     신청 확인 흐림막(.market-order-layer)과 같은 자리로 맞춰 헤더(0~258)는 선명하게 남긴다 (Figma 764:5362) */
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 258px;      /* 헤더 아래부터 */
   z-index: 5;
+  width: 1080px;
+  height: 1370px;  /* 258 + 1370 = 1628 → 아래 [메뉴]·[뒤로] 줄 위에서 멈춘다 */
   background: var(--popup-dim-bg); /* 왜: 장바구니 뒤도 품앗이 팝업과 같은 흐림 */
   backdrop-filter: blur(var(--popup-dim-blur));
 }
@@ -4847,7 +4853,7 @@ button.my-card-open {
   /* 왜: Figma S-20 「팝업 / 장바구니」 64,460 · 952×1026(아래 끝 1486). 예전 400~1600은 위아래로 컸다(11/06) */
   position: absolute;
   left: 64px;
-  top: 460px;
+  top: 202px; /* 화면 460 − 흐림막 258 (11/13 흐림막이 헤더 아래부터라 그 안 기준) */
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -5900,13 +5906,28 @@ button.my-card-open {
 }
 
 .common-ui-blur {
+  /* 왜: 11/13 (A)안 — 예전 top 0 은 공통 헤더(마을이 글자)까지 흐렸다.
+     장바구니·신청 확인 흐림막과 같게 헤더 아래(258)부터 [메뉴]·[뒤로] 줄 위(1632)까지만 흐린다.
+     쓰는 곳 7군데: 사용 시간 끝남·내 정보 공동구매/품앗이 상세·메뉴 팝업·작성 중 나가기(F-02)·얼굴 지우기·App 공통 팝업 */
+  position: absolute;
+  top: 258px;      /* 헤더(0~258) 아래부터 */
+  left: 0;
+  width: 1080px;
+  height: 1374px;  /* 258 + 1374 = 1632 → 예전과 같은 아래 끝 */
+  background: var(--popup-dim-bg);
+  backdrop-filter: blur(var(--popup-dim-blur));
+  pointer-events: auto; /* 팝업 뒤 화면이 눌리지 않게 막는다 */
+}
+/* 헤더 칸은 흐리지 않고 누름만 막는다.
+   왜: 흐림막을 내리면서 0~258 이 비어, 팝업이 떠 있는 동안 헤더 뒤 화면이 눌릴 수 있었다.
+   새싹(.photo-ai)은 z-index 9 라 이 막 위에 있어 그대로 눌린다. */
+.common-ui-layer::before {
+  content: '';
   position: absolute;
   top: 0;
   left: 0;
   width: 1080px;
-  height: 1632px;
-  background: var(--popup-dim-bg);
-  backdrop-filter: blur(var(--popup-dim-blur));
+  height: 258px;
   pointer-events: auto;
 }
 
@@ -7467,7 +7488,7 @@ body[data-ending='1'] * { pointer-events: none !important; }
 /* ===== D-02·D-04 장바구니·주문 확인 · 11/12 큰글씨 (Figma 07 S-20·S-20r·S-22·S-22a·S-22b) =====
    왜: 물품 고르기(D-01)와 한 흐름인데 글씨·버튼만 옛 크기라, 그 블록 값으로 맞춘다. 자리는 화면 64,466 · 952×1110(아래 끝 1576). */
 .photo-shell .market-cart-popup {
-  top: 466px;
+  top: 208px; /* 화면 466 − 흐림막 258 — 신청 확인 카드(.market-order-card 208)와 같은 높이 */
   height: 1110px;
   gap: 0;
   padding: 40px 48px 44px;

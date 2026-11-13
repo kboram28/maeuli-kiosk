@@ -2194,6 +2194,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
         </div>
 
           {mode === 'cart' ? (
+            <>
+            {/* 11/13: 흐림막은 헤더 아래(top 258)부터 깔린다 — 공통 헤더를 가리지 않게 (Figma 764:5362) */}
             <div className="market-cart-layer">
               {/* 왜: 26-ai-keyword-bar.mdc 3번 — 장바구니는 말로 물건을 담는 곳(10/29 결정) */}
               <div className="market-cart-popup" role="dialog" aria-modal="true" aria-label="장바구니" data-voice-allowed>
@@ -2252,6 +2254,9 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                   <HelpPress className="market-cart-next" label="확인으로 이동" disabled={lines.length === 0 && !extraLabel} onActivate={goConfirm} />
                 </div>
               </div>
+            </div>
+              {/* 왜: 「뺄까요?」 카드는 화면 기준 자리(흐림 0,258 · 카드 y640)를 쓴다.
+                  흐림막 안에 두면 흐림막이 내려간 258px 만큼 같이 밀려서 밖(형제)으로 꺼냈다(11/13) */}
               {cartRemove ? (
                 <MarketRemoveConfirm
                   name={catalogTitle(cartRemove.product)}
@@ -2266,7 +2271,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                   }}
                 />
               ) : null}
-            </div>
+            </>
           ) : null}
 
           {/* 10/27 스위치 — 꺼지면 6fc8a00 과 같음. 메모 팝업을 안 그린다. */}
