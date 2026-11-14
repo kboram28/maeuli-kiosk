@@ -73,7 +73,8 @@ function ConflictCard({ kind, item }) {
 
 // ── 11/13 큰글씨 (Figma 07 ⑥ 「시안 · S-14~S-17 · 큰글씨」) ──
 // 위치 아이콘 40 · 다음 화살표 48 — 화면 글자색(#1b3529)
-function PinIcon() {
+// 11/13: 내 품앗이(E-10)·결과 알리기도 같은 큰글씨 조각을 쓴다 → 밖으로 내보낸다
+export function PinIcon() {
   return (
     <svg className="tg-big-pin" width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" />
@@ -119,7 +120,7 @@ function TogetherCard({ item, onOpen }) {
 }
 
 // 위 청록 칸 888 — 할 일 96 · 날짜 62(연두) · 시간 54 · (구분선 · 남은 자리 52) — 상세·확인·완료가 같이 쓴다
-function TogetherHero({ item, showLeft = true, extra = null }) {
+export function TogetherHero({ item, showLeft = true, extra = null }) {
   return (
     <div className="tg-big-hero">
       <AccessibleText className="tg-big-hero-task">{item?.task || '품앗이'}</AccessibleText>
@@ -893,7 +894,8 @@ function PlainPopup({ title, desc, actions }) {
 // 가운데 알림 팝업 (RUN091·093·094·095) — 880 너비, 「!」 원 180, 제목 53, 설명 40, 버튼 1~2개
 // big: 11/13 큰글씨 안내 카드(공동구매 MarketNoticeCard 와 같은 크기 — 화면 64,640 · 952 · 높이는 내용만큼 · 제목 56 · 본문 40 · 버튼 416×110)
 // 11/13: 함께하기 안내 팝업은 모두 큰글씨(big)로 연다. mark=false 면 「!」 원을 뺀다
-function StatusPopup({ title, desc, actions, big = true, mark = true }) {
+// danger: 되돌리기 어려운 일(신청 취소)은 붉은 버튼 (Figma ⑦ S-18-C_N4)
+export function StatusPopup({ title, desc, actions, big = true, mark = true }) {
   return (
     <div className="recruit-popup-scrim tg-popup-scrim">
       <div className={`tg-popup tg-popup--status${actions.length > 1 ? ' is-pair' : ''}${big ? ' is-big' : ''}`} data-geometry-lock role="dialog" aria-modal="true" aria-label={title}>
@@ -904,7 +906,7 @@ function StatusPopup({ title, desc, actions, big = true, mark = true }) {
           {actions.map((action) => (
             <HelpPress
               key={action.label}
-              className={`tg-btn${action.light ? ' is-light' : ''}`}
+              className={`tg-btn${action.light ? ' is-light' : ''}${action.danger ? ' is-danger' : ''}`}
               label={action.label}
               disabled={action.disabled}
               onActivate={action.onActivate}

@@ -13,18 +13,17 @@ import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { clearHelpDraft } from '../draftGuard';
 import { goIfMember, isMember } from '../guestAccess';
 import { helpCancelErrorView } from '../kiosk/face/helpCancelError';
-import { canCancelHelp, canCorrectHelpResult, helpCancelDeadline, helpTimeText, isPastWorkDate, toKoreanDate, toKstMonthDay } from '../helpFormat';
+import { canCancelHelp, canCorrectHelpResult, dateWithWeekday, helpCancelDeadline, helpTimeText, isPastWorkDate, toKoreanDate, toKstMonthDay, weekdayFromIso } from '../helpFormat';
 import { HELP_CREATED_KEY, HELP_DATE_KEY } from '../kioskSession';
-import { goToScreen } from '../screenFlow';
 import { useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
+import { setMineReportOpen } from '../kiosk/help/mineBack';
 import usePressFeedback from '../usePressFeedback';
 import HelpCalendar, { marksFromRequests } from './HelpCalendar';
-import { TogetherDatePopup } from './HelpTogetherScreen';
+import { PinIcon, StatusPopup, TogetherDatePopup } from './HelpTogetherScreen';
 import { pageWindow } from '../kiosk/market/marketLine';
 import HelpPress from './HelpPress';
 import HelpResultReport from './HelpResultReport';
-import ListPager from './ListPager';
 import NoticeShell from './NoticeShell';
 import SaveFailedPopup from './SaveFailedPopup';
 
@@ -217,7 +216,7 @@ function togetherCopy(item) {
   return { badge: item.status?.label || '확인 중', line: item.status?.label || '', meta, cancel: false };
 }
 
-// 왜: Figma S-18c 한 쪽 3장(872×176). 함께할 일도 같은 장수·카드 크기다.
+// 왜: Figma S-18c 큰글씨(11/13) 한 쪽 3장(888×240). 함께할 일도 같은 장수·카드 크기다.
 const RECRUIT_PAGE_SIZE = 3;
 const TOGETHER_PAGE_SIZE = 3;
 
@@ -234,7 +233,7 @@ function readMineHandoff() {
   return stagedMineHandoff.value;
 }
 
-function MinePopup() {
+function MineScreen({ fontSizeMode, onToggleFontSize }) {
   // 음성으로 연 탭·결과 보고는 처음 한 번만 읽고 지운다.
   const [tab, setTab] = useState(() => (readMineHandoff()?.tab === 'together' ? 'together' : 'recruit'));
   const [minePage, setMinePage] = useState(0);
@@ -285,6 +284,12 @@ function MinePopup() {
   // 취소 확인·완료·실패 팝업의 제목과 안내만 읽는다.
   useSpokenLines(Boolean(confirmItem), [cancelTitle, cancelGuide, cancelCaption]);
   useSpokenLines(Boolean(cancelDone), [doneTitle, doneGuide]);
+  // 11/13 큰글씨(Figma S-18-C_N7): 취소 완료는 팝업 대신 목록 아래 띠로 잠깐 보여 준다
+  useEffect(() => {
+    if (!cancelDone) return undefined;
+    const timer = window.setTimeout(() => setCancelDone(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [cancelDone]);
   useSpokenLines(Boolean(errorKind), [errorTitle, errorGuide]);
   useSpokenLines(failed, ['품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.']);
   const [cancelling, setCancelling] = useState(false);
@@ -295,6 +300,17 @@ function MinePopup() {
   // 다시 보낼 때 처음 보낸 취소를 그대로 쓴다.
   const pendingRef = useRef(null);
   const [reportItem, setReportItem] = useState(null);
+  // 결과 알리기가 열려 있는 동안 [뒤로]는 목록으로만 (kiosk/help/mineBack)
+  useEffect(() => {
+    setMineReportOpen(Boolean(reportItem));
+    if (!reportItem) return undefined;
+    const back = () => setReportItem(null);
+    window.addEventListener('kiosk-mine-report-back', back);
+    return () => {
+      window.removeEventListener('kiosk-mine-report-back', back);
+      setMineReportOpen(false);
+    };
+  }, [reportItem]);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -437,183 +453,178 @@ function MinePopup() {
   const view = pageWindow(rows, minePage, pageSize);
   const pageRows = view.items;
 
-  return (
-    <div className="help-scrim">
-      <div className="help-popup help-popup--mine" data-geometry-lock role="dialog" aria-modal="true" aria-label="내 품앗이">
-        <AccessibleText className="help-modal-title">내 품앗이</AccessibleText>
-        <div className="help-mine-tabs">
-          <HelpPress
-            className={tab === 'recruit' ? 'help-mine-tab is-on' : 'help-mine-tab'}
-            label="내가 모집한 일"
-            onActivate={() => { setTab('recruit'); setMinePage(0); }}
-          />
-          <HelpPress
-            className={tab === 'together' ? 'help-mine-tab is-on' : 'help-mine-tab'}
-            label="내가 함께할 일"
-            onActivate={() => { setTab('together'); setMinePage(0); }}
-          />
-        </div>
-        <div className="help-mine-list">
-          {tab === 'recruit' ? pageRows.map((item, index) => {
-            const card = recruitView(item);
-            // 왜: view.line(셋째 줄)은 계산만 두고 시안 두 줄 카드에는 그리지 않는다.
-            void card.line;
-            return (
-              <article className={`help-mine-card${card.until ? ' has-until' : ''}`} key={item.help_request_id} style={{ top: index * 192 }}>
-                <div className="help-mine-copy">
-                  <AccessibleText className="help-mine-title">{item.task}</AccessibleText>
-                  <AccessibleText className="help-mine-meta">{card.meta}</AccessibleText>
-                </div>
-                <div className="help-mine-side">
-                  {card.go ? (
-                    <HelpPress
-                      className="help-mine-go"
-                      label={card.label}
-                      onActivate={() => setReportItem({ item, correcting: card.kind === 'correct' })}
-                    />
-                  ) : (
-                    <span className="help-mine-state">{card.label}</span>
-                  )}
-                  {card.until ? <AccessibleText className="help-mine-until">{card.until}</AccessibleText> : null}
-                </div>
-              </article>
-            );
-          }) : pageRows.map((item, index) => {
-            const copy = togetherCopy(item);
-            void copy.line;
-            return (
-              <article className={`help-mine-card${copy.until ? ' has-until' : ''}`} key={item.application_id || item.help_request_id} style={{ top: index * 192 }}>
-                <div className="help-mine-copy">
-                  <AccessibleText className="help-mine-title">{item.task}</AccessibleText>
-                  <AccessibleText className="help-mine-meta">{copy.meta}</AccessibleText>
-                </div>
-                <div className="help-mine-side">
-                  {copy.cancel ? (
-                    <HelpPress className="help-mine-go" label="신청 취소" onActivate={() => setConfirmItem({ ...item, kind: 'apply' })} />
-                  ) : (
-                    <span className="help-mine-state">{copy.badge}</span>
-                  )}
-                  {copy.until ? <AccessibleText className="help-mine-until">{copy.until}</AccessibleText> : null}
-                </div>
-              </article>
-            );
-          })}
-          {!failed && rows.length === 0 ? (
-            <AccessibleText className="notice-empty help-mine-empty">
-              {tab === 'recruit' ? '아직 모집한 품앗이가 없어요' : '아직 함께할 품앗이가 없어요'}
-            </AccessibleText>
-          ) : null}
-          {failed ? (
-            <AccessibleText className="notice-empty help-mine-empty">품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.</AccessibleText>
-          ) : null}
-        </div>
-        <ListPager
-          page={view.page}
-          pageCount={view.count}
-          total={rows.length}
-          unit="건"
-          onPrev={() => setMinePage(view.page - 1)}
-          onNext={() => setMinePage(view.page + 1)}
-        />
-        <AccessibleText className="help-hint">
-          {tab === 'recruit'
-            ? ' · [결과 알리기]는 작업일이 지난 모집에만\n · [고치기]는 알린 뒤 7일 안'
-            : ' · [신청 취소]는 작업일 전날 저녁 6시까지\n · 그 뒤에는 이장님께 말씀해 주세요'}
-        </AccessibleText>
-        <div className="help-mine-close">
-          <HelpPress className="notice-ghost help-mine-close-btn" label="닫기" onActivate={() => goToScreen('E-01')} />
-        </div>
-      </div>
-      {/* 저장 실패 팝업이 떠 있는 동안은 확인 팝업을 숨긴다. 대화창이 겹치면 무응답 시간을 세지 않는다. */}
-      {confirmItem && !saveFail ? (
-        <div className="help-dialog-layer" role="presentation">
-          <div className="home-modal" role="dialog" aria-modal="true">
-            <AccessibleText className="home-modal-title">
-              {confirmItem.kind === 'recruit' ? '모집을 취소할까요?' : '신청을 취소할까요?'}
-            </AccessibleText>
-            <AccessibleText className="home-modal-guide">
-              {`${confirmItem.task} · ${toKoreanDate(confirmItem.work_date)} ${helpTimeText(confirmItem)}`.trim()}
-            </AccessibleText>
-            <AccessibleText className="home-modal-caption">
-              {confirmItem.kind === 'recruit' ? '취소하면 모집 글이 내려가요' : '취소하면 다른 분이 신청할 수 있어요'}
-            </AccessibleText>
-            <div className="common-modal-actions">
-              <HelpPress className="notice-ghost common-outline" label="아니요" onActivate={() => setConfirmItem(null)} />
-              <HelpPress className="notice-primary" label="네, 취소할래요" disabled={cancelling} onActivate={confirmCancel} />
-            </div>
-          </div>
-        </div>
-      ) : null}
-      {/* [나중에 하기]는 팝업만 닫는다. 취소 확인 팝업으로 돌아간다. */}
-      <SaveFailedPopup
-        open={Boolean(saveFail)}
-        checking={Boolean(saveFail?.checking)}
-        onCheck={recheckCancel}
-        onLater={() => {
-          setSaveFail(null);
-          pendingRef.current = null;
+  // 결과 알리기·고치기는 내 품앗이 목록 대신 전체 화면으로 연다 (Figma ⑦ S-18-R 큰글씨)
+  if (reportItem) {
+    return (
+      <HelpResultReport
+        request={reportItem.item}
+        correcting={reportItem.correcting}
+        fontSizeMode={fontSizeMode}
+        onToggleFontSize={onToggleFontSize}
+        onClose={() => setReportItem(null)}
+        onReload={() => { setReportItem(null); setReloadKey((key) => key + 1); }}
+        onSaved={(saved) => {
+          if (!saved?.help_request_id) return;
+          setRecruit((list) => list.map((item) => (
+            item.help_request_id === saved.help_request_id
+              ? {
+                ...item,
+                status: { code: 'COMPLETED', label: '완료' },
+                correctable_until: saved.correctable_until ?? null,
+              }
+              : item
+          )));
         }}
       />
-      {reportItem ? (
-        <HelpResultReport
-          request={reportItem.item}
-          correcting={reportItem.correcting}
-          onClose={() => setReportItem(null)}
-          onSaved={(saved) => {
-            if (!saved?.help_request_id) return;
-            setRecruit((list) => list.map((item) => (
-              item.help_request_id === saved.help_request_id
-                ? {
-                  ...item,
-                  status: { code: 'COMPLETED', label: '완료' },
-                  correctable_until: saved.correctable_until ?? null,
-                }
-                : item
-            )));
-          }}
-        />
-      ) : null}
-      {cancelDone ? (
-        <div className="help-dialog-layer" role="presentation">
-          <div className="home-modal" role="dialog" aria-modal="true">
-            <AccessibleText className="home-modal-title">
-              {cancelDone.kind === 'recruit' ? '모집을 취소했어요' : '신청을 취소했어요'}
-            </AccessibleText>
-            <AccessibleText className="home-modal-guide">
-              {`${cancelDone.task} · ${toKoreanDate(cancelDone.work_date)}`.trim()}
-            </AccessibleText>
-            <HelpPress className="notice-primary" label="확인" onActivate={() => setCancelDone(null)} />
-          </div>
-        </div>
-      ) : null}
-      {errorKind ? (
-        <div className="help-dialog-layer" role="presentation">
-          <div className="home-modal" role="dialog" aria-modal="true">
-            <AccessibleText className="home-modal-title">
-              {errorKind === 'processed' ? '이미 처리된 일이에요' : errorKind === 'deadline' ? '취소 마감이 지났어요' : errorKind === 'version' ? '그사이 내용이 바뀌었어요' : '신청을 취소하지 못했어요'}
-            </AccessibleText>
-            <AccessibleText className="home-modal-guide">
-              {errorText || (errorKind === 'processed'
-                ? '완료된 내용을 다시 처리할 수 없어요.'
-                : errorKind === 'deadline'
-                  ? '작업일 전날 저녁 6시가 지났어요.'
-                  : errorKind === 'version'
-                    ? '목록을 다시 확인한 뒤 취소해 주세요.'
-                    : '잠시 뒤 다시 눌러 주세요.')}
-            </AccessibleText>
-            <HelpPress
-              className="notice-primary"
-              label={errorKind === 'processed' ? '현재 상태 보기' : '확인'}
-              onActivate={() => {
-                setErrorKind('');
-                setErrorText('');
-                setReloadKey((key) => key + 1);
-              }}
+    );
+  }
+
+  const switchTab = (next) => { setTab(next); setMinePage(0); setCancelDone(null); };
+
+  return (
+    <NoticeShell
+      screen="E-10"
+      tone="together"
+      title="내 품앗이"
+      guide="내가 모집한 일과 함께할 일을 봐요."
+      fontSizeMode={fontSizeMode}
+      onToggleFontSize={onToggleFontSize}
+      overlay={(
+        <>
+          {/* S-18-C_N4 신청을 취소할까요? — 저장 확인 팝업이 떠 있는 동안은 숨긴다 */}
+          {confirmItem && !saveFail ? (
+            <StatusPopup
+              mark={false}
+              title={cancelTitle}
+              desc={`${cancelGuide}\n${cancelCaption}`}
+              actions={[
+                { label: '아니요', light: true, onActivate: () => setConfirmItem(null) },
+                { label: '네, 취소할래요', danger: true, disabled: cancelling, onActivate: confirmCancel },
+              ]}
             />
-          </div>
+          ) : null}
+          {/* S-18-Cd 마감 지남 · S-18-Cp 이미 처리 · 그 밖의 취소 실패 */}
+          {errorKind ? (
+            <StatusPopup
+              title={errorTitle}
+              desc={errorKind === 'deadline' && !errorText ? '작업일 전날 저녁 6시가 지났어요.\n이장님께 말씀해 주세요.' : (errorKind === 'processed' && !errorText ? '완료된 내용은 다시 처리할 수 없어요.\n현재 상태를 확인해 주세요.' : errorGuide)}
+              actions={[{
+                label: errorKind === 'processed' ? '현재 상태 보기' : '확인',
+                onActivate: () => {
+                  setErrorKind('');
+                  setErrorText('');
+                  setReloadKey((key) => key + 1);
+                },
+              }]}
+            />
+          ) : null}
+          {/* [나중에 하기]는 팝업만 닫는다. 취소 확인 팝업으로 돌아간다. */}
+          <SaveFailedPopup
+            open={Boolean(saveFail)}
+            checking={Boolean(saveFail?.checking)}
+            onCheck={recheckCancel}
+            onLater={() => {
+              setSaveFail(null);
+              pendingRef.current = null;
+            }}
+          />
+        </>
+      )}
+    >
+      {/* 11/13 큰글씨 (Figma ⑦ S-18c·S-18c2·S-18d): 탭 434×96 · 카드 888×240 한 쪽 3장 · 안내 한 줄 · 쪽 넘김 110 */}
+      <section className="tg-card tg-big mine-big" data-geometry-lock>
+        <div className="mine-tabs">
+          <HelpPress
+            className={tab === 'recruit' ? 'mine-tab is-on' : 'mine-tab'}
+            label="내가 모집한 일"
+            onActivate={() => switchTab('recruit')}
+          />
+          <HelpPress
+            className={tab === 'together' ? 'mine-tab is-on' : 'mine-tab'}
+            label="내가 함께할 일"
+            onActivate={() => switchTab('together')}
+          />
         </div>
-      ) : null}
-    </div>
+        <ul className="mine-list">
+          {tab === 'recruit' ? pageRows.map((item) => {
+            const card = recruitView(item);
+            return (
+              <MineCard
+                key={item.help_request_id}
+                item={item}
+                action={card.go ? { label: card.label, onActivate: () => setReportItem({ item, correcting: card.kind === 'correct' }) } : null}
+                state={card.go ? '' : card.label}
+                until={card.until}
+              />
+            );
+          }) : pageRows.map((item) => {
+            const copy = togetherCopy(item);
+            return (
+              <MineCard
+                key={item.application_id || item.help_request_id}
+                item={item}
+                action={copy.cancel ? { label: '신청 취소', light: true, onActivate: () => setConfirmItem({ ...item, kind: 'apply' }) } : null}
+                state={copy.cancel ? '' : copy.badge}
+                until={copy.until}
+              />
+            );
+          })}
+        </ul>
+        {!failed && ready && rows.length === 0 ? (
+          <AccessibleText className="mine-empty">
+            {tab === 'recruit' ? '아직 모집한 품앗이가 없어요' : '아직 함께할 품앗이가 없어요'}
+          </AccessibleText>
+        ) : null}
+        {failed ? (
+          <AccessibleText className="mine-empty">{'품앗이를 불러오지 못했어요.\n잠시 뒤 다시 눌러 주세요.'}</AccessibleText>
+        ) : null}
+        {cancelDone ? (
+          <AccessibleText className="mine-toast" role="status">{`✓ ${doneTitle}`}</AccessibleText>
+        ) : (
+          <AccessibleText className="mine-note">
+            {tab === 'recruit'
+              ? '결과 알리기는 작업일이 지난 뒤 · 고치기는 알린 뒤 7일 안'
+              : '신청 취소는 작업일 전날 저녁 6시까지예요'}
+          </AccessibleText>
+        )}
+        <div className="tg-actions mine-pager">
+          <HelpPress className="tg-btn is-light" label="◀ 앞 쪽" disabled={view.page <= 0} onActivate={() => setMinePage(view.page - 1)} />
+          <AccessibleText className="mine-page">{`${view.page + 1} / ${Math.max(1, view.count)}쪽`}</AccessibleText>
+          <HelpPress className="tg-btn is-light" label="다음 쪽 ▶" disabled={view.page >= view.count - 1} onActivate={() => setMinePage(view.page + 1)} />
+        </div>
+      </section>
+    </NoticeShell>
+  );
+}
+
+// 일 카드 888×240 (Figma ⑦ S-18c) — 날짜 칸 180×208 · 할 일 52 · 장소 38 · 오른쪽 버튼 236×100 또는 상태 알약
+// 왜: 함께하기 목록 카드(TogetherCard)와 같은 결. 카드 전체가 아니라 오른쪽 버튼만 누른다(할 일이 둘 이상일 수 있어서).
+function MineCard({ item, action, state, until }) {
+  const day = String(item.work_date || '').slice(0, 10);
+  const [, m, d] = day.split('-');
+  const place = typeof item.place === 'string' ? item.place : '';
+  return (
+    <li className="mine-item">
+      <article className="mine-card" aria-label={[item.task, day ? dateWithWeekday(day) : '', place, state].filter(Boolean).join(', ')}>
+        <span className="tg-big-date mine-date" aria-hidden="true">
+          <span className="tg-big-date-month">{m ? `${Number(m)}월` : ''}</span>
+          <span className="tg-big-date-day">{d ? Number(d) : ''}</span>
+          <span className="tg-big-date-week">{day ? weekdayFromIso(day) : ''}</span>
+        </span>
+        <span className="mine-copy">
+          <AccessibleText as="span" className="mine-task">{item.task}</AccessibleText>
+          {place ? <span className="tg-big-place mine-place"><PinIcon /><AccessibleText as="span">{place}</AccessibleText></span> : null}
+        </span>
+        <span className={`mine-side${until ? ' has-until' : ''}`}>
+          {action ? (
+            <HelpPress className={`tg-btn mine-go${action.light ? ' is-light' : ''}`} label={action.label} onActivate={action.onActivate} />
+          ) : (
+            <span className="mine-state">{state}</span>
+          )}
+          {action && until ? <AccessibleText className="mine-until">{until}</AccessibleText> : null}
+        </span>
+      </article>
+    </li>
   );
 }
 
@@ -624,19 +635,21 @@ export default function HelpHomeScreen({ mode = 'home', fontSizeMode, onToggleFo
     if (isMine && !isMember()) goIfMember('E-10');
   }, [isMine]);
 
+  // 11/13 큰글씨: 내 품앗이는 품앗이 첫 화면 위 팝업이 아니라 함께하기처럼 전체 화면이다 (Figma ⑦)
+  if (isMine) return <MineScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+
   return (
     <NoticeShell
-      screen={isMine ? 'E-10' : 'E-01'}
-      tone={isMine ? 'board' : 'tiles'}
-      title={isMine ? '내 품앗이' : '품앗이'}
-      guide={isMine ? '내가 올린 일과 함께할 일을 봐요.' : '이웃과 일손을 나눠보세요.'}
-      note={isMine || isMember() ? '' : '자세히 보기와 신청은\n로그인 후 이용할 수 있어요.'}
+      screen="E-01"
+      tone="tiles"
+      title="품앗이"
+      guide="이웃과 일손을 나눠보세요."
+      note={isMember() ? '' : '자세히 보기와 신청은\n로그인 후 이용할 수 있어요.'}
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
     >
       <div className="help-home">
         <HelpBoard />
-        {isMine ? <MinePopup /> : null}
       </div>
     </NoticeShell>
   );

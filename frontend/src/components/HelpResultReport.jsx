@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getMyHelpRequest, reportHelpCompletion } from '../api/kiosk';
-import { helpTimeText, toKoreanDate } from '../helpFormat';
+import { dateWithWeekday, helpTimeText, toKoreanDate } from '../helpFormat';
 import { pageWindow } from '../kiosk/market/marketLine';
 import {
   firstMissingPage,
@@ -12,7 +12,8 @@ import { goToScreen } from '../screenFlow';
 import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import HelpPress from './HelpPress';
-import ListPager from './ListPager';
+import NoticeShell from './NoticeShell';
+import { StatusPopup, TogetherHero } from './HelpTogetherScreen';
 import SaveFailedPopup from './SaveFailedPopup';
 import { readApplicants, sameReportSaved } from '../kiosk/help/reportSaved';
 
@@ -28,13 +29,6 @@ function attendedFromResponse(res, results) {
   return results.filter((item) => item.attended).length;
 }
 
-function summaryLine(request) {
-  const slot = helpTimeText(request);
-  const place = typeof request?.place === 'string' ? request.place : '';
-  return [toKoreanDate(request?.work_date), slot].filter(Boolean).join(' ')
-    + (place ? ` · ${place}` : '');
-}
-
 function reportedDayOf(detail, request) {
   return toKoreanDate(
     detail?.reported_at
@@ -46,7 +40,9 @@ function reportedDayOf(detail, request) {
   );
 }
 
-export default function HelpResultReport({ request, correcting, onClose, onSaved }) {
+// 11/13 큰글씨 (Figma ⑦ S-18-R·S-18-Rv·N17·Rs·Ra·N18·correct·N19·Rp): 내 품앗이 목록 대신 전체 화면으로 연다.
+// onReload: [현재 상태 보기]·[내 품앗이로]처럼 목록을 다시 받아야 할 때
+export default function HelpResultReport({ request, correcting, onClose, onSaved, onReload, fontSizeMode, onToggleFontSize }) {
   const [detail, setDetail] = useState(request);
   const [choices, setChoices] = useState({});
   const [original, setOriginal] = useState({});
@@ -58,6 +54,8 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
   const [missingAsk, setMissingAsk] = useState(false);
   const [attendedCount, setAttendedCount] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
+  // 알릴 수 없는 모집(OWNER_MISMATCH·NOT_A_PARTY) · 이미 처리됨(ALREADY_PROCESSED)은 안내 팝업으로 연다 (Figma S-18-Ra·S-18-Rp)
+  const [blocked, setBlocked] = useState('');
   // S-18-Rs 저장 실패 팝업. checking 동안은 버튼을 잠근다.
   const [saveFail, setSaveFail] = useState(null);
   // 다시 보낼 때 처음 보낸 results·mode 를 그대로 쓴다.
@@ -132,6 +130,8 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
   useSpokenLines(missingAsk, ['빠진 분이 있어요', '표시된 줄을 골라 주세요.']);
   useSpokenError(error);
   useSpokenLines(loadFailed, ['지원한 분을 불러오지 못했어요.']);
+  useSpokenLines(blocked === 'processed', ['이미 처리된 일이에요', '완료된 내용은 다시 처리할 수 없어요.']);
+  useSpokenLines(blocked === 'owner', ['알릴 수 없는 모집이에요', '직접 모집한 품앗이만 결과를 알릴 수 있어요.']);
   // 왜: 11/02 PM 확정: 결과 알리기도 저장 여부를 모를 때는 공용 팝업과 같은 제목·음성·버튼
 
   const choose = (applicationId, attended) => {
@@ -177,9 +177,11 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
       setMissingAsk(true);
       setError('');
     } else if (code === 'ALREADY_PROCESSED') {
-      setError(err?.sentences?.[0] || '이미 처리된 일이에요.');
-    } else if (code === 'OWNER_MISMATCH') {
-      setError(err?.sentences?.[0] || '내가 모집한 일만 알릴 수 있어요.');
+      setBlocked('processed');
+      setError('');
+    } else if (code === 'OWNER_MISMATCH' || code === 'NOT_A_PARTY') {
+      setBlocked('owner');
+      setError('');
     } else {
       setError(err?.sentences?.[0] || '결과가 아직 전달되지 않았어요.');
     }
@@ -274,151 +276,142 @@ export default function HelpResultReport({ request, correcting, onClose, onSaved
     setSaveFail(null);
   };
 
-  // S-18-Rs. 고르기 화면도 대화창이라 겹치지 않게 이 팝업만 그린다. 닫으면 고르기 화면이 그대로 보인다.
-  // 11/13: 다른 화면과 같은 큰글씨 저장 확인 카드(SaveFailedPopup)를 쓴다. 흐림은 헤더 아래 258부터.
-  //        읽어 주기도 SaveFailedPopup 이 맡는다.
-  if (saveFail) {
-    return (
-      <SaveFailedPopup
-        open
-        checking={saveFail.checking}
-        onCheck={resend}
-        onLater={closeSaveFail}
-      />
-    );
-  }
+  const whenLine = [dateWithWeekday(String(request?.work_date || '').slice(0, 10)), helpTimeText(request)].filter(Boolean).join(' · ');
+  const leave = () => (onReload || onClose)();
 
+  // ── S-18-R_N18 결과 알림 완료 (⑥ S-17 완료와 같은 틀) ──
   if (step === 'done') {
     return (
-      <div className="help-scrim">
-        <div className="help-popup help-popup--center" data-geometry-lock role="dialog" aria-modal="true">
-          <AccessibleText className="help-modal-title">알려 주셔서 고마워요</AccessibleText>
-          <AccessibleText className="help-modal-note">{`${attendedCount}분이 오셨어요`}</AccessibleText>
-          <div className="help-modal-actions">
-            <HelpPress className="notice-ghost" label="내 품앗이 보기" onActivate={onClose} />
-            <HelpPress className="notice-primary" label="처음으로" onActivate={() => goToScreen('A-05')} />
+      <NoticeShell
+        screen="E-10"
+        tone="together"
+        title="결과 알림 완료"
+        guide="알린 결과는 7일 안에 고칠 수 있어요."
+        fontSizeMode={fontSizeMode}
+        onToggleFontSize={onToggleFontSize}
+      >
+        <section className="tg-card tg-card--done tg-big" data-geometry-lock>
+          <svg className="tg-big-check" width="168" height="168" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="11" fill="#E4F33F" />
+            <path d="m6.8 12.4 3.4 3.4 7-7.4" stroke="#064B57" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <AccessibleText className="tg-done-title">알려 주셔서 고마워요</AccessibleText>
+          <TogetherHero
+            item={request}
+            showLeft={false}
+            extra={<AccessibleText className="tg-big-hero-place">{`${attendedCount}분이 오셨어요`}</AccessibleText>}
+          />
+          <span className="tg-done-status">알림 완료</span>
+          <div className="tg-actions tg-actions--pair is-done">
+            <HelpPress className="tg-btn is-light" label="내 품앗이 보기" onActivate={onClose} />
+            <HelpPress className="tg-btn" label="처음으로" onActivate={() => goToScreen('A-05')} />
           </div>
-        </div>
-      </div>
+        </section>
+      </NoticeShell>
     );
   }
 
+  // ── S-18-R 고르기 (1쪽 4분) · correct 고치기 ──
   return (
-    <div className="help-scrim">
-      <div
-        className="help-popup help-result"
-        data-geometry-lock
-        role="dialog"
-        aria-modal={step !== 'confirm' && !missingAsk}
-        aria-hidden={step === 'confirm' || missingAsk || undefined}
-        inert={step === 'confirm' || missingAsk ? '' : undefined}
-        aria-labelledby="help-result-title"
-      >
-        <AccessibleText id="help-result-title" className="help-modal-title">
-          {pickTitle}
-        </AccessibleText>
-        <AccessibleText className="help-modal-note help-result-guide">{pickNote}</AccessibleText>
-        <div className="help-result-summary">
-          <AccessibleText className="help-result-task">{request.task}</AccessibleText>
-          <AccessibleText className="help-result-meta">{summaryLine(request)}</AccessibleText>
+    <NoticeShell
+      screen="E-10"
+      tone="together"
+      title={pickTitle}
+      guide={pickNote.replace(' · ', '. ')}
+      fontSizeMode={fontSizeMode}
+      onToggleFontSize={onToggleFontSize}
+      overlay={(
+        <>
+          {/* S-18-Rv 빠진 분이 있어요 */}
+          {missingAsk ? (
+            <StatusPopup
+              title="빠진 분이 있어요"
+              desc="표시된 줄을 골라 주세요."
+              actions={[{ label: '확인', onActivate: confirmMissing }]}
+            />
+          ) : null}
+          {/* N17 이대로 알릴까요? · N19 이대로 고칠까요? */}
+          {step === 'confirm' && !saveFail ? (
+            <StatusPopup
+              mark={false}
+              title={confirmTitle}
+              desc={confirmSpeak.join('\n')}
+              actions={[
+                { label: '아니요', light: true, onActivate: () => setStep('pick') },
+                { label: correcting ? '네, 고칠게요' : '네, 알릴게요', disabled: busy, onActivate: submit },
+              ]}
+            />
+          ) : null}
+          {/* S-18-Ra 알릴 수 없는 모집 · S-18-Rp 이미 처리 */}
+          {blocked ? (
+            <StatusPopup
+              title={blocked === 'owner' ? '알릴 수 없는 모집이에요' : '이미 처리된 일이에요'}
+              desc={blocked === 'owner'
+                ? '직접 모집한 품앗이만\n결과를 알릴 수 있어요.'
+                : '완료된 내용은 다시 처리할 수 없어요.\n현재 상태를 확인해 주세요.'}
+              actions={[{ label: blocked === 'owner' ? '내 품앗이로' : '현재 상태 보기', onActivate: () => { setBlocked(''); leave(); } }]}
+            />
+          ) : null}
+          {/* S-18-Rs 저장 확인 — 다른 화면과 같은 큰글씨 저장 확인 카드. 읽어 주기도 SaveFailedPopup 이 맡는다 */}
+          <SaveFailedPopup
+            open={Boolean(saveFail)}
+            checking={Boolean(saveFail?.checking)}
+            onCheck={resend}
+            onLater={closeSaveFail}
+          />
+        </>
+      )}
+    >
+      {/* 청록 칸 888×196 · 줄 888×112 한 쪽 4분 · 쪽 넘김 88 · 상태 한 줄 36 · [닫기][결과 알리기] 110 */}
+      <section className="tg-card tg-big rp-big" data-geometry-lock>
+        <div className="rp-hero">
+          <AccessibleText className="rp-hero-task">{request.task}</AccessibleText>
+          <AccessibleText className="rp-hero-when">{whenLine}</AccessibleText>
         </div>
         {loadFailed ? (
-          <AccessibleText className="help-error help-result-load-error">지원한 분을 불러오지 못했어요.</AccessibleText>
+          <AccessibleText className="rp-load-error">지원한 분을 불러오지 못했어요.</AccessibleText>
         ) : null}
-        <div className="help-result-rows">
-          {visible.map((item, index) => {
+        <ul className="rp-rows">
+          {visible.map((item) => {
             const picked = choices[item.applicationId];
             const unmarked = highlightMissing && picked === undefined;
             const changed = correcting && original[item.applicationId] !== undefined
               && picked !== undefined && picked !== original[item.applicationId];
-            const note = unmarked ? '골라 주세요' : (changed ? '바꿈' : '');
             return (
-              <div
-                className={`help-result-row${unmarked ? ' is-missing' : ''}`}
-                key={item.applicationId}
-                style={{ top: index * 126 }}
-              >
-                <span className="help-result-name">
-                  <span>{item.name}</span>
-                  {note ? <span className="help-result-note">{note}</span> : null}
-                </span>
-                <button
-                  type="button"
-                  className={`help-result-choice help-result-choice--yes${picked === true ? ' is-on' : ''}`}
-                  onClick={() => choose(item.applicationId, true)}
-                >
-                  왔어요
-                </button>
-                <button
-                  type="button"
-                  className={`help-result-choice help-result-choice--no${picked === false ? ' is-on' : ''}`}
-                  onClick={() => choose(item.applicationId, false)}
-                >
-                  못 왔어요
-                </button>
-              </div>
+              <li className={`rp-row${unmarked ? ' is-missing' : ''}`} key={item.applicationId}>
+                <span className="rp-name">{item.name}</span>
+                {unmarked ? <span className="rp-tag">골라 주세요</span> : null}
+                {changed ? <span className="rp-tag">바뀜</span> : null}
+                <HelpPress
+                  className={`tg-btn rp-choice is-yes${picked === true ? ' is-on' : ' is-light'}`}
+                  label="왔어요"
+                  onActivate={() => choose(item.applicationId, true)}
+                />
+                <HelpPress
+                  className={`tg-btn rp-choice is-no${picked === false ? ' is-on' : ' is-light'}`}
+                  label="못 왔어요"
+                  onActivate={() => choose(item.applicationId, false)}
+                />
+              </li>
             );
           })}
+        </ul>
+        <div className="rp-pager">
+          <HelpPress className="tg-btn is-light" label="◀ 앞 쪽" disabled={pageView.page <= 0} onActivate={() => setPage(pageView.page - 1)} />
+          <AccessibleText className="rp-page">{`${pageView.page + 1} / ${Math.max(1, pageView.count)}쪽`}</AccessibleText>
+          <HelpPress className="tg-btn is-light" label="다음 쪽 ▶" disabled={pageView.page >= pageView.count - 1} onActivate={() => setPage(pageView.page + 1)} />
         </div>
-        <ListPager
-          page={pageView.page}
-          pageCount={pageView.count}
-          total={people.length}
-          unit="분"
-          onPrev={() => setPage(pageView.page - 1)}
-          onNext={() => setPage(pageView.page + 1)}
-        />
-        <AccessibleText className={`help-result-left is-${status.kind}`}>{status.text}</AccessibleText>
-        {error ? <AccessibleText className="help-error help-result-inline-error">{error}</AccessibleText> : null}
-        <div className="help-result-actions">
-          <HelpPress className="notice-ghost help-result-close" label="닫기" onActivate={onClose} />
+        <AccessibleText className={`rp-status is-${error ? 'missing' : status.kind}`}>{error || status.text}</AccessibleText>
+        <div className="tg-actions rp-actions">
+          <HelpPress className="tg-btn is-light" label="닫기" onActivate={onClose} />
           <HelpPress
-            className="help-result-send"
+            className="tg-btn"
             label={correcting ? '고친 결과 알리기' : '결과 알리기'}
             disabled={busy}
             onActivate={askConfirm}
           />
         </div>
-      </div>
-
-      {missingAsk ? (
-        <>
-          <div className="help-result-veil" />
-          <div className="help-popup help-result-missing" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="help-result-missing-title">
-            <AccessibleText id="help-result-missing-title" className="help-modal-title">빠진 분이 있어요</AccessibleText>
-            <AccessibleText className="help-modal-note">표시된 줄을 골라 주세요.</AccessibleText>
-            <div className="help-modal-actions">
-              <HelpPress className="notice-primary help-result-missing-ok" label="확인" onActivate={confirmMissing} />
-            </div>
-          </div>
-        </>
-      ) : null}
-
-      {step === 'confirm' ? (
-        <>
-          <div className="help-result-veil" />
-          <div className="help-popup help-result-ask" data-geometry-lock role="dialog" aria-modal="true" aria-labelledby="help-result-ask-title">
-            <AccessibleText id="help-result-ask-title" className="help-modal-title">{confirmTitle}</AccessibleText>
-            <div className="help-modal-note help-result-confirm-body">
-              <AccessibleText as="p" className="help-result-confirm-line">{confirmLine1}</AccessibleText>
-              <p className="help-result-confirm-line is-counts">
-                <span>{`왔어요 ${yesCount}분 · `}</span>
-                <span className="is-no">{`못 왔어요 ${noCount}분`}</span>
-              </p>
-              <AccessibleText as="p" className="help-result-confirm-line">{confirmLine3}</AccessibleText>
-            </div>
-            <div className="help-modal-actions">
-              <HelpPress className="notice-ghost" label="아니요" onActivate={() => setStep('pick')} />
-              <HelpPress
-                className="notice-primary"
-                label={correcting ? '네, 고칠게요' : '네, 알릴게요'}
-                disabled={busy}
-                onActivate={submit}
-              />
-            </div>
-          </div>
-        </>
-      ) : null}
-    </div>
+      </section>
+    </NoticeShell>
   );
 }
