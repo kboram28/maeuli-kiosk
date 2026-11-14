@@ -100,13 +100,16 @@ async def my_applications(member: dict = Depends(require_member),
         .outerjoin(MarketVisit, MarketVisit.visit_id == MarketRequest.visit_id)
         .where(MarketRequest.member_id == member_id)
     )).all()
+    # [백엔드 수정] 261115 — 방문(visit)이 지워져 없어진 주문 품목은 reference_date가 없어
+    # 화면에서 상세 팝업을 띄울 방문을 못 찾아 빈 팝업만 뜬다(FE-F13과 별개로 보고된 문제).
+    # 방문이 남아 있는 품목만 보여준다.
     market = [MyApplicationOut(
         category="MARKET", category_label=CATEGORY_LABELS["MARKET"],
         item_id=item.request_item_id,
         title=f"{item.product_name or item.requested_name or '주문 품목'} x{item.quantity}",
         status=StatusOut(**_item_status(item, visit).model_dump()),
-        reference_date=visit.visit_date if visit else None, created_at=req.submitted_at)
-        for item, req, visit in market_rows]
+        reference_date=visit.visit_date, created_at=req.submitted_at)
+        for item, req, visit in market_rows if visit is not None]
 
     # 농기계 신청
     equipment_rows = (await db.execute(
