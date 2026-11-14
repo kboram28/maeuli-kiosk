@@ -43,6 +43,8 @@ from app.ai.services.pumasi_service import (
     PUMASI_FAST_CANCEL_WORDS, PUMASI_FAST_CANCEL_RE, PUMASI_FAST_CANCEL_SELECT_RE, 
     REQUEST_EQUIPMENT_NONE_RE, REQUEST_NEGATION_RE, REQUEST_ANSWER_TAIL_RE
 )
+from app.ai.prompts.prompts_pumasi import PUMASI_LIST_FILTER_SYSTEM, PUMASI_REQUEST_INFO_SYSTEM
+
 from app.ai.mocks.mock_data import (
     MOCK_PUMASI_HELP_REQUEST_LIST,
     MOCK_PUMASI_HELP_APPLICATION,
@@ -211,7 +213,6 @@ def find_unique_task_match(text: str, items: list[dict], filler_re: re.Pattern) 
 # 같은 품앗이에 다시 지원(중복)·다시 취소·같은 모집 다시 등록은 할 수 없으므로, 대상을 말하지 않았으면 무엇인지 되묻는다.
 PUMASI_DONE_ACTIONS = ("PUMASI_APPLY_COMPLETED", "PUMASI_CANCEL_COMPLETED", "PUMASI_REQUEST_COMPLETED")
 PUMASI_REPEAT_RE = re.compile(r"다시|또|한번더")
-
 def is_repeat_request(text: str) -> bool:
     """'다시/또' 가 들어간 말인데, '다시'를 빼면 목록 보기나 취소 요청이 아닌 경우 ("다시 목록 보여줘" 는 목록으로)."""
     if not PUMASI_REPEAT_RE.search(fast_text(text)):
@@ -393,7 +394,7 @@ def pumasi_node(state: AppState):
     }
 
 def other_pumasi_intent(text: str) -> Optional[str]:  # [AI 추가] 261012
-    """모집 도중 나온 다른 요청이 모집이 아닌 품앗이 기능(결과 보고·목록·지원·취소)이면 그 intent, 아니면 None."""
+    # 모집 도중 나온 다른 요청이 모집이 아닌 품앗이 기능(결과 보고·목록·지원·취소)이면 그 intent, 아니면 None.
     intent = classify_pumasi_choice("route", PUMASI_ROUTE_CHOICE, {"user_message": text})
     return None if intent == "PUMASI_REQUEST" else intent
 
@@ -403,7 +404,6 @@ def route_after_pumasi(state: AppState):  # "PUMASI_REQUEST", "PUMASI_APPLY", "P
 
 # # 품앗이 목록 검색 조건 # # [AI 추가] 260928
 # "장소가 마을회관인 것만", "25일 거", "이번 주 오후에 있는 거" 처럼 조건을 말하면 목록을 추려서 보여준다.
-
 class PumasiListFilter(BaseModel):
     place: Optional[str] = None  # 장소에 들어가는 말 (예: "마을회관")
     task: Optional[str] = None  # 할 일에 들어가는 말 (예: "고추")
@@ -412,25 +412,6 @@ class PumasiListFilter(BaseModel):
     time_slot: Optional[Literal["MORNING", "AFTERNOON", "ALL_DAY"]] = None
 
 pumasi_list_filter_model = model.with_structured_output(PumasiListFilter)
-
-PUMASI_LIST_FILTER_SYSTEM = """
-너는 사용자가 품앗이 목록을 어떤 조건으로 추려 보고 싶은지 추출한다.
-
-- place: 장소 조건. 장소 이름만 뽑는다.
-  "장소가 마을회관인 것만 보여줘" -> "마을회관"
-- task: 할 일 조건. 일의 핵심 단어만 뽑는다.
-  "고추 따는 거만" -> "고추", "감자 캐는 일 있나" -> "감자"
-- date_from, date_to: 작업 날짜 조건. 반드시 YYYY-MM-DD 로 쓴다.
-  하루만 말하면 두 값을 같은 날로 쓴다. ("25일 거" -> 둘 다 이번 달 25일)
-  기간이면 시작일과 끝나는 날을 쓴다. ("25일부터 30일까지", "이번 주", "다음 주")
-  한쪽만 말하면 그쪽만 쓴다. ("25일 이후" -> date_from 만, "30일까지" -> date_to 만)
-  이번 주·다음 주는 월요일부터 일요일까지로 본다.
-- time_slot: 오전/아침이면 MORNING, 오후면 AFTERNOON, 종일/하루 종일이면 ALL_DAY.
-
-"품앗이", "지원", "목록", "보여줘" 같은 말은 조건이 아니다.
-사용자가 말하지 않은 조건은 추측하지 말고 null 로 둔다.
-"""
-
 def extract_pumasi_list_filter(text: str) -> PumasiListFilter:
     found = pumasi_list_filter_model.invoke([
         SystemMessage(content=PUMASI_LIST_FILTER_SYSTEM),
@@ -479,7 +460,6 @@ def describe_list_filter(f: PumasiListFilter) -> str:  # 예: "마을회관, 9�
 # 모르는 말이 남으면(기간, '밤', 목록에 없는 이름 등) 기존대로 LLM 로 조건을 뽑는다.
 # 목록을 추리는 조건이므로 부분 일치가 여러 품앗이에 걸리면 걸리는 것을 모두 보여준다 (한 건을 골라 지원하는 것은 지원 흐름에서 따로 확인한다).
 LIST_CORE_PARTICLE_RE = re.compile(r"^(?:에서|에|으로|로)|(?:에서|에|으로|로|은|는|이|가|을|를|만|인)$")
-
 def find_list_filter(text: str, items: list[dict], filler_re: re.Pattern = PUMASI_FAST_LIST_RE) -> Optional[PumasiListFilter]:
     t = answer_text(text)
     found_filter = PumasiListFilter()
@@ -1479,63 +1459,9 @@ class PumasiRequestInfo(BaseModel):  # [AI 수정] 261030 마감일 제외
     equipment: Optional[str] = None  # 필요 준비물
     stop: bool = False  # 모집 등록을 그만두겠다는 뜻이면 True
 
-pumasi_request_info_model = model.with_structured_output(
-    PumasiRequestInfo
-)
+pumasi_request_info_model = model.with_structured_output(PumasiRequestInfo)
 
-# [AI 수정] 260929 261111 261112 (start_time, end_time 추가)
-PUMASI_REQUEST_INFO_SYSTEM = """
-사용자가 품앗이 도우미를 모집하기 위해 말한 정보에서 다음 항목만 추출하라.
-
-- task:
-  도와줄 사람이 해야 할 일
-
-- work_date:
-  실제 품앗이를 진행할 날짜.
-  "9월 25일", "내일", "이번 주 금요일"처럼 사용자가 작업 날짜를 말하면 추출한다.
-  반드시 YYYY-MM-DD 로 쓴다. 이번 주·다음 주는 월요일부터 일요일까지로 본다.
-  "지금", "당장", "바로"만 말했으면 날짜가 아니다. null 로 둔다. 날짜를 같이 말했으면 그 날짜다 ("바로 내일 진행하자" -> 내일).
-  명절·장날·절기처럼 달력 정보가 있어야 알 수 있는 날("추석 전날", "다음 장날 전쯤")은 추측하지 말고 null로 둔다.
-  지원을 언제까지 받을지 말한 날("18일까지 받을게")은 작업 날짜가 아니다. 어느 항목에도 넣지 않는다.
-
-- start_time, end_time:
-  품앗이를 시작하는 시각과 끝나는 시각. 말한 그대로 시간대(period)·시(hour)·분(minute)으로 나눈다.
-  24시간으로 바꾸거나 시간대를 짐작하지 않는다. 시간대를 말하지 않았으면 period 는 null.
-  "오전 10시부터 오전 11시까지" -> start (오전, 10, 0), end (오전, 11, 0)
-  "오후 2시부터 5시까지" -> start (오후, 2, 0), end (null, 5, 0)
-  "밤 10시부터 새벽 2시까지" -> start (밤, 10, 0), end (새벽, 2, 0)
-  "열한 시 반부터" -> start (null, 11, 30), end null
-  "14시까지" -> end (null, 14, 0)
-  시각 하나만 말했으면 "~부터"는 start, "~까지"는 end. 둘 다 아니면 '지금 물어본 항목'을 따른다.
-  시각 없이 오전·오후·하루 종일만 말했으면 둘 다 null 로 둔다.
-  지원을 언제까지 받을지 말한 시각("18일 오후 6시까지 받을게")은 작업 시각이 아니다. 넣지 않는다.
-  "한 시간 정도"처럼 걸리는 시간은 시각이 아니다.
-  "지금", "당장", "바로"만 말했으면 시각이 아니다. null 로 둔다. 시각을 같이 말했으면 그 시각이다 ("바로 10시부터" -> 10시).  [AI 수정] 261112
-  "열 시쯤", "10시경", "열 시 정도"는 그 시각(10시)으로 본다.
-  시(숫자)를 말하지 않았으면 시각을 만들지 않는다. "점심 먹고", "해 뜨면", "아침 일찍"은 null 로 둔다.
-
-- place:
-  품앗이를 진행할 장소
-  사용자가 장소를 따로 말한 경우만 뽑는다. 할 일 이름에서 장소를 짐작하지 않는다.
-  ("밭일 도와줄 사람" -> null, "고추밭에서 고추 딸 사람" -> "고추밭", "마을회관 앞에서" -> "마을회관 앞")
-
-- headcount:
-  필요한 인원 수. 정수로 반환
-
-- equipment:
-  필요한 도구 또는 준비물
-  필요 없다고 하면 "없음"
-  준비물이 현장에 이미 있다는 뜻이면 "현장에 있음" ("장비는 거기 있을 거야", "도구는 가 보면 다 있어")
-
-- stop:
-  모집 등록 자체를 그만두겠다는 뜻이면 true. 이때 다른 항목은 모두 null로 둔다.
-  예: "아 됐다 필요없겠다", "됐어", "그만할래", "안 할래", "모집 안 해도 되겠다", "괜찮아"
-  단, 준비물을 묻는 중에 "필요 없어", "없어"처럼 준비물이 없다는 답은 stop이 아니라 equipment="없음"이다.
-
-사용자가 말하지 않은 정보는 추측하지 말고 null로 반환한다.
-"""
-
-# [AI 수정] 261008 GPT PumasiRequestConfirmDecision -> Jev (모집 정보 추출 PumasiRequestInfo 는 GPT 유지)
+# [AI 수정] 261008 LLM PumasiRequestConfirmDecision -> Jev (모집 정보 추출 PumasiRequestInfo 는 GPT 유지)
 PUMASI_REQUEST_CONFIRM_CHOICE = Choice(
     instructions="품앗이 모집 요청의 최종 내용을 화면에 보여주고 '모집 내용을 확인해 주세요. 잘못된 내용은 다시 고칠 수 있어요.'라고 안내한 뒤의 사용자 응답을 분류한다.",
     criteria={

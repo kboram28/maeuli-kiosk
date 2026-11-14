@@ -26,6 +26,7 @@ from app.ai.services.market_service import (
     change_market_request_item_quantity,  # 장터 주문 수정 [AI 추가] 261103
     _visit_date_text, _merge_history_items, 
 )
+from app.ai.prompts.prompts_market import MARKET_ORDER_SYSTEM, MARKET_PRODUCT_FILTER_SYSTEM
 
 
 # # 장터 닫힌 선택지 분류 (Jev) # # [AI 추가] 261007
@@ -343,59 +344,6 @@ class MarketOrderInfo(BaseModel):
 
 market_order_model = model.with_structured_output(MarketOrderInfo)
 
-# [AI 수정] 260929
-MARKET_ORDER_SYSTEM = """
-너는 이동장터 상품 주문 정보를 추출하는 에이전트다.
-
-사용자의 발화에서 주문하려는 상품들을 모두 추출하라.
-
-각 상품마다 다음 정보를 추출한다.
-- product: 상품명
-- quantity: 주문 수량
-
-사용자가 여러 상품을 말하면 items에 모두 넣는다.
-
-예:
-"계란 한 판이랑 라면 한 묶음"
-→
-items = [
-    {"product": "계란", "quantity": 1},
-    {"product": "신라면", "quantity": 1}
-]
-
-사용자가 상품만 말하고 수량을 말하지 않은 경우에는
-임의로 추측하지 않는다.
-
-quantity 는 사용자가 말한 수량 그대로 쓴다. 장바구니 수량과 더하거나 빼서 계산하지 않는다.
-[장바구니] 에 이미 담긴 상품을 다시 말하면 그만큼 더 담는 것이다. set_total 은 false 로 둔다.
-- 장바구니에 계란 2개가 있을 때 "계란 하나 더" -> {"product": "계란", "quantity": 1}
-- 장바구니에 생수 1묶음이 있을 때 "생수 한 묶음 주문해줘" -> {"product": "생수", "quantity": 1}
-수량을 몇 개"로" 바꾸거나 줄이라고 최종 수량을 정해 주면 set_total=true 로 한다.
-- "계란 3개로 바꿔줘" -> {"product": "계란", "quantity": 3, "set_total": true}
-- "생수는 1묶음만 할게" -> {"product": "생수", "quantity": 1, "set_total": true}
-- "두부 빼줘", "두부는 안 살래" -> {"product": "두부", "remove": true}
-
-사용자가 번호("2번 두 개", "첫 번째 거")로 말하면
-번호를 붙여 보여준 상품에서 그 번호의 상품 이름을 product 로 쓴다.
-
-사용자가 주문하려는 게 아니라 상품을 찾거나 목록을 추려 보고 싶어 하면
-("세제만 보여줘", "라면 종류 뭐 있어?", "마실 거 있나?")
-items 는 비우고 wants_search=true 로 한다.
-
-사용자가 상품 이름도 번호도 말하지 않고 수량(단위 포함)만 말하면
-("한 묶음 주문해줘", "두 개 줘", "하나 더")
-'주문해줘' 로 끝나도 주문 확정이 아니다. items 는 비우고 wants_checkout=false 로 하고,
-missing_product_quantity 에 들은 수량을 그대로 넣는다 ("한 묶음", "두 개", "하나").
-'수량을 아직 말하지 않은 상품' 에 quantity_without_product 가 있으면 앞에서 수량만 먼저 들은 것이다.
-이번에 상품만 말하면 ("생수") 그 수량을 숫자로 바꿔 quantity 로 쓴다.
-- quantity_without_product 가 "한 묶음" 일 때 "생수" -> {"product": "생수", "quantity": 1}
-
-사용자가 상품을 말하지 않고 장바구니에 담은 것을 주문·확정하겠다고 하면
-("주문할게", "이대로 주문해줘", "담은 거 주문 확정해줘", "다 골랐어 주문해", "이걸로 할게")
-items 는 비우고 wants_checkout=true 로 한다.
-상품 이름을 함께 말하면 ("생수 한 묶음 주문해줘") 주문 확정이 아니라 담기이므로 items 에 넣고 wants_checkout=false 로 한다.
-"""  # [AI 수정] 261028
-
 def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem], products: list[dict], cart_lines: list[dict]) -> tuple[list[dict], list[str]]:
     """말한 상품을 장바구니에 바로 반영한다. (수량을 모르는 상품, 안내할 문제) 를 돌려준다."""
     pending = list((state.get("market_items_on_hold") or {}).get("items") or [])
@@ -454,25 +402,6 @@ class MarketProductFilter(BaseModel):
     keywords: list[str] = Field(default_factory=list)  # 하나라도 상품 이름에 들어가면 보여준다
 
 market_product_filter_model = model.with_structured_output(MarketProductFilter)
-
-# "라면 있어?", "세제 종류만 보여줘", "생활용품만" 처럼 말하면 상품 목록을 추려서 보여준다.
-MARKET_PRODUCT_FILTER_SYSTEM = """
-너는 사용자가 이동장터 상품 목록에서 어떤 상품을 찾는지 추출한다.
-
-- keywords: 찾는 상품을 가리키는 짧은 단어. 상품 이름에 들어갈 만한 말로 뽑는다.
-  "라면 있어?" -> ["라면"], "세제 종류 보여줘" -> ["세제"], "두부랑 계란 있나" -> ["두부", "계란"]
-  여러 개를 말하면 모두 넣는다. (하나라도 맞으면 보여준다)
-- "생활용품", "반찬거리", "마실 것"처럼 묶어서 말하면
-  함께 주는 [파는 상품] 이름 중 거기에 해당하는 상품 이름을 모두 keywords 로 쓴다.
-
-- [파는 상품]에 없는 물건을 찾으면 그 물건 이름을 그대로 keywords 로 쓴다. 비워 두지 않는다.
-  "떡 있나?" -> ["떡"], "떡이랑 라면 있어?" -> ["떡", "라면"]
-  묶어서 말했는데 거기에 해당하는 상품이 없으면 ("과일 있어?") 그 말을 그대로 쓴다 -> ["과일"]
-
-"장터", "상품", "물건", "목록", "보여줘", "주문", "뭐 있어", "종류" 같은 말은 keywords 가 아니다.
-찾는 상품을 말하지 않았으면 비워 둔다.
-"""  # [AI 수정] 261008
-
 def extract_market_product_filter(text: str, products: list[dict]) -> MarketProductFilter:
     names = ", ".join(p.get("product_name", "") for p in products)
     print("[상품 검색] 상품 목록에서 검색어 추출 (LLM)")  # [AI 추가] 261007 [AI 수정] 261021 semantic product filter fallback [AI 수정] 261105 (이름으로 못 찾아 LLM 사용)
