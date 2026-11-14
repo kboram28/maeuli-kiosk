@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 // ISSUE-018 품앗이 모집 [뒤로]·입력 유지·새로 쓰기 (11/09)
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('./api/kiosk', () => ({ clearMarketCart: vi.fn(() => Promise.resolve({})) }));
+vi.mock('./guestAccess', () => ({ isMember: vi.fn(() => true) }));
+
+import { clearMarketCart } from './api/kiosk';
+import { isMember } from './guestAccess';
 import {
   backLeavesHelpDraft, clearHelpDraft, discardUnsaved, hasHelpDraft, hasUnsavedWork,
   aiLeaveTarget, leaveOrAsk, readLeaveFrom, readLeaveTo, rememberLeaveFrom,
@@ -197,5 +203,53 @@ describe('⑤ 말(AI) 이동 나가기 확인 (aiLeaveTarget)', () => {
     putDraft({ task: '심기' });
     aiLeaveTarget('E-02', 'C-01');
     expect(aiLeaveTarget('F-02', 'E-03')).toBe('E-03');
+  });
+});
+
+// 11/14 A안: [나가기]는 화면 장바구니를 바로 비우고, 회원이면 서버 장바구니도 비운다.
+describe('⑥ 나가기 때 서버 장바구니', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    clearMarketCart.mockClear();
+    isMember.mockReset();
+    isMember.mockReturnValue(true);
+  });
+  const putCart = (cart) => window.sessionStorage.setItem(MARKET_CART_KEY, JSON.stringify(cart));
+
+  it('회원이고 방문이 있으면 그 방문의 서버 장바구니를 한 번 비운다', async () => {
+    putCart({ visitId: 'VS-401', qtys: { milk: 1 } });
+    await discardUnsaved('D-02');
+    expect(clearMarketCart).toHaveBeenCalledTimes(1);
+    expect(clearMarketCart).toHaveBeenCalledWith('VS-401');
+    expect(hasUnsavedWork('D-02')).toBe(false);
+  });
+
+  it('비회원이면 서버는 부르지 않고 화면 장바구니만 비운다', async () => {
+    isMember.mockReturnValue(false);
+    putCart({ visitId: 'VS-401', qtys: { milk: 1 } });
+    await discardUnsaved('D-02');
+    expect(clearMarketCart).not.toHaveBeenCalled();
+    expect(hasUnsavedWork('D-02')).toBe(false);
+  });
+
+  it('방문 번호가 없으면 서버는 부르지 않는다', async () => {
+    putCart({ qtys: { milk: 1 } });
+    await discardUnsaved('D-01');
+    expect(clearMarketCart).not.toHaveBeenCalled();
+    expect(hasUnsavedWork('D-01')).toBe(false);
+  });
+
+  it('서버 비우기가 실패해도 나가기 Promise 는 성공하고 화면 장바구니는 비운다', async () => {
+    clearMarketCart.mockRejectedValueOnce(new Error('fail'));
+    putCart({ visitId: 'VS-401', qtys: { milk: 2 } });
+    await expect(discardUnsaved('D-02')).resolves.toBeUndefined();
+    expect(hasUnsavedWork('D-02')).toBe(false);
+  });
+
+  it('품앗이는 서버 장바구니를 부르지 않고 초안만 지운다', async () => {
+    putDraft({ task: '심기' });
+    await discardUnsaved('E-02');
+    expect(clearMarketCart).not.toHaveBeenCalled();
+    expect(hasHelpDraft()).toBe(false);
   });
 });
