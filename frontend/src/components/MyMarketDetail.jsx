@@ -8,8 +8,14 @@ import { isSessionEnded, needsIdentity, reopenIdentity } from '../guestAccess';
 import { useSpokenLines } from '../kiosk/speech/announce';
 import CommonUiLayer from './CommonUiLayer';
 import HelpPress from './HelpPress';
+import { StatusPopup } from './HelpTogetherScreen';
 import MarketLineCard from './MarketLineCard';
 import MarketRemoveConfirm from './MarketRemoveConfirm';
+
+// 왜(11/14): 방문을 못 찾은 경우와 서버 실패는 같은 카드다. 본문만 다르다 (Figma S-35h2f).
+const LOAD_FAIL_TITLE = '내용을 불러오지 못했어요';
+const MISSING_DESC = '이 방문 내용은 지금 볼 수 없어요.';
+const FAIL_DESC = '잠시 후 다시 확인해 주세요.';
 
 function kstToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
@@ -40,6 +46,10 @@ export default function MyMarketDetail({ row, backRef, onClose, onChanged }) {
     openedSpeech.current = model.spoken;
   }
 
+  // 왜: 카드를 열면 제목과 본문 두 문장을 읽는다. 정상 방문(ready) 읽기는 바로 아래를 그대로 둔다.
+  const failCard = phase === 'missing' || phase === 'fail';
+  const failDesc = phase === 'missing' ? MISSING_DESC : FAIL_DESC;
+  useSpokenLines(failCard, failCard ? [LOAD_FAIL_TITLE, failDesc] : []);
   useSpokenLines(phase === 'ready' && !drop, openedSpeech.current);
 
   const refreshVisit = async () => {
@@ -57,8 +67,11 @@ export default function MyMarketDetail({ row, backRef, onClose, onChanged }) {
       .then(([data, visits]) => {
         if (gone) return;
         setVisitList(visits?.visits || []);
-        setVisit(findDetailVisit(data?.visits, row));
-        setPhase('ready');
+        const found = findDetailVisit(data?.visits, row);
+        setVisit(found);
+        // 왜(11/14): 지난 방문 일정이 DB에 없으면 서버가 visit_date 를 null 로 줘서 방문을 못 찾는다.
+        //          그때 아무것도 안 그려 흰 상자만 뜨고 닫을 수도 없었다(8002 14:57 재현 · Figma S-35h2f)
+        setPhase(found ? 'ready' : 'missing');
       })
       .catch((err) => {
         if (gone || isSessionEnded(err)) return;
@@ -79,6 +92,7 @@ export default function MyMarketDetail({ row, backRef, onClose, onChanged }) {
         if (!dropBusyRef.current) setDrop(null);
         return true;
       }
+      // 왜: 방문을 못 찾거나(missing) 서버가 실패해도(fail) [뒤로]는 지금처럼 finish()로 닫는다.
       finish();
       return true;
     };
@@ -151,6 +165,18 @@ export default function MyMarketDetail({ row, backRef, onClose, onChanged }) {
     });
   };
 
+  // 왜: 이 두 단계는 StatusPopup 만 그린다. 카드에 흐림막이 이미 있어 흰 상자를 또 깔지 않는다.
+  if (phase === 'missing' || phase === 'fail') {
+    return (
+      <StatusPopup
+        title={LOAD_FAIL_TITLE}
+        desc={failDesc}
+        // 왜: 버튼은 [닫기] 하나다. light 를 안 주면 진한 버튼이 된다. 다시 확인하기는 없다(11/14).
+        actions={[{ label: '닫기', onActivate: finish }]}
+      />
+    );
+  }
+
   return (
     <CommonUiLayer>
       <div
@@ -161,12 +187,6 @@ export default function MyMarketDetail({ row, backRef, onClose, onChanged }) {
         inert={drop ? '' : undefined}
       >
         {phase === 'load' ? <AccessibleText className="my-market-title">불러오고 있어요</AccessibleText> : null}
-        {phase === 'fail' ? (
-          <>
-            <AccessibleText className="my-market-title">내용을 불러오지 못했어요.</AccessibleText>
-            <HelpPress className="my-market-close" label="닫기" onActivate={finish} />
-          </>
-        ) : null}
         {phase === 'ready' && model ? (
           <>
             <AccessibleText className="my-market-title">{model.title}</AccessibleText>
