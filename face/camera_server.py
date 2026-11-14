@@ -47,7 +47,7 @@ from face_embedding import MIN_DET_SCORE, MIN_FACE_SIZE, build_app, normalized_m
 
 HOST = "127.0.0.1"  # 키오스크 PC 밖에서는 접속할 수 없게
 PORT = 8765
-DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,https://maeuli.kr,https://www.maeuli.kr"  # [백엔드 수정] 261020 — 실서버 도메인 연결 후 기본 허용에 추가(노트북에서 매번 환경변수 안 줘도 되게)
+DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,https://maeuli.kr,https://www.maeuli.kr,https://test.maeuli.kr"  # [백엔드 수정] 261020 — 실서버 도메인 연결 후 기본 허용에 추가(노트북에서 매번 환경변수 안 줘도 되게) / 261114 — 시험서버(test.maeuli.kr) 추가
 MODULES = ("detection", "recognition", "landmark_3d_68")  # landmark_3d_68이 고개 각도(face.pose)를 준다
 STEPS = ("front", "left", "right")
 

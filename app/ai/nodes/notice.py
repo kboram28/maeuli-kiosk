@@ -287,7 +287,8 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
         found = search_notices(all_notices, q)  # (키워드 검색하는 곳) 전체 공지 검색
         if not found and (state.get("notice_context") or {}).get("keyword_rule"):
             # (키워드 검색하는 곳) 규칙으로 뽑은 검색어로 못 찾았을 때만 LLM 으로 한 번 더 읽는다. 조건이 없다고 읽으면 아래에서 전체 목록 [AI 추가] 261011
-            q = parse_notice_query(state.get("user_message", ""))
+            print("[공지 검색] 규칙으로 뽑은 검색어로 못 찾아 발화를 다시 읽음 (LLM)")  # [AI 추가] 261112
+            q = parse_notice_query(state.get("user_message", ""))  # llm
             found = search_notices(all_notices, q) if has_search_filter(q) else None
 
     # # 4. 보여줄 공지와 첫 문장 정하기: 조건 검색 결과 / "최근 3개" / 조건 없음 # #
@@ -402,6 +403,7 @@ def ask_notice_question(
             "error": "NOTICE_NOT_FOUND",
         }
 
+    print("[공지 질문] 공지 내용을 보고 질문에 대한 답 (LLM)")  # [AI 추가] 261112
     answer = model.invoke([
         {
             "role": "system",
@@ -543,7 +545,7 @@ def question_notice_node(state: AppState):
             answer = notice_summary_answer(notice)
             if q.step:  # "이전 공지" -> 어느 쪽으로 옮겼는지 먼저 말한다 [AI 추가] 261011
                 answer = f"{nav_label(q.step)}\n{answer}"
-        else:  # 상세 항목 하나만 물었으면 그 값을 바로, 값이 없거나 뜻 설명이 필요하면 RAG LLM
+        else:  # 상세 항목 하나만 물었으면 그 값을 바로 (rule-based), 값이 없거나 뜻 설명이 필요하면 RAG LLM
             answer = (q.field and notice_field_answer(notice, q.field)) or ask_notice_question(
                 notice_id, question, state.get("session_id"), state.get("session_token"), version_no, notice,
             )["answer"]
