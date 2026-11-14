@@ -348,8 +348,12 @@ class AIChatOut(BaseModel):
     # AI 가 검색으로 고른 항목의 ID 목록. 답변에서 읽어 준 번호 순서 그대로다 (1번 = 첫 번째).
     # 프론트가 화면에도 말로 읽어 준 것과 같은 목록만 보여 주게 하려고 싣는다. 그래야 "두 번째 거" 가 화면과 AI 에서 같은 항목을 가리킨다.
     # 공지 키워드 검색 결과가 여러 건일 때는 공지 ID(notice_id)로 채운다. 그 외에는 null.
+    # [AI 수정] 261115 키워드 검색이 0건이면 null 이 아니라 [] (화면이 0건 검색 결과를 보여 준다). 복지 검색은 복지 사업 ID 로 채운다.
     # 장터·품앗이도 같은 필드를 쓸 예정 (무슨 항목인지는 screen·action 으로 안다).
     searched_ids: list[str] | None = None
+    # [AI 추가] 261115 이번 검색의 검색어 (예: ["마을회관"]). 화면 제목 「'마을회관' 검색 결과」에 쓴다.
+    # searched_ids 를 보낸 턴에만 채운다. 제외어만 말했으면("농업 말고") [] 다. 그 외에는 null.
+    searched_keywords: list[str] | None = None
     # [백엔드 추가] 261013
     # 명세서의 focus_record_id(화면 강조 대상, 범용 1개 필드)와 맞춰 보기 위해 추가. 
     # help_request_id/market_request_id/notice_id 중 이번 턴에 채워진 값 하나를 그대로 담는다.
@@ -527,6 +531,7 @@ async def chat(
     error = None  # [AI 추가] 261021 대화 기록 파일용
     welfare_program_id = None  # [AI 추가] 261030 번호로 고른 복지 사업 (오류 응답에서는 그대로 None)
     searched_ids = None  # [AI 추가] 261110 키워드 검색으로 고른 공지 ID (오류 응답에서는 그대로 None)
+    searched_keywords = None  # [AI 추가] 261115
     try:
         result = await run_in_threadpool(run)
         response_text = result.get("response", "")
@@ -626,6 +631,7 @@ async def chat(
         welfare_program_id = result.get("current_welfare_program_id") if action == "SHOW_WELFARE_ANSWER" else None
         # [AI 추가] 261110 키워드 검색 결과 목록을 보여 준 턴에만 보낸다 (runtime 이 매 턴 비우므로 지난 턴 값은 남지 않는다)
         searched_ids = result.get("searched_ids")
+        searched_keywords = result.get("searched_keywords")  # [AI 추가] 261115
 
         pumasi_request_state = _pumasi_draft(result.get("pumasi_request_state")) if action in ("PUMASI_REQUEST_COLLECTING", "pumasi_request_confirm") else None  # [AI 수정] 261030 최종 확인도: 마지막 답·고친 값을 화면에 반영
         # [백엔드 추가] 261014 — *_intent는 thread state에 남아 다음 턴까지 이어질 수 있어서
@@ -777,6 +783,7 @@ async def chat(
         notice_id=notice_id,
         notice_version_no=notice_version_no,
         searched_ids=searched_ids,  # [AI 추가] 261110
+        searched_keywords=searched_keywords,  # [AI 추가] 261115
         focus_record_id=focus_record_id,  # [백엔드 추가] 261013
         response_sentences=_split_sentences(response_text),
         speech_sentences=speech,  # [AI 추가] 261016
