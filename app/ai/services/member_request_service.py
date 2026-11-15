@@ -4,7 +4,7 @@ import requests
 
 from app.core.config import settings
 from app.ai.services.backend_client import auth_headers, check_response, BackendUserError
-from app.ai.services.pumasi_service import fetch_my_pumasi_application_list
+from app.ai.services.pumasi_service import fetch_my_pumasi_application_list  # [AI 수정] 261115
 from app.ai.services.market_service import fetch_my_market_requests
 
 
