@@ -66,23 +66,40 @@ def _sentences(*texts: str | None, limit: int = 30) -> list[str]:
     return out[:limit]
 
 
-async def listed_programs(db: AsyncSession) -> list[WelfareProgram]:
-    """복지 정보 목록(MVP-17)에 나가는 사업들. 대기 화면의 건수(welfare_program_count)도 이 함수로 센다.
+def _compact(text: str | None) -> str:  # [백엔드 추가] 261116 — "마을 회관" = "마을회관"
+    return "".join((text or "").split())
+
+
+def _matches_q(q: list[str] | None, *texts: str | None) -> bool:
+    terms = [t for t in (q or []) if t and t.strip()]
+    if not terms:
+        return True
+    haystack = _compact(" ".join(t for t in texts if t))
+    return any(_compact(term) in haystack for term in terms)
+
+
+async def listed_programs(db: AsyncSession, q: list[str] | None = None) -> list[WelfareProgram]:
+    """복지 정보 목록(MVP-17)에 나가는 사업들. 대기 화면의 건수(welfare_program_count)·맞춤 안내(G5)도
+    이 함수로 센다(그 둘은 q 없이 그대로 호출 — 기존과 동일하게 동작).
     [백엔드 수정] 261023 — 신청 기간이 이미 끝난 사업은 안 보여준다(팀 결정). application_end가
-    없으면(원문에 마감일이 안 적혀 있던 경우) 끝났다고 단정하지 않고 그대로 보여준다."""
+    없으면(원문에 마감일이 안 적혀 있던 경우) 끝났다고 단정하지 않고 그대로 보여준다.
+    [백엔드 수정] 261116 — AI 요청(261115): q(검색어, 여러 번 가능) 추가. title·target_summary에서
+    하나라도 맞으면 포함한다."""
     rows = (await db.execute(select(WelfareProgram).where(WelfareProgram.status != "ARCHIVED").order_by(
         WelfareProgram.as_of.desc(), WelfareProgram.program_id))).scalars().all()
     today = date.today()
-    return [p for p in rows if p.application_end is None or p.application_end >= today]
+    rows = [p for p in rows if p.application_end is None or p.application_end >= today]
+    return [p for p in rows if _matches_q(q, p.title, p.target_summary)]
 
 
 @router.get("/welfare-programs", response_model=WelfareListOut,
             summary="MVP-17 복지 정보 목록 (일반 안내)")
-async def list_welfare_programs(limit: int = Query(default=4, ge=1, le=20),
+async def list_welfare_programs(q: list[str] | None = Query(default=None, description="[백엔드 추가] 261116 — 검색어(여러 번 가능: ?q=노인&q=교육), 제목·대상 요약에서 하나라도 맞으면 포함"),
+                                limit: int = Query(default=4, ge=1, le=20),
                                 cursor: str | None = None,
                                 session: dict = Depends(require_valid_session),
                                 db: AsyncSession = Depends(get_session)):
-    rows = await listed_programs(db)
+    rows = await listed_programs(db, q)
     start = int(cursor) if cursor and cursor.isdigit() else 0
     page = rows[start:start + limit]
     return WelfareListOut(

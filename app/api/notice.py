@@ -75,6 +75,9 @@ class NoticeItem(BaseModel):
     as_of: datetime
     event_date: str | None = None    # 공지 원문에 명시된 일정 (MVP-03)
     application_deadline: str | None = None  # [백엔드 수정] 261022 — 프론트 요청(신청 마감 표시), 목록에도 추가(상세엔 이미 있었음)
+    # [백엔드 추가] 261116 — AI 요청(261115, q 검색): 목록에 제목만 있어 실제로는 제목만 검색되던 문제.
+    # easy_description 앞부분(검색·읽어 주기용 요약). 너무 길면 잘라서 내려준다.
+    summary: str | None = None
 
 
 class NoticeListOut(BaseModel):
@@ -133,6 +136,28 @@ def _sentences(text: str | None, limit: int = 30) -> list[str]:
 
 _EVENT_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
+SUMMARY_MAX_LEN = 200  # [백엔드 추가] 261116
+
+
+def _summary(easy_description: str | None) -> str | None:
+    if not easy_description:
+        return None
+    text = easy_description.strip()
+    return text if len(text) <= SUMMARY_MAX_LEN else text[:SUMMARY_MAX_LEN] + "…"
+
+
+def _compact(text: str | None) -> str:  # [백엔드 추가] 261116 — "마을 회관" = "마을회관" (공백만 없앤다, 대소문자는 거의 한글이라 안 건드림)
+    return "".join((text or "").split())
+
+
+def _matches_q(q: list[str] | None, *texts: str | None) -> bool:
+    """q 단어 중 하나라도 texts(제목·요약 등) 어딘가에 있으면 True. q가 없으면 항상 True."""
+    terms = [t for t in (q or []) if t and t.strip()]
+    if not terms:
+        return True
+    haystack = _compact(" ".join(t for t in texts if t))
+    return any(_compact(term) in haystack for term in terms)
+
 
 def _event_date_passed(event_date: str | None, today: date) -> bool:
     """[백엔드 추가] 261023 — event_date가 'YYYY-MM-DD'로만 깔끔하게 적혀 있고 그 날짜가
@@ -144,10 +169,14 @@ def _event_date_passed(event_date: str | None, today: date) -> bool:
 
 
 async def _village_notices(db: AsyncSession, village_id: uuid.UUID, category: str | None,
-                            date_filter: str | None = None):
+                            date_filter: str | None = None, q: list[str] | None = None,
+                            source: str | None = None):
     """이 마을에 공개된(게시 중, 게시 시작 후) 공지의 최신 버전들, 게시 시작이 최근인 순.
     [백엔드 수정] 261023 — 행사 날짜(event_date)가 이미 지난 공지는 안 보여준다(팀 결정).
-    date_filter로 특정 날짜를 직접 찾는 경우는(과거 공지를 일부러 찾는 것일 수 있어) 그대로 둔다."""
+    date_filter로 특정 날짜를 직접 찾는 경우는(과거 공지를 일부러 찾는 것일 수 있어) 그대로 둔다.
+    [백엔드 수정] 261116 — AI 요청(261115): q(검색어)·source(출처) 추가. q는 버전마다 다른
+    title·easy_description을 보는 거라, 먼저 최신 버전을 고른 뒤에 걸러야 옛 버전 제목이 안 걸린다
+    (그래서 latest 선택 다음, date_filter 분기보다 앞에서 건다)."""
     stmt = (select(Notice, NoticeVersion)
             .join(NoticeVersion, NoticeVersion.notice_id == Notice.notice_id)
             .join(NoticeTargetVillage, NoticeTargetVillage.notice_id == Notice.notice_id)
@@ -156,6 +185,8 @@ async def _village_notices(db: AsyncSession, village_id: uuid.UUID, category: st
                    NoticeVersion.publish_start <= datetime.now(timezone.utc)))
     if category:
         stmt = stmt.where(NoticeVersion.category_code == category)
+    if source:
+        stmt = stmt.where(Notice.source_type == source)
     if date_filter:
         # 명세 v15.2: date(선택) — 공지 원문에 명시된 일정(event_date) 기준으로 거른다
         stmt = stmt.where(NoticeVersion.event_date == date_filter)
@@ -165,6 +196,7 @@ async def _village_notices(db: AsyncSession, village_id: uuid.UUID, category: st
         if cur is None or version.version_no > cur[1].version_no:
             latest[notice.notice_id] = (notice, version)
     results = sorted(latest.values(), key=lambda nv: (nv[1].publish_start, nv[1].version_no), reverse=True)
+    results = [nv for nv in results if _matches_q(q, nv[1].title, nv[1].easy_description)]
     if date_filter:
         return results  # 특정 날짜를 직접 찾는 거라 지난 날짜여도 그대로 보여준다
     today = now_kst().date()
@@ -198,12 +230,14 @@ async def _versions(db: AsyncSession, notice_id: uuid.UUID, version_no: int):
 async def get_notices(
     category: str | None = Query(default=None, description="BUS | NOTICE | LOCAL"),
     date: str | None = Query(default=None, description="원문에 명시된 일정(event_date) 기준으로 거르기"),
+    q: list[str] | None = Query(default=None, description="[백엔드 추가] 261116 — 검색어(여러 번 가능: ?q=노인&q=교육), 제목·요약에서 하나라도 맞으면 포함"),
+    source: str | None = Query(default=None, description="[백엔드 추가] 261116 — LOCAL_GOV | VILLAGE_HEAD, 그 출처 공지만"),
     limit: int = Query(default=4, ge=1, le=20),
     cursor: str | None = Query(default=None),
     session: dict = Depends(require_valid_session),
     db: AsyncSession = Depends(get_session),
 ):
-    rows = await _village_notices(db, uuid.UUID(session["village_id"]), category, date)
+    rows = await _village_notices(db, uuid.UUID(session["village_id"]), category, date, q, source)
     start = int(cursor) if cursor and cursor.isdigit() else 0
     page = rows[start:start + limit]
     items = [NoticeItem(
@@ -211,7 +245,8 @@ async def get_notices(
         origin=_origin(n.source_type),  # [백엔드 추가] 260929
         notice_source=n.source_type,  # [백엔드 수정] 260929
         title=v.title, publish_start=v.publish_start, as_of=v.as_of, event_date=v.event_date,
-        application_deadline=v.application_deadline)  # [백엔드 수정] 261022
+        application_deadline=v.application_deadline,  # [백엔드 수정] 261022
+        summary=_summary(v.easy_description))  # [백엔드 추가] 261116
         for n, v in page]
     return NoticeListOut(items=items,
                          next_cursor=str(start + limit) if start + limit < len(rows) else None,
