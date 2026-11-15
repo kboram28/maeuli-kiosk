@@ -1,9 +1,11 @@
 /* 사진 시안 공통 틀. 1080×1920. 노드 번호는 Figma 90_UIUX 제안. */
 
 :root {
-  /* 왜: 품앗이·공동구매 팝업 뒤 흐림을 한 값으로 맞춘다(25번 5 · 11/05) */
+  /* 왜: 품앗이·공동구매 팝업 뒤 흐림을 한 값으로 맞춘다(25번 5 · 11/05)
+     11/14: 32 → 16. Figma 「배경 흐림 32」는 CSS blur 약 16과 같게 보인다 — 32를 그대로 옮겨 시안보다 2배 뭉개졌다
+     (Figma S-35h1 2695:23221 비교 · MVP이후_2610/1114_FE_흐림32vs16_팝업5종). 흐림막을 쓰는 팝업 전부에 함께 적용된다 */
   --popup-dim-bg: rgba(5, 36, 38, 0.14);
-  --popup-dim-blur: 32px;
+  --popup-dim-blur: 16px;
 }
 
 /* 구간 테두리 8px를 빼야 사진이 화면 가득 찬다. */
@@ -8411,3 +8413,92 @@ body[data-ending='1'] * { pointer-events: none !important; }
 .photo-shell .recruit-six-btn:disabled {
   box-shadow: none;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   내 품앗이(E-10) · 결과 알리기·고치기 큰글씨 — 11/13 (Figma 07 ⑦ S-18c ~ S-18-Cp)
+   왜: ⑥ 함께하기 큰글씨와 같은 결. 예전엔 품앗이 첫 화면 위 팝업(글씨 28~36)이었다 → 전체 화면 카드(64,456 · 952×1120)로 바꾼다.
+   카드 안 좌표는 「카드 왼쪽 위 = 0,0」 기준.
+   ═══════════════════════════════════════════════════════════════════════════ */
+/* 탭 434×96 · 글자 42 — 탭은 평평하게 둔다(버튼 입체 규칙에서 뺀 것) */
+.mine-tabs { position: absolute; left: 32px; top: 32px; display: flex; gap: 20px; width: 888px; }
+.photo-shell .mine-tab {
+  box-sizing: border-box; flex: 0 0 434px; height: 96px; margin: 0; padding: 0;
+  border: 2px solid #cfd5cf; border-radius: 24px; background: #fff; box-shadow: none;
+  color: #1b3529; font-size: 42px; font-weight: 700; line-height: 1;
+}
+.photo-shell .mine-tab.is-on { border-color: #064b57; background: #064b57; color: #fff; }
+.photo-shell .mine-tab .accessible-text { color: inherit; font-size: 42px; }
+/* 일 카드 888×240 한 쪽 3장 · 사이 18 — 카드는 버튼이 아니라서 그림자 없음 */
+.mine-list { position: absolute; left: 32px; top: 152px; display: flex; flex-direction: column; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.mine-item { margin: 0; padding: 0; list-style: none; }
+.mine-card {
+  display: flex; align-items: center; gap: 28px; box-sizing: border-box;
+  width: 888px; height: 240px; padding: 16px 20px 16px 16px;
+  border: 2px solid #cfd5cf; border-radius: 28px; background: #f7f4f1; color: #1b3529;
+}
+/* 날짜 칸 180×208 — 월 32 · 일 88 · 요일 32 */
+.mine-card .mine-date { flex: 0 0 180px; height: 208px; }
+.mine-card .mine-date .tg-big-date-month,
+.mine-card .mine-date .tg-big-date-week { font-size: 32px; line-height: 40px; }
+.mine-card .mine-date .tg-big-date-day { font-size: 88px; line-height: 104px; }
+/* 할 일 52 · 장소 38 */
+.mine-copy { display: flex; flex: 1 1 auto; flex-direction: column; align-items: flex-start; gap: 16px; min-width: 0; }
+.photo-shell .mine-task { max-width: 100%; overflow: hidden; color: #1b3529; font-size: 52px; font-weight: 700; line-height: 64px; text-overflow: ellipsis; white-space: nowrap; }
+.photo-shell .mine-place .accessible-text { font-size: 38px; line-height: 46px; }
+/* 오른쪽 — 버튼 236×100(글자 40) · 할 수 있는 때 28 주황 · 또는 회색 상태 알약 38 */
+.mine-side { display: flex; flex: 0 0 auto; flex-direction: column; align-items: center; gap: 12px; }
+.tg-big .tg-btn.mine-go { width: 236px; height: 100px; padding: 0 8px; font-size: 40px; }
+.photo-shell .tg-big .tg-btn.mine-go .accessible-text { font-size: 40px; }
+.photo-shell .mine-until { max-width: 276px; color: #e8590c; font-size: 28px; font-weight: 700; line-height: 36px; text-align: center; word-break: keep-all; }
+.mine-state { display: inline-flex; align-items: center; padding: 8px 28px; border-radius: 40px; background: #e9ece8; color: #50605a; font-size: 38px; font-weight: 700; line-height: 50px; white-space: nowrap; }
+/* 빈 목록 · 불러오기 실패 */
+.photo-shell .mine-empty { position: absolute; left: 32px; top: 420px; width: 888px; color: #50605a; font-size: 44px; line-height: 64px; text-align: center; white-space: pre-line; }
+/* 안내 한 줄 30 · 취소 완료 띠(청록 888×66 · 38) */
+.photo-shell .mine-note { position: absolute; left: 32px; top: 922px; width: 888px; color: #50605a; font-size: 30px; line-height: 40px; text-align: center; }
+.photo-shell .mine-toast {
+  position: absolute; left: 32px; top: 904px; width: 888px; height: 66px; border-radius: 20px;
+  background: #064b57; color: #fff; font-size: 38px; font-weight: 700; line-height: 66px; text-align: center;
+}
+/* 쪽 넘김 — [◀ 앞 쪽] 260 · 1/2쪽 44 · [다음 쪽 ▶] 260 · 높이 110 */
+.tg-big .mine-pager { align-items: center; }
+.tg-big .mine-pager > .tg-btn { flex: 0 0 260px; font-size: 40px; }
+.photo-shell .mine-page { flex: 1 1 auto; color: #1b3529; font-size: 44px; font-weight: 700; line-height: 110px; text-align: center; }
+
+/* ── 결과 알리기·고치기 (S-18-R · correct) ── */
+/* 청록 칸 888×196 — 할 일 60 · 날짜·시간 44 연두 */
+.rp-hero {
+  position: absolute; left: 32px; top: 32px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  box-sizing: border-box; width: 888px; height: 196px; padding: 0 32px; border-radius: 28px; background: #064b57;
+}
+.photo-shell .rp-hero .rp-hero-task { max-width: 824px; overflow: hidden; color: #fff; font-size: 60px; font-weight: 700; line-height: 76px; text-overflow: ellipsis; white-space: nowrap; }
+.photo-shell .rp-hero .rp-hero-when { color: #e4f33f; font-size: 44px; font-weight: 700; line-height: 56px; }
+.photo-shell .rp-load-error { position: absolute; left: 32px; top: 400px; width: 888px; color: #c2410c; font-size: 40px; text-align: center; }
+/* 줄 888×112 한 쪽 4분 · 사이 12 — 이름 46 · [왔어요][못 왔어요] 240×88 */
+.rp-rows { position: absolute; left: 32px; top: 252px; display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.rp-row {
+  display: flex; align-items: center; gap: 16px; box-sizing: border-box; width: 888px; height: 112px; margin: 0; padding: 0 24px 0 32px;
+  border: 2px solid #cfd5cf; border-radius: 24px; background: #f7f4f1; list-style: none;
+}
+.rp-row.is-missing { border: 4px solid #e8590c; background: #fff4ea; }
+.rp-name { max-width: 250px; overflow: hidden; color: #1b3529; font-size: 46px; font-weight: 700; line-height: 56px; text-overflow: ellipsis; white-space: nowrap; }
+.rp-tag { padding: 4px 18px; border-radius: 28px; background: #ffd7a3; color: #e8590c; font-size: 28px; font-weight: 700; line-height: 36px; white-space: nowrap; }
+.rp-row .rp-choice.is-yes { margin-left: auto; }
+.tg-big .tg-btn.rp-choice { flex: 0 0 240px; width: 240px; height: 88px; padding: 0; font-size: 40px; }
+.photo-shell .tg-big .tg-btn.rp-choice .accessible-text { font-size: 40px; }
+/* 고른 [못 왔어요]는 주황 */
+.tg-big .tg-btn.rp-choice.is-no.is-on { border-color: #e8590c; background: #e8590c; color: #fff; }
+/* 쪽 넘김 240×88 · 1/2쪽 40 */
+.rp-pager { position: absolute; left: 32px; top: 762px; display: flex; align-items: center; gap: 16px; width: 888px; }
+.tg-big .rp-pager > .tg-btn { flex: 0 0 240px; height: 88px; font-size: 36px; }
+.photo-shell .rp-page { flex: 1 1 auto; color: #1b3529; font-size: 40px; font-weight: 700; line-height: 88px; text-align: center; }
+/* 상태 한 줄 36 — 남음·빠짐 주황, 다 고름·고침 청록 */
+.photo-shell .rp-status { position: absolute; left: 32px; top: 878px; width: 888px; font-size: 36px; font-weight: 700; line-height: 48px; text-align: center; }
+.photo-shell .rp-status.is-left,
+.photo-shell .rp-status.is-missing { color: #e8590c; }
+.photo-shell .rp-status.is-ready,
+.photo-shell .rp-status.is-correct { color: #064b57; }
+/* [닫기] 300 · [결과 알리기] 나머지 */
+.tg-big .rp-actions > .tg-btn:first-child { flex: 0 0 300px; }
+
+/* 되돌리기 어려운 일(신청 취소) 버튼 — 붉은 갈색 (Figma S-18-C_N4) */
+.tg-popup.is-big .tg-btn.is-danger { border-color: #a3431b; background: #a3431b; color: #fff; }

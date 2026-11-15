@@ -13,6 +13,7 @@ import { clearSignupDraft } from '../kiosk/signup/signupDraft';
 import { ensureSession } from '../ensureSession';
 import { kioskBackTarget } from '../kioskBack';
 import { consumeMarketCatalogBack } from '../kiosk/market/marketPickBack';
+import { consumeMineBack } from '../kiosk/help/mineBack';
 import { setVoiceNavHandler } from '../kiosk/menu/voiceNav'; // 말로 「뒤로 가」「처음으로」 → 버튼과 같은 함수
 import { canGoBack, getScreenFromUrl, goBack, goToScreen } from '../screenFlow';
 import HelpPress from './HelpPress';
@@ -87,6 +88,7 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
       return;
     }
     if (current === 'A-09' && consumeMyInfoBack()) return; // 내 정보 안쪽 패널이면 한 칸만
+    if (consumeMineBack()) return; // 내 품앗이 결과 알리기 화면이면 목록으로만 (11/13)
     // 상품 고르기면 분류로만 돌아간다. 분류 고르기면 아래가 공동구매 첫 화면으로 보낸다.
     if (consumeMarketCatalogBack()) return;
     goCategoryBack();

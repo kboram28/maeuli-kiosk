@@ -1,3 +1,5 @@
+import { clearMarketCart } from './api/kiosk';
+import { isMember } from './guestAccess';
 import { RECRUIT_STEP_SCREENS } from './recruitSteps';
 import { MARKET_EXTRA_ON } from './kiosk/market/marketConfig';
 import { HELP_DRAFT_KEY, LEAVE_FROM_KEY, LEAVE_TO_KEY, MARKET_CART_KEY } from './kioskSession';
@@ -87,13 +89,24 @@ export function readLeaveFrom() {
   return window.sessionStorage.getItem(LEAVE_FROM_KEY) || 'E-02';
 }
 
+// F-02 [나가기]. 화면 쪽 기록은 바로 지우고, 공동구매면 서버 장바구니(회원·방문일별)도 비운다.
+// 왜(11/14): 문구는 「지워져요」인데 서버 장바구니가 남아 D-01을 다시 열면 물건이 되살아났다(FE-F51 재시험 3절).
+// 서버 실패는 나가기를 막지 않는다 — 로그만 남긴다.
 export function discardUnsaved(screen) {
   if (screen.startsWith('E')) {
     window.sessionStorage.removeItem(HELP_DRAFT_KEY);
-    return;
+    return Promise.resolve();
   }
   if (screen.startsWith('D')) {
+    // 왜: 화면 장바구니를 비우기 전에 방문 번호를 잡아 둔다. 비운 뒤에는 서버를 못 찾는다.
+    const visitId = readMarketCart().visitId;
     const cart = readMarketCart();
     saveMarketCart({ ...cart, qtys: {}, memo: '' });
+    if (isMember() && visitId) {
+      return clearMarketCart(visitId).catch((err) => {
+        console.warn('나가기 때 서버 장바구니를 비우지 못했어요.', err);
+      });
+    }
   }
+  return Promise.resolve();
 }
