@@ -836,7 +836,7 @@ def test_request_again_after_completed(kiosk, monkeypatch):
 # 회귀: 지원 취소 흐름 (번호로 고르고 확인) + 빈 검색 결과 뒤의 취소 요청
 def cancel_fixture(kiosk, monkeypatch):
     item = {**pumasi_item("고추밭 고추 따기"), "status": {"code": "APPLIED", "label": "지원 완료"}, "work_date": "2099-10-20"}
-    monkeypatch.setattr(pm, "fetch_my_pumasi_application_items", lambda member_id: {"success": True, "data": [item]})
+    monkeypatch.setattr(pm, "fetch_my_pumasi_application_list", lambda member_id: {"success": True, "data": [item]})
     cancelled = []
     monkeypatch.setattr(pm, "cancel_existing_pumasi_application",
                         lambda state, help_request_id: cancelled.append(help_request_id) or {"success": True})
