@@ -752,7 +752,7 @@ def pumasi_apply_node(state: AppState):
         decision = state.get("pumasi_apply_confirm")
 
         if decision == "confirm":
-            return connect_backend_pumasi_apply(state)
+            return connect_backend_pumasi_apply_node(state)  # [백엔드 수정] 261116 — 존재하지 않는 함수명 오타로 NameError 나던 것 고침
 
         if decision == "reject":
             return {
