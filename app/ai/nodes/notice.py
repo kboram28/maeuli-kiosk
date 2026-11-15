@@ -56,8 +56,8 @@ def village_info_agent_node(state: AppState):  # 복지 공지 노드
     parsed_by = "rule"  # [AI 추가] 261021 로그용: 검색 조건을 무엇으로 읽었는지
 
     query = parse_notice_rules(text, current_notice_id)  # 사용자가 말한 것을 규칙으로 읽어 검색 조건을 만들고, 못 읽으면 None을 돌려줌.
-    keyword_rule = bool(query and query.include_keywords)  # Rule-based: 규칙으로 검색어를 뽑았는지 아닌지 판단 (0건이면 browse 가 LLM 으로 다시 읽는다) [AI 추가] 261011
-    
+    # [AI 수정] 261115 검색어는 규칙으로 뽑지 않으므로 keyword_rule(규칙 검색어 0건이면 LLM 으로 다시 읽기)을 없앴다
+
     # # 3-2. Jev: 현재 읽고 있던 공지에 대한 말
     if query is None and current_notice_id:  # Jev: 규칙으로 뽑은게 아님 + 사용자가 보던 공지가 있음 -> 그 공지가 맞는지를 Jev로 판단 [AI 추가] 261011
         parsed_by = "Jev"  # [AI 추가] 261021 로그용 (Jev로 판단)
@@ -172,7 +172,7 @@ def village_info_agent_node(state: AppState):  # 복지 공지 노드
     return {
         **update,
         "village_intent": "NOTICE_BROWSE",
-        "notice_context": {**notice_context, "query": query.model_dump(), "keyword_rule": keyword_rule},
+        "notice_context": {**notice_context, "query": query.model_dump()},
     }
 
 def route_village_info(state: AppState):  # 라우팅 함수: 마을 공지 목록, 공지 질문, 복지 공지
@@ -216,14 +216,7 @@ def browse_welfare_programs(state: AppState, context: dict, q: Optional[NoticeSe
     searched_keywords = None  # [AI 추가] 261115
 
     if has_keywords:  # [AI 추가] 261114
-        found = search_welfare(programs, q)
-        if not found and (state.get("notice_context") or {}).get("keyword_rule"):
-            # 공지 검색처럼, 규칙으로 뽑은 검색어로 못 찾았을 때만 LLM 으로 한 번 더 읽는다
-            print("[복지 검색] 규칙으로 뽑은 검색어로 못 찾아 발화를 다시 읽음 (LLM)")
-            retry = parse_notice_query(state.get("user_message", ""))
-            if retry.include_keywords or retry.exclude_keywords:
-                q = retry
-                found = search_welfare(programs, q)
+        found = search_welfare(programs, q)  # 검색어는 이미 LLM 이 뽑았다 -> 0건이어도 다시 읽지 않는다 [AI 수정] 261115
 
         condition = describe_notice_query(q.model_copy(update={"category": None}))  # "임산물" (분류 이름 '복지'는 빼고 검색어만)
         if not found:
@@ -342,12 +335,7 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
         except (BackendUserError, requests.RequestException):
             all_notices = notices  # 전체를 못 불러오면 가지고 있는 목록 안에서라도 찾는다
 
-        found = search_notices(all_notices, q)  # (키워드 검색하는 곳) 전체 공지 검색
-        if not found and (state.get("notice_context") or {}).get("keyword_rule"):
-            # (키워드 검색하는 곳) 규칙으로 뽑은 검색어로 못 찾았을 때만 LLM 으로 한 번 더 읽는다. 조건이 없다고 읽으면 아래에서 전체 목록 [AI 추가] 261011
-            print("[공지 검색] 규칙으로 뽑은 검색어로 못 찾아 발화를 다시 읽음 (LLM)")  # [AI 추가] 261112
-            q = scope_to_screen(parse_notice_query(state.get("user_message", "")), state)  # llm [AI 수정] 261114 다시 읽어도 화면(C-06·C-07) 범위는 유지
-            found = search_notices(all_notices, q) if has_search_filter(q) else None
+        found = search_notices(all_notices, q)  # (키워드 검색하는 곳) 전체 공지 검색. 검색어는 이미 LLM 이 뽑았다 -> 0건이어도 다시 읽지 않는다 [AI 수정] 261115
 
     # # 4. 보여줄 공지와 첫 문장 정하기: 조건 검색 결과 / "최근 3개" / 조건 없음 # #
     searched_ids = None  # [AI 추가] 261110 키워드 검색 결과에 대한 아이디. 여러 건(4-3)·0건(4-1)일 때 채운다

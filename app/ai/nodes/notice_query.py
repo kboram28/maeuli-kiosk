@@ -190,116 +190,9 @@ def _parse_list(t: str) -> Optional[NoticeSearchQuery]:  # "공지 보여줘", "
     return None if t else q  # 모르는 말이 남았다 -> 검색어일 수 있으니 아래 키워드 규칙이나 LLM 으로
 
 
-# ── 1-2) 단순 키워드 검색: "보청기 관련 공지 찾아줘", "농기계 지원 소식" [AI 추가] 261011 ───── # 키워드 관련 변수가 너무 복잡해서 정리 필요
-# 검색어 사전 없이, 검색 표지(공지·소식·관련·찾아·검색) 앞에 놓인 말을 그대로 검색어로 쓴다.
-# 기능어(조사, "보여줘", 어느 공지에나 붙는 "지원")만 지운다. 아래처럼 문장으로 봐야 하는 말은 LLM 으로 넘긴다.
-#   - 표지 뒤에 모르는 말이 붙음 ("이건 진짜 군청 공지야")
-#   - 제외·날짜 조건 ("농사 말고", "이번 주", "10일부터"), 지시어 ("그 보청기 거")
-# 찾은 공지가 0건이면 browse_notices 가 LLM 으로 한 번 더 읽는다.
-KEYWORD_ANCHOR_RE = re.compile(r"관련|관한|대한|공지|소식|찾아|검색")  # 검색 요청의 표지
-KEYWORD_FILLER_RE = _words(  # 지울 기능어
-    "관련", "관한", "대한", "정보", "내용", "지원", "찾아주세요", "찾아줘요", "찾아줘", "찾아봐", "찾아", "검색해줘", "검색",
-    "해줘", "주세요", "있는지", "있는거",
-    "공지사항", "공지", "소식", "마을", "목록", "올라온", "전체", "전부", "거", "것", "에서온", "에서", "올린",
-    "보여주세요", "보여줘요", "보여줘", "보여줄래", "알려주세요", "알려줘요", "알려줘", "읽어주세요", "읽어줘", "들려줘", "줘",
-    "있어요", "있어", "있나요", "있나", "있니", "뭐", "좀", "만",
-)
-NOT_KEYWORD_RE = re.compile(r"말고|빼고|제외|아닌|부터|까지|이후|이전|이번|지난|저번|오늘|어제|내일|\d+(?:일|월|주|년)")  # LLM으로 넘길 신호
-REFERENCE_WORD_RE = re.compile(r"[그이저](?:건|게|거|것)?|아까|방금|예전|전에")  # 지시어
-PARTICLE_RE = re.compile(r"(?<=..)(?:에서|으로|이랑|하고|은|는|이|가|을|를|도|만|의|에|로|랑|과|와)$")  # 조사 뗴기
-MODIFIER_END_RE = re.compile(r"(?:할|던|될)$")  # 꾸밈말 판별
-KEYWORD_MAX = 5  # 제목을 말하며 찾을 때도 있어서 ("노인복지관 2기 교육 수강생 모집")
-
-VERB_END_RE = re.compile(r"(?:어|아|요|야|지|까|니|고|서|면|다|해|래|냐|자)$")  # 동사·형용사로 끝나는 말 ("싶어", "신청하고") [AI 추가] 261011
-EXCLUDE_RE = re.compile(r"(?:말고|빼고|제외하고|제외)$")  # "농사 말고" [AI 추가] 261011
-REFERENCE_START_RE = re.compile(r"[그이저]|아까|방금|저번|지난번|예전")  # "그 지원금", "아까 보청기 거" [AI 추가] 261011
-PAST_WORDS = ("아까", "저번", "지난번", "예전")
-
-def _words_of(text: str) -> list[str]:
-    return re.findall(r"[0-9A-Za-z가-힣]+", text or "")
-
-def _read_words(words: list[str], q: NoticeSearchQuery, anchor: Optional[int] = None, groups: bool = True, nouns_only: bool = False) -> Optional[list[str]]:  # [AI 수정] 261011
-    """단어마다 개수·정렬·기능어·묶음을 q 에 반영하고, 남은 말을 검색어로 돌려준다. 문장으로 봐야 하면 None.
-    anchor: 이 위치(검색 표지)부터는 검색어가 올 수 없다 / groups=False: "복지" 도 글자 그대로 검색어로 (제외 쪽)
-    nouns_only: 동사로 끝나는 말이 있으면 문장으로 본다 ("그거 신청하고 싶어")
-    """
-    keywords = []
-    for i, word in enumerate(words):
-        if m := COUNT_RE.fullmatch(PARTICLE_RE.sub("", word)):
-            if not (n := normalize_korean_number(m.group("n"))):
-                return None
-            q.requested_limit, q.sort = min(n, NOTICE_SHOW_LIMIT), "LATEST"
-            continue
-        if LATEST_RE.fullmatch(word):
-            q.sort = "LATEST"
-            continue
-        if KEYWORD_FILLER_RE.fullmatch(word):
-            continue
-        if anchor is not None and i >= anchor:  # 표지 뒤에 모르는 말 -> 질문일 수 있다
-            return None
-        word = PARTICLE_RE.sub("", word)
-        
-        # 지시어, "나" 같은 한 글자, "신청할"·"받던" 같은 꾸밈말 -> 문장으로 본다
-        if REFERENCE_WORD_RE.fullmatch(word) or len(word) < 2 or MODIFIER_END_RE.search(word):
-            return None
-        if groups and (g := GROUP_RE.fullmatch(word)):
-            kind, value = NOTICE_GROUP_WORDS[g.group("w")]
-            if getattr(q, kind) not in (None, value):
-                return None
-            setattr(q, kind, value)
-            continue
-        if KEYWORD_FILLER_RE.fullmatch(word):
-            continue
-        if nouns_only and VERB_END_RE.search(word):
-            return None
-        keywords.append(word)
-
-    return keywords if len(keywords) <= KEYWORD_MAX else None
-
-def _parse_keywords(text: str) -> Optional[NoticeSearchQuery]:
-    if NOT_KEYWORD_RE.search(fast_text(text)):
-        return None
-    words = _words_of(text)
-    anchor = next((i for i, w in enumerate(words) if KEYWORD_ANCHOR_RE.match(w)), None)
-    if anchor is None:  # "온라인 주소 알려줘", "우리 남편도 받을까" -> 검색 요청으로 단정하지 않는다
-        return None
-    q = NoticeSearchQuery()
-    if (keywords := _read_words(words, q, anchor=anchor)) is None:
-        return None
-    q.include_keywords = list(dict.fromkeys(keywords))
-    return q  # 검색어 없이 묶음·정렬만 있어도 목록 요청이다 ("복지 공지 찾아줘") [AI 수정] 261011
-
-def _parse_exclusion(text: str) -> Optional[NoticeSearchQuery]:  # "농사 지원 말고 복지 지원", "복지 말고 농업만" [AI 추가] 261011
-    words = _words_of(text)
-    cut = [i for i, w in enumerate(words) if EXCLUDE_RE.search(w)]
-    if len(cut) != 1:
-        return None
-    i = cut[0]
-    head = EXCLUDE_RE.sub("", words[i])  # "복지말고" 처럼 붙여 쓴 경우
-    left, right = words[:i] + ([head] if head else []), words[i + 1:]
-    if NOT_KEYWORD_RE.search(fast_text(" ".join(left + right))):  # 날짜 조건 등이 함께 있으면 LLM 으로
-        return None
-    q = NoticeSearchQuery()
-    exclude = _read_words(left, NoticeSearchQuery(), groups=False)  # "복지 말고" 는 '복지' 가 들어간 공지를 뺀다
-    include = _read_words(right, q, nouns_only=True)
-    if not exclude or include is None or not (include or q.category or q.source):
-        return None
-    q.exclude_keywords = list(dict.fromkeys(exclude))
-    q.include_keywords = [w for w in dict.fromkeys(include) if w not in q.exclude_keywords]
-    return q
-
-def _parse_reference_keywords(text: str) -> Optional[NoticeSearchQuery]:  # "그 지원금 알려줘", "아까 보청기 거", "그 행사" [AI 추가] 261011
-    words = _words_of(text)
-    if len(words) < 2 or not REFERENCE_START_RE.fullmatch(words[0]):
-        return None
-    if NOT_KEYWORD_RE.search(fast_text(" ".join(words[1:]))):
-        return None
-    q = NoticeSearchQuery(intent="REFERENCE", previous=words[0] in PAST_WORDS)
-    keywords = _read_words(words[1:], NoticeSearchQuery(), groups=False, nouns_only=True)
-    if not keywords:  # "그거 신청하고 싶어" 처럼 명사가 아니면 받지 않는다
-        return None
-    q.include_keywords = list(dict.fromkeys(keywords))
-    return q
+# ── 1-2) 키워드 검색어는 규칙으로 뽑지 않는다 [AI 수정] 261115 ─────
+# 검색어·제외어("보청기 관련 공지", "농사 말고 복지", "아까 보청기 거")는 LLM(parse_notice_query)이 뽑는다.
+# 규칙은 번호·개수·묶음·지시어·이동처럼 경우의 수가 닫힌 말에만 쓴다 (기능어 목록을 계속 늘리지 않으려고).
 
 
 # ── 1-3) 게시 순서 이동: "이전 공지", "다음 거", "두 개 전 공지", "뒤로 세 번", "앞으로 2칸" [AI 추가] 261011 ─────
@@ -422,9 +315,7 @@ def parse_notice_rules(text: str, current_notice_id: Optional[str]) -> Optional[
         or _parse_ordinal(t)
         or (_parse_current(t) if current_notice_id else None)
         or _parse_list_unless_bare(t, current_notice_id)  # [AI 수정] 261029
-        or _parse_exclusion(text)  # [AI 추가] 261011
-        or _parse_reference_keywords(text)  # [AI 추가] 261011
-        or _parse_keywords(text)  # [AI 추가] 261011
+        # [AI 수정] 261115 _parse_exclusion·_parse_reference_keywords·_parse_keywords 를 뺐다 -> 검색어가 있는 말은 None -> Jev·LLM 이 읽는다
     )
 
 

@@ -41,7 +41,6 @@ NOTICE_TURN_KEYS = (
     "query",  # 검색 조건(NoticeSearchQuery)
     "target",  # 사용자가 가리킨 공지 한개의 noticeId.
     "candidates",  # 하나로 못 정했을 때 다시 물을 후보 공지들
-    "keyword_rule",  # 검색어를 rule-based 방법으로 뽑았다는 표시
     "target_version",  # 이전/다음 공지의 버전 번호
     "nav_edge"  # 이전이나 다음 공지로 이동하지 못한 이유: first(맨 첫번째 공지), last(맨 마지막 공지), no_current(보고있던 공지 없음)
 )
