@@ -72,6 +72,11 @@ ACTION_SCREEN_MAP = {
     # [백엔드 추가] 261022 — 시연 가입(모델 담당자 요청). 이미 회원인 세션은 모델이
     # IDENTITY_ALREADY_VERIFIED 를 내려주는데(이 표에 없음), 그러면 화면이 안 바뀌고 안내 문장만 나간다.
     "OPEN_SIGNUP": "A-11",
+    # [AI 추가] 261115 — 내 정보(A-09). 세 action 모두 A-09 로 가고, 프론트가 action 을 보고 칸을 연다
+    # (OPEN_MY_INFO: 첫 화면 그대로 / OPEN_MY_APPLICATIONS: 내 신청 내역 / OPEN_SAVED_NEWS: 저장한 소식, frontend MyInfoScreen.jsx). 프론트 aiScreenMap 에 A-09 줄 추가 필요.
+    "OPEN_MY_INFO": "A-09",
+    "OPEN_MY_APPLICATIONS": "A-09",
+    "OPEN_SAVED_NEWS": "A-09",
     # # 공지 # #
     "OPEN_NOTICE_LIST": "C-01",
     "ASK_NOTICE_SELECTION": "C-01",

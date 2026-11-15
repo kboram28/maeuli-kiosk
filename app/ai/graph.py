@@ -16,6 +16,7 @@ from app.ai.nodes.supervisor import (
 )
 from app.ai.nodes.login import login_node
 from app.ai.nodes.kiosk_control import kiosk_control_node  # [AI 추가] 261028
+from app.ai.nodes.my_page import my_page_node  # [AI 추가] 261115 내 정보 (A-09)
 from app.ai.nodes.signup import signup_node  # [AI 추가] 261021
 from app.ai.nodes.community import community_chat_node
 from app.ai.nodes.member_request import (  # [AI 추가] 261014
@@ -102,6 +103,10 @@ builder.add_node("login", login_node)
 
 # # 키오스크 조작 (소리 크기) # # [AI 추가] 261028
 builder.add_node("kiosk_control", kiosk_control_node)
+
+
+# # 내 정보 # # [AI 추거] 261115
+builder.add_node("my_page", my_page_node)
 
 
 # # 회원 요청 # # [AI 추가] 261015
@@ -221,6 +226,7 @@ builder.add_conditional_edges(
         "login": "login",
         "kiosk_control": "kiosk_control",  # [AI 추가] 261028
         "member_request": "member_request",
+        "my_page": "my_page",  # [AI 추가] 261115 내 정보 (A-09)
         "village_info": "village_info",
         "market": "market",
         "pumasi": "pumasi",
@@ -241,6 +247,10 @@ builder.add_edge("login", END)
 
 # # 키오스크 조작 (소리 크기) # # [AI 추가] 261028
 builder.add_edge("kiosk_control", END)
+
+
+# # 내 정보 (A-09) # # [AI 추가] 261115 화면만 열거나, 메뉴 안의 신청 내역(E-10·D-06)을 바로 보여주고 끝난다
+builder.add_edge("my_page", END)
 
 
 # # 회원 요청 # #
