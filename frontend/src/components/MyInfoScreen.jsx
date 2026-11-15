@@ -7,7 +7,7 @@ import { toKoreanDate, weekdayShort } from '../helpFormat';
 import { FACE_ON } from '../kiosk/face/faceConfig';
 import { loadMyApplicationBundle } from '../kiosk/face/myApplications';
 import { applicationCounts, filterRows, formatWon, marketVisitBox, nearestUpcoming, WHEN_SUFFIX } from '../kiosk/face/myApplicationRows';
-import { myInfoBackTarget, setMyInfoBackHandler, setMyInfoInner } from '../kiosk/face/myInfoNav';
+import { MY_INFO_PANEL_EVENT, MY_INFO_PANEL_KEY, myInfoBackTarget, setMyInfoBackHandler, setMyInfoInner } from '../kiosk/face/myInfoNav';
 import { faceManageEntry, myInfoView } from '../kiosk/face/myInfoView';
 import { helpBalanceFromApi, profileFromApi } from '../kiosk/face/myInfoFacts';
 import { pageWindow } from '../kiosk/market/marketLine';
@@ -24,8 +24,6 @@ import PhotoShell from './PhotoShell';
 // A-09 내 정보. 화면 번호는 하나고, 안쪽 패널만 바꾼다. (S-35 1382:8379)
 // hub → edit(S-35n) → editList(S-35p) → profile(S-35q) · help(S-35t)
 // hub → history · welfare(S-35r). 얼굴 관리는 edit 안에서 face 로 연다.
-const PANEL_KEY = 'kiosk-myinfo-panel';
-
 // 다른 화면을 갔다 오면 이 패널만 복원한다. 얼굴 등록 뒤는 edit, 복지 상세 뒤는 welfare.
 const RETURN_PANELS = new Set(['face', 'history', 'edit', 'welfare']);
 
@@ -50,8 +48,8 @@ const WELFARE_FACTS = [
 const CHIP = { PUMASI: '품앗이', MARKET: '공동구매', EQUIPMENT: '농기계' };
 
 function takeReturnPanel() {
-  const value = window.sessionStorage.getItem(PANEL_KEY);
-  window.sessionStorage.removeItem(PANEL_KEY);
+  const value = window.sessionStorage.getItem(MY_INFO_PANEL_KEY);
+  window.sessionStorage.removeItem(MY_INFO_PANEL_KEY);
   return RETURN_PANELS.has(value) ? value : 'hub';
 }
 
@@ -209,6 +207,19 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     setPanel('history');
   };
 
+  // 왜(11/16): 내 정보 화면에서 말로 「신청 내역 보여줘」 하면 화면은 그대로, 칸만 바꾼다
+  useEffect(() => {
+    const onPanel = (event) => {
+      const next = event.detail?.panel;
+      if (!['hub', 'history', 'welfare'].includes(next)) return; // 왜(11/16): 수정 칸(edit)은 AI 가 열지 않는다(member_request 대화로 감)
+      setDetail(null); // 왜(11/16): 상세 팝업이 열려 있으면 닫고 칸을 바꾼다
+      if (next === 'history') openHistory('hub'); // 왜(11/16): 버튼 [내 신청 내역]과 같게 「전체」 탭 1쪽부터, [뒤로]는 첫 화면
+      else setPanel(next);
+    };
+    window.addEventListener(MY_INFO_PANEL_EVENT, onPanel);
+    return () => window.removeEventListener(MY_INFO_PANEL_EVENT, onPanel);
+  }, []);
+
   useEffect(() => {
     // 왜: 패널이 바뀌면 방문 상세는 1쪽부터 다시 보여 준다.
     window.scrollTo(0, 0);
@@ -357,7 +368,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
 
   const openSavedWelfare = (programId) => {
     window.sessionStorage.setItem(WELFARE_ID_KEY, programId);
-    window.sessionStorage.setItem(PANEL_KEY, 'welfare');
+    window.sessionStorage.setItem(MY_INFO_PANEL_KEY, 'welfare');
     goToScreen('W-02');
   };
 
@@ -374,7 +385,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     } catch (err) {
       if (err instanceof ApiError && err.code === 'SESSION_INVALID') return;
       if (err instanceof ApiError && err.code === 'IDENTITY_REQUIRED') {
-        window.sessionStorage.setItem(PANEL_KEY, 'welfare');
+        window.sessionStorage.setItem(MY_INFO_PANEL_KEY, 'welfare');
         reopenIdentity('A-09');
         return;
       }
@@ -386,7 +397,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
 
   const goRegister = () => {
     // 동의(A-07)·등록(A-08)을 마치거나 그만두어도 S-35n 으로 돌아온다.
-    window.sessionStorage.setItem(PANEL_KEY, 'edit');
+    window.sessionStorage.setItem(MY_INFO_PANEL_KEY, 'edit');
     window.sessionStorage.setItem(AFTER_LOGIN_KEY, 'A-09');
     goToScreen('A-07');
   };

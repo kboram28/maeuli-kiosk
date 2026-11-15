@@ -17,6 +17,7 @@ import { runVoiceNav } from '../menu/voiceNav'; // [뒤로]·[처음으로] 버�
 import { aiLeaveTarget } from '../../draftGuard'; // 쓰던 내용이 있으면 버튼처럼 F-02(나갈까요?)부터
 import { changeVolume } from '../speech/volume'; // 메뉴 소리 −/+ 와 같은 함수
 import { saveNoticeSearch } from '../notice/noticeSearch'; // 왜(11/10): 검색으로 읽어 준 공지 ID를 화면에 넘긴다
+import { MY_INFO_PANEL_EVENT, MY_INFO_PANEL_KEY } from '../face/myInfoNav'; // 왜(11/16): 말로 연 내 정보 칸을 화면·메뉴와 같은 키로 넘긴다
 import { logger } from '../../logging'; // 왜(11/11): 쪽 넘김이 화면에 안 먹힌 경우를 로그로 구분한다
 let endStarted = false;
 
@@ -38,6 +39,8 @@ const HISTORY_ACTIONS = [
   'MARKET_CANCEL_FAILED',
   'OPEN_MARKET_HISTORY',
 ];
+// 왜(11/16): AI action → 내 정보 안쪽 칸. OPEN_MY_INFO 는 첫 화면(hub)이라 값을 넣지 않는다
+const MY_INFO_PANELS = { OPEN_MY_APPLICATIONS: 'history', OPEN_SAVED_NEWS: 'welfare' };
 
 // 클라이언트는 아직 snake_case 다. camelCase 가 오면 그것도 읽는다.
 function field(res, camel) {
@@ -160,6 +163,7 @@ function refreshMarket(target) {
 
 function mineTab(action) {
   if (TOGETHER_ACTIONS.includes(action)) return 'together';
+  if (action === 'PUMASI_MY_REQUEST_LIST') return 'recruit'; // 왜(11/16): 'PUMASI_REQUEST_' 로 시작하지 않아 못 알아봤다. E-10 「함께할 일」 탭을 보던 중이면 탭이 안 바뀌었다
   if (HELP_RESULT_ACTIONS.includes(action)) return 'recruit';
   if (typeof action === 'string' && action.startsWith('PUMASI_REQUEST_')) return 'recruit';
   return null;
@@ -377,6 +381,19 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
     }
     const stayed = refreshMarket(target);
     if (stayed) return stayed;
+  }
+
+  // 왜(11/16): 말로 「내 신청 내역 보여줘」 → A-09 의 그 칸을 연다.
+  //   회원 검사보다 앞에 둬야 비회원이 본인 확인을 마치고 A-09 에 들어왔을 때도 그 칸이 열린다.
+  if (target === 'A-09') {
+    const panel = MY_INFO_PANELS[action] || 'hub';
+    if (isMember() && getScreenFromUrl() === 'A-09') {
+      // 왜(11/16): MyInfoScreen 은 처음 열릴 때만 저장값을 읽는다. 이미 열려 있으면 신호로 칸만 바꾼다
+      window.dispatchEvent(new CustomEvent(MY_INFO_PANEL_EVENT, { detail: { panel } }));
+      return 'A-09';
+    }
+    if (panel === 'hub') window.sessionStorage.removeItem(MY_INFO_PANEL_KEY); // 왜(11/16): 지난 값이 남아 엉뚱한 칸이 열리지 않게
+    else window.sessionStorage.setItem(MY_INFO_PANEL_KEY, panel);
   }
 
   if (rule.member && !isMember()) {

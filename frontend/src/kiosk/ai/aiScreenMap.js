@@ -22,6 +22,7 @@ export const AI_SCREEN_MAP = {
   'D-05': { to: 'S-23', member: true, load: 'marketOrdered', id: 'marketRequestId' }, // 주문 완료
   'F-03': { end: true }, // 이용 종료
   'D-06': { to: 'S-24', member: true }, // 주문 내역
+  'A-09': { to: 'S-35', member: true }, // 내 정보 (AI action OPEN_MY_INFO·OPEN_MY_APPLICATIONS·OPEN_SAVED_NEWS). 왜(11/16): 이 줄이 없어 298줄 if (!rule) 에서 멈췄다
 };
 
 // 완료 값을 못 찾으면 가는 내 기록 화면.
@@ -122,6 +123,11 @@ export const KNOWN_AI_ACTIONS = [
   'PUMASI_REQUEST_STOPPED',
   'PUMASI_REQUEST_MEMBER_ONLY',
   'PUMASI_RESULT_REPORT_MEMBER_ONLY',
+  // 내 정보(A-09) — 11/16 AI. 조종 창 색칠용
+  'OPEN_MY_INFO',          // 내 정보 첫 화면 (세 칸)
+  'OPEN_MY_APPLICATIONS',  // 내 신청 내역 칸
+  'OPEN_SAVED_NEWS',       // 저장한 소식(복지 관심) 칸
+  'PUMASI_MY_REQUEST_LIST', // 내가 모집한 품앗이 (E-10 「내가 모집한 일」 탭)
   // 공지 · 회원 요청(의견·정보 수정)
   'NOTICE_API_ERROR',
   'FEEDBACK_SERVICE',

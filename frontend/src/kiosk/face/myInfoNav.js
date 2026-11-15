@@ -1,3 +1,6 @@
+export const MY_INFO_PANEL_KEY = 'kiosk-myinfo-panel'; // 왜(11/16): 화면·AI 이동·메뉴가 같은 값을 쓴다
+export const MY_INFO_PANEL_EVENT = 'kiosk-myinfo-panel'; // 왜(11/16): 이미 A-09 에 있을 때 칸만 바꾸는 신호 (E-10 의 kiosk-help-tab 과 같은 방식)
+
 // 내 정보(A-09) 안의 뒤로. 표에 없는 hub 는 null 이라 키오스크 [뒤로]가 앞 화면으로 나간다.
 // 신청 내역만 예외: 도움 기록의 [내 신청 내역 전체 보기]로 들어왔으면 help 로 돌아간다.
 
