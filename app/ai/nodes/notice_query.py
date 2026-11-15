@@ -8,6 +8,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 from langchain_typesafe import Choice, TypeSafeClassifier  # [AI 추가] 261011
 
+from app.ai.state import AppState
 from app.ai.llm import model
 from app.ai.services.list_filter import normalize_date_range, today_line
 from app.ai.services.korean_number import KOREAN_NUMBER_PATTERN, SINO_DIGITS, normalize_korean_number  # [AI 추가] 261011
