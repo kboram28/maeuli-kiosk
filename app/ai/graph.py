@@ -16,6 +16,7 @@ from app.ai.nodes.supervisor import (
 )
 from app.ai.nodes.login import login_node
 from app.ai.nodes.kiosk_control import kiosk_control_node  # [AI 추가] 261028
+from app.ai.nodes.my_page import my_page_node  # [AI 추가] 261115 내 정보 (A-09)
 from app.ai.nodes.signup import signup_node  # [AI 추가] 261021
 from app.ai.nodes.community import community_chat_node
 from app.ai.nodes.member_request import (  # [AI 추가] 261014
@@ -68,10 +69,10 @@ from app.ai.nodes.pumasi import (
     pumasi_apply_node, route_after_pumasi_apply, select_pumasi_apply_node,
     check_pumasi_apply_conflict_node, is_conflict_pumasi,
     confirm_pumasi_apply_node, route_after_confirm_pumasi_apply,
-    connect_backend_pumasi_apply,  # [백엔드 수정]
+    connect_backend_pumasi_apply_node,  # [백엔드 수정]
     handle_pumasi_apply_conflict_node, route_after_confirm_pumasi_apply_conflict, 
     keep_pumasi_apply_conflict_node, 
-    connect_backend_pumasi_apply_conflict,  # [백엔드 수정]
+    connect_backend_pumasi_apply_conflict_node,  # [백엔드 수정]
     
     pumasi_request_node, route_after_pumasi_request,
     check_request_node, check_request_required_fields,
@@ -102,6 +103,10 @@ builder.add_node("login", login_node)
 
 # # 키오스크 조작 (소리 크기) # # [AI 추가] 261028
 builder.add_node("kiosk_control", kiosk_control_node)
+
+
+# # 내 정보 # # [AI 추거] 261115
+builder.add_node("my_page", my_page_node)
 
 
 # # 회원 요청 # # [AI 추가] 261015
@@ -183,12 +188,12 @@ builder.add_node("pumasi_apply", pumasi_apply_node)  # 지원 페이지
 
 builder.add_node("select_pumasi_apply", select_pumasi_apply_node)  # 품앗이 선택 기능
 builder.add_node("confirm_pumasi_apply", confirm_pumasi_apply_node)  # (충돌 X) 지원한 품앗이 확정
-builder.add_node("connect_backend_pumasi_apply", connect_backend_pumasi_apply)  # 지원 정보 백엔드에 전달
+builder.add_node("connect_backend_pumasi_apply", connect_backend_pumasi_apply_node)  # 지원 정보 백엔드에 전달
 
 builder.add_node("check_pumasi_apply_conflict", check_pumasi_apply_conflict_node)  # 품앗이 선택 기능
 builder.add_node("handle_pumasi_apply_conflict", handle_pumasi_apply_conflict_node)  # 품앗이 지원 충돌 시 처리
 builder.add_node("keep_pumasi_apply_conflict", keep_pumasi_apply_conflict_node)
-builder.add_node("connect_backend_pumasi_apply_conflict", connect_backend_pumasi_apply_conflict)  # 지금 걸로 교체하면 백엔드로 정보 전달
+builder.add_node("connect_backend_pumasi_apply_conflict", connect_backend_pumasi_apply_conflict_node)  # 지금 걸로 교체하면 백엔드로 정보 전달
 
 # 품앗이 요청 등록
 builder.add_node("pumasi_request", pumasi_request_node)
@@ -221,6 +226,7 @@ builder.add_conditional_edges(
         "login": "login",
         "kiosk_control": "kiosk_control",  # [AI 추가] 261028
         "member_request": "member_request",
+        "my_page": "my_page",  # [AI 추가] 261115 내 정보 (A-09)
         "village_info": "village_info",
         "market": "market",
         "pumasi": "pumasi",
@@ -241,6 +247,10 @@ builder.add_edge("login", END)
 
 # # 키오스크 조작 (소리 크기) # # [AI 추가] 261028
 builder.add_edge("kiosk_control", END)
+
+
+# # 내 정보 (A-09) # # [AI 추가] 261115 화면만 열거나, 메뉴 안의 신청 내역(E-10·D-06)을 바로 보여주고 끝난다
+builder.add_edge("my_page", END)
 
 
 # # 회원 요청 # #
@@ -447,6 +457,8 @@ builder.add_conditional_edges(
     {
         "PUMASI_REQUEST": "pumasi_request",
         "PUMASI_LIST": "pumasi_list",
+        "PUMASI_MY_APPLICATION_LIST": "pumasi_list",  # [AI 추가] 261115 내가 함께할 일 (E-10)
+        "PUMASI_MY_REQUEST_LIST": "pumasi_list",  # [AI 추가] 261115 내가 모집한 일 (E-10)
         "PUMASI_APPLY": "pumasi_apply",
         "PUMASI_CANCEL": "pumasi_cancel",  # [AI 수정] 260928
         "PUMASI_RESULT_REPORT": "pumasi_result_report",  # [AI 추가] 261012

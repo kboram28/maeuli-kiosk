@@ -4,7 +4,7 @@ import requests
 
 from app.core.config import settings
 from app.ai.services.backend_client import auth_headers, check_response, BackendUserError
-from app.ai.services.pumasi_service import fetch_my_pumasi_application_items
+from app.ai.services.pumasi_service import fetch_my_pumasi_application_list  # [AI 수정] 261115
 from app.ai.services.market_service import fetch_my_market_requests
 
 
@@ -113,7 +113,7 @@ def feedback_summary_question(feedback: dict) -> str:  # TTS 로 그대로 읽�
 # 후기에 붙일 관련 품앗이 후보: 내가 지원한 품앗이 (API MVP-10 /me/help-applications)
 # 관련 품앗이·방문은 선택 항목이라 못 불러와도 후기 접수는 계속한다.
 def fetch_feedback_help_candidates(member_id: str) -> list[dict]:
-    result = fetch_my_pumasi_application_items(member_id)
+    result = fetch_my_pumasi_application_list(member_id)
     if not result.get("success"):
         return []
 

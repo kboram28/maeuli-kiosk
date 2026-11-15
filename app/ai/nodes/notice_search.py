@@ -7,8 +7,6 @@ from app.ai.services.notice_service import NOTICE_CATEGORY_LABELS, NOTICE_SOURCE
 from app.ai.nodes.notice_query import NOTICE_SHOW_LIMIT, NoticeSearchQuery
 
 
-NOTICE_GROUP_SHOW_LIMIT = 3  # 출처·분류 묶음째 물으면 이만큼만 읽어 준다. 화면(C-06·C-07) 한 쪽 3건과 맞춘다 [AI 수정] 261029
-
 def notice_day(notice: dict) -> Optional[str]:  # 공지의 날짜: 원문 일정이 날짜로 읽히면 그 날, 아니면 게시일
     return (
         valid_day(notice.get("eventDate"))
@@ -16,8 +14,8 @@ def notice_day(notice: dict) -> Optional[str]:  # 공지의 날짜: 원문 일�
         or valid_day(notice.get("asOf"))
     )
 
-def notice_text(notice: dict) -> str:  # 검색어를 찾아볼 글
-    return f'{notice.get("title") or ""} {notice.get("summary") or ""} {notice.get("category") or ""}'
+def notice_text(notice: dict) -> str:  # 키워드 검색을 위해서 사용되는 함수
+    return f'{notice.get("title") or ""} {notice.get("summary") or ""} {notice.get("category") or ""}'  # 제목, 요약, 분류를 공백으로 하나로 이은 문자열 (값이 없으면 빈 문자열)
 
 def latest_first(notices: list[dict]) -> list[dict]:  # 최근 게시 순 (모의 데이터는 순서가 섞여 있다)
     return sorted(notices, key=lambda n: str(n.get("publishStart") or ""), reverse=True)
@@ -26,29 +24,31 @@ def deadline_first(notices: list[dict]) -> list[dict]:  # 마감 임박순, 마�
     return sorted(notices, key=lambda n: valid_day(n.get("applicationDeadline")) or "9999-99-99")
 
 
-def has_search_filter(q: NoticeSearchQuery) -> bool:
+def has_search_filter(q: NoticeSearchQuery) -> bool:  # 검색어·분류·출처·날짜 중 거를 조건이 하나라도 있는지 (있으면 게시 중인 공지 전체에서 찾는다) [AI 추가] 261109
     return bool(q.include_keywords or q.exclude_keywords or q.category or q.source or q.date_from or q.date_to)
 
 def is_group_only(q: NoticeSearchQuery) -> bool:  # "지자체 공지", "이장님 공지"처럼 묶음만 말함 (검색어·날짜 없음) [AI 추가] 261029
     return bool(q.category or q.source) and not (q.include_keywords or q.exclude_keywords or q.date_from or q.date_to)
 
-def matches_notice_query(notice: dict, q: NoticeSearchQuery) -> bool:
+def matches_notice_query(notice: dict, q: NoticeSearchQuery) -> bool:  # 공지 하나가 분류·출처·검색어·날짜 조건을 모두 맞추는지 [AI 추가] 261109
     # 백엔드는 분류 이름(label)을, 모의 상세는 코드를 줄 수 있어 둘 다 받는다
-    if q.category and notice.get("category") not in (q.category, NOTICE_CATEGORY_LABELS[q.category]):
+    if q.category and notice.get("category") not in (q.category, NOTICE_CATEGORY_LABELS[q.category]):  # 분류를 안맞춤
         return False
-    if q.source and notice.get("noticeSource") != q.source:
+    if q.source and notice.get("noticeSource") != q.source:  # 출처를 안맞춤
         return False
-    if not matches_keywords(notice_text(notice), q.include_keywords, q.exclude_keywords):
+    if not matches_keywords(notice_text(notice), q.include_keywords, q.exclude_keywords):  # 검색어를 안맞춤
         return False
-    return in_date_range(notice_day(notice), q.date_from, q.date_to)
+    return in_date_range(notice_day(notice), q.date_from, q.date_to)  # 날짜를 안맞춤
 
-def search_notices(notices: list[dict], q: NoticeSearchQuery) -> list[dict]:
+def search_notices(notices: list[dict], q: NoticeSearchQuery) -> list[dict]:  # 조건에 맞는 공지를 골라 보여줄 순서로 정렬해 반환 [AI 추가] 261109
     found = latest_first([n for n in notices if matches_notice_query(n, q)])
     # "최근 공지" 처럼 최근순을 말했을 때만 게시순, 그 밖에는 화면과 같은 마감 임박순 (마감이 같으면 최근 것부터) [AI 수정] 261029
     return found if q.sort == "LATEST" else deadline_first(found)
 
+NOTICE_GROUP_SHOW_LIMIT = 3  # "이장님 공지"처럼 출처·분류 묶음째 물으면 읽어줄 개수. 공지 화면의 한 페이지에 3건 보여주는 것에 맞춘다 [AI 수정] 261029
 def show_limit(q: NoticeSearchQuery) -> int:  # "복지 공지 3개" 처럼 개수를 말하면 그 개수
-    return q.requested_limit or (NOTICE_GROUP_SHOW_LIMIT if q.category or q.source else NOTICE_SHOW_LIMIT)
+    # [AI 수정] 261114 묶음만 말했을 때만 3건. 출처 안에서 검색어로 찾으면(화면 C-06·C-07 에서의 검색 포함) 일반 검색처럼 최대 20건 -> 검색 결과(searched_ids)를 화면이 쪽 넘기기로 보여 줄 수 있다
+    return q.requested_limit or (NOTICE_GROUP_SHOW_LIMIT if is_group_only(q) else NOTICE_SHOW_LIMIT)
 
 def describe_notice_query(q: NoticeSearchQuery) -> str:  # 예: "노인·교육, 농사 제외, 복지 혜택, 9월 10일~9월 20일"
     parts = []
@@ -64,15 +64,14 @@ def describe_notice_query(q: NoticeSearchQuery) -> str:  # 예: "노인·교육,
         parts.append(days)
     return ", ".join(parts)
 
-def resolve_notice_target(q: NoticeSearchQuery, shown: list[dict], notice_list: list[dict], current_notice_id: Optional[str],
-                          viewed: list[dict] = (),  # 최근에 본 공지 (최근 것부터) [AI 추가] 261011
-                          ) -> tuple[Optional[str], list[dict]]:
+# 최근에 본 공지 (최근 것부터) [AI 추가] 261011
+def resolve_notice_target(q: NoticeSearchQuery, shown: list[dict], notice_list: list[dict], current_notice_id: Optional[str], viewed: list[dict] = ()) -> tuple[Optional[str], list[dict]]:
     # 어느 공지를 가리키는지를 noticeId로 확정
     """REFERENCE·QUESTION 이 가리키는 공지 -> (noticeId, 후보 목록).
 
     후보가 둘 이상이면 하나를 임의로 고르지 않고 (None, 후보들) 을 돌려준다 -> 번호로 다시 묻는다.
     """
-    if q.ordinal:  # 번호는 사용자에게 보여준 목록 기준
+    if q.ordinal:  # 번호는 사용자에게 보여준 목록 기준  (공지 전체에 대해서 몇 번째인지 판단)
         i = q.ordinal - 1
         return (shown[i]["noticeId"] if 0 <= i < len(shown) else None), []
 
@@ -96,8 +95,8 @@ def resolve_notice_target(q: NoticeSearchQuery, shown: list[dict], notice_list: 
         return shown[0]["noticeId"], []
     return None, []
 
-def step_notice(notices: list[dict], current_notice_id: Optional[str], step: int) -> tuple[Optional[dict], Optional[str]]:
-    """게시 순서로 step 만큼 옮긴 공지 -> (공지, 못 옮긴 이유). [AI 추가] 261011
+def step_notice(notices: list[dict], current_notice_id: Optional[str], step: int) -> tuple[Optional[dict], Optional[str]]:  # [AI 추가] 261011
+    """게시 순서로 step 만큼 옮긴 공지 -> (공지, 못 옮긴 이유).
 
     게시일(publishStart) 이 같은 공지는 noticeId 로 순서를 정한다. 이유: "no_current" | "first" | "last"
     """

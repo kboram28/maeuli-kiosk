@@ -50,19 +50,30 @@ def fetch_pumasi_list() -> list[dict]:
 # 내 지원 내역 조회 요청 키워드 (이 경우 전체 품앗이 목록 없이 내 지원 내역만 보여준다)
 # [백엔드 수정] 260930 — "신청"도 "지원"과 같은 뜻으로 자주 쓰는데(예: "내가 신청한 목록") 이 목록에
 # 없어서 전체 품앗이 목록까지 같이 보여주는 문제가 있었음 -> "신청" 계열 표현 추가
+# [AI 수정] 261115 띄어쓰기에 상관없이 찾도록 공백을 뺀 말로 적고 fast_text(발화)와 비교한다 ("신청 내역" / "신청내역" 둘 다 맞음).
+# FE 회신(261114): 「나 품앗이 뭐 신청해놨는지」 「내가 함께할 일」도 내 지원 내역(E-10 함께할 일 탭)이다.
+# 「함께할」만으로는 넣지 않는다 (「같이 함께할 사람 구해줘」는 모집). 내가/제가 가 붙거나 「함께하기로 한」일 때만.
+# 이 목록에 없는 말은 Jev 분류(PUMASI_ROUTE_CHOICE 의 PUMASI_MY_APPLICATION_LIST)가 맡는다.
 MY_APPLICATION_KEYWORDS = [
-    "지원 내역", "지원내역", "지원한 내역",
-    "내가 지원한", "내 지원",
-    "참여 내역", "참여내역",
-    "신청 내역", "신청내역", "신청한 내역",
-    "내가 신청한", "내 신청", "신청한 목록",
+    "지원내역", "지원한내역", "내가지원한", "제가지원한", "내지원",
+    "참여내역", "내가참여한", "제가참여한",
+    "신청내역", "신청한내역", "내가신청한", "제가신청한", "내신청", "신청한목록",
+    "신청해놨", "신청해놓", "신청해둔", "신청해뒀", "지원해놨", "지원해놓", "지원해둔", "지원해뒀",  # [AI 추가] 261115
+    "내가함께할", "제가함께할", "함께하기로한", "내가도와주기로", "제가도와주기로",  # [AI 추가] 261115
 ]
+def is_my_application_request(text: str) -> bool:
+    return any(keyword in fast_text(text) for keyword in MY_APPLICATION_KEYWORDS)
+
+# 내가 모집한 품앗이 조회 요청 키워드 (E-10 「내가 모집한 일」 탭) [AI 추가] 261115
+# 「내가 모집한 품앗이 결과 보고할래」는 결과 보고라서 결과·보고 말이 있으면 뺀다. 이 목록에 없는 말은 Jev(PUMASI_MY_REQUEST_LIST)가 맡는다.
+MY_REQUEST_KEYWORDS = ["내가모집한", "제가모집한", "내가올린", "제가올린", "내모집", "모집해놓은", "모집해놨", "모집해둔"]
+MY_REQUEST_EXCLUDE_RE = re.compile(r"결과|보고|누가왔|누구왔|다끝났")
+def is_my_request_request(text: str) -> bool:
+    t = fast_text(text)
+    return any(keyword in t for keyword in MY_REQUEST_KEYWORDS) and not MY_REQUEST_EXCLUDE_RE.search(t)
 
 # 지원 취소 의사 키워드 ("내가 지원한 거 취소할래" 가 지원 내역 조회로 가지 않도록)
-CANCEL_KEYWORDS = ["취소", "안 할래", "안할래", "빠질래"]
-
-def is_my_application_request(text: str) -> bool:
-    return any(keyword in text for keyword in MY_APPLICATION_KEYWORDS)
+APPLICATION_CANCEL_KEYWORDS = ["취소", "안 할래", "안할래", "빠질래"]
 
 # 목록·지원·취소 요청에 공통으로 붙는, 조건이 아닌 말
 PUMASI_FAST_COMMON_WORDS = (
@@ -77,6 +88,7 @@ PUMASI_FAST_COMMON_WORDS = (
 PUMASI_FAST_LIST_RE = _fast_words(
     *PUMASI_FAST_COMMON_WORDS,
     "지원한", "신청한", "참여한", "지원", "신청", "참여", "필요한", "도와줄", "도울",
+    "함께할일", "함께할", "모집한", "올린",  # [AI 추가] 261115 「내가 함께할 일 뭐 있어?」 「내가 모집한 품앗이」는 조건 없는 말
 )
 # 일반 지원 의사 ("품앗이 지원하고 싶어", "일손 좀 돕고 싶어", "나도 품앗이 참여할래")
 PUMASI_FAST_APPLY_WORDS = (
@@ -170,7 +182,7 @@ MOCK_APPLICATION_STATUS_LABELS = {
 
 # 로그인 회원의 품앗이 지원 내역 보기용 조회 (API MVP-10 /me/help-applications)
 # 모집 정보(작업 내용·작업일·장소)와 지원 상태 이름이 함께 와서, 모집이 마감·종료돼도 내역을 보여줄 수 있다.
-def fetch_my_pumasi_application_items(member_id: str) -> dict:
+def fetch_my_pumasi_application_list(member_id: str) -> dict:
     if not member_id:
         return {
             "success": False,
@@ -239,6 +251,50 @@ def fetch_my_pumasi_application_items(member_id: str) -> dict:
         }
 
 # # 품앗이 요청 # #
+# 로그인 회원이 모집한 품앗이 조회 (API MVP-19 /me/help-requests) [AI 추가] 261115
+def fetch_my_pumasi_request_list(member_id: str) -> dict:
+    if not member_id:
+        return {
+            "success": False,
+            "user_sentences": ["본인 확인을 하신 뒤에 볼 수 있어요."],
+        }
+
+    # 모의 데이터 사용 (모의 모집에 요청자가 적혀 있는 것만)
+    if settings.use_mock:
+        return {
+            "success": True,
+            "data": [
+                r.copy() for r in MOCK_PUMASI_HELP_REQUEST_LIST
+                if r.get("requester_member_id") == member_id
+            ],
+        }
+
+    # 백엔드 연동
+    try:
+        response = requests.get(
+            f"{settings.backend_base_url}/me/help-requests",
+            params={"limit": 100},
+            headers=auth_headers(),
+            timeout=settings.backend_timeout
+        )
+
+        try:
+            check_response(response)
+        except BackendUserError as e:
+            return {"success": False, "user_sentences": [e.message]}
+
+        return {
+            "success": True,
+            "data": response.json().get("items", []),
+        }
+
+    except requests.RequestException:
+        return {
+            "success": False,
+            "user_sentences": [
+                "모집한 품앗이를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+            ],
+        }
 
 def answer_text(text: str) -> str:  # 공백과 문장부호를 지우는 정리 함수. 단, 날짜·시각에 쓰는 - . / : 는 남긴다.
     return re.sub(r"[^0-9A-Za-z가-힣\-./:]", "", text or "")
@@ -249,13 +305,9 @@ def answer_text(text: str) -> str:  # 공백과 문장부호를 지우는 정리
 # 모르는 말이 하나라도 남으면(고추, 밭일, 청소, 내일, 두 명…) 값일 수 있으므로 기존대로 GPT 로 뽑는다.
 PUMASI_REQUEST_GENERIC_RE = _fast_words("품앗이", "사람", "일손", "도우미", "도와줄", "도울", "하나", "좀")
 # 모집하다·구하다·찾다·등록하다·올리다·부르다·요청하다 + 짧은 맺음말 ("모집해줘", "구해야겠어", "등록할래요")
-PUMASI_REQUEST_PREDICATE_RE = re.compile(
-    r"(?:모집|구해|구하|구합|구할|찾아|등록|올려|불러|요청)(?:[가-힣]{0,6}?(?:줘|요|래|게|자|어|다|까|해))?"
-)
+PUMASI_REQUEST_PREDICATE_RE = re.compile(r"(?:모집|구해|구하|구합|구할|찾아|등록|올려|불러|요청)(?:[가-힣]{0,6}?(?:줘|요|래|게|자|어|다|까|해))?")
 # 준비물이 없다는 답 ("없어", "필요 없어", "준비물은 따로 없어", "안 해도 돼")
-REQUEST_EQUIPMENT_NONE_RE = re.compile(
-    r"(?:(?:준비물|도구|장비|그런거|따로|딱히|별로|아무것도)(?:은|는|도|이|가)?)*(?:필요)?(?:없|안해도|안챙겨도|안가져와도)[가-힣]{0,4}"
-)
+REQUEST_EQUIPMENT_NONE_RE = re.compile(r"(?:(?:준비물|도구|장비|그런거|따로|딱히|별로|아무것도)(?:은|는|도|이|가)?)*(?:필요)?(?:없|안해도|안챙겨도|안가져와도)[가-힣]{0,4}")
 
 def has_request_slot_cue(text: str) -> bool:
     """모집 시작 발화에 날짜·장소·할 일·장비·인원 후보가 될 말이 있으면 True."""

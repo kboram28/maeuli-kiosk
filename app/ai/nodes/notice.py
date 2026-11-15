@@ -15,16 +15,17 @@ from app.ai.services.notice_service import (
     welfare_on_screen,  # [AI 추가] 261110 복지 목록 화면
 )
 from app.ai.services.backend_client import BackendUserError  # [AI 추가] 260925
-from app.ai.services.list_filter import valid_day
+from app.ai.services.list_filter import valid_day, matches_keywords  # [AI 수정] 261114 복지 키워드 검색
 # 발화 -> 검색 조건 (규칙 또는 LLM 1회), 검색 조건 -> 공지 (Python) [AI 수정] 261011
 from app.ai.nodes.notice_query import (  # 검색 조건
-    NoticeSearchQuery, classify_current_followup, parse_notice_query, parse_notice_rules
+    NoticeSearchQuery, scope_to_screen, classify_current_followup, parse_notice_query, parse_notice_rules
 )
 from app.ai.nodes.notice_search import (  # 공지 검색
     describe_notice_query, has_search_filter, is_group_only, latest_first, resolve_notice_target, search_notices, show_limit,
     deadline_first,  # [AI 추가] 261030 복지 목록도 화면(W-01)처럼 마감 임박순
     step_notice,  # [AI 추가] 261011 [AI 수정] 261029
 )
+from app.ai.prompts.prompts_notice import RAG_SYSTEM
 
 # 흐름 [AI 수정] 261011
 #   village_info: 발화를 NoticeSearchQuery 로 읽는다
@@ -34,7 +35,7 @@ from app.ai.nodes.notice_search import (  # 공지 검색
 #   question_notice: 고르기만 했으면 요약, 상세 항목 질문이면 그 값, 뜻 설명이 필요할 때만 RAG LLM
 
 
-def village_info_agent_node(state: AppState):
+def village_info_agent_node(state: AppState):  # 복지 공지 노드
     text = state.get("user_message", "")  # 사용자 발화 메시지
     current_notice_id = state.get("current_notice_id")  # 현재 공지 ID
     
@@ -55,8 +56,8 @@ def village_info_agent_node(state: AppState):
     parsed_by = "rule"  # [AI 추가] 261021 로그용: 검색 조건을 무엇으로 읽었는지
 
     query = parse_notice_rules(text, current_notice_id)  # 사용자가 말한 것을 규칙으로 읽어 검색 조건을 만들고, 못 읽으면 None을 돌려줌.
-    keyword_rule = bool(query and query.include_keywords)  # Rule-based: 규칙으로 검색어를 뽑았는지 아닌지 판단 (0건이면 browse 가 LLM 으로 다시 읽는다) [AI 추가] 261011
-    
+    # [AI 수정] 261115 검색어는 규칙으로 뽑지 않으므로 keyword_rule(규칙 검색어 0건이면 LLM 으로 다시 읽기)을 없앴다
+
     # # 3-2. Jev: 현재 읽고 있던 공지에 대한 말
     if query is None and current_notice_id:  # Jev: 규칙으로 뽑은게 아님 + 사용자가 보던 공지가 있음 -> 그 공지가 맞는지를 Jev로 판단 [AI 추가] 261011
         parsed_by = "Jev"  # [AI 추가] 261021 로그용 (Jev로 판단)
@@ -167,17 +168,19 @@ def village_info_agent_node(state: AppState):
         query = query.model_copy(update={"intent": "BROWSE"})
 
     # # 8. 목록 보여주기 (BROWSE): 실제 키워드 검색은 browse_notices 노드가 한다 # #
+    query = scope_to_screen(query, state)  # [AI 추가] 261114 지자체·이장·복지 목록 화면에서 검색하면 그 화면 안에서만 찾는다
     return {
         **update,
         "village_intent": "NOTICE_BROWSE",
-        "notice_context": {**notice_context, "query": query.model_dump(), "keyword_rule": keyword_rule},
+        "notice_context": {**notice_context, "query": query.model_dump()},
     }
 
 def route_village_info(state: AppState):  # 라우팅 함수: 마을 공지 목록, 공지 질문, 복지 공지
     return state["village_intent"]
 
 
-# NOTICE_BROWSE : 마을 공지 목록을 보여달라는 요청 — village_info 가 읽은 조건으로 Python 검색만 한다 (LLM 없음)
+# # NOTICE_BROWSE 마을 공지 목록을 보여달라는 요청 # #
+# — village_info 가 읽은 조건으로 Python 검색만 한다 (LLM 없음)
 def notice_list_action(q) -> str:  # [AI 추가] 261022 공지 종류별로 분류: 마을이장, 지역
     # [백엔드 수정] 261029 — WELFARE은 browse_notices_node가 browse_welfare_programs로 먼저
     # 분기해서 여기까지 오지 않는다(공지에는 실제로 복지 분류 글이 없었다).
@@ -188,18 +191,55 @@ def notice_list_action(q) -> str:  # [AI 추가] 261022 공지 종류별로 분�
 
     return "OPEN_NOTICE_LIST"
 
+# 복지 공지
 # [백엔드 추가] 261029 — 복지 질문은 공지가 아니라 복지 정보 API를 본다(화면 W-01과 같은 데이터).
 # 공지에는 실제로 "복지" 분류 글이 없어서, 공지 목록에서 찾으면 항상 "없어요"로 잘못 답했었다.
-def browse_welfare_programs(state: AppState, context: dict) -> dict:
+def welfare_text(program: dict) -> str:  # 복지 키워드 검색 대상: 제목 + 대상 요약 [AI 추가] 261114
+    return f'{program.get("title") or ""} {program.get("summary") or ""}'
+
+def search_welfare(programs: list[dict], q: NoticeSearchQuery) -> list[dict]:  # 검색어에 맞는 복지 사업 (순서는 받은 그대로) [AI 추가] 261114
+    return [p for p in programs if matches_keywords(welfare_text(p), q.include_keywords, q.exclude_keywords)]
+
+def browse_welfare_programs(state: AppState, context: dict, q: Optional[NoticeSearchQuery] = None) -> dict:
+    q = q or NoticeSearchQuery()
+    has_keywords = bool(q.include_keywords or q.exclude_keywords)  # [AI 추가] 261114 복지 목록 안에서 검색어로 찾기
     try:
-        programs = fetch_welfare_programs(state.get("session_id"), state.get("session_token"))
+        # 검색할 때는 첫 20건만이 아니라 복지 사업 전체에서 찾는다
+        programs = fetch_welfare_programs(state.get("session_id"), state.get("session_token"), fetch_all=has_keywords)
     except BackendUserError as e:
         return {"response": e.message, "action": "NOTICE_API_ERROR"}
     except requests.RequestException:
         return {"response": WELFARE_LIST_ERROR, "action": "NOTICE_API_ERROR"}
 
     programs = deadline_first(programs)  # 화면(W-01)과 같은 순서: 신청 마감이 가까운 순, 마감이 없으면 뒤 [AI 추가] 261030
-    heading = "현재 안내 중인 복지 사업이에요." if programs else "지금 안내 중인 복지 사업이 없어요."
+    searched_ids = None  # [AI 추가] 261114 복지 키워드 검색 결과 ID (공지 검색 searched_ids 와 같은 규칙: 읽어 준 순서 그대로)
+    searched_keywords = None  # [AI 추가] 261115
+
+    if has_keywords:  # [AI 추가] 261114
+        found = search_welfare(programs, q)  # 검색어는 이미 LLM 이 뽑았다 -> 0건이어도 다시 읽지 않는다 [AI 수정] 261115
+
+        condition = describe_notice_query(q.model_copy(update={"category": None}))  # "임산물" (분류 이름 '복지'는 빼고 검색어만)
+        if not found:
+            return {
+                "action": "OPEN_WELFARE_NOTICE_LIST",
+                "notice_list": [],
+                "notice_context": {**context, "items": [], "welfare_items": [], "welfare_searched": False},
+                "response": f"{condition} 조건에 맞는 복지 사업이 없어요.\n다른 조건으로 찾아보시겠어요?",
+                "searched_ids": [],  # [AI 추가] 261115 공지 검색 0건과 같은 규칙: null 이 아니라 []
+                "searched_keywords": q.include_keywords,
+            }
+
+        shown = found[:show_limit(q)]
+        searched_ids = [p["programId"] for p in shown]
+        searched_keywords = q.include_keywords  # [AI 추가] 261115
+        if len(found) > len(shown):
+            heading = f"{condition} 조건에 맞는 복지 사업이 {len(found)}개 있어요. 마감이 가까운 순서로 {len(shown)}개를 보여드릴게요."
+        else:
+            heading = f"{condition} 조건에 맞는 복지 사업이에요."
+        programs = shown
+    else:
+        heading = "현재 안내 중인 복지 사업이에요." if programs else "지금 안내 중인 복지 사업이 없어요."
+
     closing = "궁금한 복지 사업을 말씀해 주세요." if programs else "다른 소식을 보여드릴까요?"
     lines = [heading]
     lines += [f'{i}. {p["title"]}' + (f' — {p["summary"]}' if p.get("summary") else "")
@@ -211,9 +251,12 @@ def browse_welfare_programs(state: AppState, context: dict) -> dict:
         # [AI 수정] 261030 "1번 자세히" 처럼 번호로 이어 묻도록 보여준 복지 목록(welfare_items)을 기억한다.
         # 공지 목록(items)은 비워서 지금 보여준 것이 복지 목록임을 나타낸다.
         "notice_list": [],
-        "notice_context": {**context, "items": [], "welfare_items": programs},
+        # [AI 수정] 261114 welfare_searched: True -> welfare_items 가 키워드 검색 결과다 (welfare_detail 이 전체 목록 대신 이 목록으로 센다)
+        "notice_context": {**context, "items": [], "welfare_items": programs, "welfare_searched": bool(searched_ids)},
         "response": "\n".join(lines),
         "speech": [heading, closing],
+        "searched_ids": searched_ids,  # [AI 추가] 261114 복지 키워드 검색 결과 (복지 programId). 그 밖에는 None
+        "searched_keywords": searched_keywords,  # [AI 추가] 261115
     }
 
 # WELFARE_DETAIL : 복지 목록에서 번호로 고른 사업을 읽어 준다 ("1번 자세히", "복지 첫 번째 거") # [AI 추가] 261030
@@ -226,15 +269,23 @@ def welfare_detail_node(state: AppState):  # 복지 공지 상세 노드
 
     try:
         programs = context.get("welfare_items")
-        if q.category == "WELFARE" or not programs:  # "복지 첫 번째 거" — 목록을 보여준 적이 없어도 화면(W-01)과 같은 순서로 센다
+
+        # [AI 추가] 261114 방금 복지 키워드 검색을 했으면 그 결과 안에서 센다 (공지 검색 6-1 과 같은 규칙)
+        #   화면이 보낸 visible_ids 중 검색 결과 밖 ID 가 있으면 사용자가 다른 목록으로 옮긴 것 -> 검색 결과를 버린다
+        searched = bool(context.get("welfare_searched") and programs)
+        if searched and (visible := visible_on_screen(state)):
+            searched_ids = {p["programId"] for p in programs}
+            searched = all(i in searched_ids for i in visible)
+
+        if not searched and (q.category == "WELFARE" or not programs):  # "복지 첫 번째 거" — 목록을 보여준 적이 없어도 화면(W-01)과 같은 순서로 센다
             programs = deadline_first(fetch_welfare_programs(session_id, session_token))
-        
+
         # [AI 추가] 261110 복지 목록 화면(W-01)이 지금 쪽 사업(visible_ids)을 보냈으면 그 쪽 기준으로 센다 ("2쪽을 보며 첫 번째" = 2쪽 맨 위)
         # 안 보냈거나 받아 둔 목록에 없는 ID 뿐이면 지금처럼 복지 전체 순서(마감 임박순)로 센다
         if welfare_on_screen(state):
             by_id = {p["programId"]: p for p in programs}
             programs = [by_id[i] for i in visible_on_screen(state) if i in by_id] or programs
-        context = {**context, "items": [], "welfare_items": programs}  # 이어서 "두 번째 거" 도 같은 목록 기준
+        context = {**context, "items": [], "welfare_items": programs, "welfare_searched": searched}  # 이어서 "두 번째 거" 도 같은 목록 기준
 
         i = q.ordinal - 1
         if not 0 <= i < len(programs):  # (공지 전체에 대해서 몇 번째인지 판단) programs
@@ -256,7 +307,6 @@ def welfare_detail_node(state: AppState):  # 복지 공지 상세 노드
         "notice_context": context,
     }
 
-
 def browse_notices_node(state: AppState):  # 공지 검색 노드
     query_data = (state.get("notice_context") or {}).get("query")
     q = NoticeSearchQuery(**query_data) if query_data else NoticeSearchQuery()
@@ -264,8 +314,9 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
 
     # # 1. 복지 목록이면 복지 API 로 넘기기 (공지 검색 X) # #
     if q.category == "WELFARE":
-        return browse_welfare_programs(state, context)
+        return browse_welfare_programs(state, context, q)  # [AI 수정] 261114 검색어도 넘겨 복지 안에서 찾는다
     context.pop("welfare_items", None)  # 공지 목록을 보여주면 그 전에 보여준 복지 목록은 번호 기준이 아니다 [AI 추가] 261030
+    context.pop("welfare_searched", None)  # [AI 추가] 261114
 
     # # 2. 공지 목록 불러오기 (최근 20건). 못 불러오면 오류 응답 # #
     notices, error = load_notice_list(state)
@@ -284,18 +335,16 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
         except (BackendUserError, requests.RequestException):
             all_notices = notices  # 전체를 못 불러오면 가지고 있는 목록 안에서라도 찾는다
 
-        found = search_notices(all_notices, q)  # (키워드 검색하는 곳) 전체 공지 검색
-        if not found and (state.get("notice_context") or {}).get("keyword_rule"):
-            # (키워드 검색하는 곳) 규칙으로 뽑은 검색어로 못 찾았을 때만 LLM 으로 한 번 더 읽는다. 조건이 없다고 읽으면 아래에서 전체 목록 [AI 추가] 261011
-            print("[공지 검색] 규칙으로 뽑은 검색어로 못 찾아 발화를 다시 읽음 (LLM)")  # [AI 추가] 261112
-            q = parse_notice_query(state.get("user_message", ""))  # llm
-            found = search_notices(all_notices, q) if has_search_filter(q) else None
+        found = search_notices(all_notices, q)  # (키워드 검색하는 곳) 전체 공지 검색. 검색어는 이미 LLM 이 뽑았다 -> 0건이어도 다시 읽지 않는다 [AI 수정] 261115
 
     # # 4. 보여줄 공지와 첫 문장 정하기: 조건 검색 결과 / "최근 3개" / 조건 없음 # #
-    searched_ids = None  # [AI 추가] 261110 키워드 검색 결과에 대한 아이디. 여러 건일 때만 채운다 (4-3)
+    searched_ids = None  # [AI 추가] 261110 키워드 검색 결과에 대한 아이디. 여러 건(4-3)·0건(4-1)일 때 채운다
+    searched_keywords = None  # [AI 추가] 261115 검색어 (화면 제목 「'마을회관' 검색 결과」용). searched_ids 를 보낼 때 같이 보낸다
     if found is not None:
         condition = describe_notice_query(q)
-        
+        # 묶음만("지자체 공지")·날짜로만 거른 경우는 키워드 검색이 아니다: 화면(C-06·C-07)이 그 묶음 전체를 이미 쪽 넘기기로 보여 준다
+        keyword_search = bool(q.include_keywords or q.exclude_keywords)
+
         # 4-1. 키워드 조건에 맞는 공지가 0건
         if not found:
             return {
@@ -303,6 +352,9 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
                 "action": notice_list_action(q),
                 "notice_context": {**context, "items": []},
                 "response": f"{condition} 조건에 맞는 마을 소식이 없어요.\n다른 조건으로 찾아보시겠어요?",
+                # [AI 추가] 261115 키워드 검색 0건이면 null 이 아니라 [] -> 화면이 마을소식 메뉴(C-01) 대신 0건 검색 결과(C-08)를 보여 준다
+                "searched_ids": [] if keyword_search else None,
+                "searched_keywords": q.include_keywords if keyword_search else None,
             }
 
         # 4-2. [AI 추가] 261110 키워드 조건에 맞는 공지가 딱 1건 -> 목록을 보여주지 않고 그 공지를 바로 연다.
@@ -326,9 +378,9 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
         # 4-3. 키워드 조건에 맞는 공지가 여러건
         shown = found[:show_limit(q)]
         # [AI 추가] 261110 키워드로 찾았으면 읽어 준 목록의 ID 를 응답 searched_ids 로 보낸다 -> 화면이 같은 목록만 보여 준다
-        # 묶음만("지자체 공지")·날짜로만 거른 경우는 안 보낸다: 화면(C-06·C-07)이 그 묶음 전체를 이미 쪽 넘기기로 보여 준다
-        if q.include_keywords or q.exclude_keywords:
+        if keyword_search:
             searched_ids = [n["noticeId"] for n in shown]
+            searched_keywords = q.include_keywords  # [AI 추가] 261115
         if len(found) > len(shown):
             order = "최근" if q.sort == "LATEST" else "마감이 가까운 순서로"  # [AI 수정] 261029 마감 임박순 정렬
             lines = [f"{condition} 조건에 맞는 마을 소식이 {len(found)}개 있어요. {order} {len(shown)}개를 보여드릴게요."]
@@ -361,30 +413,11 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
         "response": "\n".join(lines),  # 화면·자막·테스트에는 공지 목록까지 전부 보여준다
         "speech": [heading, closing],  # [AI 추가] 261016 소리로는 첫 문장과 마지막 안내만 읽는다 (공지 목록은 화면에 보인다)
         "searched_ids": searched_ids,  # [AI 추가] 261110 키워드 검색 결과 (응답 searched_ids). 그 밖에는 None
+        "searched_keywords": searched_keywords,  # [AI 추가] 261115
     }
 
 
 # # NOTICE_QUESTION : 특정 공지에 대한 질문 # #
-RAG_SYSTEM = '''
-너는 농촌 고령자에게 마을 공지를 설명하는 안내 에이전트다.
-
-반드시 아래 [공지 근거]에 있는 정보만 사용한다.
-근거에 없는 사실은 추측하거나 일반상식으로 보충하지 않는다.
-근거에 없으면 "현재 등록된 마을정보에서는 확인하기 어려워요."라고 답한다.
-
-답변 규칙:
-- 먼저 질문에 직접 답한다.
-- 짧고 쉬운 한국어를 사용한다.
-- 중요한 날짜, 금액, 장소, 대상은 정확히 말한다.
-- 불필요하게 장황하게 설명하지 않는다.
-
-중요:
-- 현재 선택된 공지는 이미 시스템에서 결정되어 있다.
-- 사용자의 표현에 '첫 번째', '두 번째', '3번' 등이 있어도 그것을 새로운 의미로 재해석하지 말고, 현재 선택된 공지에 대한 질문으로 이해하라.
-- 반드시 제공된 공지 근거만 사용한다.
-- 근거에 없는 내용은 추측하지 않는다.
-'''
-
 # [백엔드 수정] session_id / session_token 인자 추가 (백엔드 공지 API 인증용, 기본값 None 이라 기존 호출과 호환)
 def ask_notice_question(
     notice_id: str,
@@ -440,9 +473,10 @@ NOTICE_FIELD_LABELS = {
 }
 # "별도 일정 확인 필요", "별도 비용 안내 없음" 같은 자리 채움 문구는 답이 아니다 -> RAG LLM 이 원문에서 찾는다
 NOTICE_FIELD_PLACEHOLDER_RE = re.compile(r"별도|안내\s*없음|확인\s*필요|확인할\s*수\s*없|해당\s*없음|미정|^없음$|^(?:none|null)$", re.I)
-NOTICE_FIELD_ANSWER_MAX_LEN = 250  # 이보다 긴 값은 기사 문장 조각인 경우가 많아서 줄인다  # [AI 수정] 261007
 NO_APPLICATION_RE = re.compile(r"신청\s*없이|신청\s*불필요|별도\s*신청\s*없")  # 신청 자체가 없는 공지
 
+NOTICE_FIELD_ANSWER_MAX_LEN = 250  # 이보다 긴 값은 기사 문장 조각인 경우가 많아서 줄인다  # [AI 수정] 261007
+# 공지의 특정 항목(마감일, 신청 방법 등)을 물었을 때, 그 항목 값을 "제목 + 항목명: 값" 형태의 답변으로 만든다. 답할 값이 없으면 None을 돌려준다.
 def notice_field_answer(notice: dict, field: str) -> Optional[str]:  # [AI 수정] 261007
     value = str(notice.get(field) or "").strip()
 
@@ -496,7 +530,7 @@ def ask_notice_selection(candidates: list[dict], q: NoticeSearchQuery) -> dict: 
     return "\n".join([head, *notice_lines(candidates, with_summary=False), "어느 것을 말씀하시는지 번호로 알려주세요."])
 
 
-def question_notice_node(state: AppState):
+def question_notice_node(state: AppState):  # 공지 질문 노드
     notice_context = state.get("notice_context") or {}
     query_data = notice_context.get("query")
     q = NoticeSearchQuery(**query_data) if query_data else NoticeSearchQuery(intent="QUESTION")

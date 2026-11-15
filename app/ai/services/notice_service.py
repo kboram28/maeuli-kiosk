@@ -41,7 +41,6 @@ NOTICE_TURN_KEYS = (
     "query",  # 검색 조건(NoticeSearchQuery)
     "target",  # 사용자가 가리킨 공지 한개의 noticeId.
     "candidates",  # 하나로 못 정했을 때 다시 물을 후보 공지들
-    "keyword_rule",  # 검색어를 rule-based 방법으로 뽑았다는 표시
     "target_version",  # 이전/다음 공지의 버전 번호
     "nav_edge"  # 이전이나 다음 공지로 이동하지 못한 이유: first(맨 첫번째 공지), last(맨 마지막 공지), no_current(보고있던 공지 없음)
 )
@@ -219,33 +218,52 @@ def get_mock_welfare_programs(program_id: str | None = None):  # 모의 데이�
     return p and {"programId": p["programId"], "title": p["title"],  # 백엔드 read_sentences 처럼 제목·대상·신청 방법
                   "readSentences": [p["title"], p["summary"], p["howToApply"]]}
 
-def fetch_welfare_programs(session_id: str | None = None, session_token: str | None = None, program_id: str | None = None):  # 복지 사업 목록, program_id 를 주면 그 사업의 읽기용 상세 [AI 추가] 261109
+def fetch_welfare_programs(session_id: str | None = None, session_token: str | None = None, program_id: str | None = None,
+                           fetch_all: bool = False):  # 복지 사업 목록, program_id 를 주면 그 사업의 읽기용 상세 [AI 추가] 261109
+    # fetch_all: True 면 첫 20건만이 아니라 다음 쪽까지 모두 가져온다 (복지 키워드 검색용) [AI 추가] 261114
     if settings.use_mock:
         return get_mock_welfare_programs(program_id)
 
     if not session_id or not session_token:
         return None if program_id else []
 
-    # 목록: GET /welfare-programs (MVP-17), 상세: GET /welfare-programs/{id}
-    response = requests.get(
-        f"{settings.backend_base_url}/welfare-programs" + (f"/{program_id}" if program_id else ""),
-        params=None if program_id else {"limit": 20},
-        headers=_backend_notice_headers(session_token),
-        timeout=settings.backend_timeout
-    )
-    check_response(response)
-    data = response.json()
-
-    if program_id:  # read_sentences: 백엔드가 읽기용으로 만든 문장 (제목 + 대상 + 신청 방법)
+    # 상세: GET /welfare-programs/{id} [AI 수정] 261114
+    if program_id:
+        response = requests.get(
+            f"{settings.backend_base_url}/welfare-programs/{program_id}",
+            headers=_backend_notice_headers(session_token),
+            timeout=settings.backend_timeout
+        )
+        check_response(response)
+        data = response.json()
+        # read_sentences: 백엔드가 읽기용으로 만든 문장 (제목 + 대상 + 신청 방법)
         return {"programId": data["program_id"], "title": data.get("title", ""), "readSentences": data.get("read_sentences") or []}
+
+    # 목록: GET /welfare-programs (MVP-17). fetch_all 이면 공지 목록(fetch_notice_list)처럼 next_cursor 를 따라 끝까지 [AI 수정] 261114
+    items, cursor, seen_cursors = [], None, set()
+    while True:
+        response = requests.get(
+            f"{settings.backend_base_url}/welfare-programs",
+            params={"limit": 20, **({"cursor": cursor} if cursor else {})},
+            headers=_backend_notice_headers(session_token),
+            timeout=settings.backend_timeout
+        )
+        check_response(response)
+        data = response.json()
+        items.extend(data.get("items", []))
+        cursor = data.get("next_cursor")
+        if not fetch_all or not cursor or cursor in seen_cursors:
+            break
+        seen_cursors.add(cursor)
+
     return [
         {
-            "programId": p["program_id"], 
-            "title": p.get("title", ""), 
+            "programId": p["program_id"],
+            "title": p.get("title", ""),
             "summary": p.get("target_summary") or "",
             "applicationDeadline": p.get("application_end")
         }  # 화면(W-01)과 같은 마감 임박순 정렬용 [AI 수정] 261030
-        for p in data.get("items", [])
+        for p in items  # [AI 수정] 261114
     ]
 
 
