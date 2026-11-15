@@ -68,10 +68,10 @@ from app.ai.nodes.pumasi import (
     pumasi_apply_node, route_after_pumasi_apply, select_pumasi_apply_node,
     check_pumasi_apply_conflict_node, is_conflict_pumasi,
     confirm_pumasi_apply_node, route_after_confirm_pumasi_apply,
-    connect_backend_pumasi_apply,  # [백엔드 수정]
+    connect_backend_pumasi_apply_node,  # [백엔드 수정]
     handle_pumasi_apply_conflict_node, route_after_confirm_pumasi_apply_conflict, 
     keep_pumasi_apply_conflict_node, 
-    connect_backend_pumasi_apply_conflict,  # [백엔드 수정]
+    connect_backend_pumasi_apply_conflict_node,  # [백엔드 수정]
     
     pumasi_request_node, route_after_pumasi_request,
     check_request_node, check_request_required_fields,
@@ -183,12 +183,12 @@ builder.add_node("pumasi_apply", pumasi_apply_node)  # 지원 페이지
 
 builder.add_node("select_pumasi_apply", select_pumasi_apply_node)  # 품앗이 선택 기능
 builder.add_node("confirm_pumasi_apply", confirm_pumasi_apply_node)  # (충돌 X) 지원한 품앗이 확정
-builder.add_node("connect_backend_pumasi_apply", connect_backend_pumasi_apply)  # 지원 정보 백엔드에 전달
+builder.add_node("connect_backend_pumasi_apply", connect_backend_pumasi_apply_node)  # 지원 정보 백엔드에 전달
 
 builder.add_node("check_pumasi_apply_conflict", check_pumasi_apply_conflict_node)  # 품앗이 선택 기능
 builder.add_node("handle_pumasi_apply_conflict", handle_pumasi_apply_conflict_node)  # 품앗이 지원 충돌 시 처리
 builder.add_node("keep_pumasi_apply_conflict", keep_pumasi_apply_conflict_node)
-builder.add_node("connect_backend_pumasi_apply_conflict", connect_backend_pumasi_apply_conflict)  # 지금 걸로 교체하면 백엔드로 정보 전달
+builder.add_node("connect_backend_pumasi_apply_conflict", connect_backend_pumasi_apply_conflict_node)  # 지금 걸로 교체하면 백엔드로 정보 전달
 
 # 품앗이 요청 등록
 builder.add_node("pumasi_request", pumasi_request_node)
@@ -447,6 +447,8 @@ builder.add_conditional_edges(
     {
         "PUMASI_REQUEST": "pumasi_request",
         "PUMASI_LIST": "pumasi_list",
+        "PUMASI_MY_APPLICATION_LIST": "pumasi_list",  # [AI 추가] 261115 내가 함께할 일 (E-10)
+        "PUMASI_MY_REQUEST_LIST": "pumasi_list",  # [AI 추가] 261115 내가 모집한 일 (E-10)
         "PUMASI_APPLY": "pumasi_apply",
         "PUMASI_CANCEL": "pumasi_cancel",  # [AI 수정] 260928
         "PUMASI_RESULT_REPORT": "pumasi_result_report",  # [AI 추가] 261012

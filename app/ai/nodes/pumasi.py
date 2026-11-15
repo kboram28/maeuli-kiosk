@@ -29,16 +29,18 @@ from app.ai.services.korean_time import (
 )
 from app.ai.services.pumasi_service import (
     has_filter_cue, has_request_slot_cue, 
-    fetch_my_pumasi_application_items,
+    fetch_my_pumasi_application_list,
+    fetch_my_pumasi_request_list,  # [AI 추가] 261115
     fetch_pumasi_list,
     fetch_my_confirmed_pumasi_schedule,
     create_pumasi_request,
     change_pumasi_application,  # 260924 추가
     cancel_existing_pumasi_application,  # 품앗이 지원 취소 (260928)
-    is_my_application_request, 
+    is_my_application_request,
+    is_my_request_request,  # [AI 추가] 261115
     is_request_no_value, answer_text, 
     take_request_time_slot, take_request_headcount, 
-    MY_APPLICATION_KEYWORDS, CANCEL_KEYWORDS, PUMASI_FAST_COMMON_WORDS, PUMASI_FAST_LIST_RE, 
+    MY_APPLICATION_KEYWORDS, APPLICATION_CANCEL_KEYWORDS, PUMASI_FAST_COMMON_WORDS, PUMASI_FAST_LIST_RE, 
     PUMASI_FAST_APPLY_WORDS, PUMASI_FAST_APPLY_RE, PUMASI_FAST_APPLY_SELECT_RE, 
     PUMASI_FAST_CANCEL_WORDS, PUMASI_FAST_CANCEL_RE, PUMASI_FAST_CANCEL_SELECT_RE, 
     REQUEST_EQUIPMENT_NONE_RE, REQUEST_NEGATION_RE, REQUEST_ANSWER_TAIL_RE
@@ -53,6 +55,7 @@ from app.ai.nodes.fast_words import (  # 품앗이·장터 공통 fast path 도�
     fast_text, _fast_words, parse_order, pick_by_order, is_plain_request,
     ORDINAL_RE, SELECT_COMMON_WORDS, CANCEL_STOP_RE,
 )
+
 
 # # 품앗이 닫힌 선택지 분류 (Jev) # # [AI 추가] 261008
 # 정해진 선택지 중 하나를 고르는 판단은 GPT structured output 대신 TypeSafeClassifier 로 한다 (supervisor 와 같은 방식).
@@ -92,11 +95,24 @@ PUMASI_ROUTE_CHOICE = Choice(
             "예: 품앗이 지원할래, 품앗이 지원하고 싶어, 고추 따는 거 내가 할게, 저 일 내가 도와줄게, "
             "감자 캐는 데 참여할래, 마을회관에서 하는 품앗이에 지원하고 싶어."
         ),
+        # [AI 수정] 261115 FE 회신(261114): 「내가 함께할 일」 「내가 모집한 품앗이」가 남의 모집 목록(E-06)으로 가던 것을
+        # 모집 목록 / 내가 지원한 것(E-10 함께할 일 탭) / 내가 모집한 것(E-10 모집한 일 탭) 셋으로 나눈다
         "PUMASI_LIST": (
-            "등록된 품앗이 모집 목록을 보거나, 본인이 지원한 품앗이 내역을 보려는 경우. "
+            "다른 사람들이 등록한 품앗이 모집 목록을 보려는 경우 (지금 지원할 수 있는 일 찾기). "
             "장소·할 일·날짜·기간·시간대 조건으로 목록을 추려 보는 것도 포함한다. "
-            "예: 품앗이 뭐 있나?, 도움 필요한 일 있나?, 내가 지원한 내역 보여줘, "
+            "본인이 이미 지원·신청한 것이나 본인이 모집한 것을 보려는 말은 여기가 아니다. "
+            "예: 품앗이 뭐 있나?, 도움 필요한 일 있나?, 도와줄 일 있어?, "
             "장소가 마을회관인 것만 보여줘, 이번 주 오후에 하는 거 있나?"
+        ),
+        "PUMASI_MY_APPLICATION_LIST": (
+            "본인이 이미 지원·신청·참여하기로 한 품앗이(내가 함께할 일)를 확인하려는 경우. "
+            "예: 내가 신청한 품앗이 보여줘, 나 품앗이 뭐 신청해놨는지 확인하고 싶어, 내가 함께할 일 뭐 있어?, "
+            "내가 지원한 내역 보여줘, 내가 도와주기로 한 거 뭐였지?, 내 품앗이 참여 내역 좀 보자."
+        ),
+        "PUMASI_MY_REQUEST_LIST": (
+            "본인이 모집·등록한 품앗이(내가 모집한 일)를 확인하려는 경우. 새로 모집하는 것이 아니라 이미 올린 것을 본다. "
+            "예: 내가 모집한 품앗이 보여줘, 내가 올린 품앗이 뭐 있어?, 내가 사람 구한 거 어떻게 됐어?, "
+            "내 모집 몇 명 왔어?"
         ),
         "PUMASI_CANCEL": (
             "본인이 이미 지원한 품앗이를 취소하려는 경우. "
@@ -256,7 +272,7 @@ def pumasi_node(state: AppState):
 
     # 지원 취소 진행 중: "정말 취소할까요?" 에 대한 답
     if state.get("action") == "pumasi_cancel_confirm":  # [AI 추가] 260928
-        decision = classify_pumasi_choice(  # [AI 수정] 261008 GPT -> Jev
+        decision = classify_pumasi_choice(  # [AI 수정] 261008 LLM -> Jev
             "cancel_confirm", PUMASI_CANCEL_CONFIRM_CHOICE, {"user_message": text}
         )
 
@@ -268,14 +284,22 @@ def pumasi_node(state: AppState):
     ## 품앗이 취소 ##
 
     ## 품앗이 목록 ##
-    # 0. 사용자가 명시적으로 목록/지원내역 조회를 요청한 경우 (취소 의사가 담긴 말은 제외)
-    if (is_my_application_request(text) or "품앗이 목록" in text) and not any(
-        keyword in text for keyword in CANCEL_KEYWORDS
-    ):
-        return {
-            "pumasi_intent": "PUMASI_LIST",
-            "active_flow": "pumasi"
-        }
+    # 0. 사용자가 명시적으로 목록/지원내역/모집내역 조회를 요청한 경우 (취소 의사가 담긴 말은 제외)
+    # [AI 수정] 261115 PUMASI_LIST 하나로 보내던 것을 내 지원(PUMASI_MY_APPLICATION_LIST)·내 모집(PUMASI_MY_REQUEST_LIST)으로 바로 나눈다
+    if not any(keyword in text for keyword in APPLICATION_CANCEL_KEYWORDS):
+        if is_my_request_request(text):
+            intent = "PUMASI_MY_REQUEST_LIST"
+        elif is_my_application_request(text):
+            intent = "PUMASI_MY_APPLICATION_LIST"
+        elif "품앗이 목록" in text:
+            intent = "PUMASI_LIST"
+        else:
+            intent = None
+        if intent:
+            return {
+                "pumasi_intent": intent,
+                "active_flow": "pumasi"
+            }
 
     # 1. 이미 지원 목록을 보여준 상태 -> 다음 발화는 지원할 품앗이를 고르는 단계
     if state.get("action") == "pumasi_apply_selection":  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
@@ -306,7 +330,7 @@ def pumasi_node(state: AppState):
     # 품앗이 모집 요청 최종 확인 대기 중
     # [AI 수정] 261008 진행 단계로 이미 정해지는 경우인데도 일반 의도 분류(GPT)를 먼저 부르던 것을 없앴다
     if state.get("action") == "pumasi_request_confirm":  # [AI 수정] 261023 pumasi_confirm -> pumasi_request_confirm
-        decision = classify_pumasi_choice(  # [AI 수정] 261008 GPT -> Jev
+        decision = classify_pumasi_choice(  # [AI 수정] 261008 LLM -> Jev
             "request_confirm", PUMASI_REQUEST_CONFIRM_CHOICE, {"user_message": text}
         )
 
@@ -398,7 +422,7 @@ def other_pumasi_intent(text: str) -> Optional[str]:  # [AI 추가] 261012
     intent = classify_pumasi_choice("route", PUMASI_ROUTE_CHOICE, {"user_message": text})
     return None if intent == "PUMASI_REQUEST" else intent
 
-def route_after_pumasi(state: AppState):  # "PUMASI_REQUEST", "PUMASI_APPLY", "PUMASI_LIST", "PUMASI_CANCEL", "PUMASI_RESULT_REPORT"
+def route_after_pumasi(state: AppState):  # "PUMASI_REQUEST", "PUMASI_APPLY", "PUMASI_LIST", "PUMASI_MY_APPLICATION_LIST", "PUMASI_MY_REQUEST_LIST", "PUMASI_CANCEL", "PUMASI_RESULT_REPORT"
     return state.get("pumasi_intent")
 
 
@@ -548,7 +572,11 @@ def pumasi_list_node(state: AppState):
 
     # 내 지원 내역만 요청한 경우: 전체 품앗이 목록 없이 지원 내역만 보여준다
     # [AI 수정] 261012 일반 목록·검색에는 내 지원 내역을 붙이지 않는다 (명시적으로 요청할 때만)
-    if is_my_application_request(text):
+    # [AI 수정] 261115 Jev 가 내 지원(PUMASI_MY_APPLICATION_LIST)·내 모집(PUMASI_MY_REQUEST_LIST)으로 고른 경우도 본다
+    intent = state.get("pumasi_intent")
+    if intent == "PUMASI_MY_REQUEST_LIST":
+        return my_request_list_response(state, text)
+    if intent == "PUMASI_MY_APPLICATION_LIST" or is_my_application_request(text):
         return my_application_list_response(state, text)
 
     all_pumasi = fetch_pumasi_list()
@@ -598,7 +626,7 @@ def my_application_list_response(state: AppState, text: str) -> dict:  # 내 지
     # [AI 수정] 261008 APPLIED 만 보여주도록 바뀌어 지원 취소 내역이 사라지던 것을 이전 정책대로 되돌림
     # (취소할 수 있는 목록은 my_cancelable_applications 에서 따로 APPLIED 만 고른다)
     # 모집 목록(모집 중·모집 완료만 옴)과 맞춰 보지 않고, 모집 정보가 함께 오는 내 지원 내역 API 를 쓴다.
-    my_result = fetch_my_pumasi_application_items(state.get("member_id"))
+    my_result = fetch_my_pumasi_application_list(state.get("member_id"))
     today = now_kst().date().isoformat()
     my_applications = [
         application
@@ -640,6 +668,49 @@ def my_application_list_response(state: AppState, text: str) -> dict:  # 내 지
         "response": "\n".join(lines),  # 화면·자막·테스트에는 지원 내역까지 전부 보여준다
         # [AI 추가] 261016 소리로는 첫 문장만 읽는다 (지원 내역은 화면에 보인다). 불러오지 못했거나 없으면 짧아서 전체를 읽는다
         "speech": [lines[0]] if listed else None,
+    }
+
+def my_request_list_response(state: AppState, text: str) -> dict:  # 내가 모집한 품앗이 (E-10 「내가 모집한 일」 탭) [AI 추가] 261115
+    # 작업일이 오늘 이후인 내 모집만 보여준다 (지원 내역과 같은 기준). API MVP-19 /me/help-requests
+    my_result = fetch_my_pumasi_request_list(state.get("member_id"))
+    today = now_kst().date().isoformat()
+    my_requests = [
+        request
+        for request in (my_result.get("data", []) if my_result.get("success") else [])
+        if str(request.get("work_date", ""))[:10] >= today
+    ]
+
+    if is_plain_request(text, PUMASI_FAST_LIST_RE):
+        list_filter = None
+    else:
+        list_filter = pumasi_list_filter(text, my_requests)
+    filtered = has_list_filter(list_filter)
+    if filtered:
+        my_requests = [r for r in my_requests if matches_list_filter(r, list_filter)]
+
+    lines = ["내가 모집한 품앗이예요."]
+    if not my_result.get("success"):
+        lines.extend(my_result.get("user_sentences") or ["모집한 품앗이를 불러오지 못했어요."])
+    elif not my_requests:
+        lines.append("해당 조건으로 모집한 품앗이가 없어요." if filtered else "아직 모집한 품앗이가 없어요.")
+    else:
+        for i, request in enumerate(my_requests, 1):
+            status = request.get("status") or request.get("request_status") or {}  # 백엔드는 status, 모의 데이터는 request_status
+            lines.append(
+                f'{i}. {request["task"]} / '
+                f'{request["work_date"]} / '
+                f'{(request.get("time_slot") or {}).get("label", "")} / '
+                f'{request.get("place", "")} / '
+                f'{request.get("applied_count", 0)}/{request.get("headcount", 0)}명 / '
+                f'{status.get("label", "")}'
+            )
+
+    listed = my_result.get("success") and my_requests
+    return {
+        "pumasi_list_followup": None,
+        "action": "PUMASI_MY_REQUEST_LIST",
+        "response": "\n".join(lines),  # 화면·자막·테스트에는 목록까지 전부 보여준다
+        "speech": [lines[0]] if listed else None,  # 소리로는 첫 문장만 (목록은 화면에 보인다)
     }
 
 
@@ -716,7 +787,7 @@ def pumasi_apply_node(state: AppState):
     if after_list:
         shown_list = state["pumasi_last_list"]
 
-    # # fast path: GPT 없이 정해지는 경우 # # [AI 추가] 261008
+    # # fast path: LLM 없이 정해지는 경우 # # [AI 추가] 261008
     # B. 직전에 보여준 목록에서 번호로 고름 ("1번", "첫 번째 거 할게", "마지막 거")
     if shown_list and (order := parse_order(text, PUMASI_FAST_APPLY_SELECT_RE)) is not None:
         picked = pick_by_order(order, shown_list)
@@ -764,7 +835,7 @@ def pumasi_apply_node(state: AppState):
             print("[품앗이] 조건으로 추린 지원 가능한 목록 보여줌 (rule-based)")  # [pumasi-fastpath] apply with filter (apply decision skipped)
             return apply_list_response(available_list, list_filter)
 
-    # # 그 밖에 의미로 판단해야 하는 경우만 GPT # #
+    # # 그 밖에 의미로 판단해야 하는 경우만 LLM # #
     # LLM에게 비교할 품앗이 목록 제공
     task_list = "\n".join(  # [AI 수정] 260928
         f"- {item['help_request_id']}: {item['task']} / {item['work_date']} / "
@@ -952,8 +1023,7 @@ def route_after_pumasi_apply(state: AppState):  # (라우팅 함수) 품앗이 �
 
     return "end"
 
-# 품앗이 지원 최종 확인 단계
-# [AI 수정] 261008 GPT PumasiApplyConfirmDecision -> Jev
+# 품앗이 지원 최종 확인 단계 [AI 수정] 261008 GPT PumasiApplyConfirmDecision -> Jev
 PUMASI_APPLY_CONFIRM_CHOICE = Choice(
     instructions="'이 품앗이에 지원하시겠어요?'라는 질문에 대한 사용자 응답을 분류한다.",
     criteria={
@@ -962,7 +1032,7 @@ PUMASI_APPLY_CONFIRM_CHOICE = Choice(
     },
 )
 
-def select_pumasi_apply_node(state: AppState):  # 품앗이 지원 항목 선택
+def select_pumasi_apply_node(state: AppState):  # 품앗이 지원 항목 선택 노드
     selected = state.get("selected_pumasi")
 
     if not selected:
@@ -983,7 +1053,7 @@ def is_same_or_overlapping_slot(slot1: str, slot2: str) -> bool:  # 겹치는 �
 
     return False
 
-def check_pumasi_apply_conflict_node(state: AppState):  # 선택한 품앗이가 일정이 충돌하는지 확인
+def check_pumasi_apply_conflict_node(state: AppState):  # 선택한 품앗이가 일정이 충돌하는지 확인하는 노드
     selected = state.get("selected_pumasi")
     member_id = state.get("member_id")
 
@@ -1020,7 +1090,7 @@ def is_conflict_pumasi(state: AppState):  # (라우팅 함수) 품앗이 일정�
 
     return "normal"
 
-def confirm_pumasi_apply_node(state: AppState):  # 선택한 품앗이 확정 (충돌 없음)
+def confirm_pumasi_apply_node(state: AppState):  # 선택한 품앗이 확정 노드 (충돌 없음)
     selected = state.get("selected_pumasi")
 
     if not selected:
@@ -1058,8 +1128,7 @@ def route_after_confirm_pumasi_apply(state: AppState):  # (라우팅 함수) 선
 
     return "wait"
 
-# 확정하면 백엔드로 전송
-def connect_backend_pumasi_apply(state: AppState):  # 모의 데이터 이용
+def connect_backend_pumasi_apply_node(state: AppState):  # 품앗이 지원을 확정하면 백엔드로 전송하는 노드
     selected = state.get("selected_pumasi")
     member_id = state.get("member_id")
 
@@ -1219,8 +1288,7 @@ def connect_backend_pumasi_apply(state: AppState):  # 모의 데이터 이용
             "action": "PUMASI_APPLY_FAILED"
         }
 
-# 품앗이 일정 충돌 있음
-# [AI 수정] 261008 GPT PumasiApplyConflictDecision -> Python fast path + Jev
+# 품앗이 일정 충돌 있음 [AI 수정] 261008 GPT PumasiApplyConflictDecision -> Python fast path + Jev
 PUMASI_APPLY_CONFLICT_CHOICE = Choice(
     instructions=(
         "사용자는 같은 시간대의 두 품앗이 중 하나를 고르고 있다. "
@@ -1344,7 +1412,7 @@ def route_after_confirm_pumasi_apply_conflict(state: AppState):  # (라우팅 �
 
     return "wait"
 
-def connect_backend_pumasi_apply_conflict(state: AppState):  # 260924 수정
+def connect_backend_pumasi_apply_conflict_node(state: AppState):  # (지원 충돌 상황에서) 품앗이 지원을 확정하면 백엔드로 전송하는 노드. 260924 수정
     conflict = state.get("conflicting_pumasi")
     selected = state.get("selected_pumasi")
     member_id = state.get("member_id")
@@ -1477,7 +1545,6 @@ PUMASI_REQUEST_CONFIRM_CHOICE = Choice(
         ),
     },
 )
-
 
 # # 모집 정보 답변: Python 으로 정해지는 값 # # [AI 추가] 261012
 # 지금 묻는 항목(expected_field)에 대한 답이 명백한 값 + 맺음말뿐이면 GPT 없이 값을 정한다.
@@ -1694,7 +1761,7 @@ def collecting_result(request: dict, notice: Optional[str] = None) -> dict:  # �
         "action": "PUMASI_REQUEST_COLLECTING"
     }
 
-def pumasi_request_node(state: AppState):
+def pumasi_request_node(state: AppState):  # 품앗이 신청 노드
     text = state.get("user_message", "").strip()
 
     # [백엔드 수정] 비회원(본인 확인 전)은 품앗이 모집을 등록할 수 없다 (회원 전용)
@@ -1895,7 +1962,7 @@ def pumasi_request_node(state: AppState):
 
     return collecting_result(updated_request, notice)
 
-def route_after_pumasi_request(state: AppState):
+def route_after_pumasi_request(state: AppState):  # (라우팅 함수) 
     # [백엔드 수정] 비회원(본인 확인 전)이면 안내 후 종료
     if state.get("action") == "PUMASI_REQUEST_MEMBER_ONLY":
         return "end"
@@ -1909,7 +1976,7 @@ def route_after_pumasi_request(state: AppState):
 
     return "check"
 
-def check_request_node(state: AppState):
+def check_request_node(state: AppState):  # 
     request = state.get("pumasi_request_state") or {}  # [AI 수정] 261024 None 으로 남아 있을 수 있다
 
     # [AI 수정] 261030 지원 마감은 묻지 않는다 ("apply_deadline_at" 삭제). 초안(HelpSlots)과 화면에 칸이 없고, 백엔드가 작업일 전날 18:00 으로 정한다
@@ -1934,7 +2001,7 @@ def check_request_node(state: AppState):
         "pumasi_missing_fields": missing_fields
     }
 
-def check_request_required_fields(state: AppState):  # 라우팅 함수: 정보가 충분한지 불충분한지 결정
+def check_request_required_fields(state: AppState):  # (라우팅 함수) 정보가 충분한지 불충분한지 결정
     missing_fields = state.get("pumasi_missing_fields") or []  # [AI 수정] 261024
 
     if missing_fields:
@@ -1943,7 +2010,6 @@ def check_request_required_fields(state: AppState):  # 라우팅 함수: 정보�
     return "enough"
 
 PUMASI_REQUEST_CONFIRM_GUIDE = "모집 내용을 확인해 주세요. 잘못된 내용은 다시 고칠 수 있어요."
-
 def confirm_pumasi_request_node(state: AppState):  # 사용자에게 품앗이 지원 최종 확정을 확인받는 노드
     # [AI 수정] 261030 내용은 E-04 화면에 있다. 화면 안내와 같은 문장만 말한다 (공용 화면이라 내용·이름을 소리로 읽지 않는다)
     notice = state.get("pumasi_request_notice")
@@ -1955,7 +2021,7 @@ def confirm_pumasi_request_node(state: AppState):  # 사용자에게 품앗이 �
         "pumasi_request_notice": None
     }
 
-def route_confirm_pumasi_request(state: AppState):  # 라우팅 함수: 사용자가 품앗이 지원을 최종 확정할지 말지 결정
+def route_confirm_pumasi_request(state: AppState):  # (라우팅 함수) 사용자가 품앗이 지원을 최종 확정할지 말지 결정
     # 최종 승인: connect_backend 노드로
     # 수정/거절: pumasi 노드로 복귀
 
@@ -1970,7 +2036,7 @@ def route_confirm_pumasi_request(state: AppState):  # 라우팅 함수: 사용�
 
     return "wait"
 
-def pumasi_request_missing_node(state: AppState):
+def pumasi_request_missing_node(state: AppState):  # 품앗이 신청에서 빼먹은 정보가 있는지 확인하는 노드
     missing_fields = state.get("pumasi_missing_fields") or []  # [AI 수정] 261024
 
     if not missing_fields:
@@ -2006,8 +2072,7 @@ def pumasi_request_missing_node(state: AppState):
         "pumasi_request_notice": None
     }
 
-
-def connect_backend_pumasi_request_node(state: AppState):
+def connect_backend_pumasi_request_node(state: AppState):  # 품앗이 신청을 확정하면 백엔드로 보내는 노드
     request = state.get("pumasi_request_state") or {}
 
     # [백엔드 수정] 회원 전용 등 백엔드 오류는 안내 문장으로 응답하고 입력 중이던 상태를 정리한다
@@ -2060,9 +2125,8 @@ PUMASI_CANCEL_CONFIRM_CHOICE = Choice(
     },
 )
 
-def my_cancelable_applications(member_id: str) -> dict:
-    """취소할 수 있는 내 지원 = 지원 완료(APPLIED) 상태이고 작업일이 아직 지나지 않은 것."""
-    result = fetch_my_pumasi_application_items(member_id)
+def my_cancelable_applications(member_id: str) -> dict:  # 취소할 수 있는 내 지원 = 지원 완료(APPLIED) 상태이고 작업일이 아직 지나지 않은 것.
+    result = fetch_my_pumasi_application_list(member_id)
     if not result.get("success"):
         return result
 

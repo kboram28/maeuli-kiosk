@@ -120,6 +120,9 @@ ACTION_SCREEN_MAP = {
     # PUMASI_HELP_REQUEST_LIST(지원 가능 목록, E-06)와 구분되는 값을 새로 내려주게 됨.
     # 응답 내용(내 지원 내역)과 화면(E-10 내 품앗이)이 이제 맞게 됨.
     "PUMASI_MY_APPLICATION_LIST": "E-10",
+    # [AI 추가] 261115 — 「내가 모집한 품앗이 보여줘」. 프론트는 이 action 을 보면 내 품앗이(E-10)의 "내가 모집한 일" 탭을 연다
+    # (frontend handleAiResponse.js mineTab() 에 recruit 쪽 한 줄 추가 필요 — FE 회신 261114)
+    "PUMASI_MY_REQUEST_LIST": "E-10",
     # [AI 추가] 261012 — 품앗이 결과 보고. 프론트는 이 action 을 보면 내 품앗이(E-10)의 "내가 모집한" 탭과
     # 결과 보고 창을 연다(frontend/src/kiosk/ai/aiScreenMap.js HELP_RESULT_ACTIONS). 보고할 품앗이는 화면에서 고른다.
     "PUMASI_RESULT_REPORT": "E-10",
