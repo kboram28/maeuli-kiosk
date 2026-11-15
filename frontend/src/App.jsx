@@ -196,6 +196,10 @@ function W02Screen({ fontSizeMode, onToggleFontSize }) {
   return <WelfareScreen mode="detail" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
 
+function W03Screen({ fontSizeMode, onToggleFontSize }) {
+  return <WelfareScreen mode="search" fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />; // 왜(11/16): 복지 키워드 검색은 W-01 목록이 아니라 검색 결과 화면
+}
+
 function F02Screen({ fontSizeMode, onToggleFontSize }) {
   return <LeaveDraftScreen fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }
@@ -250,6 +254,7 @@ const SCREENS = {
   'D-06': D06Screen,
   'W-01': W01Screen,
   'W-02': W02Screen,
+  'W-03': W03Screen, // 왜(11/16): 복지 검색 결과
   'F-02': F02Screen,
   'F-03': F03Screen,
 };

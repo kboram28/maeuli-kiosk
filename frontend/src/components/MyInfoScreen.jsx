@@ -13,7 +13,7 @@ import { helpBalanceFromApi, profileFromApi } from '../kiosk/face/myInfoFacts';
 import { pageWindow } from '../kiosk/market/marketLine';
 import { planPinRequired } from '../kiosk/face/pinRequired';
 import { announce, useSpokenLines } from '../kiosk/speech/announce';
-import { AFTER_LOGIN_KEY, FACE_REGISTERED_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_KEY, SESSION_ID_KEY, WELFARE_ID_KEY } from '../kioskSession';
+import { AFTER_LOGIN_KEY, FACE_REGISTERED_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_KEY, SESSION_ID_KEY, WELFARE_ID_KEY, WELFARE_RETURN_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import FaceDeletePopup from './FaceDeletePopup';
 import HelpPress from './HelpPress';
@@ -369,6 +369,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   const openSavedWelfare = (programId) => {
     window.sessionStorage.setItem(WELFARE_ID_KEY, programId);
     window.sessionStorage.setItem(MY_INFO_PANEL_KEY, 'welfare');
+    window.sessionStorage.removeItem(WELFARE_RETURN_KEY); // 왜(11/16): 저장한 소식에서 연 상세가 검색 결과(W-03)로 돌아가지 않게
     goToScreen('W-02');
   };
 
