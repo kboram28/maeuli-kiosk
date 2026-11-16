@@ -42,12 +42,53 @@ NOTICE_TURN_KEYS = (
     "target",  # 사용자가 가리킨 공지 한개의 noticeId.
     "candidates",  # 하나로 못 정했을 때 다시 물을 후보 공지들
     "target_version",  # 이전/다음 공지의 버전 번호
-    "nav_edge"  # 이전이나 다음 공지로 이동하지 못한 이유: first(맨 첫번째 공지), last(맨 마지막 공지), no_current(보고있던 공지 없음)
+    "nav_edge",  # 이전이나 다음 공지로 이동하지 못한 이유: first(맨 첫번째 공지), last(맨 마지막 공지), no_current(보고있던 공지 없음)
+    "welfare_target",  # [AI 추가] 261116 통합 검색 결과에서 번호로 고른 복지 사업 programId (welfare_detail 이 번호로 다시 세지 않고 이 ID 로 연다)
 )
+
+# [AI 추가] 261116 FE-F09 통합 검색 결과(news_items)가 지금 번호 기준인지. 기준이면 그 목록, 아니면 None
+# 한 분류 목록 화면(C-06·C-07·W-01·W-03)으로 옮겼거나, 화면이 보낸 지금 쪽 항목(visible_ids)이 통합 목록 밖이면 다른 목록을 보는 것
+def current_news_items(state: AppState, notice_context: dict) -> Optional[list[dict]]:
+    items = notice_context.get("news_items")  # 지난 통합 검색(browse_news_search)이 기억해 둔 목록 [{type, id, data}]
+    
+    if not items or source_on_screen(state) or welfare_on_screen(state):  # 기억해 둔 통합 목록이 없거나, 한 분류 목록 화면(지자체 C-06·이장 C-07 / 복지 W-01·W-03)으로 옮겼으면
+        return None  # 통합 목록 기준 아님 -> None
+    
+    ids = {item["id"] for item in items}  # 통합 목록에 든 공지·복지 ID
+    
+    if (visible := visible_on_screen(state)) and not all(i in ids for i in visible):  # 화면이 지금 쪽 항목(visible_ids)을 보냈는데 통합 목록 밖 ID 가 섞여 있으면
+        return None  # 다른 목록을 보고 있다 (안 보냈으면 그대로 통합 목록 기준) -> None
+    
+    return items  # 지금도 통합 목록을 보고 있다 -> 그 목록 기준으로 번호를 센다
+
+# [AI 추가] 261116 FE-F09 요청 3 — 통합 검색 결과를 화면과 같은 번호로 읽어 주기
+NEWS_GROUP_LABELS = {"LOCAL_GOV": "지자체 공지", "VILLAGE_HEAD": "마을이장 공지", "WELFARE": "복지 소식"}  # 화면(Figma S-04u) 분류 제목
+NEWS_PAGE_SIZE = 3  # 통합 결과 화면(C-08) 한 쪽에 보이는 건수 (스크롤 없음)
+def news_page_speech(items: list[dict], page: int) -> list[str]:  # 그 쪽(0부터) 항목을 분류 이름·전체 번호를 붙여 읽는 문장. 분류마다 한 문장
+    # 예: 1쪽 -> ["지자체 공지 1번 노인 건강 교실, 2번 경로당 보수.", "마을이장 공지 3번 노인 교육 안내."]
+    start = page * NEWS_PAGE_SIZE
+    groups = []  # [[분류 이름, "1번 제목", "2번 제목"], ...]
+    for no, item in enumerate(items[start:start + NEWS_PAGE_SIZE], start + 1):  # 번호는 쪽이 바뀌어도 이어진다 (2쪽 첫 줄 = 4번)
+        part = f"{no}번 {item['data'].get('title') or ''}"
+        if groups and groups[-1][0] == NEWS_GROUP_LABELS[item["type"]]:
+            groups[-1].append(part)  # 같은 분류면 이어서 읽는다
+        else:
+            groups.append([NEWS_GROUP_LABELS[item["type"]], part])  # 분류가 바뀌면(쪽 첫 줄 포함) 분류 이름부터
+    return [f"{label} " + ", ".join(parts) + "." for label, *parts in groups]
+
+def news_page_turn_speech(state: AppState, route: str) -> Optional[list[str]]:  # 통합 결과 화면에서 "다음 쪽"·"이전 쪽" -> 넘긴 쪽을 읽는 문장. 통합 결과가 아니면 None
+    screen = state.get("screen_context") or {}
+    items = current_news_items(state, state.get("notice_context") or {})
+    if screen.get("screen") != "C-08" or not items:  # C-08 이 한 분류 검색 결과(공지만)면 지금처럼 화면만 넘긴다
+        return None
+    page = (screen.get("page") or 0) + (1 if route == "next_page" else -1)  # FE 가 보낸 지금 쪽(0부터) 기준으로 넘긴 쪽
+    if page < 0 or page * NEWS_PAGE_SIZE >= len(items):  # 넘길 쪽이 없다 (양끝 안내는 page_edge 가 먼저 한다)
+        return None
+    return news_page_speech(items, page)
+
 NOTICE_UNCLEAR_MESSAGE = "제가 잘못 알아들었나 봐요. 어떤 소식이 필요하신지 다시 말씀해 주세요."  # [AI 추가] 261011
 NOTICE_VIEWED_LIMIT = 3  # 최근에 본 공지를 몇 개까지 기억할지 [AI 추가] 261011
 NOTICE_LIST_ERROR = "마을 소식을 불러오는 중 문제가 생겼어요. 잠시 후 다시 이용해 주세요."
-
 
 def shown_notices(state: AppState) -> list[dict]:  # 사용자에게 번호를 붙여 보여준 목록 (조건 검색 결과일 수 있다)
     return (state.get("notice_context") or {}).get("items") or state.get("notice_list", [])

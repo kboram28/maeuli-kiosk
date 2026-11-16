@@ -13,6 +13,8 @@ from app.ai.services.notice_service import (
     source_on_screen,  # [AI 추가] 261107
     visible_on_screen,  # [AI 추가] 261110 지금 쪽에 보이는 공지
     welfare_on_screen,  # [AI 추가] 261110 복지 목록 화면
+    current_news_items,  # [AI 추가] 261116 통합 검색 결과가 지금 번호 기준인지
+    NEWS_GROUP_LABELS, news_page_speech,  # [AI 추가] 261116 통합 검색 결과 분류 제목·쪽 읽기
 )
 from app.ai.services.backend_client import BackendUserError  # [AI 추가] 260925
 from app.ai.services.list_filter import valid_day, matches_keywords  # [AI 수정] 261114 복지 키워드 검색
@@ -93,11 +95,46 @@ def village_info_agent_node(state: AppState):  # 복지 공지 노드
         return {
             **update,
             "village_intent": "NOTICE_QUESTION",
-            "notice_context": {**notice_context, "query": query.model_dump(), "target": moved and moved["noticeId"],
-                               "target_version": moved and moved.get("versionNo"), "nav_edge": edge},
+            "notice_context": {
+                **notice_context, "query": query.model_dump(), "target": moved and moved["noticeId"],
+                "target_version": moved and moved.get("versionNo"), "nav_edge": edge
+            },
         }
 
-    # # 6. 번호로 고르기: 어느 목록에서 셀지 정하기 (검색 결과 -> 화면 출처 -> 복지 -> 지자체·이장) # # [AI 추가] 261107
+    # # 6. 번호로 고르기: 어느 목록에서 셀지 정하기 (통합 검색 결과 -> 검색 결과 -> 화면 출처 -> 복지 -> 지자체·이장) # # [AI 추가] 261107
+    # 6-0. [AI 추가] 261116 FE-F09 통합 검색 결과(지자체·마을이장·복지)에서 번호로 고르기
+    # "N번"·"N번째 거" 모두 화면에 적힌 전체 번호로 센다 (쪽 기준이 아니다): 2쪽에서 "4번" = 4번 항목, "두 번째 거" = 2번 항목
+    # 통합 목록을 기억하지 못해도(대화가 끊긴 뒤 등) 통합 결과 화면이 지금 쪽 항목(visible_items)을 보냈으면 그 안의 번호는 연다
+    # [AI 수정] 261116 기억한 목록으로 확정한 (type, id) 를 화면에 적힌 번호(visible_items.no)와 대조한다. 어긋나면 화면을 따른다 (사용자는 화면 번호를 보고 말한다)
+    if query.intent != "BROWSE" and query.ordinal and not (query.source or query.category):
+        news_items = current_news_items(state, notice_context)
+        on_page = (state.get("screen_context") or {}).get("visible_items") or []
+        on_screen = next((v for v in on_page if v.get("no") == query.ordinal), None)  # 지금 쪽에 그 번호가 보이면 그 항목 (다른 쪽 번호면 None)
+        if news_items is None:
+            notice_context.pop("news_items", None)  # 다른 목록으로 옮겼다 -> 통합 목록은 번호 기준이 아니다
+            item = on_screen
+        else:
+            item = news_items[query.ordinal - 1] if 0 < query.ordinal <= len(news_items) else None  # 전체 번호로 확정
+            if on_screen and (item is None or (item["type"], item["id"]) != (on_screen["type"], on_screen["id"])):
+                print(f"[통합 검색] {query.ordinal}번이 기억한 목록과 화면이 달라 화면을 따름: {item and item['id']} -> {on_screen['id']}")
+                # 기억한 목록에 그 항목이 있으면 그것(공지 버전 포함), 없으면 화면이 보낸 (type, id) 그대로
+                item = next((it for it in news_items if it["id"] == on_screen["id"]), on_screen)
+
+        if news_items is not None or item:
+            if item and item["type"] == "WELFARE":  # 복지 사업 -> 복지 상세(W-02). 번호로 다시 세지 않고 이 ID 로 연다
+                return {**update, "village_intent": "WELFARE_DETAIL",
+                        "notice_context": {**notice_context, "query": query.model_dump(), "welfare_target": item["id"]}}
+            # 공지 -> question_notice 가 상세(C-02)를 연다. 목록 밖 번호(item 없음)면 question_notice 가 ITEM_NOT_IN_LIST 로 다시 묻는다
+            return {
+                **update, "village_intent": "NOTICE_QUESTION",
+                    "notice_context": {
+                        **notice_context,
+                        "query": query.model_dump(),
+                        "target": item and item["id"], 
+                        "target_version": item and (item.get("data") or {}).get("versionNo")
+                    }
+                }
+
     # 6-1. [AI 추가] 261110 키워드 검색 결과에 대해서 "N 번째 거"라고 말하는 것임을 명시하기 위한 목적 -> 키워드 검색 결과 밖으로 세어나가지 못하도록
     # "searched": True -> 지금 기억하는 목록(items)이 키워드 검색 결과라는 표시 (browse_notices_node 4-3 이 남긴다)
     is_searched = False
@@ -145,10 +182,11 @@ def village_info_agent_node(state: AppState):  # 복지 공지 노드
         else:
             shown = search_notices(notice_list, NoticeSearchQuery(source=query.source))  # 출처 전체 기준
         notice_context = {  # 이어서 "두 번째 거" 도 같은 목록 기준
-            **notice_context, 
-            "items": shown, 
+            **notice_context,
+            "items": shown,
             "searched": False  # 키워드로 검색해서 받은 목록이 아님
         }
+        notice_context.pop("news_items", None)  # [AI 추가] 261116 출처 목록으로 셌으니 통합 목록은 번호 기준이 아니다
 
     # # 7. (키워드 검색하는 곳) 공지 하나 가리키기·묻기 (REFERENCE·QUESTION): 번호·이름·지시어로 대상 공지 찾기 # #
     if query.intent != "BROWSE":
@@ -269,6 +307,19 @@ def welfare_detail_node(state: AppState):  # 복지 공지 상세 노드
     context = without_turn_keys(notice_context)
     session_id, session_token = state.get("session_id"), state.get("session_token")
 
+    # [AI 추가] 261116 통합 검색 결과에서 고른 복지 사업: 번호로 다시 세지 않고 ID 로 바로 연다 (통합 목록 news_items 는 그대로 두어 "5번" 도 같은 목록 기준)
+    if program_id := notice_context.get("welfare_target"):
+        try:
+            program = fetch_welfare_programs(session_id, session_token, program_id=program_id)
+        except BackendUserError as e:
+            return {"response": e.message, "action": "NOTICE_API_ERROR"}
+        except requests.RequestException:
+            return {"response": WELFARE_LIST_ERROR, "action": "NOTICE_API_ERROR"}
+        if program is None:  # 목록에는 있었지만 그사이 안내가 끝난 사업
+            return {"action": "ITEM_NOT_IN_LIST", "response": NOTICE_NOT_IN_LIST, "notice_context": context}
+        return welfare_answer(program, context)
+    context.pop("news_items", None)  # [AI 추가] 261116 복지 목록으로 셌으니 통합 목록은 번호 기준이 아니다
+
     try:
         programs = context.get("welfare_items")
 
@@ -302,6 +353,9 @@ def welfare_detail_node(state: AppState):  # 복지 공지 상세 노드
     if program is None:
         return {"action": "WELFARE_NOT_IN_LIST", "response": WELFARE_NOT_IN_LIST, "notice_context": context}  # [AI 수정] 261116
 
+    return welfare_answer(program, context)
+
+def welfare_answer(program: dict, context: dict) -> dict:  # 복지 사업 하나를 읽어 주는 답 (번호로 고른 것·통합 검색에서 고른 것 공통) [AI 수정] 261116 함수로 분리
     return {
         "action": "SHOW_WELFARE_ANSWER",  # 화면은 복지 상세(W-02). 응답의 focus_record_id 로 어느 사업인지 보낸다
         "response": "\n".join(program["readSentences"]) or program["title"],  # 백엔드가 읽기용으로 만든 문장 (제목·대상·신청 방법)
@@ -309,14 +363,94 @@ def welfare_detail_node(state: AppState):  # 복지 공지 상세 노드
         "notice_context": context,
     }
 
+# # 통합 검색 (FE-F09 (가)안): 지자체·마을이장·복지를 함께 찾아 한 목록으로 # # [AI 추가] 261116
+# 분류를 정하지 않은 화면(공지 메인 C-01·첫 화면 A-05 등)에서 검색어로 찾으면 여기로 온다.
+# 분류 화면(C-06·C-07·W-01·W-03)에서는 scope_to_screen 이 출처·분류를 붙이므로 오지 않는다 -> 지금처럼 searched_ids 한 분류 검색.
+NEWS_GROUPS = ("LOCAL_GOV", "VILLAGE_HEAD", "WELFARE")  # 화면·번호 순서: 지자체 -> 마을이장 -> 복지 (분류 제목 NEWS_GROUP_LABELS 는 notice_service)
+
+def is_news_search(q: NoticeSearchQuery) -> bool:  # 검색어가 있고 출처·분류를 정하지 않은 검색이면 -> 통합 검색(browse_news_search)으로 보냄
+    return bool(q.include_keywords or q.exclude_keywords) and not (q.source or q.category)  # True -> 통합 검색으로 보냄
+
+def browse_news_search(state: AppState, context: dict, q: NoticeSearchQuery) -> dict:  # 통합 검색 수행
+    session_id = state.get("session_id")
+    session_token = state.get("session_token")
+
+    # 1. 공지: 게시 중인 공지 전체에서 찾는다 (한 분류 검색과 같은 search_notices 순서). 전체를 못 받으면 받아 둔 최근 목록에서라도
+    notices, error = load_notice_list(state)
+    if error:
+        return error
+    try:
+        all_notices = fetch_notice_list(session_id, session_token, fetch_all=True)
+    except (BackendUserError, requests.RequestException):
+        all_notices = notices
+
+    found_notices = search_notices(all_notices, q)  # 찾은 지자체, 마을공지
+
+    # 2. 복지: 복지 사업 전체에서 찾는다 (복지 검색과 같은 마감 임박순). 복지를 못 받으면 공지 결과만이라도 보여 준다
+    try:
+        programs = deadline_first(fetch_welfare_programs(session_id, session_token, fetch_all=True))
+    except (BackendUserError, requests.RequestException):
+        print("[통합 검색] 복지 목록을 못 받아 공지에서만 찾음")
+        programs = []
+
+    found_programs = search_welfare(programs, q)  # 찾은 복지 공지
+
+    # 3. 지자체 -> 마을이장 -> 복지 순서로 합친다. 분류 안의 순서는 위에서 정한 그대로. 이 순서가 화면 번호 (1번부터)
+    news_items = [{"type": src, "id": n["noticeId"], "data": n} for src in NEWS_GROUPS[:2] for n in found_notices if n.get("noticeSource") == src]  # 지자체, 마을이장 먼저 추가
+    news_items += [{"type": "WELFARE", "id": p["programId"], "data": p} for p in found_programs]  # 그 다음에 복지 추가
+
+    # 번호 기준 목록은 통합 목록 하나뿐이다: 전에 보여준 공지·복지 목록은 비운다
+    context = {**context, "items": [], "searched": False, "news_items": news_items}
+    context.pop("welfare_items", None)
+    context.pop("welfare_searched", None)
+
+    condition = describe_notice_query(q)  # 검색 조건
+    
+    result = {
+        "notice_list": notices,
+        "action": "OPEN_NEWS_SEARCH_RESULT",  # 화면 C-08 (통합 결과). 1건이어도 바로 열지 않고 목록으로 보여 준다 (화면 번호로 고르게)
+        "notice_context": context,
+        "searched_items": [{"type": it["type"], "id": it["id"]} for it in news_items],  # 검색된 공지. 0건이면 [] -> 화면이 0건 결과를 보여 준다
+        "searched_keywords": q.include_keywords,  # 검색 키워드
+    }
+
+    if not news_items:  # 검색된 결과가 없음
+        return {**result, "response": f"{condition} 조건에 맞는 소식이 없어요.\n다른 조건으로 찾아보시겠어요?"}
+
+    # 4. 답: 화면·자막에는 분류 제목과 전체 번호를 붙인 목록 전부 (번호는 분류가 바뀌어도 이어진다)
+    heading = f"{condition} 조건에 맞는 소식이 모두 {len(news_items)}건이에요."
+    closing = "궁금한 소식을 번호로 말씀해 주세요."
+    lines, last_type = [heading], None
+    for no, it in enumerate(news_items, 1):
+        if it["type"] != last_type:
+            lines.append(f"[{NEWS_GROUP_LABELS[it['type']]}]")
+            last_type = it["type"]
+        summary = it["data"].get("summary")
+        lines.append(f'{no}. {it["data"].get("title") or ""}' + (f" — {summary}" if summary else ""))
+    
+    lines.append(closing)
+
+    # 5. 소리: 첫 문장 + 1쪽 항목(1~3번)만 분류 이름·번호를 붙여 + 마지막 안내 (FE-F09 요청 3). 2쪽부터는 "다음 쪽"에서 읽는다(kiosk_control)
+    # 예: "노인 조건에 맞는 소식이 모두 7건이에요." "지자체 공지 1번 …, 2번 …." "마을이장 공지 3번 …." "궁금한 소식을 번호로 말씀해 주세요."
+    return {**result, "response": "\n".join(lines), "speech": [heading, *news_page_speech(news_items, 0), closing]}
+
+
 def browse_notices_node(state: AppState):  # 공지 검색 노드
     query_data = (state.get("notice_context") or {}).get("query")
     q = NoticeSearchQuery(**query_data) if query_data else NoticeSearchQuery()
     context = without_turn_keys(state.get("notice_context"))  # 최근에 본 공지(viewed)는 남긴다 [AI 수정] 261011
 
+    # # 0. 분류를 정하지 않은 검색어 검색 -> 지자체·마을이장·복지 통합 검색 # # [AI 추가] 261116 FE-F09 (가)안
+    # 공지 1건 바로 열기(4-2)보다 먼저 온다: 통합 결과는 1건이어도 목록(C-08)으로 보여 준다
+    if is_news_search(q):
+        return browse_news_search(state, context, q)
+    
+    context.pop("news_items", None)  # 한 분류 목록을 보여주면 그 전의 통합 목록은 번호 기준이 아니다 [AI 추가] 261116
+
     # # 1. 복지 목록이면 복지 API 로 넘기기 (공지 검색 X) # #
     if q.category == "WELFARE":
         return browse_welfare_programs(state, context, q)  # [AI 수정] 261114 검색어도 넘겨 복지 안에서 찾는다
+
     context.pop("welfare_items", None)  # 공지 목록을 보여주면 그 전에 보여준 복지 목록은 번호 기준이 아니다 [AI 추가] 261030
     context.pop("welfare_searched", None)  # [AI 추가] 261114
 
@@ -324,6 +458,7 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
     notices, error = load_notice_list(state)
     if error:
         return error
+    
     shown = notices
 
     # # 3. 조건으로 거르기: 묶음만 -> 최근 20건 안에서 / 검색어·날짜 -> 공지 전체에서 (키워드 검색) # #
@@ -548,6 +683,7 @@ def question_notice_node(state: AppState):  # 공지 질문 노드
     # # 2. 후보가 여럿: 번호로 다시 묻기 # #
     # 가리킨 공지가 여럿이면 번호로 다시 묻는다. 이후 "2번" 은 이 후보 목록 기준이다
     if candidates := notice_context.get("candidates"):
+        context.pop("news_items", None)  # [AI 추가] 261116 이어지는 "2번" 은 이 후보 목록 기준 (통합 목록 아님)
         return {
             "action": "ASK_NOTICE_SELECTION",
             "response": ask_notice_selection(candidates, q),
@@ -558,8 +694,10 @@ def question_notice_node(state: AppState):  # 공지 질문 노드
     notice_id = notice_context.get("target") if query_data else state.get("current_notice_id")
     question = state.get("question") or state.get("user_message", "")
 
+    # [AI 추가] 261116 통합 검색 결과(C-08)의 목록 밖 번호는 공지·복지 공용 ITEM_NOT_IN_LIST (마찬가지로 이동표에 없음 -> 보던 화면·쪽 그대로)
     if not notice_id and q.ordinal:
-        return {"action": "NOTICE_NOT_IN_LIST", "response": NOTICE_NOT_IN_LIST, "notice_context": context}
+        action = "ITEM_NOT_IN_LIST" if context.get("news_items") else "NOTICE_NOT_IN_LIST"
+        return {"action": action, "response": NOTICE_NOT_IN_LIST, "notice_context": context}
 
     if not notice_id:
         return {

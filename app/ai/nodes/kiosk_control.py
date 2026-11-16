@@ -1,5 +1,6 @@
 from app.ai.state import AppState
 from app.ai.services.move_pages import is_paged_screen, page_edge, NO_PAGES_MESSAGE, PAGE_EDGE_COMMAND  # [백엔드 수정] 261111 오타 fro, → from (이대로면 서버 시작 시 SyntaxError)
+from app.ai.services.notice_service import news_page_turn_speech  # [AI 추가] 261116 통합 검색 결과 쪽 넘기기 읽기
 
 
 # # 키오스크 조작 (소리 크기) # # [AI 수정] 261028
@@ -23,6 +24,12 @@ def kiosk_control_node(state: AppState):
             return {"response": NO_PAGES_MESSAGE, "kiosk_command": PAGE_EDGE_COMMAND}
         if edge := page_edge(state, route):
             return {"response": edge, "kiosk_command": PAGE_EDGE_COMMAND}
+
+        # [AI 추가] 261116 FE-F09 요청 3 — 통합 검색 결과(C-08)면 넘긴 쪽 항목을 화면과 같은 번호로 읽는다 (2쪽 -> 4~6번)
+        if page_speech := news_page_turn_speech(state, route):
+            command, lead = KIOSK_COMMANDS[route]
+            speech = [lead, *page_speech]
+            return {"response": "\n".join(speech), "speech": speech, "kiosk_command": command}
 
     command, response = KIOSK_COMMANDS.get(route, (None, "다시 한 번 말씀해 주세요."))
     return {

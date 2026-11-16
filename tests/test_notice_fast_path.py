@@ -71,6 +71,10 @@ def kiosk(monkeypatch):
     # 내부 호출에는 적용 안 됨 — 모듈이 각자 들고 있는 이름이라 따로 바꿔줘야 한다).
     monkeypatch.setattr(ns, "fetch_notice_list", fetch_list)
     monkeypatch.setattr(ns, "fetch_notice_detail", lambda notice_id, *a, **k: get_mock_notice_versions(notice_id))
+    # [AI 추가] 261116 통합 검색(browse_news_search)이 복지도 찾는다 -> 서버 없이: welfare fixture(모의 복지)를 켠 테스트만 복지 결과가 있다
+    real_welfare = ns.fetch_welfare_programs
+    monkeypatch.setattr(nt, "fetch_welfare_programs",
+                        lambda *a, **k: real_welfare(*a, **k) if ns.settings.use_mock else (None if k.get("program_id") else []))
 
     def say(text, parsed=None, route="village_info", followup="other", screen_context=None):  # [AI 수정] 261029
         s.jev.answers["route"], s.followup.answers["followup"] = route, followup
@@ -164,7 +168,9 @@ def test_reference_with_many_candidates_asks_and_number_picks(kiosk):
 
 def test_reference_with_one_candidate_selects(kiosk):
     kiosk.say("복지 공지 보여줘")  # 규칙 (LLM 0회)
-    target = kiosk.say("보청기 관련 공지 찾아줘", Q(include_keywords=["보청기"]))["current_notice_id"]  # [AI 수정] 261110 1건이면 바로 연다
+    out = kiosk.say("보청기 관련 공지 찾아줘", Q(include_keywords=["보청기"]))
+    assert out["action"] == "OPEN_NEWS_SEARCH_RESULT"  # [AI 수정] 261116 통합 검색은 1건이어도 목록으로 보여 준다
+    target = out["searched_items"][0]["id"]
     out = kiosk.say("아까 보청기 거", Q(intent="REFERENCE", include_keywords=["보청기"]))
     assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == target
     assert kiosk.rag.calls == 0
@@ -432,7 +438,7 @@ def test_other_notice_goes_to_parser_after_jev(kiosk):
     select_first_head_notice(kiosk)
     out = kiosk.say("나 같은 노인이 배울 만한 거 있어?", Q(include_keywords=["노인", "교육"]), followup="other")
     assert kiosk.followup.calls == ["followup"] and kiosk.parser.calls == 1
-    assert out["action"] == "OPEN_NOTICE_LIST"
+    assert out["action"] == "OPEN_NEWS_SEARCH_RESULT"  # [AI 수정] 261116 분류 없는 검색어 검색 -> 통합 검색
 
 
 def test_keyword_search_skips_jev_and_parser(kiosk):  # 공지를 보던 중이라도 단순 키워드 검색은 규칙으로 [AI 수정] 261011
@@ -445,7 +451,8 @@ def test_keyword_search_skips_jev_and_parser(kiosk):  # 공지를 보던 중이�
 def test_keyword_rule_no_result_falls_back_to_llm_once(kiosk):
     out = kiosk.say("도깨비 잔치 공지 찾아줘", Q(include_keywords=["보청기"]))
     assert kiosk.parser.calls == 1  # 규칙 검색어로 0건 -> LLM 으로 한 번 더
-    assert out["current_notice_id"] == "n_009"  # [AI 수정] 261110 LLM 으로 다시 찾은 것도 1건이면 바로 연다
+    # [AI 수정] 261116 분류 없는 검색어 검색은 통합 검색 -> 1건이어도 바로 열지 않고 목록(searched_items)으로 보여 준다
+    assert out["action"] == "OPEN_NEWS_SEARCH_RESULT" and [i["id"] for i in out["searched_items"]] == ["n_009"]
 
     out = kiosk.say("도깨비 잔치 공지 찾아줘", Q())  # LLM 도 조건이 없다고 읽으면 전체 목록
     assert out["response"].startswith("현재 등록된 마을 소식이에요.")
@@ -462,7 +469,8 @@ def view(kiosk, keyword) -> dict:  # 검색 -> 첫 번째 거 (그 공지를 본
     out = kiosk.say(f"{keyword} 공지 찾아줘", Q(include_keywords=[keyword]))
     if out.get("action") == "SHOW_NOTICE_ANSWER":  # [AI 수정] 261110 1건이면 검색만으로 바로 열린다
         return {"noticeId": out["current_notice_id"]}
-    found = shown(out)[0]
+    # [AI 수정] 261116 분류 없는 검색어 검색은 통합 검색 -> 목록은 news_items (1건이어도 목록), "첫 번째 거" 로 연다
+    found = out["notice_context"]["news_items"][0]["data"] if out.get("action") == "OPEN_NEWS_SEARCH_RESULT" else shown(out)[0]
     kiosk.say("첫 번째 거")
     return found
 
@@ -728,3 +736,99 @@ def test_notice_list_after_welfare_list_takes_numbers(kiosk, welfare):  # 복지
     items = shown(kiosk.say("이장님 공지 보여줘"))
     out = kiosk.say("첫 번째 거")
     assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == items[0]["noticeId"]
+
+
+# ── 통합 검색 (FE-F09 (가)안): 지자체 -> 마을이장 -> 복지 한 목록, 화면 번호 = 전체 번호 [AI 추가] 261116 ──
+# 모의 자료에서 "어르신": 지자체 공지 15건 · 마을이장 공지 1건 · 복지 3건 -> 19건 (한 쪽 3건, 7쪽)
+ELDER = Q(include_keywords=["어르신"])
+
+
+def news_search(kiosk):  # 공지 메인에서 "어르신 관련 소식 찾아줘" -> (응답, 기대하는 통합 목록 ID)
+    found = search_notices(NOTICES, ELDER)
+    expected = [n["noticeId"] for src in nt.NEWS_GROUPS[:2] for n in found if n["noticeSource"] == src]
+    expected += [p["programId"] for p in deadline_first(ns.fetch_welfare_programs()) if "어르신" in nt.welfare_text(p)]
+    return kiosk.say("어르신 관련 소식 찾아줘", ELDER), expected
+
+
+def c08(out, page):  # 통합 결과 화면(C-08) 그 쪽(0부터)을 보고 있는 화면 정보
+    items = out["searched_items"]
+    on_page = items[page * 3:page * 3 + 3]
+    return {"screen": "C-08", "page": page, "page_count": -(-len(items) // 3),
+            "visible_ids": [i["id"] for i in on_page],
+            "visible_items": [{"no": page * 3 + k + 1, **i} for k, i in enumerate(on_page)]}
+
+
+def test_news_search_merges_groups_in_order(kiosk, welfare):
+    out, expected = news_search(kiosk)
+    assert out["action"] == "OPEN_NEWS_SEARCH_RESULT" and out.get("searched_ids") is None  # 통합 결과는 searched_items 로만
+    assert out["searched_keywords"] == ["어르신"]
+    assert [i["id"] for i in out["searched_items"]] == expected  # 분류 안 순서는 한 분류 검색과 같다
+    types = [i["type"] for i in out["searched_items"]]
+    assert types == sorted(types, key=nt.NEWS_GROUPS.index) and set(types) == set(nt.NEWS_GROUPS)
+    assert "[마을이장 공지]" in out["response"] and "[복지 소식]" in out["response"]  # 화면·자막에는 분류 제목 + 전체 목록
+    # 소리로는 첫 문장 + 1쪽(1~3번)만: 1쪽은 모두 지자체 공지
+    assert out["speech"][0] == "어르신 조건에 맞는 소식이 모두 19건이에요."
+    assert out["speech"][1].startswith("지자체 공지 1번 ") and ", 3번 " in out["speech"][1]
+    assert len(out["speech"]) == 3 and out["speech"][-1] == "궁금한 소식을 번호로 말씀해 주세요."
+
+
+def test_news_search_zero_and_one_result(kiosk):
+    out = kiosk.say("우주선 소식 찾아줘", Q(include_keywords=["우주선"]))
+    assert out["action"] == "OPEN_NEWS_SEARCH_RESULT" and out["searched_items"] == []  # 0건은 null 이 아니라 []
+    out = kiosk.say("보청기 소식 찾아줘", Q(include_keywords=["보청기"]))  # 공지 1건 -> 바로 열지 않고 목록
+    assert out["action"] == "OPEN_NEWS_SEARCH_RESULT" and out["searched_items"] == [{"type": "LOCAL_GOV", "id": "n_009"}]
+
+
+def test_news_search_number_is_whole_list_number(kiosk, welfare):  # 쪽이 바뀌어도 화면에 적힌 전체 번호로 센다
+    out, expected = news_search(kiosk)
+    page6 = c08(out, 5)  # 6쪽: 16번(마을이장) · 17번 · 18번(복지)
+    picked = kiosk.say("17번", screen_context=page6)
+    assert picked["action"] == "SHOW_WELFARE_ANSWER" and picked["current_welfare_program_id"] == expected[16]
+    picked = kiosk.say("16번", screen_context=page6)
+    assert picked["action"] == "SHOW_NOTICE_ANSWER" and picked["current_notice_id"] == expected[15]
+    picked = kiosk.say("두 번째 거", screen_context=page6)  # 6쪽의 두 번째가 아니라 화면의 2번
+    assert picked["action"] == "SHOW_NOTICE_ANSWER" and picked["current_notice_id"] == expected[1]
+    assert kiosk.rag.calls == 0
+
+
+def test_news_search_number_follows_screen_when_different(kiosk, welfare):  # 기억한 17번과 화면의 17번이 다르면 화면을 따른다
+    out, expected = news_search(kiosk)
+    screen = {"screen": "C-08", "page": 5, "page_count": 7, "visible_ids": [expected[0]],
+              "visible_items": [{"no": 17, "type": "LOCAL_GOV", "id": expected[0]}]}
+    picked = kiosk.say("17번", screen_context=screen)
+    assert picked["action"] == "SHOW_NOTICE_ANSWER" and picked["current_notice_id"] == expected[0]
+
+
+def test_news_search_kept_after_voice_go_back(kiosk, welfare):  # 상세를 열었다 말로 "뒤로 가" -> 같은 통합 목록 기준
+    out, expected = news_search(kiosk)
+    kiosk.say("17번", screen_context=c08(out, 5))  # 복지 상세(W-02)
+    back = kiosk.say("뒤로 가", route="go_back", screen_context={"screen": "W-02"})
+    assert back["kiosk_command"] == "GO_BACK"
+    picked = kiosk.say("5번", screen_context=c08(out, 5))  # 돌아온 6쪽에서 다른 쪽의 번호
+    assert picked["action"] == "SHOW_NOTICE_ANSWER" and picked["current_notice_id"] == expected[4]
+
+    kiosk.say("처음으로", route="go_home")  # 처음으로는 통합 목록도 비운다
+    assert "news_items" not in (kiosk.say("뒤로 가", route="go_back")["notice_context"] or {})
+
+
+def test_news_search_number_out_of_list(kiosk, welfare):  # 목록 밖 번호 -> 공용 ITEM_NOT_IN_LIST (화면 이동 없음)
+    out, _ = news_search(kiosk)
+    picked = kiosk.say("30번", screen_context=c08(out, 0))
+    assert picked["action"] == "ITEM_NOT_IN_LIST" and picked["response"] == nt.NOTICE_NOT_IN_LIST
+
+
+def test_news_search_dropped_after_moving_to_group_screen(kiosk, welfare):  # 지자체 공지 화면(C-06)으로 옮기면 그 화면 기준
+    out, expected = news_search(kiosk)
+    local = search_notices(NOTICES, Q(source="LOCAL_GOV"))
+    picked = kiosk.say("첫 번째 거", screen_context={"screen": "C-06"})
+    assert picked["current_notice_id"] == local[0]["noticeId"]
+    assert "news_items" not in picked["notice_context"]
+
+
+def test_news_search_page_turn_reads_same_numbers(kiosk, welfare):  # "다음 쪽" -> 넘긴 쪽 항목을 화면 번호로 읽는다
+    out, _ = news_search(kiosk)
+    turned = kiosk.say("다음 장으로", route="next_page", screen_context=c08(out, 4))  # 5쪽 -> 6쪽 (16~18번)
+    assert turned["kiosk_command"] == "NEXT_PAGE"
+    assert turned["speech"][0] == "다음 장으로 갈게요."
+    assert turned["speech"][1].startswith("마을이장 공지 16번 ")
+    assert turned["speech"][2].startswith("복지 소식 17번 ") and ", 18번 " in turned["speech"][2]

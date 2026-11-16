@@ -93,6 +93,8 @@ ACTION_SCREEN_MAP = {
     "OPEN_WELFARE_NOTICE_LIST": "W-01",  # [AI 추가] 261022 복지 소식
     # [AI 추가] 261116 키워드 검색 결과(searched_ids)가 있으면 이 표 대신 검색 결과 화면으로 보낸다: 공지 C-08 · 복지 W-03 (아래 screen 정하는 곳)
     # [AI 추가] 261116 WELFARE_NOT_IN_LIST·NOTICE_NOT_IN_LIST(목록에 없는 번호)는 일부러 넣지 않는다 -> screen null, 화면은 보던 목록(W-03·C-08 등)에서 빠져나가지 않도록
+    # [AI 추가] 261116 ITEM_NOT_IN_LIST(통합 검색 결과에서 목록에 없는 번호, 공지·복지 공용)도 같은 이유로 넣지 않는다
+    "OPEN_NEWS_SEARCH_RESULT": "C-08",  # [AI 추가] 261116 FE-F09 (가)안 통합 검색 결과 (지자체·마을이장·복지). 항목은 searched_items
     "SHOW_WELFARE_ANSWER": "W-02",  # [AI 추가] 261030 번호로 고른 복지 사업 상세. 어느 사업인지는 focus_record_id
     
     # # 품앗이 # #
@@ -255,6 +257,18 @@ def _spec_intent(selected_agent: str | None, pumasi_intent: str | None, market_i
     return None
 
 
+# [AI 추가] 261116 FE-F09 (가)안 통합 검색 — 지자체·마을이장·복지가 섞인 목록의 항목
+# type: LOCAL_GOV(지자체 공지) | VILLAGE_HEAD(마을이장 공지) | WELFARE(복지 사업). id: 공지 ID 또는 복지 programId
+class SearchedItem(BaseModel):  # 응답 searched_items 의 한 줄. 배열 순서 = 화면 번호(1번부터)
+    type: str
+    id: str
+
+class VisibleItem(BaseModel):  # 요청 visible_items 의 한 줄. 통합 결과 화면(C-08)의 지금 쪽 항목
+    no: int  # 화면에 적힌 전체 번호 (쪽이 바뀌어도 이어진다)
+    type: str
+    id: str
+
+
 class AIChatIn(BaseModel):
     # [회원/비회원] member_id 는 무시된다(모델 호환용으로만 남김).
     # 회원 여부와 회원 ID 는 세션 토큰의 본인 확인 상태로만 정한다 (클라이언트가 보낸 값을 믿지 않음).
@@ -283,6 +297,9 @@ class AIChatIn(BaseModel):
     visible_ids: list[str] | None = None  # 지금 쪽에 실제로 보이는 항목 ID, 화면 위→아래 순서
     page: int | None = None  # 현재 페이지 (0부터 시작. 사람에게 읽어 줄 때만 +1)
     page_count: int | None = None  # 전체 페이지 수
+    # [AI 추가] 261116 FE-F09 통합 검색 결과 화면(C-08)에서만 보낸다. visible_ids 와 같은 항목에 전체 번호(no)·종류(type)를 붙인 것
+    # 통합 결과에서는 "N번"·"N번째 거"를 모두 화면에 적힌 전체 번호로 센다. 그 밖의 화면은 안 보낸다(null)
+    visible_items: list[VisibleItem] | None = None
 
     # [AI 추가] 261012
     # LangSmith 없이 시나리오 결과에서 확인하기 위한 개발용. 서버 설정 ai_debug_trace=false 면 무시한다.
@@ -379,6 +396,10 @@ class AIChatOut(BaseModel):
     # [AI 추가] 261115 이번 검색의 검색어 (예: ["마을회관"]). 화면 제목 「'마을회관' 검색 결과」에 쓴다.
     # searched_ids 를 보낸 턴에만 채운다. 제외어만 말했으면("농업 말고") [] 다. 그 외에는 null.
     searched_keywords: list[str] | None = None
+    # [AI 추가] 261116 FE-F09 (가)안 통합 검색 결과 (action OPEN_NEWS_SEARCH_RESULT, screen C-08 일 때만).
+    # 순서: 지자체 -> 마을이장 -> 복지, 분류 안은 AI 가 정한 순서. 배열 순서가 화면 번호(1번부터)다. 0건이면 [].
+    # 한 분류만 찾은 검색(C-06·C-07·W-01·W-03 화면 등)은 지금처럼 searched_ids 로 보내고 이 칸은 null.
+    searched_items: list[SearchedItem] | None = None
     # [백엔드 추가] 261013
     # 명세서의 focus_record_id(화면 강조 대상, 범용 1개 필드)와 맞춰 보기 위해 추가. 
     # help_request_id/market_request_id/notice_id 중 이번 턴에 채워진 값 하나를 그대로 담는다.
@@ -550,6 +571,8 @@ async def chat(
             screen_context={
                 "screen": data.screen, "record_id": data.focus_record_id, "version_no": data.focus_version_no,
                 "visible_ids": data.visible_ids, "page": data.page, "page_count": data.page_count,  # [AI 수정] 261110 페이지가 있는 화면이면 지금 페이지에 보이는 항목(visible_ids), 페이지 번호(page), 전체 페이지 개수(page_count)도 함께
+                # [AI 추가] 261116 통합 검색 결과 화면의 지금 쪽 항목 (전체 번호·종류). 그래프에는 dict 로 넘긴다
+                "visible_items": [item.model_dump() for item in data.visible_items] if data.visible_items else None,
             } if data.screen else None,
         )
 
@@ -557,7 +580,9 @@ async def chat(
     welfare_program_id = None  # [AI 추가] 261030 번호로 고른 복지 사업 (오류 응답에서는 그대로 None)
     searched_ids = None  # [AI 추가] 261110 키워드 검색으로 고른 공지 ID (오류 응답에서는 그대로 None)
     searched_keywords = None  # [AI 추가] 261115
+    searched_items = None  # [AI 추가] 261116 통합 검색 결과 (오류 응답에서는 그대로 None)
     market_opened = False  # [AI 추가] 261115 공동구매를 막 연 턴인지 (오류 응답에서는 그대로 False)
+    
     try:
         result = await run_in_threadpool(run)
         response_text = result.get("response", "")
@@ -659,6 +684,7 @@ async def chat(
         # [AI 추가] 261110 키워드 검색 결과 목록을 보여 준 턴에만 보낸다 (runtime 이 매 턴 비우므로 지난 턴 값은 남지 않는다)
         searched_ids = result.get("searched_ids")
         searched_keywords = result.get("searched_keywords")  # [AI 추가] 261115
+        searched_items = result.get("searched_items")  # [AI 추가] 261116
 
         pumasi_request_state = _pumasi_draft(result.get("pumasi_request_state")) if action in ("PUMASI_REQUEST_COLLECTING", "pumasi_request_confirm") else None  # [AI 수정] 261030 최종 확인도: 마지막 답·고친 값을 화면에 반영
         # [백엔드 추가] 261014 — *_intent는 thread state에 남아 다음 턴까지 이어질 수 있어서
@@ -825,6 +851,7 @@ async def chat(
         notice_version_no=notice_version_no,
         searched_ids=searched_ids,  # [AI 추가] 261110
         searched_keywords=searched_keywords,  # [AI 추가] 261115
+        searched_items=searched_items,  # [AI 추가] 261116
         focus_record_id=focus_record_id,  # [백엔드 추가] 261013
         response_sentences=_split_sentences(response_text),
         speech_sentences=speech,  # [AI 추가] 261016
