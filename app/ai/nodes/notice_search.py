@@ -89,7 +89,7 @@ def resolve_notice_target(q: NoticeSearchQuery, shown: list[dict], notice_list: 
 
     if q.previous and len(viewed) > 1:  # "저번 공지" 인데 최근에 본 공지가 여럿 -> 어느 것인지 묻는다 [AI 추가] 261011
         return None, list(viewed)
-    if current_notice_id:
+    if current_notice_id:  # [AI 추가] 261116 공지 상세(C-02)에서 "어디서 해?" 같은 질문은 여기서 보던 공지로 정해진다 (복지 상세 W-02 는 notice.py 의 # # 4-1.)
         return current_notice_id, []
     if len(shown) == 1:  # 하나만 보여줬으면 "그거" 는 그 공지
         return shown[0]["noticeId"], []

@@ -16,6 +16,7 @@ from app.ai.services.backend_client import (
     current_kiosk_key,
     current_session_token,
 )
+from app.ai.services.notice_service import NOTICE_DETAIL_SCREENS, WELFARE_DETAIL_SCREENS  # [AI 추가] 261116 상세 화면에서 같은 대상 질문이면 화면 그대로
 from app.api.tts import TtsOut, get_speech
 from app.core.config import settings  # [AI 추가] 261012
 from app.core.errors import AppError
@@ -250,7 +251,7 @@ def _spec_intent(selected_agent: str | None, pumasi_intent: str | None, market_i
         return GRAPH_TO_SPEC_INTENT[pumasi_intent]
     if market_intent in GRAPH_TO_SPEC_INTENT:
         return GRAPH_TO_SPEC_INTENT[market_intent]
-    if selected_agent == "village_info" and village_intent in ("NOTICE_BROWSE", "NOTICE_QUESTION", "WELFARE_DETAIL"):  # [AI 수정] 261030
+    if selected_agent == "village_info" and village_intent in ("NOTICE_BROWSE", "NOTICE_QUESTION", "WELFARE_DETAIL", "WELFARE_QUESTION"):  # [AI 수정] 261030 [AI 수정] 261116 복지 상세 질문
         return "info_query"
     if selected_agent == "other":
         return "chat"
@@ -756,6 +757,12 @@ async def chat(
     if action == "OPEN_WELFARE_NOTICE_LIST" and searched_ids is not None:
         screen = "W-03"
     
+    # [AI 추가] 261116 상세 화면(공지 C-02~C-05, 복지 W-02)에 떠 있는 그 공지·사업에 대한 질문이면 화면을 보내지 않는다 (screen null -> 화면·쪽 그대로, 답만 읽음)
+    # 같은 상세로 다시 이동하면 FE 가 화면을 새로 열어서(복지는 다시 읽기) 보던 쪽이 1쪽으로 돌아갔다. 다른 공지·사업이면 지금처럼 그 상세로 이동한다
+    detail_on_screen = (data.screen in NOTICE_DETAIL_SCREENS and action == "SHOW_NOTICE_ANSWER") or (data.screen in WELFARE_DETAIL_SCREENS and action == "SHOW_WELFARE_ANSWER")
+    if detail_on_screen and data.focus_record_id and (notice_id or welfare_program_id) == data.focus_record_id:
+        screen = None
+
     # [AI 추가] 261115 FE 요청(261109 1번) — 「우유 사고 싶어」처럼 공동구매를 연 첫마디에 되묻기만 하면(수량 묻기 등) 화면이 안 정해지므로 D-01 로 보낸다.
     # market_order_missing_info 를 이동표에 넣지 않는 것은 장바구니(D-02)를 보다가 되물을 때도 쓰여서 그때 D-01 로 튀지 않게 하려는 것
     if screen is None and not should_end and market_opened:

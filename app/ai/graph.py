@@ -48,6 +48,7 @@ from app.ai.nodes.member_request import (  # [AI 추가] 261014
 from app.ai.nodes.notice import ( 
     village_info_agent_node, route_village_info, browse_notices_node, question_notice_node,
     welfare_detail_node,  # [AI 추가] 261030
+    welfare_question_node,  # [AI 추가] 261116 복지 상세(W-02) 질문
 )
 from app.ai.nodes.market import (
     market_node, route_after_market,
@@ -139,6 +140,7 @@ builder.add_node("browse_notices", browse_notices_node)
 # 공지 관련 질문
 builder.add_node("question_notice", question_notice_node)
 builder.add_node("welfare_detail", welfare_detail_node)  # 복지 목록에서 번호로 고른 사업 [AI 추가] 261030
+builder.add_node("welfare_question", welfare_question_node)  # 복지 상세(W-02)에서 보는 사업에 대한 질문 [AI 추가] 261116
 
 
 # # 경로당 일상 대화 # #
@@ -342,11 +344,13 @@ builder.add_conditional_edges(
         "NOTICE_BROWSE": "browse_notices",
         "NOTICE_QUESTION": "question_notice",
         "WELFARE_DETAIL": "welfare_detail",  # [AI 추가] 261030
+        "WELFARE_QUESTION": "welfare_question",  # [AI 추가] 261116
     },
 )
 builder.add_edge("browse_notices", END)
 builder.add_edge("question_notice", END)
 builder.add_edge("welfare_detail", END)  # [AI 추가] 261030
+builder.add_edge("welfare_question", END)  # [AI 추가] 261116
 
 
 # # 장터 # #

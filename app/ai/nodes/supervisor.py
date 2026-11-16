@@ -10,7 +10,7 @@ from app.ai.llm import model
 
 from app.ai.keywords import PUMASI_REQUEST_SCREENS
 from app.ai.nodes.market import pause_market_order, is_market_reorder  # [AI 추가] 260929, 261105
-from app.ai.services.notice_service import notice_on_screen, source_on_screen, welfare_on_screen  # [AI 추가] 261029 [AI 수정] 261110 공지·복지 목록 화면
+from app.ai.services.notice_service import notice_on_screen, source_on_screen, welfare_on_screen, welfare_detail_on_screen  # [AI 추가] 261029 [AI 수정] 261110 공지·복지 목록 화면 [AI 수정] 261116 복지 상세 화면
 from app.ai.nodes.kiosk_control import is_paged_screen  # [AI 추가] 261110 페이지가 있는 화면인지
 
 
@@ -96,7 +96,10 @@ SUPERVISOR_ROUTE_CRITERIA = {  # [AI 수정] 261110 페이지가 없는 화면�
         "followup": (
             "새 기능을 요청하지 않고, 지금 쓰고 있는 기능이나 보고 있는 화면 안에서만 뜻이 통하는 후속 발화. "
             "번호·개수·지시어로 고르기, 짧은 대답, 보고 있는 것을 읽거나 다시 보여 달라는 말. "
-            "예: 첫 번째 거, 2개, 언제까지?, 그걸로 해줘, 응, 아니, 됐어, 이거 읽어줘, 다시 보여줘."
+            "예: 첫 번째 거, 2개, 언제까지?, 그걸로 해줘, 응, 아니, 됐어, 이거 읽어줘, 다시 보여줘. "
+            # [AI 추가] 261116 W-02 에서 「뭐 준비할거 있나?」가 other(일상 대화)로 빠져 C-01 로 나갔다 (터치로 연 화면이라 active_flow 도 없었다)
+            "화면(screen)이 공지 상세(C-02·C-03·C-04·C-05)나 복지 상세(W-02)이면 보고 있는 공지·복지 내용을 묻는 말도 followup. "
+            "예: 뭐 준비할 거 있나?, 누가 할 수 있어?, 어디 가면 돼?, 돈 들어?, 이거 나도 되나?, 어떻게 하면 돼?."
         ),
         "village_info": (
             "마을 소식, 공지, 복지, 행사, 건강검진, 지원금, 공동수거 등 마을정보 관련 요청. "
@@ -285,6 +288,8 @@ def supervisor_node(state: AppState):
     # # 에이전트 라우팅 # #
     screen_notice = notice_on_screen(state)  # 화면에 공지가 떠 있으면(터치로 연 공지 포함) 그 공지가 보던 공지다 [AI 추가] 261029
     current_notice_id = screen_notice.get("current_notice_id") or state.get("current_notice_id")  # [AI 수정] 261029
+    # [AI 추가] 261116 복지 상세(W-02)를 보고 있으면 그 사업이 지금 보는 것이다 (분류기에 "하나를 골라 보는 중" 으로 알린다. 예전에 본 공지 ID 보다 먼저)
+    current_notice_id = welfare_detail_on_screen(state) or current_notice_id
     active_flow = state.get("active_flow")
     
     # [AI 추가] 261105 「지난번과 같아요」 같은 짧은 재구매 말은 장터를 아직 안 쓰고 있으면(공동구매 화면에 막 들어옴)
@@ -332,7 +337,8 @@ def supervisor_node(state: AppState):
     # 마을 공지에 대한 후속 발화
     # 다른 기능의(품앗이, 장터 등) 화면에서 화면 조작 등으로 지자체·이장·복지 공지 목록 화면(C-06·C-07·W-01)으로 옮겼을 때 "이거 읽어줘" 같은 발화를 현재 공지 화면에 대한 후속발화(followup)가 되도록. 즉, 화면을 기준으로 작동
     # 진행 중인 기능이 있든 없든 해당 공지 화면에 대한 후속 발화로 본다
-    if route == "followup" and (screen_notice or source_on_screen(state) or welfare_on_screen(state)):  # [AI 수정] 261110 "첫 번째 거", "이거 읽어줘", "그거 신청할래" 같은 말을했고, 현재 화면은 공지일 때
+    # [AI 수정] 261116 복지 상세 화면(W-02)도 포함: "어디서 해?", "서류 뭐 필요해?" 를 그 복지 사업에 대한 질문으로
+    if route == "followup" and (screen_notice or source_on_screen(state) or welfare_on_screen(state) or welfare_detail_on_screen(state)):  # [AI 수정] 261110 "첫 번째 거", "이거 읽어줘", "그거 신청할래" 같은 말을했고, 현재 화면은 공지일 때
         route = "village_info"  # 공지에 대한 기능으로 판단 (공지 화면이니까)
 
     # 2. 종료 의사

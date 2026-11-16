@@ -13,6 +13,7 @@ from app.ai.services.notice_service import (
     source_on_screen,  # [AI 추가] 261107
     visible_on_screen,  # [AI 추가] 261110 지금 쪽에 보이는 공지
     welfare_on_screen,  # [AI 추가] 261110 복지 목록 화면
+    welfare_detail_on_screen,  # [AI 추가] 261116 복지 상세 화면(W-02)
     current_news_items,  # [AI 추가] 261116 통합 검색 결과가 지금 번호 기준인지
     NEWS_GROUP_LABELS, news_page_speech,  # [AI 추가] 261116 통합 검색 결과 분류 제목·쪽 읽기
 )
@@ -27,7 +28,7 @@ from app.ai.nodes.notice_search import (  # 공지 검색
     deadline_first,  # [AI 추가] 261030 복지 목록도 화면(W-01)처럼 마감 임박순
     step_notice,  # [AI 추가] 261011 [AI 수정] 261029
 )
-from app.ai.prompts.prompts_notice import RAG_SYSTEM
+from app.ai.prompts.prompts_notice import RAG_SYSTEM, WELFARE_RAG_SYSTEM  # [AI 수정] 261116 복지 상세 질문
 
 # 흐름 [AI 수정] 261011
 #   village_info: 발화를 NoticeSearchQuery 로 읽는다
@@ -40,7 +41,14 @@ from app.ai.prompts.prompts_notice import RAG_SYSTEM
 def village_info_agent_node(state: AppState):  # 복지 공지 노드
     text = state.get("user_message", "")  # 사용자 발화 메시지
     current_notice_id = state.get("current_notice_id")  # 현재 공지 ID
+    # [AI 추가] 261116 복지 상세(W-02)를 보고 있으면 그 복지 사업이 지금 보는 것이다.
+    # 전에 본 공지(current_notice_id)를 보던 공지로 치면 "어디에서 진행해?" 가 그 공지 질문이 되어 다른 공지 화면(C-02)으로 넘어갔다
+    welfare_program_id = welfare_detail_on_screen(state)
+    if welfare_program_id:
+        current_notice_id = None
     
+    viewing_id = welfare_program_id or current_notice_id  # 지금 보는 공지 하나의 id (공지 또는 복지 사업)
+
     # # 1. 공지 목록 불러오기 # #
     # 받아 둔 목록이 있으면 그대로, 없으면 백엔드에서 최근 20건. 못 불러오면 오류 응답(NOTICE_API_ERROR)을 바로 돌려준다
     # (백엔드가 알려 준 오류는 그 문장 그대로, 연결 실패·시간 초과는 공통 문장 NOTICE_LIST_ERROR)
@@ -57,16 +65,20 @@ def village_info_agent_node(state: AppState):  # 복지 공지 노드
     # # 3-1. Rule-based: 번호·개수·묶음·지시어·상세 항목처럼 유한한 말
     parsed_by = "rule"  # [AI 추가] 261021 로그용: 검색 조건을 무엇으로 읽었는지
 
-    query = parse_notice_rules(text, current_notice_id)  # 사용자가 말한 것을 규칙으로 읽어 검색 조건을 만들고, 못 읽으면 None을 돌려줌.
+    query = parse_notice_rules(text, viewing_id)  # 사용자가 말한 것을 규칙으로 읽어 검색 조건을 만들고, 못 읽으면 None을 돌려줌. [AI 수정] 261116 복지 상세도 보던 것으로
     # [AI 수정] 261115 검색어는 규칙으로 뽑지 않으므로 keyword_rule(규칙 검색어 0건이면 LLM 으로 다시 읽기)을 없앴다
 
     # # 3-2. Jev: 현재 읽고 있던 공지에 대한 말
-    if query is None and current_notice_id:  # Jev: 규칙으로 뽑은게 아님 + 사용자가 보던 공지가 있음 -> 그 공지가 맞는지를 Jev로 판단 [AI 추가] 261011
+    if query is None and viewing_id:  # Jev: 규칙으로 뽑은게 아님 + 사용자가 보던 공지가 있음 -> 그 공지가 맞는지를 Jev로 판단 [AI 추가] 261011 [AI 수정] 261116 복지 상세 포함
         parsed_by = "Jev"  # [AI 추가] 261021 로그용 (Jev로 판단)
-        current_title = next((n.get("title") for n in shown + notice_list if n["noticeId"] == current_notice_id), None)  # 보던 공지의 제목을 찾아 Jev에 제공
+        if welfare_program_id:  # 보던 복지 사업의 제목 (앞서 보여준 복지 목록·통합 검색 결과에서) [AI 추가] 261116
+            current_title = welfare_title_in_context(notice_context, welfare_program_id)
+        else:  # 보던 지자체 및 마을이장 공지의 제목
+            current_title = next((n.get("title") for n in shown + notice_list if n["noticeId"] == current_notice_id), None)  # 보던 공지의 제목을 찾아 Jev에 제공
+        
         query = classify_current_followup(text, current_title)  # 사용자가 보던 공지가 맞음 -> 현 공지 다시 보기, 예전 공지, 질문, 이전/다음 공지 이동. 아니면 None)
 
-     # # 3-3. LLM: 나머지 경우 (공지 목록은 보내지 않는다)
+    # # 3-3. LLM: 나머지 경우 (공지 목록은 보내지 않는다)
     if query is None:  # [AI 추가] 261021 rule-based도 Jev로도 판단이 어려울 경우 LLM으로 판단
         parsed_by = "LLM"  # LLM: rule-based도 Jev로도 판단이 어려울 경우
         query = parse_notice_query(text)
@@ -79,8 +91,21 @@ def village_info_agent_node(state: AppState):  # 복지 공지 노드
     if query.intent == "UNCLEAR":  # "내가 말 안 했어" -> 목록·보던 공지를 바꾸지 않고 다시 묻는다
         # 질문이 아니지만 NOTICE_QUESTION 으로 보낸다: question_notice 맨 앞(# # 1. 잘못 들어온 말)에서 NOTICE_UNCLEAR_MESSAGE 로 다시 묻고 끝난다
         # UNCLEAR 가 없을 땐 LLM 이 BROWSE 로 끼워 맞춰 전체 목록을 읽고 보여준 목록(items)까지 바꿨다 (scenario_results 261011_165452, notice_exception_078)
-        return {**update, "village_intent": "NOTICE_QUESTION",
-                "notice_context": {**notice_context, "query": query.model_dump()}}
+        return {
+            **update, "village_intent": "NOTICE_QUESTION",
+            "notice_context": {**notice_context, "query": query.model_dump()}
+        }
+
+    # # 4-1. 복지 상세(W-02)에서 보는 사업에 대한 말 ("어디에서 진행해?", "서류 뭐 필요해?", "다시 읽어줘") # # [AI 추가] 261116
+    # 번호·이름·이전/다음·다른 분류를 말했으면 다른 것을 찾는 말이다 -> 아래 공지·복지 흐름 그대로
+    # 마을이장·지자체 공지(C-02)에서 같은 일을 하는 곳: # # 7. 의 resolve_notice_target 마지막 분기 (다른 것을 가리키는 말이 없으면 보던 공지 current_notice_id)
+    # 복지는 7. 이 공지 목록·noticeId 기준이라 복지 사업 ID 를 넣을 수 없어서 여기 따로 둔다
+    if welfare_program_id and about_viewed_item(query):
+        return {
+            **update,
+            "village_intent": "WELFARE_QUESTION",
+            "notice_context": {**notice_context, "query": query.model_dump(), "welfare_target": welfare_program_id},
+        }
 
     # # 5. 이전·다음 공지로 이동 ("다음 공지", "그 전 거") # # [AI 추가] 261011
     if query.step:  # 게시 순서로 앞뒤 공지 (LLM 없이 게시일 순서로 찾는다)
@@ -189,6 +214,9 @@ def village_info_agent_node(state: AppState):  # 복지 공지 노드
         notice_context.pop("news_items", None)  # [AI 추가] 261116 출처 목록으로 셌으니 통합 목록은 번호 기준이 아니다
 
     # # 7. (키워드 검색하는 곳) 공지 하나 가리키기·묻기 (REFERENCE·QUESTION): 번호·이름·지시어로 대상 공지 찾기 # #
+    # [AI 추가] 261116 마을이장·지자체 공지 상세(C-02)에서 "어디서 해?" 같은 질문도 여기서 처리한다:
+    # 번호·이름·"저번 공지" 가 없으면 resolve_notice_target 이 보던 공지(current_notice_id)를 돌려준다 (notice_search.py 의 마지막 분기)
+    # 복지 상세(W-02)에서 같은 일을 하는 곳은 # # 4-1. (복지 사업 ID 라서 여기를 거치지 않는다)
     if query.intent != "BROWSE":
         target, candidates = resolve_notice_target(query, shown, notice_list, current_notice_id, notice_context.get("viewed", []))
         named = query.include_keywords or query.exclude_keywords  # 이름("보청기 거")으로 가리켰는지
@@ -362,6 +390,79 @@ def welfare_answer(program: dict, context: dict) -> dict:  # 복지 사업 하�
         "current_welfare_program_id": program["programId"],
         "notice_context": context,
     }
+
+
+# # WELFARE_QUESTION : 복지 상세(W-02)에서 보고 있는 복지 사업에 대한 질문 # # [AI 추가] 261116
+# 공지 질문(question_notice)과 같은 방식: 상세를 다시 불러와서
+#   다시 읽어 달라는 말(REFERENCE) -> read_sentences / 질문 -> RAG LLM (상세 항목 질문도)
+# 복지는 공지 API 가 아니라 복지 API(GET /welfare-programs/{id})를 본다
+WELFARE_NOT_FOUND = "해당 복지 사업을 찾지 못했어요."
+
+def about_viewed_item(q: NoticeSearchQuery) -> bool:  # 지금 보는 것 하나에 대한 말인가 (다른 것을 번호·이름·순서·분류로 찾는 말이 아님)
+    return (
+        q.intent in ("QUESTION", "REFERENCE")
+        and not (q.ordinal or q.step or q.previous or q.source or q.include_keywords or q.exclude_keywords)
+        and q.category in (None, "WELFARE")
+    )
+
+def welfare_title_in_context(notice_context: dict, program_id: str) -> Optional[str]:  # 앞서 보여준 복지 목록·통합 검색 결과에서 그 사업 제목. 없으면 None
+    for p in notice_context.get("welfare_items") or []:
+        if p.get("programId") == program_id:
+            return p.get("title")
+    for item in notice_context.get("news_items") or []:
+        if item.get("type") == "WELFARE" and item.get("id") == program_id:
+            return (item.get("data") or {}).get("title")
+    return None
+
+def spoken_day(value: str) -> str:  # "2026-02-28" -> "2026년 2월 28일". 날짜가 아니면 그대로
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:T[\d:.+-]+)?", value) and (day := valid_day(value)):
+        y, m, d = map(int, day.split("-"))
+        return f"{y}년 {m}월 {d}일"
+    return value
+
+def ask_welfare_question(program: dict, question: str) -> str:  # 복지 사업 상세를 근거로 답 (RAG LLM)
+    print("[복지 질문] 복지 사업 내용을 보고 질문에 대한 답 (LLM)")
+    evidence = {k: v for k, v in program.items() if k != "readSentences"}  # 읽기용 문장은 원문 항목과 겹친다
+    answer = model.invoke([
+        {"role": "system", "content": WELFARE_RAG_SYSTEM},
+        {
+            "role": "user",
+            "content": (
+                f"현재 선택된 복지 사업:\n{json.dumps(evidence, ensure_ascii=False, indent=2)}\n\n"
+                f"사용자 질문:\n{question}"
+            ),
+        },
+    ])
+    return answer.content
+
+def welfare_question_node(state: AppState):  # 복지 상세 질문 노드
+    notice_context = state.get("notice_context") or {}
+    q = NoticeSearchQuery(**(notice_context.get("query") or {"intent": "QUESTION"}))
+    context = without_turn_keys(notice_context)
+    program_id = notice_context.get("welfare_target")
+    question = state.get("question") or state.get("user_message", "")
+
+    # 1. 상세 다시 불러오기 (공지처럼 화면에 띄운 그 사업을 다시 본다)
+    try:
+        program = fetch_welfare_programs(state.get("session_id"), state.get("session_token"), program_id=program_id)
+    except BackendUserError as e:
+        return {"response": e.message, "action": "NOTICE_API_ERROR"}
+    except requests.RequestException:
+        return {"response": WELFARE_LIST_ERROR, "action": "NOTICE_API_ERROR"}
+
+    if program is None:  # 지워졌거나 게시가 끝남 -> 화면은 옮기지 않는다 (WELFARE_NOT_IN_LIST 는 ACTION_SCREEN_MAP 에 없음 -> screen null)
+        return {"action": "WELFARE_NOT_IN_LIST", "response": WELFARE_NOT_FOUND, "notice_context": context}
+
+    # 2. 다시 읽어 달라는 말 -> 처음 열었을 때처럼 read_sentences
+    if q.intent == "REFERENCE" and not q.field:
+        return welfare_answer(program, context)
+
+    # 3. 질문 -> RAG LLM 이 복지 사업 상세를 근거로 대화하듯 답한다 ("네. 경영체에 등록된 임산물 생산자가 신청할 수 있어요.")
+    # [AI 수정] 261116 항목 값을 그대로 읽으면("대상: ...") 공지 답과 말투가 달라서 항목 질문도 LLM 이 답한다
+    answer = ask_welfare_question(program, question)
+
+    # 화면은 그대로 복지 상세(W-02), 같은 사업 (SHOW_WELFARE_ANSWER + focus_record_id)
+    return {**welfare_answer(program, context), "response": answer}
 
 # # 통합 검색 (FE-F09 (가)안): 지자체·마을이장·복지를 함께 찾아 한 목록으로 # # [AI 추가] 261116
 # 분류를 정하지 않은 화면(공지 메인 C-01·첫 화면 A-05 등)에서 검색어로 찾으면 여기로 온다.
@@ -627,9 +728,7 @@ def notice_field_answer(notice: dict, field: str) -> Optional[str]:  # [AI 수�
     if not value or NOTICE_FIELD_PLACEHOLDER_RE.search(value):
         return None
 
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:T[\d:.]+)?", value) and (day := valid_day(value)):
-        y, m, d = map(int, day.split("-"))
-        value = f"{y}년 {m}월 {d}일"
+    value = spoken_day(value)  # [AI 수정] 261116 복지 상세 답과 같은 함수
 
     if len(value) > NOTICE_FIELD_ANSWER_MAX_LEN:
         value = value[:NOTICE_FIELD_ANSWER_MAX_LEN].rstrip() + "..."
