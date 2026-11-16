@@ -9,7 +9,7 @@ from app.ai.state import AppState
 # 장터·품앗이 목록은 FE 가 page_count 를 보내면 그대로 따라간다
 # [AI 추가] 261112 D-01 은 PAGED_LIST_SCREENS 에 넣지 않는다: 분류 고르기 단계에는 쪽이 없으므로, 상품 목록을 보일 때만 FE 가 page_count 를 보내는 것으로 판단한다
 #   ("더 많은 물건 없어?" -> 상품 목록이면 next_page, 분류 고르기 단계면 market)
-PAGED_LIST_SCREENS = {"C-06", "C-07", "W-01"}  # 화면에서 page_count를 보내지 않을 때 쓰는 예비 목록
+PAGED_LIST_SCREENS = {"C-06", "C-07", "W-01", "W-03"}  # 화면에서 page_count를 보내지 않을 때 쓰는 예비 목록 [AI 수정] 261116 W-03 복지 검색 결과
 PAGE_EDGE_MESSAGES = {  # 더 넘길 쪽이 없을 때 (이때는 화면에 명령을 보내지 않는다)
     "next_page": "마지막 쪽이에요.",
     "prev_page": "첫 쪽이에요.",

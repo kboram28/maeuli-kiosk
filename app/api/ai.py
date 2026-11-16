@@ -91,6 +91,7 @@ ACTION_SCREEN_MAP = {
     "OPEN_LOCAL_GOV_NOTICE_LIST": "C-06",  # [AI 추가] 261022 지자체 소식
     "OPEN_VILLAGE_HEAD_NOTICE_LIST": "C-07",  # [AI 추가] 261022 마을이장 공지
     "OPEN_WELFARE_NOTICE_LIST": "W-01",  # [AI 추가] 261022 복지 소식
+    # [AI 추가] 261116 WELFARE_NOT_IN_LIST·NOTICE_NOT_IN_LIST(목록에 없는 번호)는 일부러 넣지 않는다 -> screen null, 화면은 보던 목록(W-03·C-08 등)에서 빠져나가지 않도록
     "SHOW_WELFARE_ANSWER": "W-02",  # [AI 추가] 261030 번호로 고른 복지 사업 상세. 어느 사업인지는 focus_record_id
     
     # # 품앗이 # #

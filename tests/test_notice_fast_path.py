@@ -402,7 +402,7 @@ def test_ordinal_out_of_range_fails_selection(kiosk):
     kiosk.say("이장님 공지 보여줘")
     out = kiosk.say("백 번째 거")
     assert kiosk.parser.calls == 0
-    assert out["action"] == "ASK_NOTICE_SELECTION"
+    assert out["action"] == "NOTICE_NOT_IN_LIST" and out["response"] == nt.NOTICE_NOT_IN_LIST  # [AI 수정] 261116 화면 이동 없는 action
 
 
 # ── 보던 공지에 대한 말: 규칙 목록에 없어도 Jev 로 (GPT 파서 없이) [AI 추가] 261011 ──
@@ -720,7 +720,7 @@ def test_welfare_number_without_list(kiosk, welfare):  # 터치로 W-01 을 열�
 def test_welfare_number_out_of_range(kiosk, welfare):
     kiosk.say("복지 공지 보여줘")
     out = kiosk.say("9번")
-    assert out["action"] == "OPEN_WELFARE_NOTICE_LIST" and out["response"] == nt.WELFARE_NOT_IN_LIST
+    assert out["action"] == "WELFARE_NOT_IN_LIST" and out["response"] == nt.WELFARE_NOT_IN_LIST  # [AI 수정] 261116 화면 이동 없는 action
 
 
 def test_notice_list_after_welfare_list_takes_numbers(kiosk, welfare):  # 복지 목록 뒤에 공지 목록을 보면 번호는 공지 기준

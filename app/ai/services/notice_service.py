@@ -69,9 +69,10 @@ def source_on_screen(state: AppState) -> Optional[str]:  # 지금 화면이 출�
     return SCREEN_NOTICE_SOURCE.get((state.get("screen_context") or {}).get("screen"))
 
 # [AI 추가] 261110 복지 목록 화면. 터치로 연 화면도 "첫 번째 거"를 그 화면(지금 쪽) 순서로 센다
-WELFARE_LIST_SCREEN = "W-01"
-def welfare_on_screen(state: AppState) -> bool:  # 지금 화면이 복지 목록이면 True [AI 추가] 261110
-    return (state.get("screen_context") or {}).get("screen") == WELFARE_LIST_SCREEN
+# [AI 수정] 261116 복지 검색 결과 화면(W-03)도 복지 목록으로 본다
+WELFARE_LIST_SCREENS = {"W-01", "W-03"}  # 복지 목록 · 복지 검색 결과
+def welfare_on_screen(state: AppState) -> bool:  # 지금 화면이 복지 목록(검색 결과 포함)이면 True
+    return (state.get("screen_context") or {}).get("screen") in WELFARE_LIST_SCREENS
 
 
 def without_turn_keys(notice_context: Optional[dict]) -> dict:  # notice_context 에서 이번 턴에만 쓰는 값(NOTICE_TURN_KEYS)을 뺀 사본
