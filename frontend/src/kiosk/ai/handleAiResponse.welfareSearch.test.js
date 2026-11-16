@@ -118,4 +118,25 @@ describe('AI 복지 검색 결과', () => {
   it('W-03 은 조종 창을 주황색으로 칠하지 않는다', () => {
     expect(aiResponseNeedsLook({ action: 'OPEN_WELFARE_NOTICE_LIST', screen: 'W-03' })).toBe(false);
   });
+
+  // 11/16 FE-F09 A안 — 목록 밖 번호는 검색 결과·쪽을 그대로 두고 번호만 다시 묻는다
+  it('W-03 에서 「목록에 없는 번호」 답(화면 없음)이 오면 W-03 에 그대로 있고 검색 결과도 다시 읽지 않는다', async () => {
+    goToScreen('W-03');
+    saveWelfareSearch({ ids: ['p-1', 'p-2', 'p-3', 'p-4', 'p-5', 'p-6'], keywords: ['돌봄'] });
+    const refresh = vi.fn(); // 다시 읽으면 쪽이 1쪽으로 돌아갈 수 있어 신호가 없어야 한다
+    window.addEventListener('kiosk-welfare-search-refresh', refresh);
+    const moved = await handleAiResponse({
+      action: 'WELFARE_NOT_IN_LIST',
+      response: '말씀하신 번호의 복지 사업이 목록에 없어요. 번호를 다시 말씀해 주세요.',
+    }, { fromAi: true });
+    window.removeEventListener('kiosk-welfare-search-refresh', refresh);
+    expect(moved).toBeNull();
+    expect(getScreenFromUrl()).toBe('W-03');
+    expect(refresh).not.toHaveBeenCalled();
+    expect(readWelfareSearch().ids).toEqual(['p-1', 'p-2', 'p-3', 'p-4', 'p-5', 'p-6']);
+  });
+
+  it('「목록에 없는 번호」 답은 조종 창을 주황색으로 칠하지 않는다', () => {
+    expect(aiResponseNeedsLook({ action: 'WELFARE_NOT_IN_LIST' })).toBe(false);
+  });
 });

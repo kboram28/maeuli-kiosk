@@ -33,7 +33,22 @@ describe('AI 에 보내는 지금 화면', () => {
     clearVisibleList('C-06');
     clearVisibleList('C-07');
     clearVisibleList('W-01');
+    clearVisibleList('W-03');
     clearDetailPages('W-02');
+  });
+
+  // 11/16 FE-F09 A안 — W-03 도 지금 쪽 항목을 보낸다
+  it('복지 검색 결과(W-03)는 지금 쪽 programId·쪽 번호(0부터)를 위→아래 순서로 보낸다', () => {
+    setVisibleList({ screen: 'W-03', ids: ['p-4', 'p-5', 'p-6'], page: 1, pageCount: 2 });
+    expect(currentScreenContext('W-03')).toEqual({
+      screen: 'W-03', focusRecordId: null, focusVersionNo: null,
+      visibleIds: ['p-4', 'p-5', 'p-6'], page: 1, pageCount: 2,
+    });
+  });
+
+  it('W-03 에 등록한 쪽 항목은 W-01 요청에 싣지 않는다', () => {
+    setVisibleList({ screen: 'W-03', ids: ['p-4'], page: 1, pageCount: 2 });
+    expect(currentScreenContext('W-01')).toEqual({ screen: 'W-01', focusRecordId: null, focusVersionNo: null, ...emptyList });
   });
 
   it('목록 화면(C-06·C-07)은 화면 코드만 보낸다 — 남아 있던 공지 ID 는 싣지 않는다', () => {
