@@ -40,7 +40,7 @@ items 는 비우고 wants_search=true 로 한다.
 
 사용자가 상품 이름도 번호도 말하지 않고 수량(단위 포함)만 말하면
 ("한 묶음 주문해줘", "두 개 줘", "하나 더")
-'주문해줘' 로 끝나도 주문 확정이 아니다. items 는 비우고 wants_checkout=false 로 하고,
+'주문해줘' 로 끝나도 주문 확정이 아니다. items 는 비우고 wants_confirm=false 로 하고,
 missing_product_quantity 에 들은 수량을 그대로 넣는다 ("한 묶음", "두 개", "하나").
 '수량을 아직 말하지 않은 상품' 에 quantity_without_product 가 있으면 앞에서 수량만 먼저 들은 것이다.
 이번에 상품만 말하면 ("생수") 그 수량을 숫자로 바꿔 quantity 로 쓴다.
@@ -48,8 +48,8 @@ missing_product_quantity 에 들은 수량을 그대로 넣는다 ("한 묶음",
 
 사용자가 상품을 말하지 않고 장바구니에 담은 것을 주문·확정하겠다고 하면
 ("주문할게", "이대로 주문해줘", "담은 거 주문 확정해줘", "다 골랐어 주문해", "이걸로 할게")
-items 는 비우고 wants_checkout=true 로 한다.
-상품 이름을 함께 말하면 ("생수 한 묶음 주문해줘") 주문 확정이 아니라 담기이므로 items 에 넣고 wants_checkout=false 로 한다.
+items 는 비우고 wants_confirm=true 로 한다.
+상품 이름을 함께 말하면 ("생수 한 묶음 주문해줘") 주문 확정이 아니라 담기이므로 items 에 넣고 wants_confirm=false 로 한다.
 """  # [AI 수정] 261028
 
 # "라면 있어?", "세제 종류만 보여줘", "생활용품만" 처럼 말하면 상품 목록을 추려서 보여준다.
