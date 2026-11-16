@@ -151,4 +151,43 @@ describe('공지 검색 결과 화면', () => {
     expect(getScreenFromUrl()).toBe('C-02');
     expect(kioskBackTarget('C-02')).toBe('C-08');
   });
+
+  // 11/16 FE-F09 — PM 8002 검수 항목: 상세에서 돌아올 때 보던 결과와 쪽 유지
+  async function remount() {
+    act(() => { root.unmount(); });
+    root = createRoot(host);
+    await show();
+  }
+
+  it('2쪽에서 상세를 열고 돌아오면 다시 2쪽이고, 2쪽 visible_ids 를 보낸다', async () => {
+    saveNoticeSearch({ ids: ['n-late', 'n-soon', 'n-mid', 'n-last'], keywords: ['마을회관'] });
+    await show();
+    await press('다음');
+    expect(document.body.textContent).toContain('2 / 2쪽');
+    await press('맨끝'); // 상세(C-02)로 간다 — 검색 화면은 내려간다
+    expect(getScreenFromUrl()).toBe('C-02');
+    await remount(); // [뒤로] 로 C-08 이 다시 열린 것과 같다
+    expect(document.body.textContent).toContain('2 / 2쪽');
+    expect(document.querySelector('.photo-notice-rows').textContent).toContain('맨끝');
+    expect(currentScreenContext('C-08').visibleIds).toEqual(['n-last']);
+    expect(currentScreenContext('C-08').page).toBe(1);
+  });
+
+  it('새 검색이 오면 보던 쪽을 쓰지 않고 1쪽부터 보인다', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    saveNoticeSearch({ ids: ['n-late', 'n-soon', 'n-mid', 'n-last'], keywords: ['마을회관'] });
+    await show();
+    await press('다음');
+    expect(document.body.textContent).toContain('2 / 2쪽');
+    now.mockReturnValue(2000); // 다른 시각에 저장한 새 검색
+    saveNoticeSearch({ ids: ['n-late', 'n-soon', 'n-mid', 'n-last'], keywords: ['회관'] });
+    await remount();
+    expect(document.body.textContent).toContain('1 / 2쪽');
+  });
+
+  it('번호 동그라미는 AI 번호 규칙이 정해지기 전까지 꺼져 있다', async () => {
+    saveNoticeSearch({ ids: ['n-late', 'n-soon'], keywords: ['마을회관'] });
+    await show();
+    expect(document.querySelector('.photo-notice-no')).toBeNull();
+  });
 });

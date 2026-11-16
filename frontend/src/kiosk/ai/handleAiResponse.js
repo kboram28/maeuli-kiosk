@@ -2,7 +2,7 @@
 // 듣기(voice)와 화면 컴포넌트는 가져오지 않는다. 이동에 필요한 흐름만 쓴다.
 import { RECRUIT_STEPS } from '../../recruitSteps';
 import { goIfMember, isMember, openIdentityHere } from '../../guestAccess';
-import { saveNoticeSearch } from '../notice/noticeSearch'; // 왜(11/10): 검색으로 읽어 준 공지 ID를 화면에 넘긴다
+import { saveNewsSearch, saveNoticeSearch } from '../notice/noticeSearch'; // 왜(11/10): 검색으로 읽어 준 공지 ID를 화면에 넘긴다 · 11/16 통합 검색
 import { saveWelfareSearch } from '../welfare/welfareSearch'; // 왜(11/16): 복지 검색 ID는 공지 검색과 다른 저장에 둔다
 import { HELP_DRAFT_KEY, HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_RETURN_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY, WELFARE_RETURN_KEY } from '../../kioskSession';
 import { goToScreen, getScreenFromUrl, resolveScreen } from '../../screenFlow';
@@ -44,6 +44,19 @@ const HISTORY_ACTIONS = [
 const MY_INFO_PANELS = { OPEN_MY_APPLICATIONS: 'history', OPEN_SAVED_NEWS: 'welfare' };
 
 // 클라이언트는 아직 snake_case 다. camelCase 가 오면 그것도 읽는다.
+// 왜(11/16 FE-F09): 검색 결과에서 연 상세에서 다시 「N번」으로 다른 상세를 열어도 [뒤로]는 그 검색 결과여야 한다.
+//   지금 검색 결과 화면이면 그 화면, 검색 결과에서 연 상세면 그 상세가 적어 둔 검색 결과. 아니면 null.
+function searchReturnScreen() {
+  const now = getScreenFromUrl();
+  if (now === 'C-08' || now === 'W-03') return now;
+  if (now === 'C-02' && window.sessionStorage.getItem(NOTICE_RETURN_KEY) === 'C-08') return 'C-08';
+  if (now === 'W-02') {
+    const back = window.sessionStorage.getItem(WELFARE_RETURN_KEY);
+    if (back === 'W-03' || back === 'C-08') return back;
+  }
+  return null;
+}
+
 function field(res, camel) {
   if (res?.[camel] != null && res[camel] !== '') return res[camel];
   const snake = camel.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
@@ -288,6 +301,19 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
     return openMine('recruit', audio, { id: field(res, 'helpRequestId') });
   }
 
+  // 왜(11/16 FE-F09 (가)안 · AI 0696d1a): 세 분류 통합 검색 — searched_items 가 오면(빈 배열 포함) C-08 통합 결과.
+  //   이때 searched_ids 는 null 이다. 배열 순서가 곧 화면 번호라 Front 는 다시 정렬하지 않는다.
+  const newsItems = field(res, 'searchedItems');
+  if (Array.isArray(newsItems)) {
+    saveNewsSearch({ items: newsItems, keywords: field(res, 'searchedKeywords') || [] });
+    if (getScreenFromUrl() === 'C-08') {
+      window.dispatchEvent(new Event('kiosk-notice-search-refresh')); // 왜: 이미 C-08 이면 다시 읽기만 한다 (새 검색이라 1쪽부터)
+      return 'C-08';
+    }
+    aiGo('C-08', audio);
+    return getScreenFromUrl();
+  }
+
   // 왜(11/10): 화면을 고르기 전에 검색 결과 ID를 저장한다. null 이면 지난 저장을 그대로 둔다.
   const searched = field(res, 'searchedIds');
   if (Array.isArray(searched)) {
@@ -336,7 +362,8 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
     if (noticeId && versionNo) {
       // 왜(11/10): 말로 연 상세도 [뒤로] 갈 곳을 버튼과 같게 정한다.
       //   검색 결과(C-08)에서 열었으면 C-08 로, 그 밖에서 열었으면 지난 표시를 지워 C-01 로 (남아 있으면 엉뚱하게 C-08 로 갔다)
-      if (getScreenFromUrl() === 'C-08') window.sessionStorage.setItem(NOTICE_RETURN_KEY, 'C-08');
+      //   (11/16 FE-F09) 검색 결과에서 연 상세(C-02·W-02)에서 다시 번호로 열어도 C-08 로 돌아간다
+      if (searchReturnScreen() === 'C-08') window.sessionStorage.setItem(NOTICE_RETURN_KEY, 'C-08');
       else window.sessionStorage.removeItem(NOTICE_RETURN_KEY);
       window.sessionStorage.setItem(NOTICE_ID_KEY, String(noticeId));
       window.sessionStorage.setItem(NOTICE_VERSION_KEY, String(versionNo));
@@ -347,13 +374,16 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
   if (target === 'W-02') {
     const programId = field(res, 'focusRecordId');
     if (!programId) {
-      // 왜(11/16): 검색 결과(W-03)에 있는데 사업 ID가 없으면 복지 목록으로 빼지 않는다
+      // 왜(11/16): 검색 결과(W-03·통합 C-08)에 있는데 사업 ID가 없으면 복지 목록으로 빼지 않는다
       if (getScreenFromUrl() === 'W-03' && window.sessionStorage.getItem(WELFARE_RETURN_KEY) === 'W-03') return 'W-03';
+      if (getScreenFromUrl() === 'C-08') return 'C-08';
       aiGo('W-01', audio);
       return getScreenFromUrl();
     }
     // 왜(11/16): 말로 연 상세도 [뒤로] 갈 곳을 버튼과 같게. W-03 에서 열었으면 W-03, 아니면 지난 표시를 지운다 (공지 C-08 과 같음)
-    if (getScreenFromUrl() === 'W-03') window.sessionStorage.setItem(WELFARE_RETURN_KEY, 'W-03');
+    //   (11/16 FE-F09) 통합 검색(C-08)에서 연 복지 상세는 C-08 로. 상세에서 다시 번호로 열어도 같은 검색 결과로
+    const searchBack = searchReturnScreen();
+    if (searchBack === 'W-03' || searchBack === 'C-08') window.sessionStorage.setItem(WELFARE_RETURN_KEY, searchBack);
     else window.sessionStorage.removeItem(WELFARE_RETURN_KEY);
     window.sessionStorage.setItem(WELFARE_ID_KEY, String(programId));
     if (getScreenFromUrl() === 'W-02') {

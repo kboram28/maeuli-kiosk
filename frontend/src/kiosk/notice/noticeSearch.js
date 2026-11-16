@@ -3,6 +3,7 @@
 // 새 searched_ids 가 오면 덮어쓰고, 이용 종료 때 resetKiosk 의 sessionStorage.clear() 로 지워진다.
 import { NOTICE_SEARCH_KEY } from '../../kioskSession';
 import { getNotices } from '../../api/kiosk';
+import { loadWelfareByIds } from '../welfare/welfareSearch';
 
 const MAX_PAGES = 10; // 왜(11/10): next_cursor 가 계속 와도 목록 조회가 무한히 돌지 않게 막는다
 
@@ -60,4 +61,54 @@ export async function loadNoticesByIds(ids, fetchPage = getNotices) {
     if (!cursor) break; // 왜(11/10): 다음 쪽이 없으면 멈춘다
   }
   return wanted.map((id) => found.get(id)).filter(Boolean); // 왜(11/10): 게시가 끝난 공지는 목록과 같이 빼고, 남은 순서는 그대로 둔다
+}
+
+// ═══ 11/16 FE-F09 (가)안 — 세 분류 통합 검색 결과(AI OPEN_NEWS_SEARCH_RESULT · searched_items) ═══
+// AI 회신(11/16, 커밋 0696d1a): searched_items: [{ type, id }] · 배열 순서(지자체 → 마을이장 → 복지)가 곧 화면 번호.
+//   0건이면 [] · 이때 searched_ids 는 null · searched_keywords 는 함께 온다.
+
+/** AI 가 보내는 분류 값 → 화면 분류 제목 */
+export const NEWS_TYPE_LABEL = {
+  LOCAL_GOV: '지자체 공지',
+  VILLAGE_HEAD: '마을이장 공지',
+  WELFARE: '복지 소식',
+};
+
+/** 통합 검색 결과를 저장한다. 공지 검색과 같은 칸(NOTICE_SEARCH_KEY)에 items 를 더해 둔다 — C-08 이 같은 화면이라서 */
+export function saveNewsSearch({ items, keywords } = {}) {
+  if (!Array.isArray(items)) return; // 왜: null 이면 지난 검색을 그대로 둔다
+  const seen = new Set();
+  const list = [];
+  for (const raw of items) {
+    const type = String(raw?.type || '');
+    const id = raw?.id == null ? '' : String(raw.id);
+    if (!NEWS_TYPE_LABEL[type] || !id) continue; // 왜: 모르는 분류·빈 ID 는 번호를 매기지 않는다
+    const key = `${type}:${id}`;
+    if (seen.has(key)) continue; // 왜: 같은 항목이 두 번 오면 첫 자리만
+    seen.add(key);
+    list.push({ type, id });
+  }
+  const words = (Array.isArray(keywords) ? keywords : []).map(String);
+  const payload = { ids: list.map((item) => item.id), items: list, keywords: words, savedAt: Date.now() };
+  window.sessionStorage.setItem(NOTICE_SEARCH_KEY, JSON.stringify(payload)); // 왜: 빈 배열도 「검색 0건」으로 덮어쓴다
+}
+
+/**
+ * 통합 검색 항목을 공지·복지 API 에서 찾아 저장 순서 그대로 돌려준다.
+ * 못 찾은 항목(게시 끝·내려간 사업)은 빼고 남은 순서로 번호를 매긴다 — AI 도 화면 번호(visible_items.no)를 따른다.
+ * @returns {Promise<{ type: string, id: string, item: object }[]>}
+ */
+export async function loadNewsByItems(items, { fetchNotices = getNotices, fetchWelfare } = {}) {
+  const list = Array.isArray(items) ? items : [];
+  const noticeIds = list.filter((row) => row.type !== 'WELFARE').map((row) => row.id);
+  const welfareIds = list.filter((row) => row.type === 'WELFARE').map((row) => row.id);
+  const [notices, programs] = await Promise.all([
+    noticeIds.length ? loadNoticesByIds(noticeIds, fetchNotices) : [],
+    welfareIds.length ? (fetchWelfare ? loadWelfareByIds(welfareIds, fetchWelfare) : loadWelfareByIds(welfareIds)) : [],
+  ]);
+  const noticeById = new Map(notices.map((item) => [String(item.notice_id), item]));
+  const programById = new Map(programs.map((item) => [String(item.program_id), item]));
+  return list
+    .map((row) => ({ ...row, item: row.type === 'WELFARE' ? programById.get(row.id) : noticeById.get(row.id) }))
+    .filter((row) => row.item);
 }

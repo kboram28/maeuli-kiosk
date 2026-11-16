@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getNotices, getWelfarePrograms } from '../api/kiosk';
 import { goIfMember, isMember } from '../guestAccess';
-import { NOTICE_ID_KEY, NOTICE_RETURN_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../kioskSession';
+import { NOTICE_ID_KEY, NOTICE_RETURN_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY, WELFARE_RETURN_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import { useSpokenLines } from '../kiosk/speech/announce';
@@ -13,9 +13,11 @@ import { toKoreanDate, weekdayShort } from '../helpFormat';
 import HelpPress from './HelpPress';
 import PackedRows from './PackedRows';
 import { clearVisibleList, setVisibleList } from '../kiosk/ai/screenContext';
+import { SEARCH_ROW_NUMBERS, readSearchPage, saveSearchPage } from '../kiosk/search/searchPage'; // 왜(11/16 FE-F09): 상세 갔다 오면 보던 쪽 · 번호 동그라미
 import { PAGE_TURN, on } from '../kiosk/events'; // 왜(11/11): 말로 한 쪽 넘김은 [이전]/[다음]과 같은 setPage
 import { logger } from '../logging';
-import { loadNoticesByIds, readNoticeSearch } from '../kiosk/notice/noticeSearch'; // 왜(11/10): 검색 결과는 저장한 ID 순서대로 불러온다
+import { NEWS_TYPE_LABEL, loadNewsByItems, loadNoticesByIds, readNoticeSearch } from '../kiosk/notice/noticeSearch'; // 왜(11/10): 검색 결과는 저장한 ID 순서대로 불러온다 · 11/16 통합 검색
+import { welfareMeta } from './WelfareScreen'; // 왜(11/16 FE-F09): 통합 검색의 복지 줄도 「신청 마감」 줄
 // RUN007 마을소식 세 갈래 타일 아이콘 (224) · RUN053/054/064 분류 심볼 (154) · 목록 줄 문서 심볼 (88×96)
 import tileOffice from '../assets/photo/tile-office.svg';
 import tileVillage from '../assets/photo/tile-village.svg';
@@ -123,17 +125,19 @@ function searchMeta(item) {
   );
 }
 
-function NoticeRow({ title, meta, locked, onActivate }) {
+function NoticeRow({ title, meta, locked, no = null, onActivate }) {
   const { pressed, handlers } = usePressFeedback(onActivate);
 
   return (
     <button
       type="button"
-      className={`photo-notice-row is-line${pressed ? ' is-pressed' : ''}`}
+      className={`photo-notice-row is-line${no != null ? ' has-no' : ''}${pressed ? ' is-pressed' : ''}`}
       data-geometry-lock
       aria-busy={pressed || undefined}
       {...handlers}
     >
+      {/* 왜(11/16 FE-F09 (가)안): 검색 결과 번호 동그라미 — AI 가 읽는 번호와 같은 전체 번호 (SEARCH_ROW_NUMBERS 가 켜졌을 때만) */}
+      {no != null ? <span className="photo-notice-no">{no}</span> : null}
       <span className="photo-notice-copy">
         <AccessibleText as="span">{title}</AccessibleText>
         <AccessibleText as="span" className="photo-notice-meta">{meta}</AccessibleText>
@@ -201,15 +205,16 @@ function NewsTile({ icon, label, caption, onActivate }) {
   );
 }
 
-function SearchEmpty({ keywords }) {
+function SearchEmpty({ keywords, news = false }) {
+  const what = news ? '소식은' : '공지는'; // 왜(11/16 FE-F09): 통합 검색은 지자체·이장·복지를 함께 찾으므로 「소식」 (받침 따라 은·는)
   const title = keywords.length
-    ? `지금 볼 수 있는\n'${keywords.join('·')}' 공지는 없어요` // 왜(11/10): 검색 0건(S-04s0)
-    : '지금 볼 수 있는\n찾은 공지는 없어요';
+    ? `지금 볼 수 있는\n'${keywords.join('·')}' ${what} 없어요` // 왜(11/10): 검색 0건(S-04s0)
+    : `지금 볼 수 있는\n찾은 ${what} 없어요`;
   return (
     <section className="nt-card nt-card--state">
       <AccessibleText className="nt-title is-pre">{title}</AccessibleText>
-      <AccessibleText className="nt-text">다른 낱말로 찾거나 공지 목록에서 볼 수 있어요</AccessibleText>
-      <HelpPress className="nt-btn" label="공지 목록 보기" onActivate={() => goToScreen('C-01')} />
+      <AccessibleText className="nt-text">{news ? '다른 낱말로 찾거나 마을소식에서 볼 수 있어요' : '다른 낱말로 찾거나 공지 목록에서 볼 수 있어요'}</AccessibleText>
+      <HelpPress className="nt-btn" label={news ? '마을소식 보기' : '공지 목록 보기'} onActivate={() => goToScreen('C-01')} />
     </section>
   );
 }
@@ -252,6 +257,9 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   const [reloadKey, setReloadKey] = useState(0);
   const [page, setPage] = useState(0);
   const [keywords, setKeywords] = useState([]); // 왜(11/10): 검색 제목·0건 문구에 쓴 낱말
+  const [news, setNews] = useState(false); // 왜(11/16 FE-F09 (가)안): 세 분류 통합 검색(searched_items)이면 true — 줄 = { type, id, item }
+  const searchSavedAt = useRef(null); // 왜(11/16 FE-F09): 지금 그린 검색의 저장 시각 — 쪽 기록이 같은 검색 것인지 가른다
+  const restorePage = useRef(null); // 왜(11/16 FE-F09): 목록이 들어오면 한 번만 되살릴 쪽(0부터)
   const [feedLayout, setFeedLayout] = useState({ pages: 1, shown: NOTICE_PAGE_MAX, indexes: [] });
   const onFeedLayout = useCallback((layout) => {
     setFeedLayout((prev) => (
@@ -271,13 +279,17 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
       const words = Array.isArray(saved?.keywords) ? saved.keywords.map(String) : [];
       const ids = Array.isArray(saved?.ids) ? saved.ids : [];
       setKeywords(words);
+      searchSavedAt.current = saved?.savedAt ?? null;
+      restorePage.current = readSearchPage('C-08', searchSavedAt.current); // 왜(11/16 FE-F09): 같은 검색이면 보던 쪽, 새 검색이면 0
+      const newsItems = Array.isArray(saved?.items) ? saved.items : null; // 왜(11/16 FE-F09): items 가 있으면 통합 검색
+      setNews(Boolean(newsItems));
       if (!saved || ids.length === 0) {
         setItems([]); // 왜(11/10): 저장이 없거나 ID가 비면 검색 0건 화면
         setFailed(false);
         return () => { alive = false; };
       }
       ensureSession()
-        .then(() => loadNoticesByIds(ids))
+        .then(() => (newsItems ? loadNewsByItems(newsItems) : loadNoticesByIds(ids)))
         .then((rows) => {
           if (!alive) return;
           setItems(rows);
@@ -308,9 +320,21 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   }, [reloadKey, mode]);
 
   useEffect(() => {
-    setPage(0); // 목록이 바뀌면 1쪽으로 돌아간다.
+    // 왜(11/16 FE-F09): 검색 결과는 상세에서 [뒤로] 왔을 때 보던 쪽으로. 목록이 다 들어온 뒤 한 번만 쓴다
+    if (mode === 'search' && Array.isArray(items) && items.length > 0 && restorePage.current != null) {
+      setPage(restorePage.current);
+      restorePage.current = null;
+    } else {
+      setPage(0); // 목록이 바뀌면 1쪽으로 돌아간다.
+    }
     setFeedLayout({ pages: 1, shown: NOTICE_PAGE_MAX, indexes: [] });
   }, [mode, items]);
+
+  // 왜(11/16 FE-F09): 쪽을 넘길 때마다(버튼·말 모두) 지금 쪽을 적어 둔다. 목록이 없을 때는 적지 않는다
+  useEffect(() => {
+    if (mode !== 'search' || !Array.isArray(items) || items.length === 0) return;
+    saveSearchPage('C-08', searchSavedAt.current, page);
+  }, [mode, items, page]);
 
   useEffect(() => {
     if (mode !== 'search') return undefined;
@@ -337,6 +361,14 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
     goToScreen('C-02');
   };
 
+  // 왜(11/16 FE-F09): 통합 검색에서 연 복지 상세는 [뒤로] 하면 C-08 보던 쪽으로
+  const openNewsWelfare = (item) => {
+    if (!item?.program_id) return;
+    window.sessionStorage.setItem(WELFARE_ID_KEY, item.program_id);
+    window.sessionStorage.setItem(WELFARE_RETURN_KEY, 'C-08');
+    goToScreen('W-02');
+  };
+
   const openWelfare = (item) => {
     if (!item?.program_id) return;
     window.sessionStorage.setItem(WELFARE_ID_KEY, item.program_id);
@@ -352,6 +384,8 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
     const rows = mode === 'office' ? officeItems : mode === 'village' ? villageItems : [];
     return [...rows].sort(byDeadline);
   }, [mode, items, officeItems, villageItems]);
+  // 왜(11/16 FE-F09): 통합 검색 줄의 분류 — PackedRows 가 분류 제목 자리와 쪽 나누기에 쓴다
+  const newsGroupOf = useCallback((index) => ordered[index]?.type || '', [ordered]);
   const empty = !failed && items && items.length === 0;
   const screen = SCREEN[mode] || SCREEN.menu;
   const retry = () => setReloadKey((key) => key + 1);
@@ -377,26 +411,42 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
     const code = SCREEN[mode].code;
     // 실패·빈 목록이 아니면 이번 쪽에 그린 순번으로 공지 ID 를 고른다. 회원 전용도 화면에 보이므로 빼지 않는다.
     if (!failed && ordered.length > 0) {
-      const ids = (feedLayout.indexes || []).map((index) => ordered[index]?.notice_id).filter(Boolean).map(String);
-      setVisibleList({ screen: code, ids, page: safePage, pageCount: pages }); // 왜(11/10): AI page 는 0부터. 1쪽을 1로 보내면 백엔드가 한 쪽 밀린다
+      const shown = (feedLayout.indexes || []).filter((index) => ordered[index]);
+      if (mode === 'search' && news) {
+        // 왜(11/16 FE-F09 AI 회신 4): visible_ids 는 지금처럼, visible_items 에 전체 번호·분류를 더한다. 어긋나면 AI 가 화면 쪽을 따른다
+        const visible = shown.map((index) => ({ no: index + 1, type: ordered[index].type, id: String(ordered[index].id) }));
+        setVisibleList({ screen: code, ids: visible.map((row) => row.id), items: visible, page: safePage, pageCount: pages });
+      } else {
+        const ids = shown.map((index) => ordered[index]?.notice_id).filter(Boolean).map(String);
+        setVisibleList({ screen: code, ids, page: safePage, pageCount: pages }); // 왜(11/10): AI page 는 0부터. 1쪽을 1로 보내면 백엔드가 한 쪽 밀린다
+      }
     } else {
       clearVisibleList(code);
     }
     return () => clearVisibleList(code);
-  }, [mode, failed, ordered, feedLayout, safePage, pages]);
+  }, [mode, news, failed, ordered, feedLayout, safePage, pages]);
 
   const paged = () => {
     const shownCount = feedLayout.shown || Math.min(ordered.length, NOTICE_PAGE_MAX);
     const searchTitle = keywords.length
       ? `'${keywords.join('·')}' 검색 결과 ${ordered.length}건` // 왜(11/10): 건수는 끝난 공지를 뺀 수. 뺀 수는 안내하지 않는다
-      : `찾은 공지 ${ordered.length}건`;
+      : `찾은 ${news ? '소식' : '공지'} ${ordered.length}건`;
+    // 왜(11/16 FE-F09 · Figma S-04u): 통합 검색은 분류별 건수를 기준 날짜 줄에 붙인다 (0건 분류는 빼기)
+    const newsCounts = news
+      ? Object.keys(NEWS_TYPE_LABEL)
+        .map((type) => [type, ordered.filter((row) => row.type === type).length])
+        .filter(([, count]) => count > 0)
+        .map(([type, count]) => `${NEWS_TYPE_LABEL[type].replace(/ (공지|소식)$/, '')} ${count}`)
+        .join(' · ')
+      : '';
     return (
-      <div className="photo-notice-board">
+      // 왜(11/16 FE-F09 · Figma S-04u): 통합 검색은 정보 카드를 줄여 분류 제목이 들어갈 자리를 만든다 (is-news)
+      <div className={`photo-notice-board${mode === 'search' && news ? ' is-news' : ''}`}>
         <section className="photo-notice-info" aria-label="이번 쪽 공지">
           <AccessibleText className="photo-notice-info-title">{mode === 'search' ? searchTitle : `이번 쪽 공지 ${shownCount}건`}</AccessibleText>
-          <AccessibleText className="photo-notice-info-guide">{mode === 'search' ? '말씀드린 순서대로 보여 드려요.' : '마감이 가까운 순서로 보여 드려요.'}</AccessibleText>
+          <AccessibleText className="photo-notice-info-guide">{mode === 'search' ? (news ? '화면의 번호를 말하면 그 소식을 열어 드려요.' : '말씀드린 순서대로 보여 드려요.') : '마감이 가까운 순서로 보여 드려요.'}</AccessibleText>
           {/* 왜(11/11): 검색 결과(C-08)도 C-06처럼 기준 날짜를 보여 준다 — Figma S-04s 와 같게, 카드 아래가 비어 보이지 않게 */}
-          <AccessibleText className="photo-notice-info-asof">{`기준 ${toKoreanDate(kstToday())}`}</AccessibleText>
+          <AccessibleText className="photo-notice-info-asof">{news && newsCounts ? `${newsCounts} · 기준 ${toKoreanDate(kstToday())}` : `기준 ${toKoreanDate(kstToday())}`}</AccessibleText>
         </section>
         <PackedRows
           items={ordered}
@@ -404,14 +454,33 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
           page={safePage}
           className="photo-notice-rows"
           onLayout={onFeedLayout}
-          renderRow={(item) => (
+          groupOf={mode === 'search' && news ? newsGroupOf : undefined}
+          renderRow={(item, index, { head } = {}) => (mode === 'search' && news ? (
+            // 왜(11/16 FE-F09 (가)안 · Figma S-04u): 분류 제목(쪽 첫 줄·분류 바뀌는 줄) + 번호 동그라미(전체 번호)
+            <div className="news-row-block">
+              {head ? (
+                <div className="news-group-head">
+                  <span className="news-group-bar" aria-hidden="true" />
+                  <AccessibleText as="span">{NEWS_TYPE_LABEL[item.type]}</AccessibleText>
+                </div>
+              ) : null}
+              <NoticeRow
+                title={item.item.title}
+                meta={item.type === 'WELFARE' ? welfareMeta(item.item) : noticeMeta(item.item)}
+                locked={item.type !== 'WELFARE' && locked(item.item)}
+                no={index + 1}
+                onActivate={() => (item.type === 'WELFARE' ? openNewsWelfare(item.item) : openNotice(item.item))}
+              />
+            </div>
+          ) : (
             <NoticeRow
               title={item.title}
               meta={mode === 'search' ? searchMeta(item) : noticeMeta(item)}
               locked={locked(item)}
+              no={mode === 'search' && SEARCH_ROW_NUMBERS ? index + 1 : null} // 왜(11/16 FE-F09): 전체 순번이라 2쪽은 4번부터
               onActivate={() => openNotice(item)}
             />
-          )}
+          ))}
         />
         {pages > 1 ? (
           <NoticePager
@@ -450,14 +519,14 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
       ? <NoticeState onRetry={retry} />
       : paged();
   } else if (items && mode === 'search') {
-    body = ordered.length === 0 ? <SearchEmpty keywords={keywords} /> : paged(); // 왜(11/10): 찾은 공지가 0이면 S-04s0
+    body = ordered.length === 0 ? <SearchEmpty keywords={keywords} news={news} /> : paged(); // 왜(11/10): 찾은 공지가 0이면 S-04s0
   }
 
   const guest = !member;
   const stateCard = Boolean(body && (body.type === NoticeState || body.type === SearchEmpty));
   // RUN057·058 빈/실패 카드는 머리글을 「공지 목록」으로. 검색 결과는 「공지 검색 결과」를 유지한다
   const heading = mode === 'search'
-    ? '공지 검색 결과'
+    ? (news ? '마을소식 검색 결과' : '공지 검색 결과') // 왜(11/16 FE-F09 · Figma S-04u)
     : stateCard && mode !== 'menu'
       ? '공지 목록'
       : mode === 'office'
@@ -466,7 +535,7 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
           ? '마을이장공지'
           : '마을소식';
   const guide = mode === 'search'
-    ? '말씀하신 낱말이 들어간 소식이에요.'
+    ? (news ? '지자체·이장·복지 소식을 함께 찾았어요.' : '말씀하신 낱말이 들어간 소식이에요.')
     : mode === 'menu'
       ? '어떤 소식을 보고 싶으세요?'
       : (guest && mode === 'village' ? '마을의 소식을 확인해요. 「보기」를 누르세요.' : '마을의 소식을 확인해요.');

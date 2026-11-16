@@ -13,13 +13,15 @@ export const VISIBLE_LIST_SCREENS = ['C-06', 'C-07', 'C-08', 'W-01', 'W-03']; //
 
 // 지금 쪽 넘기기 목록 화면이 알려 준 「이번 쪽에 보이는 항목」. 한 번에 한 화면만.
 // sessionStorage 에 두지 않는다. 새로고침하면 화면이 다시 알려 준다.
-let visibleList = null; // { screen, ids: string[], page: number(0부터), pageCount: number } 왜(11/10): 백엔드 AIChatIn page 는 0부터
+let visibleList = null; // { screen, ids: string[], items?: {no,type,id}[], page: number(0부터), pageCount: number } 왜(11/10): 백엔드 AIChatIn page 는 0부터
 
 /** 목록 화면이 이번 쪽 항목을 알려 준다. ids 는 화면 위→아래 순서 */
-export function setVisibleList({ screen, ids, page, pageCount }) {
+export function setVisibleList({ screen, ids, items, page, pageCount }) {
   visibleList = {
     screen,
     ids: Array.isArray(ids) ? ids.map(String) : [],
+    // 왜(11/16 FE-F09 AI 회신 4): 통합 검색(C-08)은 지금 쪽 항목의 전체 번호·분류도 보낸다 { no, type, id }
+    items: Array.isArray(items) ? items.map((row) => ({ no: Number(row.no), type: String(row.type), id: String(row.id) })) : null,
     page,
     pageCount,
   };
@@ -86,6 +88,7 @@ export function currentScreenContext(screen = getScreenFromUrl()) {
     context.visibleIds = ids;
     context.page = visibleList.page;
     context.pageCount = visibleList.pageCount;
+    if (visibleList.items?.length) context.visibleItems = visibleList.items; // 왜(11/16 FE-F09): 통합 검색일 때만 붙인다
   }
   // 왜(11/11): 복지 상세는 항목 목록이 없다. 지금 쪽만 알려야 AI 가 「다음 장으로」를 쪽 넘기기로 고른다.
   if (DETAIL_PAGE_SCREENS.includes(screen) && detailPages?.screen === screen) {

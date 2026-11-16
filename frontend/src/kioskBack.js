@@ -29,14 +29,15 @@ function noticeListReturn() {
 function welfareListReturn() {
   try {
     const value = window.sessionStorage.getItem(WELFARE_RETURN_KEY);
-    return value === 'W-03' ? 'W-03' : null; // 왜(11/16): 검색 결과에서 연 복지 상세만 W-03 으로 돌아간다
+    // 왜(11/16): 검색 결과에서 연 복지 상세만 그 검색 결과로 돌아간다 — W-03(복지 검색) · C-08(통합 검색, FE-F09)
+    return value === 'W-03' || value === 'C-08' ? value : null;
   } catch {
     return null;
   }
 }
 
 export function kioskBackTarget(screen) {
-  if (screen === 'W-02' && welfareListReturn()) return 'W-03'; // 왜(11/16): 검색 결과에서 연 복지 상세의 [뒤로]
+  if (screen === 'W-02' && welfareListReturn()) return welfareListReturn(); // 왜(11/16): 검색 결과에서 연 복지 상세의 [뒤로]
   if (screen === 'C-02' && noticeListReturn()) return 'C-08'; // 왜(11/10): 검색 목록에서 연 자세히 보기의 [뒤로]
   // 내 마을이는 화면이 하나라 그 자체가 첫 화면이다.
   if (screen === 'A-10') return HOME;

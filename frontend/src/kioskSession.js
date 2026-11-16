@@ -7,6 +7,7 @@ export const NOTICE_SEARCH_KEY = 'kiosk-notice-search'; // 왜(11/10): AI search
 export const NOTICE_RETURN_KEY = 'kiosk-notice-return'; // 왜(11/10): 검색 결과에서 연 공지(C-02)의 [뒤로]가 C-08로 가게 적는다
 export const WELFARE_SEARCH_KEY = 'kiosk-welfare-search'; // 왜(11/16): 복지 검색 결과 ID. 공지 검색(NOTICE_SEARCH_KEY)과 따로 둬야 서로 덮어쓰지 않는다
 export const WELFARE_RETURN_KEY = 'kiosk-welfare-return'; // 왜(11/16): 검색 결과(W-03)에서 연 복지 상세(W-02)의 [뒤로]가 W-03 으로 가게 적는다
+export const SEARCH_PAGE_KEY = 'kiosk-search-page'; // 왜(11/16 FE-F09): 검색 결과(C-08·W-03)에서 상세 갔다 [뒤로] 오면 보던 쪽을 되살린다. { 'C-08': { savedAt, page } }
 export const NOTICE_VERSION_KEY = 'kiosk-notice-version';
 export const NOTICE_QUESTION_KEY = 'kiosk-notice-question';
 export const HELP_DRAFT_KEY = 'kiosk-help-draft';
