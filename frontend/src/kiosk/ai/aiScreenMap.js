@@ -91,6 +91,7 @@ export const KNOWN_AI_ACTIONS = [
   'MARKET_CART_EMPTY',
   'MARKET_HISTORY_EMPTY',
   'MARKET_SERVICE_ERROR',
+  'MARKET_VISIT_CLOSED', // 방문 일정 없음·마감이라 못 담음 → D-01 (11/16 AI dfbe91a, 11/09 요청 2번)
   // 공동구매 — 취소
   'MARKET_CANCEL_SELECTED',
   'MARKET_CANCEL_EMPTY',

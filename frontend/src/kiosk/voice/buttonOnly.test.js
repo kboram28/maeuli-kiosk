@@ -1,6 +1,6 @@
 // A-09 내 정보 · E-10 내 품앗이 「버튼만 사용」 — 마이크를 끄는 목록에 들어갔는지 (11/15 PM 확정 C안 · 규칙 26번)
 import { describe, expect, it } from 'vitest';
-import { BUTTON_ONLY_LINE, BUTTON_ONLY_SCREENS, KEYWORD_LOCKED_SCREENS } from '../ai/keywordConfig';
+import { BUTTON_ONLY_HINT, BUTTON_ONLY_LINE, BUTTON_ONLY_SCREENS, KEYWORD_LOCKED_SCREENS } from '../ai/keywordConfig';
 import { TOUCH_ONLY_SCREENS } from './voiceConfig';
 
 describe('버튼만 쓰는 화면', () => {
@@ -20,5 +20,9 @@ describe('버튼만 쓰는 화면', () => {
 
   it('PM 확정 문구 그대로다', () => {
     expect(BUTTON_ONLY_LINE).toBe('이 화면에서는 버튼을 눌러 이용해 주세요.');
+  });
+
+  it('동그라미 옆 한 줄은 짧은 문구다 (11/16 다안 — [뒤로] 버튼과 겹치지 않게)', () => {
+    expect(BUTTON_ONLY_HINT).toBe('버튼을 눌러 이용해 주세요.');
   });
 });

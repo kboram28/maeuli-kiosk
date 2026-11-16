@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BUTTON_ONLY_HINT_MS, BUTTON_ONLY_LINE } from '../kiosk/ai/keywordConfig';
+import { BUTTON_ONLY_HINT, BUTTON_ONLY_HINT_MS } from '../kiosk/ai/keywordConfig';
 import { getKeywordBar } from '../kiosk/ai/keywordStore';
 import AiKeywordBar from './AiKeywordBar';
 
@@ -42,7 +42,7 @@ describe('버튼만 쓰는 화면의 동그라미', () => {
     expect(hint()).toBeNull();
     expect(fab().getAttribute('aria-disabled')).toBeNull(); // 왜: 눌러서 안내를 보는 버튼이라 꺼진 표시가 아니다
     await tap();
-    expect(hint()?.textContent).toBe(BUTTON_ONLY_LINE);
+    expect(hint()?.textContent).toBe(BUTTON_ONLY_HINT);
     expect(host.querySelector('.kw-panel')).toBeNull();
     expect(getKeywordBar().open).toBe(false);
   });

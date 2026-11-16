@@ -4,8 +4,8 @@ import textIcon from '../assets/photo/text.svg';
 import { coveringDialogOpen } from '../kiosk/dialogs';
 import { SIDE_MENU, on } from '../kiosk/events';
 import {
+  BUTTON_ONLY_HINT,
   BUTTON_ONLY_HINT_MS,
-  BUTTON_ONLY_LINE,
   BUTTON_ONLY_SCREENS,
   KEYWORD_CHIPS_ONLY_SCREENS,
   KEYWORD_CHUNK_MS,
@@ -385,7 +385,7 @@ export default function AiKeywordBar() {
       )}
       {/* 왜: 한 줄 안내는 말풍선과 따로 그린다 → 키워드 말풍선은 접힌 상태 그대로(규칙 26번) */}
       {buttonOnly && hint && !shown ? (
-        <p className="kw-hint" role="status">{BUTTON_ONLY_LINE}</p>
+        <p className="kw-hint" role="status">{BUTTON_ONLY_HINT}</p>
       ) : null}
     </div>
   );
