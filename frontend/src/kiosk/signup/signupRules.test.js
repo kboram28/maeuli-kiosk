@@ -15,6 +15,31 @@ describe('회원가입 입력 규칙', () => {
     expect(extractName('김순자예요')).toBe('김순자');
     expect(extractName('네')).toBe('');            // 한 글자 대답은 이름이 아님
     expect(extractName('잘 모르겠는데요 그냥 해 주세요')).toBe('');
+    // 11/16 끝말·군말·두 번 말하기
+    expect(extractName('신동윤 입니다')).toBe('신동윤');
+    expect(extractName('신동윤 이야')).toBe('신동윤');
+    expect(extractName('신동윤야')).toBe('신동윤');
+    expect(extractName('신동윤이고요')).toBe('신동윤');
+    expect(extractName('저 신동윤이에요')).toBe('신동윤');
+    expect(extractName('저는 신동윤입니다')).toBe('신동윤');
+    expect(extractName('네 신동윤')).toBe('신동윤');
+    expect(extractName('음 신동윤이요')).toBe('신동윤');
+    expect(extractName('저기요 신동윤')).toBe('신동윤');
+    expect(extractName('이름 신동윤')).toBe('신동윤');
+    expect(extractName('신동윤 입니다, 신동윤 이야')).toBe('신동윤');
+    expect(extractName('신동윤 입니다 신동윤 이야')).toBe('신동윤');
+    expect(extractName('신동윤이라고 합니다')).toBe('신동윤');
+    expect(extractName('신동윤이라고 해요')).toBe('신동윤');
+    expect(extractName('신동윤입니다…')).toBe('신동윤');
+    expect(extractName('남궁민수예요')).toBe('남궁민수');
+    expect(extractName('예지원')).toBe('예지원');          // 붙어 있는 '예'는 군말로 안 뗀다
+    expect(extractName('김민이요')).toBe('김민');           // 알려진 한계 — [다시 말하기]로 고침
+    // 대답은 이름이 아니다
+    expect(extractName('아니요')).toBe('');
+    expect(extractName('아니야')).toBe('');
+    expect(extractName('네 맞아요')).toBe('');
+    expect(extractName('몰라요')).toBe('');
+    expect(extractName('괜찮아요')).toBe('');
   });
 
   it('성별은 한쪽만 들릴 때만 고른다', () => {
