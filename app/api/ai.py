@@ -91,6 +91,8 @@ ACTION_SCREEN_MAP = {
     "OPEN_LOCAL_GOV_NOTICE_LIST": "C-06",  # [AI 추가] 261022 지자체 소식
     "OPEN_VILLAGE_HEAD_NOTICE_LIST": "C-07",  # [AI 추가] 261022 마을이장 공지
     "OPEN_WELFARE_NOTICE_LIST": "W-01",  # [AI 추가] 261022 복지 소식
+    # [AI 추가] 261116 키워드 검색 결과(searched_ids)가 있으면 이 표 대신 검색 결과 화면으로 보낸다: 공지 C-08 · 복지 W-03 (아래 screen 정하는 곳)
+    # [AI 추가] 261116 WELFARE_NOT_IN_LIST·NOTICE_NOT_IN_LIST(목록에 없는 번호)는 일부러 넣지 않는다 -> screen null, 화면은 보던 목록(W-03·C-08 등)에서 빠져나가지 않도록
     "SHOW_WELFARE_ANSWER": "W-02",  # [AI 추가] 261030 번호로 고른 복지 사업 상세. 어느 사업인지는 focus_record_id
     
     # # 품앗이 # #
@@ -172,6 +174,8 @@ ACTION_SCREEN_MAP = {
     "END_SESSION": "F-03",
 }
 
+# [AI 추가] 261116 공지 목록 action (notice.py notice_list_action). 키워드 검색 결과면 C-08 로 보낸다
+NOTICE_LIST_ACTIONS = {"OPEN_NOTICE_LIST", "OPEN_LOCAL_GOV_NOTICE_LIST", "OPEN_VILLAGE_HEAD_NOTICE_LIST"}
 
 # [백엔드 추가] 261013 — 명세서 API-SES-02의 next_action(6종: reply/update_draft/
 # confirm_draft/call_api/verify_identity/end_confirm)과 지금 쓰는 action(위 그래프
@@ -717,10 +721,20 @@ async def chat(
 
     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
+    
+    # [AI 추가] 261116 FE 회신(261110) — 공지 키워드 검색 결과(0건 [] 포함)면 출처가 있든 없든(C-01·C-06·C-07 대신) 검색 결과 화면 C-08
+    if action in NOTICE_LIST_ACTIONS and searched_ids is not None:
+        screen = "C-08"
+
+    # [AI 추가] 261116 FE 회신(선택) — 복지 키워드 검색 결과(searched_ids 가 [] 이어도)면 W-01 이 아니라 W-03
+    if action == "OPEN_WELFARE_NOTICE_LIST" and searched_ids is not None:
+        screen = "W-03"
+    
     # [AI 추가] 261115 FE 요청(261109 1번) — 「우유 사고 싶어」처럼 공동구매를 연 첫마디에 되묻기만 하면(수량 묻기 등) 화면이 안 정해지므로 D-01 로 보낸다.
     # market_order_missing_info 를 이동표에 넣지 않는 것은 장바구니(D-02)를 보다가 되물을 때도 쓰여서 그때 D-01 로 튀지 않게 하려는 것
     if screen is None and not should_end and market_opened:
         screen = "D-01"
+    
     # [백엔드 추가] 261013
     next_action = "end_confirm" if should_end else _next_action(action)
     focus_record_id = help_request_id or market_request_id or notice_id or welfare_program_id  # [AI 수정] 261030 복지 사업
