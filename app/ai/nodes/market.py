@@ -350,7 +350,16 @@ market_order_model = model.with_structured_output(MarketOrderInfo)
 MARKET_VISIT_CLOSED_CODES = ("VISIT_NOT_OPEN", "ORDER_DEADLINE_PASSED")  # 요청 받는 방문 없음 / 마감 지남
 
 def market_visit_closed_response(**extra) -> dict:  # [AI 추가] 261115 ai.py 이동표에서 D-01
-    return {**extra, "action": "MARKET_VISIT_CLOSED", "response": "지금은 신청 받는 날이 없어요. 다음 방문이 정해지면 담을 수 있어요."}
+    return {**extra, "action": "MARKET_VISIT_CLOSED", "response": "지금은 신청 받는 날이 없어요. 다음 방문이 정해지면 담을 수 있어요."}  # 신청 받는 방문이 없거나 마감이 지나서 장바구니에 담지 못했을 때 보내는 답
+
+def has_open_market_visit(session_token: str | None) -> bool:  # [AI 추가] 261116 신청 받는 방문(OPEN, 마감 전)이 있는지
+    # 서버 방문 상태(status.code: 마감 시각이 지나면 CLOSED)로 본다.
+    # 일정을 못 불러왔거나 상태가 없는 방문이 있으면 (모의 데이터) 막지 않는다 — 담을 때 백엔드가 다시 확인한다.
+    visits = fetch_market_visit_list(session_token)
+    if not isinstance(visits, list):
+        return True
+    codes = [(v.get("status") or {}).get("code") for v in visits]
+    return any(code in ("OPEN", None) for code in codes)
 
 def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem], products: list[dict], cart_lines: list[dict]) -> tuple[list[dict], list[str], bool]:
     # 말한 상품을 장바구니에 바로 반영한다. (수량을 모르는 상품, 안내할 문제, 방문 일정이 닫혀 못 담았는지) 를 돌려준다.  # [AI 수정] 261115 세 번째 값
@@ -756,6 +765,12 @@ def market_purchase_node(state: AppState):  # [AI 수정] 261017
                 "action": "OPEN_MARKET_PRODUCT_LIST",
                 "active_flow": "market"
             }
+
+        # [AI 추가] 261116 FE 회신(dfbe91a): 
+        # 회원이 장을 보려는데 ("우유 사고 싶어", "장 보러 왔어") 신청 받는 방문이 없으면 "몇 개?"로 묻지 않고 바로 안내한다. (D-01 의 "신청 받는 날이 없어요" 창과 말을 맞춘다)
+        # 상품 찾기("라면 있어?")는 그대로 답한다
+        if state.get("member_id") and parse_market_search(text) is None and not has_open_market_visit(session_token):
+            return market_visit_closed_response(active_flow=None)
 
         # [AI 추가] 261016 상품을 말하지 않은 장보기 말은 주문 추출 LLM 없이 바로 전체 목록
         if shopping:
