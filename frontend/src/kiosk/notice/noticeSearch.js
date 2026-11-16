@@ -5,7 +5,10 @@ import { NOTICE_SEARCH_KEY } from '../../kioskSession';
 import { getNotices } from '../../api/kiosk';
 import { loadWelfareByIds } from '../welfare/welfareSearch';
 
-const MAX_PAGES = 10; // 왜(11/10): next_cursor 가 계속 와도 목록 조회가 무한히 돌지 않게 막는다
+// 왜(11/16 FE-F09 8002): 10쪽(200건) 상한 때문에 200건 뒤의 검색 결과를 못 찾아 빼면서 화면 번호가 AI 번호와 어긋났다
+//   (8002 「어르신」 AI 18건 → 화면 12건). AI(fetch_notice_list)처럼 다음 쪽이 없을 때까지 읽고,
+//   같은 cursor 가 다시 오면 멈춘다. MAX_PAGES 는 서버가 끝없이 다음 쪽을 줄 때만 막는 안전장치(20건 × 100쪽 = 2,000건)
+const MAX_PAGES = 100;
 
 function uniqueIds(ids) {
   const out = [];
@@ -51,7 +54,8 @@ export async function loadNoticesByIds(ids, fetchPage = getNotices) {
   const wanted = uniqueIds(ids);
   const found = new Map();
   let cursor;
-  for (let page = 0; page < MAX_PAGES && wanted.some((id) => !found.has(id)); page += 1) { // 왜(11/10): 요청한 ID를 다 찾을 때까지, 최대 10쪽
+  const seenCursors = new Set(); // 왜(11/16): 같은 쪽을 다시 주면 멈춘다 (AI seen_cursors 와 같은 규칙)
+  for (let page = 0; page < MAX_PAGES && wanted.some((id) => !found.has(id)); page += 1) { // 왜(11/10): 요청한 ID를 다 찾을 때까지 — 다음 쪽이 없을 때까지
     const data = await fetchPage({ limit: 20, ...(cursor ? { cursor } : {}) }); // 왜(11/10): AI는 게시 중 전체에서 찾고, 한 번에 20건씩 받는다
     for (const item of data?.items || []) {
       if (item?.notice_id != null) found.set(String(item.notice_id), item);
@@ -59,6 +63,8 @@ export async function loadNoticesByIds(ids, fetchPage = getNotices) {
     if (wanted.every((id) => found.has(id))) break; // 왜(11/10): 찾는 ID를 다 채우면 다음 쪽을 부르지 않는다
     cursor = data?.next_cursor;
     if (!cursor) break; // 왜(11/10): 다음 쪽이 없으면 멈춘다
+    if (seenCursors.has(String(cursor))) break; // 왜(11/16): 같은 cursor 가 다시 오면 끝없이 돌지 않게
+    seenCursors.add(String(cursor));
   }
   return wanted.map((id) => found.get(id)).filter(Boolean); // 왜(11/10): 게시가 끝난 공지는 목록과 같이 빼고, 남은 순서는 그대로 둔다
 }

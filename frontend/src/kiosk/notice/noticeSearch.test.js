@@ -69,10 +69,19 @@ describe('loadNoticesByIds', () => {
     expect(fetchPage).toHaveBeenCalledTimes(1);
   });
 
-  it('10번을 넘기면 다음 쪽이 있어도 멈춘다', async () => {
+  // 11/16 FE-F09: 10쪽 상한을 없앴다 — 같은 cursor 가 다시 오면 멈춘다
+  it('같은 cursor 가 다시 오면 멈춘다', async () => {
     const fetchPage = vi.fn().mockResolvedValue({ items: [{ notice_id: 'other' }], next_cursor: 'next' });
     const rows = await loadNoticesByIds(['missing'], fetchPage);
-    expect(fetchPage).toHaveBeenCalledTimes(10);
+    expect(fetchPage).toHaveBeenCalledTimes(2); // 첫 쪽 + 'next' 한 번
+    expect(rows).toEqual([]);
+  });
+
+  it('cursor 가 계속 바뀌어도 100쪽에서 멈춘다 (안전장치)', async () => {
+    let n = 0;
+    const fetchPage = vi.fn(async () => { n += 1; return { items: [{ notice_id: 'other' }], next_cursor: `c${n}` }; });
+    const rows = await loadNoticesByIds(['missing'], fetchPage);
+    expect(fetchPage).toHaveBeenCalledTimes(100);
     expect(rows).toEqual([]);
   });
 });

@@ -60,3 +60,34 @@ describe('통합 검색 불러오기', () => {
     ]);
   });
 });
+
+// 11/16 FE-F09 8002 — 200건(10쪽) 뒤의 검색 결과도 찾아야 화면 번호가 AI 번호와 같다
+describe('200건 뒤의 항목도 찾는다', () => {
+  // 20건씩 n쪽. cursor 는 "20"·"40"… (8002 와 같은 모양)
+  const pages = (n, key, prefix) => async ({ cursor } = {}) => {
+    const at = Number(cursor || 0) / 20;
+    const items = Array.from({ length: 20 }, (_, i) => ({ [key]: `${prefix}${at * 20 + i}`, title: `${prefix}${at * 20 + i}` }));
+    return { items, next_cursor: at + 1 < n ? String((at + 1) * 20) : null };
+  };
+
+  it('공지: 15쪽 중 12쪽(240번째)에 있는 공지도 찾는다', async () => {
+    const { loadNoticesByIds } = await import('./noticeSearch');
+    const rows = await loadNoticesByIds(['n5', 'n240'], pages(15, 'notice_id', 'n'));
+    expect(rows.map((r) => r.notice_id)).toEqual(['n5', 'n240']);
+  });
+
+  it('복지: 15쪽 중 12쪽에 있는 사업도 찾는다', async () => {
+    const { loadWelfareByIds } = await import('../welfare/welfareSearch');
+    const rows = await loadWelfareByIds(['p240'], pages(15, 'program_id', 'p'));
+    expect(rows.map((r) => r.program_id)).toEqual(['p240']);
+  });
+
+  it('같은 cursor 가 다시 오면 멈춘다 (끝없이 돌지 않음)', async () => {
+    const { loadNoticesByIds } = await import('./noticeSearch');
+    let calls = 0;
+    const stuck = async () => { calls += 1; return { items: [{ notice_id: 'n0' }], next_cursor: '20' }; };
+    const rows = await loadNoticesByIds(['n0', 'n-없음'], stuck);
+    expect(rows.map((r) => r.notice_id)).toEqual(['n0']);
+    expect(calls).toBe(2); // 첫 쪽 + cursor 20 한 번 → 다시 20 이 와서 멈춤
+  });
+});
