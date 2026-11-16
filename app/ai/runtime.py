@@ -1,7 +1,11 @@
 # app/ai/runtime.py
 
+import logging
+
 from app.ai.graph import app
 from app.ai.nodes.supervisor import flow_state_reset  # [AI 추가] 261027
+
+logger = logging.getLogger(__name__)
 
 
 def chat_once(  # 텍스트/음성
@@ -75,3 +79,28 @@ def clear_session_threads(session_id: str) -> int:
     for thread_id in thread_ids:
         checkpointer.delete_thread(thread_id)
     return len(thread_ids)
+
+
+# [백엔드 추가] 261116 — PM-018: 화면 무입력(no_touch)·서버 무응답(no_response) 두 종료 경로 모두
+# AI 대화 정리 결과를 audit_log 에 남긴다(같은 session_id 라 세션 종료 기록과 짝지어 조회 가능).
+# 정리 자체가 실패하거나, 그 결과를 감사 로그에 남기는 것 자체가 실패해도 예외를 밖으로 던지지 않는다 —
+# 세션 종료(end_session API 응답·session_reaper 의 다음 세션 처리)는 이것과 무관하게 계속돼야 한다.
+async def clear_session_threads_and_audit(db, session_id, member_id=None) -> None:
+    from app.core.audit import write_audit
+
+    try:
+        count = clear_session_threads(str(session_id))
+        result = "SUCCESS" if count else "EMPTY"  # EMPTY = 정리할 대화가 애초에 없었음
+        stage, error_code, detail = "SAVE", None, f"threads_cleared={count}"
+    except Exception as e:
+        result, stage, error_code, detail = "FAILURE", "ERROR", type(e).__name__, None
+        logger.warning("[ai_cleanup] thread_cleanup_failed session=%s", str(session_id)[:8], exc_info=True)
+
+    try:
+        write_audit(db, stage=stage, actor_type="SYSTEM", result=result,
+                    session_id=session_id, member_id=member_id,
+                    target_type="ai_conversation", target_id=str(session_id),
+                    error_code=error_code, detail=detail)
+        await db.commit()
+    except Exception:
+        logger.warning("[ai_cleanup] audit_write_failed session=%s", str(session_id)[:8], exc_info=True)
