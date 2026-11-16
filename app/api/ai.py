@@ -69,23 +69,24 @@ ACTION_SCREEN_MAP = {
     # 본인 확인(로그인). [백엔드 수정] 260929 — 모델이 실제로 내려주는 값(OPEN_IDENTITY)에 맞춤
     # (전에 가칭으로 적어 둔 OPEN_IDENTITY_VERIFY가 아니라 OPEN_IDENTITY였음).
     "OPEN_IDENTITY": "A-02",
-    # [백엔드 추가] 261022 — 시연 가입(모델 담당자 요청). 이미 회원인 세션은 모델이
-    # IDENTITY_ALREADY_VERIFIED 를 내려주는데(이 표에 없음), 그러면 화면이 안 바뀌고 안내 문장만 나간다.
+    # [백엔드 추가] 261022 — 시연 가입(모델 담당자 요청).
+    # 이미 회원인 세션은 모델이 IDENTITY_ALREADY_VERIFIED 를 내려주는데(이 표에 없음), 그러면 화면이 안 바뀌고 안내 문장만 나간다.
     "OPEN_SIGNUP": "A-11",
     # [AI 추가] 261115 — 내 정보(A-09). 세 action 모두 A-09 로 가고, 프론트가 action 을 보고 칸을 연다
-    # (OPEN_MY_INFO: 첫 화면 그대로 / OPEN_MY_APPLICATIONS: 내 신청 내역 / OPEN_SAVED_NEWS: 저장한 소식, frontend MyInfoScreen.jsx). 프론트 aiScreenMap 에 A-09 줄 추가 필요.
+    # (OPEN_MY_INFO: 첫 화면 그대로 / OPEN_MY_APPLICATIONS: 내 신청 내역 / OPEN_SAVED_NEWS: 저장한 소식, frontend MyInfoScreen.jsx).
+    # 프론트 aiScreenMap 에 A-09 줄 추가 필요.
     "OPEN_MY_INFO": "A-09",
     "OPEN_MY_APPLICATIONS": "A-09",
     "OPEN_SAVED_NEWS": "A-09",
+
     # # 공지 # #
     "OPEN_NOTICE_LIST": "C-01",
     "ASK_NOTICE_SELECTION": "C-01",
     "COMMUNITY_CHAT": "C-01",
-    # [백엔드 수정] 260929 — 공지 내용을 실제로 답하는 경우(SHOW_NOTICE_ANSWER)가 화면 이동 목록에
-    # 빠져 있어서, 내용은 읽어주는데 화면은 안 넘어가는 문제가 있었음. 특정 공지의 상세 화면(C-02/C-03)은
-    # notice_id·version_no 를 화면에 같이 넘겨야 정확한데 아직 그 값을 안 실어 보내서, 일단 공지
-    # 목록(C-01)으로라도 넘어가게 해서 "전혀 안 넘어가는" 것보다 낫게 함. 정확한 상세 화면 이동은
-    # notice_id 노출 작업(할 일로 남김) 이후에 더 정확하게 만들 수 있음.
+    # [백엔드 수정] 260929 — 공지 내용을 실제로 답하는 경우(SHOW_NOTICE_ANSWER)가 화면 이동 목록에 빠져 있어서, 내용은 읽어주는데 화면은 안 넘어가는 문제가 있었음. 
+    # 특정 공지의 상세 화면(C-02/C-03)은 notice_id·version_no 를 화면에 같이 넘겨야 정확한데 아직 그 값을 안 실어 보내서, 
+    # 일단 공지 목록(C-01)으로라도 넘어가게 해서 "전혀 안 넘어가는" 것보다 낫게 함. 
+    # 정확한 상세 화면 이동은 notice_id 노출 작업(할 일로 남김) 이후에 더 정확하게 만들 수 있음.
     "SHOW_NOTICE_ANSWER": "C-01",
     "OPEN_LOCAL_GOV_NOTICE_LIST": "C-06",  # [AI 추가] 261022 지자체 소식
     "OPEN_VILLAGE_HEAD_NOTICE_LIST": "C-07",  # [AI 추가] 261022 마을이장 공지
@@ -94,42 +95,45 @@ ACTION_SCREEN_MAP = {
     
     # # 품앗이 # #
     # 품앗이 — 모집(등록)
-    # [백엔드 추가] 260930 — "품앗이 모집하고 싶어"라고 말하면 날짜·장소·할 일 등을 순서대로 묻는
-    # PUMASI_REQUEST_COLLECTING 단계로 들어가는데, 이 값이 화면 이동 목록에 없어서 화면이 전혀
-    # 안 움직이는 문제가 있었음. E-02는 모집 등록 흐름의 첫 화면이라 우선 여기로라도 이동시킴.
-    # 단, E-02~E-04는 터치로 입력받는 화면이라 지금은 음성으로 이미 답한 내용을 화면에 그대로
-    # 보여주지는 못한다(화면이 자기 데이터를 스스로 불러오는 방식이 아니라 터치 입력 상태로 관리됨).
-    # 음성 대화 내용을 단계별로 화면에 실시간 반영하려면 모델이 수집 중인 값(pumasi_request_state)을
-    # 대화 응답에 함께 실어 보내고, 프론트가 그 값을 받아 화면에 채우는 작업이 추가로 필요함(할 일로 남김).
+    # [백엔드 추가] 260930 — 
+    # "품앗이 모집하고 싶어"라고 말하면 날짜·장소·할 일 등을 순서대로 묻는 PUMASI_REQUEST_COLLECTING 단계로 들어가는데, 이 값이 화면 이동 목록에 없어서 화면이 전혀 안 움직이는 문제가 있었음. 
+    # E-02는 모집 등록 흐름의 첫 화면이라 우선 여기로라도 이동시킴.
+    # 단, E-02~E-04는 터치로 입력받는 화면이라 지금은 음성으로 이미 답한 내용을 화면에 그대로 보여주지는 못한다(화면이 자기 데이터를 스스로 불러오는 방식이 아니라 터치 입력 상태로 관리됨).
+    # 음성 대화 내용을 단계별로 화면에 실시간 반영하려면 모델이 수집 중인 값(pumasi_request_state)을 대화 응답에 함께 실어 보내고, 프론트가 그 값을 받아 화면에 채우는 작업이 추가로 필요함(할 일로 남김).
     "PUMASI_REQUEST_COLLECTING": "E-02",
     "PUMASI_REQUEST_COMPLETED": "E-05",
-    # 품앗이 — 지원(참여). E-06 지원 가능 목록, E-09 지원 완료.
-    # [백엔드 수정] E-09는 "지원 완료" 화면이라(프론트 확인), 아직 완료 전인 목록/선택 단계를
-    # 잘못 E-09로 보내던 것을 E-06(목록)으로 바로잡음. 선택만 하고 아직 확정 전(APPLY_SELECTED)은
-    # 이 대화가 화면이 필요로 하는 값(E-07/E-08)을 갖고 있지 않아 화면 이동을 안 한다.
+    
+    # 품앗이 — 지원(참여)
+    # E-06 지원 가능 목록, E-09 지원 완료.
+    # [백엔드 수정] E-09는 "지원 완료" 화면이라(프론트 확인), 아직 완료 전인 목록/선택 단계를 잘못 E-09로 보내던 것을 E-06(목록)으로 바로잡음. 
+    # 선택만 하고 아직 확정 전(APPLY_SELECTED)은 이 대화가 화면이 필요로 하는 값(E-07/E-08)을 갖고 있지 않아 화면 이동을 안 한다.
     "PUMASI_HELP_REQUEST_LIST": "E-06",
     "pumasi_apply_selection": "E-06",  # PUMASI_APPLY_LIST -> pumasi_apply_selection
-    # [백엔드 추가] 260930 — 비회원이 "지원하고 싶어"라고 하면 "지원은 본인 확인 뒤에, 목록은
-    # 볼 수 있어요"라고 말은 하면서 화면은 안 움직이고 있었음. E-06은 본인 확인 없이도 목록을
-    # 스스로 불러오는 화면이라(GET /help-requests가 비회원도 허용), 말한 대로 화면도 보여준다.
+    # [백엔드 추가] 260930 — 비회원이 "지원하고 싶어"라고 하면 "지원은 본인 확인 뒤에, 목록은 볼 수 있어요"라고 말은 하면서 화면은 안 움직이고 있었음. 
+    # E-06은 본인 확인 없이도 목록을 스스로 불러오는 화면이라(GET /help-requests가 비회원도 허용), 말한 대로 화면도 보여준다.
     "PUMASI_APPLY_MEMBER_ONLY": "E-06",
     "PUMASI_APPLY_COMPLETED": "E-09",
     # [백엔드 추가] 261008 — 지원할 품앗이를 하나로 정하고 "지원하시겠어요?" 확인 질문을 하는 시점
     # (selected_pumasi 로 어떤 품앗이인지 이미 정해진 상태)에는 상세 화면(E-07)으로 보낼 수 있음.
     # 프론트 요청(frontend_ver2 fa78538)에 맞춰 help_request_id 도 같이 내려준다.
     "pumasi_apply_confirm": "E-07",
+    
     # 품앗이 — 지원 취소(260928). 목록·취소 완료 모두 "내 품앗이"(E-10)에서 그대로 보인다.
     "pumasi_cancel_selection": "E-10",  # PUMASI_CANCEL_LIST -> pumasi_cancel_selection
     "PUMASI_CANCEL_COMPLETED": "E-10",
-    # [백엔드 수정] 260929 — "내가 지원한 품앗이 보여줘"처럼 내 지원 내역만 요청한 경우, 모델이
-    # PUMASI_HELP_REQUEST_LIST(지원 가능 목록, E-06)와 구분되는 값을 새로 내려주게 됨.
+
+    # [백엔드 수정] 260929 — 내가 참여 지원한 품앗이 리스트
+    # "내가 지원한 품앗이 보여줘"처럼 내 지원 내역만 요청한 경우, 모델이 PUMASI_HELP_REQUEST_LIST(지원 가능 목록, E-06)와 구분되는 값을 새로 내려주게 됨.
     # 응답 내용(내 지원 내역)과 화면(E-10 내 품앗이)이 이제 맞게 됨.
     "PUMASI_MY_APPLICATION_LIST": "E-10",
-    # [AI 추가] 261115 — 「내가 모집한 품앗이 보여줘」. 프론트는 이 action 을 보면 내 품앗이(E-10)의 "내가 모집한 일" 탭을 연다
-    # (frontend handleAiResponse.js mineTab() 에 recruit 쪽 한 줄 추가 필요 — FE 회신 261114)
+    
+    # [AI 추가] 261115 — 내가 모집 신청한 품앗이 리스트 ("내가 모집한 품앗이 보여줘")
+    # 프론트는 이 action 을 보면 내 품앗이(E-10)의 "내가 모집한 일" 탭을 연다 (frontend handleAiResponse.js mineTab() 에 recruit 쪽 한 줄 추가 필요 — FE 회신 261114)
     "PUMASI_MY_REQUEST_LIST": "E-10",
-    # [AI 추가] 261012 — 품앗이 결과 보고. 프론트는 이 action 을 보면 내 품앗이(E-10)의 "내가 모집한" 탭과
-    # 결과 보고 창을 연다(frontend/src/kiosk/ai/aiScreenMap.js HELP_RESULT_ACTIONS). 보고할 품앗이는 화면에서 고른다.
+    
+    # [AI 추가] 261012 — 품앗이 결과 보고.
+    # 프론트는 이 action 을 보면 내 품앗이(E-10)의 "내가 모집한" 탭과 결과 보고 창을 연다(frontend/src/kiosk/ai/aiScreenMap.js HELP_RESULT_ACTIONS). 
+    # 보고할 품앗이는 화면에서 고른다.
     "PUMASI_RESULT_REPORT": "E-10",
     
     # # 장터 # #
@@ -142,10 +146,10 @@ ACTION_SCREEN_MAP = {
     "market_confirm": "D-02",
     "MARKET_REQUEST_SUBMITTED": "D-05",
     "OPEN_MARKET_HISTORY": "D-06",
+
     # 장터 — 주문 취소(260929). "취소할 물건" 목록도, 방금 취소가 끝난 것도 모두 내 신청내역(D-06)에서
     # 그대로 보인다. 품앗이 지원 취소(pumasi_cancel_selection, PUMASI_COMPLETED → E-10)와 같은 원칙.
-    # [백엔드 수정] 260929 — 모델이 주문 취소 목록을 내려줄 때 화면 이동 매핑이 빠져 있어서
-    # 내용은 읽어주는데 화면은 그대로였던 문제를 SHOW_NOTICE_ANSWER 건과 같은 방식으로 바로잡음.
+    # [백엔드 수정] 260929 — 모델이 주문 취소 목록을 내려줄 때 화면 이동 매핑이 빠져 있어서 내용은 읽어주는데 화면은 그대로였던 문제를 SHOW_NOTICE_ANSWER 건과 같은 방식으로 바로잡음.
     "market_cancel_selection": "D-06",  # MARKET_CANCEL_LIST -> market_cancel_selection
     "MARKET_CANCEL_COMPLETED": "D-06",
     # [백엔드 추가] 261008 — 취소할 물건을 하나로 정하고 "정말 취소할까요?" 확인 질문을 하는 시점도
@@ -156,6 +160,13 @@ ACTION_SCREEN_MAP = {
     "market_edit_quantity": "D-06",
     "market_edit_confirm": "D-06",
     "MARKET_EDIT_COMPLETED": "D-06",
+    # [AI 추가] 261115 FE 요청(261109 4번) — 말한 내용과 같은 화면을 보여 준다
+    "MARKET_ORDER_KEPT_IN_CART": "D-02",  # 주문 안 하고 장바구니에 둠 -> 장바구니
+    "MARKET_CART_EMPTY": "D-01",  # 장바구니 비었음 -> 물건 고르기
+    "MARKET_VISIT_CLOSED": "D-01",  # [AI 추가] 261115 FE 요청(261109 2번) 방문 일정 없음·마감으로 못 담음 -> 물건 고르기 (FE 가 「지금은 신청 받는 날이 없어요」 안내 창을 띄운다)
+    "MARKET_HISTORY_EMPTY": "D-06",  # 신청내역 없음 -> 신청내역 (「아직 담은 물건이 없어요」)
+    "MARKET_CANCEL_MEMBER_ONLY": "A-02",  # 회원만 취소 -> 본인 확인 (OPEN_IDENTITY 와 같은 화면)
+    "MARKET_EDIT_MEMBER_ONLY": "A-02",  # 회원만 수정 -> 본인 확인
 
     # # 종료 # #
     "END_SESSION": "F-03",
@@ -170,6 +181,8 @@ ACTION_SCREEN_MAP = {
 # 표에 없는 action은 reply로 본다(기본값) — 대부분 "조회·안내만 하고 끝"이라 맞는다.
 ACTION_NEXT_ACTION_MAP = {
     "OPEN_IDENTITY": "verify_identity",
+    "MARKET_CANCEL_MEMBER_ONLY": "verify_identity",  # [AI 추가] 261115 FE 요청(261109 4번)
+    "MARKET_EDIT_MEMBER_ONLY": "verify_identity",  # [AI 추가] 261115
     "PUMASI_REQUEST_COLLECTING": "update_draft",
     "market_confirm": "confirm_draft",
     "pumasi_request_confirm": "confirm_draft",  # [AI 추가] 261030
@@ -540,6 +553,7 @@ async def chat(
     welfare_program_id = None  # [AI 추가] 261030 번호로 고른 복지 사업 (오류 응답에서는 그대로 None)
     searched_ids = None  # [AI 추가] 261110 키워드 검색으로 고른 공지 ID (오류 응답에서는 그대로 None)
     searched_keywords = None  # [AI 추가] 261115
+    market_opened = False  # [AI 추가] 261115 공동구매를 막 연 턴인지 (오류 응답에서는 그대로 False)
     try:
         result = await run_in_threadpool(run)
         response_text = result.get("response", "")
@@ -630,6 +644,7 @@ async def chat(
         
         # [AI 추가] 261105 — 재구매로 담은 턴에만 내보낸다 (runtime 이 매 턴 비우므로 지난 턴 값은 남지 않는다)
         market_reorder = result.get("market_reorder") if action == "market_confirm" else None
+        market_opened = bool(result.get("market_opened")) and selected_agent == "market"  # [AI 추가] 261115 이번 턴에 공동구매를 막 열었는지
 
         # [백엔드 추가] 260929 — 모델이 답한 공지의 ID·버전(current_notice_id/current_notice_version_no)을
         # 실어 보내면, 지금 턴이 실제로 그 답변(SHOW_NOTICE_ANSWER)일 때만 내보낸다.
@@ -702,6 +717,10 @@ async def chat(
 
     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
+    # [AI 추가] 261115 FE 요청(261109 1번) — 「우유 사고 싶어」처럼 공동구매를 연 첫마디에 되묻기만 하면(수량 묻기 등) 화면이 안 정해지므로 D-01 로 보낸다.
+    # market_order_missing_info 를 이동표에 넣지 않는 것은 장바구니(D-02)를 보다가 되물을 때도 쓰여서 그때 D-01 로 튀지 않게 하려는 것
+    if screen is None and not should_end and market_opened:
+        screen = "D-01"
     # [백엔드 추가] 261013
     next_action = "end_confirm" if should_end else _next_action(action)
     focus_record_id = help_request_id or market_request_id or notice_id or welfare_program_id  # [AI 수정] 261030 복지 사업

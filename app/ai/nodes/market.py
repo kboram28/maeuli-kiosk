@@ -1,6 +1,8 @@
 import re
 from app.ai.state import AppState
 from app.core.time import now_kst  # [AI 추가] 261104 재구매: 「오늘」은 한국 시간
+from datetime import date, datetime  # [AI 추가] 261115 방문 일정 날짜·마감
+from app.ai.services.list_filter import WEEKDAYS  # [AI 추가] 261115 「화요일」
 from typing import NamedTuple, Optional
 from pydantic import BaseModel, Field
 from langchain_typesafe import Choice, TypeSafeClassifier  # [AI 추가] 261007
@@ -339,13 +341,19 @@ class MarketOrderItem(BaseModel):  # 주문 정보 추출 모델
 class MarketOrderInfo(BaseModel):
     items: list[MarketOrderItem] = Field(default_factory=list)
     wants_search: bool = False  # [AI 추가] 260929 True: 주문이 아니라 상품을 찾거나 목록을 추려 달라는 말
-    wants_checkout: bool = False  # [AI 추가] 261028 True: 상품을 말하지 않고 담은 것을 주문·확정하겠다는 말 ("주문할게"); LLM 판단
+    wants_confirm: bool = False  # [AI 추가] 261028 True: 상품을 말하지 않고 담은 것을 주문·확정하겠다는 말 ("주문할게"); LLM 판단
     missing_product_quantity: Optional[str] = None  # [AI 추가] 261031 상품 없이 수량만 말했을 때 들은 수량 ("한 묶음 주문해줘" -> "한 묶음")
 
 market_order_model = model.with_structured_output(MarketOrderInfo)
 
-def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem], products: list[dict], cart_lines: list[dict]) -> tuple[list[dict], list[str]]:
-    """말한 상품을 장바구니에 바로 반영한다. (수량을 모르는 상품, 안내할 문제) 를 돌려준다."""
+# [AI 추가] 261115 FE 요청(261109 2번): 방문 일정 문제로 담기를 거절당하면 상품 문제가 아니므로 따로 안내한다 (D-01 안내 창과 같은 말)
+MARKET_VISIT_CLOSED_CODES = ("VISIT_NOT_OPEN", "ORDER_DEADLINE_PASSED")  # 요청 받는 방문 없음 / 마감 지남
+
+def market_visit_closed_response(**extra) -> dict:  # [AI 추가] 261115 ai.py 이동표에서 D-01
+    return {**extra, "action": "MARKET_VISIT_CLOSED", "response": "지금은 신청 받는 날이 없어요. 다음 방문이 정해지면 담을 수 있어요."}
+
+def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem], products: list[dict], cart_lines: list[dict]) -> tuple[list[dict], list[str], bool]:
+    # 말한 상품을 장바구니에 바로 반영한다. (수량을 모르는 상품, 안내할 문제, 방문 일정이 닫혀 못 담았는지) 를 돌려준다.  # [AI 수정] 261115 세 번째 값
     pending = list((state.get("market_items_on_hold") or {}).get("items") or [])
     problems = []
 
@@ -393,9 +401,11 @@ def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem], prod
             )
 
         if result.get("success") is False:
+            if result.get("error_code") in MARKET_VISIT_CLOSED_CODES:  # [AI 추가] 261115 다른 상품도 똑같이 막히므로 더 담아 보지 않는다
+                return pending, problems, True
             problems.append(result.get("user_message", f"{name}을 장바구니에 담지 못했어요."))
 
-    return pending, problems
+    return pending, problems, False  # [AI 수정] 261115
 
 # 상품 검색 [AI 추가] 260929
 class MarketProductFilter(BaseModel):
@@ -585,7 +595,7 @@ def is_market_shopping_start(text: str) -> bool:
     return True
 
 def parse_market_search(text: str) -> str | list[str] | None:
-    """MARKET_BROWSE (전체 목록) / 찾는 상품 말 목록 (상품 검색) / None (주문이거나 알 수 없음)"""
+    # MARKET_BROWSE (전체 목록) / 찾는 상품 말 목록 (상품 검색) / None (주문이거나 알 수 없음)
     compact_text = re.sub(r"[^0-9A-Za-z가-힣]", "", text or "")
     if not compact_text or MARKET_ORDER_HINT_RE.search(compact_text):
         return None
@@ -601,15 +611,15 @@ def parse_market_search(text: str) -> str | list[str] | None:
 
     return keywords or MARKET_BROWSE
 
-def collect_market_order(state: AppState, products: list[dict], text: str, shown: list[dict], first_turn: bool = False) -> dict | None:
-    """발화에서 상품과 수량을 읽어 장바구니에 반영한다.
-    first_turn=True (장보기 첫마디) 일 때는 장터에서 파는 상품을 하나도 말하지 않았으면 None 을 돌려주고,
-    부른 쪽이 평소처럼 상품 목록을 보여준다."""  # [AI 수정] 260930, 261007
+def collect_market_order(state: AppState, products: list[dict], text: str, shown: list[dict], first_turn: bool = False) -> dict | None:  # [AI 수정] 260930, 261007
+    # 발화에서 상품과 수량을 읽어 장바구니에 반영한다.
+    # first_turn=True (장보기 첫마디) 일 때는 장터에서 파는 상품을 하나도 말하지 않았으면 None 을 돌려주고, 부른 쪽이 평소처럼 상품 목록을 보여준다.
     current_order = state.get("market_items_on_hold", {}) or {"items": []}
 
     # 지금 장바구니 (담긴 상품의 수량 변경·빼기를 알아듣기 위해) [AI 추가] 260929
     cart = load_market_cart(state, products)
-    if cart.get("success") is False:
+
+    if cart.get("success") is False:  # 장바구니를 불러오지 못함
         if first_turn:
             return None
 
@@ -652,18 +662,18 @@ def collect_market_order(state: AppState, products: list[dict], text: str, shown
     ])
 
     # [AI 추가] 261028 상품 없이 "주문할게" 라고 하면 담지 않고 장바구니 확정 질문으로 간다 (route_after_market_purchase -> confirm)
-    if result.wants_checkout and not result.items:
+    if result.wants_confirm and not result.items:  # 확정하려고 하고, 상품이 없음
         return {
             "active_flow": "market",
-            "market_items_on_hold": current_order,
-            "market_order_phase": "checkout_requested",
+            "market_items_on_hold": current_order,  # 수량을 말하지 않은 현재 물간
+            "market_order_phase": "checkout_requested",  # 장바구니 확정 질문으로
         }
 
     # [AI 추가] 261031 상품 없이 수량만 말하면 ("한 묶음 주문해줘", STT 가 앞의 "생수" 를 놓친 경우) 짐작하지 않고 물건을 묻는다
     # (전에는 이 말을 "주문할게" 로 보고 확정 질문이나 "장바구니가 비어 있어요" 로 넘어가는 문제 해결)
-    if result.missing_product_quantity and not result.items and not result.wants_search:
+    if result.missing_product_quantity and not result.items and not result.wants_search:  # 상품없이 수량만 말함, 물건이 없음, 물건을 찾으려는 목적이 아님
         return {
-            **({"active_flow": "market", "market_product_list": shown} if first_turn else {}),
+            **({"active_flow": "market", "market_product_list": shown, "market_opened": True} if first_turn else {}),  # [AI 수정] 261115 market_opened
             # 다음 말이(수량만 말하고 나서) "생수" 뿐이어도 들은 수량으로 담도록 넘긴다 (다음 턴에 {"items": ...} 로 덮여 사라진다)
             "market_items_on_hold": {**current_order, "quantity_without_product": result.missing_product_quantity.strip()},
             "market_order_phase": "awaiting_product",  # 다음 말에서 물건을 받아 담는다
@@ -687,10 +697,15 @@ def collect_market_order(state: AppState, products: list[dict], text: str, shown
         }
 
     # 상품과 수량이 정해진 것은 바로 장바구니에 담는다 [AI 수정] 260929
-    pending, problems = apply_to_market_cart(state, result.items, products, cart["lines"])
+    pending, problems, visit_closed = apply_to_market_cart(state, result.items, products, cart["lines"])  # [AI 수정] 261115 visit_closed
 
     # 첫마디에 바로 담은 경우 주문 흐름을 연다 [AI 추가] 260930
-    opened = {"active_flow": "market", "market_product_list": shown} if first_turn else {}
+    # [AI 수정] 261115 market_opened: 이번 턴에 공동구매를 막 열었다는 표시. 화면이 정해지지 않은 답(수량 묻기 등)이면 ai.py 가 D-01 로 보낸다 (FE 요청 261109 1번)
+    opened = {"active_flow": "market", "market_product_list": shown, "market_opened": True} if first_turn else {}
+
+    # [AI 추가] 261115 방문 일정이 없거나 마감이라 못 담았으면 「다른 상품을 말씀해 주세요」 없이 일정 문제만 말한다 (FE 요청 261109 2번)
+    if visit_closed:
+        return market_visit_closed_response(**opened, market_items_on_hold={"items": pending}, market_order_phase="awaiting_product")
 
     # 담지 못한 상품이 있으면 알려 주고 다음 말을 기다린다 (담은 것은 장바구니에 남아 있다)
     if problems:
@@ -1224,6 +1239,8 @@ def market_reorder_node(state: AppState):
             )
 
         if result.get("success") is False:
+            if result.get("error_code") in MARKET_VISIT_CLOSED_CODES and not saved:  # [AI 추가] 261115 방문 일정이 닫혀 하나도 못 담음
+                return market_visit_closed_response()
             problems.append(result.get("user_message", f"{product['product_name']}을 장바구니에 담지 못했어요."))
         else:
             saved.append(row)
@@ -1259,6 +1276,25 @@ def market_reorder_node(state: AppState):
 
 
 # # 장터 방문 리스트 # #
+def _visit_day_text(visit_date) -> str:  # [AI 추가] 261115 "2026-11-10" -> "11월 10일 화요일"
+    try:
+        d = date.fromisoformat(str(visit_date)[:10])
+    except ValueError:
+        return "방문일 미정"
+    return f"{d.month}월 {d.day}일 {WEEKDAYS[d.weekday()]}요일"
+
+def _visit_state_text(market: dict) -> str | None:  # [AI 추가] 261115 신청을 받을 수 없는 방문이면 그 까닭
+    """서버가 준 방문 상태(status.code: 마감 시각이 지나면 CLOSED)를 먼저 보고, 없으면 (모의 데이터) 마감 시각·visit_status 로 본다."""
+    server_code = (market.get("status") or {}).get("code")
+    code = server_code or market.get("visit_status")
+    if code == "OPEN" and not server_code:
+        try:
+            if datetime.fromisoformat(market["order_deadline_at"]) < now_kst():
+                code = "CLOSED"
+        except (KeyError, TypeError, ValueError):
+            pass
+    return {"CLOSED": "신청은 마감됐어요", "CLOSE": "신청은 마감됐어요", "CANCELLED": "방문이 취소됐어요"}.get(code)
+
 # 방문 장터 확인 노드
 def market_visit_node(state: AppState):
     session_token = state.get("session_token")
@@ -1282,12 +1318,15 @@ def market_visit_node(state: AppState):
 
     lines = ["예정된 이동장터 방문 일정이에요."]
 
+    # [AI 수정] 261115 FE 요청(261109 3번): 마트 코드 대신 마트 이름, 「11월 10일 화요일」, 마감이 지났으면 말하기, 줄 끝 쉼표 빼기
     for i, market in enumerate(markets, 1):
-        lines.append(
-            f'{i}. {market["mart_id"]} - '  # 장터 이름이 떠야 함
-            f'{market["visit_date"]} '
-            f'{market["arrival_time_text"]}, '
-        )
+        line = f'{i}. {market.get("mart_name") or "이동장터"} {_visit_day_text(market.get("visit_date"))}'
+        if market.get("arrival_time_text"):
+            line += f' {market["arrival_time_text"]}'
+        state_text = _visit_state_text(market)
+        if state_text:
+            line += f'. {state_text}'
+        lines.append(line)
 
     lines.append("궁금한 장터가 있으면 말씀해 주세요.")
 

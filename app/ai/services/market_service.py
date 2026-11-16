@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.ai.services.backend_client import auth_headers
 from app.ai.services.list_filter import compact
 from app.ai.mocks.mock_data import (
+    MOCK_MART_LIST,  # [AI 추가] 261115 모의 방문 일정에 마트 이름을 붙이려고
     MOCK_MARKET_VISIT_LIST,
     MOCK_MARKET_PRODUCT_LIST,
     MOCK_MARKET_CART,
@@ -42,6 +43,13 @@ def _get_error_message(response) -> str:
         return sentences
 
     return "서비스 연결 중 문제가 발생했어요. 잠시 후 다시 시도해 주세요."
+
+
+def _get_error_code(response) -> str | None:  # [AI 추가] 261115 백엔드 오류 코드 (VISIT_NOT_OPEN·ORDER_DEADLINE_PASSED 를 따로 안내하려고)
+    try:
+        return response.json().get("error_code")
+    except Exception:
+        return None
 
 
 # [AI 추가] 260926
@@ -341,7 +349,7 @@ def save_market_cart_item(  # 장바구니에 저장
         if response.status_code >= 400:
             return {
                 "success": False,
-                # "error_code": response.json().get("error_code"),
+                "error_code": _get_error_code(response),  # [AI 수정] 261115
                 "user_message": _get_error_message(response),
             }
 
@@ -377,6 +385,7 @@ def update_market_cart_item(  # [AI 추가] 260929 장바구니 업데이트: �
         if response.status_code >= 400:
             return {
                 "success": False,
+                "error_code": _get_error_code(response),  # [AI 추가] 261115
                 "user_message": _get_error_message(response),
             }
 
@@ -826,7 +835,8 @@ def change_market_request_item_quantity(
 def fetch_market_visit_list(session_token: str | None = None) -> list[dict]:
     # 모의 데이터 사용
     if settings.use_mock:
-        return [market.copy() for market in MOCK_MARKET_VISIT_LIST]
+        names = {m["mart_id"]: m["mart_name"] for m in MOCK_MART_LIST}  # [AI 수정] 261115 백엔드처럼 mart_name 을 붙인다
+        return [{**market, "mart_name": names.get(market["mart_id"])} for market in MOCK_MARKET_VISIT_LIST]
 
     # 백엔드 연동
     try:
