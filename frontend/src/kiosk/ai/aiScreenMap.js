@@ -10,6 +10,7 @@ export const AI_SCREEN_MAP = {
   'C-08': { to: 'S-04s', member: false }, // 공지 검색 결과 (AI searched_ids) 왜(11/10): 화면 컴포넌트는 B에서 연결한다
   'W-01': { to: 'S-30', member: false }, // 복지소식 목록 (AI action OPEN_WELFARE_NOTICE_LIST)
   'W-02': { to: 'S-31', member: false }, // 복지 상세 (AI action SHOW_WELFARE_ANSWER). 어느 사업인지는 focus_record_id
+  'W-03': { to: 'S-30s', member: false }, // 복지 검색 결과 (AI searched_ids · OPEN_WELFARE_NOTICE_LIST)
   'E-02': { to: 'S-10', member: true }, // 품앗이 모집 입력 시작
   'E-03a': { to: 'S-10c', member: true }, // 모집 5단계 인원 (11/09 6단계)
   'E-06': { to: 'S-14', member: false }, // 품앗이 지원 목록
@@ -22,6 +23,7 @@ export const AI_SCREEN_MAP = {
   'D-05': { to: 'S-23', member: true, load: 'marketOrdered', id: 'marketRequestId' }, // 주문 완료
   'F-03': { end: true }, // 이용 종료
   'D-06': { to: 'S-24', member: true }, // 주문 내역
+  'A-09': { to: 'S-35', member: true }, // 내 정보 (AI action OPEN_MY_INFO·OPEN_MY_APPLICATIONS·OPEN_SAVED_NEWS). 왜(11/16): 이 줄이 없어 298줄 if (!rule) 에서 멈췄다
 };
 
 // 완료 값을 못 찾으면 가는 내 기록 화면.
@@ -55,6 +57,7 @@ export const KNOWN_AI_ACTIONS = [
   'OPEN_VILLAGE_HEAD_NOTICE_LIST', // 이장 공지 목록(C-07)
   'OPEN_WELFARE_NOTICE_LIST', // 복지소식 목록(W-01)
   'SHOW_WELFARE_ANSWER', // 복지 상세(W-02) — 번호로 고른 사업
+  'WELFARE_NOT_IN_LIST', // 목록에 없는 번호 — 화면 이동 없음, 보던 화면·쪽 그대로 안내만 (11/16 FE-F09 A안 · Front 제안 이름, AI 확정 이름 받으면 맞춤)
   'market_cancel_selection', // 구매 취소할 물건을 고르는 중. 확인 단계와 같이 소문자로 알아본다.
   'market_cancel_confirm',
   'MARKET_CANCEL_KEPT',
@@ -89,6 +92,7 @@ export const KNOWN_AI_ACTIONS = [
   'MARKET_CART_EMPTY',
   'MARKET_HISTORY_EMPTY',
   'MARKET_SERVICE_ERROR',
+  'MARKET_VISIT_CLOSED', // 방문 일정 없음·마감이라 못 담음 → D-01 (11/16 AI dfbe91a, 11/09 요청 2번)
   // 공동구매 — 취소
   'MARKET_CANCEL_SELECTED',
   'MARKET_CANCEL_EMPTY',
@@ -122,6 +126,11 @@ export const KNOWN_AI_ACTIONS = [
   'PUMASI_REQUEST_STOPPED',
   'PUMASI_REQUEST_MEMBER_ONLY',
   'PUMASI_RESULT_REPORT_MEMBER_ONLY',
+  // 내 정보(A-09) — 11/16 AI. 조종 창 색칠용
+  'OPEN_MY_INFO',          // 내 정보 첫 화면 (세 칸)
+  'OPEN_MY_APPLICATIONS',  // 내 신청 내역 칸
+  'OPEN_SAVED_NEWS',       // 저장한 소식(복지 관심) 칸
+  'PUMASI_MY_REQUEST_LIST', // 내가 모집한 품앗이 (E-10 「내가 모집한 일」 탭)
   // 공지 · 회원 요청(의견·정보 수정)
   'NOTICE_API_ERROR',
   'FEEDBACK_SERVICE',

@@ -7,7 +7,9 @@ import { NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSe
 import { getScreenFromUrl } from '../../screenFlow';
 
 // 쪽 넘기기 목록 화면. 나중에 장터·품앗이를 여기에 더한다.
-export const VISIBLE_LIST_SCREENS = ['C-06', 'C-07', 'C-08', 'W-01']; // 왜(11/10): 검색 결과(C-08)도 「N번째」를 지금 쪽 ID로 센다
+export const VISIBLE_LIST_SCREENS = ['C-06', 'C-07', 'C-08', 'W-01', 'W-03']; // 왜(11/10): 검색 결과(C-08)도 「N번째」를 지금 쪽 ID로 센다
+// 왜(11/16 FE-F09 A안): 복지 검색 결과(W-03)도 지금 쪽 programId·쪽 번호를 보낸다.
+//   빠져 있으면 W-03 이 setVisibleList 를 불러도 AI 요청에 실리지 않아, 2쪽에서 「첫 번째 거」를 1쪽 기준으로 센다.
 
 // 지금 쪽 넘기기 목록 화면이 알려 준 「이번 쪽에 보이는 항목」. 한 번에 한 화면만.
 // sessionStorage 에 두지 않는다. 새로고침하면 화면이 다시 알려 준다.

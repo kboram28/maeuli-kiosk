@@ -2,7 +2,9 @@
 // 듣기(voice)와 화면 컴포넌트는 가져오지 않는다. 이동에 필요한 흐름만 쓴다.
 import { RECRUIT_STEPS } from '../../recruitSteps';
 import { goIfMember, isMember, openIdentityHere } from '../../guestAccess';
-import { HELP_DRAFT_KEY, HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_RETURN_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSession';
+import { saveNoticeSearch } from '../notice/noticeSearch'; // 왜(11/10): 검색으로 읽어 준 공지 ID를 화면에 넘긴다
+import { saveWelfareSearch } from '../welfare/welfareSearch'; // 왜(11/16): 복지 검색 ID는 공지 검색과 다른 저장에 둔다
+import { HELP_DRAFT_KEY, HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_RETURN_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY, WELFARE_RETURN_KEY } from '../../kioskSession';
 import { goToScreen, getScreenFromUrl, resolveScreen } from '../../screenFlow';
 import { endSession } from '../session/endSession';
 import { AI_RECORD_FALLBACK, AI_SCREEN_MAP, HELP_RESULT_ACTIONS, KNOWN_AI_ACTIONS } from './aiScreenMap';
@@ -16,7 +18,7 @@ import { readMarketCart, saveMarketCart } from '../../marketCart';
 import { runVoiceNav } from '../menu/voiceNav'; // [뒤로]·[처음으로] 버튼과 같은 이동
 import { aiLeaveTarget } from '../../draftGuard'; // 쓰던 내용이 있으면 버튼처럼 F-02(나갈까요?)부터
 import { changeVolume } from '../speech/volume'; // 메뉴 소리 −/+ 와 같은 함수
-import { saveNoticeSearch } from '../notice/noticeSearch'; // 왜(11/10): 검색으로 읽어 준 공지 ID를 화면에 넘긴다
+import { MY_INFO_PANEL_EVENT, MY_INFO_PANEL_KEY } from '../face/myInfoNav'; // 왜(11/16): 말로 연 내 정보 칸을 화면·메뉴와 같은 키로 넘긴다
 import { logger } from '../../logging'; // 왜(11/11): 쪽 넘김이 화면에 안 먹힌 경우를 로그로 구분한다
 let endStarted = false;
 
@@ -38,6 +40,8 @@ const HISTORY_ACTIONS = [
   'MARKET_CANCEL_FAILED',
   'OPEN_MARKET_HISTORY',
 ];
+// 왜(11/16): AI action → 내 정보 안쪽 칸. OPEN_MY_INFO 는 첫 화면(hub)이라 값을 넣지 않는다
+const MY_INFO_PANELS = { OPEN_MY_APPLICATIONS: 'history', OPEN_SAVED_NEWS: 'welfare' };
 
 // 클라이언트는 아직 snake_case 다. camelCase 가 오면 그것도 읽는다.
 function field(res, camel) {
@@ -160,6 +164,7 @@ function refreshMarket(target) {
 
 function mineTab(action) {
   if (TOGETHER_ACTIONS.includes(action)) return 'together';
+  if (action === 'PUMASI_MY_REQUEST_LIST') return 'recruit'; // 왜(11/16): 'PUMASI_REQUEST_' 로 시작하지 않아 못 알아봤다. E-10 「함께할 일」 탭을 보던 중이면 탭이 안 바뀌었다
   if (HELP_RESULT_ACTIONS.includes(action)) return 'recruit';
   if (typeof action === 'string' && action.startsWith('PUMASI_REQUEST_')) return 'recruit';
   return null;
@@ -285,8 +290,19 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
 
   // 왜(11/10): 화면을 고르기 전에 검색 결과 ID를 저장한다. null 이면 지난 저장을 그대로 둔다.
   const searched = field(res, 'searchedIds');
-  if (Array.isArray(searched)) { // 왜(11/10): 빈 배열은 검색 0건이라 저장하고 C-08로 간다
-    saveNoticeSearch({ ids: searched, keywords: field(res, 'searchedKeywords') || [] }); // 왜(11/10): 읽어 준 순서 그대로 덮어쓴다
+  if (Array.isArray(searched)) {
+    const keywords = field(res, 'searchedKeywords') || [];
+    // 왜(11/16): 복지에서 찾은 결과는 programId 라 공지 화면(C-08)에서 못 찾는다 → 복지 검색 결과(W-03)
+    if (action === 'OPEN_WELFARE_NOTICE_LIST') {
+      saveWelfareSearch({ ids: searched, keywords });
+      if (getScreenFromUrl() === 'W-03') {
+        window.dispatchEvent(new Event('kiosk-welfare-search-refresh')); // 왜(11/16): 이미 복지 검색 화면이면 다시 읽기만 한다
+        return 'W-03';
+      }
+      aiGo('W-03', audio); // 왜(11/16): 서버 screen 이 W-01 이어도 검색 결과 화면으로 간다 (C-08 과 같음)
+      return getScreenFromUrl();
+    }
+    saveNoticeSearch({ ids: searched, keywords }); // 왜(11/10): 읽어 준 순서 그대로 덮어쓴다
     if (getScreenFromUrl() === 'C-08') {
       window.dispatchEvent(new Event('kiosk-notice-search-refresh')); // 왜(11/10): 이미 검색 화면이면 복지 상세처럼 다시 읽기만 한다
       return 'C-08';
@@ -331,9 +347,14 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
   if (target === 'W-02') {
     const programId = field(res, 'focusRecordId');
     if (!programId) {
+      // 왜(11/16): 검색 결과(W-03)에 있는데 사업 ID가 없으면 복지 목록으로 빼지 않는다
+      if (getScreenFromUrl() === 'W-03' && window.sessionStorage.getItem(WELFARE_RETURN_KEY) === 'W-03') return 'W-03';
       aiGo('W-01', audio);
       return getScreenFromUrl();
     }
+    // 왜(11/16): 말로 연 상세도 [뒤로] 갈 곳을 버튼과 같게. W-03 에서 열었으면 W-03, 아니면 지난 표시를 지운다 (공지 C-08 과 같음)
+    if (getScreenFromUrl() === 'W-03') window.sessionStorage.setItem(WELFARE_RETURN_KEY, 'W-03');
+    else window.sessionStorage.removeItem(WELFARE_RETURN_KEY);
     window.sessionStorage.setItem(WELFARE_ID_KEY, String(programId));
     if (getScreenFromUrl() === 'W-02') {
       window.dispatchEvent(new Event('kiosk-welfare-refresh'));
@@ -377,6 +398,19 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
     }
     const stayed = refreshMarket(target);
     if (stayed) return stayed;
+  }
+
+  // 왜(11/16): 말로 「내 신청 내역 보여줘」 → A-09 의 그 칸을 연다.
+  //   회원 검사보다 앞에 둬야 비회원이 본인 확인을 마치고 A-09 에 들어왔을 때도 그 칸이 열린다.
+  if (target === 'A-09') {
+    const panel = MY_INFO_PANELS[action] || 'hub';
+    if (isMember() && getScreenFromUrl() === 'A-09') {
+      // 왜(11/16): MyInfoScreen 은 처음 열릴 때만 저장값을 읽는다. 이미 열려 있으면 신호로 칸만 바꾼다
+      window.dispatchEvent(new CustomEvent(MY_INFO_PANEL_EVENT, { detail: { panel } }));
+      return 'A-09';
+    }
+    if (panel === 'hub') window.sessionStorage.removeItem(MY_INFO_PANEL_KEY); // 왜(11/16): 지난 값이 남아 엉뚱한 칸이 열리지 않게
+    else window.sessionStorage.setItem(MY_INFO_PANEL_KEY, panel);
   }
 
   if (rule.member && !isMember()) {

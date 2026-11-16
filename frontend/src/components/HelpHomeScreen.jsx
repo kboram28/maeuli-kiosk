@@ -15,7 +15,8 @@ import { goIfMember, isMember } from '../guestAccess';
 import { helpCancelErrorView } from '../kiosk/face/helpCancelError';
 import { canCancelHelp, canCorrectHelpResult, dateWithWeekday, helpCancelDeadline, helpTimeText, isPastWorkDate, toKoreanDate, toKstMonthDay, weekdayFromIso } from '../helpFormat';
 import { HELP_CREATED_KEY, HELP_DATE_KEY } from '../kioskSession';
-import { useSpokenLines } from '../kiosk/speech/announce';
+import { BUTTON_ONLY_LINE } from '../kiosk/ai/keywordConfig';
+import { useEntryGuide, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import { setMineReportOpen } from '../kiosk/help/mineBack';
 import usePressFeedback from '../usePressFeedback';
@@ -297,6 +298,11 @@ function MineScreen({ fontSizeMode, onToggleFontSize }) {
   const isSubmittingRef = useRef(false);
   // 저장 실패 팝업. checking 동안은 버튼을 잠근다.
   const [saveFail, setSaveFail] = useState(null);
+  // 왜: 내 품앗이는 버튼으로만 쓴다(11/15 PM 확정 C안). 들어오면 안내 한 줄을 한 번만 읽는다.
+  //     팝업(취소 확인·실패·결과 알리기)이 떠 있으면 그 멘트가 먼저다. 팝업이 닫힌 뒤 아직 못 읽었으면 그때 한 번 읽는다
+  const entry = useEntryGuide(BUTTON_ONLY_LINE);
+  const popupUp = Boolean(confirmItem || errorKind || failed || saveFail || reportAsk);
+  useSpokenLines(!popupUp, [], { entry });
   // 다시 보낼 때 처음 보낸 취소를 그대로 쓴다.
   const pendingRef = useRef(null);
   const [reportItem, setReportItem] = useState(null);

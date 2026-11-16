@@ -5,7 +5,7 @@ import { ensureSession } from '../ensureSession';
 import { isMember, isSessionEnded, needsIdentity, openIdentityHere } from '../guestAccess';
 import { toKoreanDate } from '../helpFormat';
 import { welfareRowsFromApplications } from '../kiosk/face/myApplicationRows';
-import { WELFARE_ID_KEY } from '../kioskSession';
+import { WELFARE_ID_KEY, WELFARE_RETURN_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import { announce, useSpokenLines } from '../kiosk/speech/announce';
 import HelpPress from './HelpPress';
@@ -18,6 +18,7 @@ import { clearVisibleList, setVisibleList } from '../kiosk/ai/screenContext';
 import { PAGE_TURN, on } from '../kiosk/events'; // 왜(11/11): 말로 한 쪽 넘김은 목록 [이전]/[다음]과 같은 setPage
 import { logger } from '../logging';
 import { welfareDeadlineLine, welfareDetailRows } from '../kiosk/welfare/welfareDetailRows';
+import { loadWelfareByIds, readWelfareSearch } from '../kiosk/welfare/welfareSearch'; // 왜(11/16): 검색 결과 ID로 사업을 찾아 W-03 에 그린다
 import PagedText from './PagedText';
 import WelfareInfoPages from './WelfareInfoPages';
 import { targetText } from '../kiosk/welfare/applyText'; // 「○ 지원대상 :」 머리말 떼기
@@ -91,6 +92,7 @@ function WelfareList({ fontSizeMode, onToggleFontSize }) {
 
   const openProgram = (item) => {
     window.sessionStorage.setItem(WELFARE_ID_KEY, item.program_id);
+    window.sessionStorage.removeItem(WELFARE_RETURN_KEY); // 왜(11/16): W-01 에서 연 상세가 W-03 으로 돌아가지 않게
     goToScreen('W-02');
   };
 
@@ -291,7 +293,14 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
         <div className="welfare-state">
           <AccessibleText className="welfare-state-title">잠시 문제가 생겼어요</AccessibleText>
           <AccessibleText className="welfare-state-body">지금은 복지 정보를 불러오지 못했어요.</AccessibleText>
-          <HelpPress className="notice-ghost" label="목록으로" onActivate={() => goToScreen('W-01')} />
+          <HelpPress
+            className="notice-ghost"
+            label="목록으로"
+            onActivate={() => {
+              // 왜(11/16): 검색 결과에서 연 상세는 불러오기 실패여도 W-03 으로 돌아간다
+              goToScreen(window.sessionStorage.getItem(WELFARE_RETURN_KEY) === 'W-03' ? 'W-03' : 'W-01');
+            }}
+          />
         </div>
       ) : null}
       {item ? (
@@ -331,9 +340,176 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
   );
 }
 
+function WelfareSearch({ fontSizeMode, onToggleFontSize }) {
+  const [items, setItems] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [keywords, setKeywords] = useState([]);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [page, setPage] = useState(0);
+  const [feedLayout, setFeedLayout] = useState({ pages: 1, shown: WELFARE_PAGE_MAX, indexes: [] });
+  const onFeedLayout = useCallback((layout) => {
+    setFeedLayout((prev) => (
+      prev.pages === layout.pages && prev.shown === layout.shown && sameIndexes(prev.indexes, layout.indexes)
+        ? prev
+        : layout
+    ));
+  }, []);
+  useSpokenLines(failed, ['잠시 문제가 생겼어요', '지금은 복지 정보를 불러오지 못했어요.']);
+
+  useEffect(() => {
+    const onRefresh = () => {
+      setPage(0); // 왜(11/16): 같은 검색 화면에서 새 결과가 오면 1쪽부터
+      setReloadKey((key) => key + 1);
+    };
+    window.addEventListener('kiosk-welfare-search-refresh', onRefresh);
+    return () => window.removeEventListener('kiosk-welfare-search-refresh', onRefresh);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    setItems(null);
+    setFailed(false);
+    const saved = readWelfareSearch();
+    const words = Array.isArray(saved?.keywords) ? saved.keywords.map(String) : [];
+    const ids = Array.isArray(saved?.ids) ? saved.ids : [];
+    setKeywords(words);
+    if (!saved || ids.length === 0) {
+      setItems([]); // 왜(11/16): 저장이 없거나 ID가 비면 검색 0건 화면
+      return () => { alive = false; };
+    }
+    ensureSession()
+      .then(() => loadWelfareByIds(ids))
+      .then((rows) => {
+        if (!alive) return;
+        setItems(rows);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setFailed(true);
+      });
+    return () => { alive = false; };
+  }, [reloadKey]);
+
+  useEffect(() => {
+    setPage(0);
+    setFeedLayout({ pages: 1, shown: WELFARE_PAGE_MAX, indexes: [] });
+  }, [items]);
+
+  const openProgram = (item) => {
+    window.sessionStorage.setItem(WELFARE_ID_KEY, item.program_id);
+    window.sessionStorage.setItem(WELFARE_RETURN_KEY, 'W-03'); // 왜(11/16): 자세히 보기 [뒤로]가 검색 결과로 돌아온다
+    goToScreen('W-02');
+  };
+
+  // 왜(11/16): 검색은 마감순으로 바꾸지 않는다. searched_ids 순서가 AI 번호다
+  const rows = useMemo(() => items || [], [items]);
+  const empty = !failed && items && items.length === 0;
+  const pages = Math.max(1, feedLayout.pages);
+  const safePage = Math.min(page, pages - 1);
+  const todayLabel = (() => {
+    const day = kstToday();
+    const [, month, date] = day.split('-');
+    return `${Number(month)}월 ${Number(date)}일`;
+  })();
+  const searchTitle = keywords.length
+    ? `'${keywords.join('·')}' 검색 결과 ${rows.length}건` // 왜(11/16): 건수는 내려간 사업을 뺀 수
+    : `찾은 복지 사업 ${rows.length}건`;
+  const emptyTitle = keywords.length
+    ? `지금 볼 수 있는\n'${keywords.join('·')}' 복지 사업은 없어요`
+    : '지금 볼 수 있는\n찾은 복지 사업은 없어요';
+
+  useEffect(() => on(PAGE_TURN, (event) => {
+    const dir = event.detail?.dir === -1 ? -1 : 1;
+    setPage((current) => {
+      const next = Math.min(pages - 1, Math.max(0, current + dir));
+      logger.info('voice_page_turn', { screen: 'W-03', dir, from: current, to: next, page_count: pages });
+      return next;
+    });
+  }), [pages]);
+
+  useEffect(() => {
+    if (!failed && rows.length > 0) {
+      const ids = (feedLayout.indexes || []).map((index) => rows[index]?.program_id).filter(Boolean).map(String);
+      setVisibleList({ screen: 'W-03', ids, page: safePage, pageCount: pages }); // 왜(11/16): 지금 쪽에 보이는 programId. AI page 는 0부터
+    } else {
+      clearVisibleList('W-03'); // 왜(11/16): 실패·0건이면 지난 쪽 ID를 보내지 않는다
+    }
+    return () => clearVisibleList('W-03');
+  }, [failed, rows, feedLayout, safePage, pages]);
+
+  return (
+    <NoticeShell
+      screen="W-03"
+      fontSizeMode={fontSizeMode}
+      onToggleFontSize={onToggleFontSize}
+      title="복지 검색 결과"
+      guide="말씀하신 낱말이 들어간 복지 사업이에요."
+      feed={!failed && !empty && rows.length > 0}
+      tone={failed ? 'paper' : (empty ? 'sheet' : 'board')}
+    >
+      {failed ? (
+        <div className="welfare-state">
+          <AccessibleText className="welfare-state-title">잠시 문제가 생겼어요</AccessibleText>
+          <AccessibleText className="welfare-state-body">지금은 복지 정보를 불러오지 못했어요.</AccessibleText>
+          <div className="welfare-actions">
+            <HelpPress className="notice-ghost" label="처음으로" onActivate={() => goToScreen('A-05')} />
+            <HelpPress className="notice-primary" label="다시 불러오기" onActivate={() => setReloadKey((key) => key + 1)} />
+          </div>
+        </div>
+      ) : null}
+      {empty ? (
+        <section className="nt-card nt-card--state">
+          <AccessibleText className="nt-title is-pre">{emptyTitle}</AccessibleText>
+          <AccessibleText className="nt-text">다른 낱말로 찾거나 복지 소식에서 볼 수 있어요</AccessibleText>
+          <HelpPress className="nt-btn" label="복지 소식 보기" onActivate={() => goToScreen('W-01')} />
+        </section>
+      ) : null}
+      {rows.length ? (
+        <div className="photo-notice-board">
+          <section className="photo-notice-info" aria-label="복지 검색 결과">
+            <AccessibleText className="photo-notice-info-title">{searchTitle}</AccessibleText>
+            <AccessibleText className="photo-notice-info-guide">말씀드린 순서대로 보여 드려요.</AccessibleText>
+            <AccessibleText className="photo-notice-info-asof">{`기준 ${todayLabel}`}</AccessibleText>
+          </section>
+          <PackedRows
+            items={rows}
+            maxPerPage={WELFARE_PAGE_MAX}
+            page={safePage}
+            className="photo-notice-rows"
+            onLayout={onFeedLayout}
+            renderRow={(item) => (
+              <button
+                type="button"
+                className="photo-notice-row is-line"
+                onClick={() => openProgram(item)}
+              >
+                <span className="photo-notice-copy">
+                  <AccessibleText as="span">{item.title}</AccessibleText>
+                  <AccessibleText as="span" className="photo-notice-meta">{welfareMeta(item)}</AccessibleText>
+                </span>
+                <span className="photo-notice-view">보기</span>
+              </button>
+            )}
+          />
+          {pages > 1 ? (
+            <div className="photo-notice-pager">
+              <HelpPress className="photo-notice-page" label="이전" disabled={safePage <= 0} onActivate={() => setPage((current) => Math.max(0, current - 1))} />
+              <AccessibleText className="photo-notice-page-label">{`${safePage + 1} / ${pages}쪽`}</AccessibleText>
+              <HelpPress className="photo-notice-page" label="다음" disabled={safePage >= pages - 1} onActivate={() => setPage((current) => Math.min(pages - 1, current + 1))} />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </NoticeShell>
+  );
+}
+
 export default function WelfareScreen({ mode = 'list', fontSizeMode, onToggleFontSize }) {
   if (mode === 'detail') {
     return <WelfareDetail fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
+  }
+  if (mode === 'search') {
+    return <WelfareSearch fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />; // 왜(11/16): 복지 검색은 목록(W-01)과 따로 그린다
   }
   return <WelfareList fontSizeMode={fontSizeMode} onToggleFontSize={onToggleFontSize} />;
 }

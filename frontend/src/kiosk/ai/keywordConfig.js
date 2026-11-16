@@ -51,6 +51,19 @@ export const NO_CONFIRM_SCREENS = ['A-11', 'A-12'];
 
 // 왜: 개인 정보(전화번호·이름·내 신청 내용)가 말풍선에 크게 떠 옆 사람에게 보일 수 있는 화면. 동그라미만 보이고 펼치지 않는다(10/29 결정)
 export const KEYWORD_LOCKED_SCREENS = ['A-02', 'A-03', 'A-04', 'A-06', 'A-07', 'A-08', 'A-11', 'A-12', 'A-13', 'E-10', 'A-09'];
+/**
+ * 내 정보(A-09) · 내 품앗이(E-10). 개인정보(이름·전화번호·신청 내용)가 보이는 화면이라 버튼으로만 쓴다.
+ * 들어올 때부터 나갈 때까지 마이크를 끈다(voiceConfig TOUCH_ONLY_SCREENS 에 들어간다).
+ * 들어오면 안내 한 줄을 한 번 읽고, 동그라미를 누르면 짧은 한 줄(BUTTON_ONLY_HINT)을 보여 준다. 키워드 말풍선은 접힌 채로 둔다.
+ * 왜: 11/15 PM 확정(C안) · 규칙 26번
+ */
+export const BUTTON_ONLY_SCREENS = ['A-09', 'E-10'];
+// 왜: 버튼만 쓰는 화면 안내. 들어올 때 한 번 읽고, 동그라미를 누르면 한 줄로 보여 준다(11/15 PM 확정 C안)
+export const BUTTON_ONLY_LINE = '이 화면에서는 버튼을 눌러 이용해 주세요.';
+// 왜: 동그라미 옆 한 줄은 짧게 — 긴 문장이면 왼쪽 끝이 [뒤로] 버튼과 19px 겹쳐서(11/16 다안). 읽어 주는 문장은 BUTTON_ONLY_LINE 그대로
+export const BUTTON_ONLY_HINT = '버튼을 눌러 이용해 주세요.';
+// 왜: 동그라미를 눌러 띄운 한 줄 안내가 저절로 사라지는 시간. 한 줄을 읽을 시간(말풍선 조각과 같은 4초)
+export const BUTTON_ONLY_HINT_MS = KEYWORD_CHUNK_MS;
 // 왜: 취소 대상을 잘못 알아들었는지 봐야 하지만 원문 발화는 옆 사람에게 보이면 안 된다(11/03 결정, 10/30 개인정보 규칙)
 export const KEYWORD_CHIPS_ONLY_SCREENS = ['D-06'];
 

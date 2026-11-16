@@ -28,7 +28,7 @@ GRACE = timedelta(seconds=60)
 async def reap_once() -> int:
     """만료된 세션을 끝내고 그 개수를 돌려준다."""
     now = _utcnow()
-    ended = []
+    ended = []  # (session_id, member_id)
     async with SessionLocal() as db:
         rows = (await db.execute(
             select(KioskSession).where(KioskSession.ended_at.is_(None),
@@ -41,19 +41,17 @@ async def reap_once() -> int:
             write_audit(db, stage="SAVE", actor_type="SYSTEM", result="SUCCESS",
                         session_id=s.session_id, member_id=s.member_id,
                         target_type="kiosk_session", target_id=str(s.session_id))
-            ended.append(str(s.session_id))
+            ended.append((s.session_id, s.member_id))
         await db.commit()
 
-    if ended:
-        logger.info("[session_reaper] sessions_expired count=%d end_reason=no_response sessions=%s",
-                    len(ended), ",".join(sid[:8] for sid in ended))
-        from app.ai.runtime import clear_session_threads
-        # [백엔드 수정] 261106 한 세션에서 실패해도 나머지 세션의 대화 기록은 지우고, 실패한 세션을 로그에 남긴다
-        for sid in ended:
-            try:
-                clear_session_threads(sid)
-            except Exception:
-                logger.warning("[session_reaper] thread_cleanup_failed session=%s", sid[:8], exc_info=True)
+        if ended:
+            logger.info("[session_reaper] sessions_expired count=%d end_reason=no_response sessions=%s",
+                        len(ended), ",".join(str(sid)[:8] for sid, _ in ended))
+            # [백엔드 수정] 261116 PM-018: 대화 정리 결과(성공·대상없음·실패)를 audit_log 에도 남긴다.
+            # 한 세션에서 실패해도(정리든 그 기록이든) 나머지 세션은 계속 처리한다 — clear_session_threads_and_audit 가 예외를 안 던진다.
+            from app.ai.runtime import clear_session_threads_and_audit
+            for sid, member_id in ended:
+                await clear_session_threads_and_audit(db, sid, member_id)
     return len(ended)
 
 

@@ -1,4 +1,4 @@
-import { NOTICE_RETURN_KEY } from './kioskSession';
+import { NOTICE_RETURN_KEY, WELFARE_RETURN_KEY } from './kioskSession';
 import { RECRUIT_BACK } from './recruitSteps';
 // 키오스크 [뒤로]의 목적지. 브라우저 방문 기록은 쓰지 않는다.
 // 대분류 첫 화면은 홈(A-05)이 여는 화면이다. flowRoutes A-05.
@@ -26,7 +26,17 @@ function noticeListReturn() {
   }
 }
 
+function welfareListReturn() {
+  try {
+    const value = window.sessionStorage.getItem(WELFARE_RETURN_KEY);
+    return value === 'W-03' ? 'W-03' : null; // 왜(11/16): 검색 결과에서 연 복지 상세만 W-03 으로 돌아간다
+  } catch {
+    return null;
+  }
+}
+
 export function kioskBackTarget(screen) {
+  if (screen === 'W-02' && welfareListReturn()) return 'W-03'; // 왜(11/16): 검색 결과에서 연 복지 상세의 [뒤로]
   if (screen === 'C-02' && noticeListReturn()) return 'C-08'; // 왜(11/10): 검색 목록에서 연 자세히 보기의 [뒤로]
   // 내 마을이는 화면이 하나라 그 자체가 첫 화면이다.
   if (screen === 'A-10') return HOME;

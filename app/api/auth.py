@@ -775,9 +775,9 @@ async def end_session(session_id: uuid.UUID,
     await redis_client.delete(session_key(session_id), token_key(state["token"]))
     await delete_session_drafts(session_id)   # 초안은 세션과 함께 지운다
 
-    # 모델(AI)이 기억하던 이 세션의 대화 기록도 함께 지운다
-    from app.ai.runtime import clear_session_threads
-    clear_session_threads(str(session_id))
+    # 모델(AI)이 기억하던 이 세션의 대화 기록도 함께 지우고, 그 결과를 audit_log 에 남긴다 (PM-018 261116)
+    from app.ai.runtime import clear_session_threads_and_audit
+    await clear_session_threads_and_audit(db, session_id, member_id)
 
     return {
         "status": "END",

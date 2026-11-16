@@ -7,7 +7,7 @@ import homeIcon from '../assets/dock/home.svg';
 import textIcon from '../assets/dock/text.svg';
 import { cancelIdentity, isMember, openIdentityHere } from '../guestAccess';
 import { backLeavesHelpDraft, leaveOrAsk, rememberLeaveFrom } from '../draftGuard';
-import { consumeMyInfoBack, myInfoHasInner } from '../kiosk/face/myInfoNav';
+import { consumeMyInfoBack, MY_INFO_PANEL_KEY, myInfoHasInner } from '../kiosk/face/myInfoNav';
 import { usesSideMenu } from '../kiosk/menu/sideMenu';
 import { clearSignupDraft } from '../kiosk/signup/signupDraft';
 import { ensureSession } from '../ensureSession';
@@ -79,7 +79,10 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
 
   // 메뉴 [내 정보]: [처음으로 가기]와 같게 묻는다. [나가기]를 고르면 임시 입력을 지우고 A-09
   // 왜(FE-F12 · UX-T-003 11/10): 품앗이 모집을 쓰다가 [내 정보]를 누르면 묻지 않고 바로 내 정보로 갔다
-  const goInfo = () => goToScreen(leaveOrAsk(current, 'A-09'));
+  const goInfo = () => {
+    window.sessionStorage.removeItem(MY_INFO_PANEL_KEY); // 왜(11/16): 말로 연 뒤 본인 확인 취소·F-02 [계속 작성]으로 남은 칸 값이 메뉴 [내 정보]를 엉뚱한 칸으로 열었다
+    goToScreen(leaveOrAsk(current, 'A-09'));
+  };
 
   // [뒤로] 버튼이 하는 일. 말로 「뒤로 가」도 이 함수를 그대로 쓴다(voiceNav).
   const runBack = () => {
