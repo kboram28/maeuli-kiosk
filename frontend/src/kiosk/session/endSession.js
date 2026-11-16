@@ -8,6 +8,11 @@ import { announce } from '../speech/announce';
 import { SESSION_ID_KEY } from '../../kioskSession';
 import { resetKiosk } from './resetKiosk';
 
+// 왜: 작별 소리가 늦거나 안 끝나도 다음 주민이 기다리지 않게. 3.65초 소리 + 여유 (11/16 FE-F17 61·72초 멈춤)
+export const FAREWELL_MAX_MS = 6000;
+// 왜: 자막·소리를 적어도 이만큼은 보여 준다 (기존 3000 그대로, 이름만 붙임)
+export const FAREWELL_MIN_MS = 3000;
+
 let ending = false;
 let unsavedWait = null;
 
@@ -51,11 +56,26 @@ function tellOperatorEnded() {
 
 async function farewell() {
   const { screen, speech } = feText('G-07');
-  // 자막과 소리를 적어도 3초는 보여 준 뒤 대기 화면으로 간다.
+  // 왜: 소리 실패가 밖으로 새면 runEnd 가 resetKiosk 를 건너뛰고, 대기 화면으로 못 간다.
+  let soundSettled = false;
+  const sound = announce(screen, { speech, listenAfter: false })
+    .then(() => {
+      // 왜: 상한 전에 소리가 끝나면 그 시각을 기준으로 최소 시간과 맞춰 넘어간다.
+      soundSettled = true;
+    })
+    .catch(() => {
+      // 왜: 읽기가 거절돼도 멈춤으로 보지 않고, 최소 시간만 채운 뒤 대기 화면으로 간다.
+      soundSettled = true;
+    });
+  // 왜: 소리 끝과 최대 시간 중 먼저 온 쪽까지만 기다리고, 자막은 최소 시간은 보여 준다.
   await Promise.all([
-    announce(screen, { speech, listenAfter: false }),
-    wait(3000),
+    Promise.race([sound, wait(FAREWELL_MAX_MS)]),
+    wait(FAREWELL_MIN_MS),
   ]);
+  if (!soundSettled) {
+    // 왜: 상한으로 끝났다. 이 파일에는 로그 함수가 없어 session_farewell_timeout { waited_ms: FAREWELL_MAX_MS } 는 남기지 않는다.
+    // 왜: 소리는 여기서 끄지 않는다. 바로 뒤 resetKiosk() 가 stopSpeaking() 으로 끈다.
+  }
 }
 
 async function runEnd({ reason, confirmed }) {
