@@ -4,6 +4,9 @@ import textIcon from '../assets/photo/text.svg';
 import { coveringDialogOpen } from '../kiosk/dialogs';
 import { SIDE_MENU, on } from '../kiosk/events';
 import {
+  BUTTON_ONLY_HINT_MS,
+  BUTTON_ONLY_LINE,
+  BUTTON_ONLY_SCREENS,
   KEYWORD_CHIPS_ONLY_SCREENS,
   KEYWORD_CHUNK_MS,
   KEYWORD_LOCKED_SCREENS,
@@ -216,6 +219,21 @@ export default function AiKeywordBar() {
   const locked = KEYWORD_LOCKED_SCREENS.includes(screen) || attrLock;
   // 왜: D-06은 펼치되 원문 문장은 보이지 않게 칩만 그린다(11/03)
   const chipsOnly = KEYWORD_CHIPS_ONLY_SCREENS.includes(screen);
+  // 왜: 내 정보·내 품앗이는 버튼으로만 쓴다(11/15 PM 확정 C안). 동그라미를 누르면 말풍선 대신 안내 한 줄만 잠깐 보인다
+  const buttonOnly = BUTTON_ONLY_SCREENS.includes(screen);
+  const [hint, setHint] = useState(false);
+  // 왜: 버튼만 쓰는 화면의 동그라미는 눌러서 안내를 보는 버튼이라 꺼진 표시를 하지 않는다. 다른 잠금 화면(회원가입 등)은 그대로
+  const fabOff = locked && !buttonOnly;
+  useEffect(() => {
+    // 왜: 화면을 옮기면 띄워 둔 한 줄 안내를 바로 지운다
+    setHint(false);
+  }, [screen]);
+  useEffect(() => {
+    if (!hint) return undefined;
+    // 왜: 소리 없이 글자만 잠깐 보여 주고 저절로 사라진다(PM 확인 전 기본값: 소리 없음)
+    const timer = window.setTimeout(() => setHint(false), BUTTON_ONLY_HINT_MS);
+    return () => window.clearTimeout(timer);
+  }, [hint]);
 
   useEffect(() => {
     if (bar.open) {
@@ -349,9 +367,14 @@ export default function AiKeywordBar() {
           type="button"
           className="kw-fab"
           data-voice-control
-          aria-label={bar.pending ? '확인할 말 보기' : '직전에 한 말 보기'}
-          aria-disabled={locked || undefined}
+          aria-label={buttonOnly ? '이 화면 사용 안내 보기' : (bar.pending ? '확인할 말 보기' : '직전에 한 말 보기')}
+          aria-disabled={fabOff || undefined}
           onClick={() => {
+            // 왜: 내 정보·내 품앗이는 말풍선을 펼치지 않고 한 줄 안내만 보인다. 다시 누르면 숨긴다
+            if (buttonOnly) {
+              setHint((on) => !on);
+              return;
+            }
             // 왜: 잠긴 화면은 동그라미만 보이고 펼치지 않는다
             if (!locked) expand();
           }}
@@ -360,6 +383,10 @@ export default function AiKeywordBar() {
           {bar.pending ? <span className="kw-dot" /> : null}
         </button>
       )}
+      {/* 왜: 한 줄 안내는 말풍선과 따로 그린다 → 키워드 말풍선은 접힌 상태 그대로(규칙 26번) */}
+      {buttonOnly && hint && !shown ? (
+        <p className="kw-hint" role="status">{BUTTON_ONLY_LINE}</p>
+      ) : null}
     </div>
   );
 }

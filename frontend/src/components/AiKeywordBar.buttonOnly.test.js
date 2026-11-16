@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+// 동그라미 한 줄 안내 — A-09 내 정보·E-10 내 품앗이에서 동그라미를 누르면 말풍선 대신 안내 한 줄 (11/15 PM 확정 C안)
+import { createElement } from 'react';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BUTTON_ONLY_HINT_MS, BUTTON_ONLY_LINE } from '../kiosk/ai/keywordConfig';
+import { getKeywordBar } from '../kiosk/ai/keywordStore';
+import AiKeywordBar from './AiKeywordBar';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+let root; let host;
+
+async function mountAt(screen) {
+  // 왜: 화면 코드는 주소 ?screen= 에서 읽는다
+  window.history.replaceState(null, '', `/?screen=${screen}`);
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () => { root.render(createElement(AiKeywordBar)); });
+}
+const fab = () => host.querySelector('.kw-fab');
+const hint = () => host.querySelector('.kw-hint');
+async function tap() {
+  await act(async () => { fab().dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  // 왜: jsdom 에는 matchMedia 가 없다. 움직임 줄이기 검사(useReducedMotion)용으로 「끔」만 돌려준다
+  window.matchMedia = window.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+});
+
+describe('버튼만 쓰는 화면의 동그라미', () => {
+  it.each(['A-09', 'E-10'])('%s: 누르면 안내 한 줄이 보이고 말풍선은 접힌 채다', async (screen) => {
+    await mountAt(screen);
+    expect(hint()).toBeNull();
+    expect(fab().getAttribute('aria-disabled')).toBeNull(); // 왜: 눌러서 안내를 보는 버튼이라 꺼진 표시가 아니다
+    await tap();
+    expect(hint()?.textContent).toBe(BUTTON_ONLY_LINE);
+    expect(host.querySelector('.kw-panel')).toBeNull();
+    expect(getKeywordBar().open).toBe(false);
+  });
+
+  it('잠시 뒤 저절로 사라지고, 한 번 더 누르면 바로 숨는다', async () => {
+    await mountAt('A-09');
+    await tap();
+    await act(async () => { vi.advanceTimersByTime(BUTTON_ONLY_HINT_MS); });
+    expect(hint()).toBeNull();
+    await tap();
+    expect(hint()).not.toBeNull();
+    await tap();
+    expect(hint()).toBeNull();
+  });
+
+  it('다른 잠금 화면(회원가입 A-11)은 지금처럼 눌러도 아무것도 안 보인다', async () => {
+    await mountAt('A-11');
+    expect(fab().getAttribute('aria-disabled')).toBe('true');
+    await tap();
+    expect(hint()).toBeNull();
+    expect(host.querySelector('.kw-panel')).toBeNull();
+  });
+
+  it('보통 화면(공지 C-01)은 지금처럼 말풍선이 펼쳐진다', async () => {
+    await mountAt('C-01');
+    await tap();
+    expect(hint()).toBeNull();
+    expect(getKeywordBar().open).toBe(true);
+  });
+});

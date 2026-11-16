@@ -397,3 +397,33 @@
 .kw-sentence[hidden] {
   display: none;
 }
+
+/* 왜: 버튼만 쓰는 화면(A-09 내 정보·E-10 내 품앗이)에서 동그라미를 누르면 보이는 안내 한 줄(11/15 PM 확정 C안).
+   말풍선이 아니라 동그라미 왼쪽에 붙는 흰 띠 한 줄. 오른쪽 끝을 동그라미(left 936) 앞 20px 에 맞춘다(1080 - 916 = 164).
+   글자 크기는 말풍선 문장 칸과 같은 36px. Figma 시안이 나오면 자리·색만 맞춘다 */
+.kw-hint {
+  position: absolute;
+  right: 164px;
+  top: 1788px;
+  box-sizing: border-box;
+  height: 88px;
+  margin: 0;
+  padding: 0 32px;
+  display: flex;
+  align-items: center;
+  border: 2px solid #064b57;
+  border-radius: 44px;
+  background: #fff;
+  color: #1b3529;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 43px;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: kw-in 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kw-hint { animation: none; }
+}

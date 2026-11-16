@@ -12,7 +12,8 @@ import { faceManageEntry, myInfoView } from '../kiosk/face/myInfoView';
 import { helpBalanceFromApi, profileFromApi } from '../kiosk/face/myInfoFacts';
 import { pageWindow } from '../kiosk/market/marketLine';
 import { planPinRequired } from '../kiosk/face/pinRequired';
-import { announce, useSpokenLines } from '../kiosk/speech/announce';
+import { BUTTON_ONLY_LINE } from '../kiosk/ai/keywordConfig';
+import { announce, useEntryGuide, useSpokenLines } from '../kiosk/speech/announce';
 import { AFTER_LOGIN_KEY, FACE_REGISTERED_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_KEY, SESSION_ID_KEY, WELFARE_ID_KEY, WELFARE_RETURN_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import FaceDeletePopup from './FaceDeletePopup';
@@ -313,11 +314,14 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     return () => { gone = true; };
   }, [panel]);
 
+  // 왜: 내 정보는 버튼으로만 쓴다(11/15 PM 확정 C안). 들어와서 처음 읽는 칸 멘트 끝에 안내를 한 번만 붙인다.
+  //     칸을 오가거나 팝업을 닫아도 다시 읽지 않는다. 화면을 나갔다 다시 들어오면 새로 한 번 읽는다
+  const entry = useEntryGuide(BUTTON_ONLY_LINE);
   const hello = name ? `${name}님, 안녕하세요!` : '안녕하세요!';
   const faceCopy = facePanelCopy(view);
-  useSpokenLines(panel === 'hub', [hello, '얼굴 등록을 관리하고', '신청한 내역을 확인하는 곳이에요.']);
-  useSpokenLines(panel === 'edit', ['내 정보 수정', '무엇을 할지 골라 주세요.']);
-  useSpokenLines(panel === 'editList', ['내 정보 수정하기', '보거나 고칠 곳을 눌러 주세요.']);
+  useSpokenLines(panel === 'hub', [hello, '얼굴 등록을 관리하고', '신청한 내역을 확인하는 곳이에요.'], { entry });
+  useSpokenLines(panel === 'edit', ['내 정보 수정', '무엇을 할지 골라 주세요.'], { entry });
+  useSpokenLines(panel === 'editList', ['내 정보 수정하기', '보거나 고칠 곳을 눌러 주세요.'], { entry });
   useSpokenLines(panel === 'profile', [
     '기본 프로필',
     '등록된 내 정보를 확인해요.',
@@ -326,7 +330,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     ...(profile?.statusLabel ? [`가입 상태 ${profile.statusLabel}`] : []),
     '바꿀 내용은 마을 담당자에게 말씀해 주세요.',
     ...(profileError ? ['내 정보를 불러오지 못했어요.'] : []),
-  ]);
+  ], { entry });
   useSpokenLines(panel === 'help', [
     '도움 기록',
     '품앗이로 주고받은 도움이에요.',
@@ -335,14 +339,14 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     ...(balance?.recent || []).flatMap((row) => [row.task, row.when].filter(Boolean)),
     ...(balance && balance.recent.length === 0 && !balanceError ? ['아직 주고받은 품앗이가 없어요.'] : []),
     ...(balanceError ? ['도움 기록을 불러오지 못했어요.'] : []),
-  ]);
+  ], { entry });
   useSpokenLines(panel === 'welfare', [
     '복지 관심',
     '관심 등록한 복지를 다시 보거나 뺄 수 있어요.',
     ...(welfareRows && welfareRows.length === 0 && !welfareError ? ['아직 관심 등록한 복지가 없어요.'] : []),
     '맞춤 안내에 쓰는 정보',
     ...WELFARE_FACTS.map((fact) => fact.label),
-  ]);
+  ], { entry });
   useSpokenLines(panel === 'history' && !detail, [
     '내 신청 내역',
     '신청한 내용과 진행 상태를 확인해요.',
@@ -353,12 +357,12 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
       '가격은 좀 달라질 수 있어요.',
     ] : (nearest ? [nearest.title] : [])),
     ...(rows && shown.length === 0 && !listError ? ['아직 신청한 내역이 없어요.'] : []),
-  ]);
-  useSpokenLines(panel === 'face', faceCopy.spoken);
+  ], { entry });
+  useSpokenLines(panel === 'face', faceCopy.spoken, { entry });
   useSpokenLines(panel === 'visit' && Boolean(visit), [
     visit?.title || '',
     '이날 주문한 장바구니예요.',
-  ]);
+  ], { entry });
 
   const reloadApplications = () => {
     // 왜: 캐시를 비워야 취소·수량 변경 뒤 신청 내역이 서버 상태를 다시 받는다.

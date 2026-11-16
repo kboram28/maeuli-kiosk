@@ -1,5 +1,5 @@
 // 화면에 안내를 내고 같은 문장을 읽는다. 자막만 두고 소리를 빼먹지 않으려고 이 함수만 쓴다.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { addCaption } from '../ai/captions';
 import { LISTEN_REQUEST, emit, setAiStatus } from '../events';
 import { getPlayToken, isSpeaking, speak, stopSpeaking } from './speak';
@@ -49,20 +49,60 @@ export async function announce(lines, {
   return ok;
 }
 
-/** 팝업·오류처럼 글자가 이미 보일 때. 열릴 때 한 번만 읽는다. 기본 순위는 screen. */
-export function useSpokenLines(active, lines, { priority = 'screen' } = {}) {
-  const key = active ? linesOf(lines).join('\n') : '';
+// 왜: 들어올 때 붙여 읽을 줄만 있고 화면 문장이 없을 때(E-10) 쓰는 이름표. 화면 문장과 겹치지 않는 값이면 된다
+const ENTRY_ONLY_KEY = '\u0000entry';
+
+/**
+ * 화면에 들어온 뒤 「한 번만」 붙여 읽을 줄을 만든다. 화면 컴포넌트가 새로 그려질 때(=화면에 들어올 때) 새로 생긴다.
+ * useSpokenLines 의 entry 옵션으로 넘기면, 그 화면에서 처음 읽는 멘트 끝에 이 줄이 붙는다.
+ * - 끝까지 읽혔거나(소리 꺼짐 포함) 이 줄을 틀기 시작했으면 「읽음」이 된다 → 팝업을 닫거나 칸을 오가도 다시 읽지 않는다
+ * - 앞 멘트가 끊겨 이 줄까지 못 갔으면 그대로 남아 다음 멘트 끝에 붙는다(한 번은 꼭 듣게)
+ * 왜: 같은 화면에서 인사와 안내를 따로 읽으면 소리가 겹친다. 한 흐름으로 이어 읽는다(11/15 PM 확정 C안)
+ * @param {string|string[]} lines 붙일 줄
+ */
+export function useEntryGuide(lines) {
+  const ref = useRef(null);
+  if (ref.current === null) ref.current = { lines: linesOf(lines), done: false };
+  return ref.current;
+}
+
+/**
+ * 팝업·오류처럼 글자가 이미 보일 때. 열릴 때 한 번만 읽는다. 기본 순위는 screen.
+ * entry 를 넘기면(useEntryGuide) 아직 안 읽은 들어올 때 안내를 끝에 붙여 읽는다.
+ * 왜: 붙일지 말지는 이름표(key)에 넣지 않는다. 넣으면 안내를 읽은 뒤 다시 그려질 때 이름표가 바뀌어 화면 문장을 또 읽는다
+ */
+export function useSpokenLines(active, lines, { priority = 'screen', entry = null } = {}) {
+  const own = active ? linesOf(lines).join('\n') : '';
+  // 왜: 화면 문장이 없어도 들어올 때 안내는 읽어야 한다. 이 이름표는 한 번 정해지면 바뀌지 않아 다시 읽지 않는다
+  const key = own || (active && entry ? ENTRY_ONLY_KEY : '');
   useEffect(() => {
     if (!key) return undefined;
+    const base = key === ENTRY_ONLY_KEY ? [] : key.split('\n');
+    const tail = entry && !entry.done ? entry.lines : [];
+    const all = [...base, ...tail];
+    if (!all.length) return undefined;
+    const tailAt = tail.length ? base.length : -1; // 왜: 붙인 안내의 첫 줄 번호. 이 줄을 틀기 시작하면 읽은 것으로 본다
     let myToken = null;
-    announce(key.split('\n'), {
+    let cut = false;
+    announce(all, {
       caption: false,
       listenAfter: false,
       priority,
       onToken: (token) => { myToken = token; },
+      onLine: (index) => {
+        if (tailAt >= 0 && index >= tailAt) entry.done = true;
+      },
+    }).then((ok) => {
+      // 왜: 소리 꺼짐은 줄 신호 없이 true 로 끝난다. 이것도 「들어올 때 한 번」을 쓴 것으로 본다. 끊김·양보는 남겨 다음에 붙인다
+      if (ok && !cut && tailAt >= 0) entry.done = true;
     });
     // 왜: 화면·팝업이 닫히면 내가 시작한 소리만 끈다. 무조건 끄면 AI 답까지 끊긴다. StrictMode 첫 실행 소리도 여기서 꺼진다. 10/15
-    return () => { if (myToken != null) stopSpeaking(myToken); };
+    return () => {
+      cut = true;
+      if (myToken != null) stopSpeaking(myToken);
+    };
+    // 왜: entry 는 화면에 머무는 동안 같은 상자다. 상자 안 done 만 바뀌므로 다시 읽을 이유가 아니다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, priority]);
 }
 
