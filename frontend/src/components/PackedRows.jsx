@@ -19,7 +19,7 @@ function chunk(length, size) {
   return pages;
 }
 
-// 왜: 제목이 긴 공지가 있어도 스크롤 없이, 글자 손실 없이 모두 보이게
+// 왜: 제목이 긴 공지가 있어도 스크롤 없이 보이게 (제목은 최대 2줄·넘치면 「…」 — 11/16 PM 확정)
 // groupOf(index) 를 주면(11/16 FE-F09 통합 검색) renderRow 의 세 번째 값 { head } 로 분류 제목을 붙일 줄을 알려 준다.
 //   쪽 첫 줄이거나 앞 줄과 분류가 다르면 head: true. 제목이 붙은 높이도 따로 재서 쪽을 나눈다.
 export default function PackedRows({ items, maxPerPage, gap = FEED_ROW_GAP, page, className, renderRow, onLayout, groupOf }) {

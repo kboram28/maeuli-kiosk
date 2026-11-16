@@ -148,7 +148,7 @@ function NoticeRow({ title, meta, locked, no = null, onActivate }) {
   );
 }
 
-// 왜: 제목이 긴 공지가 있어도 스크롤 없이, 글자 손실 없이 모두 보이게. 3장은 한 쪽 최대다.
+// 왜: 제목이 긴 공지가 있어도 스크롤 없이 보이게. 3장은 한 쪽 최대다. 제목은 최대 2줄·넘치면 「…」(11/16 PM 확정, photo.css)
 const NOTICE_PAGE_MAX = 3;
 
 function sameIndexes(left = [], right = []) {

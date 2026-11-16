@@ -4297,12 +4297,14 @@ button.my-card-open {
   line-height: normal;
   -webkit-line-clamp: unset;
 }
-/* 제목은 두 줄에서 자르지 않는다. 길면 다음 줄로 내려가고 카드가 그 높이만큼 커진다. */
+/* 왜(11/16 FE-F09 · PM 확정): 제목은 최대 2줄, 넘치면 「…」로 줄인다.
+   3줄이 되면 카드 안 고정 위치(150)의 마감 줄과 겹쳤다(8002 실데이터 46·47자 제목, C-06·C-08).
+   카드 높이를 204로 고정해 한 쪽 3건 = AI 가 읽는 쪽 크기(NEWS_PAGE_SIZE 3)와 맞춘다. 전체 제목은 상세 화면과 음성으로 전한다. */
 .idle-shell .photo-notice-row.is-line .photo-notice-copy > span:not(.photo-notice-meta) {
-  display: block;
+  display: -webkit-box;
   width: 620px;
-  height: auto;
-  overflow: visible;
+  max-height: 112px; /* 56 × 2줄 */
+  overflow: hidden;
   color: #064b57;
   font-size: 40px;
   font-weight: 700;
@@ -4310,6 +4312,8 @@ button.my-card-open {
   white-space: normal;
   word-break: keep-all;
   overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .photo-shell .photo-notice-meta {
   margin: 20px 0 0;

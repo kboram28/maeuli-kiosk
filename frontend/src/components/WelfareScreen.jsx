@@ -24,7 +24,7 @@ import PagedText from './PagedText';
 import WelfareInfoPages from './WelfareInfoPages';
 import { targetText } from '../kiosk/welfare/applyText'; // 「○ 지원대상 :」 머리말 떼기
 
-// 왜: 제목이 긴 소식이 있어도 스크롤 없이, 글자 손실 없이 모두 보이게. 3장은 한 쪽 최대다.
+// 왜: 제목이 긴 소식이 있어도 스크롤 없이 보이게. 3장은 한 쪽 최대다. 제목은 최대 2줄·넘치면 「…」(11/16 PM 확정, photo.css)
 // 11/02 공지 목록(NOTICE_PAGE_MAX)과 같게 2 → 3 (Figma S-30 · S-30p2). 넘치면 PackedRows가 줄 높이로 줄여 나눈다.
 const WELFARE_PAGE_MAX = 3;
 
