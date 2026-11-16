@@ -57,6 +57,7 @@ export const KNOWN_AI_ACTIONS = [
   'OPEN_VILLAGE_HEAD_NOTICE_LIST', // 이장 공지 목록(C-07)
   'OPEN_WELFARE_NOTICE_LIST', // 복지소식 목록(W-01)
   'SHOW_WELFARE_ANSWER', // 복지 상세(W-02) — 번호로 고른 사업
+  'WELFARE_NOT_IN_LIST', // 목록에 없는 번호 — 화면 이동 없음, 보던 화면·쪽 그대로 안내만 (11/16 FE-F09 A안 · Front 제안 이름, AI 확정 이름 받으면 맞춤)
   'market_cancel_selection', // 구매 취소할 물건을 고르는 중. 확인 단계와 같이 소문자로 알아본다.
   'market_cancel_confirm',
   'MARKET_CANCEL_KEPT',
