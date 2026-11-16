@@ -22,6 +22,7 @@ class AppState(TypedDict, total=False):
     # 사용자가 지금 보고 있는 화면 (프론트가 요청에 실어 보냄) [AI 추가] 261029
     # {"screen": "C-02", "record_id": 화면에 띄운 대상 ID, "version_no": 버전}. 무슨 기록인지는 화면 코드를 보고 각 기능이 해석한다
     # 페이지가 있는 화면이면 다음 3가지도 추가됨 "visible_ids": 지금 쪽에 보이는 항목 ID(위→아래), "page": 지금 쪽(0부터), "page_count": 전체 쪽 수
+    # [AI 추가] 261116 통합 검색 결과 화면(C-08)이면 "visible_items": [{"no": 화면의 전체 번호, "type": LOCAL_GOV|VILLAGE_HEAD|WELFARE, "id": ...}] 도 추가됨
     screen_context: Optional[dict]
     
     # # Supervisor # #
@@ -49,6 +50,7 @@ class AppState(TypedDict, total=False):
     current_notice_version_no: Optional[int]  # 답한 공지의 버전. 백엔드가 공지 상세 화면으로 이동할 때 쓴다 [AI 추가] 260929
     searched_ids: Optional[list[str]]  # [AI 추가] 261110 이번 턴에 검색으로 골라 읽어 준 공지 ID (번호 순서). 응답 searched_ids 로 나가 화면이 같은 목록을 보여 준다. 매 턴 비운다
     searched_keywords: Optional[list[str]]  # [AI 추가] 261115 이번 턴 키워드 검색의 검색어. searched_ids 를 보낸 턴에만 채운다. 매 턴 비운다
+    searched_items: Optional[list[dict]]  # [AI 추가] 261116 통합 검색 결과 [{"type": LOCAL_GOV|VILLAGE_HEAD|WELFARE, "id": ...}] (지자체 -> 이장 -> 복지 순 = 화면 번호). 응답 searched_items 로 나간다. 매 턴 비운다
     question: Optional[str]
     notice_context: dict
     current_welfare_program_id: Optional[str]  # 번호로 고른 복지 사업. 응답의 focus_record_id 로 나가 복지 상세(W-02)를 연다 [AI 추가] 261030

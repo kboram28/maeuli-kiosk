@@ -375,6 +375,13 @@ def supervisor_node(state: AppState):
         if route == "go_back" and screen in PUMASI_REQUEST_SCREENS:
             reset["pumasi_request_state"] = state.get("pumasi_request_state")
 
+        # [AI 추가] 261116 FE-F09 통합 검색 결과(C-08)에서 상세(C-02·W-02)를 열었다가 말로 뒤로 가면 화면에서 보던 결과·쪽으로 돌아간다
+        # -> 통합 목록(news_items)은 남겨야 돌아온 뒤 "5번" 이 같은 목록 기준이 된다.
+        # 처음으로(go_home)는 지금처럼 모두 비운다
+        news_items = (state.get("notice_context") or {}).get("news_items")
+        if route == "go_back" and news_items:
+            reset["notice_context"] = {"news_items": news_items}
+
         return {
             **clear_turn,
             **reset,
