@@ -84,3 +84,36 @@ export function packByHeight(heights, limit, gap, maxPerPage) {
   if (!pages.length) pages.push([]);
   return pages;
 }
+
+/**
+ * 왜(11/16 FE-F09 (가)안): 통합 검색 결과는 분류가 바뀌는 줄과 쪽 첫 줄 위에 분류 제목을 붙인다.
+ *   제목이 붙는 줄은 그만큼 높으므로, 줄마다 「제목 없이」·「제목 붙여」 두 높이를 재서 나눈다.
+ *   스크롤 없이 한 쪽에 들어가는 만큼만, 최대 maxPerPage 줄.
+ * @param {number[]} plain   제목 없는 줄 높이
+ * @param {number[]} headed  분류 제목을 붙인 줄 높이
+ * @param {string[]} keys    줄마다 분류 값(LOCAL_GOV·VILLAGE_HEAD·WELFARE)
+ * @returns {number[][]} 쪽마다 줄 순번
+ */
+export function packGrouped(plain, headed, keys, limit, gap, maxPerPage) {
+  const pages = [];
+  let bucket = [];
+  let used = 0;
+  plain.forEach((height, index) => {
+    // 쪽 첫 줄이거나 앞 줄과 분류가 다르면 제목이 붙는다
+    const needsHead = bucket.length === 0 || keys[index] !== keys[index - 1];
+    const own = needsHead ? headed[index] : height;
+    const add = bucket.length ? used + gap + own : own;
+    const full = bucket.length >= maxPerPage || (bucket.length > 0 && add > limit);
+    if (full) {
+      pages.push(bucket);
+      bucket = [index];
+      used = headed[index]; // 왜: 새 쪽 첫 줄은 언제나 제목을 붙인다
+      return;
+    }
+    bucket.push(index);
+    used = add;
+  });
+  if (bucket.length) pages.push(bucket);
+  if (!pages.length) pages.push([]);
+  return pages;
+}

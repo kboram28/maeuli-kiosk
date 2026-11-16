@@ -441,7 +441,7 @@ export const patchMarketRequestItem = (itemId, { expectedVersion, action, quanti
  * 소리(tts)는 켜지 않는다. 읽기는 /api/tts 를 따로 부른다.
  */
 export const postAiChat = ({
-  message, threadId, sessionId, sessionToken, screen, focusRecordId, focusVersionNo, visibleIds, page, pageCount,
+  message, threadId, sessionId, sessionToken, screen, focusRecordId, focusVersionNo, visibleIds, visibleItems, page, pageCount,
 }) =>
   api('/api/ai/chat', {
     method: 'POST',
@@ -458,6 +458,8 @@ export const postAiChat = ({
       ...(screen && focusRecordId && focusVersionNo ? { focus_version_no: focusVersionNo } : {}),
       // 11/10 AI 요청 — 쪽 넘기기 목록 화면일 때만. 지금 쪽에 보이는 항목 ID(위→아래). AI 는 「N 번째」를 이 목록에서 센다
       ...(screen && Array.isArray(visibleIds) && visibleIds.length ? { visible_ids: visibleIds.map(String) } : {}),
+      // 왜(11/16 FE-F09 AI 0696d1a): 통합 검색(C-08)은 지금 쪽 항목의 전체 번호·분류 { no, type, id }. AI 는 이 no 로 「N번」을 연다
+      ...(screen && Array.isArray(visibleItems) && visibleItems.length ? { visible_items: visibleItems } : {}),
       // 왜(11/11): 상세(W-02)는 항목 ID 없이 쪽만 있다. page 는 0부터라 0도 보낸다.
       ...(screen && Number.isInteger(page) && page >= 0 ? { page } : {}),
       ...(screen && Number.isInteger(pageCount) && pageCount > 0 ? { page_count: pageCount } : {}),

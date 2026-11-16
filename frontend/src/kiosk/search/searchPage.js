@@ -8,6 +8,8 @@ import { SEARCH_PAGE_KEY } from '../../kioskSession';
 //   AI 가 아직 검색 결과에서 「첫 번째 거」를 「지금 쪽 맨 위」로 센다. 화면에만 전체 번호를 먼저 달면
 //   2쪽에서 「4번」이라고 했을 때 AI 가 다른 항목을 열 수 있다.
 //   AI 가 「N번 = 화면에 적힌 전체 번호」 규칙에 동의하면 true 로 바꾼다 (회신문 261116_FE→AI_FE-F09가안 요청 2).
+//   11/16 AI 회신: 전체 번호 규칙은 **통합 검색(searched_items)에만** 적용 — 통합 검색 C-08 은 이 값과 상관없이 번호를 늘 보인다.
+//   한 분류 검색(searched_ids · C-08 공지만 · W-03)은 AI 가 지금처럼 쪽 기준으로 세므로 계속 false.
 export const SEARCH_ROW_NUMBERS = false;
 
 /** 세션에 적어 둔 화면별 쪽 기록 전체. 없거나 깨졌으면 빈 객체 */

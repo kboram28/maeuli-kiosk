@@ -42,7 +42,8 @@ function isoDay(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '';
 }
 
-function welfareMeta(item) {
+// 왜(11/16 FE-F09): 통합 검색 결과(C-08) 복지 줄도 W-01·W-03 과 같은 「신청 마감」 줄을 쓴다
+export function welfareMeta(item) {
   const day = isoDay(item?.application_end);
   if (!day) return '마감 없음';
   const [, month, date] = day.split('-');
@@ -298,8 +299,9 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
             className="notice-ghost"
             label="목록으로"
             onActivate={() => {
-              // 왜(11/16): 검색 결과에서 연 상세는 불러오기 실패여도 W-03 으로 돌아간다
-              goToScreen(window.sessionStorage.getItem(WELFARE_RETURN_KEY) === 'W-03' ? 'W-03' : 'W-01');
+              // 왜(11/16): 검색 결과에서 연 상세는 불러오기 실패여도 그 검색 결과(W-03 · 통합은 C-08)로 돌아간다
+              const back = window.sessionStorage.getItem(WELFARE_RETURN_KEY);
+              goToScreen(back === 'W-03' || back === 'C-08' ? back : 'W-01');
             }}
           />
         </div>

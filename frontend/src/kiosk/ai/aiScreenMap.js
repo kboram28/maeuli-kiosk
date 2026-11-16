@@ -57,7 +57,10 @@ export const KNOWN_AI_ACTIONS = [
   'OPEN_VILLAGE_HEAD_NOTICE_LIST', // 이장 공지 목록(C-07)
   'OPEN_WELFARE_NOTICE_LIST', // 복지소식 목록(W-01)
   'SHOW_WELFARE_ANSWER', // 복지 상세(W-02) — 번호로 고른 사업
-  'WELFARE_NOT_IN_LIST', // 목록에 없는 번호 — 화면 이동 없음, 보던 화면·쪽 그대로 안내만 (11/16 FE-F09 A안 · Front 제안 이름, AI 확정 이름 받으면 맞춤)
+  'WELFARE_NOT_IN_LIST', // 복지 목록에 없는 번호 — 화면 이동 없음, 보던 화면·쪽 그대로 안내만 (11/16 FE-F09 A안 · AI 0696d1a 확정)
+  'NOTICE_NOT_IN_LIST', // 공지 목록에 없는 번호 — 화면 이동 없음 (11/16 AI 0696d1a)
+  'ITEM_NOT_IN_LIST', // 통합 검색(C-08)에 없는 번호 — 공지·복지 공용, 화면 이동 없음 (11/16 FE-F09 (가)안 · AI 0696d1a)
+  'OPEN_NEWS_SEARCH_RESULT', // 세 분류 통합 검색 결과 → C-08 · searched_items (11/16 FE-F09 (가)안 · AI 0696d1a)
   'market_cancel_selection', // 구매 취소할 물건을 고르는 중. 확인 단계와 같이 소문자로 알아본다.
   'market_cancel_confirm',
   'MARKET_CANCEL_KEPT',

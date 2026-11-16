@@ -1,5 +1,5 @@
 import { cloneElement, useLayoutEffect, useRef, useState } from 'react';
-import { packByHeight } from '../kiosk/paging';
+import { packByHeight, packGrouped } from '../kiosk/paging';
 
 export const FEED_ROW_GAP = 16;
 
@@ -20,9 +20,12 @@ function chunk(length, size) {
 }
 
 // 왜: 제목이 긴 공지가 있어도 스크롤 없이, 글자 손실 없이 모두 보이게
-export default function PackedRows({ items, maxPerPage, gap = FEED_ROW_GAP, page, className, renderRow, onLayout }) {
+// groupOf(index) 를 주면(11/16 FE-F09 통합 검색) renderRow 의 세 번째 값 { head } 로 분류 제목을 붙일 줄을 알려 준다.
+//   쪽 첫 줄이거나 앞 줄과 분류가 다르면 head: true. 제목이 붙은 높이도 따로 재서 쪽을 나눈다.
+export default function PackedRows({ items, maxPerPage, gap = FEED_ROW_GAP, page, className, renderRow, onLayout, groupOf }) {
   const hostRef = useRef(null);
   const measureRef = useRef(null);
+  const headMeasureRef = useRef(null); // 왜(11/16 FE-F09): 분류 제목을 붙인 줄 높이
   const [groups, setGroups] = useState(() => chunk(items.length, maxPerPage));
 
   useLayoutEffect(() => {
@@ -35,7 +38,21 @@ export default function PackedRows({ items, maxPerPage, gap = FEED_ROW_GAP, page
       measure.inert = true;
       measure.style.width = `${host.clientWidth}px`;
       const heights = [...measure.children].map((node) => node.getBoundingClientRect().height);
-      const next = packByHeight(heights, limit, gap, maxPerPage);
+      const headMeasure = headMeasureRef.current;
+      if (groupOf && headMeasure) {
+        headMeasure.inert = true;
+        headMeasure.style.width = `${host.clientWidth}px`;
+      }
+      const next = groupOf && headMeasure
+        ? packGrouped(
+          heights,
+          [...headMeasure.children].map((node) => node.getBoundingClientRect().height),
+          items.map((_, index) => groupOf(index)),
+          limit,
+          gap,
+          maxPerPage,
+        )
+        : packByHeight(heights, limit, gap, maxPerPage);
       setGroups((prev) => (sameGroups(prev, next) ? prev : next));
       const safe = Math.min(Math.max(0, page), Math.max(0, next.length - 1));
       // 왜: AI 가 「첫 번째 거」를 지금 쪽 맨 위로 세도록, 이번 쪽에 실제로 그린 순번을 알려 준다
@@ -46,7 +63,7 @@ export default function PackedRows({ items, maxPerPage, gap = FEED_ROW_GAP, page
     const watch = new ResizeObserver(read);
     watch.observe(host);
     return () => watch.disconnect();
-  }, [items, maxPerPage, gap, page, onLayout]);
+  }, [items, maxPerPage, gap, page, onLayout, groupOf]);
 
   const count = Math.max(1, groups.length);
   const safe = Math.min(Math.max(0, page), count - 1);
@@ -56,11 +73,19 @@ export default function PackedRows({ items, maxPerPage, gap = FEED_ROW_GAP, page
     <>
       <div className={className} ref={hostRef}>
         {/* 왜(11/16 FE-F09): 두 번째 값은 목록 전체 순번(0부터) — 검색 결과 번호 동그라미가 쪽을 넘겨도 이어지게 */}
-        {indexes.map((index) => cloneElement(renderRow(items[index], index), { key: index }))}
+        {indexes.map((index, at) => cloneElement(renderRow(items[index], index, {
+          // 왜(11/16 FE-F09): 쪽 첫 줄 또는 분류가 바뀌는 줄에만 분류 제목
+          head: Boolean(groupOf) && (at === 0 || groupOf(index) !== groupOf(indexes[at - 1])),
+        }), { key: index }))}
       </div>
       <div className="photo-notice-measure" ref={measureRef} aria-hidden="true">
-        {items.map((item, index) => cloneElement(renderRow(item, index), { key: `m-${index}` }))}
+        {items.map((item, index) => cloneElement(renderRow(item, index, { head: false }), { key: `m-${index}` }))}
       </div>
+      {groupOf ? (
+        <div className="photo-notice-measure" ref={headMeasureRef} aria-hidden="true">
+          {items.map((item, index) => cloneElement(renderRow(item, index, { head: true }), { key: `h-${index}` }))}
+        </div>
+      ) : null}
     </>
   );
 }
