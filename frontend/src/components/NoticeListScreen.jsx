@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getNotices, getWelfarePrograms } from '../api/kiosk';
 import { goIfMember, isMember } from '../guestAccess';
@@ -13,6 +13,7 @@ import { toKoreanDate, weekdayShort } from '../helpFormat';
 import HelpPress from './HelpPress';
 import PackedRows from './PackedRows';
 import { clearVisibleList, setVisibleList } from '../kiosk/ai/screenContext';
+import { SEARCH_ROW_NUMBERS, readSearchPage, saveSearchPage } from '../kiosk/search/searchPage'; // 왜(11/16 FE-F09): 상세 갔다 오면 보던 쪽 · 번호 동그라미
 import { PAGE_TURN, on } from '../kiosk/events'; // 왜(11/11): 말로 한 쪽 넘김은 [이전]/[다음]과 같은 setPage
 import { logger } from '../logging';
 import { loadNoticesByIds, readNoticeSearch } from '../kiosk/notice/noticeSearch'; // 왜(11/10): 검색 결과는 저장한 ID 순서대로 불러온다
@@ -123,17 +124,19 @@ function searchMeta(item) {
   );
 }
 
-function NoticeRow({ title, meta, locked, onActivate }) {
+function NoticeRow({ title, meta, locked, no = null, onActivate }) {
   const { pressed, handlers } = usePressFeedback(onActivate);
 
   return (
     <button
       type="button"
-      className={`photo-notice-row is-line${pressed ? ' is-pressed' : ''}`}
+      className={`photo-notice-row is-line${no != null ? ' has-no' : ''}${pressed ? ' is-pressed' : ''}`}
       data-geometry-lock
       aria-busy={pressed || undefined}
       {...handlers}
     >
+      {/* 왜(11/16 FE-F09 (가)안): 검색 결과 번호 동그라미 — AI 가 읽는 번호와 같은 전체 번호 (SEARCH_ROW_NUMBERS 가 켜졌을 때만) */}
+      {no != null ? <span className="photo-notice-no">{no}</span> : null}
       <span className="photo-notice-copy">
         <AccessibleText as="span">{title}</AccessibleText>
         <AccessibleText as="span" className="photo-notice-meta">{meta}</AccessibleText>
@@ -252,6 +255,8 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   const [reloadKey, setReloadKey] = useState(0);
   const [page, setPage] = useState(0);
   const [keywords, setKeywords] = useState([]); // 왜(11/10): 검색 제목·0건 문구에 쓴 낱말
+  const searchSavedAt = useRef(null); // 왜(11/16 FE-F09): 지금 그린 검색의 저장 시각 — 쪽 기록이 같은 검색 것인지 가른다
+  const restorePage = useRef(null); // 왜(11/16 FE-F09): 목록이 들어오면 한 번만 되살릴 쪽(0부터)
   const [feedLayout, setFeedLayout] = useState({ pages: 1, shown: NOTICE_PAGE_MAX, indexes: [] });
   const onFeedLayout = useCallback((layout) => {
     setFeedLayout((prev) => (
@@ -271,6 +276,8 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
       const words = Array.isArray(saved?.keywords) ? saved.keywords.map(String) : [];
       const ids = Array.isArray(saved?.ids) ? saved.ids : [];
       setKeywords(words);
+      searchSavedAt.current = saved?.savedAt ?? null;
+      restorePage.current = readSearchPage('C-08', searchSavedAt.current); // 왜(11/16 FE-F09): 같은 검색이면 보던 쪽, 새 검색이면 0
       if (!saved || ids.length === 0) {
         setItems([]); // 왜(11/10): 저장이 없거나 ID가 비면 검색 0건 화면
         setFailed(false);
@@ -308,9 +315,21 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
   }, [reloadKey, mode]);
 
   useEffect(() => {
-    setPage(0); // 목록이 바뀌면 1쪽으로 돌아간다.
+    // 왜(11/16 FE-F09): 검색 결과는 상세에서 [뒤로] 왔을 때 보던 쪽으로. 목록이 다 들어온 뒤 한 번만 쓴다
+    if (mode === 'search' && Array.isArray(items) && items.length > 0 && restorePage.current != null) {
+      setPage(restorePage.current);
+      restorePage.current = null;
+    } else {
+      setPage(0); // 목록이 바뀌면 1쪽으로 돌아간다.
+    }
     setFeedLayout({ pages: 1, shown: NOTICE_PAGE_MAX, indexes: [] });
   }, [mode, items]);
+
+  // 왜(11/16 FE-F09): 쪽을 넘길 때마다(버튼·말 모두) 지금 쪽을 적어 둔다. 목록이 없을 때는 적지 않는다
+  useEffect(() => {
+    if (mode !== 'search' || !Array.isArray(items) || items.length === 0) return;
+    saveSearchPage('C-08', searchSavedAt.current, page);
+  }, [mode, items, page]);
 
   useEffect(() => {
     if (mode !== 'search') return undefined;
@@ -404,11 +423,12 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
           page={safePage}
           className="photo-notice-rows"
           onLayout={onFeedLayout}
-          renderRow={(item) => (
+          renderRow={(item, index) => (
             <NoticeRow
               title={item.title}
               meta={mode === 'search' ? searchMeta(item) : noticeMeta(item)}
               locked={locked(item)}
+              no={mode === 'search' && SEARCH_ROW_NUMBERS ? index + 1 : null} // 왜(11/16 FE-F09): 전체 순번이라 2쪽은 4번부터
               onActivate={() => openNotice(item)}
             />
           )}

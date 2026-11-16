@@ -4328,6 +4328,26 @@ button.my-card-open {
 }
 .photo-notice-source { color: var(--maeuli-photo-teal); font-weight: 700; } /* 왜(11/10): 검색 줄의 출처만 보기 버튼과 같은 청록·굵게 */
 .photo-notice-row.is-line .photo-notice-view { position: absolute; top: 47px; right: 32px; }
+/* 왜(11/16 FE-F09 (가)안 · Figma S-04u): 검색 결과 번호 동그라미 64px — 카드 안 40,28. 제목·마감 줄은 128 부터 552 폭 */
+.photo-notice-row.is-line > .photo-notice-no {
+  position: absolute;
+  left: 40px;
+  top: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: #064b57;
+  color: #fff;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+}
+.idle-shell .photo-notice-row.is-line.has-no > .photo-notice-copy { width: 552px; margin-left: 128px; }
+.idle-shell .photo-notice-row.is-line.has-no .photo-notice-copy > span:not(.photo-notice-meta) { width: 552px; }
+.photo-notice-row.is-line.has-no .photo-notice-meta { left: 128px; width: 552px; }
 .photo-notice--board.is-feed .photo-notice-pager {
   /* 왜: Figma S-04h·S-04i·S-04ib·S-30 「목록 이동」 96,1474 · 888×128.
      좌우 32 안쪽으로, 아래 18 띄워 아래 끝 1602 — 펼친 키워드 말풍선(1615~)과 겹치지 않게(11/06) */

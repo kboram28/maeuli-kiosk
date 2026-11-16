@@ -19,6 +19,7 @@ import { PAGE_TURN, on } from '../kiosk/events'; // 왜(11/11): 말로 한 쪽 �
 import { logger } from '../logging';
 import { welfareDeadlineLine, welfareDetailRows } from '../kiosk/welfare/welfareDetailRows';
 import { loadWelfareByIds, readWelfareSearch } from '../kiosk/welfare/welfareSearch'; // 왜(11/16): 검색 결과 ID로 사업을 찾아 W-03 에 그린다
+import { SEARCH_ROW_NUMBERS, readSearchPage, saveSearchPage } from '../kiosk/search/searchPage'; // 왜(11/16 FE-F09): 상세 갔다 오면 보던 쪽 · 번호 동그라미
 import PagedText from './PagedText';
 import WelfareInfoPages from './WelfareInfoPages';
 import { targetText } from '../kiosk/welfare/applyText'; // 「○ 지원대상 :」 머리말 떼기
@@ -346,6 +347,8 @@ function WelfareSearch({ fontSizeMode, onToggleFontSize }) {
   const [keywords, setKeywords] = useState([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [page, setPage] = useState(0);
+  const searchSavedAt = useRef(null); // 왜(11/16 FE-F09): 지금 그린 검색의 저장 시각 — 쪽 기록이 같은 검색 것인지 가른다
+  const restorePage = useRef(null); // 왜(11/16 FE-F09): 목록이 들어오면 한 번만 되살릴 쪽(0부터)
   const [feedLayout, setFeedLayout] = useState({ pages: 1, shown: WELFARE_PAGE_MAX, indexes: [] });
   const onFeedLayout = useCallback((layout) => {
     setFeedLayout((prev) => (
@@ -373,6 +376,8 @@ function WelfareSearch({ fontSizeMode, onToggleFontSize }) {
     const words = Array.isArray(saved?.keywords) ? saved.keywords.map(String) : [];
     const ids = Array.isArray(saved?.ids) ? saved.ids : [];
     setKeywords(words);
+    searchSavedAt.current = saved?.savedAt ?? null;
+    restorePage.current = readSearchPage('W-03', searchSavedAt.current); // 왜(11/16 FE-F09): 같은 검색이면 보던 쪽, 새 검색이면 0
     if (!saved || ids.length === 0) {
       setItems([]); // 왜(11/16): 저장이 없거나 ID가 비면 검색 0건 화면
       return () => { alive = false; };
@@ -391,9 +396,21 @@ function WelfareSearch({ fontSizeMode, onToggleFontSize }) {
   }, [reloadKey]);
 
   useEffect(() => {
-    setPage(0);
+    // 왜(11/16 FE-F09): 상세에서 [뒤로] 왔으면 보던 쪽으로. 목록이 다 들어온 뒤 한 번만 쓴다
+    if (Array.isArray(items) && items.length > 0 && restorePage.current != null) {
+      setPage(restorePage.current);
+      restorePage.current = null;
+    } else {
+      setPage(0);
+    }
     setFeedLayout({ pages: 1, shown: WELFARE_PAGE_MAX, indexes: [] });
   }, [items]);
+
+  // 왜(11/16 FE-F09): 쪽을 넘길 때마다(버튼·말 모두) 지금 쪽을 적어 둔다
+  useEffect(() => {
+    if (!Array.isArray(items) || items.length === 0) return;
+    saveSearchPage('W-03', searchSavedAt.current, page);
+  }, [items, page]);
 
   const openProgram = (item) => {
     window.sessionStorage.setItem(WELFARE_ID_KEY, item.program_id);
@@ -477,12 +494,14 @@ function WelfareSearch({ fontSizeMode, onToggleFontSize }) {
             page={safePage}
             className="photo-notice-rows"
             onLayout={onFeedLayout}
-            renderRow={(item) => (
+            renderRow={(item, index) => (
               <button
                 type="button"
-                className="photo-notice-row is-line"
+                className={`photo-notice-row is-line${SEARCH_ROW_NUMBERS ? ' has-no' : ''}`}
                 onClick={() => openProgram(item)}
               >
+                {/* 왜(11/16 FE-F09 (가)안): 전체 번호 동그라미 — SEARCH_ROW_NUMBERS 가 켜졌을 때만 */}
+                {SEARCH_ROW_NUMBERS ? <span className="photo-notice-no">{index + 1}</span> : null}
                 <span className="photo-notice-copy">
                   <AccessibleText as="span">{item.title}</AccessibleText>
                   <AccessibleText as="span" className="photo-notice-meta">{welfareMeta(item)}</AccessibleText>

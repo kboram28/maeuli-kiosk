@@ -55,10 +55,11 @@ export default function PackedRows({ items, maxPerPage, gap = FEED_ROW_GAP, page
   return (
     <>
       <div className={className} ref={hostRef}>
-        {indexes.map((index) => cloneElement(renderRow(items[index]), { key: index }))}
+        {/* 왜(11/16 FE-F09): 두 번째 값은 목록 전체 순번(0부터) — 검색 결과 번호 동그라미가 쪽을 넘겨도 이어지게 */}
+        {indexes.map((index) => cloneElement(renderRow(items[index], index), { key: index }))}
       </div>
       <div className="photo-notice-measure" ref={measureRef} aria-hidden="true">
-        {items.map((item, index) => cloneElement(renderRow(item), { key: `m-${index}` }))}
+        {items.map((item, index) => cloneElement(renderRow(item, index), { key: `m-${index}` }))}
       </div>
     </>
   );
