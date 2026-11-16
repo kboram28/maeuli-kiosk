@@ -7,6 +7,8 @@ import { emit, SESSION_ENDED } from '../events';
 import { announce } from '../speech/announce';
 import { SESSION_ID_KEY } from '../../kioskSession';
 import { resetKiosk } from './resetKiosk';
+// 왜(11/16 FE-F17): 종료 요청이 서버 고장으로 실패한 것을 따로 남긴다 (Back이 남은 세션을 찾게)
+import { logger } from '../../logging';
 
 // 왜: 작별 소리가 늦거나 안 끝나도 다음 주민이 기다리지 않게. 3.65초 소리 + 여유 (11/16 FE-F17 61·72초 멈춤)
 export const FAREWELL_MAX_MS = 6000;
@@ -78,6 +80,26 @@ async function farewell() {
   }
 }
 
+/** 서버 고장(5xx)인가 — 502·503·504 처럼 서버가 답을 못 준 경우 (11/16 FE-F17) */
+export function isServerFault(error) {
+  return Number(error?.status) >= 500;
+}
+
+/** 종료 요청 실패를 로그로 남긴다. 세션 ID 는 서버 기록과 짝지을 수 있게 넣고, 토큰은 넣지 않는다. */
+function logSessionEndFailed(error, reason) {
+  try {
+    logger.error('session_end_failed', {
+      status: error?.status ?? 0,           // 0 = 서버에 닿지 못함(NETWORK)
+      code: error?.code ?? 'UNKNOWN',
+      reason,                                // button · speech · no_touch · leave
+      server_session_id: window.sessionStorage.getItem(SESSION_ID_KEY),
+      local_cleanup: true,                   // 기기 쪽은 정리했다는 뜻
+    });
+  } catch {
+    // 왜: 로그를 남기다 실패해도 대기 화면으로 가는 일은 막지 않는다
+  }
+}
+
 async function runEnd({ reason, confirmed }) {
   const sessionId = window.sessionStorage.getItem(SESSION_ID_KEY);
   try {
@@ -119,6 +141,20 @@ async function runEnd({ reason, confirmed }) {
     }
     // 서버에 닿지 못하면 문장 없이 처음으로 돌린다.
     if (error?.code === 'NETWORK' || error?.status === 401) {
+      // 왜(11/16): 끊김으로 종료 요청이 못 갔다는 사실은 남겨 둔다 (서버 세션이 남아 있을 수 있음)
+      if (error?.code === 'NETWORK') logSessionEndFailed(error, reason);
+      resetKiosk();
+      tellOperatorEnded();
+      ending = false;
+      return;
+    }
+    // 서버 고장(5xx) — 11/16 FE-F17 8002 시험: /end 502 를 받고 「마치실까요?」에 안내 없이 멈췄다.
+    // 왜: 주민은 이미 마치겠다고 했다. 서버가 잠깐 고장 나도 기기는 끊김과 같게 정리한다.
+    //     · 작별 인사(최대 6초)는 하고 → 대기 화면 + 개인정보·임시 입력 지움(resetKiosk)
+    //     · 서버에 남았을 수 있는 세션은 로그(session_end_failed)로 알려 Back 이 만료로 정리한다
+    if (isServerFault(error)) {
+      logSessionEndFailed(error, reason);
+      if (reason !== 'leave') await farewell();
       resetKiosk();
       tellOperatorEnded();
       ending = false;
