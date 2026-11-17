@@ -12,6 +12,7 @@ from app.ai.keywords import PUMASI_REQUEST_SCREENS
 from app.ai.nodes.market import pause_market_order, is_market_reorder  # [AI 추가] 260929, 261105
 from app.ai.services.notice_service import notice_on_screen, source_on_screen, welfare_on_screen, welfare_detail_on_screen  # [AI 추가] 261029 [AI 수정] 261110 공지·복지 목록 화면 [AI 수정] 261116 복지 상세 화면
 from app.ai.nodes.kiosk_control import is_paged_screen  # [AI 추가] 261110 페이지가 있는 화면인지
+from app.ai.nodes.face_enroll import FACE_ENROLL_ACTIONS, FACE_OFFER_WAITING, is_face_offer_screen  # [AI 추가] 261117 얼굴 등록 제안 (A-04F)
 
 
 # # 에이전트 감독관 # #
@@ -263,11 +264,16 @@ def supervisor_node(state: AppState):
 
     # 본인 확인 창을 띄우라는 명령은 한 번만 보낸다. 다음 턴에 남아 있으면 창이 다시 뜨므로 지운다.
     # clear_login = {"action": None} if state.get("action") == "OPEN_IDENTITY" else {}  # [AI 추가] 260929
-    clear_login = {"action": None} if state.get("action") in ("OPEN_IDENTITY", "OPEN_SIGNUP") else {}  # [AI 추가] 261021
+    clear_login = {"action": None} if state.get("action") in ("OPEN_IDENTITY", "OPEN_SIGNUP", *FACE_ENROLL_ACTIONS) else {}  # [AI 추가] 261021  [AI 수정] 261117 얼굴 등록 제안 대답도 한 번만
 
     # 불확실한 슬롯 목록은 그 턴에만 의미가 있다. 다음 턴에 남아 있으면 이전 값이 응답에 다시 나가므로 매 턴 비운다. [AI 추가] 261014
     # 소리 조절 명령도 그 턴에만 보낸다. [AI 추가] 261028
     clear_turn = {"uncertain_fields": [], "kiosk_command": None, "kiosk_route": None}
+
+    # [AI 추가] 261117 얼굴 등록 제안 카드(A-04F) 위가 아니면 알 수 없는 대답 횟수를 0으로 (카드 위에서는 소리 조절 등이 끼어도 이어서 센다)
+    face_offer = is_face_offer_screen(state)
+    if not face_offer:
+        clear_turn["face_enroll_unclear_count"] = 0
 
     # 종료 확인 질문에 대한 답변을 기다리는 중이면 일반 의도 분류를 하지 않고 종료 확인 노드로 보낸다.
     if state.get("exit_confirm_pending"):
@@ -288,10 +294,16 @@ def supervisor_node(state: AppState):
     # # 에이전트 라우팅 # #
     screen_notice = notice_on_screen(state)  # 화면에 공지가 떠 있으면(터치로 연 공지 포함) 그 공지가 보던 공지다 [AI 추가] 261029
     current_notice_id = screen_notice.get("current_notice_id") or state.get("current_notice_id")  # [AI 수정] 261029
+    
     # [AI 추가] 261116 복지 상세(W-02)를 보고 있으면 그 사업이 지금 보는 것이다 (분류기에 "하나를 골라 보는 중" 으로 알린다. 예전에 본 공지 ID 보다 먼저)
     current_notice_id = welfare_detail_on_screen(state) or current_notice_id
     active_flow = state.get("active_flow")
-    
+
+    # [AI 추가] 261117 얼굴 등록 제안 카드(A-04F): 분류기에 「얼굴 등록 제안의 답을 기다리는 중」으로 알린다.
+    # 분류 뒤 다른 기능 요청이면 그 기능으로 / 후속 발화·일상 대화면 얼굴 등록 제안 노드로 보낸다 (아래)
+    if face_offer:
+        waiting = FACE_OFFER_WAITING
+
     # [AI 추가] 261105 「지난번과 같아요」 같은 짧은 재구매 말은 장터를 아직 안 쓰고 있으면(공동구매 화면에 막 들어옴)
     # 분류기가 followup 으로 보고 장터로 보내지 않는다 -> 분류 없이 장터로. 다른 기능 중이면 지금처럼 분류기에 맡긴다
     if is_market_reorder(text) and active_flow in (None, "market"):
@@ -340,6 +352,16 @@ def supervisor_node(state: AppState):
     # [AI 수정] 261116 복지 상세 화면(W-02)도 포함: "어디서 해?", "서류 뭐 필요해?" 를 그 복지 사업에 대한 질문으로
     if route == "followup" and (screen_notice or source_on_screen(state) or welfare_on_screen(state) or welfare_detail_on_screen(state)):  # [AI 수정] 261110 "첫 번째 거", "이거 읽어줘", "그거 신청할래" 같은 말을했고, 현재 화면은 공지일 때
         route = "village_info"  # 공지에 대한 기능으로 판단 (공지 화면이니까)
+
+    # [AI 추가] 261117 얼굴 등록 제안 카드(A-04F)에서 기능 요청이 아닌 말(「그래 한번 해 보지」「뭐라고?」「오늘 날씨 좋네」)은 제안에 대한 대답으로 본다.
+    # 하던 기능(active_flow)은 건드리지 않는다
+    if face_offer and route in ("followup", "other"):
+        return {
+            **clear_login,
+            **clear_turn,
+            "selected_agent": "face_enroll",
+            "should_end": False,
+        }
 
     # 2. 종료 의사
     if route == "exit_check":  # [AI 수정] 261007

@@ -15,6 +15,7 @@ from app.ai.nodes.supervisor import (
     no_context_node,  # [AI 추가] 261029
 )
 from app.ai.nodes.login import login_node
+from app.ai.nodes.face_enroll import face_enroll_node  # [AI 추가] 261117 얼굴 등록 제안 (A-04F)
 from app.ai.nodes.kiosk_control import kiosk_control_node  # [AI 추가] 261028
 from app.ai.nodes.my_page import my_page_node  # [AI 추가] 261115 내 정보 (A-09)
 from app.ai.nodes.signup import signup_node  # [AI 추가] 261021
@@ -100,6 +101,7 @@ builder.add_node("signup", signup_node)
 
 # # 로그인 # #
 builder.add_node("login", login_node)
+builder.add_node("face_enroll", face_enroll_node)  # [AI 추가] 261117 얼굴 등록 제안 (A-04F) 대답
 
 
 # # 키오스크 조작 (소리 크기) # # [AI 추가] 261028
@@ -226,6 +228,7 @@ builder.add_conditional_edges(
     {
         "signup": "signup", 
         "login": "login",
+        "face_enroll": "face_enroll",  # [AI 추가] 261117
         "kiosk_control": "kiosk_control",  # [AI 추가] 261028
         "member_request": "member_request",
         "my_page": "my_page",  # [AI 추가] 261115 내 정보 (A-09)
@@ -245,6 +248,7 @@ builder.add_edge("signup", END)
 
 # # 로그인 # #
 builder.add_edge("login", END)
+builder.add_edge("face_enroll", END)  # [AI 추가] 261117 얼굴 등록 제안 대답: action 만 보내고 끝난다
 
 
 # # 키오스크 조작 (소리 크기) # # [AI 추가] 261028

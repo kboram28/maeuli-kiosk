@@ -79,6 +79,8 @@ ACTION_SCREEN_MAP = {
     "OPEN_MY_INFO": "A-09",
     "OPEN_MY_APPLICATIONS": "A-09",
     "OPEN_SAVED_NEWS": "A-09",
+    # [AI 추가] 261117 얼굴 등록 제안(A-04F) 승낙 -> 얼굴 등록 동의(A-07). FACE_ENROLL_NO·UNCLEAR 는 일부러 넣지 않는다 (screen null: NO 는 Front 가 선 멘트로, UNCLEAR 는 카드 그대로)
+    "FACE_ENROLL_YES": "A-07",
 
     # # 공지 # #
     "OPEN_NOTICE_LIST": "C-01",
