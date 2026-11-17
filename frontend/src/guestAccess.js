@@ -1,7 +1,7 @@
 import { IDENTITY_SCREENS, identityCancelScreen } from './identityReturn';
 import { FACE_ON } from './kiosk/face/faceConfig';
 import { clearIdentityDraft } from './kiosk/identityDraft';
-import { AFTER_LOGIN_KEY, FACE_PAUSED_KEY, IDENTITY_CANCEL_KEY, IDENTITY_ENTRY_KEY, MEMBER_NAME_KEY } from './kioskSession';
+import { AFTER_LOGIN_KEY, FACE_PAUSED_KEY, GREET_PENDING_KEY, IDENTITY_CANCEL_KEY, IDENTITY_ENTRY_KEY, MEMBER_NAME_KEY } from './kioskSession';
 import { getScreenFromUrl, goToScreen } from './screenFlow';
 
 // 본인 확인을 연 곳. 성공은 누르려던 화면(resume), 취소는 그 구역의 비회원 화면.
@@ -110,6 +110,24 @@ export function consumeAfterLogin(fallback = 'A-05') {
   clearAfterLogin();
   clearIdentityCancel();
   return next;
+}
+
+/**
+ * 얼굴 동의·등록을 마치고 다음에 갈 화면.
+ * 왜(11/17 선 멘트): 가려던 화면이 있으면 그 화면, 없으면 아직 인사를 안 들었을 때만 A-04 선 멘트로 보낸다.
+ */
+export function afterFaceStep() {
+  const next = window.sessionStorage.getItem(AFTER_LOGIN_KEY);
+  if (next && next !== 'A-05') {
+    goToScreen(consumeAfterLogin());
+    return;
+  }
+  if (window.sessionStorage.getItem('kiosk-said-g00') !== '1') {
+    window.sessionStorage.setItem(GREET_PENDING_KEY, '1');
+    goToScreen('A-04');
+    return;
+  }
+  goToScreen(consumeAfterLogin('A-05'));
 }
 
 /** 회원이면 그 화면으로, 아니면 본인 확인 뒤에 그 화면으로 간다. */

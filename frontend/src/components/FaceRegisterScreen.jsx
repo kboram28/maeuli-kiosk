@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { ApiError } from '../api/client';
 import { registerFace } from '../api/kiosk';
-import { consumeAfterLogin, reopenIdentity } from '../guestAccess';
+import { afterFaceStep, reopenIdentity } from '../guestAccess';
 import { clearConsentDraft, readConsentDraft } from '../kiosk/face/consentDraft';
 import { planPinRequired } from '../kiosk/face/pinRequired';
 import { STEP_TIMEOUT_MS } from '../kiosk/face/faceConfig';
@@ -44,7 +44,8 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
     leftRef.current = true;
     embeddingRef.current = null;
     clearConsentDraft();
-    goToScreen(consumeAfterLogin('A-05'));
+    // 왜(11/17 선 멘트): 등록을 마치거나 그만둔 뒤 갈 곳은 afterFaceStep 한 곳에서 고른다.
+    afterFaceStep();
   };
 
   const decline = () => {
@@ -181,10 +182,10 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
   useSpokenLines(popup === 'save', [lineCopy('SAVE_FAILED').title, lineCopy('SAVE_FAILED').sub]);
   useSpokenLines(popup === 'slow', [lineCopy('STEP_SLOW').title, lineCopy('STEP_SLOW').sub]);
   useSpokenLines(popup === 'camera', [lineCopy('CAMERA_ERROR').title]);
+  // 왜(11/17 선 멘트): 「읽기가 끝나면 원래 보던 화면으로 이동해요」는 읽지 않는다. 내 정보에서 온 재등록의 이동은 그대로다.
   useSpokenLines(registered, [
     lineCopy(doneKey).title,
     lineCopy(doneKey).sub,
-    '읽기가 끝나면 원래 보던 화면으로 이동해요.',
     '그만 쓰시려면 내 정보에서 얼굴 지우기를 누르세요.',
   ]);
 

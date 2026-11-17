@@ -5,7 +5,7 @@ import { announce } from '../speech/announce';
 import { SESSION_ID_KEY } from '../../kioskSession';
 import { getScreenFromUrl, goToScreen } from '../../screenFlow';
 import { getSessionToken } from '../../api/client';
-import { armLoop, loopIsOn } from './voiceLoop';
+import { armLoop, loopIsOn, requestListen } from './voiceLoop';
 
 let starting = false;
 
@@ -21,7 +21,7 @@ function rememberGreeting() {
  * 이미 대화 중이면 인사하지 않는다.
  * trigger: presence | touch | operator
  */
-export async function startConversation({ trigger = 'presence' } = {}) {
+export async function startConversation({ trigger = 'presence', skipGreeting = false } = {}) {
   if (getSessionToken() && loopIsOn()) return;
   if (starting) return;
   starting = true;
@@ -36,6 +36,11 @@ export async function startConversation({ trigger = 'presence' } = {}) {
     // 대기 화면에서 시작하면 손님 홈으로 간다. 본인 확인은 로그인 버튼이나 AI 가 연다.
     if (!getScreenFromUrl() || getScreenFromUrl() === 'A-01') goToScreen('A-05');
     armLoop();
+    if (skipGreeting) {
+      // 왜(11/17 선 멘트): 대기에서 G-00 을 이미 읽었다. 얼굴이 안 맞으면 같은 인사를 다시 읽지 않고 듣기만 켠다.
+      requestListen();
+      return;
+    }
     const { screen, speech } = feText('G-00');
     await announce(screen, { speech, listenAfter: true });
   } catch (error) {

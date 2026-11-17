@@ -1,7 +1,9 @@
 // 대기 화면이 터치 없이 얼굴을 지켜보다가, 3초 잡히면 세션을 열고 본인 확인을 시도한다.
 import { useCallback, useEffect, useRef } from 'react';
+import { feText } from '../../api/fallbackText';
 import { ApiError, clearSessionToken } from '../../api/client';
 import { startSession, verifyIdentityFace } from '../../api/kiosk';
+import { announce } from '../speech/announce';
 import { markAlreadyVerifiedToast } from '../../components/AlreadyVerifiedToast';
 import { setIdentityEntry } from '../../guestAccess';
 import { applyVerified } from '../identitySuccess';
@@ -16,6 +18,7 @@ import {
   IDLE_ERROR_PAUSE_MS,
   IDLE_LEAVE_MS,
 } from './faceConfig';
+import { hasIdleGreeted, markIdleGreeted } from './idleGreeting';
 import { createIdleFaceGate } from './idleFaceGate';
 import { useFaceCapture } from './useFaceCapture';
 
@@ -85,8 +88,8 @@ export function useIdleFaceLogin({ enabled, lockRef }) {
         // 이번 세션 실패 1회. 등록 안 된 사람은 번호 화면 대신 비회원 홈으로 보낸다.
         window.sessionStorage.setItem(FACE_FAIL_COUNT_KEY, '1');
         if (VOICE_ON) {
-          // startConversation 이 세션은 이미 있으니 새로 안 연다.
-          emit(PRESENCE, { trigger: 'presence' });
+          // 왜(11/17 선 멘트): 이미 G-00 을 읽었으면 startConversation 이 인사를 건너뛰고 듣기만 켠다.
+          emit(PRESENCE, { trigger: 'presence', skipGreeting: hasIdleGreeted() });
         } else {
           goToScreen('A-05');
         }
@@ -115,6 +118,15 @@ export function useIdleFaceLogin({ enabled, lockRef }) {
     onFail,
   });
   startRef.current = start;
+
+  useEffect(() => {
+    // 왜(11/17 선 멘트): 사람이 잡힌 첫 HOLDING 에만 G-00 을 읽는다. 세션은 아직 없어 듣기는 켜지 않는다.
+    if (statusCode !== 'HOLDING' || !VOICE_ON || hasIdleGreeted()) return undefined;
+    markIdleGreeted();
+    const { screen, speech } = feText('G-00');
+    announce(screen, { speech, listenAfter: false });
+    return undefined;
+  }, [statusCode]);
 
   useEffect(() => {
     const gate = gateRef.current;

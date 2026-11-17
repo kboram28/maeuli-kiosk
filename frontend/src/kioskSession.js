@@ -19,6 +19,8 @@ export const MARKET_CART_KEY = 'kiosk-market-cart';
 export const LEAVE_FROM_KEY = 'kiosk-leave-from';
 export const LEAVE_TO_KEY = 'kiosk-leave-to'; // F-02 「나가기」 뒤 갈 화면 (ISSUE-018 · 11/09)
 export const AFTER_LOGIN_KEY = 'kiosk-after-login';
+// 왜(11/17 선 멘트): 얼굴 단계를 마친 뒤 A-04 가 등록 제안을 건너뛰고 인사만 하게 하는 표시.
+export const GREET_PENDING_KEY = 'kiosk-greet-pending';
 export const IDENTITY_ENTRY_KEY = 'kiosk-identity-entry';
 // 본인 확인을 취소하면 갈 화면. 열 때 보던 화면과 들어가려던 구역으로 정한다.
 export const IDENTITY_CANCEL_KEY = 'kiosk-identity-cancel';

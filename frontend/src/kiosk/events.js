@@ -30,6 +30,8 @@ export const HELP_APPLY_DETAIL = 'kiosk-help-apply-detail';
 export const HELP_APPLY_ALREADY = 'kiosk-help-apply-already';
 // 사이드바 열림. 열려 있는 동안 키워드 표시창을 숨긴다.
 export const SIDE_MENU = 'kiosk-side-menu';
+// 왜(11/17 A-04F): 얼굴 등록 제안에 대한 말 대답. detail.answer 는 'no' 또는 'unclear'.
+export const FACE_OFFER_ANSWER = 'kiosk-face-offer-answer';
 
 /** 상세가 없으면 이름만 보내고, 있으면 detail 을 붙인다. */
 export function emit(name, detail) {

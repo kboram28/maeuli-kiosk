@@ -69,6 +69,10 @@ export const KNOWN_AI_ACTIONS = [
   'OPEN_MARKET_HISTORY',
   'market_confirm',
   'OPEN_MARKET_CART',
+  // 왜(11/17 A-04F): 얼굴 등록 제안(A-04F)에서 「네·다음에·다시」. 화면 이동은 action 이 처리한다.
+  'FACE_ENROLL_YES',
+  'FACE_ENROLL_NO',
+  'FACE_ENROLL_UNCLEAR',
   'VOLUME_UP',   // 소리 한 칸 크게 (AI kiosk_control — 이미 오는 이름)
   'VOLUME_DOWN', // 소리 한 칸 작게
   'GO_BACK',     // [뒤로]와 같은 이동 (11/06 AI 에 요청한 이름)
