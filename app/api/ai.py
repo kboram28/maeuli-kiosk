@@ -62,11 +62,11 @@ def _split_sentences(text: str, limit: int = 30, max_len: int = 200) -> list[str
 
 
 # [백엔드 추가] STT 없이 텍스트로 시연할 때(조종 창 → 키오스크 창) 화면도 함께 넘어가 보이도록,
-# 그래프 내부 action(app/ai/nodes/*.py 의 "action": "..." 값)을 화면 코드(frontend/src/flowRoutes.js)로
-# 옮겨 준다. 중간 입력 단계(예: 장바구니 담는 중, 모집 정보 입력 중)는 그 화면이 필요로 하는 값을
-# 이 대화가 갖고 있지 않아서 뺐다 — 목록·완료처럼 그 화면이 자기 데이터를 스스로 다시 불러오는
-# 화면만 넣는다. 화면표에 없는 코드가 오면 프론트가 무시하면 된다.
-ACTION_SCREEN_MAP = {
+# 그래프 내부 action(app/ai/nodes/*.py 의 "action": "..." 값)을 화면 코드(frontend/src/flowRoutes.js)로 옮겨 준다. 
+# 중간 입력 단계(예: 장바구니 담는 중, 모집 정보 입력 중)는 그 화면이 필요로 하는 값을 이 대화가 갖고 있지 않아서 뺐다
+#  — 목록·완료처럼 그 화면이 자기 데이터를 스스로 다시 불러오는 화면만 넣는다.
+# 화면표에 없는 코드가 오면 프론트가 무시하면 된다.
+ACTION_SCREEN_MAP = {  # 요약: 어떤 action 일 때 어느 화면으로 이동해야 하는지 정의하기
     # 본인 확인(로그인). [백엔드 수정] 260929 — 모델이 실제로 내려주는 값(OPEN_IDENTITY)에 맞춤
     # (전에 가칭으로 적어 둔 OPEN_IDENTITY_VERIFY가 아니라 OPEN_IDENTITY였음).
     "OPEN_IDENTITY": "A-02",
@@ -85,7 +85,7 @@ ACTION_SCREEN_MAP = {
     # # 공지 # #
     "OPEN_NOTICE_LIST": "C-01",
     "ASK_NOTICE_SELECTION": "C-01",
-    "COMMUNITY_CHAT": "C-01",
+    # [AI 수정] 261118 공지에서의 일상 대화는 화면 이동 없음 ("COMMUNITY_CHAT": "C-01" 줄 삭제)
     # [백엔드 수정] 260929 — 공지 내용을 실제로 답하는 경우(SHOW_NOTICE_ANSWER)가 화면 이동 목록에 빠져 있어서, 내용은 읽어주는데 화면은 안 넘어가는 문제가 있었음. 
     # 특정 공지의 상세 화면(C-02/C-03)은 notice_id·version_no 를 화면에 같이 넘겨야 정확한데 아직 그 값을 안 실어 보내서, 
     # 일단 공지 목록(C-01)으로라도 넘어가게 해서 "전혀 안 넘어가는" 것보다 낫게 함. 
