@@ -202,17 +202,17 @@ WAITING_ACTIONS = {
 
 # [AI 추가] 261118 이 질문에 대답할 수 있는 화면 묶음. FE 가 실제로 여는 화면 기준 (FE 회신 261109 짝 표)
 PUMASI_REQUEST_GROUP = {"E-02", "E-02d", "E-03", "E-03p", "E-03a", "E-03e", "E-04"}
-WAITING_SCREENS = {
+WAITING_SCREENS = {  # 대답을 받을 수 있는 화면
     "pumasi_apply_selection": {"E-06"},
     "pumasi_apply_confirm": {"E-07"},
-    "pumasi_apply_conflict_confirm": {"E-07"},  # ← 실제 화면 확인 필요
+    # "pumasi_apply_conflict_confirm": {"E-07"},  # ← 실제 화면 확인 필요
     "PUMASI_REQUEST_COLLECTING": PUMASI_REQUEST_GROUP,  # 묻는 중에 화면이 계속 바뀌니 한 묶음
     "pumasi_request_confirm": PUMASI_REQUEST_GROUP,
     "pumasi_cancel_selection": {"E-10"},
     "pumasi_cancel_confirm": {"E-10"},
     "market_cancel_selection": {"D-06"},
     "market_cancel_confirm": {"D-06"},
-    # info_change_confirm · feedback_confirm 은 화면을 안 옮김 → 표에 없음 → ②의 기억한 화면 사용
+    # info_change_confirm · feedback_confirm 은 화면을 안 옮김 → 표에 없음 → 지우지 않는다 (나중에 질문한 화면 기억 추가 예정)
 }
 
 # 자유롭게 답하는 질문을 기다리는 단계: 
@@ -271,6 +271,22 @@ def flow_state_reset() -> dict:
         "info_change_next": None,
         "feedback_state": None,  # [AI 추가] 261015
         "feedback_next": None,
+    }
+
+# [AI 추가] 261118 사용자가 질문을 띄운 화면을 떠나면 기다리던 질문을 지우는 함수 (FE 회신 261109 「질문한 화면」)
+#   예: D-06 에서 "정말 취소할까요?" 를 묻고, 터치로 C-06 에 가서 "응" 하면 취소 승낙으로 보지 않는다
+def screen_guard_node(state: AppState):
+    allowed = WAITING_SCREENS.get(state.get("action"))
+    now = (state.get("screen_context") or {}).get("screen")
+    
+    if not now or not allowed or now in allowed:
+        return {}  # 아무것도 바꾸지 않는다
+    
+    return {
+        **flow_state_reset(),
+        "market_items_on_hold": state.get("market_items_on_hold") or {},  # 담아 둔 물건은 남긴다
+        "market_order_phase": state.get("market_order_phase"),  # 주문하던 중이면 그 단계도 남긴다
+        **pause_market_order(state),  # 단, "주문할까요?" 확인은 되돌린다
     }
 
 def supervisor_node(state: AppState):

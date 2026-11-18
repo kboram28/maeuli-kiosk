@@ -6,7 +6,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from app.ai.state import AppState
 
 from app.ai.nodes.supervisor import (
-    supervisor_node, 
+    screen_guard_node, supervisor_node, 
     confirm_end_session_node, 
     end_session_node, 
     route_after_supervisor, 
@@ -92,6 +92,7 @@ from app.ai.nodes.pumasi import (
 builder = StateGraph(AppState)
 
 # # # 노드 생성 # # #
+builder.add_node("screen_guard", screen_guard_node)
 builder.add_node("supervisor", supervisor_node)
 builder.add_node("no_context", no_context_node)  # 어느 기능에도 속하지 않은 화면의 후속 발화 [AI 추가] 261029
 
@@ -221,7 +222,8 @@ builder.add_node("end_session", end_session_node)  # 종료 결정
 
 
 # # # 엣지 연결 # # #
-builder.add_edge(START, "supervisor")
+builder.add_edge(START, "screen_guard")
+builder.add_edge("screen_guard", "supervisor")
 builder.add_conditional_edges(
     "supervisor",
     route_after_supervisor,
