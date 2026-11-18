@@ -36,7 +36,7 @@ import {
 import { runAiTurn } from '../ai/runAiTurn';
 import { markActivity, markBusy, setAiStatus } from '../events';
 import { announce } from '../speech/announce';
-import { stopSpeaking } from '../speech/speak';
+import { isSpeaking, stopSpeaking } from '../speech/speak';
 import { getScreenFromUrl } from '../../screenFlow';
 import { blockingDialogOpen } from '../dialogs';
 import { lowConfidenceRoute } from './lowConfidence';
@@ -52,6 +52,7 @@ import {
 } from './voiceConfig';
 
 // 왜(11/18 목서버 3번): A-04 는 화면이 10초·15초로 넘긴다. 그보다 길게 기다려 재안내가 먼저 나오지 않게.
+// 녹음 상한 MAX_MS(15초)에서 먼저 끝날 수 있음.
 const QUIET_SCREENS = { 'A-04': 20000 };
 
 let intent = 'off';
@@ -119,6 +120,11 @@ export function loopIsOn() {
   return intent !== 'off';
 }
 
+/** 시험이 고리 단계를 본다. */
+export function loopPhase() {
+  return phase;
+}
+
 /** 인사가 끝나 듣기를 켤 수 있게 고리를 켠다. */
 export function armLoop() {
   if (!VOICE_ON) return;
@@ -160,9 +166,12 @@ async function sayAndMaybeListen(lines, my) {
 
 async function handleNoSpeech(my) {
   if (QUIET_SCREENS[getScreenFromUrl()]) {
-    // 왜(11/18 목서버 3번): 재안내를 읽으면 듣기가 다시 켜져 10초·15초가 처음부터 센다. 횟수는 올리지 않고 조용히 다시 듣는다.
     phase = 'hold';
     markBusy(false);
+    // 왜(11/18 목서버 재시험): 제안 15초와 녹음 상한 15초가 겹쳐 막 시작한 선 멘트를 끊었다.
+    // 말하는 중이면 다시 듣지 않는다. 읽기가 끝나면 그 announce 의 listenAfter 가 듣기를 연다.
+    if (isSpeaking()) return;
+    // 왜(11/18 목서버 3번): 재안내를 읽으면 듣기가 다시 켜져 10초·15초가 처음부터 센다. 횟수는 올리지 않고 조용히 다시 듣는다.
     await listen();
     return;
   }
