@@ -1,5 +1,5 @@
 // 02 확인 질문에 대한 짧은 대답만 가른다. AI 로 보내지 않는다.
-import { CONFIRM_NO_WORDS, CONFIRM_YES_WORDS } from './keywordConfig';
+import { CONFIRM_NO_WORDS, CONFIRM_REDO_WORDS, CONFIRM_YES_WORDS } from './keywordConfig';
 
 const NO_WORDS = [...CONFIRM_NO_WORDS].sort((a, b) => b.length - a.length);
 
@@ -10,23 +10,32 @@ function cleanAnswer(text) {
   return String(text || '').trim().replace(/^[.,!?~\s]+|[.,!?~\s]+$/g, '').trim();
 }
 
+// 왜(11/18): 「다시 말할게요」「다시말할게요」를 같게 본다
+function isRedoWord(spoken) {
+  return CONFIRM_REDO_WORDS.includes(spoken.replace(/\s+/g, ''));
+}
+
 function isYesWord(spoken) {
   return CONFIRM_YES_WORDS.some((word) => spoken === word || spoken === `${word}요`);
 }
 
 /**
- * 들은 짧은 말을 맞아요·아니·날짜 고치기·모름으로 나눈다.
- * @returns {{ kind: 'yes'|'no'|'fix'|'other', fix?: string }}
+ * 들은 짧은 말을 맞아요·아니·날짜 고치기·다시 말하기·모름으로 나눈다.
+ * 'redo' 는 [다시 말할게요] 버튼과 같다(문장을 버리고 바로 다시 듣기).
+ * @returns {{ kind: 'yes'|'no'|'fix'|'redo'|'other', fix?: string }}
  */
 export function classifyConfirmAnswer(text) {
   // 왜: 짧은 대답만 받고 다른 말은 새 명령으로 보내지 않는다(27번 3)
   const spoken = cleanAnswer(text);
   if (!spoken) return { kind: 'other' };
   if (isYesWord(spoken)) return { kind: 'yes' };
+  if (isRedoWord(spoken)) return { kind: 'redo' };
   const noWord = NO_WORDS.find((word) => spoken === word || spoken.startsWith(word));
   if (!noWord) return { kind: 'other' };
   const rest = spoken.slice(noWord.length).replace(/^[.,!?~\s]+/, '').trim();
   if (!rest) return { kind: 'no' };
+  // 왜(11/18): 「아니, 다시 말할게요」도 버튼 [다시 말할게요]와 같다
+  if (isRedoWord(rest)) return { kind: 'redo' };
   if (DATE_PART.test(rest)) return { kind: 'fix', fix: rest };
   return { kind: 'other' };
 }

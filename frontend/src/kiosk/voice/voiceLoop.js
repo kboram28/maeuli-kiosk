@@ -28,6 +28,7 @@ import {
   dropLowConfidence,
   dropPending,
   onRetryPending,
+  retryPending,
   getKeywordBar,
   resetKeywordBar,
   showListening,
@@ -441,7 +442,7 @@ async function hearConfirmSpeech(my, parent, options) {
 }
 
 /**
- * 들은 글자를 맞아요·아니·날짜 고치기·모름으로 처리한다.
+ * 들은 글자를 맞아요·아니·날짜 고치기·다시 말하기·모름으로 처리한다.
  * 모름이고 아직 다시 묻지 않았으면 'retry' 를 돌려준다.
  */
 async function applyHeardConfirm(raw, { my, signal, tries, sttTranscriptId = null }) {
@@ -454,6 +455,12 @@ async function applyHeardConfirm(raw, { my, signal, tries, sttTranscriptId = nul
   }
   if (judged.kind === 'no') {
     answerConfirm({ kind: 'no' });
+    return 'done';
+  }
+  if (judged.kind === 'redo') {
+    // 왜(11/18): 「다시 말할게요」는 버튼 [다시 말할게요]와 같은 함수로 간다(문장 버리고 바로 다시 듣기).
+    //     「아니」처럼 날짜만 다시 묻지 않는다. 다시 듣기는 onRetryPending 이 연다
+    retryPending();
     return 'done';
   }
   if (judged.kind === 'fix') {

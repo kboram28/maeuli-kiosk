@@ -16,6 +16,14 @@ export const CONFIRM_ANSWER_WAIT_MS = 5000; // 왜: 질문을 읽은 뒤 말 시
 export const CONFIRM_ANSWER_RETRY = 1; // 왜: 못 알아들으면 한 번만 다시 묻는다(27번 3)
 export const CONFIRM_YES_WORDS = ['응', '네', '예', '맞아', '맞아요', '그래', '그래요', '좋아요'];
 export const CONFIRM_NO_WORDS = ['아니', '아니요', '아니야', '아뇨'];
+// 왜(11/18): 버튼 글 「다시 말할게요」를 말해도 버튼과 같게(11/03 FE→AI 요청 5).
+//     「아니」와 달리 날짜만 다시 묻지 않고 문장을 버린 뒤 바로 다시 듣는다. 띄어쓰기는 빼고 비교한다.
+//     「말할께요」는 음성 인식이 자주 내는 틀린 맞춤법이라 같이 받는다.
+export const CONFIRM_REDO_WORDS = [
+  '다시', '다시요',
+  '다시말할게요', '다시말할께요', '다시말할게', '다시말할께',
+  '다시말할래요', '다시말할래', '다시할게요', '다시할께요', '다시할게', '다시할께',
+];
 export const CONFIRM_RETRY_LINE = '맞으면 "응", 아니면 "아니"라고 말씀해 주세요.';
 export const CONFIRM_ASK_DATE_LINE = '며칠에 하실까요?';
 
