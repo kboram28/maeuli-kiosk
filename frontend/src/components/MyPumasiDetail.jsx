@@ -96,7 +96,8 @@ export default function MyPumasiDetail({ row, backRef, onClose, onCancelled }) {
 
   return (
     <>
-      <CommonUiLayer>
+      {/* 왜(11/18): 내용 보기 팝업 — [메뉴]가 이 팝업 위에 보이게 한다 (allow-menu). 아래 신청 취소 확인은 그대로 메뉴를 가린다 */}
+      <CommonUiLayer className="allow-menu">
         {/* 왜: 신청 내역 패널은 그대로 두고, 품앗이 상세만 그 위에 띄운다. */}
         <div
           className="my-pumasi-detail"
