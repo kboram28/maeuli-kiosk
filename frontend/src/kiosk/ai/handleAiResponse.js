@@ -1,10 +1,10 @@
 // AI 응답으로 화면만 옮긴다. 모집·지원·주문 저장은 여기서 다시 부르지 않는다.
 // 듣기(voice)와 화면 컴포넌트는 가져오지 않는다. 이동에 필요한 흐름만 쓴다.
 import { RECRUIT_STEPS } from '../../recruitSteps';
-import { goIfMember, isMember, openIdentityHere } from '../../guestAccess';
+import { clearAfterLogin, goIfMember, isMember, openIdentityHere } from '../../guestAccess';
 import { saveNewsSearch, saveNoticeSearch } from '../notice/noticeSearch'; // 왜(11/10): 검색으로 읽어 준 공지 ID를 화면에 넘긴다 · 11/16 통합 검색
 import { saveWelfareSearch } from '../welfare/welfareSearch'; // 왜(11/16): 복지 검색 ID는 공지 검색과 다른 저장에 둔다
-import { HELP_DRAFT_KEY, HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_RETURN_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY, WELFARE_RETURN_KEY } from '../../kioskSession';
+import { FACE_DECLINED_KEY, HELP_DRAFT_KEY, HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_RETURN_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY, WELFARE_RETURN_KEY } from '../../kioskSession';
 import { goToScreen, getScreenFromUrl, resolveScreen } from '../../screenFlow';
 import { endSession } from '../session/endSession';
 import { AI_RECORD_FALLBACK, AI_SCREEN_MAP, HELP_RESULT_ACTIONS, KNOWN_AI_ACTIONS } from './aiScreenMap';
@@ -12,7 +12,7 @@ import { clearAiHandoff, readAiHandoff, writeAiHandoff } from './aiHandoff';
 import { helpDraftFromAi } from './helpDraftFromAi';
 import { helpAlreadyFromChat, helpApplyFromChat } from './helpApply';
 import { marketCancelCandidatesFromChat, marketCancelFromChat } from './marketCancel';
-import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, PAGE_TURN, emit } from '../events';
+import { FACE_OFFER_ANSWER, HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, PAGE_TURN, emit } from '../events';
 import { clearSignupDraft } from '../signup/signupDraft'; // 회원가입 입력 지우기 (메뉴 [회원가입] 버튼과 같은 함수)
 import { readMarketCart, saveMarketCart } from '../../marketCart';
 import { runVoiceNav } from '../menu/voiceNav'; // [뒤로]·[처음으로] 버튼과 같은 이동
@@ -213,7 +213,7 @@ function applyHelpDraft(res, action, audio) {
  * 화면만 옮긴다. fromAi 이면 답 소리를 끊지 않는다.
  * should_end 또는 F-03 이면 종료만 하고, 표에 없는 화면은 이동하지 않는다.
  */
-export async function handleAiResponse(res, { fromAi = false } = {}) {
+export async function handleAiResponse(res, { fromAi = false, sentScreen = null } = {}) {
   // 서버가 옛 코드명을 보내도 아래 분기는 새 이름만 본다. 배포 시점이 어긋나도 화면이 멈추지 않게.
   const legacyAction = field(res, 'action'); // 바꾸기 전 이름. 옛 이름일 때만 경고에 쓴다.
   if (legacyAction && LEGACY_ACTION_ALIAS[legacyAction]) { // 표에 있는 옛 이름만 바꾼다.
@@ -226,6 +226,29 @@ export async function handleAiResponse(res, { fromAi = false } = {}) {
   const rule = ruleFor(screen);
   // AI가 연 화면에서는 답을 이어서 읽게 한다.
   const audio = fromAi ? { keepAudio: true } : {};
+
+  // 왜(11/17 A-04F): 등록 제안의 「네」는 동의 화면으로. 서버가 screen 을 A-07 로 줘도 여기서 끝낸다.
+  if (action === 'FACE_ENROLL_YES') {
+    goToScreen('A-07', audio);
+    return 'A-07';
+  }
+  // 왜(11/17 A-04F): 「다음에」는 화면이 버튼을 누른 것과 같게 옮긴다. 여기서는 신호만 보낸다.
+  if (action === 'FACE_ENROLL_NO') {
+    emit(FACE_OFFER_ANSWER, { answer: 'no' });
+    return getScreenFromUrl();
+  }
+  // 왜(11/17 A-04F): 알아듣지 못하면 화면을 옮기지 않는다. 15초는 듣는 중부터 다시 센다.
+  if (action === 'FACE_ENROLL_UNCLEAR') {
+    emit(FACE_OFFER_ANSWER, { answer: 'unclear' });
+    return getScreenFromUrl();
+  }
+  if (sentScreen === 'A-04F' && action) {
+    // 왜(11/17 A-04F): 제안 중에 다른 일을 시키면 등록은 안 하는 것으로 보고, 선 멘트·홈 인사 없이 그 화면으로 간다.
+    window.sessionStorage.setItem(FACE_DECLINED_KEY, '1');
+    clearAfterLogin();
+    window.sessionStorage.setItem('kiosk-said-g00', '1');
+    window.sessionStorage.setItem('kiosk-said-g05', '1');
+  }
 
   // 키오스크 조작 명령 — AI 는 kiosk_command 를 action 칸에 담아 보낸다(BE ai.py 503).
   // 소리: AI(kiosk_control.py)가 이미 보내고 있는데 프론트가 받지 않아 「소리를 키웠어요」라고만 하고 소리는 그대로였다.

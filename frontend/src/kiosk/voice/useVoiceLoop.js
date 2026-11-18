@@ -27,7 +27,11 @@ export function useVoiceLoop() {
     noteScreen();
     const offs = [
       on(PRESENCE, (event) => {
-        startConversation({ trigger: event.detail?.trigger || 'presence' });
+        startConversation({
+          trigger: event.detail?.trigger || 'presence',
+          // 왜(11/17 선 멘트): 얼굴 확인이 안 되고 이미 G-00 을 읽었으면 인사를 다시 읽지 않는다.
+          skipGreeting: event.detail?.skipGreeting === true,
+        });
       }),
       on(LISTEN_REQUEST, () => requestListen()),
       on(VOICE_TOGGLE, () => onVoiceToggle()),

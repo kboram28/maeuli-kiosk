@@ -107,13 +107,15 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
       threadId = crypto.randomUUID?.() || `th-${Date.now()}`;
       window.sessionStorage.setItem(THREAD_KEY, threadId);
     }
+    // 왜(11/17 A-04F): 답을 받는 사이에 화면이 바뀌어도, 요청할 때 보낸 화면 코드로 제안을 떠났는지 판단한다.
+    const asked = currentScreenContext();
     const res = await postAiChat({
       message: trimmed,
       threadId,
       sessionId: window.sessionStorage.getItem(SESSION_ID_KEY) || '',
       sessionToken: getSessionToken() || '',
       // 보내는 순간의 화면 코드·대상 ID — AI 가 「몇 번째 공지」를 지금 화면 목록에서 세고, 화면이 바뀌면 기다리던 질문을 지운다
-      ...currentScreenContext(),
+      ...asked,
     });
     const nextThread = res?.thread_id || res?.threadId;
     if (nextThread) window.sessionStorage.setItem(THREAD_KEY, nextThread);
@@ -121,21 +123,26 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
     // 종료는 인사를 끝까지 들은 뒤에 대기 화면으로 간다. 음성으로 들어온 답만 끝난 뒤 듣기를 켠다.
     const shouldEnd = res?.shouldEnd === true || res?.should_end === true || res?.screen === 'F-03';
     // 종료 답 뒤에는 다시 듣지 않는다. 작별이 끝난 뒤 마이크를 열지 않기 위해서다.
-    const sayAnswer = () => announce(answerSentences(res, answer), {
-      speech: res?.speech_sentences ?? undefined,   // 추가: 있으면 이것만 읽고, 자막은 그대로 전체
-      listenAfter: source === 'voice' && !shouldEnd,
-      // 왜: 화면을 먼저 연 뒤 답을 읽으므로, 새 화면 멘트가 이 답을 끊으면 안 된다. 10/15
-      priority: 'ai',
-    });
+    const enrollQuiet = res?.action === 'FACE_ENROLL_YES' || res?.action === 'FACE_ENROLL_NO';
+    const sayAnswer = () => {
+      // 왜(11/17 A-04F): 동의 화면과 선 멘트가 바로 읽는다. AI 가 문장을 보내도 자막·소리·듣기를 겹치지 않는다.
+      if (enrollQuiet) return Promise.resolve(false);
+      return announce(answerSentences(res, answer), {
+        speech: res?.speech_sentences ?? undefined,   // 추가: 있으면 이것만 읽고, 자막은 그대로 전체
+        listenAfter: source === 'voice' && !shouldEnd,
+        // 왜: 화면을 먼저 연 뒤 답을 읽으므로, 새 화면 멘트가 이 답을 끊으면 안 된다. 10/15
+        priority: 'ai',
+      });
+    };
     let moved = null;
     const allowMove = canMove() !== false;
     if (shouldEnd) {
       await sayAnswer();
-      if (allowMove) moved = await handleAiResponse(res || {});
+      if (allowMove) moved = await handleAiResponse(res || {}, { sentScreen: asked.screen });
     } else if (allowMove) {
       // 화면을 먼저 연 뒤에 그 위에서 답을 읽는다.
       try {
-        moved = await handleAiResponse(res || {}, { fromAi: true });
+        moved = await handleAiResponse(res || {}, { fromAi: true, sentScreen: asked.screen });
       } catch (error) {
         console.warn('[ai] 화면 이동 실패', error);
         moved = null;

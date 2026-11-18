@@ -44,6 +44,19 @@ export function clearDetailPages(screen) {
   if (detailPages?.screen === screen) detailPages = null;
 }
 
+// 왜(11/17 A-04F): URL 은 A-04 인데, 등록 제안 중에는 AI 에만 A-04F 를 보낸다.
+let aiScreenCode = null; // { screen: 'A-04', code: 'A-04F' }
+
+/** 화면 안 상태로, AI 에 보내는 화면 코드만 바꾼다. */
+export function setAiScreenCode(screen, code) {
+  aiScreenCode = { screen, code };
+}
+
+/** 그 화면이 켜 둔 값만 지운다. 다른 화면 값은 지우지 않는다. */
+export function clearAiScreenCode(screen) {
+  if (aiScreenCode?.screen === screen) aiScreenCode = null;
+}
+
 // 공지 하나를 띄우는 화면 — AI notice_service.NOTICE_DETAIL_SCREENS 와 같은 목록
 export const NOTICE_FOCUS_SCREENS = ['C-02', 'C-03', 'C-04', 'C-05'];
 // 복지 사업 하나를 띄우는 화면
@@ -66,7 +79,8 @@ function stored(key) {
  */
 export function currentScreenContext(screen = getScreenFromUrl()) {
   const context = {
-    screen: screen || null,
+    // 왜(11/17 A-04F): 지금 URL 이 그 화면일 때만 바꾼다. 떠나고 지우는 걸 놓쳐도 다른 화면에 A-04F 가 붙지 않는다.
+    screen: aiScreenCode && aiScreenCode.screen === screen ? aiScreenCode.code : (screen || null),
     focusRecordId: null,
     focusVersionNo: null,
     visibleIds: null,

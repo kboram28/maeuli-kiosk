@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import AccessibleText from '../AccessibleText';
-import { consumeAfterLogin } from '../guestAccess';
+import { afterFaceStep } from '../guestAccess';
 import { setConsentDraft } from '../kiosk/face/consentDraft';
 import { useReadAlong } from '../kiosk/speech/announce';
 import { AFTER_LOGIN_KEY, FACE_DECLINED_KEY, IDENTITY_METHOD_KEY } from '../kioskSession';
@@ -112,7 +112,8 @@ export default function FaceConsentScreen({ fontSizeMode, onToggleFontSize }) {
     const backToInfo = window.sessionStorage.getItem(AFTER_LOGIN_KEY) === 'A-09';
     // 내 정보에서 다시 등록하다 거절하면 이미 등록된 얼굴은 그대로 남는다.
     if (!backToInfo) window.sessionStorage.setItem(FACE_DECLINED_KEY, '1');
-    goToScreen(consumeAfterLogin('A-05'));
+    // 왜(11/17 선 멘트): 거절 뒤 갈 곳은 가려던 화면·선 멘트·홈 중 하나를 afterFaceStep 이 고른다.
+    afterFaceStep();
   };
 
   const agree = () => {
