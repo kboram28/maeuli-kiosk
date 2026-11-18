@@ -811,6 +811,31 @@ def test_news_search_kept_after_voice_go_back(kiosk, welfare):  # 상세를 열�
     assert "news_items" not in (kiosk.say("뒤로 가", route="go_back")["notice_context"] or {})
 
 
+def test_group_search_kept_after_voice_go_back(kiosk):  # [AI 추가] 261118 한 분류 공지 검색(C-08)에서 상세를 열었다 말로 "뒤로 가" -> 같은 검색 목록 기준
+    query = Q(source="LOCAL_GOV", include_keywords=["어르신"])
+    out = kiosk.say("지자체 공지 중 어르신 관련 소식 찾아줘", query)
+    searched = out["searched_ids"]
+    assert searched == [n["noticeId"] for n in search_notices(NOTICES, query)][:len(searched)] and len(searched) > 4
+    assert out.get("searched_items") is None  # 통합 검색이 아니라 한 분류 검색
+
+    def on_c08(page):  # 한 분류 검색 결과 화면(C-08) 그 쪽(0부터). 번호는 쪽마다 1부터
+        return {"screen": "C-08", "page": page, "page_count": -(-len(searched) // 3),
+                "visible_ids": searched[page * 3:page * 3 + 3]}
+
+    picked = kiosk.say("첫 번째 거", screen_context=on_c08(0))  # 상세(C-02)
+    assert picked["action"] == "SHOW_NOTICE_ANSWER" and picked["current_notice_id"] == searched[0]
+    back = kiosk.say("뒤로 가", route="go_back", screen_context={"screen": "C-02", "record_id": searched[0]})
+    assert back["kiosk_command"] == "GO_BACK"
+    assert back["notice_context"]["searched"] and [n["noticeId"] for n in back["notice_context"]["items"]] == searched
+
+    picked = kiosk.say("두 번째 거", screen_context=on_c08(1))  # 돌아온 C-08 2쪽의 두 번째 = 검색 목록 5번째
+    assert picked["action"] == "SHOW_NOTICE_ANSWER" and picked["current_notice_id"] == searched[4]
+    assert kiosk.rag.calls == 0
+
+    kiosk.say("처음으로", route="go_home")  # 처음으로는 검색 목록도 비운다
+    assert "searched" not in (kiosk.say("뒤로 가", route="go_back")["notice_context"] or {})
+
+
 def test_news_search_number_out_of_list(kiosk, welfare):  # 목록 밖 번호 -> 공용 ITEM_NOT_IN_LIST (화면 이동 없음)
     out, _ = news_search(kiosk)
     picked = kiosk.say("30번", screen_context=c08(out, 0))

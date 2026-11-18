@@ -200,6 +200,21 @@ WAITING_ACTIONS = {
     "feedback_confirm": "이용 후기: 요약 문장을 들려주고 '이 내용으로 전달할까요?'에 대한 답을 기다리는 중 (\"아니\"는 요약이 틀렸다는 답, \"됐어\"는 전하지 않겠다는 답)",
 }
 
+# [AI 추가] 261118 이 질문에 대답할 수 있는 화면 묶음. FE 가 실제로 여는 화면 기준 (FE 회신 261109 짝 표)
+PUMASI_REQUEST_GROUP = {"E-02", "E-02d", "E-03", "E-03p", "E-03a", "E-03e", "E-04"}
+WAITING_SCREENS = {
+    "pumasi_apply_selection": {"E-06"},
+    "pumasi_apply_confirm": {"E-07"},
+    "pumasi_apply_conflict_confirm": {"E-07"},  # ← 실제 화면 확인 필요
+    "PUMASI_REQUEST_COLLECTING": PUMASI_REQUEST_GROUP,  # 묻는 중에 화면이 계속 바뀌니 한 묶음
+    "pumasi_request_confirm": PUMASI_REQUEST_GROUP,
+    "pumasi_cancel_selection": {"E-10"},
+    "pumasi_cancel_confirm": {"E-10"},
+    "market_cancel_selection": {"D-06"},
+    "market_cancel_confirm": {"D-06"},
+    # info_change_confirm · feedback_confirm 은 화면을 안 옮김 → 표에 없음 → ②의 기억한 화면 사용
+}
+
 # 자유롭게 답하는 질문을 기다리는 단계: 
 # 답에 '기초연금', '지원', '소득' 같은 말이 섞여 다른 기능(마을정보 등)으로 빠지기 쉬우므로 분류하지 않고 진행 중인 기능으로 보낸다. 
 # 그만두는 말은 그 노드가 처리한다. [AI 추가] 261015
@@ -405,10 +420,25 @@ def supervisor_node(state: AppState):
 
         # [AI 추가] 261116 FE-F09 통합 검색 결과(C-08)에서 상세(C-02·W-02)를 열었다가 말로 뒤로 가면 화면에서 보던 결과·쪽으로 돌아간다
         # -> 통합 목록(news_items)은 남겨야 돌아온 뒤 "5번" 이 같은 목록 기준이 된다.
+        # [AI 수정] 261118 한 분류 공지 검색 결과(C-08)도 같다: 검색 목록(items, searched)을 남겨야 돌아온 뒤 "두 번째 거"가 검색 목록 기준이 된다 (notice.py 6-1)
         # 처음으로(go_home)는 지금처럼 모두 비운다
-        news_items = (state.get("notice_context") or {}).get("news_items")
+        notice_context = state.get("notice_context") or {}
+        news_items = notice_context.get("news_items")
+
+        # (1) 통합 검색 (지자체·마을이장·복지를 한 번에 찾음, action OPEN_NEWS_SEARCH_RESULT)
+        #     - 목록: news_items (분류가 섞인 항목, 화면 번호가 쪽을 넘어 이어짐: 2쪽 = 4~6번)
+        #     - 상세: 공지면 C-02, 복지면 W-02
+        #     - 번호 세는 곳: notice.py 6-0 (전체 번호 + 화면이 보낸 visible_items)
         if route == "go_back" and news_items:
             reset["notice_context"] = {"news_items": news_items}
+
+        # (2) 한 분류 공지 검색 (공지만 찾음, action OPEN_NOTICE_LIST 등 + searched_ids) [AI 추가] 261118
+        #     - 목록: items + searched=True (공지만, 번호는 쪽마다 1부터)
+        #     - 상세: C-02
+        #     - 번호 세는 곳: notice.py 6-1 (화면이 보낸 visible_ids 가 모두 이 목록 안에 있으면 지금 쪽 기준)
+        #     - searched 가 없으면 6-1 을 건너뛰고 최근 공지 목록으로 세서, 화면 번호와 다른 공지가 열렸다
+        elif route == "go_back" and notice_context.get("searched") and notice_context.get("items"):
+            reset["notice_context"] = {"items": notice_context["items"], "searched": True}
 
         return {
             **clear_turn,
