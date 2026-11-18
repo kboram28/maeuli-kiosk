@@ -180,7 +180,8 @@ export default function MyMarketDetail({ row, backRef, onClose, onChanged }) {
   // 왜(11/18): 장바구니(D-02) 11/12 큰글씨 틀(.market-cart-popup)을 그대로 쓴다 — Figma 07 S-35h2 v0.2 시안(3478:28889)
   //          · h2a·h2b 쪽 넘김 · h2l 마감 지남 · h2x 빼기 확인. 옛 11/02 모양(.my-market-detail)은 쓰지 않는다.
   return (
-    <CommonUiLayer>
+    // 왜(11/18): 내용 보기 팝업 — 장바구니처럼 [메뉴]가 이 팝업 위에 보이게 한다 (allow-menu)
+    <CommonUiLayer className="allow-menu">
       <div
         className="market-cart-popup my-market-big"
         role="dialog"

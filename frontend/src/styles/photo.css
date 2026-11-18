@@ -8621,3 +8621,13 @@ body[data-ending='1'] * { pointer-events: none !important; }
 }
 /* 버튼은 [닫기] 하나 — 청록 · 가운데 (11/18 결정) */
 .photo-shell .market-cart-popup.my-market-big .market-cart-actions { justify-content: center; }
+
+/* ===== [메뉴]를 내용 보기 팝업 위로 · 11/18 =====
+   왜: 장바구니(D-02)는 11/18에 메뉴가 팝업 위에 보이게 고쳤는데, 내 정보 공동구매·품앗이 상세(공통 팝업 틀 z-index 7 ·
+       [메뉴]·[뒤로] 줄 z-index 9)는 사이드 메뉴(3)를 덮어 [처음으로 가기]·[내 정보]·[로그아웃]이 안 눌렸다(8002 15:28 확인).
+   규칙: 메뉴가 열렸고, 떠 있는 공통 팝업이 모두 allow-menu(내용 보기)이고, 그 안에 묻는 카드(빼기 확인 등)가 없을 때만 메뉴를 올린다.
+         사용 시간 끝남·마치실까요?·작성 중 나가기 같은 묻는 팝업은 allow-menu 가 없어 지금처럼 메뉴보다 위에 남는다. */
+.photo-shell:has(.side-menu.is-open):has(.common-ui-layer.allow-menu):not(:has(.common-ui-layer:not(.allow-menu))):not(:has(.allow-menu .mk-notice-layer, .allow-menu .market-cart-ask)) .side-menu-scrim,
+.photo-shell:has(.side-menu.is-open):has(.common-ui-layer.allow-menu):not(:has(.common-ui-layer:not(.allow-menu))):not(:has(.allow-menu .mk-notice-layer, .allow-menu .market-cart-ask)) .side-menu {
+  z-index: 10; /* 왜: 공통 팝업 틀(7)·[메뉴]·[뒤로] 줄(9)보다 위 — 장바구니에서 메뉴가 보이는 모습과 같게 */
+}
