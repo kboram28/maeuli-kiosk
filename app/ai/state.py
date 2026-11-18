@@ -24,6 +24,8 @@ class AppState(TypedDict, total=False):
     # 페이지가 있는 화면이면 다음 3가지도 추가됨 "visible_ids": 지금 쪽에 보이는 항목 ID(위→아래), "page": 지금 쪽(0부터), "page_count": 전체 쪽 수
     # [AI 추가] 261116 통합 검색 결과 화면(C-08)이면 "visible_items": [{"no": 화면의 전체 번호, "type": LOCAL_GOV|VILLAGE_HEAD|WELFARE, "id": ...}] 도 추가됨
     screen_context: Optional[dict]
+    # [AI 추가] 261118 지난 턴 요청의 화면. 화면을 안 옮기는 질문(정보 수정·후기 확인, 종료 확인)은 이 화면이 「질문한 화면」 (FE 회신 261109)
+    last_request_screen: Optional[str]
     
     # # Supervisor # #
     selected_agent: str  # 멀티에이전트: exit_check, login, other, 

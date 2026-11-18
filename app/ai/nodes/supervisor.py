@@ -276,18 +276,34 @@ def flow_state_reset() -> dict:
 # [AI 추가] 261118 사용자가 질문을 띄운 화면을 떠나면 기다리던 질문을 지우는 함수 (FE 회신 261109 「질문한 화면」)
 #   예: D-06 에서 "정말 취소할까요?" 를 묻고, 터치로 C-06 에 가서 "응" 하면 취소 승낙으로 보지 않는다
 def screen_guard_node(state: AppState):
-    allowed = WAITING_SCREENS.get(state.get("action"))
+    action = state.get("action")
     now = (state.get("screen_context") or {}).get("screen")
-    
-    if not now or not allowed or now in allowed:
-        return {}  # 아무것도 바꾸지 않는다
-    
-    return {
+    remember = {"last_request_screen": now}  # 매 턴 저장 -> 다음 턴 비교 기준
+    clear = {  # 기다리던 질문 지우기 (담아 둔 물건·주문 단계는 남김)
+        **remember,
         **flow_state_reset(),
-        "market_items_on_hold": state.get("market_items_on_hold") or {},  # 담아 둔 물건은 남긴다
-        "market_order_phase": state.get("market_order_phase"),  # 주문하던 중이면 그 단계도 남긴다
-        **pause_market_order(state),  # 단, "주문할까요?" 확인은 되돌린다
+        "market_items_on_hold": state.get("market_items_on_hold") or {},
+        "market_order_phase": state.get("market_order_phase"),
+        **pause_market_order(state),
     }
+
+    if not now:
+        return remember
+
+    # (1) 화면을 옮기며 묻는 질문
+    if action in WAITING_SCREENS:
+        return remember if now in WAITING_SCREENS[action] else clear
+
+    # (2) 화면을 안 옮기는 질문
+    asked = state.get("last_request_screen")
+    if not asked or now == asked:
+        return remember
+    if action in WAITING_ACTIONS or action in FREE_ANSWER_ACTIONS:
+        return clear
+    if state.get("exit_confirm_pending"):
+        return {**remember, "exit_confirm_pending": False}
+    
+    return remember
 
 def supervisor_node(state: AppState):
     text = state.get("user_message", "").strip()
