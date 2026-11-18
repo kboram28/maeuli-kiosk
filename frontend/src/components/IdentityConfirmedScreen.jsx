@@ -183,44 +183,62 @@ export default function IdentityConfirmedScreen({ fontSizeMode, onToggleFontSize
     // 왜(11/17 선 멘트): 홈(A-05)이 같은 인사를 다시 읽지 않게, 읽기 시작 전에 표시한다.
     window.sessionStorage.setItem('kiosk-said-g00', '1');
     window.sessionStorage.setItem('kiosk-said-g05', '1');
-    let cancelled = false;
+    let alive = true;
     let timer = null;
-    const stopIdle = () => {
-      cancelled = true;
+    const clearTimer = () => {
       if (timer != null) {
         window.clearTimeout(timer);
         timer = null;
       }
     };
-    // 왜(11/17 선 멘트): 말소리가 시작되면 voiceLoop 가 ACTIVITY 를 보낸다. 그때는 10초로 홈에 보내지 않는다.
-    const offActivity = on(ACTIVITY, stopIdle);
-    // 왜(11/17 선 멘트): 터치는 ACTIVITY 를 안 보낸다. 빈 곳을 눌러도 쓰는 중으로 보고 넘기지 않는다.
-    window.addEventListener('pointerdown', stopIdle);
     const arm = () => {
-      if (cancelled || left.current) return;
+      if (!alive || left.current) return;
+      clearTimer();
       timer = window.setTimeout(() => goNext(), GREET_IDLE_MS);
     };
+    // 왜(11/18): 일상 대화는 화면을 안 옮기니, 다시 듣기가 켜질 때마다 10초를 다시 센다.
+    const offStatus = on(AI_STATUS, (event) => {
+      const id = event.detail?.id;
+      if (id === 'listen') {
+        arm();
+        return;
+      }
+      if (id === 'speak' || id === 'process') clearTimer();
+    });
+    // 왜(11/18): 말소리·누름은 초만 멈춘다. 다시 듣기 시작하면 처음부터 센다.
+    const offActivity = on(ACTIVITY, () => clearTimer());
+    const onPointer = () => clearTimer();
+    window.addEventListener('pointerdown', onPointer);
     const { screen, speech } = greetLines(name);
     let myToken = null;
     // 왜(11/17 선 멘트): G-04(이름 없으면 G-00)를 한 번 읽고, 다 읽은 뒤에 듣기를 켠다.
-    const spoken = announce(screen, {
-      speech,
-      caption: false,
-      listenAfter: true,
-      onToken: (token) => { myToken = token; },
-    });
+    const armAfterSpeech = () => {
+      // 왜(11/18): 인사 소리가 실패하면 듣기도 안 켜질 수 있어, A-04 에 영영 머물지 않게 한다.
+      if (alive) arm();
+    };
+    let spoken = Promise.resolve(false);
+    try {
+      spoken = announce(screen, {
+        speech,
+        caption: false,
+        listenAfter: true,
+        onToken: (token) => { myToken = token; },
+      });
+    } catch {
+      spoken = Promise.reject();
+    }
     if (!VOICE_ON) {
       // 왜(11/17 선 멘트): 마이크가 꺼져 있으면 읽는 끝을 기다리지 않고 화면이 뜬 때부터 10초를 센다.
       arm();
     } else {
-      spoken.then((ok) => {
-        if (ok) arm();
-      });
+      Promise.resolve(spoken).then(armAfterSpeech, armAfterSpeech);
     }
     return () => {
-      stopIdle();
+      alive = false;
+      clearTimer();
+      offStatus();
       offActivity();
-      window.removeEventListener('pointerdown', stopIdle);
+      window.removeEventListener('pointerdown', onPointer);
       if (myToken != null) stopSpeaking(myToken);
     };
     // 인사 단계에 들어올 때 한 번.

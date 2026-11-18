@@ -242,8 +242,10 @@ export async function handleAiResponse(res, { fromAi = false, sentScreen = null 
     emit(FACE_OFFER_ANSWER, { answer: 'unclear' });
     return getScreenFromUrl();
   }
-  if (sentScreen === 'A-04F' && action) {
-    // 왜(11/17 A-04F): 제안 중에 다른 일을 시키면 등록은 안 하는 것으로 보고, 선 멘트·홈 인사 없이 그 화면으로 간다.
+  if (sentScreen === 'A-04F' && action && screen) {
+    // 왜(11/18): 소리 조절처럼 화면을 안 옮기는 답은 등록 안 함으로 보지 않는다.
+    // 일상 대화는 AI 가 FACE_ENROLL_UNCLEAR, 「뭐라고?」 두 번째는 FACE_ENROLL_NO 로 보낸다(횟수는 AI 가 셈).
+    // 서버가 옮길 화면을 줬을 때만 등록은 안 하는 것으로 보고, 선 멘트·홈 인사 없이 그 화면으로 간다.
     window.sessionStorage.setItem(FACE_DECLINED_KEY, '1');
     clearAfterLogin();
     window.sessionStorage.setItem('kiosk-said-g00', '1');
