@@ -36,7 +36,7 @@ import {
 import { runAiTurn } from '../ai/runAiTurn';
 import { markActivity, markBusy, setAiStatus } from '../events';
 import { announce } from '../speech/announce';
-import { stopSpeaking } from '../speech/speak';
+import { isSpeaking, stopSpeaking } from '../speech/speak';
 import { getScreenFromUrl } from '../../screenFlow';
 import { blockingDialogOpen } from '../dialogs';
 import { lowConfidenceRoute } from './lowConfidence';
@@ -50,6 +50,10 @@ import {
   TOUCH_RESUME_MS,
   VOICE_ON,
 } from './voiceConfig';
+
+// 왜(11/18 목서버 3번): A-04 는 화면이 10초·15초로 넘긴다. 그보다 길게 기다려 재안내가 먼저 나오지 않게.
+// 녹음 상한 MAX_MS(15초)에서 먼저 끝날 수 있음.
+const QUIET_SCREENS = { 'A-04': 20000 };
 
 let intent = 'off';
 let phase = 'off';
@@ -116,6 +120,11 @@ export function loopIsOn() {
   return intent !== 'off';
 }
 
+/** 시험이 고리 단계를 본다. */
+export function loopPhase() {
+  return phase;
+}
+
 /** 인사가 끝나 듣기를 켤 수 있게 고리를 켠다. */
 export function armLoop() {
   if (!VOICE_ON) return;
@@ -156,6 +165,16 @@ async function sayAndMaybeListen(lines, my) {
 }
 
 async function handleNoSpeech(my) {
+  if (QUIET_SCREENS[getScreenFromUrl()]) {
+    phase = 'hold';
+    markBusy(false);
+    // 왜(11/18 목서버 재시험): 제안 15초와 녹음 상한 15초가 겹쳐 막 시작한 선 멘트를 끊었다.
+    // 말하는 중이면 다시 듣지 않는다. 읽기가 끝나면 그 announce 의 listenAfter 가 듣기를 연다.
+    if (isSpeaking()) return;
+    // 왜(11/18 목서버 3번): 재안내를 읽으면 듣기가 다시 켜져 10초·15초가 처음부터 센다. 횟수는 올리지 않고 조용히 다시 듣는다.
+    await listen();
+    return;
+  }
   noSpeechStreak += 1;
   if (noSpeechStreak === 1) {
     const again = await sayAndMaybeListen(['말씀이 없으시면', '화면을 눌러도 돼요.'], my);
@@ -313,6 +332,8 @@ async function handleHeard(blob, my, heard = {}) {
       result = await runAiTurn(text, {
         source: 'voice',
         canMove: () => getTouchGen() === startGen && !dialogOpen(),
+        // 왜(11/18): 확인창을 끈 경로도 이 문장을 낸 인식 id 를 보낸다.
+        sttTranscriptId: stt.sttTranscriptId ?? null,
       });
     } finally {
       turnOpen = false;
@@ -320,7 +341,7 @@ async function handleHeard(blob, my, heard = {}) {
     await finishHeard(result, startGen, my);
     return;
   }
-  await runConfirmedTurn(text, my, 'voice', heard);
+  await runConfirmedTurn(text, my, 'voice', { ...heard, sttTranscriptId: stt.sttTranscriptId ?? null });
 }
 
 /** 키워드를 기다리다 늦거나 실패하면 문장만 남긴다. */
@@ -410,11 +431,12 @@ async function hearConfirmSpeech(my, parent, options) {
     const stt = await postStt(result.blob, { signal: parent });
     if (parent.aborted || confirmMicBlocked(my, options)) return null;
     // 왜: 「응」을 잘못 알아들어 실행되면 안 된다(28번 6)
-    if (stt.lowConfidence) return '';
-    return stt.text;
+    // 왜(11/18): 확인 대답의 인식 id 는 문장이 아니다. 날짜를 고쳐 문장이 될 때만 나중에 쓴다.
+    if (stt.lowConfidence) return { text: '', sttTranscriptId: null };
+    return { text: stt.text, sttTranscriptId: stt.sttTranscriptId ?? null };
   } catch {
     if (parent.aborted || !getKeywordBar().pending) return null;
-    return '';
+    return { text: '', sttTranscriptId: null };
   }
 }
 
@@ -422,10 +444,11 @@ async function hearConfirmSpeech(my, parent, options) {
  * 들은 글자를 맞아요·아니·날짜 고치기·모름으로 처리한다.
  * 모름이고 아직 다시 묻지 않았으면 'retry' 를 돌려준다.
  */
-async function applyHeardConfirm(raw, { my, signal, tries }) {
+async function applyHeardConfirm(raw, { my, signal, tries, sttTranscriptId = null }) {
   const judged = classifyConfirmAnswer(raw);
   if (signal?.aborted || my !== listenGen || !getKeywordBar().pending) return 'stop';
   if (judged.kind === 'yes') {
+    // 왜(11/18): 「맞아요」를 들은 인식은 message 가 아니라서 그 id 를 보내지 않는다.
     answerConfirm('yes');
     return 'done';
   }
@@ -434,7 +457,8 @@ async function applyHeardConfirm(raw, { my, signal, tries }) {
     return 'done';
   }
   if (judged.kind === 'fix') {
-    answerConfirm({ kind: 'fix', fix: judged.fix });
+    // 왜(11/18): 날짜를 고쳐 문장이 되면, 그 새 인식 id 를 고친 문장과 함께 보낸다.
+    answerConfirm({ kind: 'fix', fix: judged.fix, sttTranscriptId });
     return 'done';
   }
   if (tries >= CONFIRM_ANSWER_RETRY) {
@@ -459,8 +483,10 @@ async function listenForConfirmAnswer(turn, my, given) {
     while (!ctrl.signal.aborted && my === listenGen) {
       if (confirmMicBlocked(my)) return;
       const raw = await hearConfirmSpeech(my, ctrl.signal);
-      if (raw === null || ctrl.signal.aborted || !getKeywordBar().pending) return;
-      const next = await applyHeardConfirm(raw, { my, signal: ctrl.signal, tries });
+      if (raw == null || ctrl.signal.aborted || !getKeywordBar().pending) return;
+      const next = await applyHeardConfirm(raw.text, {
+        my, signal: ctrl.signal, tries, sttTranscriptId: raw.sttTranscriptId,
+      });
       if (next !== 'retry') return;
       tries = CONFIRM_ANSWER_RETRY;
       await announce([CONFIRM_RETRY_LINE], { listenAfter: false });
@@ -479,9 +505,9 @@ async function hearReplacementDate(my) {
     await announce([CONFIRM_ASK_DATE_LINE], { listenAfter: false });
     if (ctrl.signal.aborted || my !== listenGen || !hasSession() || dialogOpen() || touchOnly()) return null;
     const raw = await hearConfirmSpeech(my, ctrl.signal, { requirePending: false });
-    if (raw === null || ctrl.signal.aborted) return null;
-    const next = String(raw).trim().replace(/^[.,!?~\s]+|[.,!?~\s]+$/g, '').trim();
-    return next || null;
+    if (raw == null || ctrl.signal.aborted) return null;
+    const next = String(raw.text || '').trim().replace(/^[.,!?~\s]+|[.,!?~\s]+$/g, '').trim();
+    return next ? { text: next, sttTranscriptId: raw.sttTranscriptId ?? null } : null;
   } finally {
     if (confirmAbort === ctrl) confirmAbort = null;
   }
@@ -492,11 +518,17 @@ async function followSpokenRedo(choice, text, turn, my, source, loopWasOff) {
   // 왜: 날짜만 다시 묻고 할 일·장소는 두 번 말하지 않게 한다(27번 4)
   const dateText = turn.dateCheck?.text || '';
   let nextDate = choice.kind === 'fix' ? String(choice.fix || '').trim() : '';
+  // 왜(11/18): 다시 말해 고친 문장은 그 새 인식 id 를 보낸다. 「아니요」만인 인식 id 는 문장이 아니다.
+  let spokenId = choice.kind === 'fix' ? (choice.sttTranscriptId ?? null) : null;
   if (dateText) {
-    if (!nextDate) nextDate = await hearReplacementDate(my) || '';
+    if (!nextDate) {
+      const heardDate = await hearReplacementDate(my);
+      nextDate = heardDate?.text || '';
+      if (heardDate?.sttTranscriptId) spokenId = heardDate.sttTranscriptId;
+    }
     const replaced = nextDate ? replaceDatePart(text, dateText, nextDate) : null;
     if (replaced && my === listenGen) {
-      await runConfirmedTurn(replaced, my, source, {});
+      await runConfirmedTurn(replaced, my, source, { sttTranscriptId: spokenId });
       return;
     }
     dropPending();
@@ -529,7 +561,7 @@ async function restAfterFailures() {
  * [맞아요] 뒤. 원문만 AI 에 한 번 보내고, 바쁘면 확인을 다시 연다.
  * @returns {Promise<'busy'|'done'|'stale'>}
  */
-async function runAcceptedTurn(text, my, source, loopWasOff) {
+async function runAcceptedTurn(text, my, source, loopWasOff, sttTranscriptId = null) {
   phase = 'processing';
   turnOpen = true;
   const startGen = getTouchGen();
@@ -538,6 +570,8 @@ async function runAcceptedTurn(text, my, source, loopWasOff) {
     result = await runAiTurn(text, {
       source,
       canMove: () => getTouchGen() === startGen && !dialogOpen(),
+      // 왜(11/18): 맞아요로 보내는 문장은 처음 들은 인식 id. 확인 대답의 id 는 여기 오지 않는다.
+      sttTranscriptId,
     });
   } finally {
     turnOpen = false;
@@ -599,7 +633,7 @@ async function runLowConfidenceTurn(text, my, source, extra = {}) {
       if (!loopWasOff) await listen();
       return;
     }
-    const accepted = await runAcceptedTurn(text, my, source, loopWasOff);
+    const accepted = await runAcceptedTurn(text, my, source, loopWasOff, turn.sttTranscriptId ?? null);
     if (accepted === 'busy') continue;
     return;
   }
@@ -613,7 +647,12 @@ async function runConfirmedTurn(text, my, source, heard = {}) {
   showRecognizing();
   const loaded = await loadKeywordTurn(text);
   // 왜: 키워드 확인 단계의 turn 에 끊김만 남긴다. 안내 문장은 키워드창 v2 뒤에 붙인다
-  const turn = { ...loaded, cutOff: heard.cutOff === true };
+  const turn = {
+    ...loaded,
+    cutOff: heard.cutOff === true,
+    // 왜(11/18): 이 문장을 낸 인식 id. 맞아요를 누르면 이 값을 AI 채팅에 싣는다.
+    sttTranscriptId: heard.sttTranscriptId ?? null,
+  };
   if (my !== listenGen) return;
   phase = 'confirming';
   turnOpen = false;
@@ -639,7 +678,7 @@ async function runConfirmedTurn(text, my, source, heard = {}) {
       await followSpokenRedo(choice, text, turn, my, source, loopWasOff);
       return;
     }
-    const accepted = await runAcceptedTurn(text, my, source, loopWasOff);
+    const accepted = await runAcceptedTurn(text, my, source, loopWasOff, turn.sttTranscriptId ?? null);
     if (accepted === 'busy') continue;
     return;
   }
@@ -657,14 +696,18 @@ export async function listen() {
   recordAbort = ctrl;
   let result;
   try {
+    const screen = getScreenFromUrl();
+    const quietMs = QUIET_SCREENS[screen];
     result = await recordOnce({
       signal: ctrl.signal,
       // 왜: 말소리가 시작된 순간에만 확인창을 올린다
       onSpeechStart: () => {
-        showListening(getScreenFromUrl());
+        showListening(screen);
         // 왜: 말소리가 시작되면 자리 비움 시간을 끊는다. 무응답 시간도 다시 센다
         markActivity();
       },
+      // 왜(11/18 목서버 3번): A-04 만 무응답 대기를 화면 타이머보다 길게 둔다. 다른 화면은 기본 8초.
+      ...(quietMs ? { noSpeechMs: quietMs } : {}),
     });
   } catch (error) {
     recordAbort = null;
@@ -875,7 +918,9 @@ if (import.meta.env.DEV) {
     if (next !== 'retry') return;
     await announce([CONFIRM_RETRY_LINE], { listenAfter: false });
     const again = await hearConfirmSpeech(listenGen, signal || new AbortController().signal);
-    if (again === null) return;
-    await applyHeardConfirm(again, { my: listenGen, signal, tries: CONFIRM_ANSWER_RETRY });
+    if (again == null) return;
+    await applyHeardConfirm(again.text, {
+      my: listenGen, signal, tries: CONFIRM_ANSWER_RETRY, sttTranscriptId: again.sttTranscriptId,
+    });
   };
 }

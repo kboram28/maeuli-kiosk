@@ -128,3 +128,82 @@ describe('내 신청 내역 공동구매 상세', () => {
     expect(document.body.textContent).toContain('이 방문 내용은 지금 볼 수 없어요.');
   });
 });
+
+describe('내 신청 내역 공동구매 상세 · 11/18 큰글씨 (Figma S-35h2 v0.2)', () => {
+  let host;
+  let root;
+  let backRef;
+
+  beforeEach(() => {
+    getMyMarketRequests.mockReset();
+    getMarketVisits.mockReset();
+    getMarketVisits.mockResolvedValue({ visits: [] });
+    backRef = createRef();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => { root.unmount(); });
+    host.remove();
+  });
+
+  async function show(row) {
+    await act(async () => {
+      root.render(createElement(MyMarketDetail, { row, backRef, onClose: () => {}, onChanged: () => {} }));
+      await Promise.resolve();
+    });
+  }
+
+  // 왜: 마감이 아주 먼 방문 → 고칠 수 있는 줄(−/+·[빼기])이 나온다
+  function openVisit(items) {
+    return {
+      visit_id: 'VS-901',
+      visit_date: '2099-12-31',
+      items,
+      expected_total: { amount: items.reduce((sum, item) => sum + (item.expected_unit_price || 0) * item.quantity, 0) },
+    };
+  }
+  const OPEN_ROW = { id: 'VS-901', referenceDate: '2099-12-31' };
+
+  it('장바구니 큰글씨 틀(.market-cart-popup)로 그리고 옛 상자(.my-market-detail)는 없다', async () => {
+    getMyMarketRequests.mockResolvedValue({ visits: [openVisit([
+      { item_id: 'A', product_name: '우유', quantity: 1, expected_unit_price: 3000, status: { code: 'REQUESTED', label: '요청 접수' } },
+    ])] });
+    await show(OPEN_ROW);
+    expect(document.querySelector('.market-cart-popup.my-market-big')).toBeTruthy();
+    expect(document.querySelector('.my-market-detail')).toBeNull();
+    expect(document.querySelector('.market-cart-line.is-big')).toBeTruthy();
+  });
+
+  it('상태 칩은 이름 옆, 빼기는 글자 버튼, 버튼은 [닫기] 하나', async () => {
+    getMyMarketRequests.mockResolvedValue({ visits: [openVisit([
+      { item_id: 'A', product_name: '두부', quantity: 2, expected_unit_price: 1800, status: { code: 'SENT', label: '마트 전달' } },
+    ])] });
+    await show(OPEN_ROW);
+    const row = document.querySelector('.market-cart-name-row');
+    expect(row.textContent).toContain('두부');
+    expect(row.querySelector('.market-cart-status').textContent).toBe('마트 전달');
+    expect(document.querySelector('.market-cart-drop').textContent).toBe('빼기');
+    expect(document.querySelector('.market-cart-x')).toBeNull();
+    expect(document.querySelector('.market-cart-unit').textContent).toBe('1,800원 × 2개 = 3,600원');
+    const actions = document.querySelector('.market-cart-actions');
+    expect(actions.querySelectorAll('button')).toHaveLength(1);
+    expect(actions.textContent).toContain('닫기');
+  });
+
+  it('1쪽뿐이면 쪽 넘김은 안 그리고 자리만, 5가지부터 쪽 넘김이 나온다', async () => {
+    const item = (n) => ({ item_id: `I${n}`, product_name: `물건${n}`, quantity: 1, expected_unit_price: 1000, status: { code: 'REQUESTED', label: '요청 접수' } });
+    getMyMarketRequests.mockResolvedValue({ visits: [openVisit([1, 2, 3, 4].map(item))] });
+    await show(OPEN_ROW);
+    expect(document.querySelector('.market-cart-pager-slot')).toBeTruthy();
+    expect(document.querySelector('.market-cart-pager')).toBeNull();
+    act(() => { root.unmount(); });
+    root = createRoot(host);
+    getMyMarketRequests.mockResolvedValue({ visits: [openVisit([1, 2, 3, 4, 5].map(item))] });
+    await show(OPEN_ROW);
+    expect(document.querySelector('.market-cart-page-now').textContent).toBe('1 / 2쪽');
+    expect(document.querySelectorAll('.market-cart-line.is-big')).toHaveLength(4);
+  });
+});

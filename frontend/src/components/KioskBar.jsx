@@ -11,7 +11,7 @@ import { consumeMyInfoBack, MY_INFO_PANEL_KEY, myInfoHasInner } from '../kiosk/f
 import { usesSideMenu } from '../kiosk/menu/sideMenu';
 import { clearSignupDraft } from '../kiosk/signup/signupDraft';
 import { ensureSession } from '../ensureSession';
-import { kioskBackTarget } from '../kioskBack';
+import { isBackOff, kioskBackTarget } from '../kioskBack';
 import { consumeMarketCatalogBack } from '../kiosk/market/marketPickBack';
 import { consumeMineBack } from '../kiosk/help/mineBack';
 import { setVoiceNavHandler } from '../kiosk/menu/voiceNav'; // 말로 「뒤로 가」「처음으로」 → 버튼과 같은 함수
@@ -46,9 +46,12 @@ export default function KioskBar({ screen, fontSizeMode, onToggleFontSize, lines
   const leaveIdentity = current === 'A-02' || current === 'A-03' || current === 'A-06';
   // 내 정보의 신청 내역·얼굴 관리는 앞 화면이 없어도 [뒤로]로 고르는 화면으로 돌아간다.
   // 대분류가 있는 화면은 방문 기록이 없어도 [뒤로]가 있다.
-  const backEnabled = leaveIdentity || Boolean(kioskBackTarget(current)) || canGoBack() || (current === 'A-09' && infoInner);
+  // 왜(11/18 FE-F27 캡처 17·18): 홈은 더 나갈 곳이 없다. 지나온 기록으로 켜지면 홈↔분류 첫 화면을 끝없이 오간다.
+  const backEnabled = !isBackOff(current) && (leaveIdentity || Boolean(kioskBackTarget(current)) || canGoBack() || (current === 'A-09' && infoInner));
 
   const goCategoryBack = () => {
+    // 왜(11/18 FE-F27 캡처 17·18): 버튼이 꺼져도 말·AI 가 같은 함수로 들어올 수 있어, 홈이면 기록을 따라가지 않는다.
+    if (isBackOff(current)) return;
     const target = kioskBackTarget(current);
     if (target) {
       // 품앗이 모집을 쓰다가 [뒤로]로 품앗이 첫 화면에 나가면 「계속 작성·나가기」부터 묻는다. ISSUE-018 (11/09)

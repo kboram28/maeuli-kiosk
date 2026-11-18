@@ -94,7 +94,7 @@ export function askConfirm(turn) {
     cutOff: turn.cutOff === true,
     confirmText: turn.confirmText || null,
     dateCheck: turn.dateCheck || null,
-    // 왜: 낮은 신뢰도 확인과 기록 번호는 창이 열려 있는 동안만 보관하고 서버로 다시 보내지 않는다
+    // 왜(11/18): 낮은 신뢰도 값은 서버로 보내지 않는다. 음성 인식 id 는 맞아요로 그 문장을 보낼 때 /api/ai/chat 에 싣는다.
     lowConfidence: turn.lowConfidence === true,
     confidence: typeof turn.confidence === 'number' ? turn.confidence : null,
     sttTranscriptId: turn.sttTranscriptId ?? null,
@@ -123,7 +123,9 @@ export function answerConfirm(result) {
   const resolve = waiter;
   waiter = null;
   emit();
-  resolve(result.kind === 'fix' ? { kind: 'fix', fix: result.fix } : { kind: 'no' });
+  resolve(result.kind === 'fix'
+    ? { kind: 'fix', fix: result.fix, ...(result.sttTranscriptId ? { sttTranscriptId: result.sttTranscriptId } : {}) }
+    : { kind: 'no' });
 }
 
 /**

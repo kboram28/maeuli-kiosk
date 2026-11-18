@@ -65,6 +65,7 @@ import {
 } from '../kiosk/market/marketLine';
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
 import { AI_REPLY, BUSY, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, emit, on } from '../kiosk/events';
+import { marketHistoryBack } from '../kioskBack';
 import { goToScreen } from '../screenFlow';
 import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
@@ -2407,7 +2408,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 onEditClose={() => { setHistoryEditing(0); setHistoryPage(0); }}
                 onSave={saveHistoryEdits}
                 onAddMore={() => { setHistoryEditing(0); goToScreen('D-01'); }}
-                onClose={() => goToScreen('D-01')}
+                // 왜(11/18 FE-F27 캡처 25·26): [닫기]는 [뒤로]와 같다. D-00·D-01에서 열면 그 화면, 그 밖은 D-00.
+                onClose={() => goToScreen(marketHistoryBack())}
               />
               {cancelPick?.length && !aiCancel ? (
                 <CancelPickModal

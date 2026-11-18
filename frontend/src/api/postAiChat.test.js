@@ -67,6 +67,24 @@ describe('postAiChat 본문', () => {
     expect(missing.options.body).not.toHaveProperty('page_count');
   });
 
+  it('음성 인식 id 가 있으면 stt_transcript_id 를 싣는다', async () => {
+    // 왜(11/18): 이 문장을 낸 /api/stt 의 id 를 대화 기록에 잇는다.
+    const { options } = await postAiChat({ message: '공지 보여줘', screen: 'A-05', sttTranscriptId: 'mock-stt-1' });
+    expect(options.body.stt_transcript_id).toBe('mock-stt-1');
+  });
+
+  it('음성 인식 id 가 없으면 칸 자체를 빼 둔다', async () => {
+    const { options } = await postAiChat({ message: '안녕', screen: 'A-05' });
+    expect(options.body).not.toHaveProperty('stt_transcript_id');
+  });
+
+  it('화면이 없어도 음성 인식 id 는 싣는다', async () => {
+    // 왜(11/18): 인식 id 는 화면과 상관없는 값이라 screen 이 없어도 보낸다.
+    const { options } = await postAiChat({ message: '공지 보여줘', sttTranscriptId: 'mock-stt-1' });
+    expect(options.body).toEqual({ message: '공지 보여줘', tts: false, stt_transcript_id: 'mock-stt-1' });
+    expect(options.body).not.toHaveProperty('screen');
+  });
+
   it('항목 ID 없이 쪽만 있으면 page·page_count 만 싣는다', async () => {
     const { options } = await postAiChat({ message: '다음 장으로', screen: 'W-02', page: 0, pageCount: 2 });
     expect(options.body).toEqual({ message: '다음 장으로', tts: false, screen: 'W-02', page: 0, page_count: 2 });

@@ -10,6 +10,8 @@ export const SAVE_BUSY = 'kiosk-save-busy';
 export const PRESENCE = 'kiosk-presence';
 export const SPEAKING = 'kiosk-speaking';
 export const LISTEN_REQUEST = 'kiosk-listen-request';
+// 왜(11/18 목서버 1번): 로그인 확인 뒤 듣기 고리를 켠다. 화면은 voice 를 가져오지 못해 이 신호로만 알린다.
+export const VOICE_ARM = 'kiosk-voice-arm';
 export const VOICE_TOGGLE = 'kiosk-voice-toggle';
 // 예전 이름 kiosk-demo-ended 는 세션이 조종 창을 모르게 하려고 이 값으로 바꾼다.
 export const SESSION_ENDED = 'kiosk-session-ended';

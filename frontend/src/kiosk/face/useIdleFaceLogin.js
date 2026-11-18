@@ -121,7 +121,8 @@ export function useIdleFaceLogin({ enabled, lockRef }) {
 
   useEffect(() => {
     // 왜(11/17 선 멘트): 사람이 잡힌 첫 HOLDING 에만 G-00 을 읽는다. 세션은 아직 없어 듣기는 켜지 않는다.
-    if (statusCode !== 'HOLDING' || !VOICE_ON || hasIdleGreeted()) return undefined;
+    // 왜(11/18 목서버 5번): 방금 「안녕히 가세요」를 들은 사람에게 다시 인사하지 않는다. 자리를 떠나기 전에는 읽지도, 읽었다고 표시하지도 않는다.
+    if (statusCode !== 'HOLDING' || !VOICE_ON || hasIdleGreeted() || !gateRef.current.canUse()) return undefined;
     markIdleGreeted();
     const { screen, speech } = feText('G-00');
     announce(screen, { speech, listenAfter: false });

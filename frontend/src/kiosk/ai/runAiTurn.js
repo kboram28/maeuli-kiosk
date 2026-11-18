@@ -58,11 +58,12 @@ function emptyResult(answer = '') {
 
 /**
  * @param {string} text
- * @param {{ source?: 'voice' | 'operator', canMove?: () => boolean }} [options]
+ * @param {{ source?: 'voice' | 'operator', canMove?: () => boolean, sttTranscriptId?: string|null }} [options]
  * source 는 말을 넣은 쪽이다. 잠금·순서는 양쪽이 같다. 3단계에서 터치를 가를 때 쓴다.
  * canMove 가 false 면 화면은 그대로 두고 자막과 소리만 낸다.
+ * sttTranscriptId 는 이 문장을 낸 음성 인식. 조종 창·글자 입력은 null.
  */
-export async function runAiTurn(text, { source = 'operator', canMove = () => true } = {}) {
+export async function runAiTurn(text, { source = 'operator', canMove = () => true, sttTranscriptId = null } = {}) {
   const trimmed = String(text || '').trim();
   if (!trimmed) return emptyResult();
   if (busy) return { busy: true };
@@ -116,6 +117,8 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
       sessionToken: getSessionToken() || '',
       // 보내는 순간의 화면 코드·대상 ID — AI 가 「몇 번째 공지」를 지금 화면 목록에서 세고, 화면이 바뀌면 기다리던 질문을 지운다
       ...asked,
+      // 왜(11/18): 음성으로 나온 문장만 그 인식 id 를 싣는다. 없으면 postAiChat 이 칸을 뺀다.
+      sttTranscriptId,
     });
     const nextThread = res?.thread_id || res?.threadId;
     if (nextThread) window.sessionStorage.setItem(THREAD_KEY, nextThread);

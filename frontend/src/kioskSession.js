@@ -21,6 +21,8 @@ export const LEAVE_TO_KEY = 'kiosk-leave-to'; // F-02 「나가기」 뒤 갈 �
 export const AFTER_LOGIN_KEY = 'kiosk-after-login';
 // 왜(11/17 선 멘트): 얼굴 단계를 마친 뒤 A-04 가 등록 제안을 건너뛰고 인사만 하게 하는 표시.
 export const GREET_PENDING_KEY = 'kiosk-greet-pending';
+// 왜(11/18 목서버 4번): 로그인 뒤 선 멘트를 들었는지. 비회원 홈 인사(kiosk-said-g00)와 따로 둔다.
+export const GREETED_G04_KEY = 'kiosk-said-g04';
 export const IDENTITY_ENTRY_KEY = 'kiosk-identity-entry';
 // 본인 확인을 취소하면 갈 화면. 열 때 보던 화면과 들어가려던 구역으로 정한다.
 export const IDENTITY_CANCEL_KEY = 'kiosk-identity-cancel';

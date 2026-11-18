@@ -177,55 +177,62 @@ export default function MyMarketDetail({ row, backRef, onClose, onChanged }) {
     );
   }
 
+  // 왜(11/18): 장바구니(D-02) 11/12 큰글씨 틀(.market-cart-popup)을 그대로 쓴다 — Figma 07 S-35h2 v0.2 시안(3478:28889)
+  //          · h2a·h2b 쪽 넘김 · h2l 마감 지남 · h2x 빼기 확인. 옛 11/02 모양(.my-market-detail)은 쓰지 않는다.
   return (
     <CommonUiLayer>
       <div
-        className="my-market-detail"
+        className="market-cart-popup my-market-big"
         role="dialog"
         aria-modal="true"
         aria-label={model?.title || '구매 내역'}
         inert={drop ? '' : undefined}
       >
-        {phase === 'load' ? <AccessibleText className="my-market-title">불러오고 있어요</AccessibleText> : null}
+        {phase === 'load' ? <AccessibleText className="market-cart-title">불러오고 있어요</AccessibleText> : null}
         {phase === 'ready' && model ? (
           <>
-            <AccessibleText className="my-market-title">{model.title}</AccessibleText>
+            <AccessibleText className="market-cart-title">{model.title}</AccessibleText>
+            {/* 왜: 마감 줄 자리에 오류 문장을 대신 띄운다 — 줄 수가 같아 목록이 밀리지 않는다 */}
             {error ? (
-              <AccessibleText className="my-market-due is-error">{error}</AccessibleText>
+              <AccessibleText className="market-cart-guide my-big-due is-error">{error}</AccessibleText>
             ) : model.deadline.text ? (
-              <p className={`my-market-due${model.deadline.locked ? ' is-locked' : ''}`}>
+              <p className={`market-cart-guide my-big-due${model.deadline.locked ? ' is-locked' : ''}`}>
                 {model.deadline.locked ? (
                   <AccessibleText as="span">{model.deadline.text}</AccessibleText>
                 ) : (
                   <>
-                    <AccessibleText as="span" className="my-market-due-when">{model.deadline.due}</AccessibleText>
+                    {/* 왜(11/02): 신청 마감 날짜는 빨간 글씨로 강조 */}
+                    <AccessibleText as="span" className="my-big-due-when">{model.deadline.due}</AccessibleText>
                     <AccessibleText as="span">{model.deadline.rest}</AccessibleText>
                   </>
                 )}
               </p>
-            ) : null}
-            <div className="my-market-lines">
-              {model.slots.map((line, index) => (
-                line ? (
-                  <MarketLineCard
-                    key={line.key}
-                    name={lineName(line)}
-                    unit={line.unit || ''}
-                    unitPrice={line.expected_unit_price}
-                    quantity={Number(line.quantity) || 0}
-                    statusLabel={line.soldOut ? '품절' : (line.status?.label || '')}
-                    editable={!line.soldOut}
-                    locked={line.lineLocked}
-                    soldOut={Boolean(line.soldOut)}
-                    busy={busyKeys.has(line.key)}
-                    onChange={(next) => changeQty(line, next)}
-                    onRemove={() => { setError(''); setDrop(line); }}
-                  />
-                ) : <div className="my-market-slot" key={`empty-${index}`} />
+            ) : <div className="market-cart-guide-slot" aria-hidden="true" />}
+            <div className="market-cart-list">
+              {model.slots.filter(Boolean).map((line) => (
+                <MarketLineCard
+                  key={line.key}
+                  size="big"
+                  name={lineName(line)}
+                  unit={line.unit || ''}
+                  unitPrice={line.expected_unit_price}
+                  quantity={Number(line.quantity) || 0}
+                  // 왜(11/10): 같은 물건이 상태별로 나뉘면 상태 글자로 구분한다 — 이 상세에서만 보인다
+                  statusLabel={line.soldOut ? '품절' : (line.status?.label || '')}
+                  editable={!line.soldOut}
+                  locked={line.lineLocked}
+                  soldOut={Boolean(line.soldOut)}
+                  busy={busyKeys.has(line.key)}
+                  // 왜(11/18 결정): −/+·[빼기]는 지금처럼 바로 서버에 저장한다
+                  onChange={(next) => changeQty(line, next)}
+                  onRemove={() => { setError(''); setDrop(line); }}
+                />
               ))}
             </div>
-            {/* 왜: 한 쪽뿐이면 쪽 이동을 숨기고, 합계와 닫기는 여러 쪽일 때와 같은 자리에 둔다. */}
-            <div className="my-market-pager">
+            {/* 왜: 물건 수가 달라도 쪽 넘김·합계·[닫기]가 같은 높이에 오게 빈칸이 늘어난다 */}
+            <div className="market-cart-grow" />
+            {/* 왜(10/29): 한 쪽뿐이면 넘김 버튼은 안 그리되 높이 100 자리는 비워 둔다 */}
+            <div className="market-cart-pager-slot">
               {model.showPager ? (
                 <div className="market-cart-pager">
                   <button type="button" className="market-cart-page" disabled={model.page <= 0} onClick={() => setPage(model.page - 1)}>이전</button>
@@ -234,14 +241,21 @@ export default function MyMarketDetail({ row, backRef, onClose, onChanged }) {
                 </div>
               ) : null}
             </div>
-            <div className="market-cart-sum my-market-sum">
-              <AccessibleText className="market-cart-sum-left">{`물건 ${model.summary.kinds}가지 · 총 ${model.summary.count}개`}</AccessibleText>
-              <AccessibleText className="market-cart-sum-label">총 예상 금액</AccessibleText>
-              <AccessibleText className="market-cart-sum-won">{formatWon(model.amount)}</AccessibleText>
-              {/* 왜: 시안 합계 안내가 결제 시점까지 한 문장이다. */}
-              <AccessibleText className="market-cart-sum-note">가격은 조금 달라질 수 있어요. 결제는 물건을 받을 때 해요.</AccessibleText>
+            <div className="market-cart-sum">
+              <div className="market-cart-sum-left">
+                <AccessibleText className="market-cart-sum-count">{`물건 ${model.summary.kinds}가지 · 총 ${model.summary.count}개`}</AccessibleText>
+                <AccessibleText className="market-cart-sum-pay">결제는 받을 때 해요</AccessibleText>
+              </div>
+              <div className="market-cart-sum-right">
+                <AccessibleText className="market-cart-sum-label">총 예상</AccessibleText>
+                <AccessibleText className="market-cart-sum-won">{formatWon(model.amount)}</AccessibleText>
+              </div>
             </div>
-            <HelpPress className="my-market-close" label="닫기" onActivate={finish} />
+            <AccessibleText className="market-cart-price-note">가격은 조금 달라질 수 있어요</AccessibleText>
+            {/* 왜(11/18 결정): 버튼은 [닫기] 하나 · 청록(D-06 [닫기]와 같은 색) · 가운데 */}
+            <div className="market-cart-actions">
+              <HelpPress className="market-cart-next my-big-close" label="닫기" onActivate={finish} />
+            </div>
           </>
         ) : null}
       </div>
@@ -250,6 +264,7 @@ export default function MyMarketDetail({ row, backRef, onClose, onChanged }) {
           name={`${lineName(drop)}${drop.unit ? ` ${drop.unit}` : ''}`}
           quantity={Number(drop.quantity) || 0}
           hint={error || '신청에서 빠지고 총 예상금액이 줄어요'}
+          big // 왜(11/18): 장바구니와 같은 큰글씨 확인 카드 (Figma S-35h2x v0.2 · S-20x 틀)
           busy={dropBusy}
           onCancel={() => { if (!dropBusy) setDrop(null); }}
           onConfirm={confirmDrop}

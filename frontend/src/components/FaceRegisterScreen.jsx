@@ -233,7 +233,8 @@ export default function FaceRegisterScreen({ fontSizeMode, onToggleFontSize }) {
             <path d="M52 92l24 24 48-54" fill="none" stroke="#1B3529" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <AccessibleText className="photo-reg-done-line">{copy.sub}</AccessibleText>
-          <AccessibleText className="photo-reg-done-line">읽기가 끝나면 원래 보던 화면으로 이동해요.</AccessibleText>
+          {/* 왜(11/18 S-34d 시안): 「읽기가 끝나면 원래 보던 화면으로 이동해요」 줄은 뺀다.
+              이제 등록 뒤에는 들어가려던 화면·선 멘트·A-09 로 가서 「원래 보던 화면」과 맞지 않고, 소리로도 읽지 않는다. */}
           <AccessibleText className="photo-reg-done-line">{'그만 쓰시려면\n내 정보 → 얼굴 지우기를 누르세요.'}</AccessibleText>
           <HelpPress className="photo-teal" label="확인" onActivate={leaveNext} />
         </section>
