@@ -1,4 +1,5 @@
 import { NOTICE_RETURN_KEY, WELFARE_RETURN_KEY } from './kioskSession';
+import { previousScreen } from './screenFlow';
 import { RECRUIT_BACK } from './recruitSteps';
 // 키오스크 [뒤로]의 목적지. 브라우저 방문 기록은 쓰지 않는다.
 // 대분류 첫 화면은 홈(A-05)이 여는 화면이다. flowRoutes A-05.
@@ -41,6 +42,13 @@ function welfareListReturn() {
   }
 }
 
+// 왜(11/18 FE-F27 캡처 25·26): [닫기]와 [뒤로]는 같다. 바로 앞 화면이 D-00이면 D-00, D-01이면 D-01(분류 고르기), D-02~D-05·그 밖·앞 화면 없음이면 D-00.
+export function marketHistoryBack() {
+  const prev = previousScreen();
+  if (prev === 'D-00' || prev === 'D-01') return prev;
+  return 'D-00';
+}
+
 export function kioskBackTarget(screen) {
   if (screen === 'W-02' && welfareListReturn()) return welfareListReturn(); // 왜(11/16): 검색 결과에서 연 복지 상세의 [뒤로]
   if (screen === 'C-02' && noticeListReturn()) return 'C-08'; // 왜(11/10): 검색 목록에서 연 자세히 보기의 [뒤로]
@@ -51,6 +59,8 @@ export function kioskBackTarget(screen) {
   if (screen === 'A-12') return 'A-11';
   if (screen === 'A-13') return 'A-12';
   if (RECRUIT_BACK[screen]) return RECRUIT_BACK[screen];
+  // 왜(11/18 FE-F27 캡처 25·26): 대분류 첫 화면(D-00)으로 고정하면, D-01에서 연 신청내역도 주문 화면으로 나간다.
+  if (screen === 'D-06') return marketHistoryBack();
   const root = CATEGORY_ROOT[String(screen || '').charAt(0)];
   if (!root) return null;
   return screen === root ? HOME : root;

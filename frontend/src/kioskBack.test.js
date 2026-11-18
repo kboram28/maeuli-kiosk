@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { isBackOff, kioskBackTarget, marketCatalogBack } from './kioskBack';
+import { isBackOff, kioskBackTarget, marketCatalogBack, marketHistoryBack } from './kioskBack';
+import { goToScreen, previousScreen } from './screenFlow';
 
 describe('isBackOff', () => {
   it('홈만 [뒤로]가 없다', () => {
@@ -53,6 +55,27 @@ describe('kioskBackTarget', () => {
 
   it('D-01 상품 고르기는 화면을 옮기지 않는다', () => {
     expect(marketCatalogBack('veg')).toBeNull();
+  });
+
+  it('신청내역은 바로 앞 공동구매 화면으로 돌아간다', () => {
+    // 왜(11/18 FE-F27 캡처 25·26): D-00·D-01은 그 화면, 그 밖과 앞 화면 없음은 D-00. [뒤로]도 같은 값.
+    const cases = [
+      ['D-00', 'D-00'],
+      ['D-01', 'D-01'],
+      ['D-05', 'D-00'],
+      ['C-02', 'D-00'],
+    ];
+    for (const [prev, dest] of cases) {
+      goToScreen(prev, { reset: true });
+      goToScreen('D-06');
+      expect(previousScreen()).toBe(prev);
+      expect(marketHistoryBack()).toBe(dest);
+      expect(kioskBackTarget('D-06')).toBe(dest);
+    }
+    goToScreen('D-06', { reset: true });
+    expect(previousScreen()).toBeNull();
+    expect(marketHistoryBack()).toBe('D-00');
+    expect(kioskBackTarget('D-06')).toBe('D-00');
   });
 
   it('대분류가 아닌 화면은 목적지를 정하지 않는다', () => {

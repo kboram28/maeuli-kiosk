@@ -185,6 +185,11 @@ export function canGoBack() {
   return trail.length > 1;
 }
 
+// 왜(11/18 FE-F27 캡처 25·26): 신청내역 [닫기]·[뒤로]가 바로 앞 화면을 본다. 기록은 읽기만 하고 빼지 않는다.
+export function previousScreen() {
+  return trail.length > 1 ? trail[trail.length - 2] : null;
+}
+
 export function goBack() {
   // 뒤로가기는 사람이 누른 이동이라 소리를 끊는다.
   stopSpeaking();
