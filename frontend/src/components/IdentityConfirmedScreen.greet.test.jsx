@@ -144,6 +144,7 @@ describe('A-04 선 멘트', () => {
   });
 
   it('G3 말소리가 시작되면 10초가 지나도 홈으로 가지 않는다', async () => {
+    // 왜(11/18): 말소리 뒤에는 초만 멈춘다. 다시 듣기가 안 오면 10초가 지나도 홈으로 가지 않는다.
     member();
     sessionStorage.setItem(IDENTITY_METHOD_KEY, 'FACE');
     sessionStorage.setItem(AFTER_LOGIN_KEY, 'A-05');
@@ -154,6 +155,7 @@ describe('A-04 선 멘트', () => {
   });
 
   it('G3 빈 곳을 누르면 10초가 지나도 홈으로 가지 않는다', async () => {
+    // 왜(11/18): 빈 곳 누름 뒤에는 초만 멈춘다. 다시 듣기가 안 오면 10초가 지나도 홈으로 가지 않는다.
     member();
     sessionStorage.setItem(IDENTITY_METHOD_KEY, 'FACE');
     sessionStorage.setItem(AFTER_LOGIN_KEY, 'A-05');
@@ -163,6 +165,35 @@ describe('A-04 선 멘트', () => {
     });
     await act(async () => { vi.advanceTimersByTime(10000); });
     expect(screenNow()).toBe('A-04');
+  });
+
+  it('G11 다시 듣기가 켜지면 10초를 처음부터 센다', async () => {
+    // 왜(11/18): 말소리·처리·읽기 동안은 세지 않고, 듣기가 다시 켜진 뒤 10초에 홈으로 간다.
+    member();
+    sessionStorage.setItem(IDENTITY_METHOD_KEY, 'FACE');
+    sessionStorage.setItem(AFTER_LOGIN_KEY, 'A-05');
+    await renderScreen();
+    act(() => { window.dispatchEvent(new CustomEvent(AI_STATUS, { detail: { id: 'listen' } })); });
+    await act(async () => { vi.advanceTimersByTime(3000); });
+    act(() => { window.dispatchEvent(new Event(ACTIVITY)); });
+    act(() => { window.dispatchEvent(new CustomEvent(AI_STATUS, { detail: { id: 'process' } })); });
+    act(() => { window.dispatchEvent(new CustomEvent(AI_STATUS, { detail: { id: 'speak' } })); });
+    act(() => { window.dispatchEvent(new CustomEvent(AI_STATUS, { detail: { id: 'listen' } })); });
+    await act(async () => { vi.advanceTimersByTime(9900); });
+    expect(screenNow()).toBe('A-04');
+    await act(async () => { vi.advanceTimersByTime(100); });
+    expect(screenNow()).toBe('A-05');
+  });
+
+  it('G12 인사 읽기가 실패해도 10초 뒤 홈으로 간다', async () => {
+    // 왜(11/18): 읽기가 끊겨도 A-04 에 머물지 않게 10초를 센다.
+    announce.mockImplementationOnce(() => Promise.resolve(false));
+    member();
+    sessionStorage.setItem(IDENTITY_METHOD_KEY, 'FACE');
+    sessionStorage.setItem(AFTER_LOGIN_KEY, 'A-05');
+    await renderScreen();
+    await act(async () => { vi.advanceTimersByTime(10000); });
+    expect(screenNow()).toBe('A-05');
   });
 
   it('G4 메뉴 보기를 누르면 홈으로 간다', async () => {
