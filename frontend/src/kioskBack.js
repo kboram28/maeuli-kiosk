@@ -6,6 +6,11 @@ import { RECRUIT_BACK } from './recruitSteps';
 
 const HOME = 'A-05';
 
+// 홈(A-05)은 맨 처음 화면이라 [뒤로]가 없다. 지나온 기록(trail)으로 돌아가면 홈↔분류 첫 화면을 끝없이 오간다 (11/18 FE-F27 캡처 17·18)
+export function isBackOff(screen) {
+  return screen === HOME;
+}
+
 // 품앗이 모집 입력은 [뒤로]가 입력을 지우지 않고 입력 단계 안에서 돌아간다. ISSUE-018 (11/09)
 //  · E-04 확인 → E-02 (PM 11/06 지시: 「다시 고치기」와 같은 곳)
 //  · 6단계 안에서 한 단계씩 (E-03e → E-03a → E-03p → E-03 → E-02d → E-02) — 표는 recruitSteps.js (11/09)

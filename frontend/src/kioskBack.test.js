@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { kioskBackTarget, marketCatalogBack } from './kioskBack';
+import { isBackOff, kioskBackTarget, marketCatalogBack } from './kioskBack';
+
+describe('isBackOff', () => {
+  it('홈만 [뒤로]가 없다', () => {
+    // 왜(11/18 FE-F27 캡처 17·18): 홈에서 기록으로 돌아가면 분류 첫 화면과 끝없이 오간다.
+    expect(isBackOff('A-05')).toBe(true);
+    for (const screen of ['E-01', 'C-01', 'D-00', 'A-10', 'E-03']) {
+      expect(isBackOff(screen)).toBe(false);
+    }
+  });
+});
 
 describe('kioskBackTarget', () => {
   it('대분류 하위 화면은 그 첫 화면으로 간다', () => {
@@ -18,6 +28,15 @@ describe('kioskBackTarget', () => {
     expect(kioskBackTarget('E-03')).toBe('E-02d');
     expect(kioskBackTarget('E-02d')).toBe('E-02');
     expect(kioskBackTarget('E-02')).toBe('E-01'); // 입력 밖으로 — KioskBar 가 F-02 로 먼저 묻는다
+  });
+
+  it('기존 목적지는 그대로다', () => {
+    expect(kioskBackTarget('E-03')).toBe('E-02d');
+    expect(kioskBackTarget('E-02')).toBe('E-01');
+    expect(kioskBackTarget('E-01')).toBe('A-05');
+    expect(kioskBackTarget('C-02')).toBe('C-01');
+    expect(kioskBackTarget('D-06')).toBe('D-00');
+    expect(kioskBackTarget('A-10')).toBe('A-05');
   });
 
   it('대분류 첫 화면은 홈으로 간다', () => {
