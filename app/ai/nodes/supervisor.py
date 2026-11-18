@@ -204,7 +204,7 @@ WAITING_ACTIONS = {
 PUMASI_REQUEST_GROUP = {"E-02", "E-02d", "E-03", "E-03p", "E-03a", "E-03e", "E-04"}
 WAITING_SCREENS = {  # 대답을 받을 수 있는 화면
     "pumasi_apply_selection": {"E-06"},
-    "pumasi_apply_confirm": {"E-07"},
+    "pumasi_apply_confirm": {"E-07", "E-08"},  # [AI 수정] 261118 "지원하시겠어요?" 발화에 대한 화면으로 E-08 추가
     # "pumasi_apply_conflict_confirm": {"E-07"},  # ← 실제 화면 확인 필요
     "PUMASI_REQUEST_COLLECTING": PUMASI_REQUEST_GROUP,  # 묻는 중에 화면이 계속 바뀌니 한 묶음
     "pumasi_request_confirm": PUMASI_REQUEST_GROUP,
@@ -290,6 +290,9 @@ def screen_guard_node(state: AppState):
     if not now:
         return remember
 
+    if now == "F-02": # [AI 추가] 261118 F-02 예외: 본 화면에서(작성하던 내용 그만둘까요?) 온 요청은 질문을 지우지도 화면을 기억하지도 않음
+        return {}
+    
     # (1) 화면을 옮기며 묻는 질문
     if action in WAITING_SCREENS:
         return remember if now in WAITING_SCREENS[action] else clear
