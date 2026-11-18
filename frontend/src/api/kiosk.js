@@ -442,12 +442,15 @@ export const patchMarketRequestItem = (itemId, { expectedVersion, action, quanti
  */
 export const postAiChat = ({
   message, threadId, sessionId, sessionToken, screen, focusRecordId, focusVersionNo, visibleIds, visibleItems, page, pageCount,
+  sttTranscriptId,
 }) =>
   api('/api/ai/chat', {
     method: 'POST',
     body: {
       message,
       tts: false,
+      // 왜(11/18): 이 문장을 낸 음성 인식 id. 음성이 아니면 칸을 빼 둔다. 화면과 상관없이 보낸다.
+      ...(sttTranscriptId ? { stt_transcript_id: String(sttTranscriptId) } : {}),
       ...(threadId ? { thread_id: threadId } : {}),
       ...(sessionId ? { session_id: sessionId } : {}),
       ...(sessionToken ? { session_token: sessionToken } : {}),
