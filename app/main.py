@@ -1,5 +1,4 @@
 import asyncio
-import os
 from contextlib import asynccontextmanager
 
 from app.core.log_time import install_log_time  # [AI 추가] 261105 docker 로그 줄마다 시각
@@ -68,11 +67,13 @@ app.middleware("http")(access_log_middleware)  # [AI 추가] 261106 요청마다
 @app.get("/api/health", tags=["system"], summary="API-SYS-01 상태 점검")
 async def health():
     """명세서 5.11: status · db · model_endpoint · sms_provider · seed_version · api_version"""
+    from app.ai.llm import check_model_endpoint  # 261118 AI-013 모델 담당자 요청(FE-F27) b안: 실제 OpenAI 연결 확인(5분 캐시)
+
     result = {
         "status": "ok",
         "db": "ok",
         "redis": "ok",              # 명세서 필드 외 추가 (세션 저장소 점검)
-        "model_endpoint": "ok" if os.environ.get("OPENAI_API_KEY") else "error",  # 261118 AI-013 OPENAI_API_KEY 설정 여부로 판단 (모델 담당자 요청, FE-F27)
+        "model_endpoint": await check_model_endpoint(),
         "sms_provider": "mock",     # 문자 연동 전
         "seed_version": None,
         "api_version": "2.0",
