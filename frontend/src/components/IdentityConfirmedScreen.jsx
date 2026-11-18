@@ -3,12 +3,12 @@ import AccessibleText from '../AccessibleText';
 import { feText } from '../api/fallbackText';
 import { consumeAfterLogin } from '../guestAccess';
 import { clearAiScreenCode, setAiScreenCode } from '../kiosk/ai/screenContext';
-import { ACTIVITY, AI_STATUS, FACE_OFFER_ANSWER, on } from '../kiosk/events';
+import { ACTIVITY, AI_STATUS, FACE_OFFER_ANSWER, VOICE_ARM, emit, on } from '../kiosk/events';
 import { FACE_ON } from '../kiosk/face/faceConfig';
 import { shouldOfferFace as offerFace } from '../kiosk/face/faceOffer';
 import { announce } from '../kiosk/speech/announce';
 import { stopSpeaking } from '../kiosk/speech/speak';
-import { AFTER_LOGIN_KEY, FACE_DECLINED_KEY, FACE_REGISTERED_KEY, GREET_PENDING_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_KEY } from '../kioskSession';
+import { AFTER_LOGIN_KEY, FACE_DECLINED_KEY, FACE_REGISTERED_KEY, GREET_PENDING_KEY, GREETED_G04_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import doneCheck from '../assets/photo/done-check.svg';
 import HelpPress from './HelpPress';
@@ -56,6 +56,8 @@ export default function IdentityConfirmedScreen({ fontSizeMode, onToggleFontSize
   const [name] = useState(() => window.sessionStorage.getItem(MEMBER_NAME_KEY) || '');
   const [stage, setStage] = useState(openingStage);
   const left = useRef(false);
+  // 왜(11/18 목서버 2번): 제안 읽기가 끝난 뒤에 15초를 켠다. 타이머는 다른 effect 에 있다.
+  const offerAfterSpeech = useRef(() => {});
 
   const goNext = (options) => {
     if (left.current) return;
@@ -85,6 +87,8 @@ export default function IdentityConfirmedScreen({ fontSizeMode, onToggleFontSize
 
   useEffect(() => {
     if (stage !== 'pass') return;
+    // 왜(11/18 목서버 1번): 가려던 화면으로 바로 가도 그 화면에서 말로 쓸 수 있게 듣기 고리를 켠다.
+    emit(VOICE_ARM);
     // 왜(11/17 선 멘트): 들어가려던 화면이 있으면 이 화면을 그리지 않고 바로 그 화면으로 바꾼다.
     goNext({ replace: true });
     // 들어올 때 한 번.
@@ -119,6 +123,10 @@ export default function IdentityConfirmedScreen({ fontSizeMode, onToggleFontSize
       // 왜(11/17 A-04F): 마이크가 꺼져 있으면 듣기가 없으니, 제안이 뜬 순간부터 15초를 센다.
       arm();
     }
+    // 왜(11/18 목서버 2번): 읽기가 끝나면 듣기가 안 켜져도 15초를 센다. listen 이 오면 이 arm 이 처음부터 다시 센다.
+    offerAfterSpeech.current = () => {
+      if (VOICE_ON) arm();
+    };
     const offStatus = on(AI_STATUS, (event) => {
       const id = event.detail?.id;
       if (id === 'listen') {
@@ -148,6 +156,7 @@ export default function IdentityConfirmedScreen({ fontSizeMode, onToggleFontSize
       if (answer === 'unclear' && (listening || !VOICE_ON)) arm();
     });
     return () => {
+      offerAfterSpeech.current = () => {};
       clearTimer();
       offStatus();
       offActivity();
@@ -162,17 +171,29 @@ export default function IdentityConfirmedScreen({ fontSizeMode, onToggleFontSize
     if (stage !== 'offer') return undefined;
     const hello = name ? `${name}님, 반가워요.` : '반가워요.';
     let myToken = null;
+    // 왜(11/18 목서버 1번): 읽기보다 먼저 듣기 고리를 켠다. listenAfter 가 와도 고리가 꺼져 있으면 무시된다.
+    emit(VOICE_ARM);
     // 왜(11/17 선 멘트): 제안 네 줄을 다 읽으면 듣기를 켠다. 화면 글은 이미 있어서 자막은 다시 안 쌓는다.
-    announce([
-      '본인확인이 끝났어요',
-      hello,
-      '다음부터 얼굴로 확인할까요?',
-      '카메라만 보면 바로 확인할 수 있어요.',
-    ], {
-      caption: false,
-      listenAfter: true,
-      onToken: (token) => { myToken = token; },
-    });
+    let spoken = Promise.resolve(false);
+    try {
+      spoken = announce([
+        '본인확인이 끝났어요',
+        hello,
+        '다음부터 얼굴로 확인할까요?',
+        '카메라만 보면 바로 확인할 수 있어요.',
+      ], {
+        caption: false,
+        listenAfter: true,
+        onToken: (token) => { myToken = token; },
+      });
+    } catch {
+      spoken = Promise.reject();
+    }
+    if (VOICE_ON) {
+      // 왜(11/18 목서버 2번): 읽기가 끊기거나 실패해도 제안 15초를 센다. 듣기가 안 켜지면 영영 안 넘어가던 경우다.
+      const settle = () => offerAfterSpeech.current();
+      Promise.resolve(spoken).then(settle, settle);
+    }
     return () => {
       if (myToken != null) stopSpeaking(myToken);
     };
@@ -183,6 +204,8 @@ export default function IdentityConfirmedScreen({ fontSizeMode, onToggleFontSize
     // 왜(11/17 선 멘트): 홈(A-05)이 같은 인사를 다시 읽지 않게, 읽기 시작 전에 표시한다.
     window.sessionStorage.setItem('kiosk-said-g00', '1');
     window.sessionStorage.setItem('kiosk-said-g05', '1');
+    // 왜(11/18 목서버 4번): 선 멘트를 들었는지는 비회원 인사(g00)와 따로 남긴다.
+    window.sessionStorage.setItem(GREETED_G04_KEY, '1');
     let alive = true;
     let timer = null;
     const clearTimer = () => {
@@ -211,6 +234,8 @@ export default function IdentityConfirmedScreen({ fontSizeMode, onToggleFontSize
     window.addEventListener('pointerdown', onPointer);
     const { screen, speech } = greetLines(name);
     let myToken = null;
+    // 왜(11/18 목서버 1번): 읽기보다 먼저 듣기 고리를 켠다. 얼굴·번호 로그인은 고리를 안 켠 채 이 화면에 온다.
+    emit(VOICE_ARM);
     // 왜(11/17 선 멘트): G-04(이름 없으면 G-00)를 한 번 읽고, 다 읽은 뒤에 듣기를 켠다.
     const armAfterSpeech = () => {
       // 왜(11/18): 인사 소리가 실패하면 듣기도 안 켜질 수 있어, A-04 에 영영 머물지 않게 한다.

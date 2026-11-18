@@ -8,13 +8,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { afterFaceStep } from '../guestAccess';
 import { handleAiResponse } from '../kiosk/ai/handleAiResponse';
 import { clearAiScreenCode, currentScreenContext } from '../kiosk/ai/screenContext';
-import { clearIdleGreeting } from '../kiosk/face/idleGreeting';
-import { ACTIVITY, AI_STATUS } from '../kiosk/events';
+import { clearIdleGreeting, hasIdleGreeted } from '../kiosk/face/idleGreeting';
+import { ACTIVITY, AI_STATUS, VOICE_ARM } from '../kiosk/events';
+import { FACE_NEED_LEAVE_KEY } from '../kiosk/face/faceConfig';
 import {
   AFTER_LOGIN_KEY,
   FACE_DECLINED_KEY,
   FACE_REGISTERED_KEY,
   GREET_PENDING_KEY,
+  GREETED_G04_KEY,
   IDENTITY_METHOD_KEY,
   MEMBER_NAME_KEY,
 } from '../kioskSession';
@@ -93,7 +95,8 @@ function greetCall() {
 }
 
 beforeEach(() => {
-  announce.mockClear();
+  announce.mockReset();
+  announce.mockImplementation(() => Promise.resolve(true));
   sessionStorage.clear();
   clearIdleGreeting();
   clearAiScreenCode('A-04');
@@ -219,16 +222,15 @@ describe('A-04 선 멘트', () => {
   });
 
   it('G6 제안을 15초 두면 인사로 바뀐다', async () => {
-    // 왜(11/17 A-04F): 15초는 듣는 중일 때만 센다. 듣기 전에 15초가 지나도 제안을 떠나지 않는다.
+    // 왜(11/18 목서버 2번): 제안 읽기가 끝나면 듣기가 없어도 15초를 센다.
     member();
     sessionStorage.setItem(IDENTITY_METHOD_KEY, 'PIN');
     sessionStorage.setItem(FACE_REGISTERED_KEY, 'false');
     sessionStorage.setItem(AFTER_LOGIN_KEY, 'A-05');
     await renderScreen();
-    await act(async () => { vi.advanceTimersByTime(15000); });
+    await act(async () => { vi.advanceTimersByTime(14900); });
     expect(shown('다음부터 얼굴로')).toBe(true);
-    act(() => { window.dispatchEvent(new CustomEvent(AI_STATUS, { detail: { id: 'listen' } })); });
-    await act(async () => { vi.advanceTimersByTime(15000); });
+    await act(async () => { vi.advanceTimersByTime(100); });
     expect(screenNow()).toBe('A-04');
     expect(shown('김영수 님, 안녕하세요.')).toBe(true);
   });
@@ -276,7 +278,7 @@ describe('A-04 선 멘트', () => {
 });
 
 describe('afterFaceStep', () => {
-  it('들어가려던 화면이 A-09 이면 그 화면으로 간다', () => {
+  it('A3 들어가려던 화면이 A-09 이면 그 화면으로 간다', () => {
     sessionStorage.setItem(AFTER_LOGIN_KEY, 'A-09');
     afterFaceStep();
     expect(screenNow()).toBe('A-09');
@@ -289,8 +291,17 @@ describe('afterFaceStep', () => {
     expect(sessionStorage.getItem(GREET_PENDING_KEY)).toBe('1');
   });
 
-  it('이미 선 멘트를 들었으면 홈으로 간다', () => {
+  it('A1 비회원 인사만 들었으면 선 멘트로 보낸다', () => {
+    // 왜(11/18 목서버 4번): 예전 시험은 kiosk-said-g00 을 선 멘트로 봤다. 비회원 홈 인사와 겹쳐 홈으로 가 버려, g04 만 본다.
     sessionStorage.setItem('kiosk-said-g00', '1');
+    afterFaceStep();
+    expect(screenNow()).toBe('A-04');
+    expect(sessionStorage.getItem(GREET_PENDING_KEY)).toBe('1');
+  });
+
+  it('A2 선 멘트를 들었으면 홈으로 간다', () => {
+    // 왜(11/18 목서버 4번): 로그인 뒤 선 멘트는 kiosk-said-g04 다.
+    sessionStorage.setItem(GREETED_G04_KEY, '1');
     sessionStorage.setItem(AFTER_LOGIN_KEY, 'A-05');
     afterFaceStep();
     expect(screenNow()).toBe('A-05');
@@ -310,6 +321,59 @@ function listenNow() {
 }
 
 describe('A-04F 얼굴 등록 제안 대답', () => {
+  it('G13 제안 읽기가 실패해도 듣기가 없으면 15초 뒤 인사로 간다', async () => {
+    // 왜(11/18 목서버 2번): 듣기가 안 켜져도 읽기가 끝나면 15초를 센다.
+    announce.mockImplementationOnce(() => Promise.resolve(false));
+    offerPin();
+    await renderScreen();
+    await act(async () => { vi.advanceTimersByTime(15000); });
+    expect(shown('김영수 님, 안녕하세요.')).toBe(true);
+  });
+
+  it('G14 제안·인사·바로 이동은 읽기보다 먼저 듣기 고리를 켠다', async () => {
+    // 왜(11/18 목서버 1번): announce 의 listenAfter 보다 고리가 먼저 켜져 있어야 듣기가 무시되지 않는다.
+    const order = [];
+    const onArm = () => order.push('arm');
+    window.addEventListener(VOICE_ARM, onArm);
+    announce.mockImplementation(() => {
+      order.push('announce');
+      return Promise.resolve(true);
+    });
+    try {
+      offerPin();
+      await renderScreen();
+      expect(order[0]).toBe('arm');
+      expect(order.indexOf('announce')).toBeGreaterThan(0);
+      act(() => { root.unmount(); });
+      order.length = 0;
+      member();
+      sessionStorage.setItem(IDENTITY_METHOD_KEY, 'FACE');
+      sessionStorage.setItem(AFTER_LOGIN_KEY, 'A-05');
+      await renderScreen();
+      expect(order[0]).toBe('arm');
+      expect(order.indexOf('announce')).toBeGreaterThan(0);
+      act(() => { root.unmount(); });
+      order.length = 0;
+      member();
+      sessionStorage.setItem(IDENTITY_METHOD_KEY, 'FACE');
+      sessionStorage.setItem(AFTER_LOGIN_KEY, 'D-01');
+      await renderScreen();
+      expect(order).toEqual(['arm']);
+      expect(screenNow()).toBe('D-01');
+    } finally {
+      window.removeEventListener(VOICE_ARM, onArm);
+    }
+  });
+
+  it('G15 인사에 들어오면 선 멘트를 들었다고 남긴다', async () => {
+    // 왜(11/18 목서버 4번): 홈이 다시 읽지 않는 g00 과 별도로 선 멘트 표시를 남긴다.
+    member();
+    sessionStorage.setItem(IDENTITY_METHOD_KEY, 'FACE');
+    sessionStorage.setItem(AFTER_LOGIN_KEY, 'A-05');
+    await renderScreen();
+    expect(sessionStorage.getItem(GREETED_G04_KEY)).toBe('1');
+  });
+
   it('F1 제안 중에는 A-04F 를 보내고 인사가 되면 A-04 다', async () => {
     offerPin();
     await renderScreen();
@@ -388,7 +452,19 @@ function Probe() {
 }
 
 describe('대기 화면 첫 인사', () => {
-  it('HOLDING 이 두 번이어도 G-00 은 한 번이고, 자리 비움 뒤엔 다시 읽는다', async () => {
+  it('I1 자리를 떠나기 전에는 인사를 읽지 않는다', async () => {
+    // 왜(11/18 목서버 5번): 재로그인이 막힌 동안은 G-00 도 읽지 않고, 읽었다고 표시하지도 않는다.
+    sessionStorage.setItem(FACE_NEED_LEAVE_KEY, '1');
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => { root.render(createElement(Probe)); });
+    await act(async () => { faceStatus.set('HOLDING'); });
+    expect(announce).not.toHaveBeenCalled();
+    expect(hasIdleGreeted()).toBe(false);
+  });
+
+  it('I2 HOLDING 이 두 번이어도 G-00 은 한 번이고, 자리 비움 뒤엔 다시 읽는다', async () => {
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);

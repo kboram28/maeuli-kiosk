@@ -1,7 +1,7 @@
 import { IDENTITY_SCREENS, identityCancelScreen } from './identityReturn';
 import { FACE_ON } from './kiosk/face/faceConfig';
 import { clearIdentityDraft } from './kiosk/identityDraft';
-import { AFTER_LOGIN_KEY, FACE_PAUSED_KEY, GREET_PENDING_KEY, IDENTITY_CANCEL_KEY, IDENTITY_ENTRY_KEY, MEMBER_NAME_KEY } from './kioskSession';
+import { AFTER_LOGIN_KEY, FACE_PAUSED_KEY, GREET_PENDING_KEY, GREETED_G04_KEY, IDENTITY_CANCEL_KEY, IDENTITY_ENTRY_KEY, MEMBER_NAME_KEY } from './kioskSession';
 import { getScreenFromUrl, goToScreen } from './screenFlow';
 
 // 본인 확인을 연 곳. 성공은 누르려던 화면(resume), 취소는 그 구역의 비회원 화면.
@@ -122,7 +122,8 @@ export function afterFaceStep() {
     goToScreen(consumeAfterLogin());
     return;
   }
-  if (window.sessionStorage.getItem('kiosk-said-g00') !== '1') {
+  // 왜(11/18 목서버 4번): 비회원 홈 인사가 g00 을 먼저 넣어, 선 멘트를 안 들었는데도 홈으로 갔다.
+  if (window.sessionStorage.getItem(GREETED_G04_KEY) !== '1') {
     window.sessionStorage.setItem(GREET_PENDING_KEY, '1');
     goToScreen('A-04');
     return;

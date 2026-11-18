@@ -5,6 +5,7 @@ import {
   PRESENCE,
   SESSION_ENDED,
   SPEAKING,
+  VOICE_ARM,
   VOICE_TOGGLE,
   on,
 } from '../events';
@@ -12,6 +13,7 @@ import { onTouch } from './touchGuard';
 import { VOICE_ON } from './voiceConfig';
 import { startConversation } from './startConversation';
 import {
+  armLoop,
   noteScreen,
   noteSpeaking,
   noteTouch,
@@ -34,6 +36,8 @@ export function useVoiceLoop() {
         });
       }),
       on(LISTEN_REQUEST, () => requestListen()),
+      // 왜(11/18 목서버 1번): 얼굴 자동 로그인·번호 로그인은 startConversation 을 안 타서, 확인 화면이 이 신호로 고리를 켠다.
+      on(VOICE_ARM, () => armLoop()),
       on(VOICE_TOGGLE, () => onVoiceToggle()),
       on(SPEAKING, (event) => noteSpeaking(Boolean(event.detail?.on))),
       on(SESSION_ENDED, () => stop()),

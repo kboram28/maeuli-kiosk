@@ -51,6 +51,9 @@ import {
   VOICE_ON,
 } from './voiceConfig';
 
+// 왜(11/18 목서버 3번): A-04 는 화면이 10초·15초로 넘긴다. 그보다 길게 기다려 재안내가 먼저 나오지 않게.
+const QUIET_SCREENS = { 'A-04': 20000 };
+
 let intent = 'off';
 let phase = 'off';
 let speakingOn = false;
@@ -156,6 +159,13 @@ async function sayAndMaybeListen(lines, my) {
 }
 
 async function handleNoSpeech(my) {
+  if (QUIET_SCREENS[getScreenFromUrl()]) {
+    // 왜(11/18 목서버 3번): 재안내를 읽으면 듣기가 다시 켜져 10초·15초가 처음부터 센다. 횟수는 올리지 않고 조용히 다시 듣는다.
+    phase = 'hold';
+    markBusy(false);
+    await listen();
+    return;
+  }
   noSpeechStreak += 1;
   if (noSpeechStreak === 1) {
     const again = await sayAndMaybeListen(['말씀이 없으시면', '화면을 눌러도 돼요.'], my);
@@ -657,14 +667,18 @@ export async function listen() {
   recordAbort = ctrl;
   let result;
   try {
+    const screen = getScreenFromUrl();
+    const quietMs = QUIET_SCREENS[screen];
     result = await recordOnce({
       signal: ctrl.signal,
       // 왜: 말소리가 시작된 순간에만 확인창을 올린다
       onSpeechStart: () => {
-        showListening(getScreenFromUrl());
+        showListening(screen);
         // 왜: 말소리가 시작되면 자리 비움 시간을 끊는다. 무응답 시간도 다시 센다
         markActivity();
       },
+      // 왜(11/18 목서버 3번): A-04 만 무응답 대기를 화면 타이머보다 길게 둔다. 다른 화면은 기본 8초.
+      ...(quietMs ? { noSpeechMs: quietMs } : {}),
     });
   } catch (error) {
     recordAbort = null;
