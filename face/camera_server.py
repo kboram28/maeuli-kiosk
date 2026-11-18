@@ -110,6 +110,13 @@ class Camera:  # 웹캠을 혼자 열어 두고 최신 프레임을 계속 갱�
                 return None
             return self._seq, self._frame
 
+    # [백엔드 추가] 261118 /face 접속마다 "지금" 웹캠이 사는지 확인하려고 추가.
+    # 예전엔 wait_frame(0, ...)으로만 확인해서, 서버 켠 뒤 한 번만 성공하면 그 뒤로 웹캠이 끊겨도 계속 ok로 봤다.
+    @property
+    def current_seq(self):
+        with self._cond:
+            return self._seq
+
 
 def _size(face):
     x1, y1, x2, y2 = face.bbox
@@ -493,7 +500,9 @@ def create_app(camera_index, allowed_origins, show_scores=False):
             return
         await ws.accept()
         await asyncio.to_thread(model_ready.wait)
-        camera_ok = await asyncio.to_thread(camera.wait_frame, 0) is not None
+        # [백엔드 수정] 261118 0이 아니라 접속 시점의 seq부터 기다리게 해서, "한 번이라도 됐으면 영원히 ok"가 아니라
+        # 지금 이 순간 웹캠이 실제로 새 프레임을 주는지를 매번 확인한다
+        camera_ok = await asyncio.to_thread(camera.wait_frame, camera.current_seq) is not None
         await ws.send_json({"type": "ready"} if camera_ok else {"type": "error", "code": "CAMERA_ERROR"})
 
         capture = Capture()
