@@ -46,6 +46,7 @@ function StepButton({ label, ariaLabel, disabled, onActivate }) {
 }
 
 // 장바구니와 신청내역 상세가 같이 쓰는 물건 한 줄.
+// size="big": 장바구니(D-02, 11/12)와 내 정보 공동구매 상세(A-09, 11/18)가 쓰는 큰글씨 줄.
 export default function MarketLineCard({
   name,
   unit = '',
@@ -64,6 +65,7 @@ export default function MarketLineCard({
   onRemove,
 }) {
   const title = `${name}${unit ? ` ${unit}` : ''}`;
+  const nameText = cancelled ? `${name} (취소)${unit ? ` ${unit}` : ''}` : title;
   const big = size === 'big';
   const shown = !soldOut && canEditLine({ editable, locked, cancelled, extra });
   const amount = lineAmount(unitPrice, quantity);
@@ -76,12 +78,20 @@ export default function MarketLineCard({
   return (
     <article className={`market-cart-line${big ? ' is-big' : ''}${cancelled ? ' is-cancelled' : ''}${soldOut ? ' is-soldout' : ''}`} data-geometry-lock>
       <div className="market-cart-copy">
-        <AccessibleText className="market-cart-name">{cancelled ? `${name} (취소)${unit ? ` ${unit}` : ''}` : title}</AccessibleText>
+        {big ? (
+          // 왜(11/18): 큰글씨 줄은 가격 줄에 「× 2개 = …」까지 들어가 칩 자리가 없다 → 상태 칩은 이름 옆에 둔다
+          <div className="market-cart-name-row">
+            <AccessibleText className="market-cart-name">{nameText}</AccessibleText>
+            {statusLabel ? <span className="market-cart-status">{statusLabel}</span> : null}
+          </div>
+        ) : (
+          <AccessibleText className="market-cart-name">{nameText}</AccessibleText>
+        )}
         <div className="market-cart-meta">
           <AccessibleText as="span" className="market-cart-unit">
             {big ? bigPriceLine({ unitPrice, quantity, soldOut, amount }) : (unitPrice == null ? '가격 미정' : `개당 ${formatWon(unitPrice)}`)}
           </AccessibleText>
-          {statusLabel ? <span className="market-cart-status">{statusLabel}</span> : null}
+          {!big && statusLabel ? <span className="market-cart-status">{statusLabel}</span> : null}
         </div>
       </div>
       {shown ? (

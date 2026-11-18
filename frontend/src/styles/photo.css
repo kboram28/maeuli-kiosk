@@ -4894,11 +4894,19 @@ button.my-card-open {
   position: absolute;
   left: 0;
   top: 258px;      /* 헤더 아래부터 */
-  z-index: 5;
+  /* 왜: 11/18 — 5였을 때 [메뉴]를 열면 장바구니가 사이드 메뉴(z-index 3) 위를 덮어
+     [처음으로 가기]·[내 정보]·[로그아웃]이 안 눌렸다. D-04·D-06 흐림막(.market-order-layer)과 같은 2로 맞춘다 */
+  z-index: 2;
   width: 1080px;
   height: 1370px;  /* 258 + 1370 = 1628 → 아래 [메뉴]·[뒤로] 줄 위에서 멈춘다 */
   background: var(--popup-dim-bg); /* 왜: 장바구니 뒤도 품앗이 팝업과 같은 흐림 */
   backdrop-filter: blur(var(--popup-dim-blur));
+}
+
+/* 왜: 11/18 — 흐림막을 2로 내리면 인사 글(.photo-welcome, z-index 3)이 흐림막 위로 비친다.
+   D-04와 같이 인사 글만 흐림막 아래로 내린다. 사이드 메뉴(3)는 그대로 장바구니 위에 남는다 */
+.photo-shell:has(.market-cart-layer) .photo-welcome {
+  z-index: 1;
 }
 
 .market-cart-popup {
@@ -8549,3 +8557,67 @@ body[data-ending='1'] * { pointer-events: none !important; }
 
 /* 되돌리기 어려운 일(신청 취소) 버튼 — 붉은 갈색 (Figma S-18-C_N4) */
 .tg-popup.is-big .tg-btn.is-danger { border-color: #a3431b; background: #a3431b; color: #fff; }
+
+/* ===== A-09 내 정보 > 내 신청 내역 > 공동구매 [상세 내역] · 11/18 큰글씨 (Figma 07 S-35h2·h2a·h2b·h2l·h2x v0.2) =====
+   왜: 11/02에 만든 상세 팝업(.my-market-detail)이 옛 크기(글씨 28 · −/+ 64 · X 동그라미)라 장바구니(D-02) 11/12 큰글씨와 달랐다.
+       장바구니 틀(.market-cart-popup)을 그대로 쓰고, 여기에는 상세에만 있는 것(자리 · 마감 줄 · 상태 칩 · 보기 전용 개수 · [닫기] 하나)만 둔다. */
+.photo-shell .market-cart-popup.my-market-big {
+  top: 466px;            /* 왜: 공통 팝업 틀(CommonUiLayer)은 화면 0부터라 화면 좌표 그대로 — 장바구니 카드와 같은 466 */
+  z-index: 1;
+  pointer-events: auto;  /* 왜: 공통 팝업 틀은 누름을 통과시킨다(pointer-events:none) — 카드만 다시 받는다 */
+}
+/* 마감 줄: 「11월 18일 (수) 저녁 6시 마감」만 빨간 굵은 글씨, 나머지는 안내 글자 */
+.photo-shell .market-cart-popup .my-big-due {
+  margin: 8px 0 0;
+  overflow: hidden;
+  color: #1b3529;
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 41px;
+  white-space: nowrap;
+}
+.photo-shell .market-cart-popup .my-big-due .accessible-text { display: inline; max-width: none; white-space: nowrap; }
+.photo-shell .market-cart-popup .my-big-due-when { color: #d9342b; font-weight: 700; }
+.photo-shell .market-cart-popup .my-big-due.is-locked,
+.photo-shell .market-cart-popup .my-big-due.is-locked span { color: #50605a; font-weight: 500; } /* 마감 지남(h2l) — 회색 */
+.photo-shell .market-cart-popup .my-big-due.is-error { color: #d9342b; font-weight: 700; }
+/* 이름 + 상태 칩 한 줄 (11/18 결정: 칩은 이름 옆) */
+.photo-shell .market-cart-popup .market-cart-line.is-big .market-cart-name-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.photo-shell .market-cart-popup .market-cart-line.is-big .market-cart-name-row .market-cart-name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.photo-shell .market-cart-popup .market-cart-line.is-big .market-cart-status {
+  flex-shrink: 0;
+  padding: 4px 16px;
+  border: 1px solid #bfd6c9;
+  border-radius: 18px;
+  background: #e3efe8;
+  color: #064b57;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 34px;
+}
+/* 마감 지남·품절 줄은 −/+·[빼기] 대신 개수만 (Figma h2l) */
+.photo-shell .market-cart-popup .market-cart-line.is-big .market-cart-fixed {
+  position: static;
+  top: auto;
+  left: auto;
+  flex-shrink: 0;
+  width: auto;
+  min-width: 72px;
+  color: #1b3529;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 52px;
+  text-align: right;
+}
+/* 버튼은 [닫기] 하나 — 청록 · 가운데 (11/18 결정) */
+.photo-shell .market-cart-popup.my-market-big .market-cart-actions { justify-content: center; }
