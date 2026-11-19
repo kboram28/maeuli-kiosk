@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../speech/speak', () => ({ stopSpeaking: () => {}, speak: () => {} }));
 vi.mock('../session/endSession', () => ({ endSession: async () => {} }));
 
-import { handleAiResponse } from './handleAiResponse';
+import { aiResponseNeedsLook, handleAiResponse } from './handleAiResponse';
 import { readAiHandoff } from './aiHandoff';
 import { currentQuestion, releaseQuestion } from './answerQuestion';
 import { getScreenFromUrl, goToScreen } from '../../screenFlow';
@@ -34,6 +34,20 @@ describe('AI 지원 확인 질문 → 확인 화면(E-08)', () => {
     expect(readAiHandoff()).toMatchObject({ load: 'helpApplyConfirm', id: 'HR001' });
     // 11/19 PM B안: 이 질문에 짧은 대답을 받을 준비(아직 유효 전 — 소리가 끝나고 듣기가 시작돼야 유효)
     expect(currentQuestion()).toMatchObject({ kind: 'pumasi_apply', id: 'HR001', ready: false });
+  });
+
+  it('AI 가 화면을 E-08 로 보내도 같게 동작하고, 「표에 없는 화면」으로 보지 않는다', async () => {
+    const res = { ...CONFIRM, screen: 'E-08', awaiting_answer: true };
+    await handleAiResponse(res, { fromAi: true });
+    expect(getScreenFromUrl()).toBe('E-08');
+    expect(currentQuestion()).toMatchObject({ id: 'HR001' });
+    expect(aiResponseNeedsLook(res)).toBe(false);
+  });
+
+  it('awaiting_answer 가 false 면 E-08 은 열되 짧은 대답 바로 보내기는 걸지 않는다', async () => {
+    await handleAiResponse({ ...CONFIRM, screen: 'E-08', awaiting_answer: false }, { fromAi: true });
+    expect(getScreenFromUrl()).toBe('E-08');
+    expect(currentQuestion()).toBeNull();
   });
 
   it('다른 AI 답이 오면 걸어 둔 질문은 풀린다', async () => {
