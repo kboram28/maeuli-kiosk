@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 // RUN008 타일 아이콘 — Figma 'Centered symbol / 224' 그대로 내보낸 224×224 SVG
 import calendarIcon from '../assets/photo/tile-calendar.svg';
@@ -25,6 +25,7 @@ import { PinIcon, StatusPopup, TogetherDatePopup } from './HelpTogetherScreen';
 import { pageWindow } from '../kiosk/market/marketLine';
 import HelpPress from './HelpPress';
 import HelpResultReport from './HelpResultReport';
+import MyPumasiDetail from './MyPumasiDetail';
 import NoticeShell from './NoticeShell';
 import SaveFailedPopup from './SaveFailedPopup';
 
@@ -301,22 +302,39 @@ function MineScreen({ fontSizeMode, onToggleFontSize }) {
   // 왜: 내 품앗이는 버튼으로만 쓴다(11/15 PM 확정 C안). 들어오면 안내 한 줄을 한 번만 읽는다.
   //     팝업(취소 확인·실패·결과 알리기)이 떠 있으면 그 멘트가 먼저다. 팝업이 닫힌 뒤 아직 못 읽었으면 그때 한 번 읽는다
   const entry = useEntryGuide(BUTTON_ONLY_LINE);
-  const popupUp = Boolean(confirmItem || errorKind || failed || saveFail || reportAsk);
+  // 왜(11/19): 카드를 누르면 그 품앗이 상세 팝업(내 정보 신청 내역과 같은 팝업)을 띄운다. { kind: 'recruit'|'together', item }
+  const [detailItem, setDetailItem] = useState(null);
+  const detailBackRef = useRef(null);
+  // 왜: 상세 팝업은 row 가 바뀌면 다시 불러온다. 그릴 때마다 새 객체를 만들면 「불러오고 있어요」에서 멈춘다 → 한 번만 만든다.
+  const detailRow = useMemo(() => (detailItem?.kind === 'together' ? {
+    id: detailItem.item.application_id || '',
+    title: detailItem.item.task || '',
+    referenceDate: detailItem.item.work_date || '',
+  } : null), [detailItem]);
+  const popupUp = Boolean(confirmItem || errorKind || failed || saveFail || reportAsk || detailItem);
   useSpokenLines(!popupUp, [], { entry });
   // 다시 보낼 때 처음 보낸 취소를 그대로 쓴다.
   const pendingRef = useRef(null);
   const [reportItem, setReportItem] = useState(null);
-  // 결과 알리기가 열려 있는 동안 [뒤로]는 목록으로만 (kiosk/help/mineBack)
+  // 결과 알리기·상세 팝업이 열려 있는 동안 [뒤로]는 목록으로만 (kiosk/help/mineBack)
   useEffect(() => {
-    setMineReportOpen(Boolean(reportItem));
-    if (!reportItem) return undefined;
-    const back = () => setReportItem(null);
+    const open = Boolean(reportItem || detailItem);
+    setMineReportOpen(open);
+    if (!open) return undefined;
+    // 상세 팝업은 안의 확인 팝업부터 한 단계씩 닫는다(backRef). 결과 알리기는 목록으로.
+    const back = () => {
+      if (detailItem) {
+        if (!detailBackRef.current?.()) setDetailItem(null);
+        return;
+      }
+      setReportItem(null);
+    };
     window.addEventListener('kiosk-mine-report-back', back);
     return () => {
       window.removeEventListener('kiosk-mine-report-back', back);
       setMineReportOpen(false);
     };
-  }, [reportItem]);
+  }, [reportItem, detailItem]);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -485,7 +503,7 @@ function MineScreen({ fontSizeMode, onToggleFontSize }) {
     );
   }
 
-  const switchTab = (next) => { setTab(next); setMinePage(0); setCancelDone(null); };
+  const switchTab = (next) => { setTab(next); setMinePage(0); setCancelDone(null); setDetailItem(null); };
 
   return (
     <NoticeShell
@@ -497,6 +515,21 @@ function MineScreen({ fontSizeMode, onToggleFontSize }) {
       onToggleFontSize={onToggleFontSize}
       overlay={(
         <>
+          {/* 11/19 카드를 누르면 품앗이 상세 — 내 정보 > 내 신청 내역 [상세 내역]과 같은 팝업(S-35h1) */}
+          {detailItem ? (
+            <MyPumasiDetail
+              row={detailRow}
+              recruitId={detailItem.kind === 'recruit' ? detailItem.item.help_request_id : null}
+              backRef={detailBackRef}
+              onClose={() => setDetailItem(null)}
+              onCancelled={() => {
+                // 상세에서 신청을 취소하면 목록 아래 띠로 알리고 목록을 다시 받는다(목록 [신청 취소]와 같은 결과)
+                setCancelDone({ ...detailItem.item, kind: 'apply' });
+                setDetailItem(null);
+                setReloadKey((key) => key + 1);
+              }}
+            />
+          ) : null}
           {/* S-18-C_N4 신청을 취소할까요? — 저장 확인 팝업이 떠 있는 동안은 숨긴다 */}
           {confirmItem && !saveFail ? (
             <StatusPopup
@@ -558,6 +591,7 @@ function MineScreen({ fontSizeMode, onToggleFontSize }) {
               <MineCard
                 key={item.help_request_id}
                 item={item}
+                onOpen={() => setDetailItem({ kind: 'recruit', item })}
                 action={card.go ? { label: card.label, onActivate: () => setReportItem({ item, correcting: card.kind === 'correct' }) } : null}
                 state={card.go ? '' : card.label}
                 until={card.until}
@@ -569,6 +603,7 @@ function MineScreen({ fontSizeMode, onToggleFontSize }) {
               <MineCard
                 key={item.application_id || item.help_request_id}
                 item={item}
+                onOpen={() => setDetailItem({ kind: 'together', item })}
                 action={copy.cancel ? { label: '신청 취소', light: true, onActivate: () => setConfirmItem({ ...item, kind: 'apply' }) } : null}
                 state={copy.cancel ? '' : copy.badge}
                 until={copy.until}
@@ -604,23 +639,34 @@ function MineScreen({ fontSizeMode, onToggleFontSize }) {
 }
 
 // 일 카드 888×240 (Figma ⑦ S-18c) — 날짜 칸 180×208 · 할 일 52 · 장소 38 · 오른쪽 버튼 236×100 또는 상태 알약
-// 왜: 함께하기 목록 카드(TogetherCard)와 같은 결. 카드 전체가 아니라 오른쪽 버튼만 누른다(할 일이 둘 이상일 수 있어서).
-function MineCard({ item, action, state, until }) {
+// 왜: 함께하기 목록 카드(TogetherCard)와 같은 결. 오른쪽 버튼(결과 알리기·고치기·신청 취소)은 따로 누른다.
+// 11/19: 왼쪽(날짜·할 일·장소)을 누르면 그 품앗이 상세가 열린다 — 예전엔 눌러도 아무 일이 없었다.
+function MineCard({ item, action, state, until, onOpen }) {
   const day = String(item.work_date || '').slice(0, 10);
   const [, m, d] = day.split('-');
   const place = typeof item.place === 'string' ? item.place : '';
+  const label = [item.task, day ? dateWithWeekday(day) : '', place, state].filter(Boolean).join(', ');
+  const { pressed, handlers } = usePressFeedback(onOpen);
   return (
     <li className="mine-item">
-      <article className="mine-card" aria-label={[item.task, day ? dateWithWeekday(day) : '', place, state].filter(Boolean).join(', ')}>
-        <span className="tg-big-date mine-date" aria-hidden="true">
-          <span className="tg-big-date-month">{m ? `${Number(m)}월` : ''}</span>
-          <span className="tg-big-date-day">{d ? Number(d) : ''}</span>
-          <span className="tg-big-date-week">{day ? weekdayFromIso(day) : ''}</span>
-        </span>
-        <span className="mine-copy">
-          <AccessibleText as="span" className="mine-task">{item.task}</AccessibleText>
-          {place ? <span className="tg-big-place mine-place"><PinIcon /><AccessibleText as="span">{place}</AccessibleText></span> : null}
-        </span>
+      <article className="mine-card">
+        <button
+          type="button"
+          className={`mine-open${pressed ? ' is-pressed' : ''}`}
+          aria-label={`${label}, 자세히 보기`}
+          disabled={!onOpen}
+          {...handlers}
+        >
+          <span className="tg-big-date mine-date" aria-hidden="true">
+            <span className="tg-big-date-month">{m ? `${Number(m)}월` : ''}</span>
+            <span className="tg-big-date-day">{d ? Number(d) : ''}</span>
+            <span className="tg-big-date-week">{day ? weekdayFromIso(day) : ''}</span>
+          </span>
+          <span className="mine-copy">
+            <AccessibleText as="span" className="mine-task">{item.task}</AccessibleText>
+            {place ? <span className="tg-big-place mine-place"><PinIcon /><AccessibleText as="span">{place}</AccessibleText></span> : null}
+          </span>
+        </button>
         <span className={`mine-side${until ? ' has-until' : ''}`}>
           {action ? (
             <HelpPress className={`tg-btn mine-go${action.light ? ' is-light' : ''}`} label={action.label} onActivate={action.onActivate} />

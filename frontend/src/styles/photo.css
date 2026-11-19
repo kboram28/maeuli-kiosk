@@ -8631,3 +8631,78 @@ body[data-ending='1'] * { pointer-events: none !important; }
 .photo-shell:has(.side-menu.is-open):has(.common-ui-layer.allow-menu):not(:has(.common-ui-layer:not(.allow-menu))):not(:has(.allow-menu .mk-notice-layer, .allow-menu .market-cart-ask)) .side-menu {
   z-index: 10; /* 왜: 공통 팝업 틀(7)·[메뉴]·[뒤로] 줄(9)보다 위 — 장바구니에서 메뉴가 보이는 모습과 같게 */
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   11/19 내 품앗이(E-10) 카드 누르면 상세 — 카드 왼쪽(날짜·할 일·장소)이 버튼
+   왜: 「내가 모집한 일」「내가 함께할 일」 카드를 눌러도 아무 일이 없었다(동윤 11/19 지적).
+   함께하기 목록 카드(tg-big-card)처럼 눌리는 카드라서 같은 그림자를 준다. 오른쪽 버튼은 따로 눌린다.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.mine-card { box-shadow: 0 7px 10px rgba(0, 0, 0, 0.12); }
+.mine-open {
+  display: flex; flex: 1 1 auto; align-items: center; gap: 28px; min-width: 0; height: 100%;
+  margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.mine-open.is-pressed { transform: translateY(4px); }
+.mine-open:disabled { cursor: default; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   11/19 내 정보 > 내 신청 내역 큰글씨 (S-35h·S-35i·S-35j 큰글씨) — .my-hist.is-big
+   왜: 함께하기·내 품앗이·공동구매가 모두 큰글씨로 바뀌었는데 신청 내역만 28~36 글씨로 남아 있었다(동윤 11/19 지적).
+   자리(화면 기준): 흰 박스 56,437 · 952×300 / 탭 64,753 · 952×104 / 목록 64,873 · 952×620(줄 196 ×3 · 사이 16) /
+   쪽 넘김 96,1509 · 888×110. [메뉴](y1640)와 겹치지 않는다. 스크롤 없음.
+   ═══════════════════════════════════════════════════════════════════════════ */
+/* 흰 박스 — 높이 445 → 300, 글자 키움 */
+.my-hist.is-big .my-next { height: 300px; padding: 24px 32px; }
+.photo-shell .my-hist.is-big .my-next-kicker { font-size: 34px; line-height: 44px; }
+.photo-shell .my-hist.is-big .my-next-guide { margin-top: 8px; font-size: 30px; line-height: 40px; }
+.photo-shell .my-hist.is-big .my-next-title { margin-top: 20px; overflow: hidden; font-size: 52px; line-height: 64px; text-overflow: ellipsis; white-space: nowrap; }
+.photo-shell .my-hist.is-big .my-next-when { margin-top: 8px; font-size: 40px; font-weight: var(--fw-bold); line-height: 50px; }
+/* 공동구매 탭 박스 — 방문일 44 · 총 예상 내역 40 · 금액 34 · 안내 30 */
+.photo-shell .my-hist.is-big .my-next--market .my-next-when { margin-top: 0; font-size: 44px; line-height: 56px; }
+.photo-shell .my-hist.is-big .my-next--market .my-next-title { margin-top: 12px; font-size: 40px; line-height: 52px; }
+.photo-shell .my-hist.is-big .my-next--market .my-next-guide { margin-top: 10px; font-size: 34px; line-height: 46px; }
+.photo-shell .my-hist.is-big .my-next--market .my-next-note { margin-top: 8px; font-size: 30px; line-height: 40px; }
+/* 탭 — 자리만 위로(박스가 줄어서) · 글자 38. 탭은 평평하게 둔다(버튼 입체 규칙에서 뺀 것) */
+.my-hist.is-big .my-filter { top: 493px; }
+.my-hist.is-big .my-filter button { font-size: 38px; }
+.photo-shell .my-hist.is-big .my-filter .accessible-text { font-size: 38px; }
+/* 목록 — 줄 196 ×3 · 사이 16 */
+.my-hist.is-big .my-hist-list { top: 613px; gap: 16px; height: 620px; }
+.photo-shell .my-hist.is-big .my-hist-list > .my-empty { font-size: 44px; line-height: 64px; }
+.my-hist.is-big .my-hist-row {
+  box-sizing: border-box; gap: 20px; height: 196px; padding: 16px 20px 16px 16px;
+  border: 2px solid #cfd5cf; border-radius: 28px; background: #f7f4f1;
+}
+/* 날짜 칸 150×164 — 월 30 · 일 76 · 요일 30 (함께하기·내 품앗이 날짜 칸과 같은 청록) */
+.my-hist.is-big .my-hist-date { flex: 0 0 150px; height: 164px; }
+.my-hist.is-big .my-hist-date .tg-big-date-month,
+.my-hist.is-big .my-hist-date .tg-big-date-week { font-size: 30px; line-height: 38px; }
+.my-hist.is-big .my-hist-date .tg-big-date-day { font-size: 76px; line-height: 88px; }
+/* 분류·상태 칩 — 한 줄에 나란히 · 26 */
+.my-hist-tags { display: flex; gap: 10px; margin-bottom: 6px; }
+.my-hist.is-big .my-hist-kind,
+.my-hist.is-big .my-hist-state { height: 44px; padding: 0 16px; border-radius: 22px; font-size: 26px; line-height: 34px; }
+.my-hist.is-big .my-hist-state { border: 2px solid #064b57; }
+.photo-shell .my-hist.is-big .my-hist-kind .accessible-text,
+.photo-shell .my-hist.is-big .my-hist-state .accessible-text { font-size: 26px; }
+/* 제목 46 · 일정 34 */
+.photo-shell .my-hist.is-big .my-hist-copy strong { color: #1b3529; font-size: 46px; line-height: 58px; }
+.photo-shell .my-hist.is-big .my-hist-copy > span:not(.my-hist-tags) { color: #1b3529; font-size: 34px; line-height: 44px; }
+/* [상세 내역] 208×96 · 36 — 입체(아래 그림자 8 · 누르면 4 내려감, 공통 버튼 규칙과 같은 값) */
+.my-hist.is-big .my-hist-detail {
+  box-sizing: border-box; width: 208px; height: 96px; padding: 0 8px;
+  border: 2px solid #064b57; border-radius: 28px; background: #064b57; color: #fff;
+  font-size: 36px; box-shadow: 0 8px 0 rgba(27, 53, 41, 0.35);
+}
+.photo-shell .my-hist.is-big .my-hist-detail .accessible-text { color: #fff; font-size: 36px; }
+.my-hist.is-big .my-hist-detail.is-pressed { transform: translateY(4px); box-shadow: 0 4px 0 rgba(27, 53, 41, 0.35); }
+.my-hist.is-big .my-hist-detail:disabled { border-color: #c9cfc9; background: #e9ece8; color: #8a948d; box-shadow: none; opacity: 1; }
+.photo-shell .my-hist.is-big .my-hist-detail:disabled .accessible-text { color: #8a948d; }
+/* 쪽 넘김 — 화면 96,1509 · [이전]·[다음] 300×110 · 1/2쪽 44 */
+.idle-shell .my-hist.is-big .photo-notice-pager { top: 1249px; height: 110px; }
+.idle-shell .my-hist.is-big .photo-notice-page { height: 110px; font-size: 44px; }
+.idle-shell .my-hist.is-big .photo-notice-page-label { font-size: 44px; }
+.photo-shell .my-hist.is-big .my-hist-kind,
+.photo-shell .my-hist.is-big .my-hist-kind .accessible-text { color: #fff; }
+.photo-shell .my-hist.is-big .my-hist-state,
+.photo-shell .my-hist.is-big .my-hist-state .accessible-text { color: #064b57; }
