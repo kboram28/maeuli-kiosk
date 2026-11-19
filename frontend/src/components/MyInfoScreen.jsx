@@ -3,7 +3,7 @@ import AccessibleText from '../AccessibleText';
 import { ApiError } from '../api/client';
 import { categoryValueChip, deleteFaceRegistration, getMyHelpBalance, getMyMarketRequests, getMyProfile, removeWelfareInterest } from '../api/kiosk';
 import { reopenIdentity } from '../guestAccess';
-import { toKoreanDate, weekdayShort } from '../helpFormat';
+import { toKoreanDate, weekdayFromIso, weekdayShort } from '../helpFormat';
 import { FACE_ON } from '../kiosk/face/faceConfig';
 import { loadMyApplicationBundle } from '../kiosk/face/myApplications';
 import { applicationCounts, filterRows, formatWon, marketVisitBox, nearestUpcoming, WHEN_SUFFIX } from '../kiosk/face/myApplicationRows';
@@ -35,7 +35,8 @@ const TABS = [
   { id: 'EQUIPMENT', label: '농기계' },
 ];
 
-const HISTORY_PAGE = 4;
+// 왜(11/19 큰글씨): 줄이 112 → 196 으로 커져 한 쪽에 3줄 (내 품앗이·함께하기 큰글씨와 같은 장수)
+const HISTORY_PAGE = 3;
 const WELFARE_PAGE = 2;
 // 왜: 방문 본문 1136에서 위아래 32를 빼면 1072. 품목 카드 178에 간격 32를 더하면 210, 쪽 넘김 128. 4장=968이라 들어가고 5장=1178이라 넘친다.
 const VISIT_PAGE_SIZE = 4;
@@ -116,17 +117,37 @@ function lineAmount(line) {
   return [line.unit, qty].filter(Boolean).join(' · ');
 }
 
+// 공동구매 줄은 제목이 방문일이라 날짜 칸과 겹친다 → 큰글씨에서는 첫 물건 이름 + 「외 n가지」로 보여 준다.
+function marketRowTitle(row) {
+  const items = row.items || [];
+  if (items.length === 0) return '공동구매 주문';
+  const first = items[0]?.name || '주문 품목';
+  return items.length > 1 ? `${first} 외 ${items.length - 1}가지` : first;
+}
+
+// 11/19 큰글씨 (Figma S-35h 큰글씨 · 내 품앗이 E-10 카드와 같은 결)
+// 줄 952×196 — 날짜 칸 150×164(월·일·요일) · 분류·상태 칩 26 · 제목 46 · 일정 34 · [상세 내역] 208×96 입체
 function HistoryRow({ row, onOpen }) {
   // 왜: 품앗이·공동구매만 상세 팝업을 연다. 농기계는 상세가 없어 버튼을 비활성으로 둔다.
   const canOpen = (row.category === 'MARKET' || row.category === 'PUMASI') && onOpen;
+  const day = String(row.referenceDate || '').slice(0, 10);
+  const [, m, d] = day.includes('-') ? day.split('-') : [];
+  const title = row.category === 'MARKET' ? marketRowTitle(row) : row.title;
   return (
     <article className="my-hist-row">
-      <AccessibleText as="span" className="my-hist-kind">{CHIP[row.category]}</AccessibleText>
+      <span className="tg-big-date my-hist-date" aria-hidden="true">
+        <span className="tg-big-date-month">{m ? `${Number(m)}월` : ''}</span>
+        <span className="tg-big-date-day">{d ? Number(d) : '–'}</span>
+        <span className="tg-big-date-week">{d ? weekdayFromIso(day) : ''}</span>
+      </span>
       <span className="my-hist-copy">
-        <AccessibleText as="strong">{row.title}</AccessibleText>
+        <span className="my-hist-tags">
+          <AccessibleText as="span" className="my-hist-kind">{CHIP[row.category]}</AccessibleText>
+          {row.statusLabel ? <AccessibleText as="span" className="my-hist-state">{row.statusLabel}</AccessibleText> : null}
+        </span>
+        <AccessibleText as="strong">{title}</AccessibleText>
         {whenLine(row) ? <AccessibleText as="span">{whenLine(row)}</AccessibleText> : null}
       </span>
-      {row.statusLabel ? <AccessibleText as="span" className="my-hist-state">{row.statusLabel}</AccessibleText> : null}
       <HelpPress className="my-hist-detail" label="상세 내역" disabled={!canOpen} onActivate={canOpen ? onOpen : undefined} />
     </article>
   );
@@ -623,7 +644,8 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
 
       {panel === 'history' ? (
         // S-35h 1382:8418 · S-35i 1382:8499 · S-35j 1382:8550. 예시 줄(할 일·모이는 곳·준비물)은 만들지 않는다.
-        <section className="my-hist" aria-label="내 신청 내역">
+        // 11/19 큰글씨: is-big — 흰 박스 300 · 탭 글자 38 · 줄 196 한 쪽 3줄 · 쪽 넘김 110
+        <section className="my-hist is-big" aria-label="내 신청 내역">
           <AccessibleText as="h1" className="my-hist-title">내 신청 내역</AccessibleText>
           <AccessibleText className="my-hist-guide">신청한 내용과 진행 상태를 확인해요.</AccessibleText>
           {rows ? (
@@ -640,7 +662,8 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
                 <>
                   <AccessibleText className="my-next-kicker">가장 가까운 일</AccessibleText>
                   <AccessibleText className="my-next-guide">가장 가까운 날짜의 신청을 먼저 보여드려요.</AccessibleText>
-                  <AccessibleText as="strong" className="my-next-title">{nearest.title}</AccessibleText>
+                  {/* 왜(11/19): 공동구매 줄 제목은 방문일이라 아래 일정 줄과 같은 글이 두 번 보였다 → 물건 이름으로 */}
+                  <AccessibleText as="strong" className="my-next-title">{nearest.category === 'MARKET' ? marketRowTitle(nearest) : nearest.title}</AccessibleText>
                   {whenLine(nearest) ? <AccessibleText className="my-next-when">{whenLine(nearest)}</AccessibleText> : null}
                 </>
               ) : (

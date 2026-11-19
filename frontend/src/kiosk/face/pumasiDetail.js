@@ -47,6 +47,16 @@ export function pumasiDetailLines(detail, application) {
   return lines;
 }
 
+// 왜(11/19): 내 품앗이(E-10) 「내가 모집한 일」 카드를 누르면 같은 상세 팝업을 연다.
+// 내가 모집한 일에는 내 지원 상태가 없으므로, 상태 줄은 모집 상태(모집 중·완료 등)로 채운다.
+export function pumasiRecruitLines(detail) {
+  const lines = pumasiDetailLines(detail, null).filter((line) => line.key !== 'status');
+  const status = detail?.status?.label || '';
+  const code = String(detail?.status?.code || '');
+  if (status) lines.push({ key: 'status', label: '상태', value: status, past: code !== 'RECRUITING' && code !== 'FULL' });
+  return lines;
+}
+
 export function pumasiCancelNote(application, detail, now = new Date()) {
   const item = {
     status: application?.status || detail?.my_application_status,
