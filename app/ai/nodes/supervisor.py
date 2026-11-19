@@ -9,6 +9,7 @@ from app.ai.state import AppState
 from app.ai.llm import model
 
 from app.ai.keywords import PUMASI_REQUEST_SCREENS
+from app.ai.prompts.prompts_supervisor import SUPERVISOR_SYSTEM
 from app.ai.nodes.market import pause_market_order, is_market_reorder  # [AI 추가] 260929, 261105
 from app.ai.services.notice_service import notice_on_screen, source_on_screen, welfare_on_screen, welfare_detail_on_screen  # [AI 추가] 261029 [AI 수정] 261110 공지·복지 목록 화면 [AI 수정] 261116 복지 상세 화면
 from app.ai.nodes.kiosk_control import is_paged_screen  # [AI 추가] 261110 페이지가 있는 화면인지
@@ -151,34 +152,6 @@ SUPERVISOR_ROUTE_CHOICE_NO_PAGES = Choice(
     instructions=SUPERVISOR_ROUTE_INSTRUCTIONS,
     criteria={k: v for k, v in SUPERVISOR_ROUTE_CRITERIA.items() if k not in PAGE_ROUTES},
 )
-
-# [AI 수정] 260927, 260928, 260929
-SUPERVISOR_SYSTEM = '''
-너는 농촌 고령자용 AI 키오스크의 감독관 에이전트다.
-
-현재 테스트에서 활성화된 전문 에이전트는 village_info 하나다.
-
-라우팅 규칙:
-- 회원가입, 본인 등록 요청 -> signup
-  예: 회원가입할래, 나 등록해줘
-- 로그인, 본인 확인 요청 -> login
-  예: 로그인할래, 본인 확인할게, 내 이름으로 들어갈래, 회원으로 할래
-- 마을 소식, 공지, 복지, 행사, 건강검진, 지원금, 공동수거 등 마을정보 관련 요청 -> village_info
-- 이동장터, 장보기, 물건 주문, 주문 내역 확인, 주문한 물건 취소, 장터 방문 일정 등 장터 관련 요청 -> market
-- 품앗이, 일손 돕기, 도움 요청, 품앗이 참여, 품앗이 목록 조회 등 품앗이 관련 요청 -> pumasi
-- "내가 지원한 거", "지원한 일 취소", "지원 내역"처럼 본인이 일손을 돕겠다고 지원한 것에 대한 요청 -> pumasi
-  (지원금·복지 지원 제도를 묻는 것은 village_info)
-- 품앗이 기능을 쓰는 중에 "장소가 마을회관인 것만 보여줘", "25일 거만", "이번 주 걸로"처럼
-  장소·날짜·기간 조건으로 목록을 추려 달라는 요청 -> pumasi  (마을회관 같은 장소 이름이 나와도 village_info 가 아니다)
-- 마을 소식(공지)을 보는 중에 "복지 관련된 것만", "지난주에 올라온 거", "10일부터 20일까지"처럼
-  키워드·분류·날짜 조건으로 공지 목록을 추려 달라는 요청 -> village_info
-- 장터에서 "라면 있어?", "세제 종류만 보여줘"처럼 파는 상품을 찾거나 추려 달라는 요청 -> market
-- 대화를 끝내려는 요청 -> exit_check
-- 그 밖의 요청 -> other
-
-종료 표현은 정확히 같은 문장일 필요가 없다.
-예: 그만하자, 끝, 됐어, 수고혀, 이제 갈란다, 이제 가볼게 등.
-'''
 
 # 사용자의 답을 기다리는 단계 (이때 "됐어", "아니" 같은 말은 종료가 아니라 질문에 대한 답이다) [AI 추가] 260928
 WAITING_ACTIONS = {
