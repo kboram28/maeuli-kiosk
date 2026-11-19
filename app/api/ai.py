@@ -123,7 +123,7 @@ ACTION_SCREEN_MAP = {  # 요약: 어떤 action 일 때 어느 화면으로 이�
     # [백엔드 추가] 261008 — 지원할 품앗이를 하나로 정하고 "지원하시겠어요?" 확인 질문을 하는 시점
     # (selected_pumasi 로 어떤 품앗이인지 이미 정해진 상태)에는 상세 화면(E-07)으로 보낼 수 있음.
     # 프론트 요청(frontend_ver2 fa78538)에 맞춰 help_request_id 도 같이 내려준다.
-    "pumasi_apply_confirm": "E-07",
+    "pumasi_apply_confirm": "E-08",  # [AI 수정] 261119 E-07 -> E-08
     
     # 품앗이 — 지원 취소(260928). 목록·취소 완료 모두 "내 품앗이"(E-10)에서 그대로 보인다.
     "pumasi_cancel_selection": "E-10",  # PUMASI_CANCEL_LIST -> pumasi_cancel_selection
@@ -196,6 +196,15 @@ ACTION_NEXT_ACTION_MAP = {
     "market_confirm": "confirm_draft",
     "pumasi_request_confirm": "confirm_draft",  # [AI 추가] 261030
     "END_SESSION": "end_confirm",
+}
+
+# [AI 추가] 261119 (FE 요청) 응/아니 대답을 위한 action 묶음
+# pumasi_apply_conflict_confirm 은 넣지 않는다: 「1. 기존 / 2. 새 품앗이 … 어느 품앗이에 참여하시겠어요?」처럼 둘 중 하나를 고르는 질문이라 「응」으로 답할 수 없다
+YES_NO_ACTIONS = {
+    "pumasi_apply_confirm",
+    "pumasi_request_confirm", "pumasi_cancel_confirm",
+    "market_confirm", "market_cancel_confirm", "market_edit_confirm",
+    "info_change_confirm", "feedback_confirm",
 }
 
 
@@ -381,6 +390,10 @@ class AIChatOut(BaseModel):
     # 값이 있으면 프론트가 이 화면 코드로 이동해도 좋다(그 화면이 필요한 데이터는 자기가 알아서 다시 불러온다).
     # null이면 화면은 그대로 두고 응답 문장·소리만 보여 주면 된다.
     screen: str | None = None
+    # [AI 추가] 261119 (FE 요청)
+    # true 면 AI 가 「응/아니」 대답을 기다리는 확인 질문을 한 것 (지원·모집 등록·주문·취소 확인 등, YES_NO_ACTIONS).
+    # Front 는 이때 짧은 대답을 키워드창 없이 바로 보낼 수 있다. action 이름 목록을 Front 가 따로 들고 있지 않게 하려는 표시
+    awaiting_answer: bool = False
     # [백엔드 추가]
     # screen이 E-05/E-09/D-05(완료 화면)일 때, 방금 실제로 저장된 건의 번호.
     # 그 외에는 null. 완료 화면이 이 번호로 바로 조회하면 된다.
@@ -753,6 +766,10 @@ async def chat(
 
     # [백엔드 추가] 대화를 끝내는 응답이면 화면 이동도 종료 확인으로 맞춘다
     screen = "F-03" if should_end else ACTION_SCREEN_MAP.get(action)
+
+    # 대화를 끝내는 응답이 아니고, action 이 응/아니 확인 질문(YES_NO_ACTIONS)이면 true
+    # (고르는 단계 *_selection, 모집 내용 묻기 PUMASI_REQUEST_COLLECTING 은 자유 대답이라 넣지 않는다)
+    awaiting_answer = (not should_end) and action in YES_NO_ACTIONS  # [AI 추가] 261119 (FE 요청)
     
     # [AI 추가] 261116 FE 회신(261110) — 공지 키워드 검색 결과(0건 [] 포함)면 출처가 있든 없든(C-01·C-06·C-07 대신) 검색 결과 화면 C-08
     if action in NOTICE_LIST_ACTIONS and searched_ids is not None:
@@ -854,6 +871,7 @@ async def chat(
         should_end=should_end,
         action=CLIENT_ACTION_ALIAS.get(action, action),  # [AI 추가] 260929  [AI 수정] 261030 # pumasi_request_confirm로 교체 제안
         next_action=next_action,  # [백엔드 추가] 261013
+        awaiting_answer=awaiting_answer,  # [AI 추가] 261119
         is_member=member,
         audio=audio,
         screen=screen,
