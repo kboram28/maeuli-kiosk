@@ -149,6 +149,11 @@ def time_range_words(start, end) -> str:  # "오전 10시 ~ 오전 11시", 자�
     next_day = b < a and b != 0  # 끝이 딱 자정이면 그날 「밤 12시」로 끝난다
     return f"{clock_words(start)} ~ {'다음 날 ' if next_day else ''}{clock_words(end)}"
 
+def pumasi_time_words(item: dict) -> str:  # [AI 추가] 261120 FE 확인 부탁 3번: 품앗이 한 건의 시간을 화면과 같게 읽는다
+    """시작·끝 시각이 있으면 「오전 7시 ~ 오후 6시」, 없으면(옛 모집 글·모의 데이터) time_slot 이름표(오전/오후/종일)."""
+    return (time_range_words(item.get("start_time"), item.get("end_time"))
+            or (item.get("time_slot") or {}).get("label", ""))
+
 NIGHT_START_MINUTES = 18 * 60  # 다음 날로 넘기는 일은 저녁 6시 이후에 시작할 때만 (Front isValidRange)
 def valid_time_range(start: str, end: str) -> bool:  # 같으면 안 되고, 다음 날로 넘기면 저녁 6시 이후 시작 (Front isValidRange)
     a, b = clock_minutes(start), clock_minutes(end)

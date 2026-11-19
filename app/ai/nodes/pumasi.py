@@ -25,6 +25,7 @@ from app.ai.services.korean_time import (
     REQUEST_TIME_SLOTS, REQUEST_TIME_SLOT_RE, TIME_SLOT_LABELS,
     clock_minutes, clock_text, convert_to_24hour, time_slot_for_range, valid_time_range,
     take_time_answer,  # [AI 추가] 261112
+    pumasi_time_words,  # [AI 추가] 261120 목록·지원·취소 문장의 시간을 화면과 같게
     CLOCK_RE, clock_parts, resolve_request_times, period_question, period_retry_notice,  # [AI 추가] 261113 오전·오후 되묻기
 )
 from app.ai.services.pumasi_service import (
@@ -532,7 +533,7 @@ def pumasi_item_line(i: int, p: dict) -> str:  # 모집 목록 한 줄
     return (
         f'{i}. {p["task"]} / '
         f'{p["work_date"]} / '
-        f'{p["time_slot"]["label"]} / '
+        f'{pumasi_time_words(p)} / '  # [AI 수정] 261120 p["time_slot"]["label"] -> pumasi_time_words(p)
         f'{p["place"]} / '
         f'{p["applied_count"]}/{p["headcount"]}명 / '
         f'{p["request_status"]["label"]}'
@@ -655,7 +656,7 @@ def my_application_list_response(state: AppState, text: str) -> dict:  # 내 지
             lines.append(
                 f'{i}. {application["task"]} / '
                 f'{application["work_date"]} / '
-                f'{application["time_slot"]["label"]} / '
+                f'{pumasi_time_words(application)} / '  # [AI 수정] 261120 application["time_slot"]["label"] -> pumasi_time_words(application)
                 f'{application["place"]} / '
                 f'{(application.get("status") or {}).get("label", "")}'  # [AI 수정] 261008 지원 완료 / 지원 취소
             )
@@ -700,7 +701,7 @@ def my_request_list_response(state: AppState, text: str) -> dict:  # 내가 모�
             lines.append(
                 f'{i}. {request["task"]} / '
                 f'{request["work_date"]} / '
-                f'{(request.get("time_slot") or {}).get("label", "")} / '
+                f'{pumasi_time_words(request)} / '  # [AI 수정] 261120 (request.get("time_slot") or {}).get("label", "") -> pumasi_time_words(request) 
                 f'{request.get("place", "")} / '
                 f'{request.get("applied_count", 0)}/{request.get("headcount", 0)}명 / '
                 f'{status.get("label", "")}'
@@ -840,7 +841,7 @@ def pumasi_apply_node(state: AppState):
     # LLM에게 비교할 품앗이 목록 제공
     task_list = "\n".join(  # [AI 수정] 260928
         f"- {item['help_request_id']}: {item['task']} / {item['work_date']} / "
-        f"{item['time_slot']['label']} / {item['place']} "
+        f"{pumasi_time_words(item)} / {item['place']} "  # [AI 수정] 261120 item['time_slot']['label']} -> pumasi_time_words(item)
         f"(상태: {item['request_status']['code']})"
         for item in all_list
     )
@@ -934,7 +935,7 @@ def apply_list_response(available_list: list[dict], list_filter: Optional[Pumasi
         lines.append(  # 공개된 작업의 날짜·장소·내용·현황
             f"{i}. {item['task']} / "
             f"{item['work_date']} / "
-            f"{item['time_slot']['label']} / "
+            f"{pumasi_time_words(item)} / "
             f"{item['place']} / "
             f"남은 인원 {remaining}명"
         )
@@ -1102,7 +1103,7 @@ def confirm_pumasi_apply_node(state: AppState):  # 선택한 품앗이 확정 �
     response = (
         f"'{selected['task']}' 품앗이에 지원하시겠어요?\n"
         f"날짜: {selected['work_date']}\n"
-        f"시간: {selected['time_slot']['label']}\n"
+        f"시간: {pumasi_time_words(selected)}\n"  # [AI 수정] 261120 time_slot 이름표 -> 시작·끝 시각
         f"장소: {selected['place']}"
     )
 
@@ -2189,7 +2190,7 @@ def select_cancel_target(text: str, cancel_list: list[dict], selecting: bool = T
     # 5) 그래도 어느 항목인지 애매할 때만 GPT 의미 매칭
     task_list = "\n".join(
         f"{i}. {item['help_request_id']}: {item['task']} / {item['work_date']} / "
-        f"{item['time_slot']['label']} / {item['place']}"
+        f"{pumasi_time_words(item)} / {item['place']}"
         for i, item in enumerate(cancel_list, start=1)
     )
 
@@ -2287,7 +2288,7 @@ def pumasi_cancel_node(state: AppState):  # 취소할 품앗이 목록을 보여
         lines.append(
             f"{i}. {item['task']} / "
             f"{item['work_date']} / "
-            f"{item['time_slot']['label']} / "
+            f"{pumasi_time_words(item)} / "
             f"{item['place']}"
         )
     lines.append("어떤 품앗이 지원을 취소하시겠어요?")
@@ -2332,7 +2333,7 @@ def check_cancel_node(state: AppState):  # 선택한 품앗이 지원을 취소�
         "response": (
             f"'{selected['task']}' 품앗이 지원을 정말 취소할까요?\n"
             f"날짜: {selected['work_date']}\n"
-            f"시간: {selected['time_slot']['label']}\n"
+            f"시간: {pumasi_time_words(selected)}\n"  # [AI 수정] 261120 time_slot 이름표 -> 시작·끝 시각
             f"장소: {selected['place']}"
         ),
         "action": "pumasi_cancel_confirm",
