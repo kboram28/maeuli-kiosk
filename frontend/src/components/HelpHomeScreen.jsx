@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 // RUN008 타일 아이콘 — Figma 'Centered symbol / 224' 그대로 내보낸 224×224 SVG
-import calendarIcon from '../assets/photo/tile-calendar.svg';
+// 11/19: 달력보기 타일을 「내 품앗이」(E-10 입구)로 바꿈 — 달력 아이콘 대신 확인표 아이콘
+import mineIcon from '../assets/photo/tile-mine.svg';
 import handshakeIcon from '../assets/photo/tile-together.svg';
 import recruitIcon from '../assets/photo/tile-recruit.svg'; // 시안: 사람+플러스 (확성기 아님)
 import AccessibleText from '../AccessibleText';
@@ -14,14 +14,13 @@ import { clearHelpDraft } from '../draftGuard';
 import { goIfMember, isMember } from '../guestAccess';
 import { helpCancelErrorView } from '../kiosk/face/helpCancelError';
 import { canCancelHelp, canCorrectHelpResult, dateWithWeekday, helpCancelDeadline, helpTimeText, isPastWorkDate, toKoreanDate, toKstMonthDay, weekdayFromIso } from '../helpFormat';
-import { HELP_CREATED_KEY, HELP_DATE_KEY } from '../kioskSession';
+import { HELP_CREATED_KEY } from '../kioskSession';
 import { BUTTON_ONLY_LINE } from '../kiosk/ai/keywordConfig';
 import { useEntryGuide, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import { setMineReportOpen } from '../kiosk/help/mineBack';
 import usePressFeedback from '../usePressFeedback';
-import HelpCalendar, { marksFromRequests } from './HelpCalendar';
-import { PinIcon, StatusPopup, TogetherDatePopup } from './HelpTogetherScreen';
+import { PinIcon, StatusPopup } from './HelpTogetherScreen';
 import { pageWindow } from '../kiosk/market/marketLine';
 import HelpPress from './HelpPress';
 import HelpResultReport from './HelpResultReport';
@@ -52,24 +51,19 @@ function HelpTile({ label, caption, guestHint, icon, onActivate }) {
   );
 }
 
-export function HelpBoard({ onMine }) {
+export function HelpBoard() {
   const [items, setItems] = useState([]);
-  const [mine, setMine] = useState([]);
   const [failed, setFailed] = useState(false);
-  const [calendar, setCalendar] = useState(false);
   useSpokenLines(failed, ['품앗이를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.']);
 
   useEffect(() => {
     let alive = true;
+    // 왜(11/19): 달력보기를 뺐으므로 달력 표시용 내 지원 목록은 더 받지 않는다. 타일 숫자는 모집 목록만 쓴다.
     ensureSession()
-      .then(() => Promise.all([
-        getHelpRequests({ limit: 20, include_full: true }),
-        getMyHelpApplications({ limit: 20 }).catch(() => ({ items: [] })),
-      ]))
-      .then(([list, myList]) => {
+      .then(() => getHelpRequests({ limit: 20, include_full: true }))
+      .then((list) => {
         if (!alive) return;
         setItems(list?.items ?? []);
-        setMine((myList?.items ?? []).filter((item) => item.status?.code !== 'CANCELLED'));
         setFailed(false);
       })
       .catch(() => {
@@ -83,8 +77,6 @@ export function HelpBoard({ onMine }) {
   // 진행 중인 품앗이 — 다 찬 것(FULL)은 넣고, 마감·취소·완료는 뺀다.
   const active = items.filter((item) => !['CLOSED', 'CANCELLED', 'COMPLETED'].includes(item.status?.code));
   const applied = active.reduce((sum, item) => sum + (Number(item.applied_count) || 0), 0);
-  const mineIds = new Set(mine.map((item) => item.help_request_id));
-  const marks = marksFromRequests(items, mineIds);
 
   return (
     <>
@@ -103,26 +95,15 @@ export function HelpBoard({ onMine }) {
           icon={<TileIcon src={handshakeIcon} />}
           onActivate={() => goIfMember('E-06', { entry: 'help' })} // 취소하면 품앗이 홈
         />
+        {/* 11/19 동윤 결정: 달력보기 → 「내 품앗이 / 확인해요」. 내 품앗이(E-10)에 터치로 들어갈 입구가 없었다.
+            비회원은 다른 타일과 같이 본인 확인 뒤 E-10 으로 간다(goIfMember). */}
         <HelpTile
-          label="달력보기"
-          caption="날짜를 골라요"
-          icon={<TileIcon src={calendarIcon} />}
-          onActivate={() => setCalendar(true)}
+          label="내 품앗이"
+          caption="확인해요"
+          icon={<TileIcon src={mineIcon} />}
+          onActivate={() => goIfMember('E-10', { entry: 'help' })}
         />
       </div>
-      {/* 달력보기 → RUN090 날짜 고르기 팝업. 고르면 그날 함께하기 목록(RUN085)으로 간다 */}
-      {/* 카드(타일 칸) 안이 아니라 화면 전체(1080×1920) 기준으로 띄우려고 셸에 포털로 붙인다 */}
-      {calendar && document.querySelector('.photo-shell') ? createPortal(
-        <TogetherDatePopup
-          onPick={(iso) => {
-            setCalendar(false);
-            window.sessionStorage.setItem(HELP_DATE_KEY, iso);
-            goIfMember('E-06', { entry: 'help' });
-          }}
-          onClose={() => setCalendar(false)}
-        />,
-        document.querySelector('.photo-shell'),
-      ) : null}
     </>
   );
 }

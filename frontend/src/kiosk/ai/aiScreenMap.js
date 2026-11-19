@@ -15,6 +15,9 @@ export const AI_SCREEN_MAP = {
   'E-03a': { to: 'S-10c', member: true }, // 모집 5단계 인원 (11/09 6단계)
   'E-06': { to: 'S-14', member: false }, // 품앗이 지원 목록
   'E-07': { to: 'S-15', member: false }, // 품앗이 지원 상세
+  // 왜(11/19 PM B안): AI 「지원하시겠어요?」(pumasi_apply_confirm) 화면이 E-07 → E-08 로 바뀌었다(AI 반영).
+  // 실제 이동은 handleAiResponse openHelpDetail 이 action 으로 한다. 이 줄이 없으면 「표에 없는 화면」 경고만 뜬다.
+  'E-08': { to: 'S-16', member: true }, // 품앗이 지원 최종 확인
   'E-10': { to: 'S-18', member: true }, // 내 품앗이
   'E-09': { to: 'S-17', member: true, load: 'helpApplied', id: 'helpRequestId' }, // 지원 완료
   'E-05': { to: 'S-13', member: true, load: 'helpCreated', id: 'helpRequestId' }, // 모집 등록 완료

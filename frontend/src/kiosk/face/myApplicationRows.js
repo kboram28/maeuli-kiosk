@@ -85,7 +85,9 @@ export function marketGroupsFromApplications(items) {
     group.items = mergeCartLines(group.items);
   }
   for (const group of groups.values()) {
-    const labels = [...new Set(group.items.map((line) => line.statusLabel).filter(Boolean))];
+    // 왜(11/19 8002): 주민이 취소한 물건은 상세에서 안 보이는데(11/02 결정), 줄 상태가 그 물건 때문에 섞여 빈칸이 됐다 → 취소 물건은 빼고 본다.
+    const live = group.items.filter((line) => !isCancelledLine(line));
+    const labels = [...new Set((live.length ? live : group.items).map((line) => line.statusLabel).filter(Boolean))];
     group.statusLabel = labels.length === 1 ? labels[0] : '';
   }
   return [...groups.values()];
@@ -167,8 +169,9 @@ export function marketVisitBox(rows, visits, today) {
   const picked = upcoming || [...market].sort((a, b) => String(b.referenceDate).localeCompare(String(a.referenceDate)))[0];
   const day = String(picked?.referenceDate || '').slice(0, 10);
   const visit = (visits || []).find((item) => String(item?.visit_date || '').slice(0, 10) === day);
-  const fromVisit = (visit?.items || []).length;
-  const fromRow = (picked?.items || []).length;
+  // 왜(11/19 8002): 취소한 물건까지 세어 「총 주문 4건」인데 상세는 2가지였다 → 취소 물건은 세지 않는다(상세와 같게).
+  const fromVisit = (visit?.items || []).filter((item) => String(item?.status?.code || '').toUpperCase() !== 'CANCELLED').length;
+  const fromRow = (picked?.items || []).filter((line) => !isCancelledLine(line)).length;
   const total = visit?.expected_total;
   const rawAmount = total?.amount;
   const amount = typeof rawAmount === 'number' && (rawAmount > 0 || !total?.excluded_item_count) ? rawAmount : null;
@@ -206,8 +209,18 @@ export function nearestUpcoming(rows, today) {
  *     → 줄 제목에서는 개수를 떼고 이름만 쓴다.
  */
 export function marketRowTitle(row) {
-  const items = row?.items || [];
-  if (items.length === 0) return '공동구매 주문';
-  const first = String(items[0]?.name || '주문 품목').replace(/\s*[x×]\s*\d+$/i, '') || '주문 품목';
-  return items.length > 1 ? `${first} 외 ${items.length - 1}가지` : first;
+  // 왜(11/19 8002): 취소한 물건은 상세에서 안 보이므로 줄 제목의 「외 n가지」에서도 뺀다.
+  //   같은 물건이 「우유 x2」「우유 x1」처럼 두 줄로 와도 개수를 떼면 한 가지로 센다.
+  const all = row?.items || [];
+  const live = all.filter((line) => !isCancelledLine(line));
+  const names = [...new Set((live.length ? live : all)
+    .map((line) => String(line?.name || '').replace(/\s*[x×]\s*\d+$/i, '').trim())
+    .filter(Boolean))];
+  if (names.length === 0) return all.length ? '주문 품목' : '공동구매 주문';
+  return names.length > 1 ? `${names[0]} 외 ${names.length - 1}가지` : names[0];
+}
+
+/** 주민이 취소한 물건 줄인지 (상세·제목·건수에서 뺀다) */
+function isCancelledLine(line) {
+  return String(line?.statusCode || '').toUpperCase() === 'CANCELLED';
 }

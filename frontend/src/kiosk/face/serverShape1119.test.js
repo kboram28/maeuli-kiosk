@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { marketRowTitle, rowsFromApplications } from './myApplicationRows';
+import { marketRowTitle, marketVisitBox, rowsFromApplications } from './myApplicationRows';
 import { pumasiRecruitLines } from './pumasiDetail';
 
 // 11/19 서버 연결 확인 — 8001 실제 응답 모양 그대로 넣어 화면 줄이 맞게 나오는지 본다.
@@ -55,5 +55,37 @@ describe('서버 응답 모양 — 내 신청 내역 공동구매 줄 제목', (
   it('물건 하나면 이름만 · 없으면 「공동구매 주문」', () => {
     expect(marketRowTitle({ items: [{ name: '두부 x2' }] })).toBe('두부');
     expect(marketRowTitle({ items: [] })).toBe('공동구매 주문');
+  });
+});
+
+// 11/19 17:22 8002 시험에서 본 실제 모양: 11/20 방문 = 신라면 1(마트 전달) · 두부 1(마트 전달) · 우유 2(취소) · 우유 1(취소)
+describe('서버 응답 모양 — 취소한 물건이 섞인 공동구매 방문 (8002 11/19)', () => {
+  const mk = (id, title, code, label) => ({ category: 'MARKET', item_id: id, title, status: { code, label }, reference_date: '2026-11-20', created_at: '2026-11-18T01:00:00Z' });
+  const data = {
+    pumasi: [], equipment: [], welfare: [], total_count: 4,
+    market: [mk('A', '신라면 x1', 'SENT', '마트 전달'), mk('B', '두부 x1', 'SENT', '마트 전달'), mk('C', '우유 x2', 'CANCELLED', '취소'), mk('D', '우유 x1', 'CANCELLED', '취소')],
+  };
+  const visits = [{ visit_date: '2026-11-20', items: [
+    { product_name: '신라면', quantity: 1, status: { code: 'SENT' } }, { product_name: '두부', quantity: 1, status: { code: 'SENT' } },
+    { product_name: '우유', quantity: 2, status: { code: 'CANCELLED' } }, { product_name: '우유', quantity: 1, status: { code: 'CANCELLED' } },
+  ], expected_total: { amount: 6500 } }];
+
+  it('줄 제목은 취소 물건을 빼고 「신라면 외 1가지」 (상세 2가지와 같게)', () => {
+    const [row] = rowsFromApplications(data);
+    expect(marketRowTitle(row)).toBe('신라면 외 1가지');
+  });
+
+  it('줄 상태 칩은 취소 물건을 빼고 「마트 전달」', () => {
+    const [row] = rowsFromApplications(data);
+    expect(row.statusLabel).toBe('마트 전달');
+  });
+
+  it('공동구매 탭 박스 「총 주문 n건」도 취소 물건을 빼고 2건', () => {
+    const rows = rowsFromApplications(data);
+    expect(marketVisitBox(rows, visits, '2026-11-19').orderCount).toBe(2);
+  });
+
+  it('모두 취소된 방문이면 원래 이름으로 보여 준다(빈 제목 없음)', () => {
+    expect(marketRowTitle({ items: [{ name: '우유 x2', statusCode: 'CANCELLED' }] })).toBe('우유');
   });
 });
