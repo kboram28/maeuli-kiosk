@@ -227,7 +227,7 @@ def test_one_shot_order_then_confirm(kiosk):
 
 
 # CASE 6
-@NOT_BUILT_YET
+# [AI 수정] 261119 수량 대답을 규칙으로 받게 되어 NOT_BUILT_YET 을 뗐다. 다 담으면 확정 질문이 아니라 장바구니 안내(261028)
 def test_product_without_quantity_asks_quantity(kiosk):
     kiosk.order.results = [order(("계란", None))]
     out = kiosk.say("계란 살래", route="MARKET_PURCHASE")
@@ -235,9 +235,10 @@ def test_product_without_quantity_asks_quantity(kiosk):
     assert out["response"] == "계란은 몇 판 주문하시겠어요?"
     assert kiosk.api.cart == []
 
-    kiosk.order.results = [order(("계란", 2))]
-    out = kiosk.say("두 판", route="MARKET_PURCHASE")
-    assert out["action"] == "market_confirm"
+    out = kiosk.say("두 판")  # 라우팅 Jev·주문 추출 LLM 없이
+    assert [(l["product_name"], l["quantity"]) for l in kiosk.api.cart] == [("계란", 2)]
+    assert out["action"] == "OPEN_MARKET_CART"
+    assert kiosk.jev.calls == [] and kiosk.order.calls == 1
     assert [(l["product_name"], l["quantity"]) for l in kiosk.api.cart] == [("계란", 2)]
 
 
@@ -406,3 +407,53 @@ def test_cart_cleared_on_market_screen_keeps_market_flow(kiosk):  # D- 로 다�
     out = say_on_screen(kiosk, "장바구니 보여줘", "D-01", "followup", route="MARKET_CART")
     assert kiosk.jev.calls == ["route"]  # 장터 노드가 받았다
     assert out["active_flow"] == "market" and kiosk.api.submitted == 0
+
+
+# [AI 추가] 261119 「계란 줘」 -> 「계란은 몇 판?」 -> 「한 판」이 상품을 다시 묻지 않고 계란에 담긴다 (수량 대답을 기다린다)
+def cart_of(k):
+    return [(l["product_name"], l["quantity"]) for l in k.api.cart]
+
+def ask_egg_quantity(k):
+    k.order.results = [order(("계란", None))]
+    out = k.say("계란 줘", route="MARKET_PURCHASE")
+    assert out["response"] == "계란은 몇 판 주문하시겠어요?"
+    k.order.calls = 0
+
+@pytest.mark.parametrize("text", ["한 판", "한 판이요", "한 판 줘", "하나", "1"])
+def test_quantity_answer_goes_to_waiting_product(kiosk, text):
+    ask_egg_quantity(kiosk)
+    out = kiosk.say(text)  # 라우팅 Jev·주문 추출 LLM 을 부르면 실패한다
+    assert cart_of(kiosk) == [("계란", 1)]
+    assert out["action"] == "OPEN_MARKET_CART" and "어떤 물건" not in out["response"]
+    assert kiosk.jev.calls == [] and kiosk.order.calls == 0
+
+def test_quantity_answer_after_earlier_confirm_wait(kiosk):  # 「이대로 주문할까요?」를 기다리던 중에 「계란 줘」 -> 「한 판」
+    kiosk.order.results = [order(("우유", 1))]
+    kiosk.say("우유 한 팩 살래", route="MARKET_PURCHASE")
+    kiosk.order.results = [mk.MarketOrderInfo(wants_confirm=True)]
+    out = kiosk.say("주문할게", route="MARKET_PURCHASE")
+    assert out["action"] == "market_confirm"
+
+    kiosk.order.results = [order(("계란", None))]
+    out = kiosk.say("계란 줘", route="MARKET_PURCHASE", confirm="modify")
+    assert out["response"] == "계란은 몇 판 주문하시겠어요?"
+    kiosk.order.calls = 0
+
+    out = kiosk.say("한 판")
+    assert cart_of(kiosk) == [("우유", 1), ("계란", 1)]
+    assert kiosk.jev.calls == [] and kiosk.order.calls == 0 and kiosk.api.submitted == 0
+
+@pytest.mark.parametrize("text", ["우유도 한 팩 줘", "네"])
+def test_non_quantity_answer_still_uses_llm(kiosk, text):  # 수량만 한 말이 아니면 평소처럼 읽는다 (「네」는 수가 아니다)
+    ask_egg_quantity(kiosk)
+    kiosk.order.results = [order(("우유", 1))]
+    kiosk.say(text, route="MARKET_PURCHASE")
+    assert kiosk.order.calls == 1 and kiosk.jev.calls == ["route"]
+
+def test_two_waiting_products_leave_quantity_to_llm(kiosk):  # 「계란은 몇 판, 우유는 몇 팩?」에 「한 개」는 어느 것인지 모른다
+    kiosk.order.results = [order(("계란", None), ("우유", None))]
+    kiosk.say("계란이랑 우유 줘", route="MARKET_PURCHASE")
+    kiosk.order.calls = 0
+    kiosk.order.results = [mk.MarketOrderInfo(missing_product_quantity="한 개")]
+    out = kiosk.say("한 개", route="MARKET_PURCHASE")
+    assert kiosk.order.calls == 1 and out["response"] == "어떤 물건을 한 개 주문하시겠어요?"

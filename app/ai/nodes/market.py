@@ -216,10 +216,53 @@ MARKET_ROUTE_CHOICE = Choice(  # [AI 수정] 261007 GPT MarketDecision -> Jev
     },
 )
 
+# [AI 추가] 261119 「계란은 몇 판 주문하시겠어요?」 뒤의 수량 대답 (「한 판」「두 개 줘」「셋」)
+# 전에는 주문 추출 LLM 이 수량만 들은 말로 읽어 「어떤 물건을 한 판 주문하시겠어요?」로 상품을 다시 물었다 (12번 중 11번)
+# 주문 수정의 「몇 개로 바꿀까요?」(market_edit_quantity)처럼 대답을 기다리다가 규칙으로 받는다
+QUANTITY_ANSWER_TAIL = r"(?:이요|요|입니다|만|씩)?(?:주문할게요|주문할게|주문해줘|주세요|줘요|줘|할게요|할게|살게요|살게|담아줘)?"
+DETERMINER_ONLY = {"한", "두", "세", "네", "스무"}  # 단위가 있어야 수가 되는 말 (「네」는 대답일 수 있다)
+
+def quantity_waiting_item(state: AppState) -> Optional[dict]:  # 수량을 묻고 기다리는 상품이 하나면 그 상품 ({"product", "quantity": None})
+    if state.get("action") != "market_order_missing_info" or state.get("market_missing_fields") != ["quantity"]:
+        return None
+    waiting = [item for item in (state.get("market_items_on_hold") or {}).get("items") or [] if not item.get("quantity")]
+    return waiting[0] if len(waiting) == 1 else None  # 여럿이면 어느 상품인지 모르므로 LLM 에 맡긴다
+
+def read_quantity_answer(text: str, unit: str) -> Optional[int]:  # 수량만 말한 대답 -> 수. 상품 이름 등 다른 말이 있으면 None
+    from app.ai.services.korean_number import KOREAN_NUMBER_PATTERN, normalize_korean_number
+
+    units = "|".join(map(re.escape, sorted({unit, "개"}, key=len, reverse=True)))
+    m = re.fullmatch(rf"(?P<num>\d+|{KOREAN_NUMBER_PATTERN})(?P<unit>{units})?{QUANTITY_ANSWER_TAIL}", fast_text(text))
+    if not m:
+        return None
+    if not m.group("unit") and not m.group("num").isdigit() and m.group("num") in DETERMINER_ONLY:
+        return None
+    count = int(m.group("num")) if m.group("num").isdigit() else normalize_korean_number(m.group("num"))
+    return count if count and count > 0 else None
+
+def quantity_answer(state: AppState, text: str, products=None) -> Optional[tuple[dict, int]]:  # 수량 질문의 대답이면 (그 상품, 수)
+    item = quantity_waiting_item(state)
+    if item is None:
+        return None
+    if products is None:
+        products = fetch_market_product_list(state.get("session_token"))
+    products = products if isinstance(products, list) else []
+    count = read_quantity_answer(text, _unit_of(_find_product(products, item["product"])))
+    return (item, count) if count else None
+
+
 # # 장터 에이전트 # #
 def market_node(state: AppState):
     text = state.get("user_message", "").strip()
     phase = state.get("market_order_phase")
+
+    # [AI 추가] 261119 수량을 물었고 수량만 대답했으면 분류 없이 구매로 (market_purchase_node 가 그 상품에 담는다)
+    if quantity_answer(state, text):
+        print("[장터 구매] 수량 질문에 대한 대답 (rule-based)")
+        return {
+            "market_intent": "MARKET_PURCHASE",
+            "active_flow": "market"
+        }
 
     # # 주문 취소로 분류 (분류가 필요없는것 먼저 처리해야 속도가 빨라짐)
     if state.get("action") == "market_cancel_selection":  # 취소할 물건을 고르는 단계 ("계란" 같은 답이 구매로 가지 않도록 가장 먼저 본다) [AI 추가] 260929 [AI 수정] 261019
@@ -620,7 +663,10 @@ def parse_market_search(text: str) -> str | list[str] | None:
 
     return keywords or MARKET_BROWSE
 
-def collect_market_order(state: AppState, products: list[dict], text: str, shown: list[dict], first_turn: bool = False) -> dict | None:  # [AI 수정] 260930, 261007
+def collect_market_order(  # [AI 수정] 260930, 261007
+    state: AppState, products: list[dict], text: str, shown: list[dict], first_turn: bool = False,
+    extracted: Optional["MarketOrderInfo"] = None  # [AI 추가] 261119 extracted: 규칙으로 이미 읽었으면 LLM 을 부르지 않는다
+) -> dict | None:
     # 발화에서 상품과 수량을 읽어 장바구니에 반영한다.
     # first_turn=True (장보기 첫마디) 일 때는 장터에서 파는 상품을 하나도 말하지 않았으면 None 을 돌려주고, 부른 쪽이 평소처럼 상품 목록을 보여준다.
     current_order = state.get("market_items_on_hold", {}) or {"items": []}
@@ -649,12 +695,15 @@ def collect_market_order(state: AppState, products: list[dict], text: str, shown
         for i, p in enumerate(shown, 1)
     ) or "(없음)"
 
-    print("[장터 주문] 사용자 발화에서 주문할 물건·수량 정보 추출 (LLM)")  # [AI 추가] 261007 [AI 수정] 261021 order extraction : LLM으로 추출 (규칙으로 못찾음)
-    result = market_order_model.invoke([
-        {"role": "system", "content": MARKET_ORDER_SYSTEM},
-        {
-            "role": "user",
-            "content": f"""
+    if extracted is not None:  # [AI 추가] 261119
+        result = extracted
+    else:
+        print("[장터 주문] 사용자 발화에서 주문할 물건·수량 정보 추출 (LLM)")  # [AI 추가] 261007 [AI 수정] 261021 order extraction : LLM으로 추출 (규칙으로 못찾음)
+        result = market_order_model.invoke([
+            {"role": "system", "content": MARKET_ORDER_SYSTEM},
+            {
+                "role": "user",
+                "content": f"""
 [장바구니]
 {current_cart}
 
@@ -667,8 +716,8 @@ def collect_market_order(state: AppState, products: list[dict], text: str, shown
 사용자 발화:
 {text}
 """  # [AI 수정] 260929
-        }
-    ])
+            }
+        ])
 
     # [AI 추가] 261028 상품 없이 "주문할게" 라고 하면 담지 않고 장바구니 확정 질문으로 간다 (route_after_market_purchase -> confirm)
     if result.wants_confirm and not result.items:  # 확정하려고 하고, 상품이 없음
@@ -827,6 +876,14 @@ def market_purchase_node(state: AppState):  # [AI 수정] 261017
             "market_confirm": None,  # 확인 중이었으면 확인 단계를 풀어 다음 "응" 이 주문을 확정하지 않게 한다
         }
 
+    # [AI 추가] 261119 「계란은 몇 판?」의 수량 대답이면 LLM 없이 그 상품에 담는다 (뒤는 평소처럼 collect_market_order 가 담고 안내한다)
+    if answered := quantity_answer(state, text, products):
+        item, count = answered
+        return collect_market_order(
+            state, products, text, shown=state.get("market_product_list") or [],
+            extracted=MarketOrderInfo(items=[MarketOrderItem(product=item["product"], quantity=count)])
+        )
+
     # 주문하다가 목록·상품을 찾으면 ("세제 있어?") 담아 둔 주문은 그대로 두고 추린 목록을 보여준다 [AI 추가] 261007
     if parse_market_search(text) is not None:
         return {  # [AI 수정] 261008
@@ -880,7 +937,7 @@ def check_market_purchase_node(state: AppState):  # 주문정보가(물건 이�
         )
 
         return {
-            "market_missing_fields": ["quantity"],
+            "market_missing_fields": ["quantity"],  # 개수를 말하지 않음
             "response": f"{asks} 주문하시겠어요?",
             "action": "market_order_missing_info",
             "market_order_phase": "collecting",
