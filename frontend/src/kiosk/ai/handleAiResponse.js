@@ -141,7 +141,8 @@ function openHelpDetail(res, audio) {
       window.sessionStorage.removeItem(HELP_APPLY_KEY);
       writeAiHandoff({ load: 'helpApplyConfirm', id: pick.id });
       // 왜(11/19 PM B안): 이 질문(같은 품앗이·같은 문장)에만 짧은 대답 한 번을 바로 받는다. E-08 이 뜨고 소리가 끝나야 유효해진다
-      armQuestion({ kind: 'pumasi_apply', id: pick.id, text: res?.response || '' });
+      // 왜(11/19 AI 반영): AI 가 awaiting_answer 로 「대답을 기다리지 않음」(false)을 주면 걸지 않는다. 없으면(옛 서버) 지금처럼 건다
+      if (res?.awaiting_answer !== false) armQuestion({ kind: 'pumasi_apply', id: pick.id, text: res?.response || '' });
       aiGo('E-08', audio);
       return getScreenFromUrl();
     }
