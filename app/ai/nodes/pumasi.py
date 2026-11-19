@@ -38,6 +38,7 @@ from app.ai.services.pumasi_service import (
     cancel_existing_pumasi_application,  # 품앗이 지원 취소 (260928)
     is_my_application_request,
     is_my_request_request,  # [AI 추가] 261115
+    already_applied, apply_duplicate_response,  # [AI 추가] 261119
     is_request_no_value, answer_text, 
     take_request_time_slot, take_request_headcount, 
     MY_APPLICATION_KEYWORDS, APPLICATION_CANCEL_KEYWORDS, PUMASI_FAST_COMMON_WORDS, PUMASI_FAST_LIST_RE, 
@@ -1155,10 +1156,7 @@ def connect_backend_pumasi_apply_node(state: AppState):  # 품앗이 지원을 �
         )
 
         if duplicated:
-            return {
-                "response": "이미 이 품앗이에 지원하셨어요.",
-                "action": "PUMASI_APPLY_DUPLICATE"
-            }
+            return apply_duplicate_response(help_request_id)  # [AI 수정] 261119 실제 백엔드 경로와 같은 응답
 
         # 저장 직전 최신 모집 상태 확인
         current_request = next(
@@ -1232,7 +1230,14 @@ def connect_backend_pumasi_apply_node(state: AppState):  # 품앗이 지원을 �
             "response": "로그인 정보를 확인할 수 없습니다.",
             "action": "PUMASI_APPLY_FAILED"
         }
-    
+
+    # [AI 추가] 261119 FE 확인 부탁 ① — 「지원하시겠어요?」 뒤 화면(E-08)에서 손으로 [신청하기]를 눌렀으면 AI 는 모른 채 답을 기다린다.
+    # 그 뒤 「응」이 오면 다시 신청하지 않고 이미 지원했다고 답한다 (전에는 백엔드 409 를 PUMASI_APPLY_FAILED 로 넘겼고,
+    # 손으로 낸 지원으로 정원이 찼으면 「인원이 다 찼어요」라고 잘못 말했다). 지원 내역을 못 불러오면 막지 않는다 (백엔드가 다시 막는다)
+    if already_applied(member_id, help_request_id):
+        print(f"[품앗이 지원] 이미 지원한 품앗이 -> 다시 신청하지 않음 ({help_request_id})")
+        return apply_duplicate_response(help_request_id)
+
     try:
         response = requests.post(
             f"{settings.backend_base_url}/help-requests/"
@@ -1254,6 +1259,11 @@ def connect_backend_pumasi_apply_node(state: AppState):  # 품앗이 지원을 �
         # [백엔드 수정] 401/403(비회원의 지원 시도, 세션 문제)도 안내 문장이 오므로 같은 방식으로 처리
         if response.status_code in (401, 403, 404, 409):
             error_data = response.json()
+
+            # [AI 추가] 261119 위 확인과 이 요청 사이에 같은 품앗이 지원이 들어온 경우도 이미 지원했다고 답한다
+            existing = ((error_data.get("details") or {}).get("existing") or {})
+            if error_data.get("error_code") == "SLOT_DUPLICATE_APPLICATION" and existing.get("help_request_id") == help_request_id:
+                return apply_duplicate_response(help_request_id)
 
             user_sentences = error_data.get("user_sentences") or []
 

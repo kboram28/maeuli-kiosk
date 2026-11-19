@@ -116,6 +116,24 @@ PUMASI_FAST_CANCEL_WORDS = (
 PUMASI_FAST_CANCEL_RE = _fast_words(*PUMASI_FAST_COMMON_WORDS, *PUMASI_FAST_CANCEL_WORDS)
 PUMASI_FAST_CANCEL_SELECT_RE = _fast_words(*SELECT_COMMON_WORDS, *PUMASI_FAST_CANCEL_WORDS)
 
+# [AI 추가] 261119 이미 지원한 품앗이 (화면에서 손으로 신청한 뒤 「응」 등)
+def already_applied(member_id: str, help_request_id: str) -> bool:  # 내 지원 내역에 이 품앗이의 지원(APPLIED)이 있는지. 못 불러오면 False
+    result = fetch_my_pumasi_application_list(member_id)
+    if not result.get("success"):
+        return False
+    return any(
+        item.get("help_request_id") == help_request_id and (item.get("status") or {}).get("code") == "APPLIED"
+        for item in result.get("data") or []
+    )
+
+def apply_duplicate_response(help_request_id: str) -> dict:
+    return {
+        "response": "이미 이 품앗이에 지원하셨어요.",
+        "action": "PUMASI_APPLY_DUPLICATE",
+        "help_request_id": help_request_id,
+    }
+
+
 # 로그인 회원의 품앗이 지원 내역 조회
 def fetch_my_pumasi_applications(
     member_id: str, 

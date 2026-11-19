@@ -990,3 +990,63 @@ def test_apply_by_date_with_many_matches_shows_list(kiosk):
 def test_result_report_screen_mapping():
     from app.api.ai import ACTION_SCREEN_MAP
     assert ACTION_SCREEN_MAP["PUMASI_RESULT_REPORT"] == "E-10"
+
+
+# [AI 추가] 261119 FE 확인 부탁 ① — 「지원하시겠어요?」 화면(E-08)에서 손으로 [신청하기]를 누른 뒤 「응」이 오면 다시 신청하지 않는다
+class FakeResponse:
+    def __init__(self, status_code, body):
+        self.status_code, self.body = status_code, body
+
+    def json(self):
+        return self.body
+
+    def raise_for_status(self):
+        pass
+
+def reach_apply_confirm_on_backend(kiosk, monkeypatch, applied, post_response=(201, {})):
+    out = kiosk.say("고추 거 보여줘", route="PUMASI_LIST")
+    out = kiosk.say("나도 참여할게")
+    assert out["action"] == "pumasi_apply_confirm"
+    selected = out["selected_pumasi"]["help_request_id"]
+
+    # 여기부터 실제 백엔드 경로 (지원 내역 조회·지원 요청은 가짜)
+    monkeypatch.setattr(pm.settings, "use_mock", False)
+    monkeypatch.setattr(pm, "auth_headers", lambda: {})
+    items = [{"help_request_id": hid, "status": {"code": "APPLIED"}} for hid in applied(selected)]
+    monkeypatch.setattr(pm, "fetch_my_pumasi_application_list", lambda member_id: {"success": True, "data": items})
+    posts = []
+    monkeypatch.setattr(pm.requests, "post", lambda url, **kw: posts.append(url) or FakeResponse(*post_response))
+    return selected, posts
+
+def test_yes_after_touch_apply_is_duplicate_without_posting(kiosk, monkeypatch):
+    selected, posts = reach_apply_confirm_on_backend(kiosk, monkeypatch, applied=lambda hid: [hid])  # 손으로 이미 신청함
+    out = kiosk.say("응", apply_confirm="confirm")
+    assert out["action"] == "PUMASI_APPLY_DUPLICATE" and out["response"] == "이미 이 품앗이에 지원하셨어요."
+    assert posts == []
+
+def test_yes_without_earlier_apply_still_applies(kiosk, monkeypatch):
+    selected, posts = reach_apply_confirm_on_backend(kiosk, monkeypatch, applied=lambda hid: ["HR-OTHER"])
+    out = kiosk.say("응", apply_confirm="confirm")
+    assert out["action"] == "PUMASI_APPLY_COMPLETED" and len(posts) == 1
+
+def test_yes_when_history_unavailable_still_tries_apply(kiosk, monkeypatch):  # 지원 내역을 못 불러오면 막지 않는다
+    selected, posts = reach_apply_confirm_on_backend(kiosk, monkeypatch, applied=lambda hid: [])
+    monkeypatch.setattr(pm, "fetch_my_pumasi_application_list", lambda member_id: {"success": False, "user_sentences": ["x"]})
+    out = kiosk.say("응", apply_confirm="confirm")
+    assert out["action"] == "PUMASI_APPLY_COMPLETED" and len(posts) == 1
+
+def test_backend_duplicate_409_for_same_request_is_duplicate(kiosk, monkeypatch):  # 확인과 요청 사이에 들어온 지원
+    selected, posts = reach_apply_confirm_on_backend(kiosk, monkeypatch, applied=lambda hid: [])
+    body = {"error_code": "SLOT_DUPLICATE_APPLICATION", "user_sentences": ["이미 지원한 품앗이예요."],
+            "details": {"existing": {"help_request_id": selected}}}
+    monkeypatch.setattr(pm.requests, "post", lambda url, **kw: posts.append(url) or FakeResponse(409, body))
+    out = kiosk.say("응", apply_confirm="confirm")
+    assert out["action"] == "PUMASI_APPLY_DUPLICATE" and len(posts) == 1
+
+def test_backend_409_for_other_overlap_stays_failed(kiosk, monkeypatch):  # 다른 품앗이와 시간이 겹침은 그대로 실패 안내
+    selected, posts = reach_apply_confirm_on_backend(kiosk, monkeypatch, applied=lambda hid: [])
+    body = {"error_code": "SLOT_DUPLICATE_APPLICATION", "user_sentences": ["같은 시간에 이미 지원한 품앗이가 있어요."],
+            "details": {"existing": {"help_request_id": "HR-OTHER"}}}
+    monkeypatch.setattr(pm.requests, "post", lambda url, **kw: posts.append(url) or FakeResponse(409, body))
+    out = kiosk.say("응", apply_confirm="confirm")
+    assert out["action"] == "PUMASI_APPLY_FAILED" and out["response"] == "같은 시간에 이미 지원한 품앗이가 있어요."
