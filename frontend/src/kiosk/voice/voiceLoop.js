@@ -19,6 +19,14 @@ import {
   STT_RETRY_LINE,
 } from '../ai/keywordConfig';
 import { mockKeywords } from '../ai/mockKeywords';
+// 왜(11/19 PM B안): AI 확인 질문(E-08) 뒤 「응·아니」 한 번은 키워드창 없이 바로 보낸다
+import {
+  ANSWERED_SHOW_MS,
+  answeredLine,
+  readyQuestion,
+  releaseQuestion,
+  takeQuestionAnswer,
+} from '../ai/answerQuestion';
 import {
   answerConfirm,
   askConfirm,
@@ -32,6 +40,7 @@ import {
   getKeywordBar,
   resetKeywordBar,
   showListening,
+  showAnswered,
   showRecognizing,
 } from '../ai/keywordStore';
 import { runAiTurn } from '../ai/runAiTurn';
@@ -258,6 +267,27 @@ async function runNavTurn(text, startGen, my) {
   return true;
 }
 
+/**
+ * AI 확인 질문에 대한 확실한 짧은 대답 한 번을 키워드창 없이 바로 보낸다(11/19 PM B안).
+ * 「「응」으로 답했어요」를 잠깐 보이고, 화면 이동·다시 듣기는 [맞아요] 뒤와 같은 길(finishHeard)로 간다.
+ */
+async function runDirectAnswer(text, answer, stt, startGen, my) {
+  cancelListening();
+  showAnswered(answeredLine(answer.word), ANSWERED_SHOW_MS);
+  let result = null;
+  try {
+    result = await runAiTurn(text, {
+      source: 'voice',
+      // 왜: 말하는 사이 화면을 눌렀으면 AI 답으로 화면을 옮기지 않는다(다른 음성 경로와 같은 규칙)
+      canMove: () => getTouchGen() === startGen && !dialogOpen(),
+      sttTranscriptId: stt.sttTranscriptId ?? null,
+    });
+  } finally {
+    turnOpen = false;
+  }
+  await finishHeard(result, startGen, my);
+}
+
 async function handleHeard(blob, my, heard = {}) {
   noSpeechStreak = 0;
   phase = 'processing';
@@ -293,6 +323,18 @@ async function handleHeard(blob, my, heard = {}) {
       code: 'SPEECH_RECOGNITION_FAILED',
       sentences: ['잘 못 들었어요. 다시 한번 말씀해 주세요.'],
     }, my);
+    return;
+  }
+  // 왜(11/19 PM B안 3번): 유효한 지원 확인 질문 뒤, 확실한 「응·아니」만이면 [맞아요] 없이 바로 AI 에 보낸다.
+  // 다른 말·낮은/모르는 신뢰도면 null 이고, 질문은 이 자리에서 풀려(소진) 아래 기존 흐름으로 간다.
+  const direct = takeQuestionAnswer({
+    text,
+    confidence: stt.confidence,
+    lowConfidence: stt.lowConfidence === true,
+    screen: getScreenFromUrl(),
+  });
+  if (direct) {
+    await runDirectAnswer(text, direct, stt, startGen, my);
     return;
   }
   if (stt.lowConfidence) {
@@ -695,6 +737,9 @@ async function runConfirmedTurn(text, my, source, heard = {}) {
 export async function listen() {
   if (!canListen()) return;
   const my = ++listenGen;
+  // 왜(11/19 PM B안 2번): E-08 이 떠 있고 AI 질문 소리가 끝난 뒤 시작된 듣기부터 짧은 대답을 바로 받는다.
+  // canListen 이 말하는 중이면 막으므로 여기는 소리가 끝난 뒤다.
+  readyQuestion({ screen: getScreenFromUrl(), speaking: speakingOn || isSpeaking() });
   phase = 'listening';
   stopSpeaking();
   setAiStatus('listen');
@@ -784,6 +829,8 @@ export function noteSpeaking(on) {
 
 /** 터치가 말보다 우선이다. 듣는 중이면 녹음을 버리고, 처리 중이면 화면 이동만 막는다. */
 export function noteTouch() {
+  // 왜(11/19 PM B안 해제 조건): 질문 뒤 화면을 누르면 말 대답 바로 보내기를 푼다. E-08 버튼은 그 버튼 동작대로
+  releaseQuestion();
   if (intent === 'off') return;
   if (phase === 'listening') {
     dropRecording();
@@ -810,6 +857,8 @@ export function noteScreen() {
   // 왜: 같은 화면 안(쪽 넘김·팝업)은 여기로 오지 않는다. 같은 코드로 다시 불리면 직전 문장을 지우지 않는다(26번 6)
   if (lastScreen === screen) return;
   lastScreen = screen;
+  // 왜(11/19 PM B안 해제 조건): 질문을 건 확인 화면(E-08)에서 다른 화면으로 옮기면 푼다
+  if (screen !== 'E-08') releaseQuestion();
   // 왜: 화면이 바뀌면 확인 대답 듣기를 멈추고 대답 기다림을 지운다(27번 5)
   stopConfirmAnswer();
   // 왜: 확실하지 않은 문장은 다른 곳을 누르거나 화면을 옮기면 버린다(28번 3)
@@ -879,6 +928,8 @@ export function onVoiceToggle() {
 
 /** 녹음 중지, 트랙 끄기, 고리 끄기. 세션 종료와 탭 숨김에서 부른다. */
 export function stop() {
+  // 왜(11/19 PM B안 해제 조건): 로그아웃·세션 종료면 걸린 질문을 지운다
+  releaseQuestion();
   intent = 'off';
   phase = 'off';
   deferredListen = false;

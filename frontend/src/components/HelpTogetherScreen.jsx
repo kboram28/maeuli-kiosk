@@ -3,6 +3,7 @@ import AccessibleText from '../AccessibleText';
 import { getHelpRequest, getHelpRequestStatus, getHelpRequests, getMyHelpApplications, getMyHelpRequests, previewHelpApplication, submitHelpApplication } from '../api/kiosk';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
 import { clearAiHandoff, readAiHandoff, writeAiHandoff } from '../kiosk/ai/aiHandoff';
+import { releaseQuestion } from '../kiosk/ai/answerQuestion'; // 11/19 PM B안: 신청할 수 없게 되면 말 대답 바로 보내기를 푼다
 import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, on } from '../kiosk/events';
 import { ensureSession } from '../ensureSession';
 import { isSessionEnded, needsIdentity, reopenIdentity } from '../guestAccess';
@@ -155,6 +156,8 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
   const [error, setError] = useState('');
   useSpokenError(error);
   const [block, setBlock] = useState('');
+  // 왜(11/19): AI 가 「지원하시겠어요?」를 읽으며 연 확인 화면이면, 화면 안내(「맞으면 확인을 눌러 주세요」)를 겹쳐 읽지 않는다.
+  const [confirmByAi] = useState(() => mode === 'confirm' && readAiHandoff()?.load === 'helpApplyConfirm');
   // 저장 실패 팝업. checking 동안은 버튼을 잠근다.
   const [saveFail, setSaveFail] = useState(null);
   // 다시 보낼 때 처음 보낸 내용을 그대로 쓴다.
@@ -307,6 +310,46 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     }
     return undefined;
   }, [mode]);
+
+  useEffect(() => {
+    if (mode !== 'confirm' || !detail?.help_request_id) return undefined;
+    const handoff = readAiHandoff();
+    if (handoff?.load !== 'helpApplyConfirm' || handoff.id !== detail.help_request_id) return undefined;
+    let alive = true;
+    // 왜(11/19): 손으로 오면 상세의 [함께하기](startApply)가 미리보기를 받아 두고 E-08 로 온다.
+    // 말로 오면 그 단계가 없으므로, 같은 미리보기를 여기서 받아 [신청하기]·겹침 안내가 손으로 할 때와 같게 한다.
+    previewHelpApplication(detail.help_request_id, { requestVersion: detail.request_version })
+      .then((res) => {
+        if (!alive) return;
+        clearAiHandoff();
+        // 겹친 지원이 바로 이 품앗이면 이미 신청한 것이다(startApply 와 같은 판단).
+        if (res?.conflict?.existing?.help_request_id === detail.help_request_id) {
+          releaseQuestion(); // 왜: 이미 신청한 품앗이에 「응」이 바로 가지 않게
+          setBlock('already');
+          return;
+        }
+        window.sessionStorage.setItem(HELP_APPLY_KEY, JSON.stringify(res));
+        setPreview(res);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        clearAiHandoff();
+        // 왜(11/19 PM B안): 확인 내용을 받지 못했거나 막혔으면 「응」을 바로 보내지 않는다(기존 키워드 확인으로)
+        releaseQuestion();
+        if (isSessionEnded(err)) return;
+        if (needsIdentity(err)) {
+          reopenIdentity('E-08');
+          return;
+        }
+        // 막힘 팝업은 startApply 와 같은 이름을 쓴다. 그 밖의 오류는 미리보기 없이 두고 [신청하기]에서 다시 걸러진다.
+        const code = err?.code;
+        if (code === 'SELF_PARTICIPATION') setBlock('self');
+        else if (code === 'HELP_DEADLINE_PASSED') setBlock('deadline');
+        else if (code === 'HELP_FULL') setBlock('full');
+        else if (code === 'HELP_NOT_OPEN') setBlock('notOpen');
+      });
+    return () => { alive = false; };
+  }, [mode, detail?.help_request_id]);
 
   const openDetail = (item) => {
     window.sessionStorage.setItem(HELP_ID_KEY, item.help_request_id);
@@ -554,7 +597,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     ? `${detail.task} · ${dateWithWeekday(detail.work_date)} ${helpTimeText(detail)}`.trim()
     : '내 품앗이에서 다시 볼 수 있어요';
   // 확인·완료·막힘 팝업의 제목과 안내만 읽는다.
-  useSpokenLines(mode === 'confirm', [
+  useSpokenLines(mode === 'confirm' && (!confirmByAi || Boolean(conflict)), [
     conflict ? '같은 시간에 신청한 일이 있어요' : '함께하기 전 확인해주세요',
     conflict ? '두 품앗이의 시간이 겹쳐요. 하나를 골라 주세요.' : '맞으면 확인을 눌러 주세요',
   ]);

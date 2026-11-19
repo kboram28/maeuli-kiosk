@@ -65,6 +65,26 @@ export function showListening(screen = '') {
   emit();
 }
 
+/**
+ * AI 확인 질문에 짧은 대답을 키워드창 없이 바로 보냈을 때 잠깐 보이는 한 줄(「「응」으로 답했어요」).
+ * 왜(11/19 PM B안): 무엇이 전달됐는지 어르신이 볼 수 있게. [맞아요]·[다시 말할게요]는 없다. ms 뒤 스스로 접는다.
+ */
+export function showAnswered(line, ms = 3000) {
+  beforeListening = null;
+  const turn = { text: '', keywords: [], chips: [], answeredLine: String(line || '') };
+  state = { open: lockedScreen() ? false : true, phase: 'answered', pending: false, turn, retry: false };
+  emit();
+  if (typeof window !== 'undefined') {
+    window.setTimeout(() => {
+      // 왜: 그 사이 새 말·확인이 시작됐으면 건드리지 않는다
+      if (state.phase === 'answered' && state.turn === turn) {
+        state = { ...state, open: false };
+        emit();
+      }
+    }, ms);
+  }
+}
+
 /** 글자로 바뀐 뒤 키워드를 기다리는 동안. */
 export function showRecognizing() {
   beforeListening = null;
