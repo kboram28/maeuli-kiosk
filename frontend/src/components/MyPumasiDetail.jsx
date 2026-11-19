@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { getHelpRequest, getMyHelpApplications, cancelHelpApplication } from '../api/kiosk';
 import { helpCancelErrorView } from '../kiosk/face/helpCancelError';
-import { matchHelpApplication, pumasiCancelNote, pumasiConfirmCopy, pumasiDetailLines } from '../kiosk/face/pumasiDetail';
+import { matchHelpApplication, pumasiCancelNote, pumasiConfirmCopy, pumasiDetailLines, pumasiRecruitLines } from '../kiosk/face/pumasiDetail';
 import { announce, useSpokenLines } from '../kiosk/speech/announce';
 import CommonUiLayer from './CommonUiLayer';
 import HelpPress from './HelpPress';
@@ -22,14 +22,16 @@ function ErrorCard({ view, onClose }) {
   );
 }
 
-export default function MyPumasiDetail({ row, backRef, onClose, onCancelled }) {
+// recruitId: 내 품앗이(E-10) 「내가 모집한 일」에서 열 때 그 모집 번호. 있으면 내 지원을 찾지 않고 모집 내용만 보여 준다(취소 버튼 없음).
+export default function MyPumasiDetail({ row, recruitId = null, backRef, onClose, onCancelled }) {
   const [phase, setPhase] = useState('load');
   const [detail, setDetail] = useState(null);
   const [application, setApplication] = useState(null);
   const [errorView, setErrorView] = useState(null);
   const lockRef = useRef(false);
-  const lines = detail ? pumasiDetailLines(detail, application) : [];
-  const note = detail ? pumasiCancelNote(application, detail) : { canCancel: false, text: '' };
+  const lines = detail ? (recruitId ? pumasiRecruitLines(detail) : pumasiDetailLines(detail, application)) : [];
+  // 왜(11/19): 내가 모집한 일은 신청 취소 대상이 아니다 — 취소 안내·버튼을 그리지 않는다.
+  const note = detail && !recruitId ? pumasiCancelNote(application, detail) : { canCancel: false, text: '' };
   const confirm = phase === 'confirm' ? pumasiConfirmCopy(detail, application) : null;
   const statusLine = lines.find((line) => line.key === 'status');
   const dateLine = lines.find((line) => line.key === 'date');
@@ -41,23 +43,31 @@ export default function MyPumasiDetail({ row, backRef, onClose, onCancelled }) {
   useEffect(() => {
     let gone = false;
     setPhase('load');
-    getMyHelpApplications({ limit: 50 })
-      .then(async (data) => {
-        const mine = matchHelpApplication(data?.items, row);
-        if (!mine?.help_request_id) throw new Error('NO_HELP');
-        const next = await getHelpRequest(mine.help_request_id);
+    // 왜(11/19): 모집한 일은 내 지원 목록에 없다 — 모집 번호로 상세만 받는다.
+    const load = recruitId
+      ? getHelpRequest(recruitId).then((next) => {
         if (gone) return;
-        setApplication(mine);
+        setApplication(null);
         setDetail(next);
         setPhase('ready');
       })
-      .catch((err) => {
-        if (gone) return;
-        if (err?.code === 'SESSION_INVALID') return;
-        setPhase('fail');
-      });
+      : getMyHelpApplications({ limit: 50 })
+        .then(async (data) => {
+          const mine = matchHelpApplication(data?.items, row);
+          if (!mine?.help_request_id) throw new Error('NO_HELP');
+          const next = await getHelpRequest(mine.help_request_id);
+          if (gone) return;
+          setApplication(mine);
+          setDetail(next);
+          setPhase('ready');
+        });
+    load.catch((err) => {
+      if (gone) return;
+      if (err?.code === 'SESSION_INVALID') return;
+      setPhase('fail');
+    });
     return () => { gone = true; };
-  }, [row]);
+  }, [row, recruitId]);
 
   useEffect(() => {
     if (!backRef) return undefined;

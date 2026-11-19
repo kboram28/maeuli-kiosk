@@ -160,6 +160,8 @@ function ListenGuide({ screen, still }) {
 }
 
 function sentenceNodes(bar) {
+  // 왜(11/19 PM B안): AI 질문에 짧은 대답을 바로 보냈으면 「「응」으로 답했어요」 한 줄만
+  if (bar.phase === 'answered') return bar.turn?.answeredLine || '';
   if (bar.phase === 'confirm' || bar.phase === 'sent') {
     const text = bar.turn?.text || '';
     return splitByKeywords(text, bar.turn?.keywords).map((part, index) => (

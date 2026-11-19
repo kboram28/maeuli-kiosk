@@ -4,13 +4,14 @@ import { RECRUIT_STEPS } from '../../recruitSteps';
 import { clearAfterLogin, goIfMember, isMember, openIdentityHere } from '../../guestAccess';
 import { saveNewsSearch, saveNoticeSearch } from '../notice/noticeSearch'; // 왜(11/10): 검색으로 읽어 준 공지 ID를 화면에 넘긴다 · 11/16 통합 검색
 import { saveWelfareSearch } from '../welfare/welfareSearch'; // 왜(11/16): 복지 검색 ID는 공지 검색과 다른 저장에 둔다
-import { FACE_DECLINED_KEY, HELP_DRAFT_KEY, HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_RETURN_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY, WELFARE_RETURN_KEY } from '../../kioskSession';
+import { FACE_DECLINED_KEY, HELP_APPLY_KEY, HELP_DRAFT_KEY, HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_RETURN_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY, WELFARE_RETURN_KEY } from '../../kioskSession';
 import { goToScreen, getScreenFromUrl, resolveScreen } from '../../screenFlow';
 import { endSession } from '../session/endSession';
 import { AI_RECORD_FALLBACK, AI_SCREEN_MAP, HELP_RESULT_ACTIONS, KNOWN_AI_ACTIONS } from './aiScreenMap';
 import { clearAiHandoff, readAiHandoff, writeAiHandoff } from './aiHandoff';
 import { helpDraftFromAi } from './helpDraftFromAi';
 import { helpAlreadyFromChat, helpApplyFromChat } from './helpApply';
+import { armQuestion, releaseQuestion } from './answerQuestion'; // 11/19 PM B안: 지원 확인 질문 뒤 짧은 대답
 import { marketCancelCandidatesFromChat, marketCancelFromChat } from './marketCancel';
 import { FACE_OFFER_ANSWER, HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, PAGE_TURN, emit } from '../events';
 import { clearSignupDraft } from '../signup/signupDraft'; // 회원가입 입력 지우기 (메뉴 [회원가입] 버튼과 같은 함수)
@@ -133,6 +134,17 @@ function openHelpDetail(res, audio) {
   // 번호가 있으면 상세가 그 모집을 바로 읽는다.
   if (pick.id) {
     window.sessionStorage.setItem(HELP_ID_KEY, pick.id);
+    // 왜(11/19): AI 가 「'풀 뽑기' 품앗이에 지원하시겠어요?」라고 묻는 때는 마지막 확인이다.
+    // 상세(E-07)를 열면 [함께하기] 버튼이 보여 소리(묻기)와 화면(누르기)이 어긋났다. 손으로 할 때처럼 확인(E-08)을 연다.
+    // 확인 화면이 미리보기(겹침 확인)를 직접 받도록 표시만 남기고, 지난 미리보기는 지운다.
+    if (res?.action === 'pumasi_apply_confirm') {
+      window.sessionStorage.removeItem(HELP_APPLY_KEY);
+      writeAiHandoff({ load: 'helpApplyConfirm', id: pick.id });
+      // 왜(11/19 PM B안): 이 질문(같은 품앗이·같은 문장)에만 짧은 대답 한 번을 바로 받는다. E-08 이 뜨고 소리가 끝나야 유효해진다
+      armQuestion({ kind: 'pumasi_apply', id: pick.id, text: res?.response || '' });
+      aiGo('E-08', audio);
+      return getScreenFromUrl();
+    }
     aiGo('E-07', audio);
     return getScreenFromUrl();
   }
@@ -220,6 +232,8 @@ export async function handleAiResponse(res, { fromAi = false, sentScreen = null 
     console.warn('[AI] 옛 코드명 수신:', legacyAction); // 아직 옛 이름이 오는 것을 콘솔에 남긴다.
     res.action = LEGACY_ACTION_ALIAS[legacyAction]; // 이후 처리는 이 새 이름만 본다.
   }
+  // 왜(11/19 PM B안 해제 조건): 새 AI 답이 오면 앞 질문은 끝이다. 같은 질문이 다시 오면 아래에서 새로 건다
+  releaseQuestion();
   const screen = field(res, 'screen');
   const action = field(res, 'action');
   const shouldEnd = res?.should_end === true || res?.shouldEnd === true;
