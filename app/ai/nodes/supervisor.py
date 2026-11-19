@@ -286,6 +286,14 @@ def screen_guard_node(state: AppState):
         "market_order_phase": state.get("market_order_phase"),
         **pause_market_order(state),
     }
+    
+    # [AI 추가] 261119 FE 회신 — F-02 [나가기]로 공동구매를 버렸으면 주문 단계·수량 묻던 물건을 비운다
+    #   screen 이 없거나 D- 로 바로 다시 들어온 경우에도 비운다 (그래서 아래 검사들보다 먼저)
+    if (state.get("screen_context") or {}).get("market_cart_cleared"):
+        dropped = {"market_order_phase": None, "market_items_on_hold": {}, "market_confirm": None}
+        if (action or "").lower().startswith(("market", "open_market")):  # 주문하며 남은 action 도 (market_confirm 등)
+            dropped["action"] = None
+        return {**remember, **dropped}
 
     if not now:
         return remember

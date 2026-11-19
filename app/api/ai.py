@@ -303,6 +303,8 @@ class AIChatIn(BaseModel):
     # [AI 추가] 261116 FE-F09 통합 검색 결과 화면(C-08)에서만 보낸다. visible_ids 와 같은 항목에 전체 번호(no)·종류(type)를 붙인 것
     # 통합 결과에서는 "N번"·"N번째 거"를 모두 화면에 적힌 전체 번호로 센다. 그 밖의 화면은 안 보낸다(null)
     visible_items: list[VisibleItem] | None = None
+    # [AI 추가] 261119 FE 회신 — F-02 [나가기]로 공동구매(D-01~D-04)를 버린 뒤 첫 요청에 한 번 true. 두 번 와도 비우기만 한다
+    market_cart_cleared: bool = False
 
     # [AI 추가] 261012
     # LangSmith 없이 시나리오 결과에서 확인하기 위한 개발용. 서버 설정 ai_debug_trace=false 면 무시한다.
@@ -573,10 +575,11 @@ async def chat(
             # [AI 추가] 261029 지금 보고 있는 화면 (해석은 각 기능이 한다)
             screen_context={
                 "screen": data.screen, "record_id": data.focus_record_id, "version_no": data.focus_version_no,
+                "market_cart_cleared": data.market_cart_cleared,  # [AI 추가] 261119
                 "visible_ids": data.visible_ids, "page": data.page, "page_count": data.page_count,  # [AI 수정] 261110 페이지가 있는 화면이면 지금 페이지에 보이는 항목(visible_ids), 페이지 번호(page), 전체 페이지 개수(page_count)도 함께
                 # [AI 추가] 261116 통합 검색 결과 화면의 지금 쪽 항목 (전체 번호·종류). 그래프에는 dict 로 넘긴다
                 "visible_items": [item.model_dump() for item in data.visible_items] if data.visible_items else None,
-            } if data.screen else None,
+            } if data.screen or data.market_cart_cleared else None,   # [AI 수정] 261119 screen 이 없어도 표시는 넘긴다
         )
 
     error = None  # [AI 추가] 261021 대화 기록 파일용
