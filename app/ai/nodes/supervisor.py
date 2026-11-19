@@ -119,6 +119,12 @@ SUPERVISOR_ROUTE_CRITERIA = {  # [AI 수정] 261110 페이지가 없는 화면�
         "pumasi": (
             "품앗이, 일손 돕기, 도움 요청, 품앗이 참여·지원, 지원 내역 확인·취소, 품앗이 목록 조회 관련 요청. "
             "현재 품앗이 기능을 사용하는 중 장소, 날짜, 기간 등의 조건으로 목록을 좁혀 달라는 후속 요청도 포함한다. "
+            # [AI 추가] 261119 홈에서 「감자 캐는 거 갈게」가 other, 「감자 캐러 갈게」가 market 으로 빠졌다 (작물 이름을 상품으로 봄)
+            "'품앗이'라는 말이 없어도 작물을 캐거나 따거나 심는 등 남의 밭일·마을 일을 하러 가겠다, 돕겠다, 일손을 구한다, 그 일을 취소한다는 말은 품앗이다. "
+            "작물 이름이 있어도 사거나 주문하는 말이 아니면 장터가 아니다. "
+            "단, 작물을 사겠다는 말(수확한 감자 살래), 언제 오는지·있는지 묻는 말(감자 언제 와?, 감자 있어?)은 market. "
+            "자기가 한 농사 이야기(오늘 감자 캤어, 고추 따는 게 힘들어)는 other. "
+            "예: 감자 캐는 거 갈게, 감자 캐러 갈게, 사과 따는 데 가 볼래, 내일 고추 따러 갈게, 마늘 심으러 갈게, 비닐하우스 고치는 거 갈게, 감자 캐는 거 취소할래, 양파 심을 사람 필요해. "
             "복지제도나 지원금 문의는 여기에 포함하지 않는다. "
             "품앗이를 이용한 소감·칭찬·불만·건의는 '품앗이'라는 말이 있어도 member_request. "  # [AI 추가] 261031
             "화면(screen)이 E-로 시작하면 '신청 내역 보여줘', '내 신청 내역'처럼 메뉴 이름 없이 신청 내역을 보려는 말도 pumasi."  # [AI 추가] 261115
@@ -571,7 +577,6 @@ def supervisor_node(state: AppState):
 def route_after_supervisor(state: AppState):
     return state.get("selected_agent", "other")
 
-
 # 어느 기능에도 속하지 않은 화면에서 "첫 번째 거", "응" 처럼 문맥이 있어야 뜻이 통하는 말 [AI 추가] 261029
 def no_context_node(state: AppState):
     return {"action": None, "response": "어떤 것을 말씀하시는지 먼저 메뉴를 골라 주세요."}  # 무엇을 가리키는지 알 수 없으므로 화면은 바꾸지 않고(action 없음) 메뉴를 먼저 고르라고 안내한다
@@ -594,8 +599,7 @@ EXIT_CONFIRM_CHOICE = Choice(  # [AI 수정] 261016
     },
 )
 
-# 종료 여부 확인 노드
-def confirm_end_session_node(state: AppState):
+def confirm_end_session_node(state: AppState):  # 종료 여부 확인 노드
     # 1. 종료 의사를 밝히면 우산 종료 여부만 묻는다
     if not state.get("exit_confirm_pending"):  # 실행 도중에는 exit_confirm_pending가 False
         return {
@@ -652,8 +656,7 @@ def route_after_confirm_end_session(state: AppState):  # (라우팅 함수) 종�
     
     return "continue"  # 계속 진행
 
-# 대화 종료 노드
-def end_session_node(state: AppState):
+def end_session_node(state: AppState):  # 대화 종료 노드
     return {
         **flow_state_reset(),
         "response": "네, 알겠어요. 다음에 또 말씀해 주세요.",

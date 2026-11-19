@@ -115,25 +115,54 @@ def test_action_only(text, screen, expected):
     out = kw.extract_keywords(text, screen)
     assert out["chips"] == [] and out["confirm_text"] == expected
 
-# [AI 수정] 261119 FE 회신 B안: 함께하기(지원)는 화면과 상관없이 「~ 품앗이를 찾아서 지원할까요?」. 확정은 /ai/chat 의 「지원하시겠어요?」
+# [AI 수정] 261119 FE 회신 B안: 함께하기(지원)는 「~ 품앗이를 찾아서 지원할까요?」. 확정은 /ai/chat 의 「지원하시겠어요?」
 @pytest.mark.parametrize("text, expected_chips, expected", [
-    ("감자 캐는 거 갈게", [("감자 캐기", "guessed")], "감자 캐기 품앗이를 찾아서 지원할까요?"),  # 상품 「감자」가 아니다
-    ("감자 캐기 품앗이 지원할래", [("감자 캐기", "heard")], "감자 캐기 품앗이를 찾아서 지원할까요?"),
+    ("감자 캐는 거 갈게", [("감자 캐기", "guessed")], "감자 캐기 품앗이를 찾아서 지원할까요?"),  # 품앗이 화면: 상품 「감자」가 아니다
     ("고추 따는 거 내가 할게", [("고추 따기", "guessed")], "고추 따기 품앗이를 찾아서 지원할까요?"),  # 상품 목록에 없는 작물
     ("제초하는 거 도와줄게", [("풀 뽑기", "guessed")], "풀 뽑기 품앗이를 찾아서 지원할까요?"),
+])
+def test_apply_confirm_on_pumasi_screen(text, expected_chips, expected):
+    out = kw.extract_keywords(text, "E-06")
+    assert out["intent"] == "PUMASI_APPLY"
+    assert [(c["text"], c["source"]) for c in out["chips"]] == expected_chips
+    assert out["confirm_text"] == expected
+
+@pytest.mark.parametrize("text, expected_chips, expected", [  # 「품앗이」를 말하면 화면과 상관없이
+    ("감자 캐기 품앗이 지원할래", [("감자 캐기", "heard")], "감자 캐기 품앗이를 찾아서 지원할까요?"),
     ("품앗이 지원할래", [], "지원할 품앗이를 찾아볼까요?"),
 ])
 @pytest.mark.parametrize("screen", ["E-06", "A-01", None])
-def test_apply_confirm(text, screen, expected_chips, expected):
+def test_apply_confirm_said_pumasi(text, screen, expected_chips, expected):
     out = kw.extract_keywords(text, screen)
     assert out["intent"] == "PUMASI_APPLY"
     assert [(c["text"], c["source"]) for c in out["chips"]] == expected_chips
     assert out["confirm_text"] == expected
 
+# [AI 추가] 261119 화면도 「품앗이」 「장터」도 없이 할 일 말을 하면 장터인지 품앗이인지 짐작하지 않는다 ([맞아요] 뒤 supervisor 가 나눈다)
+@pytest.mark.parametrize("text, expected", [
+    ("감자 캐는 거 갈게", "감자를 어떻게 할까요?"),
+    ("감자 캐는 거 취소할래", "감자를 어떻게 할까요?"),  # 장터 「감자 주문을 취소할까요?」로 짐작하지 않는다
+    ("수확한 감자 살래", "감자를 어떻게 할까요?"),
+    ("제초하는 거 도와줄게", None),  # 칩이 없으면 소리 없음
+])
+@pytest.mark.parametrize("screen", ["A-01", None])
+def test_ambiguous_market_or_pumasi_does_not_guess(text, screen, expected):
+    out = kw.extract_keywords(text, screen)
+    assert out["intent"] is None and out["confirm_text"] == expected
+
+@pytest.mark.parametrize("text, screen, intent, expected", [  # 할 일 말이 없거나 화면·말로 정해지면 지금처럼
+    ("감자 두 개 줘", "A-01", "MARKET_PURCHASE", "감자 2개 담을까요?"),
+    ("감자 주문 취소해 줘", "A-01", "MARKET_CANCEL", "감자 주문을 취소할까요?"),
+    ("감자 살래", "D-01", "MARKET_PURCHASE", "감자를 어떻게 할까요?"),
+    ("장터에서 수확한 감자 살래", "A-01", "MARKET_PURCHASE", "감자를 어떻게 할까요?"),
+])
+def test_clear_market(text, screen, intent, expected):
+    out = kw.extract_keywords(text, screen)
+    assert out["intent"] == intent and out["confirm_text"] == expected
+
 @pytest.mark.parametrize("text", ["감자 두 개 살래", "품앗이 지원한 거 보여줘"])
 def test_not_apply(text):  # 할 일 없이 산다는 말 · 지원 내역은 지원이 아니다
     assert kw.extract_keywords(text, "A-01")["intent"] != "PUMASI_APPLY"
-
 
 # ── 시간 칩: 시각은 화면과 같은 읽기 (FE 261111 요청) ── [AI 추가] 261112
 @pytest.mark.parametrize("text, expected_chip, expected", [
