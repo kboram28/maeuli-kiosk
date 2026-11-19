@@ -805,6 +805,34 @@ export function isVisitClosed(visit, now = Date.now()) {
   return !Number.isNaN(due.getTime()) && now >= due.getTime();
 }
 
+/**
+ * 11/18 — 지금 신청을 받는 방문이 하나도 없는지 (D-01 「지금은 신청 받는 날이 없어요」 창 기준).
+ * 왜: 방문 날짜까지 지나면 서버(/api/market/visits)가 그 방문을 목록에서 빼서 빈 목록이 온다.
+ *     isVisitClosed(null)은 false 라서 창이 안 뜨고 상품 목록이 그대로 보였다(담아도 저장 안 됨).
+ * - 방문이 없으면 → 없음(true)
+ * - 고른 방문이 열려 있으면 → 있음(false)
+ * - 고른 방문은 닫혔어도 목록에 열린 방문이 있으면 → 있음(false). 마감 타이머가 곧 그 방문으로 다시 읽는다.
+ */
+export function hasNoOpenVisit(visit, visitList = [], now = Date.now()) {
+  if (!visit) return true;
+  if (!isVisitClosed(visit, now)) return false;
+  return !(visitList || []).some((item) => item && !isVisitClosed(item, now));
+}
+
+/**
+ * 11/18 — 고른 방문의 신청 마감까지 남은 시간(ms).
+ * 마감 값이 없거나, 이미 지났거나, 너무 멀면(setTimeout 한도 약 24.8일) null — 타이머를 걸지 않는다.
+ */
+export function msUntilDeadline(visit, now = Date.now()) {
+  if (!visit?.order_deadline_at) return null;
+  const due = new Date(visit.order_deadline_at).getTime();
+  if (Number.isNaN(due)) return null;
+  const wait = due - now;
+  // 왜: setTimeout 은 2^31-1ms 를 넘기면 기다리지 않고 바로 실행돼 버린다
+  if (wait <= 0 || wait > 2147483647 - 1000) return null;
+  return wait;
+}
+
 /** 「7일 (토) 저녁 6시」 — 마감 안내 창 본문에 쓴다. 값이 이상하면 빈 글자. */
 export function deadlineDayHour(iso) {
   if (!iso) return '';
@@ -935,6 +963,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const [historyLoading, setHistoryLoading] = useState(false);
   const [serverReceipt, setServerReceipt] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // 11/18: 신청 마감 시각이 지나면 1씩 올려, 방문 목록·장바구니만 다시 읽는다(신청내역 쪽은 건드리지 않음)
+  const [deadlineTick, setDeadlineTick] = useState(0);
 
   const screen = SCREENS[mode] || 'D-01';
   const member = isMember();
@@ -1285,7 +1315,21 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       alive = false;
       freshHoldRef.current = false;
     };
-  }, [reloadKey]);
+  }, [reloadKey, deadlineTick]);
+
+  useEffect(() => {
+    // 11/18: 예) 20일 방문은 18일 저녁 6시 마감 → 6시 1분부터 담는 물건은 다음 방문 장바구니로.
+    // 왜: 5시 59분에 화면을 열어 두면 화면은 20일 방문을 계속 붙들고 있다.
+    //     서버는 다음 방문에 담아도 화면 안내 줄은 20일로 남고, 다음 방문이 있는데도 마감 창이 뜰 수 있다.
+    //     마감 1초 뒤에 방문 목록·장바구니를 다시 읽으면 다음 방문으로 넘어간다
+    //     (서버가 장바구니 조회 때 마감 지난 장바구니를 다음 방문으로 옮겨 준다 — _roll_expired_carts).
+    // 물건 고르기·장바구니 화면에서만 건다. 신청 확인·신청내역 중에는 다시 읽지 않는다.
+    if (mode !== 'catalog' && mode !== 'cart') return undefined;
+    const wait = msUntilDeadline(visit);
+    if (wait == null) return undefined;
+    const timer = window.setTimeout(() => setDeadlineTick((tick) => tick + 1), wait + 1000);
+    return () => window.clearTimeout(timer);
+  }, [mode, visit]);
 
   useEffect(() => {
     if (mode !== 'history') return undefined;
@@ -2036,7 +2080,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   useSpokenLines(mode === 'cart' && !cartRemove, cartSpeech);
   const catalogEmpty = mode === 'catalog' && loaded && !failed && isCatalogEmpty(products);
   // 11/09 A안: 신청 받는 방문이 없으면(마감 지남·서버가 닫음) 고르기 대신 마감 안내 창을 띄운다.
-  const visitClosed = mode === 'catalog' && loaded && !failed && isVisitClosed(visit);
+  // 11/18: 방문 날짜까지 지나 서버가 빈 목록을 줄 때(visit 없음)도 띄운다 — hasNoOpenVisit
+  const visitClosed = mode === 'catalog' && loaded && !failed && hasNoOpenVisit(visit, visitList);
   // 분류를 고르는 단계만 제목을 읽는다. 상품 목록은 읽지 않는다. 마감 안내 창이 뜨면 창이 대신 읽는다.
   useSpokenLines(mode === 'catalog' && loaded && !failed && !catalogEmpty && !visitClosed && !pickCategory, ['무엇을 사실까요?', guide].filter(Boolean));
   useSpokenLines(failed && mode === 'history' && !error, ['신청 내역을 불러오지 못했어요.']);
