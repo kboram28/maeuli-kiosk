@@ -293,6 +293,11 @@ def screen_guard_node(state: AppState):
     if now == "F-02": # [AI 추가] 261118 F-02 예외: 본 화면에서(작성하던 내용 그만둘까요?) 온 요청은 질문을 지우지도 화면을 기억하지도 않음
         return {}
     
+    # [AI 추가] 261118 FE 회신 — 터치로 공동구매 밖에 나가면 말로 다른 기능에 갈 때처럼 "주문할까요?" 확인만 담는 단계로 되돌린다
+    #   (「이대로 주문할까요?」 뒤 [나가기] -> 다시 담기 -> 다른 데서 「응」이 확인 질문 없이 주문되는 것을 막는다)
+    if not now.startswith("D-"):
+        remember = {**remember, **pause_market_order(state)}
+    
     # (1) 화면을 옮기며 묻는 질문
     if action in WAITING_SCREENS:
         return remember if now in WAITING_SCREENS[action] else clear
