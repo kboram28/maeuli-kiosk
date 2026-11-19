@@ -58,17 +58,112 @@ class WelfareDetailOut(BaseModel):
     read_sentences: list[str]
 
 
-def _sentences(*texts: str | None, limit: int = 30) -> list[str]:
-    out: list[str] = []
-    for text in texts:
-        if text:
-            out += [p.strip() for p in re.split(r"(?<=[.!?。])\s+|\n+", text.strip()) if p.strip()]
-    return out[:limit]
+# ── 읽어 주기용 문장 다듬기 [AI 추가] 261119 ──────────────────
+# FE 요청 261112 「W-02 읽어 주기 — 온라인 신청은 사이트 이름만」(PM 11/12 확정)
+# 원문(target_summary·how_to_apply)을 줄마다 그대로 읽으면 「○」·「-」 머리표, 「주민센터 :」 머리말, 긴 주소를 소리로 읽었다.
+# 화면 규칙(FE frontend/src/kiosk/welfare/applyText.js)과 같은 기준으로 머리표·머리말을 떼고,
+#   온라인 -> 「온라인으로는 정부24에서 신청할 수 있어요.」 (주소·괄호는 읽지 않음, 모르는 사이트는 이름을 지어내지 않음)
+#   방문   -> 「방문 신청은 …에서 할 수 있어요.」 (원문 끝이 「…(에) 방문 신청」인 한 줄일 때만. 아니면 머리말만 떼고 원문대로)
+# 화면 표시는 원문 필드(target_summary·how_to_apply)를 FE 가 다듬으므로 여기서는 read_sentences 만 바꾼다.
+_KNOWN_SITES = {"gov.kr": "정부24", "bokjiro.go.kr": "복지로"}  # 확인된 이름만 (FE KNOWN_SITES 와 같음)
+_SITE_NAMES = tuple(_KNOWN_SITES.values())
+_URL_RE = re.compile(r"(?:https?://|(?=www\.))([A-Za-z0-9.-]+\.[A-Za-z]{2,})[^\s)]*")
+_BULLET_RE = re.compile(r"^[\s○●◦❍•·\-*]+")
+_HEAD_WORDS_RE = re.compile(r"^(주민센터|행정복지센터|읍면사무소|보건소|기타|신청\s*방법|접수\s*방법)\s*[:：]\s*")
+_TARGET_HEAD_RE = re.compile(r"^지원\s*대상\s*[:：]\s*")
+_ONLINE_RE = re.compile(r"^(?:온라인|인터넷)\s*신청$")
+_VISIT_RE = re.compile(r"^방문\s*신청$")
+_INLINE_KIND_RE = re.compile(r"^((?:온라인|인터넷|방문)\s*신청)\s*[:：\-]\s*(.+)$")
+_VISIT_TAIL_RE = re.compile(r"^(?P<place>.+?)(?:에|으로|로)?\s*방문\s*신청$")  # "거주지 관할 읍면동 주민센터에 방문 신청"
+_VISIT_KIND_TAIL_RE = re.compile(r"^(?P<place>.+?)(?:(?:에|으로|로)?\s*(?:방문\s*)?신청|\s*방문)?$")  # 「방문 신청」 항목 안: "…읍·면사무소에 신청" · "…보건소 방문" · 장소만
+# 장소 이름으로 끝날 때만 문장으로 바꾼다 ("주소지 읍면사무소 문의 및 방문 신청", "…행정복지센터 제출" 은 원문대로)
+_PLACE_END_RE = re.compile(r"(센터|사무소|복지관|보건소|보건지소|농협|축협|조합|군청|교육지원청|과|팀)(\([^)]*\))?(\s*등)?$")
 
+def _split_run_on(text: str) -> str:  # 한 줄에 몰려 온 원문을 줄 중간 「○」·두 칸 뒤 「- 」·「2)」 앞에서 나눈다 (FE splitRunOn)
+    text = re.sub(r"[^\S\n]+(?=○)", "\n", text)
+    text = re.sub(r"[^\S\n]{2,}(?=-\s)", "\n", text)
+    return re.sub(r"[^\S\n]+(?=\d\)\s)", "\n", text)
+
+def _clean_lines(text: str | None) -> list[str]:  # 줄로 나누고 머리표를 뗀 줄들 (빈 줄 제외)
+    if not text or text == "not_stated":
+        return []
+    lines = (_BULLET_RE.sub("", line).strip() for line in _split_run_on(text.replace("\r", "")).split("\n"))
+    return [line for line in lines if line]
+
+def _drop_head(line: str) -> str:  # 「주민센터 :」·「기타 :」 같은 분류 머리말, 뒷말에 다시 나오는 앞말(「주민센터 : …주민센터에…」)을 뗀다 (FE dropRepeatedHead)
+    if _HEAD_WORDS_RE.match(line):
+        return _HEAD_WORDS_RE.sub("", line).strip()
+    m = re.match(r"^([^:：]{1,10})\s*[:：]\s*(.+)$", line)
+    if m and m.group(1).strip() in m.group(2):
+        return m.group(2).strip()
+    return line
+
+def _site_name(text: str) -> str | None:  # 글 안의 확인된 사이트 이름 (주소 또는 「정부24」 같은 이름). 모르면 None
+    for m in _URL_RE.finditer(text):
+        host = m.group(1).lower().removeprefix("www.")
+        if host in _KNOWN_SITES:
+            return _KNOWN_SITES[host]
+    return next((name for name in _SITE_NAMES if name in text), None)
+
+def _without_urls(text: str) -> str:  # 주소는 소리로 읽지 않는다
+    return re.sub(r"\s{2,}", " ", _URL_RE.sub("", text)).strip(" -,")
+
+def _visit_sentence(body: str, in_visit_item: bool = False) -> str | None:  # "거주지 관할 읍면동 주민센터에 방문 신청" -> "방문 신청은 거주지 관할 읍면동 주민센터에서 할 수 있어요."
+    # 「방문 신청」 머리줄 아래면 "…에 신청"·"…방문"·장소만 있어도 방문 신청이다. 종류 없는 줄은 「…방문 신청」으로 끝날 때만
+    m = (_VISIT_KIND_TAIL_RE if in_visit_item else _VISIT_TAIL_RE).match(body)
+    if not m:
+        return None
+    place = m.group("place").strip()
+    if not _PLACE_END_RE.search(place) or re.search(r"\d", place):  # 장소 이름이 아니거나 번호·시간이 있으면 그대로
+        return None
+    return f"방문 신청은 {place}에서 할 수 있어요."
+
+def _spoken_target(text: str | None) -> list[str]:  # 「○ 지원대상 :」 머리말을 뗀 대상 내용 (FE targetText)
+    return [_TARGET_HEAD_RE.sub("", line) for line in _clean_lines(text)]
+
+def _spoken_how_to_apply(text: str | None) -> list[str]:  # 신청 방법 원문 -> 읽어 줄 문장들
+    items: list[tuple[str | None, list[str]]] = []  # (종류 "online"·"visit"·None, 내용 줄들) — FE applyMethodText 와 같은 묶음
+    for line in _clean_lines(text):
+        if _ONLINE_RE.match(line):
+            items.append(("online", []))
+        elif _VISIT_RE.match(line):
+            items.append(("visit", []))
+        elif m := _INLINE_KIND_RE.match(line):  # "온라인 신청 : 정부24", "방문 신청 - 전남 엽연초생산조합"
+            kind = "visit" if m.group(1).startswith("방문") else "online"
+            items.append((kind, [m.group(2).strip()]))
+        elif items and items[-1][0]:
+            items[-1][1].append(line)  # 머리줄 아래 내용 줄 -> 그 항목에
+        else:
+            items.append((None, [line]))  # 종류 없는 줄은 그 줄 하나가 한 항목
+
+    out: list[str] = []
+    for kind, parts in items:
+        parts = [_drop_head(p) for p in parts]
+        if kind == "online":
+            site = next((s for p in parts if (s := _site_name(p))), None)
+            out.append(f"온라인으로는 {site}에서 신청할 수 있어요." if site else "온라인으로도 신청할 수 있어요.")
+            # 주소·사이트 이름만 있던 줄은 위 문장으로 읽었다. 다른 안내가 남은 줄만 더 읽는다 (괄호는 읽지 않음)
+            rest = (re.sub(r"\([^)]*\)", "", _without_urls(p)).strip() for p in parts)
+            out += [r for r in rest if r and r not in _SITE_NAMES]
+        elif kind == "visit":
+            parts = [r for p in parts if (r := _without_urls(p))]
+            if not parts:
+                out.append("방문해서 신청할 수도 있어요." if out else "방문해서 신청할 수 있어요.")
+            elif sentence := _visit_sentence(parts[0], in_visit_item=True):
+                out += [sentence, *parts[1:]]  # 아래 줄("평일 09:00~18:00에 방문 신청")은 원문대로
+            else:
+                out += [f"방문 신청, {parts[0]}", *parts[1:]]  # 문장으로 못 바꾸면 머리말만 떼고 원문대로
+        else:
+            line = _without_urls(parts[0])
+            if line:
+                out.append(_visit_sentence(line) or line)
+    return out
+
+def _read_sentences(title: str, target_summary: str | None, how_to_apply: str | None, limit: int = 30) -> list[str]:  # [AI 추가] 261119
+    return [title, *_spoken_target(target_summary), *_spoken_how_to_apply(how_to_apply)][:limit]
 
 def _compact(text: str | None) -> str:  # [백엔드 추가] 261116 — "마을 회관" = "마을회관"
     return "".join((text or "").split())
-
 
 def _matches_q(q: list[str] | None, *texts: str | None) -> bool:
     terms = [t for t in (q or []) if t and t.strip()]
@@ -92,8 +187,7 @@ async def listed_programs(db: AsyncSession, q: list[str] | None = None) -> list[
     return [p for p in rows if _matches_q(q, p.title, p.target_summary)]
 
 
-@router.get("/welfare-programs", response_model=WelfareListOut,
-            summary="MVP-17 복지 정보 목록 (일반 안내)")
+@router.get("/welfare-programs", response_model=WelfareListOut, summary="MVP-17 복지 정보 목록 (일반 안내)")
 async def list_welfare_programs(q: list[str] | None = Query(default=None, description="[백엔드 추가] 261116 — 검색어(여러 번 가능: ?q=노인&q=교육), 제목·대상 요약에서 하나라도 맞으면 포함"),
                                 limit: int = Query(default=4, ge=1, le=20),
                                 cursor: str | None = None,
@@ -110,8 +204,7 @@ async def list_welfare_programs(q: list[str] | None = Query(default=None, descri
         next_cursor=str(start + limit) if start + limit < len(rows) else None)
 
 
-@router.get("/welfare-programs/{program_id}", response_model=WelfareDetailOut,
-            summary="MVP-17 복지 정보 내용")
+@router.get("/welfare-programs/{program_id}", response_model=WelfareDetailOut, summary="MVP-17 복지 정보 내용")
 async def get_welfare_program(program_id: str,
                               session: dict = Depends(require_valid_session),
                               db: AsyncSession = Depends(get_session)):
@@ -127,7 +220,7 @@ async def get_welfare_program(program_id: str,
         required_documents=p.required_documents,
         contact_org=p.contact_org, contact_phone=p.contact_phone,
         contact_place=p.contact_place, as_of=p.as_of, is_virtual=p.is_virtual,
-        read_sentences=[p.title, *_sentences(p.target_summary, p.how_to_apply)])
+        read_sentences=_read_sentences(p.title, p.target_summary, p.how_to_apply))  # [AI 수정] 261119 머리표·머리말·주소를 다듬어 읽기 (FE 261112 요청)
 
 
 # ── 관심 등록(북마크) [백엔드 추가] 261013 ──────────────────
@@ -148,8 +241,7 @@ async def member_interests(db: AsyncSession, member_id: str) -> list[tuple[Welfa
     return rows
 
 
-@router.post("/welfare-programs/{program_id}/interest", response_model=InterestOut,
-             summary="복지 정보 관심 등록")
+@router.post("/welfare-programs/{program_id}/interest", response_model=InterestOut, summary="복지 정보 관심 등록")
 async def add_interest(program_id: str, member: dict = Depends(require_member),
                        db: AsyncSession = Depends(get_session)):
     if await db.get(WelfareProgram, program_id) is None:
@@ -164,8 +256,7 @@ async def add_interest(program_id: str, member: dict = Depends(require_member),
     return InterestOut(program_id=program_id, interested=True)
 
 
-@router.delete("/welfare-programs/{program_id}/interest", response_model=InterestOut,
-               summary="복지 정보 관심 등록 취소")
+@router.delete("/welfare-programs/{program_id}/interest", response_model=InterestOut, summary="복지 정보 관심 등록 취소")
 async def remove_interest(program_id: str, member: dict = Depends(require_member),
                           db: AsyncSession = Depends(get_session)):
     await db.execute(delete(WelfareInterest).where(
@@ -235,7 +326,6 @@ class WelfareMatchesOut(BaseModel):
 def _member_age(birth_date: date, as_of: date) -> int:
     return as_of.year - birth_date.year - ((as_of.month, as_of.day) < (birth_date.month, birth_date.day))
 
-
 def _has_stated_condition(value) -> bool:
     """이 사업이 그 항목에 대해 실제로 뭔가 적어 뒀는지(전부 null이면 원문에 조건이 없다는 뜻이 아니라
     데이터팀이 '확정 못함'으로 남긴 자리일 수 있지만, 비교할 단서가 전혀 없으므로 물어볼 것도 없다)."""
@@ -247,18 +337,15 @@ def _has_stated_condition(value) -> bool:
         return len(value) > 0
     return True
 
-
 def _household_wants_one_person(conditions: dict) -> bool:
     household = conditions.get("household")
     if not isinstance(household, dict):
         return False
     return household.get("type") in ("lives_alone", "one_person_household") or household.get("size_max") == 1
 
-
 def _farming_requires_farmer(conditions: dict) -> bool:
     farming = conditions.get("farming")
     return isinstance(farming, dict) and farming.get("required") is True
-
 
 def _bool_category_value(category_values: dict, category_code: str, field_code: str):
     """반환: (True/False/None(모름), value_status)."""
@@ -268,7 +355,6 @@ def _bool_category_value(category_values: dict, category_code: str, field_code: 
     if row.value_status != "KNOWN":
         return None, row.value_status
     return row.value in ("true", "True", "1"), "KNOWN"
-
 
 def _evaluate_bool_condition(conditions: dict, category_code: str, program_wants: bool,
                              category_values: dict, matched: list, unknown: list) -> bool:
@@ -292,7 +378,6 @@ def _evaluate_bool_condition(conditions: dict, category_code: str, program_wants
     else:
         unknown.append({"condition": category_code, "ask_sentence": ASK_SENTENCES[category_code]})
     return True
-
 
 def _evaluate_welfare_match(conditions: dict | None, member_age: int, category_values: dict):
     """반환: (match_level, matched_conditions, unknown_conditions) 또는 None(불일치로 제외)."""
@@ -319,7 +404,6 @@ def _evaluate_welfare_match(conditions: dict | None, member_age: int, category_v
     level = "needs_check" if unknown else "likely"
     return level, matched, unknown
 
-
 def _welfare_application_period(p: WelfareProgram) -> dict | None:
     if p.application_start or p.application_end:
         return {"start": p.application_start, "end": p.application_end}
@@ -328,8 +412,7 @@ def _welfare_application_period(p: WelfareProgram) -> dict | None:
     return None
 
 
-@router.post("/me/welfare-matches", response_model=WelfareMatchesOut,
-             summary="API-INF-01 맞춤 안내 조회 (G5)")
+@router.post("/me/welfare-matches", response_model=WelfareMatchesOut, summary="API-INF-01 맞춤 안내 조회 (G5)")
 async def welfare_matches(data: WelfareMatchIn = WelfareMatchIn(),
                           member: dict = Depends(require_member),
                           db: AsyncSession = Depends(get_session)):
@@ -383,7 +466,6 @@ class ConsentIn(BaseModel):
     purpose: Literal["welfare_matching", "sms", "protected_info", "biometric"]
     agreed: bool
 
-
 class ConsentOut(BaseModel):
     purpose: str
     agreed: bool
@@ -392,8 +474,7 @@ class ConsentOut(BaseModel):
 
 
 @router.post("/me/consents", response_model=ConsentOut, summary="목적별 동의·철회")
-async def save_consent(data: ConsentIn, member: dict = Depends(require_member),
-                       db: AsyncSession = Depends(get_session)):
+async def save_consent(data: ConsentIn, member: dict = Depends(require_member), db: AsyncSession = Depends(get_session)):
     mid = uuid.UUID(member["member_id"])
     row = (await db.execute(select(Consent).where(
         Consent.member_id == mid, Consent.purpose == data.purpose))).scalars().first()
@@ -423,7 +504,6 @@ class CategoryValueIn(BaseModel):
     value: str | None = None
     value_status: Literal["KNOWN", "UNKNOWN", "NOT_ENTERED", "DECLINED", "NOT_APPLICABLE"] = "KNOWN"
 
-
 class CategoryValueOut(BaseModel):
     category_code: str
     field_code: str
@@ -440,8 +520,7 @@ class CategoryValuesOut(BaseModel):
     items: list[CategoryValueOut]
 
 
-@router.get("/me/category-values", response_model=CategoryValuesOut,
-            summary="맞춤 안내용 회원 정보 값 읽기")
+@router.get("/me/category-values", response_model=CategoryValuesOut, summary="맞춤 안내용 회원 정보 값 읽기")
 async def list_category_values(member: dict = Depends(require_member),
                                db: AsyncSession = Depends(get_session)):
     mid = uuid.UUID(member["member_id"])
@@ -468,12 +547,10 @@ async def list_category_values(member: dict = Depends(require_member),
 
 
 def _protected_field_denied() -> AppError:
-    return AppError("PROTECTED_FIELD_DENIED", 403, "보호 정보는 키오스크에서 바꿀 수 없음", "none",
-                    ["이 정보는 여기서 바꿀 수 없어요."])
+    return AppError("PROTECTED_FIELD_DENIED", 403, "보호 정보는 키오스크에서 바꿀 수 없음", "none", ["이 정보는 여기서 바꿀 수 없어요."])
 
 
-@router.put("/me/category-values", response_model=CategoryValueOut,
-            summary="맞춤 안내용 회원 정보 값 채우기(11종 분류, 하나씩)")
+@router.put("/me/category-values", response_model=CategoryValueOut, summary="맞춤 안내용 회원 정보 값 채우기(11종 분류, 하나씩)")
 async def save_category_value(data: CategoryValueIn, member: dict = Depends(require_member),
                               db: AsyncSession = Depends(get_session)):
     # [백엔드 추가] 261102 — 명세 v15.5 API-INF-10: special_protection(장애·장기요양 등)은
