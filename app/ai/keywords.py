@@ -145,6 +145,14 @@ PUMASI_CANCEL_RE = re.compile(r"취소")
 PUMASI_REQUEST_RE = re.compile(r"모집|구해|구할|구하고|도와줄사람|와줄사람|요청|등록")
 PUMASI_APPLIED_RE = re.compile(r"지원한|지원내역|신청한")
 PUMASI_APPLY_RE = re.compile(r"지원|참여|도와줄게|도울게|갈게|할래|하고싶")
+PUMASI_APPLY_TASK_RE = re.compile(PUMASI_APPLY_RE.pattern + r"|할게")  # [AI 추가] 261119 할 일과 함께 말한 지원 (「고추 따는 거 내가 할게」)
+
+def _is_task_apply(t: str) -> bool:  # [AI 추가] 261119 FE 회신: 「감자 캐는 거 갈게」는 상품 「감자」가 아니라 품앗이 지원
+    # 할 일 말 + 지원하는 말. 취소·모집·지원 내역을 묻는 말은 뺀다
+    return bool(
+        TASK_RE.search(t) and PUMASI_APPLY_TASK_RE.search(t)
+        and not (PUMASI_CANCEL_RE.search(t) or PUMASI_REQUEST_RE.search(t) or PUMASI_APPLIED_RE.search(t))
+    )
 
 def _domain(keywords: list[dict]) -> Optional[str]:
     for k in keywords:  # 먼저 말한 기능 영역
@@ -165,7 +173,10 @@ def _intent(text: str, keywords: list[dict]) -> Optional[str]:  # 의도 정하�
         if NOTICE_QUESTION_RE.search(t):
             return "NOTICE_QUESTION"
         return "NOTICE_BROWSE"
-    
+
+    if domain in (None, "MARKET", "PUMASI") and _is_task_apply(t):  # [AI 추가] 261119 장터 상품보다 먼저 본다
+        return "PUMASI_APPLY"
+
     if domain == "MARKET":
         if is_market_reorder(t):  # [AI 추가] 261104 「지난번에 주문한 거 또 줘」가 주문 내역(주문한)으로 빠지지 않게 먼저 본다
             return "MARKET_REORDER"
@@ -214,6 +225,37 @@ def _tasks(text: str) -> list[dict]:  # [AI 추가] 261106 「제초」 -> {"typ
         found.append(_found("task", m, label))
     return found
 
+# [AI 추가] 261119 품앗이 지원의 할 일 칩: 앞에 말한 작물을 붙이고, 거두기는 말한 동작으로 (「감자 캐는」 -> 「감자 캐기」)
+HARVEST_WORDS = (("캐", "캐기"), ("캘", "캐기"), ("따", "따기"), ("수확", "수확"), ("거두", "거두기"))
+NOT_CROP_WORDS = {"내가", "제가", "나", "저", "나도", "저도", "우리", "같이", "함께", "그", "이", "저거", "이거", "그거", "거", "것", "좀", "오늘", "내일"}
+WORD_BEFORE_RE = re.compile(r"([가-힣]+)\s?$")
+
+def _crop_before(text: str, start: int, crops: dict) -> Optional[tuple[str, int]]:  # 할 일 바로 앞(띄어쓰기 하나까지)에 말한 작물 -> (작물, 시작)
+    gap = text[:start].rstrip()
+    if start - len(gap) > 1:
+        return None
+    if (crop := crops.get(len(gap))):  # 상품 목록에 있는 작물 (「감자」)
+        return crop["word"], crop["start"]
+    m = WORD_BEFORE_RE.search(gap)  # 상품 목록에 없는 작물 (「고추」). 「고추를」 -> 「고추」
+    if not m:
+        return None
+    word = re.sub(r"(?<=..)[을를]$", "", m.group(1))
+    return (word, m.start(1)) if word not in NOT_CROP_WORDS else None
+
+def _apply_tasks(text: str, keywords: list[dict]) -> list[dict]:
+    labels = list(TASK_WORDS)
+    crops = {k["end"]: k for k in keywords if k["type"] == "entity"}
+    found = []
+    for m in TASK_RE.finditer(text):
+        label = labels[int(m.lastgroup[1:])]
+        if label == "거두기":
+            label = next((noun for head, noun in HARVEST_WORDS if m.group().startswith(head)), label)
+        start = m.start()
+        if label != "풀 뽑기" and (crop := _crop_before(text, start, crops)):  # 풀 뽑기는 앞말을 붙이지 않는다 (「마을회관 풀 뽑기」)
+            label, start = f"{crop[0]} {label}", crop[1]
+        found.append(_found("task", m, label, start=start))
+    return found
+
 def _numbers(text: str) -> list[dict]:  # [AI 추가] 261106 「두 번째」 -> {"type": "number", "value": "2번"}
     found = []
     for m in NUMBER_RE.finditer(text):
@@ -241,6 +283,8 @@ def extract_keywords(text: str, screen: Optional[str] = None) -> dict:
         keywords = _no_overlap(keywords + _numbers(text or ""))
     if screen in PUMASI_REQUEST_SCREENS or intent == "PUMASI_REQUEST":  # [AI 추가] 261106 할 일
         keywords = _no_overlap(keywords + _tasks(text or ""))
+    if intent == "PUMASI_APPLY":  # [AI 추가] 261119 지원할 할 일 (화면과 상관없이)
+        keywords = _no_overlap(keywords + _apply_tasks(text or "", keywords))
     result = {"intent": intent, "keywords": keywords, "confirm_text": None, "date_check": None, "date_invalid": False}
     if screen in PUMASI_REQUEST_SCREENS or intent == "PUMASI_REQUEST":
         result.update(request_date_check(text or "") or {})
@@ -343,7 +387,7 @@ def pick_chips(text: str, keywords: list[dict], intent: Optional[str], screen: O
 # # 확인 음성 # # [AI 추가] 261105 FE 요청 5-1 (02 확인 단계 confirm_text)
 # 칩 값 + 동작 말 + 「~할까요?」. 동작은 어르신 말 그대로가 아니라 화면에서 일어날 일로 말한다.
 # 칩이 없으면(못 알아들음) None -> Front 는 소리 없이 칩·버튼만 보여 준다.
-# 아직 안 하는 것: 상품 규격(「계란 15구」)·함께하기(E-06)·마감 방문 안내  [AI 수정] 261106 할 일·번호 칩은 넣음
+# 아직 안 하는 것: 상품 규격(「계란 15구」)·마감 방문 안내  [AI 수정] 261106 할 일·번호 칩은 넣음  [AI 수정] 261119 함께하기(지원) 넣음
 MARKET_REMOVE_RE = re.compile(r"빼|안살|안사|취소|필요없")
 MARKET_CHANGE_RE = re.compile(r"만할래|만해|만주|바꿔|바꿀|수정|변경|줄여|줄일|늘려|늘릴")
 MARKET_MORE_RE = re.compile(r"더")
@@ -436,13 +480,23 @@ def _action_only_confirm(t: str, intent: Optional[str], screen: Optional[str]) -
         return "무엇을 담을까요?"
     if (screen in PUMASI_REQUEST_SCREENS or intent == "PUMASI_REQUEST") and PUMASI_REQUEST_RE.search(t):
         return "무엇을 모집할까요?"
+    if intent == "PUMASI_APPLY":  # [AI 추가] 261119 「품앗이 지원할래」
+        return "지원할 품앗이를 찾아볼까요?"
     return None
+
+def _pumasi_apply_confirm(chips: list[dict]) -> str:  # [AI 추가] 261119 FE 회신 B안
+    # 02 는 모집 목록을 보기 전이라 「찾아서」로 말한다. 확정은 /ai/chat 의 「~ 품앗이에 지원하시겠어요?」 한 번
+    dates = [c["text"] for c in chips if c["type"] == "date_range"]
+    rest = [c["text"] for c in chips if c["type"] != "date_range"]
+    return f"{' '.join(dates + rest)} 품앗이를 찾아서 지원할까요?"
 
 def confirm_sentence(text: str, chips: list[dict], intent: Optional[str], screen: Optional[str] = None) -> Optional[str]:
     """02 확인 단계에서 읽을 한 문장. 만들 수 없으면 None (소리 없음)."""
     t = fast_text(text)
     if not chips:  # [AI 수정] 261106 동작 말만 했으면 무엇을 할지 묻고, 그것도 아니면 None (못 알아들음)
         return _action_only_confirm(t, intent, screen)
+    if intent == "PUMASI_APPLY":  # [AI 추가] 261119 화면과 상관없이
+        return _pumasi_apply_confirm(chips)
     market = is_market(intent, screen)
     if market:
         return _market_confirm(t, chips, intent, screen)

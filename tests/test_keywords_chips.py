@@ -78,7 +78,7 @@ def test_weekday_mismatch_keeps_date_question():  # 요일이 다르면 11/04 �
 @pytest.mark.parametrize("text, screen", [
     ("계란 언제 와", None),            # 묻는 말: 확인할 동작이 없다
     ("이장님 공지 보여줘", None),       # 공지는 아직 만들지 않는다
-    ("감자 캐는 거 갈게", "E-06"),      # 함께하기: 할 일 칩이 아직 없다 (「감자」를 상품으로 읽지 않는다)
+    # [AI 수정] 261119 「감자 캐는 거 갈게」(E-06)는 이제 지원 확인 문장을 읽는다 -> test_apply_confirm
     ("둘만 와도 돼", "E-03a"),          # 품앗이에서는 단위 없는 수를 개수로 읽지 않는다
     ("음", "D-01"),                     # 칩이 없으면 소리 없음
 ])
@@ -115,9 +115,24 @@ def test_action_only(text, screen, expected):
     out = kw.extract_keywords(text, screen)
     assert out["chips"] == [] and out["confirm_text"] == expected
 
-def test_task_not_on_apply_screen():  # 함께하기(E-06)는 아직 할 일 칩·확인 음성 없음
-    out = kw.extract_keywords("감자 캐는 거 갈게", "E-06")
-    assert out["confirm_text"] is None and all(c["type"] != "task" for c in out["chips"])
+# [AI 수정] 261119 FE 회신 B안: 함께하기(지원)는 화면과 상관없이 「~ 품앗이를 찾아서 지원할까요?」. 확정은 /ai/chat 의 「지원하시겠어요?」
+@pytest.mark.parametrize("text, expected_chips, expected", [
+    ("감자 캐는 거 갈게", [("감자 캐기", "guessed")], "감자 캐기 품앗이를 찾아서 지원할까요?"),  # 상품 「감자」가 아니다
+    ("감자 캐기 품앗이 지원할래", [("감자 캐기", "heard")], "감자 캐기 품앗이를 찾아서 지원할까요?"),
+    ("고추 따는 거 내가 할게", [("고추 따기", "guessed")], "고추 따기 품앗이를 찾아서 지원할까요?"),  # 상품 목록에 없는 작물
+    ("제초하는 거 도와줄게", [("풀 뽑기", "guessed")], "풀 뽑기 품앗이를 찾아서 지원할까요?"),
+    ("품앗이 지원할래", [], "지원할 품앗이를 찾아볼까요?"),
+])
+@pytest.mark.parametrize("screen", ["E-06", "A-01", None])
+def test_apply_confirm(text, screen, expected_chips, expected):
+    out = kw.extract_keywords(text, screen)
+    assert out["intent"] == "PUMASI_APPLY"
+    assert [(c["text"], c["source"]) for c in out["chips"]] == expected_chips
+    assert out["confirm_text"] == expected
+
+@pytest.mark.parametrize("text", ["감자 두 개 살래", "품앗이 지원한 거 보여줘"])
+def test_not_apply(text):  # 할 일 없이 산다는 말 · 지원 내역은 지원이 아니다
+    assert kw.extract_keywords(text, "A-01")["intent"] != "PUMASI_APPLY"
 
 
 # ── 시간 칩: 시각은 화면과 같은 읽기 (FE 261111 요청) ── [AI 추가] 261112
