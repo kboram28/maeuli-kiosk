@@ -198,3 +198,16 @@ export function nearestUpcoming(rows, today) {
   }
   return best;
 }
+
+/**
+ * 공동구매 줄 제목 (11/19 큰글씨). 줄 제목이 방문일이면 날짜 칸과 같은 글이 두 번 보여서
+ * 첫 물건 이름 + 「외 n가지」로 보여 준다.
+ * 왜: 실서버 GET /api/me/applications 는 물건 이름 뒤에 「 x1」처럼 개수를 붙여 준다(app/api/my_page.py title)
+ *     → 줄 제목에서는 개수를 떼고 이름만 쓴다.
+ */
+export function marketRowTitle(row) {
+  const items = row?.items || [];
+  if (items.length === 0) return '공동구매 주문';
+  const first = String(items[0]?.name || '주문 품목').replace(/\s*[x×]\s*\d+$/i, '') || '주문 품목';
+  return items.length > 1 ? `${first} 외 ${items.length - 1}가지` : first;
+}

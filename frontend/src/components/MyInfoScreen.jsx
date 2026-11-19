@@ -6,7 +6,7 @@ import { reopenIdentity } from '../guestAccess';
 import { toKoreanDate, weekdayFromIso, weekdayShort } from '../helpFormat';
 import { FACE_ON } from '../kiosk/face/faceConfig';
 import { loadMyApplicationBundle } from '../kiosk/face/myApplications';
-import { applicationCounts, filterRows, formatWon, marketVisitBox, nearestUpcoming, WHEN_SUFFIX } from '../kiosk/face/myApplicationRows';
+import { applicationCounts, filterRows, formatWon, marketRowTitle, marketVisitBox, nearestUpcoming, WHEN_SUFFIX } from '../kiosk/face/myApplicationRows';
 import { MY_INFO_PANEL_EVENT, MY_INFO_PANEL_KEY, myInfoBackTarget, setMyInfoBackHandler, setMyInfoInner } from '../kiosk/face/myInfoNav';
 import { faceManageEntry, myInfoView } from '../kiosk/face/myInfoView';
 import { helpBalanceFromApi, profileFromApi } from '../kiosk/face/myInfoFacts';
@@ -115,14 +115,6 @@ function interestSavedLabel(savedAt) {
 function lineAmount(line) {
   const qty = line.quantity != null ? `${line.quantity}개` : '';
   return [line.unit, qty].filter(Boolean).join(' · ');
-}
-
-// 공동구매 줄은 제목이 방문일이라 날짜 칸과 겹친다 → 큰글씨에서는 첫 물건 이름 + 「외 n가지」로 보여 준다.
-function marketRowTitle(row) {
-  const items = row.items || [];
-  if (items.length === 0) return '공동구매 주문';
-  const first = items[0]?.name || '주문 품목';
-  return items.length > 1 ? `${first} 외 ${items.length - 1}가지` : first;
 }
 
 // 11/19 큰글씨 (Figma S-35h 큰글씨 · 내 품앗이 E-10 카드와 같은 결)
