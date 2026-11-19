@@ -232,7 +232,7 @@ def test_product_without_quantity_asks_quantity(kiosk):
     kiosk.order.results = [order(("계란", None))]
     out = kiosk.say("계란 살래", route="MARKET_PURCHASE")
 
-    assert out["response"] == "계란은 몇 판 드릴까요?"
+    assert out["response"] == "계란은 몇 판 주문하시겠어요?"
     assert kiosk.api.cart == []
 
     kiosk.order.results = [order(("계란", 2))]
