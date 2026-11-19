@@ -44,7 +44,6 @@ def _get_error_message(response) -> str:
 
     return "서비스 연결 중 문제가 발생했어요. 잠시 후 다시 시도해 주세요."
 
-
 def _get_error_code(response) -> str | None:  # [AI 추가] 261115 백엔드 오류 코드 (VISIT_NOT_OPEN·ORDER_DEADLINE_PASSED 를 따로 안내하려고)
     try:
         return response.json().get("error_code")
@@ -52,18 +51,30 @@ def _get_error_code(response) -> str | None:  # [AI 추가] 261115 백엔드 오
         return None
 
 
+# [AI 추가] 261119 spec_package 에 규격 전체(「300g 1모」·「1000mL 1팩」)가 들어와도 끝의 「숫자+단위」에서 단위만 쓴다
+# 그대로 쓰면 수량을 앞에 붙여 「두부 1300g 1모」·「우유 11000mL 1팩」이 됐다
+PACKAGE_SPEC_RE = re.compile(r"^(?P<head>.*?)\s*\d+\s*(?P<unit>[^\d\s]+)$")
+def _split_package(package) -> tuple[str, str]:  # 「300g 1모」 -> ("300g", "모") / 「1팩」 -> ("", "팩") / 「판」 -> ("", "판")
+    if not isinstance(package, str) or not package.strip():
+        return "", ""
+    package = package.strip()
+    if (m := PACKAGE_SPEC_RE.match(package)):
+        return m.group("head").strip(), m.group("unit")
+    return "", package
+
 # [AI 추가] 260926
 def _unit_of(product: dict | None) -> str:  # 물건 단위
     # 수량 단위는 포장 단위(spec_package: 판·팩·포대·병 등)를 쓴다.
     # spec_count 는 포장 안의 개수(예: 계란 "30구")라서 단위로 쓰지 않는다.
-    package = (product or {}).get("spec_package")
-    if isinstance(package, str) and package.strip():
-        return package.strip()
-    return "개"  # 값이 없으면 "개".
+    _, unit = _split_package((product or {}).get("spec_package"))  # [AI 수정] 261119 규격 전체가 와도 단위만
+    return unit or "개"  # [AI 수정] 261119 값이 없으면 "개".
 
 def _capacity_of(product: dict | None) -> str:  # [AI 추가] 261113 물건 용량 (spec_capacity: 1L·300g). 없으면 빈 글자
     capacity = (product or {}).get("spec_capacity")
-    return capacity.strip() if isinstance(capacity, str) else ""
+    if isinstance(capacity, str) and capacity.strip():
+        return capacity.strip()
+    head, _ = _split_package((product or {}).get("spec_package"))  # [AI 수정] 261119 용량 칸이 비고 spec_package 에 「300g 1모」가 오면 「300g」
+    return head
 
 def _amount_text(name: str, quantity, unit: str, capacity: str | None = "") -> str:  # [AI 추가] 261113
     # 「우유 1L 6팩」 (용량이 있으면 이름 뒤에 붙인다. 신청내역 화면처럼) / 「계란 2판」 (용량 없음)

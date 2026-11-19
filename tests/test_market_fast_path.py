@@ -363,3 +363,18 @@ def test_order_phrases_are_not_fast_search(text):
 def test_unknown_words_fall_back_to_llm_search(text):
     found = mk.find_market_products(text, MOCK_MARKET_PRODUCT_LIST)  # [AI 수정] 261017
     assert isinstance(found, mk.MarketSearch) and found.products == []
+
+
+# [AI 추가] 261119 spec_package 에 규격 전체(「300g 1모」)가 와도 수량을 단위 앞에만 붙인다 (「두부 1300g 1모」 X)
+@pytest.mark.parametrize("name, product, quantity, expected", [
+    ("두부", {"spec_package": "300g 1모"}, 1, "두부 300g 1모"),
+    ("우유", {"spec_package": "1000mL 1팩"}, 1, "우유 1000mL 1팩"),
+    ("우유", {"spec_package": "1000mL 1팩"}, 6, "우유 1000mL 6팩"),
+    ("두부", {"spec_capacity": "300g", "spec_package": "모"}, 2, "두부 300g 2모"),  # 칸을 나눠 받은 경우 (기존)
+    ("우유", {"spec_capacity": "1L", "spec_package": "1팩"}, 3, "우유 1L 3팩"),
+    ("계란", {"spec_package": "판", "spec_count": "30구"}, 2, "계란 2판"),
+    ("라면", {}, 1, "라면 1개"),
+])
+def test_amount_text_with_full_spec_package(name, product, quantity, expected):
+    from app.ai.services.market_service import _amount_text, _capacity_of, _unit_of
+    assert _amount_text(name, quantity, _unit_of(product), _capacity_of(product)) == expected
