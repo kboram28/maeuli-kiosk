@@ -378,3 +378,31 @@ def test_unknown_words_fall_back_to_llm_search(text):
 def test_amount_text_with_full_spec_package(name, product, quantity, expected):
     from app.ai.services.market_service import _amount_text, _capacity_of, _unit_of
     assert _amount_text(name, quantity, _unit_of(product), _capacity_of(product)) == expected
+
+
+# [AI 추가] 261119 FE 확인 부탁 3번 — [나가기]로 공동구매를 버린 뒤 홈에서 「응」만 하면 다시 주문 확인으로 가지 않는다
+def say_on_screen(k, text, screen, supervisor_route, **jev_answers):
+    k.supervisor.answers = {"route": supervisor_route}
+    k.jev.answers, k.jev.calls[:] = jev_answers, []
+    return graph.app.invoke(
+        {"input_mode": "TEXT", "user_message": text, "member_id": MEMBER, "session_token": "token", "response": "",
+         "screen_context": {"screen": screen, "market_cart_cleared": True}},
+        config={"configurable": {"thread_id": k.thread}},
+    )
+
+def put_egg_in_cart(k):  # 계란을 담아 장터 흐름(active_flow=market)에 들어간 상태
+    k.order.results = [order(("계란", 1))]
+    out = k.say("계란 한 판 살래", route="MARKET_PURCHASE")
+    assert out["active_flow"] == "market" and k.api.cart
+
+def test_cart_cleared_yes_at_home_does_not_ask_order_again(kiosk):
+    put_egg_in_cart(kiosk)
+    out = say_on_screen(kiosk, "응", "A-05", "followup")
+    assert out["action"] != "market_confirm" and out["active_flow"] is None
+    assert out["market_order_phase"] is None and kiosk.api.submitted == 0
+
+def test_cart_cleared_on_market_screen_keeps_market_flow(kiosk):  # D- 로 다시 들어와 말하면 장터에서 이어 받는다
+    put_egg_in_cart(kiosk)
+    out = say_on_screen(kiosk, "장바구니 보여줘", "D-01", "followup", route="MARKET_CART")
+    assert kiosk.jev.calls == ["route"]  # 장터 노드가 받았다
+    assert out["active_flow"] == "market" and kiosk.api.submitted == 0

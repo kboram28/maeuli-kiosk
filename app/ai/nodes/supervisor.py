@@ -278,7 +278,7 @@ def flow_state_reset() -> dict:
 def screen_guard_node(state: AppState):
     action = state.get("action")
     now = (state.get("screen_context") or {}).get("screen")
-    remember = {"last_request_screen": now}  # 매 턴 저장 -> 다음 턴 비교 기준
+    remember = {"last_request_screen": now}  # 지난 턴의 화면: 매 턴 저장 -> 다음 턴 비교 기준
     clear = {  # 기다리던 질문 지우기 (담아 둔 물건·주문 단계는 남김)
         **remember,
         **flow_state_reset(),
@@ -289,10 +289,17 @@ def screen_guard_node(state: AppState):
     
     # [AI 추가] 261119 FE 회신 — F-02 [나가기]로 공동구매를 버렸으면 주문 단계·수량 묻던 물건을 비운다
     #   screen 이 없거나 D- 로 바로 다시 들어온 경우에도 비운다 (그래서 아래 검사들보다 먼저)
-    if (state.get("screen_context") or {}).get("market_cart_cleared"):
-        dropped = {"market_order_phase": None, "market_items_on_hold": {}, "market_confirm": None}
-        if (action or "").lower().startswith(("market", "open_market")):  # 주문하며 남은 action 도 (market_confirm 등)
-            dropped["action"] = None
+    if (state.get("screen_context") or {}).get("market_cart_cleared"):  # state["screen_context"]["market_cart_cleared"] = True
+        dropped = {"market_order_phase": None, "market_items_on_hold": {}, "market_confirm": None}  # market_order_phase, market_items_on_hold, market_confirm을 비움
+        if (action or "").lower().startswith(("market", "open_market")):  # 직전 action이 market나 open_market으로 시작하면
+            dropped["action"] = None  # 그 주문하며 남은 action(market나 open_market으로 시작한)도 (market_confirm 등) 비움
+        
+        # [AI 추가] 261119 FE 확인 부탁 3번 — 공동구매 밖(홈 등)이면 하던 기능(장터)도 끝낸다
+        #   남겨 두면 「응」 한마디가 후속 발화로 장터에 가서, 다시 담은 장바구니로 「이대로 주문할까요?」를 물었다 (active_flow="market"으로 유지됐기 때문)
+        #   「주문해 줘」처럼 분명히 말하면 분류기가 장터로 보낸다. D- 로 다시 들어왔거나 화면을 모르면 그대로 둔다 (「두 개」 -> 「어떤 물건을 두 개 ~」)
+        if now and not now.startswith("D-") and state.get("active_flow") == "market":
+            dropped["active_flow"] = None  # 주문 단계를 비우면서 active_flow도 비운다
+        
         return {**remember, **dropped}
 
     if not now:
