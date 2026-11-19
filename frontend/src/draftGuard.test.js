@@ -73,9 +73,9 @@ describe('② 쓰다가 밖으로 나가면 「계속 작성·나가기」', () 
     expect(readLeaveTo()).toBe('A-05');
   });
 
-  it('「나가기」는 초안을 지운다', () => {
+  it('「나가기」는 초안을 지운다', async () => {
     putDraft({ task: '심기' });
-    discardUnsaved('E-02');
+    await expect(discardUnsaved('E-02')).resolves.toEqual({ ok: true });
     expect(hasHelpDraft()).toBe(false);
   });
 });
@@ -108,10 +108,10 @@ describe('④ [내 정보]·[처음으로 가기] 나가기 확인 (leaveOrAsk)'
     expect(readLeaveFrom()).toBe('E-03a');
   });
 
-  it('[나가기]를 고르면 초안을 지운다 → 다시 [모집하기]는 빈 칸', () => {
+  it('[나가기]를 고르면 초안을 지운다 → 다시 [모집하기]는 빈 칸', async () => {
     putDraft({ task: '풀 뽑기' });
     leaveOrAsk('E-02', 'A-09');
-    discardUnsaved(readLeaveFrom());
+    await expect(discardUnsaved(readLeaveFrom())).resolves.toEqual({ ok: true });
     expect(hasHelpDraft()).toBe(false);
   });
 
@@ -127,10 +127,10 @@ describe('④ [내 정보]·[처음으로 가기] 나가기 확인 (leaveOrAsk)'
     }
   });
 
-  it('장바구니 [나가기]는 담은 수량을 비운다', () => {
+  it('장바구니 [나가기]는 담은 수량을 비운다', async () => {
     putCart({ qtys: { egg: 2 } });
     leaveOrAsk('D-02', 'A-09');
-    discardUnsaved(readLeaveFrom());
+    await expect(discardUnsaved(readLeaveFrom())).resolves.toEqual({ ok: true });
     expect(hasUnsavedWork('D-02')).toBe(false);
   });
 
@@ -216,39 +216,62 @@ describe('⑥ 나가기 때 서버 장바구니', () => {
   });
   const putCart = (cart) => window.sessionStorage.setItem(MARKET_CART_KEY, JSON.stringify(cart));
 
-  it('회원이고 방문이 있으면 그 방문의 서버 장바구니를 한 번 비운다', async () => {
+  it('G1 회원 DELETE 200 이면 화면 장바구니를 비우고 표시를 켠다', async () => {
     putCart({ visitId: 'VS-401', qtys: { milk: 1 } });
-    await discardUnsaved('D-02');
+    await expect(discardUnsaved('D-02')).resolves.toEqual({ ok: true });
     expect(clearMarketCart).toHaveBeenCalledTimes(1);
     expect(clearMarketCart).toHaveBeenCalledWith('VS-401');
     expect(hasUnsavedWork('D-02')).toBe(false);
+    expect(window.sessionStorage.getItem(MARKET_CART_CLEARED_KEY)).toBe('1');
   });
 
-  it('비회원이면 서버는 부르지 않고 화면 장바구니만 비운다', async () => {
+  it('G2 회원 DELETE 500 이면 화면 장바구니는 그대로 두고 표시만 켠다', async () => {
+    clearMarketCart.mockRejectedValueOnce(Object.assign(new Error('fail'), { status: 500, code: 'INTERNAL_ERROR' }));
+    putCart({ visitId: 'VS-401', qtys: { milk: 2 } });
+    await expect(discardUnsaved('D-02')).resolves.toEqual({ ok: false, status: 500, code: 'INTERNAL_ERROR' });
+    expect(hasUnsavedWork('D-02')).toBe(true);
+    expect(window.sessionStorage.getItem(MARKET_CART_CLEARED_KEY)).toBe('1');
+  });
+
+  it('G3 회원 DELETE 가 3초 안에 끝나지 않으면 화면 장바구니를 그대로 둔다', async () => {
+    vi.useFakeTimers();
+    try {
+      clearMarketCart.mockImplementationOnce(() => new Promise(() => {}));
+      putCart({ visitId: 'VS-401', qtys: { milk: 1 } });
+      let settled = false;
+      const pending = discardUnsaved('D-02').then((result) => {
+        settled = true;
+        return result;
+      });
+      await vi.advanceTimersByTimeAsync(2999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(pending).resolves.toEqual({ ok: false, timedOut: true });
+      expect(hasUnsavedWork('D-02')).toBe(true);
+      expect(window.sessionStorage.getItem(MARKET_CART_CLEARED_KEY)).toBe('1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('G4 비회원이면 서버는 부르지 않고 화면 장바구니만 비운다', async () => {
     isMember.mockReturnValue(false);
     putCart({ visitId: 'VS-401', qtys: { milk: 1 } });
-    await discardUnsaved('D-02');
+    await expect(discardUnsaved('D-02')).resolves.toEqual({ ok: true });
     expect(clearMarketCart).not.toHaveBeenCalled();
     expect(hasUnsavedWork('D-02')).toBe(false);
   });
 
   it('방문 번호가 없으면 서버는 부르지 않는다', async () => {
     putCart({ qtys: { milk: 1 } });
-    await discardUnsaved('D-01');
+    await expect(discardUnsaved('D-01')).resolves.toEqual({ ok: true });
     expect(clearMarketCart).not.toHaveBeenCalled();
     expect(hasUnsavedWork('D-01')).toBe(false);
   });
 
-  it('서버 비우기가 실패해도 나가기 Promise 는 성공하고 화면 장바구니는 비운다', async () => {
-    clearMarketCart.mockRejectedValueOnce(new Error('fail'));
-    putCart({ visitId: 'VS-401', qtys: { milk: 2 } });
-    await expect(discardUnsaved('D-02')).resolves.toBeUndefined();
-    expect(hasUnsavedWork('D-02')).toBe(false);
-  });
-
-  it('품앗이는 서버 장바구니를 부르지 않고 초안만 지운다', async () => {
+  it('G5 품앗이는 서버 장바구니를 부르지 않고 초안만 지운다', async () => {
     putDraft({ task: '심기' });
-    await discardUnsaved('E-02');
+    await expect(discardUnsaved('E-02')).resolves.toEqual({ ok: true });
     expect(clearMarketCart).not.toHaveBeenCalled();
     expect(hasHelpDraft()).toBe(false);
   });

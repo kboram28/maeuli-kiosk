@@ -3,6 +3,7 @@ import { isMember } from './guestAccess';
 import { RECRUIT_STEP_SCREENS } from './recruitSteps';
 import { MARKET_EXTRA_ON } from './kiosk/market/marketConfig';
 import { HELP_DRAFT_KEY, LEAVE_FROM_KEY, LEAVE_TO_KEY, MARKET_CART_CLEARED_KEY, MARKET_CART_KEY } from './kioskSession';
+import { logger } from './logging/logger';
 import { readMarketCart, saveMarketCart } from './marketCart';
 
 // E-03a(3단계)도 모집 입력 화면이다 — 빠져 있어서 3단계에서 [홈]을 누르면 묻지 않고 나갔다. ISSUE-018 (11/09)
@@ -89,25 +90,61 @@ export function readLeaveFrom() {
   return window.sessionStorage.getItem(LEAVE_FROM_KEY) || 'E-02';
 }
 
-// F-02 [나가기]. 화면 쪽 기록은 바로 지우고, 공동구매면 서버 장바구니(회원·방문일별)도 비운다.
+// 왜(11/19 PM 나가기 비우기): 3초 안에 답을 모르면 비운 것으로 보지 않는다. 다시 누르면 같은 DELETE 를 또 보내도 안전하다
+const CLEAR_TIMEOUT_MS = 3000;
+
+// 왜(11/19 PM 나가기 비우기): 비우기 실패를 종료 실패 로그와 같은 모양으로 남긴다. 토큰·회원 번호는 넣지 않는다
+export function logMarketCartClearFailed(result, { attempt, kept }) {
+  try {
+    logger.error('market_cart_clear_failed', {
+      status: result?.status ?? 0,
+      code: result?.code ?? 'UNKNOWN',
+      timed_out: Boolean(result?.timedOut),
+      attempt,
+      kept,
+      visit_id: readMarketCart().visitId || null,
+    });
+  } catch {
+    // 왜(11/19 PM 나가기 비우기): 로그가 실패해도 나가기 창은 막지 않는다
+  }
+}
+
+function clearWithDeadline(visitId) {
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ timedOut: true }), CLEAR_TIMEOUT_MS);
+  });
+  const request = clearMarketCart(visitId).then(
+    () => ({ ok: true }),
+    (err) => ({ ok: false, err }),
+  );
+  return Promise.race([request, timeout]).finally(() => clearTimeout(timer));
+}
+
+// F-02 [나가기]. 품앗이 초안은 바로 지운다. 공동구매는 서버가 비운 뒤에만 화면 장바구니를 비운다.
 // 왜(11/14): 문구는 「지워져요」인데 서버 장바구니가 남아 D-01을 다시 열면 물건이 되살아났다(FE-F51 재시험 3절).
-// 서버 실패는 나가기를 막지 않는다 — 로그만 남긴다.
-export function discardUnsaved(screen) {
+// 왜(11/19 PM 나가기 비우기): 예전에는 화면을 먼저 비워서, 서버가 실패해도 고객에게는 지워진 것처럼 보였다
+export async function discardUnsaved(screen) {
   if (screen.startsWith('E')) {
     window.sessionStorage.removeItem(HELP_DRAFT_KEY);
-    return Promise.resolve();
+    return { ok: true };
   }
   if (screen.startsWith('D')) {
     // 왜: 화면 장바구니를 비우기 전에 방문 번호를 잡아 둔다. 비운 뒤에는 서버를 못 찾는다.
     const visitId = readMarketCart().visitId;
     const cart = readMarketCart();
-    saveMarketCart({ ...cart, qtys: {}, memo: '' });
     window.sessionStorage.setItem(MARKET_CART_CLEARED_KEY, '1'); // 왜(11/19): AI 도 수량 묻던 물건·「이대로 주문할까요?」 대기를 비우게 표시를 남긴다. 비회원·서버 비우기 실패여도 켠다
-    if (isMember() && visitId) {
-      return clearMarketCart(visitId).catch((err) => {
-        console.warn('나가기 때 서버 장바구니를 비우지 못했어요.', err);
-      });
+    if (!isMember() || !visitId) {
+      saveMarketCart({ ...cart, qtys: {}, memo: '' });
+      return { ok: true };
     }
+    const raced = await clearWithDeadline(visitId);
+    if (raced.timedOut) return { ok: false, timedOut: true };
+    if (!raced.ok) {
+      return { ok: false, status: raced.err?.status ?? 0, code: raced.err?.code ?? 'UNKNOWN' };
+    }
+    saveMarketCart({ ...cart, qtys: {}, memo: '' });
+    return { ok: true };
   }
-  return Promise.resolve();
+  return { ok: true };
 }
