@@ -67,7 +67,7 @@ def test_quantity_only_binds_single_cart_item(kiosk):
 @NOT_BUILT_YET
 def test_answer_to_quantity_question_uses_no_llm(kiosk):
     out = kiosk.say("두부 살래", route="MARKET_PURCHASE")
-    assert out["response"] == "두부는 몇 개 주문하시겠어요?"
+    assert out["response"] == "두부는 몇 팩 드릴까요?"
 
     out = kiosk.say("두 팩")
     assert cart(kiosk) == [("두부", 2)] and out["action"] == "market_confirm"
@@ -211,7 +211,7 @@ def test_unknown_words_still_go_to_llm(kiosk):
     kiosk.order.results = [mk.MarketOrderInfo()]
     out = kiosk.say("수량을 비워둘게", route="MARKET_PURCHASE")  # 규칙으로 읽을 수 없는 말은 Jev·LLM 이 읽는다
     assert kiosk.order.calls == 1
-    assert out["response"] == "계란은 몇 개 주문하시겠어요?" and kiosk.api.cart == []
+    assert out["response"] == "계란은 몇 판 드릴까요?" and kiosk.api.cart == []
 
 
 @NOT_BUILT_YET
