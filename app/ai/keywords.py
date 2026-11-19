@@ -2,6 +2,7 @@
 #
 # [맞아요] 확인 창(프론트)이 "AI 가 이렇게 알아들었어요" 를 노란색으로 보여 주기 위한 것이다.
 # LLM, Jev 없이 규칙으로만 뽑는다(1초 안 목표). /ai/chat 의 판단과는 따로 가므로 결과가 다를 수 있다.
+# [AI 수정] 261119 장터 상품인지 품앗이 일인지 말만으로 헷갈리면(홈에서 「감자 캐는 거 갈게」) 짐작하지 않는다 -> 「감자를 어떻게 할까요?」. 나누는 것은 supervisor
 #
 # 뽑는 말 (type):
 #   domain          공지·장터·품앗이 같은 기능 영역        value: NOTICE / MARKET / PUMASI
@@ -147,12 +148,14 @@ PUMASI_APPLIED_RE = re.compile(r"지원한|지원내역|신청한")
 PUMASI_APPLY_RE = re.compile(r"지원|참여|도와줄게|도울게|갈게|할래|하고싶")
 PUMASI_APPLY_TASK_RE = re.compile(PUMASI_APPLY_RE.pattern + r"|할게")  # [AI 추가] 261119 할 일과 함께 말한 지원 (「고추 따는 거 내가 할게」)
 
-def _is_task_apply(t: str) -> bool:  # [AI 추가] 261119 FE 회신: 「감자 캐는 거 갈게」는 상품 「감자」가 아니라 품앗이 지원
-    # 할 일 말 + 지원하는 말. 취소·모집·지원 내역을 묻는 말은 뺀다
-    return bool(
-        TASK_RE.search(t) and PUMASI_APPLY_TASK_RE.search(t)
-        and not (PUMASI_CANCEL_RE.search(t) or PUMASI_REQUEST_RE.search(t) or PUMASI_APPLIED_RE.search(t))
-    )
+
+def _ambiguous_domain(t: str, keywords: list[dict], screen: Optional[str]) -> bool:  # [AI 추가] 261119 장터인지 품앗이인지 말로 정해지지 않음
+    # 할 일 말(캐는·따는·심는·제초)이 있는데 화면도 「품앗이」 「장터」 같은 말도 없으면 -> 짐작하지 않는다 (작물 이름만으로 장터로 보지 않는다)
+    if (screen or "").startswith(("D-", "E-")):  # 장터·품앗이 화면이면 화면이 정한다 (is_market)
+        return False
+    if any(k["type"] in ("domain", "notice_category") for k in keywords):  # 「품앗이」 「장터」 「공지」를 말함
+        return False
+    return bool(TASK_RE.search(t))
 
 def _domain(keywords: list[dict]) -> Optional[str]:
     for k in keywords:  # 먼저 말한 기능 영역
@@ -165,17 +168,18 @@ def _domain(keywords: list[dict]) -> Optional[str]:
         return "MARKET"
     return None
 
-def _intent(text: str, keywords: list[dict]) -> Optional[str]:  # 의도 정하기
+def _intent(text: str, keywords: list[dict], screen: Optional[str] = None) -> Optional[str]:  # 의도 정하기
     t = fast_text(text)
     domain = _domain(keywords)
+    if domain in (None, "MARKET") and (screen or "").startswith("E-") and not any(k["type"] == "domain" for k in keywords):
+        domain = "PUMASI"  # [AI 추가] 261119 품앗이 화면의 「감자 캐는 거」는 상품 「감자」가 아니다 (is_market 과 같은 기준)
+    elif _ambiguous_domain(t, keywords, screen):  # [AI 추가] 261119 [맞아요] 뒤 supervisor 가 나눈다
+        return None
     
     if domain == "NOTICE":
         if NOTICE_QUESTION_RE.search(t):
             return "NOTICE_QUESTION"
         return "NOTICE_BROWSE"
-
-    if domain in (None, "MARKET", "PUMASI") and _is_task_apply(t):  # [AI 추가] 261119 장터 상품보다 먼저 본다
-        return "PUMASI_APPLY"
 
     if domain == "MARKET":
         if is_market_reorder(t):  # [AI 추가] 261104 「지난번에 주문한 거 또 줘」가 주문 내역(주문한)으로 빠지지 않게 먼저 본다
@@ -199,7 +203,7 @@ def _intent(text: str, keywords: list[dict]) -> Optional[str]:  # 의도 정하�
             return "PUMASI_REQUEST"
         if PUMASI_APPLIED_RE.search(t):
             return "PUMASI_LIST"
-        if PUMASI_APPLY_RE.search(t):
+        if (PUMASI_APPLY_TASK_RE if TASK_RE.search(t) else PUMASI_APPLY_RE).search(t):  # [AI 수정] 261119 할 일과 함께면 「할게」도 지원
             return "PUMASI_APPLY"
         return "PUMASI_LIST"
     
@@ -276,7 +280,7 @@ def extract_keywords(text: str, screen: Optional[str] = None) -> dict:
       date_invalid  모집 날짜로 쓸 수 없을 때(없는 날·지난 날·오늘) True
     「7일」처럼 일만 말한 날짜는 모집할 때만 읽으므로 다른 화면·의도에서는 확인하지 않는다."""
     keywords = _no_overlap(_candidates(text or ""))
-    intent = _intent(text, keywords)
+    intent = _intent(text, keywords, screen)  # [AI 수정] 261119 screen
     if is_market(intent, screen):  # [AI 추가] 261105 「하나 더」 -> 1개
         keywords = _no_overlap(keywords + _bare_counts(text or ""))
     if screen == "D-06":  # [AI 추가] 261106 후보 팝업 번호
@@ -502,4 +506,6 @@ def confirm_sentence(text: str, chips: list[dict], intent: Optional[str], screen
         return _market_confirm(t, chips, intent, screen)
     if screen in PUMASI_REQUEST_SCREENS or intent == "PUMASI_REQUEST":
         return _pumasi_request_confirm(text, chips)
+    if intent is None and _ambiguous_domain(t, chips, screen):  # [AI 추가] 261119 장터·품앗이가 헷갈림: 짐작하지 않고 묻는다 (FE 규칙 3)
+        return f"{_object(' '.join(c['text'] for c in chips))} 어떻게 할까요?"
     return None  # 공지·함께하기 등은 아직 만들지 않는다

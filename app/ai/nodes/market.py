@@ -881,7 +881,7 @@ def check_market_purchase_node(state: AppState):  # 주문정보가(물건 이�
 
         return {
             "market_missing_fields": ["quantity"],
-            "response": f"{asks} 드릴까요?",  # [AI 수정] 261119 주문하시겠어요 -> 드릴까요
+            "response": f"{asks} 주문하시겠어요?",
             "action": "market_order_missing_info",
             "market_order_phase": "collecting",
         }
