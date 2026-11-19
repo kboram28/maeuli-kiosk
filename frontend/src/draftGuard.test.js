@@ -11,7 +11,7 @@ import {
   backLeavesHelpDraft, clearHelpDraft, discardUnsaved, hasHelpDraft, hasUnsavedWork,
   aiLeaveTarget, leaveOrAsk, readLeaveFrom, readLeaveTo, rememberLeaveFrom,
 } from './draftGuard';
-import { HELP_DRAFT_KEY, MARKET_CART_KEY } from './kioskSession';
+import { HELP_DRAFT_KEY, MARKET_CART_CLEARED_KEY, MARKET_CART_KEY } from './kioskSession';
 
 const putDraft = (draft) => window.sessionStorage.setItem(HELP_DRAFT_KEY, JSON.stringify(draft));
 
@@ -251,5 +251,18 @@ describe('⑥ 나가기 때 서버 장바구니', () => {
     await discardUnsaved('E-02');
     expect(clearMarketCart).not.toHaveBeenCalled();
     expect(hasHelpDraft()).toBe(false);
+  });
+
+  it('공동구매 [나가기]는 다음 AI 요청에 장바구니를 버렸다고 남긴다', async () => {
+    // 왜(11/19): 비회원·서버 실패와 상관없이 표시를 켠다.
+    putCart({ qtys: { egg: 1 } });
+    await discardUnsaved('D-02');
+    expect(window.sessionStorage.getItem(MARKET_CART_CLEARED_KEY)).toBe('1');
+  });
+
+  it('품앗이 [나가기]는 장바구니를 버렸다는 표시를 남기지 않는다', async () => {
+    putDraft({ task: '심기' });
+    await discardUnsaved('E-02');
+    expect(window.sessionStorage.getItem(MARKET_CART_CLEARED_KEY)).toBeNull();
   });
 });

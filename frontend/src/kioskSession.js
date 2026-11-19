@@ -16,6 +16,7 @@ export const HELP_CREATED_KEY = 'kiosk-help-created';
 export const HELP_APPLY_KEY = 'kiosk-help-apply';
 export const HELP_DATE_KEY = 'kiosk-help-date';
 export const MARKET_CART_KEY = 'kiosk-market-cart';
+export const MARKET_CART_CLEARED_KEY = 'kiosk-market-cart-cleared'; // 왜(11/19): F-02 [나가기]로 장바구니를 버렸음을 다음 AI 요청에 한 번 알린다. resetKiosk 가 지운다
 export const LEAVE_FROM_KEY = 'kiosk-leave-from';
 export const LEAVE_TO_KEY = 'kiosk-leave-to'; // F-02 「나가기」 뒤 갈 화면 (ISSUE-018 · 11/09)
 export const AFTER_LOGIN_KEY = 'kiosk-after-login';

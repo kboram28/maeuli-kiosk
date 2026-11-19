@@ -2,7 +2,7 @@
 // 조종 창과 듣기(voice)가 같이 쓴다. 채널이나 voice 파일은 여기서 가져오지 않는다.
 import { getSessionToken } from '../../api/client';
 import { postAiChat } from '../../api/kiosk';
-import { SESSION_ID_KEY } from '../../kioskSession';
+import { MARKET_CART_CLEARED_KEY, SESSION_ID_KEY } from '../../kioskSession';
 import { BUSY, emit, markActivity, markBusy, setAiStatus } from '../events';
 import { announce } from '../speech/announce';
 import { addCaption } from './captions';
@@ -110,6 +110,7 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
     }
     // 왜(11/17 A-04F): 답을 받는 사이에 화면이 바뀌어도, 요청할 때 보낸 화면 코드로 제안을 떠났는지 판단한다.
     const asked = currentScreenContext();
+    const marketCartCleared = window.sessionStorage.getItem(MARKET_CART_CLEARED_KEY) === '1';
     const res = await postAiChat({
       message: trimmed,
       threadId,
@@ -119,7 +120,10 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
       ...asked,
       // 왜(11/18): 음성으로 나온 문장만 그 인식 id 를 싣는다. 없으면 postAiChat 이 칸을 뺀다.
       sttTranscriptId,
+      marketCartCleared,
     });
+    if (marketCartCleared) window.sessionStorage.removeItem(MARKET_CART_CLEARED_KEY);
+    // 왜(11/19): 응답을 받은 뒤에 끈다. 요청이 실패하면 다음 요청에 다시 실린다
     const nextThread = res?.thread_id || res?.threadId;
     if (nextThread) window.sessionStorage.setItem(THREAD_KEY, nextThread);
     const answer = res?.response || '';

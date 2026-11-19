@@ -2,7 +2,7 @@ import { clearMarketCart } from './api/kiosk';
 import { isMember } from './guestAccess';
 import { RECRUIT_STEP_SCREENS } from './recruitSteps';
 import { MARKET_EXTRA_ON } from './kiosk/market/marketConfig';
-import { HELP_DRAFT_KEY, LEAVE_FROM_KEY, LEAVE_TO_KEY, MARKET_CART_KEY } from './kioskSession';
+import { HELP_DRAFT_KEY, LEAVE_FROM_KEY, LEAVE_TO_KEY, MARKET_CART_CLEARED_KEY, MARKET_CART_KEY } from './kioskSession';
 import { readMarketCart, saveMarketCart } from './marketCart';
 
 // E-03a(3단계)도 모집 입력 화면이다 — 빠져 있어서 3단계에서 [홈]을 누르면 묻지 않고 나갔다. ISSUE-018 (11/09)
@@ -102,6 +102,7 @@ export function discardUnsaved(screen) {
     const visitId = readMarketCart().visitId;
     const cart = readMarketCart();
     saveMarketCart({ ...cart, qtys: {}, memo: '' });
+    window.sessionStorage.setItem(MARKET_CART_CLEARED_KEY, '1'); // 왜(11/19): AI 도 수량 묻던 물건·「이대로 주문할까요?」 대기를 비우게 표시를 남긴다. 비회원·서버 비우기 실패여도 켠다
     if (isMember() && visitId) {
       return clearMarketCart(visitId).catch((err) => {
         console.warn('나가기 때 서버 장바구니를 비우지 못했어요.', err);

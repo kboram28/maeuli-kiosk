@@ -78,6 +78,18 @@ describe('postAiChat 본문', () => {
     expect(options.body).not.toHaveProperty('stt_transcript_id');
   });
 
+  it('장바구니를 버렸으면 market_cart_cleared 를 싣는다', async () => {
+    // 왜(11/19): F-02 [나가기] 뒤 첫 요청만. 화면이 없어도 보낸다.
+    const { options } = await postAiChat({ message: '안녕', marketCartCleared: true });
+    expect(options.body.market_cart_cleared).toBe(true);
+    expect(options.body).not.toHaveProperty('screen');
+  });
+
+  it('장바구니를 안 버렸으면 market_cart_cleared 칸이 없다', async () => {
+    const { options } = await postAiChat({ message: '안녕', screen: 'A-05' });
+    expect(options.body).not.toHaveProperty('market_cart_cleared');
+  });
+
   it('화면이 없어도 음성 인식 id 는 싣는다', async () => {
     // 왜(11/18): 인식 id 는 화면과 상관없는 값이라 screen 이 없어도 보낸다.
     const { options } = await postAiChat({ message: '공지 보여줘', sttTranscriptId: 'mock-stt-1' });
