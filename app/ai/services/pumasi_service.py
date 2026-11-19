@@ -368,10 +368,11 @@ def take_request_headcount(t: str, expected: bool):  # ({"headcount": n}, 나머
     return {"headcount": count}, t[:m.start()] + t[m.end():]
 
 # 품앗이 인원 모집하기
-def create_pumasi_request(
-    request: dict,
-    session_token: str | None = None
-) -> dict:
+def create_pumasi_request(request: dict, session_token: str | None = None) -> dict:
+    work_times = {
+        field: request[field] for field in ("start_time", "end_time") if field in request
+    }
+    
     # 모의 데이터 사용
     if settings.use_mock:
         max_id = 0
@@ -393,6 +394,7 @@ def create_pumasi_request(
             "request_version": 1,
             "work_date": request["work_date"],
             "time_slot": request["time_slot"],
+            **work_times,
             "place": request["place"],
             "task": request["task"],
             "equipment": request["equipment"],
@@ -425,6 +427,7 @@ def create_pumasi_request(
         json={
             "work_date": request["work_date"],
             "time_slot": request["time_slot"],
+            **work_times,
             "place": request["place"],
             "task": request["task"],
             "equipment": request["equipment"],

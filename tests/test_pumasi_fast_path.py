@@ -735,7 +735,7 @@ def test_deadline_not_asked_and_not_collected(kiosk, monkeypatch):
     assert "apply_deadline_at" not in created[0]
 
 
-def test_create_request_lets_backend_set_deadline(monkeypatch):  # 실제 호출에 마감을 싣지 않는다 [AI 추가] 261030
+def test_create_request_sends_work_times_and_lets_backend_set_deadline(monkeypatch):
     from app.ai.services import pumasi_service as svc
     sent = {}
 
@@ -753,9 +753,12 @@ def test_create_request_lets_backend_set_deadline(monkeypatch):  # 실제 호출
     monkeypatch.setattr(svc.requests, "post", fake_post)
     monkeypatch.setattr(svc, "auth_headers", lambda: {})
     monkeypatch.setattr(svc, "check_response", lambda response: None)
-    request = {"work_date": "2099-10-20", "time_slot": {"code": "MORNING", "label": "오전"}, "place": "마을회관 앞",
-               "task": "화단 물주기", "equipment": "없음", "headcount": 3}
+    request = {"work_date": "2099-10-20", "time_slot": {"code": "AFTERNOON", "label": "오후"}, "place": "마을회관 앞",
+               "task": "화단 물주기", "equipment": "없음", "headcount": 3,
+               "start_time": "14:00", "end_time": "15:00"}
     assert svc.create_pumasi_request(request)["success"] is True
+    assert sent["start_time"] == "14:00"
+    assert sent["end_time"] == "15:00"
     assert sent["headcount"] == 3 and "apply_deadline_at" not in sent
 
 
