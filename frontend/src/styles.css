@@ -1565,6 +1565,13 @@ button {
   text-align: center;
 }
 
+/* 왜(11/19 PM 나가기 비우기): 비우기 실패 안내만 빨간 굵은 글자. 줄바꿈은 그대로 보이고 글자 크기는 안내 줄과 같다 */
+.home-modal-guide.is-error {
+  color: var(--color-danger);
+  font-weight: var(--fw-bold);
+  white-space: pre-line;
+}
+
 .home-modal-caption {
   margin: 16px 0 0;
   color: var(--color-text-faint);
