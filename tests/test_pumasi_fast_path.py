@@ -1123,3 +1123,33 @@ def test_same_dates_question_needs_same_task_and_distinct_days():
     assert pm.same_task_dates_question(items[:2]) == WEED_QUESTION
     assert pm.same_task_dates_question(items) is None  # 할 일이 다르면 번호·이름으로 묻는다
     assert pm.same_task_dates_question([items[0], dict(items[0], help_request_id="HR099")]) is None  # 같은 날 두 건
+
+
+# [AI 추가] 261120 FE 확인 부탁 261119 4번: 말한 모집이 없으면 두 말 모두 「지금은 감자 캐기 모집이 없어요」 + 지원 가능 목록(E-06)
+NO_POTATO = "지금은 감자 캐기 모집이 없어요."
+
+
+@pytest.mark.parametrize("decision", [
+    {"has_target": True, "help_request_id": None, "wants_filter": False},   # LLM: 목표는 있는데 목록에 없음 (예전: PUMASI_APPLY_NOT_FOUND, 화면 그대로)
+    {"has_target": False, "help_request_id": None, "wants_filter": False},  # LLM: 대상 없음 (예전: 안내 없이 전체 목록)
+])
+@pytest.mark.parametrize("text", ["감자 캐는 거 갈게", "감자 캐는 품앗이 지원할래"])
+def test_missing_task_lists_with_notice(weeding, text, decision):
+    weeding.apply_decision.results = [pm.PumasiApplyDecision(**decision)]
+    out = weeding.say(text, route="PUMASI_APPLY")
+    assert out["action"] == "pumasi_apply_selection"
+    assert out["response"].startswith(NO_POTATO + "\n지금 지원할 수 있는 품앗이입니다.")
+    assert out["speech"][0] == NO_POTATO
+    assert len(out["pumasi_help_request_list"]) == 3 and out.get("searched_help_ids") is None  # 전체 목록
+
+
+def test_unknown_id_lists_with_notice(weeding):  # 목록에 없는 ID
+    out = weeding.say("HR999 지원할래", route="PUMASI_APPLY")
+    assert out["action"] == "pumasi_apply_selection"
+    assert out["response"].startswith("말씀하신 품앗이는 지금 모집이 없어요.")
+
+
+def test_apply_task_name_matches_chip():
+    from app.ai.keywords import apply_task_name
+    assert apply_task_name("감자 캐는 품앗이 지원할래") == "감자 캐기"
+    assert apply_task_name("품앗이 하나 해볼까") is None

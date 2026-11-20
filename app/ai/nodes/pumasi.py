@@ -740,6 +740,148 @@ def _unique_named_pumasi(text: str, available_list: list) -> dict | None:
         return hits[0]
     return None
 
+
+def apply_list_response(available_list: list[dict], list_filter: Optional[PumasiListFilter]) -> dict:  # 지원 가능 목록 (조건이 있으면 추린다)
+    filtered = has_list_filter(list_filter)
+
+    if filtered:
+        available_list = [item for item in available_list if matches_list_filter(item, list_filter)]
+
+        if not available_list:
+            return {
+                "response": (
+                    f"{describe_list_filter(list_filter)} 조건에 맞는 지원 가능한 품앗이가 없어요.\n"
+                    "다른 조건으로 찾아보시겠어요?"
+                ),
+                "pumasi_help_request_list": [],
+                "searched_help_ids": [],  # [AI 추가] 261120 조건에 맞는 후보 0건 -> E-06 「찾는 품앗이가 없어요」 + [전체 보기]
+                "action": "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
+            }
+
+    if not available_list:
+        return {
+            "response": "현재 지원 가능한 품앗이가 없습니다.",
+            "pumasi_help_request_list": []
+        }
+
+    lines = [
+        f"{describe_list_filter(list_filter)} 조건으로 지원할 수 있는 품앗이입니다."
+        if filtered
+        else "지금 지원할 수 있는 품앗이입니다."
+    ]
+
+    for i, item in enumerate(available_list, start=1):
+        remaining = item["headcount"] - item["applied_count"]
+
+        lines.append(  # 공개된 작업의 날짜·장소·내용·현황
+            f"{i}. {item['task']} / "
+            f"{item['work_date']} / "
+            f"{pumasi_time_words(item)} / "  # [AI 수정] 261120 item['time_slot']['label'] -> pumasi_time_words(item): 시각이 있으면 「오전 9시 ~ 오전 11시」, 없으면 오전/오후/종일
+            f"{item['place']} / "
+            f"남은 인원 {remaining}명"
+        )
+
+    # [AI 수정] 261016 소리로도 읽어야 해서 따로 둔다. [AI 수정] 261120 같은 할 일이 날짜만 다르면 날짜로 묻는다
+    closing = same_task_dates_question(available_list) or "어떤 품앗이에 지원하시겠어요?"  # 같은 일·다른 날짜면 「N월 N일, N월 N일 중 언제 가실까요?」, 아니면 예전 질문
+    lines.append(closing)
+
+    return {
+        "pumasi_help_request_list": available_list,
+        # [AI 추가] 261120 조건으로 추린 후보면 읽어 준 번호 순서 그대로 ID 를 보낸다 -> E-06 이 그 모집만 같은 순서로 보여 준다.
+        # 조건 없는 전체 목록이면 None (E-06 이 지금처럼 전체 목록)
+        "searched_help_ids": [item["help_request_id"] for item in available_list] if filtered else None,
+        "response": "\n".join(lines),  # 화면·자막·테스트에는 품앗이 목록까지 전부 보여준다
+        "speech": [lines[0], closing],  # [AI 추가] 261016 소리로는 첫 문장과 마지막 질문만 읽는다 (품앗이 목록은 화면에 보인다)
+        "action": "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
+    }
+
+def apply_from_shown_list(shown_list: list[dict], all_list: list[dict], available_list: list[dict]) -> dict:  # [AI 추가] 261012
+    """직전에 보여준 목록/검색 결과에 대고 대상 없이 지원하겠다고 함."""
+    # 1건: 그 품앗이가 대상 (모집 완료 등 지원할 수 없으면 select_apply_target 이 알려 준다)
+    if len(shown_list) == 1:
+        return select_apply_target(shown_list[0]["help_request_id"], all_list, available_list)
+
+    # 0건: 없는 대상을 고르지 않고 지원할 수 있는 품앗이를 보여준다
+    if not shown_list:
+        result = apply_list_response(available_list, None)
+        none_found = "방금 찾은 조건에 맞는 품앗이는 없어요."  # [AI 수정] 261016 화면 문장과 읽기 문장에 같이 쓰려고 따로 둔다
+        return {
+            **result,
+            "response": f"{none_found}\n" + result["response"],
+            # [AI 추가] 261016 없다는 안내도 소리로 읽는다. 지원할 품앗이도 없으면(speech 없음) 짧은 문장이라 전체를 읽는다
+            "speech": [none_found, *result["speech"]] if result.get("speech") else None,
+        }
+
+    # 여러 건: 임의로 고르지 않고, 보여준 번호 그대로 어느 것인지 묻는다
+    lines = ["방금 보여드린 품앗이 중 어느 것에 지원하시겠어요? 번호나 이름으로 말씀해 주세요."]
+    lines.extend(pumasi_item_line(i, item) for i, item in enumerate(shown_list, 1))
+    return {
+        "pumasi_help_request_list": shown_list,
+        "response": "\n".join(lines),  # 화면·자막·테스트에는 품앗이 목록까지 전부 보여준다
+        "speech": [lines[0]],  # [AI 추가] 261016 소리로는 묻는 문장만 읽는다 (품앗이 목록은 화면에 보인다)
+        "action": "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
+    }
+
+def has_apply_task_match(text: str, available_list: list[dict]) -> bool:  # [AI 추가] 261120 말한 할 일이 없거나, 있으면 그 할 일의 지원 가능 모집이 있는지
+    from app.ai.keywords import apply_task_name  # 순환 import 방지 (아래 apply_not_found_response 와 같은 이유)
+
+    task = apply_task_name(text)  # 「감자 캐는 거 갈게」 -> 「감자 캐기」
+    if not task:  # 할 일을 말하지 않았으면(「품앗이 하나 해볼까」) 없는 모집이 아니다 -> 지금처럼 목록
+        return True
+    
+    return any(compact(task) in compact(item.get("task")) for item in available_list)  # 「감자캐기」가 들어간 모집이 하나라도 있으면 True
+
+def apply_not_found_response(text: str, available_list: list[dict]) -> dict:  # [AI 추가] 261120 FE 확인 부탁 261119 4번
+    """말한 모집이 없을 때. 「등록되어 있지 않습니다」만 말하고 멈추지 않고, 없다고 알린 뒤 지원 가능한 전체 목록(E-06)을 보여 준다.
+    (「감자 캐는 거 갈게」와 「감자 캐는 품앗이 지원할래」가 LLM 판단에 따라 목록·멈춤으로 갈리던 것을 목록으로 맞춘다)"""
+    from app.ai.keywords import apply_task_name  # keywords.py 가 이 파일을 불러오므로 여기서 불러온다 (순환 import 방지)
+
+    task = apply_task_name(text)  # 말한 할 일 이름 (키워드 칩과 같은 이름: 「감자 캐는」 -> 「감자 캐기」). 못 찾으면 None
+    notice = f"지금은 {task} 모집이 없어요." if task else "말씀하신 품앗이는 지금 모집이 없어요."  # 할 일 이름을 못 찾으면 이름 없이
+    result = apply_list_response(available_list, None)  # 조건 없는 지원 가능 목록 (searched_help_ids 는 null -> E-06 전체 목록)
+
+    return {
+        **result,
+        "response": f"{notice}\n{result['response']}",  # 없다는 안내 + 목록 (화면·자막)
+        "speech": [notice, *result["speech"]] if result.get("speech") else None,  # 소리: 안내 + 첫 문장 + 질문. 지원할 것도 없으면(speech 없음) 전체를 읽는다
+        "action": "pumasi_apply_selection",  # E-06 으로 이동 (지원 가능한 것이 하나도 없어도 화면은 E-06)
+    }
+
+def select_apply_target(help_request_id: Optional[str], all_list: list[dict], available_list: list[dict], text: str = "") -> dict:  # 지목한 품앗이 확인 [AI 수정] 261120 text: 없는 모집 안내에 쓸 말
+    # 2. 특정 항목을 말했지만 존재하지 않음 [AI 수정] 261120 PUMASI_APPLY_NOT_FOUND(멈춤) -> 없다고 알리고 지원 가능 목록(E-06)
+    if help_request_id is None:
+        return apply_not_found_response(text, available_list)
+
+    # 3. 존재하는 항목 찾기 (번호로 골랐어도 방금 불러온 최신 목록에서 다시 찾는다)
+    selected = next(
+        (
+            item for item in all_list
+            if item["help_request_id"] == help_request_id
+        ),
+        None
+    )
+
+    if selected is None:  # 목록에 없는 ID (「HR999 지원할래」) [AI 수정] 261120 위와 같이 목록으로
+        return apply_not_found_response(text, available_list)
+
+    # 4. 있지만 현재 지원 불가
+    if selected["request_status"]["code"] != "RECRUITING" or selected["applied_count"] >= selected["headcount"]:
+        return {
+            "response": (
+                f"{selected['task']} 품앗이는 "
+                "현재 지원할 수 없습니다."
+            ),
+            "action": "PUMASI_APPLY_UNAVAILABLE"
+        }
+
+    # 5. 존재하고 지원 가능
+    return {
+        "selected_pumasi": selected,
+        "pumasi_help_request_list": available_list,
+        "action": "PUMASI_APPLY_SELECTED"
+    }
+
+
 def pumasi_apply_node(state: AppState):
     text = state.get("user_message", "")
 
@@ -807,7 +949,7 @@ def pumasi_apply_node(state: AppState):
     has_id, picked = find_by_help_request_id(text, all_list)
     if has_id:
         print(f"[품앗이] 말한 ID로 지원 대상 선택 -> {picked['help_request_id'] if picked else '목록에 없는 ID'} (rule-based)")  # [AI 수정] 261021 [pumasi-fastpath] apply select by help_request_id
-        return select_apply_target(picked["help_request_id"] if picked else None, all_list, available_list)
+        return select_apply_target(picked["help_request_id"] if picked else None, all_list, available_list, text)  # [AI 수정] 261120 
 
     # A. 대상·조건 없이 지원하고 싶다고만 말함 ("품앗이 지원하고 싶어", "일손 좀 돕고 싶어")
     # [AI 추가] 261012 직전 검색 결과가 있으면 그 결과를 대상으로 본다 ("창고에 쌀 포대 옮기기 보여줘" -> "나도 참여할게")
@@ -901,6 +1043,10 @@ def pumasi_apply_node(state: AppState):
 
     # 1. 특정 항목을 말하지 않은 경우 → 지원 가능 목록 (조건을 말했으면 그 조건으로 추린다)
     if not decision.has_target or decision.wants_filter:  # [AI 수정] 260928
+        # [AI 추가] 261120 FE 확인 부탁 4번: LLM 이 「대상 없음」으로 봐도 할 일을 말했는데(「감자 캐는 거 갈게」) 맞는 모집이 없으면
+        # 「목표는 있는데 없음」과 같은 답(「지금은 감자 캐기 모집이 없어요」 + 목록)으로 맞춘다
+        if not decision.wants_filter and not has_apply_task_match(text, available_list):
+            return apply_not_found_response(text, available_list)
         list_filter = extract_pumasi_list_filter(text) if decision.wants_filter else None  # [AI 추가] 260928
         return apply_list_response(available_list, list_filter)  # [AI 수정] 261008 fast path 와 같은 목록 출력을 함께 쓴다
 
@@ -915,128 +1061,8 @@ def pumasi_apply_node(state: AppState):
             return apply_list_response(same_task, PumasiListFilter(task=picked["task"]))  # 후보만 담은 목록 + 날짜 질문 (안내 문장은 「'풀 뽑기' 조건으로 ...」)
 
     # 2~5. 지목한 항목 확인 [AI 수정] 261008 fast path 와 같은 확인을 함께 쓴다
-    return select_apply_target(decision.help_request_id, all_list, available_list)
+    return select_apply_target(decision.help_request_id, all_list, available_list, text)
 
-def apply_list_response(available_list: list[dict], list_filter: Optional[PumasiListFilter]) -> dict:  # 지원 가능 목록 (조건이 있으면 추린다)
-    filtered = has_list_filter(list_filter)
-
-    if filtered:
-        available_list = [item for item in available_list if matches_list_filter(item, list_filter)]
-
-        if not available_list:
-            return {
-                "response": (
-                    f"{describe_list_filter(list_filter)} 조건에 맞는 지원 가능한 품앗이가 없어요.\n"
-                    "다른 조건으로 찾아보시겠어요?"
-                ),
-                "pumasi_help_request_list": [],
-                "searched_help_ids": [],  # [AI 추가] 261120 조건에 맞는 후보 0건 -> E-06 「찾는 품앗이가 없어요」 + [전체 보기]
-                "action": "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
-            }
-
-    if not available_list:
-        return {
-            "response": "현재 지원 가능한 품앗이가 없습니다.",
-            "pumasi_help_request_list": []
-        }
-
-    lines = [
-        f"{describe_list_filter(list_filter)} 조건으로 지원할 수 있는 품앗이입니다."
-        if filtered
-        else "지금 지원할 수 있는 품앗이입니다."
-    ]
-
-    for i, item in enumerate(available_list, start=1):
-        remaining = item["headcount"] - item["applied_count"]
-
-        lines.append(  # 공개된 작업의 날짜·장소·내용·현황
-            f"{i}. {item['task']} / "
-            f"{item['work_date']} / "
-            f"{pumasi_time_words(item)} / "  # [AI 수정] 261120 item['time_slot']['label'] -> pumasi_time_words(item): 시각이 있으면 「오전 9시 ~ 오전 11시」, 없으면 오전/오후/종일
-            f"{item['place']} / "
-            f"남은 인원 {remaining}명"
-        )
-
-    # [AI 수정] 261016 소리로도 읽어야 해서 따로 둔다. [AI 수정] 261120 같은 할 일이 날짜만 다르면 날짜로 묻는다
-    closing = same_task_dates_question(available_list) or "어떤 품앗이에 지원하시겠어요?"  # 같은 일·다른 날짜면 「N월 N일, N월 N일 중 언제 가실까요?」, 아니면 예전 질문
-    lines.append(closing)
-
-    return {
-        "pumasi_help_request_list": available_list,
-        # [AI 추가] 261120 조건으로 추린 후보면 읽어 준 번호 순서 그대로 ID 를 보낸다 -> E-06 이 그 모집만 같은 순서로 보여 준다.
-        # 조건 없는 전체 목록이면 None (E-06 이 지금처럼 전체 목록)
-        "searched_help_ids": [item["help_request_id"] for item in available_list] if filtered else None,
-        "response": "\n".join(lines),  # 화면·자막·테스트에는 품앗이 목록까지 전부 보여준다
-        "speech": [lines[0], closing],  # [AI 추가] 261016 소리로는 첫 문장과 마지막 질문만 읽는다 (품앗이 목록은 화면에 보인다)
-        "action": "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
-    }
-
-def apply_from_shown_list(shown_list: list[dict], all_list: list[dict], available_list: list[dict]) -> dict:  # [AI 추가] 261012
-    """직전에 보여준 목록/검색 결과에 대고 대상 없이 지원하겠다고 함."""
-    # 1건: 그 품앗이가 대상 (모집 완료 등 지원할 수 없으면 select_apply_target 이 알려 준다)
-    if len(shown_list) == 1:
-        return select_apply_target(shown_list[0]["help_request_id"], all_list, available_list)
-
-    # 0건: 없는 대상을 고르지 않고 지원할 수 있는 품앗이를 보여준다
-    if not shown_list:
-        result = apply_list_response(available_list, None)
-        none_found = "방금 찾은 조건에 맞는 품앗이는 없어요."  # [AI 수정] 261016 화면 문장과 읽기 문장에 같이 쓰려고 따로 둔다
-        return {
-            **result,
-            "response": f"{none_found}\n" + result["response"],
-            # [AI 추가] 261016 없다는 안내도 소리로 읽는다. 지원할 품앗이도 없으면(speech 없음) 짧은 문장이라 전체를 읽는다
-            "speech": [none_found, *result["speech"]] if result.get("speech") else None,
-        }
-
-    # 여러 건: 임의로 고르지 않고, 보여준 번호 그대로 어느 것인지 묻는다
-    lines = ["방금 보여드린 품앗이 중 어느 것에 지원하시겠어요? 번호나 이름으로 말씀해 주세요."]
-    lines.extend(pumasi_item_line(i, item) for i, item in enumerate(shown_list, 1))
-    return {
-        "pumasi_help_request_list": shown_list,
-        "response": "\n".join(lines),  # 화면·자막·테스트에는 품앗이 목록까지 전부 보여준다
-        "speech": [lines[0]],  # [AI 추가] 261016 소리로는 묻는 문장만 읽는다 (품앗이 목록은 화면에 보인다)
-        "action": "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
-    }
-
-def select_apply_target(help_request_id: Optional[str], all_list: list[dict], available_list: list[dict]) -> dict:  # 지목한 품앗이 확인
-    # 2. 특정 항목을 말했지만 존재하지 않음
-    if help_request_id is None:
-        return {
-            "response": "말씀하신 품앗이는 현재 등록되어 있지 않습니다.",
-            "action": "PUMASI_APPLY_NOT_FOUND"
-        }
-
-    # 3. 존재하는 항목 찾기 (번호로 골랐어도 방금 불러온 최신 목록에서 다시 찾는다)
-    selected = next(
-        (
-            item for item in all_list
-            if item["help_request_id"] == help_request_id
-        ),
-        None
-    )
-
-    if selected is None:
-        return {
-            "response": "말씀하신 품앗이는 현재 등록되어 있지 않습니다.",
-            "action": "PUMASI_APPLY_NOT_FOUND"
-        }
-
-    # 4. 있지만 현재 지원 불가
-    if selected["request_status"]["code"] != "RECRUITING" or selected["applied_count"] >= selected["headcount"]:
-        return {
-            "response": (
-                f"{selected['task']} 품앗이는 "
-                "현재 지원할 수 없습니다."
-            ),
-            "action": "PUMASI_APPLY_UNAVAILABLE"
-        }
-
-    # 5. 존재하고 지원 가능
-    return {
-        "selected_pumasi": selected,
-        "pumasi_help_request_list": available_list,
-        "action": "PUMASI_APPLY_SELECTED"
-    }
 
 def route_after_pumasi_apply(state: AppState):  # (라우팅 함수) 품앗이 선택할지 말지 결정
     action = state.get("action")

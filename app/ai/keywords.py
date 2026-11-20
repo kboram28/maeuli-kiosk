@@ -260,6 +260,11 @@ def _apply_tasks(text: str, keywords: list[dict]) -> list[dict]:
         found.append(_found("task", m, label, start=start))
     return found
 
+def apply_task_name(text: str) -> Optional[str]:  # [AI 추가] 261120 지원하려는 할 일 이름 (「감자 캐는 품앗이 지원할래」 -> 「감자 캐기」). 없으면 None
+    """키워드 창의 지원 할 일 칩과 같은 이름을 쓴다 (pumasi.py 가 「지금은 감자 캐기 모집이 없어요」에 쓴다)."""
+    tasks = _apply_tasks(text or "", _no_overlap(_candidates(text or "")))
+    return tasks[0]["value"] if tasks else None
+
 def _numbers(text: str) -> list[dict]:  # [AI 추가] 261106 「두 번째」 -> {"type": "number", "value": "2번"}
     found = []
     for m in NUMBER_RE.finditer(text):
