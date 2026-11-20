@@ -15,6 +15,7 @@ export const HELP_ID_KEY = 'kiosk-help-id';
 export const HELP_CREATED_KEY = 'kiosk-help-created';
 export const HELP_APPLY_KEY = 'kiosk-help-apply';
 export const HELP_DATE_KEY = 'kiosk-help-date';
+export const HELP_SEARCH_KEY = 'kiosk-help-search'; // 왜(11/20): AI searched_help_ids — 말한 일과 맞는 지원 후보 모집 ID(읽어 준 순서). 함께하기(E-06~E-09) 밖으로 나가거나 이용 종료 때 지운다
 export const MARKET_CART_KEY = 'kiosk-market-cart';
 export const MARKET_CART_CLEARED_KEY = 'kiosk-market-cart-cleared'; // 왜(11/19): F-02 [나가기]로 장바구니를 버렸음을 다음 AI 요청에 한 번 알린다. resetKiosk 가 지운다
 export const LEAVE_FROM_KEY = 'kiosk-leave-from';

@@ -324,7 +324,8 @@ export default function AiKeywordBar() {
               </div>
             ) : null}
           </div>
-          {heard && !low && !retrying && chips.length === 0 ? (
+          {/* 왜: 「뭐 살까」처럼 확인 질문(confirm_text)이 오면 「이렇게 들었어요」를 겹쳐 띄우지 않는다. 칩·확인 질문 둘 다 없을 때만 보이고, 못 알아들음 횟수에는 넣지 않는다(AI 11/20 회신) */}
+          {heard && !low && !retrying && chips.length === 0 && !bar.turn?.confirmText ? (
             <p className="kw-lead">이렇게 들었어요</p>
           ) : null}
           {showYes ? (

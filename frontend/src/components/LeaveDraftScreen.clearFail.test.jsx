@@ -110,9 +110,12 @@ describe('F-02 서버 장바구니 비우기 실패', () => {
     await renderScreen();
     await press('나가기');
     expect(goToScreen).not.toHaveBeenCalled();
-    expect(host.textContent).toContain('장바구니를 비우지 못했어요.');
+    expect(host.textContent).toContain('다시 눌러 주세요.');
+    expect(host.textContent).toContain('장바구니를 비웠는지 확인하지 못했어요.');
     expect(buttonNamed('다시 나가기')).toBeTruthy();
     expect(buttonNamed('다시 나가기').disabled).toBe(false);
+    // 11/20 PM v3.42: 실패에는 성공 문구(「비웠어요」「지워져요」)를 쓰지 않는다
+    expect(host.textContent).not.toMatch(/비웠어요|지워져요/);
     expect(loggerError).toHaveBeenCalledTimes(1);
     expect(loggerError).toHaveBeenCalledWith('market_cart_clear_failed', expect.objectContaining({
       kept: false, attempt: 1, status: 500,
@@ -125,7 +128,7 @@ describe('F-02 서버 장바구니 비우기 실패', () => {
     await press('나가기');
     await press('다시 나가기');
     expect(goToScreen).not.toHaveBeenCalled();
-    expect(host.textContent).toContain('또 비우지 못했어요.');
+    expect(host.textContent).toContain('나가더라도 담은 물건이 남아 있을 수 있어요.');
     expect(buttonNamed('그래도 나가기')).toBeTruthy();
     expect(loggerError).toHaveBeenLastCalledWith('market_cart_clear_failed', expect.objectContaining({
       kept: false, attempt: 2,
@@ -178,7 +181,7 @@ describe('F-02 서버 장바구니 비우기 실패', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(clearMarketCart).toHaveBeenCalledTimes(2);
-    expect(host.textContent).toContain('또 비우지 못했어요.');
+    expect(host.textContent).toContain('나가더라도 담은 물건이 남아 있을 수 있어요.');
     expect(buttonNamed('그래도 나가기')).toBeTruthy();
   });
 

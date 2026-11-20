@@ -12,6 +12,7 @@ import { clearAiHandoff, readAiHandoff, writeAiHandoff } from './aiHandoff';
 import { helpDraftFromAi } from './helpDraftFromAi';
 import { helpAlreadyFromChat, helpApplyFromChat } from './helpApply';
 import { armQuestion, releaseQuestion } from './answerQuestion'; // 11/19 PM B안: 지원 확인 질문 뒤 짧은 대답
+import { HELP_SEARCH_REFRESH, saveHelpSearch } from '../help/helpSearch'; // 11/20 품앗이 지원 후보 목록(searched_help_ids)
 import { marketCancelCandidatesFromChat, marketCancelFromChat } from './marketCancel';
 import { FACE_OFFER_ANSWER, HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, PAGE_TURN, emit } from '../events';
 import { clearSignupDraft } from '../signup/signupDraft'; // 회원가입 입력 지우기 (메뉴 [회원가입] 버튼과 같은 함수)
@@ -315,6 +316,20 @@ export async function handleAiResponse(res, { fromAi = false, sentScreen = null 
   // 다른 답이면 확인 팝업과 후보 목록을 닫는다. 후보가 0개면 목록만 다시 읽는다.
   closeMarketCancel();
   closeMarketCancelPick();
+
+  // 왜(11/20 AI 합의): 같은 할 일 모집이 여러 건이면 AI 가 그 후보 ID를 읽어 준 순서대로 searched_help_ids 에 담는다.
+  //   E-06 은 그 후보만 같은 순서로 보여 준다(소리 「두 번째 거」 = 화면 두 번째). 빈 배열이면 0건 화면.
+  //   공지 검색(searched_ids → C-08)과 이름을 나눠, Front 반영 전 AI 가 먼저 나가도 엉뚱한 화면으로 가지 않는다.
+  const helpCandidates = field(res, 'searchedHelpIds');
+  if (Array.isArray(helpCandidates)) {
+    saveHelpSearch(helpCandidates);
+    if (getScreenFromUrl() === 'E-06') {
+      window.dispatchEvent(new Event(HELP_SEARCH_REFRESH)); // 왜: 이미 목록이면 화면을 다시 열지 않고 후보만 다시 읽는다
+      return 'E-06';
+    }
+    aiGo('E-06', audio);
+    return getScreenFromUrl();
+  }
 
   // 지원할 품앗이가 정해지면 함께하기 상세로 연다.
   const helpDetail = openHelpDetail(res, audio);
