@@ -1050,3 +1050,59 @@ def test_backend_409_for_other_overlap_stays_failed(kiosk, monkeypatch):  # 다�
     monkeypatch.setattr(pm.requests, "post", lambda url, **kw: posts.append(url) or FakeResponse(409, body))
     out = kiosk.say("응", apply_confirm="confirm")
     assert out["action"] == "PUMASI_APPLY_FAILED" and out["response"] == "같은 시간에 이미 지원한 품앗이가 있어요."
+
+
+# [AI 추가] 261120 FE 확인 부탁 261119 2번: 할 일이 같은 모집이 날짜만 다르게 여러 건이면 하나를 고르지 않고 후보를 보여 주며 날짜를 묻는다
+WEED_DAY1 = (pm.now_kst().date() + timedelta(days=3)).isoformat()  # 오늘 기준 (말한 「N월 N일」을 올해 날짜로 읽으므로)
+WEED_DAY2 = (pm.now_kst().date() + timedelta(days=6)).isoformat()
+WEED_QUESTION = f"{korean_day(WEED_DAY1)}, {korean_day(WEED_DAY2)} 중 언제 가실까요?"
+
+
+def weeding_list():
+    def one(hid, day, place, task="풀 뽑기"):
+        return {
+            "help_request_id": hid, "request_version": 1, "work_date": day,
+            "time_slot": {"code": "MORNING", "label": "오전"}, "start_time": "09:00", "end_time": "11:00",
+            "place": place, "place_detail": None, "task": task, "task_type": "ETC", "equipment": None,
+            "headcount": 3, "applied_count": 1, "request_status": {"code": "RECRUITING", "label": "모집 중"},
+        }
+    return [one("HR011", WEED_DAY1, "윗마을 밭"), one("HR014", WEED_DAY2, "아랫마을 밭"),
+            one("HR020", WEED_DAY2, "마을회관", task="마을회관 대청소")]
+
+
+@pytest.fixture
+def weeding(kiosk, monkeypatch):
+    monkeypatch.setattr(pm, "fetch_pumasi_list", weeding_list)
+    return kiosk
+
+
+def test_same_task_two_dates_lists_candidates_and_asks_date(weeding):
+    weeding.apply_decision.results = [pm.PumasiApplyDecision(has_target=True, help_request_id="HR011", wants_filter=False)]
+    out = weeding.say("풀 뽑는 거 갈게", route="PUMASI_APPLY")
+    assert out["action"] == "pumasi_apply_selection"
+    assert [p["help_request_id"] for p in out["pumasi_help_request_list"]] == ["HR011", "HR014"]
+    assert out["response"].endswith(WEED_QUESTION)
+    assert "마을회관 대청소" not in out["response"]
+    assert out["speech"][-1] == WEED_QUESTION
+
+
+def test_same_task_then_day_picks_from_candidates(weeding):  # 그날에는 다른 일(대청소)도 있지만 보여 준 후보 안에서 고른다
+    weeding.apply_decision.results = [pm.PumasiApplyDecision(has_target=True, help_request_id="HR011", wants_filter=False)]
+    weeding.say("풀 뽑는 거 갈게", route="PUMASI_APPLY")
+    out = weeding.say(f"{korean_day(WEED_DAY2)} 거 갈게", route="PUMASI_APPLY")
+    assert out["action"] == "pumasi_apply_confirm"
+    assert out["selected_pumasi"]["help_request_id"] == "HR014"
+
+
+def test_same_task_with_place_goes_to_confirm(weeding):  # 장소로 하나를 짚었으면 바로 확인
+    weeding.apply_decision.results = [pm.PumasiApplyDecision(has_target=True, help_request_id="HR014", wants_filter=False)]
+    out = weeding.say("아랫마을 밭 풀 뽑는 거 갈게", route="PUMASI_APPLY")
+    assert out["action"] == "pumasi_apply_confirm"
+    assert out["selected_pumasi"]["help_request_id"] == "HR014"
+
+
+def test_same_dates_question_needs_same_task_and_distinct_days():
+    items = weeding_list()
+    assert pm.same_task_dates_question(items[:2]) == WEED_QUESTION
+    assert pm.same_task_dates_question(items) is None  # 할 일이 다르면 번호·이름으로 묻는다
+    assert pm.same_task_dates_question([items[0], dict(items[0], help_request_id="HR099")]) is None  # 같은 날 두 건

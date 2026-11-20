@@ -15,6 +15,7 @@ from app.ai.mocks.mock_data import (
 )
 from app.ai.nodes.fast_words import _fast_words, SELECT_COMMON_WORDS  # 품앗이·장터 공통 fast path 도구 [AI 수정] 261016
 from app.ai.services.korean_time import REQUEST_TIME_SLOTS, REQUEST_TIME_SLOT_RE, TIME_SLOT_LABELS
+from app.ai.services.list_filter import compact, korean_day, valid_day  # [AI 추가] 261120 같은 할 일 후보·날짜 질문
 from app.ai.services.korean_number import KOREAN_COUNT_UNITS, KOREAN_COUNT_TENS, REQUEST_HEADCOUNT_RE
 
 # 공통 조건
@@ -98,6 +99,7 @@ PUMASI_FAST_APPLY_WORDS = (
     "신청하고싶어", "신청할래", "신청할게", "신청",
     "돕고싶어요", "돕고싶어", "돕고싶다", "돕고싶은데", "도와줄래", "도와줄게", "도와주고싶어", "도와드릴게", "돕기",
     "하고싶어요", "하고싶어", "하고싶다", "하고싶은데", "할래요", "할래", "할게요", "할게", "해볼래",
+    "갈게요", "갈게", "갈께", "갈래요", "갈래",  # [AI 추가] 261120 「풀 뽑는 거 갈게」·「26일 거 갈게」 (keywords.py PUMASI_APPLY_RE 와 같게)
 )
 PUMASI_FAST_APPLY_RE = _fast_words(*PUMASI_FAST_COMMON_WORDS, *PUMASI_FAST_APPLY_WORDS)
 # 일반 지원 취소 의사 ("품앗이 지원한 거 취소할래", "취소할 수 있는 품앗이 지원 있으면 보여줘")
@@ -132,6 +134,31 @@ def apply_duplicate_response(help_request_id: str) -> dict:
         "action": "PUMASI_APPLY_DUPLICATE",
         "help_request_id": help_request_id,
     }
+
+# [AI 추가] 261120 FE 확인 부탁 261119 2번: 할 일이 같은 모집이 날짜만 다르게 여러 건일 때 (「풀 뽑는 거 갈게」 -> 11/23·11/26)
+def same_task_pumasi(picked: dict, items: list[dict]) -> list[dict]:  # [AI 추가] 261120 할 일 이름이 같은 모집들 (띄어쓰기 무시)
+    task = compact(picked.get("task"))  # 기준이 되는 할 일 이름 (공백 뺀 것: 「풀 뽑기」 -> 「풀뽑기」)
+    return [item for item in items if compact(item.get("task")) == task]  # 이름이 똑같은 것만 (「고추밭 풀 뽑기」처럼 일부만 같은 건 뺀다)
+
+def names_pumasi(text: str, item: dict) -> bool:  # [AI 추가] 261120 말에 그 모집의 날짜(「11월 26일」·「26일」)나 장소가 들어 있는지
+    text = compact(text)  # 사용자 말 (공백 뺀 것)
+    day = str(item.get("work_date") or "")[:10]  # 모집 날짜 "YYYY-MM-DD"
+    try:
+        d = datetime.fromisoformat(day)
+        days = (day, f"{d.month}월 {d.day}일", f"{d.day}일")  # 그 날짜를 말할 수 있는 모양들: 「2026-11-26」·「11월26일」·「26일」
+    except ValueError:
+        days = ()  # 날짜를 읽을 수 없으면 날짜로는 짚지 않은 것으로 본다
+    place = compact(item.get("place"))  # 모집 장소 (공백 뺀 것)
+    return any(compact(x) in text for x in days) or bool(place and place in text)  # 날짜나 장소 중 하나라도 말에 있으면 True = 이 모집을 짚어 말함
+
+def same_task_dates_question(items: list[dict]) -> Optional[str]:  # [AI 추가] 261120 「11월 23일, 11월 26일 중 언제 가실까요?」
+    """후보가 모두 같은 할 일이고 날짜가 서로 다르면 날짜로 묻는다. 아니면 None (번호·이름으로 묻는다)."""
+    if len(items) < 2 or len({compact(item.get("task")) for item in items}) != 1:  # 후보가 1건 이하이거나 할 일이 서로 다르면 날짜로 물을 수 없다
+        return None
+    days = [str(item.get("work_date") or "")[:10] for item in items]  # 후보들의 날짜 (목록 순서 그대로)
+    if len(set(days)) != len(days) or not all(valid_day(day) for day in days):  # 같은 날이 겹치거나 읽을 수 없는 날짜가 있으면 날짜만으로 못 고른다
+        return None
+    return f"{', '.join(korean_day(day) for day in days)} 중 언제 가실까요?"  # 「11월 23일, 11월 26일 중 언제 가실까요?」 (목록 번호 순서와 같은 순서)
 
 
 # 로그인 회원의 품앗이 지원 내역 조회

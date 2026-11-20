@@ -29,6 +29,7 @@ from app.ai.services.korean_time import (
     CLOCK_RE, clock_parts, resolve_request_times, period_question, period_retry_notice,  # [AI 추가] 261113 오전·오후 되묻기
 )
 from app.ai.services.pumasi_service import (
+    same_task_pumasi, names_pumasi, same_task_dates_question,  # [AI 추가] 261120 같은 할 일 여러 건 -> 후보·날짜 질문
     has_filter_cue, has_request_slot_cue, 
     fetch_my_pumasi_application_list,
     fetch_my_pumasi_request_list,  # [AI 추가] 261115
@@ -831,6 +832,11 @@ def pumasi_apply_node(state: AppState):
             # ("9월 22일 거 지원할래" -> 그날 지원 가능한 것이 하나면 그것). 장소·시간대만 말했으면 목록을 보여준다.
             if list_filter.date_from or list_filter.task:
                 matched = [item for item in available_list if matches_list_filter(item, list_filter)]
+                
+                # [AI 추가] 261120 FE 확인 부탁 2번: 후보 목록(「11월 23일, 11월 26일 중 언제?」)을 보여 준 뒤 「26일 거」면 그 후보 안에서 먼저 찾는다
+                shown_ids = {item["help_request_id"] for item in shown_list}  # 불러온 품앗이 리스트의 아이디
+                if shown_ids and len(in_shown := [item for item in matched if item["help_request_id"] in shown_ids]) == 1:  # 조건에 맞는 것 중 보여 준 후보 안에 있는 게 딱 하나면
+                    matched = in_shown  # 그 하나로 좁힌다 (같은 날 다른 일이 있어도 후보를 고른 것으로 본다). 0건·여러 건이면 예전대로 전체 기준
                 if len(matched) == 1:
                     print(f"[품앗이] 날짜·할 일 조건에 맞는 게 하나뿐이라 지원 대상 선택 -> {matched[0]['help_request_id']} (rule-based)")  # [pumasi-fastpath] apply select by filter -> {matched[0]['help_request_id']}
                     return select_apply_target(matched[0]["help_request_id"], all_list, available_list)
@@ -898,6 +904,16 @@ def pumasi_apply_node(state: AppState):
         list_filter = extract_pumasi_list_filter(text) if decision.wants_filter else None  # [AI 추가] 260928
         return apply_list_response(available_list, list_filter)  # [AI 수정] 261008 fast path 와 같은 목록 출력을 함께 쓴다
 
+    # [AI 추가] 261120 FE 확인 부탁 2번: 할 일이 같은 지원 가능 모집이 여러 건인데(「풀 뽑는 거 갈게」 -> 11/23·11/26)
+    # 날짜·장소로 하나를 짚지 않았으면 llM이 고른 하나로 바로 묻지 않고, 그 후보들만 보여 주며 언제 갈지 묻는다.
+    # 보여 준 목록이 있으면(번호·「그거」 등) llM이 그 목록에서 고른 것을 그대로 쓴다.
+    if not shown_list:  # 보여 준 목록 없이 처음 말한 지원일 때만
+        picked = next((item for item in available_list if item["help_request_id"] == decision.help_request_id), None)  # LLM이 고른 모집 (지원 가능한 것 중에서)
+        same_task = same_task_pumasi(picked, available_list) if picked else []  # 그 모집과 할 일 이름이 같은 지원 가능 모집들 (자기 자신 포함)
+        if len(same_task) > 1 and not names_pumasi(text, picked):  # 같은 일이 2건 이상인데 말에 그 모집의 날짜·장소가 없으면 = LLM이 임의로 고른 것
+            print(f"[품앗이] 할 일이 같은 모집이 {len(same_task)}건이라 하나를 고르지 않고 후보 목록을 보여줌 (rule-based)")
+            return apply_list_response(same_task, PumasiListFilter(task=picked["task"]))  # 후보만 담은 목록 + 날짜 질문 (안내 문장은 「'풀 뽑기' 조건으로 ...」)
+
     # 2~5. 지목한 항목 확인 [AI 수정] 261008 fast path 와 같은 확인을 함께 쓴다
     return select_apply_target(decision.help_request_id, all_list, available_list)
 
@@ -935,12 +951,13 @@ def apply_list_response(available_list: list[dict], list_filter: Optional[Pumasi
         lines.append(  # 공개된 작업의 날짜·장소·내용·현황
             f"{i}. {item['task']} / "
             f"{item['work_date']} / "
-            f"{pumasi_time_words(item)} / "
+            f"{pumasi_time_words(item)} / "  # [AI 수정] 261120 item['time_slot']['label'] -> pumasi_time_words(item): 시각이 있으면 「오전 9시 ~ 오전 11시」, 없으면 오전/오후/종일
             f"{item['place']} / "
             f"남은 인원 {remaining}명"
         )
 
-    closing = "어떤 품앗이에 지원하시겠어요?"  # [AI 수정] 261016 소리로도 읽어야 해서 따로 둔다
+    # [AI 수정] 261016 소리로도 읽어야 해서 따로 둔다. [AI 수정] 261120 같은 할 일이 날짜만 다르면 날짜로 묻는다
+    closing = same_task_dates_question(available_list) or "어떤 품앗이에 지원하시겠어요?"  # 같은 일·다른 날짜면 「N월 N일, N월 N일 중 언제 가실까요?」, 아니면 예전 질문
     lines.append(closing)
 
     return {
@@ -2190,7 +2207,7 @@ def select_cancel_target(text: str, cancel_list: list[dict], selecting: bool = T
     # 5) 그래도 어느 항목인지 애매할 때만 GPT 의미 매칭
     task_list = "\n".join(
         f"{i}. {item['help_request_id']}: {item['task']} / {item['work_date']} / "
-        f"{pumasi_time_words(item)} / {item['place']}"
+        f"{pumasi_time_words(item)} / {item['place']}"  # [AI 수정] 261120 item['time_slot']['label'] -> pumasi_time_words(item): LLM 후보 목록에도 화면과 같은 시각
         for i, item in enumerate(cancel_list, start=1)
     )
 
@@ -2288,7 +2305,7 @@ def pumasi_cancel_node(state: AppState):  # 취소할 품앗이 목록을 보여
         lines.append(
             f"{i}. {item['task']} / "
             f"{item['work_date']} / "
-            f"{pumasi_time_words(item)} / "
+            f"{pumasi_time_words(item)} / "  # [AI 수정] 261120 item['time_slot']['label'] -> pumasi_time_words(item): 시각이 있으면 「오전 9시 ~ 오전 11시」, 없으면 오전/오후/종일
             f"{item['place']}"
         )
     lines.append("어떤 품앗이 지원을 취소하시겠어요?")
