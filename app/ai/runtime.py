@@ -31,6 +31,7 @@ def chat_once(  # 텍스트/음성
             "searched_ids": None,  # [AI 추가] 261110 검색 결과는 그 턴에만 보낸다 (다음 턴 응답에 지난 검색 목록이 실리지 않게)
             "searched_keywords": None,  # [AI 추가] 261115 검색어도 그 턴에만 보낸다
             "searched_items": None,  # [AI 추가] 261116 통합 검색 결과도 그 턴에만 보낸다
+            "searched_help_ids": None,  # [AI 추가] 261120 품앗이 지원 후보도 그 턴에만 보낸다 (FE 가 다음 턴 null 이어도 목록을 유지한다)
             "market_opened": None,  # [AI 추가] 261115 공동구매를 연 턴 표시도 그 턴에만 쓴다 (다음 턴 되묻기가 D-01 로 튀지 않게)
             "screen_context": screen_context,  # [AI 추가] 261029 이번 턴의 화면이라 매 턴 덮어쓴다 (안 보내면 None)
         },

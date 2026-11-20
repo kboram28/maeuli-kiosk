@@ -418,6 +418,10 @@ class AIChatOut(BaseModel):
     # 순서: 지자체 -> 마을이장 -> 복지, 분류 안은 AI 가 정한 순서. 배열 순서가 화면 번호(1번부터)다. 0건이면 [].
     # 한 분류만 찾은 검색(C-06·C-07·W-01·W-03 화면 등)은 지금처럼 searched_ids 로 보내고 이 칸은 null.
     searched_items: list[SearchedItem] | None = None
+    # [AI 추가] 261120 FE 회신(품앗이 지원 후보) — 할 일·날짜·장소 조건으로 추린 지원 후보의 help_request_id.
+    # action pumasi_apply_selection · screen E-06 일 때만. 읽어 준 번호 순서 그대로(1번 = 첫 번째). 0건이면 [].
+    # 조건 없는 전체 목록이나 그 밖의 응답은 null. searched_ids 를 쓰면 FE 가 공지 검색(C-08)으로 보내므로 품앗이 전용 이름을 쓴다.
+    searched_help_ids: list[str] | None = None
     # [백엔드 추가] 261013
     # 명세서의 focus_record_id(화면 강조 대상, 범용 1개 필드)와 맞춰 보기 위해 추가. 
     # help_request_id/market_request_id/notice_id 중 이번 턴에 채워진 값 하나를 그대로 담는다.
@@ -600,6 +604,7 @@ async def chat(
     searched_ids = None  # [AI 추가] 261110 키워드 검색으로 고른 공지 ID (오류 응답에서는 그대로 None)
     searched_keywords = None  # [AI 추가] 261115
     searched_items = None  # [AI 추가] 261116 통합 검색 결과 (오류 응답에서는 그대로 None)
+    searched_help_ids = None  # [AI 추가] 261120 품앗이 지원 후보 (오류 응답에서는 그대로 None)
     market_opened = False  # [AI 추가] 261115 공동구매를 막 연 턴인지 (오류 응답에서는 그대로 False)
     
     try:
@@ -704,6 +709,8 @@ async def chat(
         searched_ids = result.get("searched_ids")
         searched_keywords = result.get("searched_keywords")  # [AI 추가] 261115
         searched_items = result.get("searched_items")  # [AI 추가] 261116
+        # [AI 추가] 261120 지원 후보 목록을 보여 준 턴에만 보낸다 (다른 action 에 실리면 FE 가 엉뚱한 화면에서 목록을 바꾸지 않게)
+        searched_help_ids = result.get("searched_help_ids") if action == "pumasi_apply_selection" else None
 
         pumasi_request_state = _pumasi_draft(result.get("pumasi_request_state")) if action in ("PUMASI_REQUEST_COLLECTING", "pumasi_request_confirm") else None  # [AI 수정] 261030 최종 확인도: 마지막 답·고친 값을 화면에 반영
         # [백엔드 추가] 261014 — *_intent는 thread state에 남아 다음 턴까지 이어질 수 있어서
@@ -882,6 +889,7 @@ async def chat(
         searched_ids=searched_ids,  # [AI 추가] 261110
         searched_keywords=searched_keywords,  # [AI 추가] 261115
         searched_items=searched_items,  # [AI 추가] 261116
+        searched_help_ids=searched_help_ids,  # [AI 추가] 261120
         focus_record_id=focus_record_id,  # [백엔드 추가] 261013
         response_sentences=_split_sentences(response_text),
         speech_sentences=speech,  # [AI 추가] 261016

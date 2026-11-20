@@ -930,6 +930,7 @@ def apply_list_response(available_list: list[dict], list_filter: Optional[Pumasi
                     "다른 조건으로 찾아보시겠어요?"
                 ),
                 "pumasi_help_request_list": [],
+                "searched_help_ids": [],  # [AI 추가] 261120 조건에 맞는 후보 0건 -> E-06 「찾는 품앗이가 없어요」 + [전체 보기]
                 "action": "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
             }
 
@@ -962,6 +963,9 @@ def apply_list_response(available_list: list[dict], list_filter: Optional[Pumasi
 
     return {
         "pumasi_help_request_list": available_list,
+        # [AI 추가] 261120 조건으로 추린 후보면 읽어 준 번호 순서 그대로 ID 를 보낸다 -> E-06 이 그 모집만 같은 순서로 보여 준다.
+        # 조건 없는 전체 목록이면 None (E-06 이 지금처럼 전체 목록)
+        "searched_help_ids": [item["help_request_id"] for item in available_list] if filtered else None,
         "response": "\n".join(lines),  # 화면·자막·테스트에는 품앗이 목록까지 전부 보여준다
         "speech": [lines[0], closing],  # [AI 추가] 261016 소리로는 첫 문장과 마지막 질문만 읽는다 (품앗이 목록은 화면에 보인다)
         "action": "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection

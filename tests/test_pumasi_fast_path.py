@@ -1084,6 +1084,23 @@ def test_same_task_two_dates_lists_candidates_and_asks_date(weeding):
     assert out["response"].endswith(WEED_QUESTION)
     assert "마을회관 대청소" not in out["response"]
     assert out["speech"][-1] == WEED_QUESTION
+    assert out["searched_help_ids"] == ["HR011", "HR014"]  # [AI 추가] 261120 E-06 이 읽어 준 순서 그대로 이 후보만 보여 준다
+
+
+def test_plain_apply_full_list_has_no_searched_help_ids(weeding):  # [AI 추가] 261120 조건 없는 전체 목록이면 null (E-06 은 지금처럼 전체)
+    out = weeding.say("품앗이 지원하고 싶어", route="PUMASI_APPLY")
+    assert out["action"] == "pumasi_apply_selection"
+    assert out.get("searched_help_ids") is None
+
+
+def test_no_candidates_sends_empty_searched_help_ids(weeding):  # [AI 추가] 261120 조건에 맞는 후보 0건이면 []
+    out = pm.apply_list_response(weeding_list(), pm.PumasiListFilter(task="감자 캐기"))
+    assert out["action"] == "pumasi_apply_selection" and out["searched_help_ids"] == []
+
+
+def test_chat_out_has_searched_help_ids():  # [AI 추가] 261120 /api/ai/chat 응답 필드 (searched_ids 와 따로)
+    from app.api.ai import AIChatOut
+    assert "searched_help_ids" in AIChatOut.model_fields
 
 
 def test_same_task_then_day_picks_from_candidates(weeding):  # 그날에는 다른 일(대청소)도 있지만 보여 준 후보 안에서 고른다
