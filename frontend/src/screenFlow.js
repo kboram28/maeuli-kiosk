@@ -1,3 +1,4 @@
+import { HELP_SEARCH_SCREENS, clearHelpSearch } from './kiosk/help/helpSearch'; // 11/20 품앗이 지원 후보 목록
 import { MARKET_EXTRA_ON } from './kiosk/market/marketConfig';
 import { stopSpeaking } from './kiosk/speech/speak';
 import { markNavigation } from './logging';   // [로그] 화면 이동 방식 알려 주기 (11/06)
@@ -160,6 +161,8 @@ export function goToScreen(screenCode, { replace = false, reset = false, keepAud
   // 버튼으로 옮기면 읽고 있는 답을 끊는다. AI가 연 화면은 이어서 읽는다.
   if (!keepAudio) stopSpeaking();
   const nextScreen = resolveScreen(screenCode);
+  // 왜(11/20): 말로 찾은 지원 후보 목록은 함께하기(E-06~E-09) 안에서만 쓴다. 밖으로 가면 지워서, 다음에 메뉴로 들어오면 전체 목록이 보이게 한다
+  if (!HELP_SEARCH_SCREENS.includes(nextScreen)) clearHelpSearch();
   if (reset) {
     trail.length = 0;
     trail.push(nextScreen);

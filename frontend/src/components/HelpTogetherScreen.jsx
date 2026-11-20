@@ -3,6 +3,8 @@ import AccessibleText from '../AccessibleText';
 import { getHelpRequest, getHelpRequestStatus, getHelpRequests, getMyHelpApplications, getMyHelpRequests, previewHelpApplication, submitHelpApplication } from '../api/kiosk';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
 import { clearAiHandoff, readAiHandoff, writeAiHandoff } from '../kiosk/ai/aiHandoff';
+import { HELP_SEARCH_REFRESH, clearHelpSearch, orderByIds, readHelpSearch, sameTask } from '../kiosk/help/helpSearch'; // 11/20 말로 찾은 지원 후보 목록(searched_help_ids)
+import { clearVisibleList, setVisibleList } from '../kiosk/ai/screenContext'; // 11/20 후보 목록의 지금 쪽 ID를 AI 에 알린다
 import { releaseQuestion } from '../kiosk/ai/answerQuestion'; // 11/19 PM B안: 신청할 수 없게 되면 말 대답 바로 보내기를 푼다
 import { HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, on } from '../kiosk/events';
 import { ensureSession } from '../ensureSession';
@@ -175,6 +177,11 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     if (saved) window.sessionStorage.removeItem(HELP_DATE_KEY);
     return saved || null;
   });
+  // 왜(11/20): AI 가 말한 일과 맞는 모집만 골라 읽어 주면(searched_help_ids) 목록도 그 후보만, 읽은 순서대로 보인다.
+  //   null = 전체 목록. { ids: [] } = 찾았는데 0건.
+  const [helpSearch, setHelpSearch] = useState(() => (mode === 'list' ? readHelpSearch() : null));
+  // 처음 20건 목록에 없는 후보를 하나씩 조회한 것. 못 찾으면 null 로 적어 다시 부르지 않는다
+  const [extraItems, setExtraItems] = useState({});
 
   const screen = mode === 'list' ? 'E-06' : mode === 'detail' ? 'E-07' : mode === 'confirm' ? 'E-08' : 'E-09';
   const label = mode === 'list' ? '함께하기 목록' : mode === 'detail' ? '함께하기 상세' : mode === 'confirm' ? '지원 최종 확인' : '지원 완료';
@@ -196,10 +203,39 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     return () => { alive = false; };
   }, [reloadKey]);
 
+  useEffect(() => {
+    if (mode !== 'list') return undefined;
+    // 왜(11/20): 이미 E-06 인데 AI 가 새 후보를 주면 화면을 다시 열지 않고 후보만 다시 읽어 1쪽부터 보인다
+    const onRefresh = () => {
+      setHelpSearch(readHelpSearch());
+      setPickedDate(null); // 왜: 새로 말로 찾은 후보가 손으로 고른 날짜보다 나중이다
+      setPage(0);
+    };
+    window.addEventListener(HELP_SEARCH_REFRESH, onRefresh);
+    return () => window.removeEventListener(HELP_SEARCH_REFRESH, onRefresh);
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode !== 'list' || !helpSearch || !loaded) return undefined;
+    // 왜(11/20): 목록은 처음 20건만 받는다. 그 밖의 후보도 읽어 준 번호대로 보여야 해서 하나씩 조회한다
+    const have = new Set(items.map((item) => String(item.help_request_id)));
+    const missing = helpSearch.ids.filter((id) => !have.has(id) && !(id in extraItems));
+    if (missing.length === 0) return undefined;
+    let alive = true;
+    Promise.all(missing.map((id) => getHelpRequest(id).then((item) => [id, item || null]).catch(() => [id, null])))
+      .then((pairs) => {
+        if (!alive) return;
+        setExtraItems((current) => ({ ...current, ...Object.fromEntries(pairs) }));
+      });
+    return () => { alive = false; };
+  }, [mode, helpSearch, loaded, items, extraItems]);
+
   const statusKey = mode === 'detail'
     ? (detail?.help_request_id || '')
     : (mode === 'list'
-      ? (pickedDate ? items.filter((item) => isoDay(item.work_date) === pickedDate) : items.slice(page * 3, page * 3 + 3)).map((item) => item.help_request_id).join(',')
+      ? (pickedDate
+        ? items.filter((item) => isoDay(item.work_date) === pickedDate)
+        : (helpSearch ? orderByIds(helpSearch.ids, items, extraItems) : items).slice(page * 3, page * 3 + 3)).map((item) => item.help_request_id).join(',')
       : '');
 
   useEffect(() => {
@@ -626,8 +662,18 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
 
   // ── 화면별 머리글 (RUN084~089) ──
   // 11/13 큰글씨: 목록 제목에 건수를 붙인다(「함께할 품앗이 3건」) · 없으면 건수 없이
+  // 왜(11/20): 후보 목록(말로 찾은 모집) — 날짜를 고르면 지워지므로 날짜와 함께 쓰이지 않는다
+  const candidates = !pickedDate && helpSearch ? orderByIds(helpSearch.ids, items, extraItems) : null;
+  const candidatePending = Boolean(helpSearch) && (!loaded || helpSearch.ids.some((id) => !items.some((item) => String(item.help_request_id) === id) && !(id in extraItems)));
+  const candidateTask = candidates ? sameTask(candidates) : null;
   const listCount = pickedDate ? items.filter((item) => isoDay(item.work_date) === pickedDate).length : items.length;
-  const head = mode === 'list'
+  const head = mode === 'list' && candidates
+    ? {
+      // 「'풀 뽑기' 모집 2건」 — 후보가 서로 다른 일이면 「찾은 모집 2건」. 할 일 이름은 후보 자료에서 꺼낸다(AI 가 따로 보내지 않음)
+      title: candidates.length > 0 ? (candidateTask ? `'${candidateTask}' 모집 ${candidates.length}건` : `찾은 모집 ${candidates.length}건`) : '함께할 품앗이',
+      guide: '말한 일과 맞는 모집만 보여 드려요.',
+    }
+    : mode === 'list'
     ? {
       title: loaded && listCount > 0 ? `함께할 품앗이 ${listCount}건` : '함께할 품앗이',
       guide: pickedDate
@@ -644,9 +690,26 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
   const dayItems = pickedDate ? items.filter((item) => isoDay(item.work_date) === pickedDate) : [];
   // 전체 목록은 한 쪽 3장, 날짜 고른 목록은 위에 날짜 줄이 있어 2장(11/13 큰글씨 카드 290)
   const pageSize = pickedDate ? 2 : 3;
-  const source = pickedDate ? dayItems : items;
+  const source = pickedDate ? dayItems : (candidates || items); // 왜(11/20): 후보 목록이면 읽어 준 순서 그대로
   const pageCount = Math.max(1, Math.ceil(source.length / pageSize));
   const pageItems = source.slice((page % pageCount) * pageSize, (page % pageCount) * pageSize + pageSize);
+  const visibleKey = mode === 'list' && candidates && candidates.length > 0 ? pageItems.map((item) => item.help_request_id).join(',') : '';
+  useEffect(() => {
+    // 왜(11/20 AI 요청 c): 후보 목록이 떠 있을 때만 「두 번째 거」를 지금 쪽 후보 기준으로 세게 visible_ids 를 보낸다.
+    //   일반 E-06 은 AI 가 필요 없다고 해서 보내지 않는다. page 는 0부터(복지·공지와 같음)
+    if (!visibleKey) {
+      clearVisibleList('E-06');
+      return undefined;
+    }
+    setVisibleList({ screen: 'E-06', ids: visibleKey.split(','), page: page % pageCount, pageCount });
+    return () => clearVisibleList('E-06');
+  }, [visibleKey, page, pageCount]);
+  // 후보 목록을 버리고 전체 목록으로(손으로 누른 쪽이 이긴다)
+  const showAll = () => {
+    clearHelpSearch();
+    setHelpSearch(null);
+    setPage(0);
+  };
 
   return (
     <NoticeShell
@@ -663,6 +726,9 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
             <TogetherDatePopup
               initial={pickedDate}
               onPick={(iso) => {
+                // 왜(11/20): [날짜 고르기]가 후보 목록보다 우선 — 후보를 지우고 그날 목록을 보인다
+                clearHelpSearch();
+                setHelpSearch(null);
                 setPickedDate(iso);
                 setPage(0);
                 setDateOpen(false);
@@ -793,7 +859,19 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
       {/* ── RUN084 목록 · RUN085 날짜 고른 목록 · RUN089 빈 목록 ── */}
       {mode === 'list' ? (
         <section className="tg-card tg-big" data-geometry-lock>
-          {loaded && !pickedDate && items.length === 0 ? (
+          {candidates && !candidatePending && candidates.length === 0 ? (
+            <>
+              {/* 11/20 후보 0건 — 빈 목록과 같은 자리·모양. 말한 일과 맞는 모집이 없을 때 */}
+              <div className="tg-empty">
+                <AccessibleText className="tg-empty-count">0건</AccessibleText>
+                <AccessibleText className="tg-empty-title">{'찾는 품앗이가\n없어요'}</AccessibleText>
+                <AccessibleText className="tg-empty-desc">전체 목록에서 다른 일을 볼 수 있어요.</AccessibleText>
+              </div>
+              <div className="tg-actions">
+                <HelpPress className="tg-btn" label="전체 보기" onActivate={showAll} />
+              </div>
+            </>
+          ) : loaded && !pickedDate && items.length === 0 ? (
             <>
               {/* RUN089 빈 목록 — 상자 36,210 · 880×650 (원래 S-14e 여백 그대로, 글자만 크게) */}
               <div className="tg-empty">
@@ -830,6 +908,12 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
                     <HelpPress className="tg-btn is-light" label="전체 보기" onActivate={() => { setPickedDate(null); setPage(0); }} />
                     {/* 그날 모집이 3건 이상이면 2장씩 넘긴다 */}
                     {pageCount > 1 ? <HelpPress className="tg-btn is-light" label="다른 일정 보기" onActivate={() => setPage((current) => (current + 1) % pageCount)} /> : null}
+                  </>
+                ) : candidates ? (
+                  <>
+                    {/* 11/20 후보 목록: 전체 목록으로 돌아가는 버튼 + 3건이 넘으면 다음 묶음 */}
+                    <HelpPress className="tg-btn" label="전체 보기" onActivate={showAll} />
+                    <HelpPress className="tg-btn is-light" label="다른 일정 보기" disabled={pageCount < 2} onActivate={() => setPage((current) => (current + 1) % pageCount)} />
                   </>
                 ) : (
                   <>

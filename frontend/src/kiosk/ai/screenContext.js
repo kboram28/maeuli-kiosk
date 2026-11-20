@@ -7,7 +7,7 @@ import { NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSe
 import { getScreenFromUrl } from '../../screenFlow';
 
 // 쪽 넘기기 목록 화면. 나중에 장터·품앗이를 여기에 더한다.
-export const VISIBLE_LIST_SCREENS = ['C-06', 'C-07', 'C-08', 'W-01', 'W-03']; // 왜(11/10): 검색 결과(C-08)도 「N번째」를 지금 쪽 ID로 센다
+export const VISIBLE_LIST_SCREENS = ['C-06', 'C-07', 'C-08', 'W-01', 'W-03', 'E-06']; // 왜(11/20): E-06 은 지원 후보 목록이 떠 있을 때만 등록한다(일반 E-06 은 AI 가 필요 없다고 함) // 왜(11/10): 검색 결과(C-08)도 「N번째」를 지금 쪽 ID로 센다
 // 왜(11/16 FE-F09 A안): 복지 검색 결과(W-03)도 지금 쪽 programId·쪽 번호를 보낸다.
 //   빠져 있으면 W-03 이 setVisibleList 를 불러도 AI 요청에 실리지 않아, 2쪽에서 「첫 번째 거」를 1쪽 기준으로 센다.
 
