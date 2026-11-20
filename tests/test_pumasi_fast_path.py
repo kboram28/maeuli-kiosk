@@ -1003,6 +1003,12 @@ class FakeResponse:
     def raise_for_status(self):
         pass
 
+# [AI 수정] 261120 already_applied 가 pumasi_service 로 옮겨져 그쪽 조회 함수도 바꾼다 (pumasi 노드 쪽 이름만 바꾸면 진짜 조회를 불렀다)
+def fake_my_applications(monkeypatch, result):
+    from app.ai.services import pumasi_service as svc
+    monkeypatch.setattr(pm, "fetch_my_pumasi_application_list", lambda member_id: result)
+    monkeypatch.setattr(svc, "fetch_my_pumasi_application_list", lambda member_id: result)
+
 def reach_apply_confirm_on_backend(kiosk, monkeypatch, applied, post_response=(201, {})):
     out = kiosk.say("고추 거 보여줘", route="PUMASI_LIST")
     out = kiosk.say("나도 참여할게")
@@ -1013,7 +1019,7 @@ def reach_apply_confirm_on_backend(kiosk, monkeypatch, applied, post_response=(2
     monkeypatch.setattr(pm.settings, "use_mock", False)
     monkeypatch.setattr(pm, "auth_headers", lambda: {})
     items = [{"help_request_id": hid, "status": {"code": "APPLIED"}} for hid in applied(selected)]
-    monkeypatch.setattr(pm, "fetch_my_pumasi_application_list", lambda member_id: {"success": True, "data": items})
+    fake_my_applications(monkeypatch, {"success": True, "data": items})
     posts = []
     monkeypatch.setattr(pm.requests, "post", lambda url, **kw: posts.append(url) or FakeResponse(*post_response))
     return selected, posts
@@ -1031,7 +1037,7 @@ def test_yes_without_earlier_apply_still_applies(kiosk, monkeypatch):
 
 def test_yes_when_history_unavailable_still_tries_apply(kiosk, monkeypatch):  # 지원 내역을 못 불러오면 막지 않는다
     selected, posts = reach_apply_confirm_on_backend(kiosk, monkeypatch, applied=lambda hid: [])
-    monkeypatch.setattr(pm, "fetch_my_pumasi_application_list", lambda member_id: {"success": False, "user_sentences": ["x"]})
+    fake_my_applications(monkeypatch, {"success": False, "user_sentences": ["x"]})
     out = kiosk.say("응", apply_confirm="confirm")
     assert out["action"] == "PUMASI_APPLY_COMPLETED" and len(posts) == 1
 
