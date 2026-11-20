@@ -14,8 +14,10 @@ import MarketHomeScreen from './MarketHomeScreen';
 export const LEAVE_TITLE = '작성하던 내용을 그만둘까요?';
 export const LEAVE_GUIDE = '나가면 입력한 내용이 지워져요.';
 // 왜(11/19 PM 나가기 비우기): 화면 글자와 읽는 소리가 같은 값을 쓴다
-export const LEAVE_FAIL1_GUIDE = '장바구니를 비우지 못했어요.\n다시 눌러 주세요.';
-export const LEAVE_FAIL2_GUIDE = '또 비우지 못했어요.\n그래도 나가면 담은 물건이 남아 있어요.';
+// 왜(11/20 PM v3.42 FE-F13): 3초 시간 초과면 서버가 실제로 비웠을 수도 있다 — 「못했어요」(실패 단정)·성공 문구 대신
+//   「비웠는지 확인하지 못했어요」로 쓴다. 재시도도 실패하면 PM 지정 문구 그대로 잔존 가능성을 알리고 [그래도 나가기]로 조건부로 나간다
+export const LEAVE_FAIL1_GUIDE = '장바구니를 비웠는지 확인하지 못했어요.\n다시 눌러 주세요.';
+export const LEAVE_FAIL2_GUIDE = '장바구니를 비웠는지 확인하지 못했어요.\n나가더라도 담은 물건이 남아 있을 수 있어요.';
 
 function leaveGuide(failCount) {
   if (failCount >= 2) return LEAVE_FAIL2_GUIDE;
