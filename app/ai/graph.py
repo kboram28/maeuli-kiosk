@@ -6,7 +6,8 @@ from langgraph.checkpoint.memory import MemorySaver
 from app.ai.state import AppState
 
 from app.ai.nodes.supervisor import (
-    screen_guard_node, supervisor_node, 
+    screen_guard_node, supervisor_node,
+    route_after_screen_guard,  # [AI 추가] 261120 재질문
     confirm_end_session_node, 
     end_session_node, 
     route_after_supervisor, 
@@ -223,7 +224,17 @@ builder.add_node("end_session", end_session_node)  # 종료 결정
 
 # # # 엣지 연결 # # #
 builder.add_edge(START, "screen_guard")
-builder.add_edge("screen_guard", "supervisor")
+# [AI 수정] 261120 재질문(「뭐라고?」)이고 기다리던 질문이 아직 유효하면 supervisor 를 거치지 않고 그 질문을 만든 노드로 (노드는 새로 두지 않는다)
+#   confirm_pumasi_apply 는 pumasi_apply_confirm 을 비워 두므로 아래 route_after_confirm_pumasi_apply 가 "wait" -> END (지원 등록으로 가지 않음)
+builder.add_conditional_edges(
+    "screen_guard",
+    route_after_screen_guard,
+    {
+        "supervisor": "supervisor",
+        "confirm_pumasi_apply": "confirm_pumasi_apply",  # 품앗이 지원 확인 (E-08)
+        # 추후에 장터구매 및 공지에 대한 재질문 로직이 필요할 때 여기에 추기할 것
+    }
+)
 builder.add_conditional_edges(
     "supervisor",
     route_after_supervisor,

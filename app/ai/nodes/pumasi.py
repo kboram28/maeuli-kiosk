@@ -897,12 +897,15 @@ def pumasi_apply_node(state: AppState):
         decision = state.get("pumasi_apply_confirm")
 
         if decision == "confirm":
-            return connect_backend_pumasi_apply_node(state)  # [백엔드 수정] 261116 — 존재하지 않는 함수명 오타로 NameError 나던 것 고침
+            # [백엔드 수정] 261116 — 존재하지 않는 함수명 오타로 NameError 나던 것 고침
+            # [AI 수정] 261120 확정했으면 기다리던 질문(last_question)도 끝 (지원 성공·실패·중복 모두)
+            return {**connect_backend_pumasi_apply_node(state), "last_question": None}
 
         if decision == "reject":
             return {
                 "response": "알겠습니다. 다른 품앗이를 골라 주세요.",
-                "action": "pumasi_apply_selection"  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
+                "action": "pumasi_apply_selection",  # [AI 수정] 261022 PUMASI_APPLY_LIST -> pumasi_apply_selection
+                "last_question": None,  # [AI 추가] 261120
             }
 
     # 충돌 선택 질문에 대한 후속 답변
@@ -1139,6 +1142,30 @@ def is_conflict_pumasi(state: AppState):  # (라우팅 함수) 품앗이 일정�
 
     return "normal"
 
+# [AI 추가] 261120 지원 확인 질문 앞의 최신 확인 (재질문 「뭐라고?」)
+def can_apply_now(item: dict) -> bool:  # 지원 가능 목록과 같은 기준 (모집 중이고 자리가 남음)
+    return (item.get("request_status") or {}).get("code") == "RECRUITING" and item.get("applied_count", 0) < item.get("headcount", 0)
+
+def applied_already(item: dict) -> bool:  # 회원 목록의 my_application_status (모의 데이터에는 없음 -> False)
+    return (item.get("my_application_status") or {}).get("code") == "APPLIED"
+
+def latest_apply_target(state: AppState) -> Optional[dict] | bool:
+    """재질문 때 지금 물을 모집 글. 목록을 다시 받아 찾는다.
+    - 화면이 다른 모집(record_id)을 띄우고 있고 그 글이 목록에 있으면 그 글 (대상이 바뀜)
+    - 아니면 지난번에 물은 글 (record_id 가 품앗이 ID 가 아니면 목록에 없으니 무시)
+    돌려주는 값: 글 / None(없어짐) / False(목록을 못 받음)"""
+    selected = state.get("selected_pumasi") or {}
+    try:
+        items = fetch_pumasi_list()
+    except Exception as e:
+        print(f"[재질문] 품앗이 목록을 못 받음: {e}")
+        return False
+    
+    by_id = {str(item.get("help_request_id")): item for item in items}
+    shown = str((state.get("screen_context") or {}).get("record_id") or "")
+
+    return by_id.get(shown) or by_id.get(str(selected.get("help_request_id")))
+
 def confirm_pumasi_apply_node(state: AppState):  # 선택한 품앗이 확정 노드 (충돌 없음)
     selected = state.get("selected_pumasi")
 
@@ -1146,6 +1173,25 @@ def confirm_pumasi_apply_node(state: AppState):  # 선택한 품앗이 확정 �
         return {
             "response": "선택한 품앗이를 확인할 수 없습니다."
         }
+
+    # [AI 추가] 261120 이미 이 질문을 한 뒤 다시 들어왔으면(재질문) 날짜·시간 변경, 마감, 삭제를 다시 확인한다
+    #   처음 묻는 때는 방금 받은 목록에서 고른 글이라 다시 받지 않는다
+    if state.get("action") == "pumasi_apply_confirm":
+        latest = latest_apply_target(state)
+        if latest is False:  # 목록을 못 받으면 지난번 글로 묻는다 (확인을 못 했다고 막지 않음. 등록 때 서버가 다시 확인한다)
+            latest = selected
+        if latest is None or not can_apply_now(latest):
+            return {
+                "response": "그 품앗이는 지금 지원할 수 없어요. 화면에서 다시 골라 주세요.",
+                "action": "pumasi_apply_selection",
+                "selected_pumasi": None,
+                "last_question": None,
+            }
+        selected = latest
+
+    # [AI 추가] 261120 이미 지원한 품앗이면 「지원하시겠어요?」 대신 바로 안내 (화면은 「이미 신청한 내용이에요」인데 질문하던 문제)
+    if applied_already(selected):
+        return {**apply_duplicate_response(selected["help_request_id"]), "selected_pumasi": selected, "last_question": None}
 
     response = (
         f"'{selected['task']}' 품앗이에 지원하시겠어요?\n"
@@ -1157,7 +1203,17 @@ def confirm_pumasi_apply_node(state: AppState):  # 선택한 품앗이 확정 �
     return {
         "response": response,
         "action": "pumasi_apply_confirm",
-        "pumasi_apply_confirm": None
+        "pumasi_apply_confirm": None,
+        "selected_pumasi": selected,  # [AI 추가] 261120 재질문으로 최신 글을 받았으면 그 글로 지원한다
+        # [AI 추가] 261120 재질문에 쓸 질문 스냅샷 (supervisor.waiting_question 이 행동·화면·대상을 대조한다)
+        "last_question": {
+            "action": "pumasi_apply_confirm",
+            "screen": "E-08",  # pumasi_apply_confirm 화면 (app/api/ai.py ACTION_SCREEN_MAP)
+            "target_id": selected["help_request_id"],
+            "target_version": selected.get("request_version"),
+            "content": {field: selected.get(field) for field in ("work_date", "start_time", "end_time", "time_slot", "place")},
+            "text": response,
+        },
     }
 
 def route_after_confirm_pumasi_apply(state: AppState):  # (라우팅 함수) 선택한 품앗이 확정할지 말지

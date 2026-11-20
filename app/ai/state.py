@@ -26,7 +26,10 @@ class AppState(TypedDict, total=False):
     screen_context: Optional[dict]
     # [AI 추가] 261118 지난 턴 요청의 화면. 화면을 안 옮기는 질문(정보 수정·후기 확인, 종료 확인)은 이 화면이 「질문한 화면」 (FE 회신 261109)
     last_request_screen: Optional[str]
-    
+    # [AI 추가] 261120 재질문(「뭐라고?」) — 지금 답을 기다리는 확인 질문의 스냅샷. 질문을 돌려줄 때 기록하고 대기가 풀리면 지운다
+    # {"action", "screen", "target_id", "target_version", "content": 날짜·시각·장소, "text": 그때 읽은 질문}. 첫 적용: 품앗이 지원 확인(E-08)
+    last_question: Optional[dict]
+
     # # Supervisor # #
     selected_agent: str  # 멀티에이전트: exit_check, login, other, 
     active_flow: Optional[str]  # 현재 활성화된 기능. 특정 기능이 완전히 끝나거나 빠져나오면 None

@@ -1,5 +1,6 @@
+import re  # [AI 추가] 261120 재질문 표현
 from pydantic import BaseModel, Field
-from typing import Literal
+from typing import Literal, Optional
 
 # [백엔드 수정] SystemMessage / HumanMessage 를 사용하지만 import 가 누락되어 NameError 발생 -> 추가
 from langchain_core.messages import SystemMessage, HumanMessage
@@ -14,6 +15,7 @@ from app.ai.nodes.market import pause_market_order, is_market_reorder  # [AI 추
 from app.ai.services.notice_service import notice_on_screen, source_on_screen, welfare_on_screen, welfare_detail_on_screen  # [AI 추가] 261029 [AI 수정] 261110 공지·복지 목록 화면 [AI 수정] 261116 복지 상세 화면
 from app.ai.nodes.kiosk_control import is_paged_screen  # [AI 추가] 261110 페이지가 있는 화면인지
 from app.ai.nodes.face_enroll import FACE_ENROLL_ACTIONS, FACE_OFFER_WAITING, is_face_offer_screen  # [AI 추가] 261117 얼굴 등록 제안 (A-04F)
+from app.ai.nodes.fast_words import fast_text  # [AI 추가] 261120 재질문 표현 비교
 
 
 # # 에이전트 감독관 # #
@@ -215,6 +217,7 @@ FREE_ANSWER_ACTIONS = {
 def flow_state_reset() -> dict:
     return {
         "action": None,
+        "last_question": None,  # [AI 추가] 261120 기다리던 질문이 풀리면 재질문할 질문도 없다
 
         # 장터
         "market_intent": None,
@@ -311,6 +314,45 @@ def screen_guard_node(state: AppState):
         return {**remember, "exit_confirm_pending": False}
     
     return remember
+
+# [AI 추가] 261120 재질문 처리 (PM 기준, 첫 적용 FE-F50 품앗이 지원 확인 E-08)
+#   「뭐라고?」「다시 말해 줘」「잘 안 들려」 -> 기다리던 확인 질문을 다시 읽고 새 대답을 받는다.
+#   Jev 분류에 선택지를 넣지 않는다: 확인 분류(confirm/reject)가 이 말을 둘 중 하나로 억지로 나누면 지원이 되거나 거절된다.
+#   공백·문장부호를 지운 말 전체가 맞을 때만 (「뭐 준비해야 해?」「우유 다시 담아 줘」는 새 요청이라 supervisor 로)
+REPEAT_ASK_RE = re.compile(
+    r"(?:아니|어|응|네)?"  # 「어 뭐라고?」 (「네?」 한 단어는 fast_text 뒤 「네」라서 승낙과 구별할 수 없으니 넣지 않는다)
+    r"(?:뭐|머|뭐여|뭣이여|뭐시여|뭐라고|머라고|뭐라구|뭐라고요|뭐라구요|뭐라고했어|뭐라고했어요|뭐라고하셨어요|뭐라카노|뭐라고했지"
+    r"|다시|다시요|다시한번|한번더|다시말해줘|다시말해줘요|다시말해주세요|다시한번말해줘|다시한번말해주세요|한번더말해줘|한번더말해주세요"
+    r"|다시들려줘|다시들려주세요|다시읽어줘|다시읽어주세요"
+    r"|잘못들었어|잘못들었어요|잘못들었는데|잘못들었는데요|못들었어|못들었어요|못들었는데|못들었는데요"
+    r"|잘안들려|잘안들려요|안들려|안들려요|잘안들리는데|안들리는데|잘안들렸어|안들렸어)"
+)
+def is_repeat_ask(text: str) -> bool:
+    return bool(REPEAT_ASK_RE.fullmatch(fast_text(text)))
+
+# 재질문을 받는 질문: action -> (다시 물을 노드, 지금 대상 ID 를 꺼내는 함수)
+#   다시 물을 노드는 질문만 만들고 등록·주문을 부르지 않아야 한다. 장터 수량 질문 등은 여기에 한 줄씩 늘린다
+REPEAT_QUESTION_NODES = {
+    "pumasi_apply_confirm": ("confirm_pumasi_apply", lambda state: (state.get("selected_pumasi") or {}).get("help_request_id")),  # 품앗이 지원에 대한 재질문
+    # 추후에 장터구매 및 공지에 대한 재질문 로직이 필요할 때 여기에 추기할 것
+}
+def waiting_question(state: AppState) -> Optional[dict]:  # 지금도 유효한 last_question. 행동·화면·대상 중 하나라도 다르면 None
+    question = state.get("last_question") or {}  # 이 칸이 없던 옛 대화 기록이면 {} -> None
+    action = state.get("action")
+    if action not in REPEAT_QUESTION_NODES or question.get("action") != action:
+        return None
+    if (state.get("screen_context") or {}).get("screen") != question.get("screen"):  # 화면을 모르거나 다른 화면이면 되살리지 않는다
+        return None
+    _, target_of = REPEAT_QUESTION_NODES[action]
+    if str(target_of(state)) != str(question.get("target_id")):
+        return None
+    return question
+
+def route_after_screen_guard(state: AppState):  # (라우팅 함수) 상태는 바꾸지 않고 갈 곳만 정한다
+    if is_repeat_ask(state.get("user_message", "")) and waiting_question(state):
+        print("[재질문] 기다리던 질문을 다시 묻는다 (rule-based)")
+        return REPEAT_QUESTION_NODES[state["action"]][0]
+    return "supervisor"
 
 def supervisor_node(state: AppState):
     text = state.get("user_message", "").strip()
