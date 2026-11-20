@@ -1,5 +1,9 @@
 """공지 — 규칙(LLM 0회) / 검색 조건 LLM 1회 + Python 검색 / RAG 는 설명이 필요할 때만. [AI 수정] 261011
 
+[AI 수정] 261119 7cbd9f7(261115) 설계에 맞춤: 검색어·제외어가 있는 말("보청기 관련 공지", "농사 말고 복지",
+"그 지원금 알려줘")과 "찾아줘" 요청은 규칙이 읽지 않고 LLM 이 한 번 읽는다. 0건이어도 LLM 으로 다시 읽지 않는다.
+규칙(LLM 0회)은 번호·개수·묶음만 있는 목록("복지 공지 보여줘")·지시어·이동처럼 경우의 수가 닫힌 말에만 쓴다.
+
 서버·DB 없이 실제 LangGraph 를 돌린다. Jev·GPT 는 가짜로 바꿔 호출 횟수를 세고,
 공지 API 는 모의 공지(209개)를 그대로 쓴다:
   docker compose exec api python -m pytest tests/test_notice_fast_path.py
@@ -93,6 +97,11 @@ def shown(out) -> list[dict]:
     return out["notice_context"]["items"]
 
 
+def news_texts(out) -> list[str]:  # 통합 검색 결과(공지·복지)의 본문 [AI 추가] 261119
+    return [nt.welfare_text(i["data"]) if i["type"] not in ("LOCAL_GOV", "VILLAGE_HEAD") else notice_text(i["data"])
+            for i in out["notice_context"]["news_items"]]
+
+
 def assert_no_catalog(prompt: str):  # 공지 목록을 LLM 에 보내지 않는다
     assert not any(title in prompt for title in TITLES)
     assert len(prompt) < 6000
@@ -116,44 +125,48 @@ def test_recent_three_no_llm(kiosk):
 
 
 # 3
-def test_free_keyword_browse_no_llm_python_search(kiosk):  # [AI 수정] 261011 단순 키워드 검색은 LLM 없이
-    out = kiosk.say("지원금 관련 소식 보여줘")
-    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0
-    items = shown(out)
-    assert items and all("지원금" in notice_text(n) for n in items)
-    assert not any("독감" in notice_text(n) or "노동인권" in notice_text(n) for n in items)
+def test_free_keyword_browse_llm_once_python_search(kiosk):  # [AI 수정] 261119 검색어는 LLM 이 한 번 뽑고, 찾기는 Python
+    out = kiosk.say("지원금 관련 소식 보여줘", Q(include_keywords=["지원금"]))
+    assert kiosk.parser.calls == 1 and kiosk.rag.calls == 0
+    assert_no_catalog(kiosk.parser.prompts[-1])  # 공지 목록은 LLM 에 보내지 않는다
+    # [AI 수정] 261119 분류 없는 검색어 검색은 통합 검색(261116) -> 결과는 news_items
+    assert out["action"] == "OPEN_NEWS_SEARCH_RESULT" and out["searched_keywords"] == ["지원금"]
+    texts = news_texts(out)
+    assert texts and all("지원금" in t for t in texts)
+    assert not any("독감" in t or "노동인권" in t for t in texts)
     assert out["response"].startswith("지원금 조건에 맞는")
     assert "notice_context" in out and "query" not in out["notice_context"]  # 이번 턴 값은 남지 않는다
 
 
 # 4
 def test_rare_keyword_browse(kiosk):
-    out = kiosk.say("보청기 관련 공지 찾아줘")
-    assert kiosk.parser.calls == 0
-    # [AI 수정] 261110 키워드로 찾은 공지가 1건이면 목록 대신 바로 연다
-    assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == "n_009"
-    assert out["response"].startswith("'보청기' 관련 소식은 하나예요.")
+    out = kiosk.say("보청기 관련 공지 찾아줘", Q(include_keywords=["보청기"]))
+    assert kiosk.parser.calls == 1  # [AI 수정] 261119 검색어는 LLM 이 뽑는다
+    # [AI 수정] 261116 분류 없는 검색어 검색은 통합 검색 -> 1건이어도 바로 열지 않고 목록으로
+    assert out["action"] == "OPEN_NEWS_SEARCH_RESULT" and [i["id"] for i in out["searched_items"]] == ["n_009"]
 
 
 # 5
 def test_include_exclude(kiosk):
     # [백엔드 수정] 261029 — 복지는 이제 공지가 아니라 welfare-programs를 보므로(아래 4종 묶음
     # 검색 테스트와 같은 이유), 공지 검색이 그대로인 BUS 분류로 바꿔서 같은 패턴(조건+제외)을 본다.
-    out = kiosk.say("농사 공지 말고 버스 공지")
-    assert kiosk.parser.calls == 0  # "X 말고 Y" 는 규칙으로 [AI 수정] 261011
+    out = kiosk.say("농사 공지 말고 버스 공지", Q(category="BUS", exclude_keywords=["농사"]))
+    assert kiosk.parser.calls == 1  # "X 말고 Y" 도 LLM 이 읽는다 [AI 수정] 261119
     assert shown(out) and all(n["category"] == "버스 시간" and "농사" not in notice_text(n) for n in shown(out))
 
-    out = kiosk.say("복지 말고 농업만")
-    assert kiosk.parser.calls == 0
-    assert shown(out) and all("복지" not in notice_text(n) and "농업" in notice_text(n) for n in shown(out))
+    out = kiosk.say("복지 말고 농업만", Q(include_keywords=["농업"], exclude_keywords=["복지"]))
+    assert kiosk.parser.calls == 1
+    assert out["action"] == "OPEN_NEWS_SEARCH_RESULT"  # [AI 수정] 261119 분류 없는 검색어 -> 통합 검색
+    texts = news_texts(out)
+    assert texts and all("복지" not in t and "농업" in t for t in texts)
     assert "복지 제외" in out["response"]
 
 
 # 6
 def test_reference_with_many_candidates_asks_and_number_picks(kiosk):
-    kiosk.say("지원금 관련 소식 보여줘")
-    out = kiosk.say("그 지원금 알려줘")
-    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0  # "지시어 + 명사" 는 규칙으로 [AI 수정] 261011
+    kiosk.say("지원금 관련 소식 보여줘", Q(include_keywords=["지원금"]))
+    out = kiosk.say("그 지원금 알려줘", Q(intent="REFERENCE", include_keywords=["지원금"]))
+    assert kiosk.parser.calls == 1 and kiosk.rag.calls == 0  # "지시어 + 명사" 도 LLM 이 읽는다 [AI 수정] 261119
     assert out["action"] == "ASK_NOTICE_SELECTION"  # 임의로 고르지 않는다
     assert out["response"].startswith("지원금 관련 소식이 여러 개 있어요.")
     assert out["response"].endswith("번호로 알려주세요.")
@@ -178,13 +191,14 @@ def test_reference_with_one_candidate_selects(kiosk):
 
 def test_reference_not_in_shown_list(kiosk):
     kiosk.say("이장님 공지 보여줘")
-    out = kiosk.say("그 보청기 거 알려줘")
-    assert kiosk.parser.calls == 0  # 보여준 목록에 없으면 받아 둔 목록에서 찾는다
+    out = kiosk.say("그 보청기 거 알려줘", Q(intent="REFERENCE", include_keywords=["보청기"]))
+    assert kiosk.parser.calls == 1  # 보여준 목록에 없으면 받아 둔 목록에서 찾는다 [AI 수정] 261119 검색어는 LLM 이
     assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == "n_009"
 
     out = kiosk.say("그 우주선 거 알려줘", Q(intent="REFERENCE", include_keywords=["우주선"]))
-    assert out["action"] == "OPEN_NOTICE_LIST" and kiosk.fetch_all  # 어디에도 없으면 전체 검색 결과로 답한다
-    assert out["response"].startswith("우주선 조건에 맞는 마을 소식이 없어요.")
+    # 어디에도 없으면 전체 검색 결과로 답한다 [AI 수정] 261119 통합 검색(261116) 0건
+    assert out["action"] == "OPEN_NEWS_SEARCH_RESULT" and out["searched_items"] == [] and kiosk.fetch_all
+    assert out["response"].startswith("우주선 조건에 맞는 소식이 없어요.")
 
 
 # 7
@@ -268,18 +282,18 @@ def test_rules_about_current_notice(text, expected):
     assert nq.parse_notice_rules(text, current_notice_id="n_009") == expected
 
 
-@pytest.mark.parametrize("text, expected", [  # 단순 키워드 검색: 검색 표지 앞의 말 그대로 (사전 없음) [AI 추가] 261011
-    ("지원금 관련 소식 보여줘", Q(include_keywords=["지원금"])),
-    ("난방비 지원 공지 찾아줘", Q(include_keywords=["난방비"])),
-    ("보청기 공지 있어?", Q(include_keywords=["보청기"])),
-    ("농기계 지원 소식", Q(include_keywords=["농기계"])),
-    ("노인 교육 찾아줘", Q(include_keywords=["노인", "교육"])),
-    ("주택 대출이자 지원 공지 찾아줘", Q(include_keywords=["주택", "대출이자"])),
-    ("이장님 보청기 공지", Q(include_keywords=["보청기"], source="VILLAGE_HEAD")),
-    ("최근 지원금 공지 3개", Q(include_keywords=["지원금"], sort="LATEST", requested_limit=3)),
+@pytest.mark.parametrize("text", [  # 검색어가 있는 말은 규칙이 읽지 않는다 -> LLM [AI 수정] 261119 (7cbd9f7)
+    "지원금 관련 소식 보여줘",
+    "난방비 지원 공지 찾아줘",
+    "보청기 공지 있어?",
+    "농기계 지원 소식",
+    "노인 교육 찾아줘",
+    "주택 대출이자 지원 공지 찾아줘",
+    "이장님 보청기 공지",
+    "최근 지원금 공지 3개",
 ])
-def test_keyword_rules(text, expected):
-    assert nq.parse_notice_rules(text, current_notice_id=None) == expected
+def test_keyword_sentences_go_to_llm(text):
+    assert nq.parse_notice_rules(text, current_notice_id=None) is None
 
 
 @pytest.mark.parametrize("text", [
@@ -441,20 +455,19 @@ def test_other_notice_goes_to_parser_after_jev(kiosk):
     assert out["action"] == "OPEN_NEWS_SEARCH_RESULT"  # [AI 수정] 261116 분류 없는 검색어 검색 -> 통합 검색
 
 
-def test_keyword_search_skips_jev_and_parser(kiosk):  # 공지를 보던 중이라도 단순 키워드 검색은 규칙으로 [AI 수정] 261011
+def test_keyword_search_while_viewing_goes_jev_then_parser(kiosk):  # [AI 수정] 261119 공지를 보던 중의 키워드 검색: Jev(다른 공지) -> LLM 1회
     select_first_head_notice(kiosk)
-    out = kiosk.say("농기계 지원 소식")
-    assert kiosk.followup.calls == [] and kiosk.parser.calls == 0
-    assert out["action"] == "OPEN_NOTICE_LIST" and all("농기계" in notice_text(n) for n in shown(out))
+    out = kiosk.say("농기계 지원 소식", Q(include_keywords=["농기계"]), followup="other")
+    assert kiosk.followup.calls == ["followup"] and kiosk.parser.calls == 1
+    assert out["action"] == "OPEN_NEWS_SEARCH_RESULT" and out["searched_keywords"] == ["농기계"]
 
 
-def test_keyword_rule_no_result_falls_back_to_llm_once(kiosk):
-    out = kiosk.say("도깨비 잔치 공지 찾아줘", Q(include_keywords=["보청기"]))
-    assert kiosk.parser.calls == 1  # 규칙 검색어로 0건 -> LLM 으로 한 번 더
-    # [AI 수정] 261116 분류 없는 검색어 검색은 통합 검색 -> 1건이어도 바로 열지 않고 목록(searched_items)으로 보여 준다
-    assert out["action"] == "OPEN_NEWS_SEARCH_RESULT" and [i["id"] for i in out["searched_items"]] == ["n_009"]
+def test_keyword_search_no_result_does_not_reread(kiosk):  # [AI 수정] 261119 LLM 이 뽑은 검색어로 0건이어도 다시 읽지 않는다
+    out = kiosk.say("도깨비 잔치 공지 찾아줘", Q(include_keywords=["도깨비"]))
+    assert kiosk.parser.calls == 1  # 두 번째로 부르면 StubLLM 이 AssertionError
+    assert out["action"] == "OPEN_NEWS_SEARCH_RESULT" and out["searched_items"] == []
 
-    out = kiosk.say("도깨비 잔치 공지 찾아줘", Q())  # LLM 도 조건이 없다고 읽으면 전체 목록
+    out = kiosk.say("도깨비 잔치 공지 찾아줘", Q())  # LLM 이 조건이 없다고 읽으면 전체 목록
     assert out["response"].startswith("현재 등록된 마을 소식이에요.")
 
 
@@ -572,16 +585,9 @@ def test_unlisted_nav_via_jev_with_python_count(kiosk):  # 규칙에 없는 말:
 
 
 # ── 4종: 묶음만 있는 검색 / 지시어 + 명사 / "X 말고 Y" / "공지 번호 이 번" [AI 추가] 261011 ──
-@pytest.mark.parametrize("text, expected", [
-    ("복지 공지 찾아줘", Q(category="WELFARE")),
-    ("이장님 공지 찾아줘", Q(source="VILLAGE_HEAD")),
-    ("공지 찾아줘", Q()),
-    ("그 지원금 알려줘", Q(intent="REFERENCE", include_keywords=["지원금"])),
-    ("아까 보청기 거", Q(intent="REFERENCE", include_keywords=["보청기"], previous=True)),
-    ("그 행사", Q(intent="REFERENCE", include_keywords=["행사"])),
-    ("농사 지원 말고 복지 지원", Q(category="WELFARE", exclude_keywords=["농사"])),
-    ("복지 말고 농업만", Q(include_keywords=["농업"], exclude_keywords=["복지"])),
-    ("복지말고 농업 공지 보여줘", Q(include_keywords=["농업"], exclude_keywords=["복지"])),
+@pytest.mark.parametrize("text, expected", [  # [AI 수정] 261119 규칙에 남은 것: 묶음만 있는 목록 "보여줘" / 말로 한 번호
+    ("복지 공지 보여줘", Q(category="WELFARE")),
+    ("이장님 공지 보여줘", Q(source="VILLAGE_HEAD")),
     ("공지 번호 이 번", Q(intent="REFERENCE", ordinal=2)),
     ("번호 삼 번 공지", Q(intent="REFERENCE", ordinal=3)),
 ])
@@ -589,11 +595,24 @@ def test_four_rules(text, expected):
     assert nq.parse_notice_rules(text, current_notice_id=None) == expected
 
 
-def test_four_group_search_no_llm(kiosk):  # 078-1
+@pytest.mark.parametrize("text", [  # [AI 수정] 261119 (7cbd9f7) "찾아줘" 요청·지시어 + 명사·"X 말고 Y" 는 LLM 이 읽는다
+    "복지 공지 찾아줘", "이장님 공지 찾아줘", "공지 찾아줘",
+    "그 지원금 알려줘", "아까 보청기 거", "그 행사",
+    "농사 지원 말고 복지 지원", "복지 말고 농업만", "복지말고 농업 공지 보여줘",
+])
+def test_four_sentences_go_to_llm(text):
+    assert nq.parse_notice_rules(text, current_notice_id=None) is None
+
+
+def test_four_group_search(kiosk):  # 078-1
     # [백엔드 수정] 261029 — 복지는 이제 공지 검색이 아니라 welfare-programs를 보므로(아래
     # test_welfare_browse_uses_welfare_programs_api 참고), 공지 검색이 그대로인 BUS로 바꿔서 본다.
-    out = kiosk.say("버스 공지 찾아줘")
+    out = kiosk.say("버스 공지 보여줘")  # 묶음만 있는 목록 요청은 규칙으로
     assert kiosk.parser.calls == 0
+    assert out["response"].startswith("버스 시간 조건에 맞는") and all(n["category"] == "버스 시간" for n in shown(out))
+
+    out = kiosk.say("버스 공지 찾아줘", Q(category="BUS"))  # [AI 수정] 261119 "찾아줘" 는 LLM 이 한 번 읽는다
+    assert kiosk.parser.calls == 1
     assert out["response"].startswith("버스 시간 조건에 맞는") and all(n["category"] == "버스 시간" for n in shown(out))
 
 
@@ -601,23 +620,23 @@ def test_four_group_search_no_llm(kiosk):  # 078-1
 def test_welfare_browse_uses_welfare_programs_api(kiosk, monkeypatch):
     calls = []
 
-    def fetch_welfare(session_id=None, session_token=None):
+    def fetch_welfare(session_id=None, session_token=None, **kwargs):  # [AI 수정] 261119 fetch_all 도 받는다 (LLM 경로)
         calls.append((session_id, session_token))
         return [{"programId": "wp_1", "title": "보청기 지원", "summary": "청력 지원 사업"}]
 
     monkeypatch.setattr(nt, "fetch_welfare_programs", fetch_welfare)
-    out = kiosk.say("복지 공지 찾아줘")
-    assert kiosk.parser.calls == 0  # 묶음만 있는 요청이라 규칙으로 처리
+    out = kiosk.say("복지 공지 찾아줘", Q(category="WELFARE"))
+    assert kiosk.parser.calls == 1  # [AI 수정] 261119 "찾아줘" 는 LLM 이 읽는다 (묶음만 있는 "보여줘" 는 규칙)
     assert calls  # 공지 API가 아니라 복지 정보 API를 불렀다
     assert out["action"] == "OPEN_WELFARE_NOTICE_LIST"
     assert "보청기 지원" in out["response"]
 
 
-def test_four_reference_keyword_no_llm_with_current_notice(kiosk):  # 공지를 보던 중에도 Jev·파서 없이
-    kiosk.say("지원금 관련 소식 보여줘")
+def test_four_reference_keyword_with_current_notice(kiosk):  # [AI 수정] 261119 공지를 보던 중 "그 지원금": Jev(다른 공지) -> LLM 1회
+    kiosk.say("지원금 관련 소식 보여줘", Q(include_keywords=["지원금"]))
     kiosk.say("첫 번째 거")
-    out = kiosk.say("그 지원금 알려줘")
-    assert kiosk.parser.calls == 0 and kiosk.followup.calls == []
+    out = kiosk.say("그 지원금 알려줘", Q(intent="REFERENCE", include_keywords=["지원금"]), followup="other")
+    assert kiosk.parser.calls == 1 and kiosk.followup.calls == ["followup"]
     assert out["action"] == "ASK_NOTICE_SELECTION"
 
 
@@ -638,7 +657,7 @@ def test_four_rules_do_not_steal(text):
 def test_unclear_keeps_state_and_asks_again(kiosk):
     # [백엔드 수정] 261029 — 복지는 이제 공지 목록이 아니라서(번호로 이어 고르는 걸 지금 지원하지
     # 않음) LOCAL로 바꿔서 같은 패턴(목록 유지·다시 묻기·번호 선택)을 본다. (BUS는 모의 자료가 1건뿐)
-    items = shown(kiosk.say("지역소식 찾아줘"))
+    items = shown(kiosk.say("지역소식 보여줘"))  # [AI 수정] 261119 "찾아줘" 는 LLM 으로 가므로 규칙으로 읽히는 "보여줘" 로
     out = kiosk.say("내가 말 안 했어", Q(intent="UNCLEAR"))
     assert kiosk.parser.calls == 1 and kiosk.rag.calls == 0
     assert out["action"] == "ASK_NOTICE_SELECTION" and out["response"] == nt.NOTICE_UNCLEAR_MESSAGE
