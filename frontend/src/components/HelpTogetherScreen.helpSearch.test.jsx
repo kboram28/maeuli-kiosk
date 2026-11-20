@@ -92,7 +92,14 @@ describe('E-06 지원 후보 목록', () => {
   it('[전체 보기]를 누르면 후보를 지우고 전체 목록으로', async () => {
     saveHelpSearch(['HR011', 'HR014']);
     await render();
-    await act(async () => { button('전체 보기').click(); });
+    // 왜: HelpPress 는 click 이 아니라 누름(pointer)·Enter 로 동작하고, 눌린 모습 300ms(PRESS_HOLD_MS) 뒤에 실행한다.
+    //   .click() 만 부르면 아무 일도 일어나지 않아 후보가 그대로 남았다(LeaveDraftScreen 테스트와 같은 방식으로 누른다)
+    const all = button('전체 보기');
+    await act(async () => {
+      all.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      all.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
+      await new Promise((resolve) => { setTimeout(resolve, 350); });
+    });
     for (let i = 0; i < 3; i += 1) await act(async () => { await Promise.resolve(); });
     expect(readHelpSearch()).toBeNull();
     expect(cardTasks()).toHaveLength(3);
