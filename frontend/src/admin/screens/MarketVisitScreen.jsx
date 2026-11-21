@@ -24,6 +24,7 @@ import {
 import { navigate } from '../adminRoutes';
 import { Banner, Button, useAsync } from '../AdminUi';
 import { Choice, ItemStatusBadge, SummaryChips, VisitHeader } from './marketParts';
+import { qtyText, unitSpec } from '../marketBoard'; // 11/21 수량·단위 나눔 — 게시판(MB-01·02)과 같은 규칙
 
 export default function MarketVisitScreen({ visitId }) {
   const { perms } = useAdmin();
@@ -362,8 +363,13 @@ function MemberBlock({ group, cancelledMode, choice, notes, pick, setNote, locke
         const replyIds = row.replyItems.map((item) => item.item_id);
         return (
           <tr key={row.key} className={`${row.itemIds.some((id) => choice[id]) ? 'is-hl' : ''}${cancelledMode ? ' adm-row-cancelled' : ''}`}>
-            <td><strong>{row.name}</strong>{row.loose && <span className="adm-muted adm-small"> 주민 요청 품목</span>}</td>
-            <td>{row.quantity}{row.unit ? ` ${row.unit}` : ''}</td>
+            <td>
+              <strong>{row.name}</strong>
+              {/* 11/21: 규격(1000mL 1팩)은 이름 옆 작은 회색 — 수량 칸에는 세는 단위만(6팩) */}
+              {unitSpec(row.unit) && <span className="adm-mb-spec">{unitSpec(row.unit)}</span>}
+              {row.loose && <span className="adm-muted adm-small"> 주민 요청 품목</span>}
+            </td>
+            <td>{qtyText(row.quantity, row.unit)}</td>
             <td><div className="adm-badges">{[...new Map(row.items.map((item) => [item.status?.code, item.status])).values()]
               .map((status) => <ItemStatusBadge key={status?.code} status={status} />)}</div></td>
             <td>{cancelledMode ? <span className="adm-muted">챙기지 않아요</span>
