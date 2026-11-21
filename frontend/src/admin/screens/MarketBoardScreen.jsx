@@ -21,7 +21,7 @@ import { navigate } from '../adminRoutes';
 import { Badge, Button, Modal, useAsync } from '../AdminUi';
 import {
   bagText, boardCounts, boardProductRows, boardResidentCards, cardPreview, formatDeadline, lateOrders, pageOf,
-  perMemberText, pickBoardVisits, POPUP_LINES_PER_PAGE, qtyText, shortDate, visitChipText, visitPlace, orderTimesSummary } from '../marketBoard';
+  perMemberText, pickBoardVisits, POPUP_LINES_PER_PAGE, qtyText, shortDate, unitSpec, visitChipText, visitPlace, orderTimesSummary } from '../marketBoard';
 import { Choice, VisitStatusBadge } from './marketParts';
 import MarketPrintSheet from './MarketPrintSheet';
 
@@ -294,7 +294,7 @@ function ProductTable({ rows, open, lateKeys, empty, onClear }) {
         {rows.map((r) => (
           <tr key={r.key} className={r.allSoldOut ? 'is-soldout' : undefined}>
             <td>{r.category}</td>
-            <td><strong>{r.name}</strong></td>
+            <td><strong>{r.name}</strong><Spec unit={r.unit} /></td>
             <td className="adm-right">
               {r.allSoldOut
                 ? <span className="adm-mb-qty is-soldout">품절</span>
@@ -358,7 +358,7 @@ function ResidentCards({ pageData, open, setPage, pickedKey, onPick, empty, onCl
               <hr className="adm-mb-card__line" />
               {shown.map((l) => (
                 <div key={l.key} className={`adm-mb-card__item${l.allSoldOut ? ' is-soldout' : ''}`}>
-                  <span className="adm-mb-card__item-name">{l.name}</span>
+                  <span className="adm-mb-card__item-name">{l.name}<Spec unit={l.unit} /></span>
                   <span className="adm-grow" />
                   {l.allSoldOut ? <strong>품절</strong> : (
                     <>
@@ -407,7 +407,7 @@ function ResidentPopup({ card, open, onClose }) {
         <tbody>
           {items.map((l) => (
             <tr key={l.key} className={l.allSoldOut ? 'is-soldout' : undefined}>
-              <td>{l.name}</td>
+              <td>{l.name}<Spec unit={l.unit} /></td>
               <td className="adm-right">
                 {l.allSoldOut ? <strong>품절</strong> : (
                   <>
@@ -433,4 +433,10 @@ function ResidentPopup({ card, open, onClose }) {
       </div>
     </Modal>
   );
+}
+
+/** 품목 이름 옆 작은 규격 글자 (11/21 · 「우유 1000mL 1팩」 → 수량 칸은 「6팩」만). 규격이 없으면 그리지 않는다 */
+function Spec({ unit }) {
+  const spec = unitSpec(unit);
+  return spec ? <span className="adm-mb-spec">{spec}</span> : null;
 }

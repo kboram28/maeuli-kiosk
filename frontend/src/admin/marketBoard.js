@@ -77,8 +77,37 @@ export function shortDate(ymd) {
   return `${pad(m)}/${pad(d)}(${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`;
 }
 
-/** 수량 + 단위 ('4' + '판' → '4판'). 단위가 없으면 숫자만 — 단위를 지어내지 않는다 */
-export const qtyText = (quantity, unit) => `${quantity}${unit ?? ''}`;
+/**
+ * 서버 package_unit 을 「세는 단위」와 「규격」으로 나눈다 (11/21 동동 결정 · Figma [시안 11/21] 3532:3627)
+ *   · '1000mL 1팩 / 팩' → { count: '팩', spec: '1000mL 1팩' }   (「규격 / 세는 단위」 모양)
+ *   · '판' · '모' 처럼 짧은 단위 → { count: '판', spec: '' }
+ *   · '/' 없이 긴 글('300g 1모') → 세는 단위로 쓰지 않고 규격으로만 → { count: '', spec: '300g 1모' }
+ *   · 없음 → { count: '', spec: '' }
+ * 왜: 「6」 + 「1000mL 1팩 / 팩」을 그냥 붙이면 「61000mL 1팩 / 팩」처럼 다른 숫자로 읽혔다(11/20 두부 「2300g」, 11/21 우유).
+ */
+export function splitUnit(unit) {
+  const raw = String(unit ?? '').trim();
+  if (!raw) return { count: '', spec: '' };
+  const slash = raw.lastIndexOf('/');
+  if (slash >= 0) {
+    return { count: raw.slice(slash + 1).trim(), spec: raw.slice(0, slash).trim() };
+  }
+  // 띄어쓰기·숫자가 없는 짧은 글만 세는 단위로 본다(판·모·팩·포대 등)
+  if (raw.length <= 3 && !/[\s\d]/.test(raw)) return { count: raw, spec: '' };
+  return { count: '', spec: raw };
+}
+
+/** 수량 + 세는 단위 ('4' + '판' → '4판', '6' + '1000mL 1팩 / 팩' → '6팩'). 단위가 없으면 숫자만 — 단위를 지어내지 않는다 */
+export const qtyText = (quantity, unit) => `${quantity}${splitUnit(unit).count}`;
+
+/** 이름 옆에 작게 붙일 규격 ('1000mL 1팩 / 팩' → '1000mL 1팩'). 없으면 '' */
+export const unitSpec = (unit) => splitUnit(unit).spec;
+
+/** 인쇄 글자용 이름 — 규격이 있으면 괄호로 「우유(1000mL 1팩)」 (숫자와 섞여 읽히지 않게) */
+export const nameWithSpec = (name, unit) => {
+  const spec = unitSpec(unit);
+  return spec ? `${name}(${spec})` : name;
+};
 
 /**
  * 받는 곳·시간 → { place, time, text }
@@ -363,9 +392,10 @@ export const POPUP_LINES_PER_PAGE = 10;
 /** 인쇄 ② 칸 글자. 전량 품절은 「이름 품절」, 일부 품절은 「이름 수량(품절 n)」 (11/12 FE-F23) */
 export function cardLineText(card) {
   return card.lines.map((l) => {
-    if (l.allSoldOut) return `${l.name} 품절`;
-    if (l.soldOut) return `${l.name} ${qtyText(l.quantity, l.unit)}(품절 ${l.soldOut})`;
-    return `${l.name} ${qtyText(l.quantity, l.unit)}`;
+    const name = nameWithSpec(l.name, l.unit);   // 11/21: 규격은 이름 쪽 괄호로
+    if (l.allSoldOut) return `${name} 품절`;
+    if (l.soldOut) return `${name} ${qtyText(l.quantity, l.unit)}(품절 ${l.soldOut})`;
+    return `${name} ${qtyText(l.quantity, l.unit)}`;
   }).join(' · ');
 }
 
