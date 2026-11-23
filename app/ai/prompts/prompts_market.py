@@ -29,7 +29,7 @@ quantity 는 사용자가 말한 수량 그대로 쓴다. 장바구니 수량과
 수량을 몇 개"로" 바꾸거나 줄이라고 최종 수량을 정해 주면 set_total=true 로 한다.
 - "계란 3개로 바꿔줘" -> {"product": "계란", "quantity": 3, "set_total": true}
 - "생수는 1묶음만 할게" -> {"product": "생수", "quantity": 1, "set_total": true}
-- "두부 빼줘", "두부는 안 살래" -> {"product": "두부", "remove": true}
+- "두부 빼줘", "두부는 안 살래", "두부는 빼자", "두부 빼는 게 좋겠다" -> {"product": "두부", "remove": true}
 
 사용자가 번호("2번 두 개", "첫 번째 거")로 말하면
 번호를 붙여 보여준 상품에서 그 번호의 상품 이름을 product 로 쓴다.
