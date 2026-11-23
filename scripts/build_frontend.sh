@@ -9,8 +9,9 @@
 set -e
 cd "$(dirname "$0")/.."
 
-# [백엔드 추가] 261123 — Front 요청(관리자 로그 app_version): 로그에 커밋 번호가 찍히도록
-# 빌드 시점의 git 짧은 커밋 해시를 넣는다. 안 넣으면 코드의 기본값('dev')으로 남는다.
+# [백엔드 추가] 261123 — vite.config.js readAppVersion()이 git 커밋 해시를 자동으로 넣는데,
+# frontend/ 만 컨테이너에 마운트해서(.git 없음) 안에서 git이 안 먹혀 'dev'로 빠진다.
+# 밖(여기)에서 구한 커밋 해시를 APP_VERSION으로 넘겨서 그 값을 쓰게 한다(readAppVersion 우선순위 1번).
 APP_VERSION="$(git rev-parse --short HEAD)"
 
 MSYS_NO_PATHCONV=1 docker run --rm \
@@ -18,7 +19,7 @@ MSYS_NO_PATHCONV=1 docker run --rm \
   -w /app \
   -e VITE_API_BASE= \
   -e VITE_KIOSK_KEY=dev-kiosk-key \
-  -e VITE_APP_VERSION="$APP_VERSION" \
+  -e APP_VERSION="$APP_VERSION" \
   -e BACKEND_URL=http://localhost:8000 \
   -e VITE_FACE_ON=true \
   node:22-slim \

@@ -11,7 +11,8 @@ cd "$(dirname "$0")/.."
 
 rsync -a --delete --exclude node_modules --exclude dist frontend/ frontend-demo/
 
-# [백엔드 추가] 261123 — Front 요청(관리자 로그 app_version): 빌드 시점 git 짧은 커밋 해시를 넣는다.
+# [백엔드 추가] 261123 — frontend-demo/ 에는 .git이 없어 vite.config.js readAppVersion()의
+# git 자동 감지가 안 먹힌다. 밖(여기)에서 구한 커밋 해시를 APP_VERSION으로 넘긴다.
 APP_VERSION="$(git rev-parse --short HEAD)"
 
 MSYS_NO_PATHCONV=1 docker run --rm \
@@ -19,7 +20,7 @@ MSYS_NO_PATHCONV=1 docker run --rm \
   -w /app \
   -e VITE_API_BASE= \
   -e VITE_KIOSK_KEY=dev-kiosk-key \
-  -e VITE_APP_VERSION="$APP_VERSION" \
+  -e APP_VERSION="$APP_VERSION" \
   -e BACKEND_URL=http://localhost:8000 \
   -e VITE_FACE_ON=true \
   node:22-slim \
