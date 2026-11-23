@@ -7,6 +7,8 @@ import {
   BUTTON_ONLY_HINT,
   BUTTON_ONLY_HINT_MS,
   BUTTON_ONLY_SCREENS,
+  VOICE_HINT_EVENT,
+  VOICE_HINTS,
   KEYWORD_CHIPS_ONLY_SCREENS,
   KEYWORD_CHUNK_MS,
   KEYWORD_LOCKED_SCREENS,
@@ -224,12 +226,25 @@ export default function AiKeywordBar() {
   // 왜: 내 정보·내 품앗이는 버튼으로만 쓴다(11/15 PM 확정 C안). 동그라미를 누르면 말풍선 대신 안내 한 줄만 잠깐 보인다
   const buttonOnly = BUTTON_ONLY_SCREENS.includes(screen);
   const [hint, setHint] = useState(false);
+  // 왜(11/23 UX-011): 같은 한 줄 자리에 마이크 불가·쉼 안내도 띄운다. 글자만 바뀐다(버튼만 사용 화면은 그대로 BUTTON_ONLY_HINT)
+  const [hintText, setHintText] = useState(BUTTON_ONLY_HINT);
   // 왜: 버튼만 쓰는 화면의 동그라미는 눌러서 안내를 보는 버튼이라 꺼진 표시를 하지 않는다. 다른 잠금 화면(회원가입 등)은 그대로
   const fabOff = locked && !buttonOnly;
   useEffect(() => {
     // 왜: 화면을 옮기면 띄워 둔 한 줄 안내를 바로 지운다
     setHint(false);
   }, [screen]);
+  useEffect(() => {
+    // 왜(11/23 UX-011): 음성이 마이크 불가·쉼이 되면 voiceLoop 가 알린다 → 4초 한 줄(소리 없음)
+    const onVoiceHint = (e) => {
+      const text = VOICE_HINTS[e.detail?.kind];
+      if (!text) return;
+      setHintText(text);
+      setHint(true);
+    };
+    window.addEventListener(VOICE_HINT_EVENT, onVoiceHint);
+    return () => window.removeEventListener(VOICE_HINT_EVENT, onVoiceHint);
+  }, []);
   useEffect(() => {
     if (!hint) return undefined;
     // 왜: 소리 없이 글자만 잠깐 보여 주고 저절로 사라진다(PM 확인 전 기본값: 소리 없음)
@@ -375,6 +390,7 @@ export default function AiKeywordBar() {
           onClick={() => {
             // 왜: 내 정보·내 품앗이는 말풍선을 펼치지 않고 한 줄 안내만 보인다. 다시 누르면 숨긴다
             if (buttonOnly) {
+              setHintText(BUTTON_ONLY_HINT);
               setHint((on) => !on);
               return;
             }
@@ -387,8 +403,10 @@ export default function AiKeywordBar() {
         </button>
       )}
       {/* 왜: 한 줄 안내는 말풍선과 따로 그린다 → 키워드 말풍선은 접힌 상태 그대로(규칙 26번) */}
-      {buttonOnly && hint && !shown ? (
-        <p className="kw-hint" role="status">{BUTTON_ONLY_HINT}</p>
+      {/* 왜(11/23 UX-011): 버튼만 쓰는 화면 + 마이크 불가·쉼 알림이 온 화면. 말풍선이 펼쳐져 있으면 겹치지 않게 안 그린다 */}
+      {hint && !shown && (buttonOnly || hintText !== BUTTON_ONLY_HINT) ? (
+        // 왜(11/23 UX-011 PM 확정 A안): 마이크 불가·쉼 안내는 두 줄 → 칸을 위로 키워 [뒤로]·동그라미를 안 가린다
+        <p className={hintText.includes('\n') ? 'kw-hint kw-hint--two' : 'kw-hint'} role="status">{hintText}</p>
       ) : null}
     </div>
   );

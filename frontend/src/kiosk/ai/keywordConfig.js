@@ -72,6 +72,21 @@ export const BUTTON_ONLY_LINE = '이 화면에서는 버튼을 눌러 이용해 
 export const BUTTON_ONLY_HINT = '버튼을 눌러 이용해 주세요.';
 // 왜: 동그라미를 눌러 띄운 한 줄 안내가 저절로 사라지는 시간. 한 줄을 읽을 시간(말풍선 조각과 같은 4초)
 export const BUTTON_ONLY_HINT_MS = KEYWORD_CHUNK_MS;
+// 왜(11/23 UX-011 · UI/UX 지정): 마이크를 못 쓸 때 · 두 번 못 알아들어 쉴 때 화면에 아무 표시가 없었다.
+//  새 말풍선을 만들지 않고 위 「버튼만 사용」 한 줄(.kw-hint · 4초 · 소리 없음)을 그대로 쓴다.
+//  읽어 주는 소리는 voiceLoop 의 긴 문장 그대로, 화면 한 줄은 [뒤로]와 안 겹치게 짧게(Figma 시안 3569:30302 — 뒤로와 122px·196px 떨어짐)
+export const VOICE_HINT_EVENT = 'kiosk-voice-hint';
+// 왜(11/23 15:49 PM 확정 A안 · PDF 「두 줄 안내로 버튼 공간 확보」): 한 줄로 넣으면 [뒤로]와 37px·29px 겹침 →
+//  문장 사이에서 두 줄로 나눈다(Figma S-00k·S-00r v0.2). 읽어 주는 소리도 화면과 같은 두 문장(기존 재생 때 한 번)
+export const VOICE_HINT_LINES = {
+  mic: ['마이크를 쓸 수 없어요.', '버튼을 눌러 주세요.'],   // 마이크 없음·거부·https 아님
+  rest: ['듣기를 잠시 멈췄어요.', '버튼을 눌러 주세요.'],   // 두 번 못 알아들음 · 말 없음 두 번 · STT 서버 오류 뒤 쉼
+};
+// 화면 글자 = 두 줄(\n). AiKeywordBar 가 kw-hint--two 로 그린다
+export const VOICE_HINTS = {
+  mic: VOICE_HINT_LINES.mic.join('\n'),
+  rest: VOICE_HINT_LINES.rest.join('\n'),
+};
 // 왜: 취소 대상을 잘못 알아들었는지 봐야 하지만 원문 발화는 옆 사람에게 보이면 안 된다(11/03 결정, 10/30 개인정보 규칙)
 export const KEYWORD_CHIPS_ONLY_SCREENS = ['D-06'];
 
@@ -84,4 +99,5 @@ export const LOW_CONFIDENCE_RETRY_SCREENS = [...new Set([
 export const LOW_CONFIDENCE_HEARD_LINE = '제가 이렇게 들었어요';
 export const LOW_CONFIDENCE_RETRY_TITLE = '다시 말씀해 주세요';
 export const STT_RETRY_LINE = '잘 못 들었어요. 다시 말씀해 주세요.';
-export const STT_REST_LINE = '잘 못 들었어요. 화면을 눌러서 하셔도 돼요.';
+// 왜(11/23 UX-011 PM 확정): 두 번 못 알아들어 쉴 때 소리도 화면 두 줄과 같은 글로 맞춤 (voiceLoop 는 VOICE_HINT_LINES.rest 를 읽음)
+export const STT_REST_LINE = VOICE_HINT_LINES.rest.join(' ');

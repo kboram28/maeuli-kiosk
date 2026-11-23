@@ -4,8 +4,8 @@ import { createElement } from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BUTTON_ONLY_HINT, BUTTON_ONLY_HINT_MS } from '../kiosk/ai/keywordConfig';
-import { getKeywordBar } from '../kiosk/ai/keywordStore';
+import { BUTTON_ONLY_HINT, BUTTON_ONLY_HINT_MS, VOICE_HINT_EVENT, VOICE_HINTS } from '../kiosk/ai/keywordConfig';
+import { getKeywordBar, resetKeywordBar } from '../kiosk/ai/keywordStore';
 import AiKeywordBar from './AiKeywordBar';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -71,5 +71,57 @@ describe('버튼만 쓰는 화면의 동그라미', () => {
     await tap();
     expect(hint()).toBeNull();
     expect(getKeywordBar().open).toBe(true);
+  });
+});
+
+// 11/23 UX-011 — 마이크 불가·쉼일 때 같은 한 줄 자리에 안내 (voiceLoop 가 VOICE_HINT_EVENT 로 알림)
+describe('마이크 불가 · 쉼 한 줄 안내 (UX-011)', () => {
+  // 왜: 키워드 말풍선 상태는 모듈 공용이라 앞 시험(C-01 펼침)이 남아 있으면 한 줄이 안 그려진다 → 접고 시작
+  beforeEach(() => { resetKeywordBar(); });
+  async function voiceHint(kind) {
+    await act(async () => { window.dispatchEvent(new CustomEvent(VOICE_HINT_EVENT, { detail: { kind } })); });
+  }
+  it('보통 화면(홈 A-05): 마이크 불가 알림이면 한 줄이 보이고 4초 뒤 사라진다', async () => {
+    await mountAt('A-05');
+    await voiceHint('mic');
+    expect(hint()?.textContent).toBe(VOICE_HINTS.mic);
+    expect(getKeywordBar().open).toBe(false);          // 말풍선은 펼치지 않는다
+    await act(async () => { vi.advanceTimersByTime(BUTTON_ONLY_HINT_MS); });
+    expect(hint()).toBeNull();
+  });
+  it('쉼 알림이면 쉼 글자', async () => {
+    await mountAt('D-01');
+    await voiceHint('rest');
+    expect(hint()?.textContent).toBe(VOICE_HINTS.rest);
+  });
+  // 11/23 15:49 PM 확정 A안 — 두 문장을 두 줄로(문장 사이 줄바꿈) · 두 줄 칸(kw-hint--two)
+  it('마이크 불가·쉼 안내는 PM 확정 두 줄 글자와 두 줄 칸으로 그린다', async () => {
+    expect(VOICE_HINTS.mic).toBe('마이크를 쓸 수 없어요.\n버튼을 눌러 주세요.');
+    expect(VOICE_HINTS.rest).toBe('듣기를 잠시 멈췄어요.\n버튼을 눌러 주세요.');
+    await mountAt('A-05');
+    await voiceHint('mic');
+    expect(hint()?.classList.contains('kw-hint--two')).toBe(true);
+    await act(async () => { vi.advanceTimersByTime(BUTTON_ONLY_HINT_MS); });
+    await voiceHint('rest');
+    expect(hint()?.classList.contains('kw-hint--two')).toBe(true);
+  });
+  it('버튼만 쓰는 화면의 원래 한 줄(BUTTON_ONLY_HINT)은 두 줄 칸이 아니다', async () => {
+    await mountAt('A-09');
+    await tap();
+    expect(hint()?.textContent).toBe(BUTTON_ONLY_HINT);
+    expect(hint()?.classList.contains('kw-hint--two')).toBe(false);
+  });
+  it('모르는 알림은 무시한다', async () => {
+    await mountAt('A-05');
+    await voiceHint('nope');
+    expect(hint()).toBeNull();
+  });
+  it('버튼만 쓰는 화면에서 쉼 알림 뒤 동그라미를 누르면 원래 「버튼을 눌러…」 글자로 돌아온다', async () => {
+    await mountAt('A-09');
+    await voiceHint('rest');
+    expect(hint()?.textContent).toBe(VOICE_HINTS.rest);
+    await tap();                                       // 한 번 누르면 숨김
+    await tap();                                       // 다시 누르면 버튼만 사용 안내
+    expect(hint()?.textContent).toBe(BUTTON_ONLY_HINT);
   });
 });

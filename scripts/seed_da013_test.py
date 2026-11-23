@@ -50,7 +50,8 @@ def uid(logical_id: str) -> uuid.UUID:
 VILLAGE_ID = uid("g4_village")
 DEVICE_ID = uid("g4_device")
 KIOSK_KEY = "da013-test-kiosk-key"  # 이 시험환경 전용 X-Kiosk-Key (운영 dev-kiosk-key와 다름)
-MART_ID = "g4_mart"  # mart는 테이블이 따로 없고 market_product·market_visit의 문자열 mart_id로만 쓰인다
+MART_ID = "MART-001"  # [백엔드 수정] 261123 — mart/mart1234(명세서 기본 계정)와 마트 신분을 합쳤다(이전: "g4_mart").
+# mart는 테이블이 따로 없고 market_product·market_visit의 문자열 mart_id로만 쓰인다
 
 # 로그인용 시험 전화번호 — JSON에는 phone:null뿐이다(원안이 생년월일 로그인 기준으로 쓰였음).
 # [중요] 261022 팀 결정으로 로그인이 생년월일 대신 전화번호+PIN이 됐다. JSON의 utterances_text
@@ -328,7 +329,7 @@ async def load_case_s14_s15(s):
 # 안 지난 OPEN 방문 + 상품 가격 + 처리할 시험 주문 품목(기존 DN-007 READY 품목과는 분리).
 async def load_case_be_t009_013(s):
     """BE-T-009~011: 마감 2026-11-11 18:00인 OPEN 방문 + 우유(g4_p003) 가격 확인.
-    BE-T-013: da013_martstaff(MART_STAFF, mart_id=g4_mart)가 처리할 SENT 상태 시험 주문 1건.
+    BE-T-013: da013_martstaff(MART_STAFF, mart_id=MART-001)가 처리할 SENT 상태 시험 주문 1건.
     g4_a·g4_b(기존 합성 주민)로 정상 주문·수량 0·1·2·같은 cart_id 재제출을 바로 시험할 수 있다."""
     await s.execute(delete(MarketRequestItem).where(MarketRequestItem.request_id == "g4_order_t013"))
     await s.execute(delete(MarketRequest).where(MarketRequest.request_id == "g4_order_t013"))

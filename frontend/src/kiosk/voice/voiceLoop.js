@@ -15,7 +15,8 @@ import {
   KEYWORD_SOURCE,
   KEYWORD_WAIT_MS,
   NO_CONFIRM_SCREENS,
-  STT_REST_LINE,
+  VOICE_HINT_EVENT,
+  VOICE_HINT_LINES,
   STT_RETRY_LINE,
 } from '../ai/keywordConfig';
 import { mockKeywords } from '../ai/mockKeywords';
@@ -196,6 +197,17 @@ async function handleNoSpeech(my) {
   intent = 'rest';
   setAiStatus('idle');
   markBusy(false);
+  showVoiceHint('rest');    // [UX-011②] 말 없음 두 번 → 쉼
+}
+
+/**
+ * 화면 아래 한 줄 안내를 띄우라고 알린다(AiKeywordBar 가 듣는다). 소리는 내지 않는다 — 소리는 각 자리의 announce 가 맡는다.
+ * 왜(11/23 UX-011): 마이크 불가·쉼일 때 AI 아이콘은 대기 그림 그대로라 화면만 봐서는 알 수 없었다
+ * @param {'mic'|'rest'} kind
+ */
+function showVoiceHint(kind) {
+  if (typeof window === 'undefined') return;   // 왜: 화면 없이 도는 시험(node)에서도 안 깨지게
+  window.dispatchEvent(new CustomEvent(VOICE_HINT_EVENT, { detail: { kind } }));
 }
 
 async function handleMicError(error) {
@@ -205,7 +217,9 @@ async function handleMicError(error) {
   intent = 'off';
   markBusy(false);
   if (code === 'MIC_DENIED' || code === 'MIC_MISSING' || code === 'INSECURE') {
-    await announce(['마이크를 쓸 수 없어요.', '화면을 눌러 이용해 주세요.'], { listenAfter: false });
+    showVoiceHint('mic');   // [UX-011①] 소리 1번 + 화면 한 줄
+    // 왜(11/23 UX-011 PM 확정): 소리도 화면 두 줄과 같은 글 — 이 자리에서 한 번만 읽는다
+    await announce(VOICE_HINT_LINES.mic, { listenAfter: false });
     return;
   }
   await announce(['잠시 뒤에 다시 말씀해 주세요.'], { listenAfter: false });
@@ -235,7 +249,8 @@ async function handleSttError(error, my) {
   phase = 'paused';
   intent = 'rest';
   markBusy(false);
-  await announce(['잠시 뒤에 다시 말씀해 주세요.'], { listenAfter: false });
+  showVoiceHint('rest');    // [UX-011②] 서버 오류 뒤 쉼도 같은 두 줄 (PM 확정 11/23)
+  await announce(VOICE_HINT_LINES.rest, { listenAfter: false });   // 왜: 원래 읽던 자리에서 화면과 같은 글로 한 번
 }
 
 /**
@@ -603,7 +618,8 @@ async function restAfterFailures() {
   markBusy(false);
   resetKeywordBar();
   setAiStatus('idle');
-  await announce([STT_REST_LINE], { listenAfter: false });
+  showVoiceHint('rest');    // [UX-011②] 두 번 못 알아들음 → 쉼
+  await announce(VOICE_HINT_LINES.rest, { listenAfter: false });   // 왜(11/23 PM 확정): 화면 두 줄과 같은 글
 }
 
 /**

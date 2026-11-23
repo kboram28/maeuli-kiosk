@@ -313,10 +313,12 @@ def save_market_cart_item(  # 장바구니에 저장
                 "product_id": product["product_id"],
                 "requested_name": None,
                 "quantity": quantity,
+                # [백엔드 수정] 261123 FE 지적(신동윤): 용량(spec_capacity, 예 "300g")이 들어가면
+                # 관리자 화면에서 수량과 붙어 "2300g"처럼 보여 숫자로 오인된다. package_unit에는
+                # 세는 단위(포장 단위·개수)만 남기고 용량은 빼서 "2모"처럼 읽히게 한다.
                 "unit_note": " / ".join(
                     str(x)
                     for x in [
-                        product.get("spec_capacity"),
                         product.get("spec_package"),
                         product.get("spec_count"),
                     ]
@@ -337,10 +339,11 @@ def save_market_cart_item(  # 장바구니에 저장
         "visit_id": visit_id,
         "product_id": product["product_id"],
         "quantity": quantity,
+        # [백엔드 수정] 261123 FE 지적(신동윤): 용량(spec_capacity)이 들어가면 관리자 화면에서
+        # 수량과 붙어 "2300g"처럼 숫자로 오인된다. 세는 단위만 남긴다(위 mock 분기와 동일).
         "unit_note": " / ".join(
             str(x)
             for x in [
-                product.get("spec_capacity"),
                 product.get("spec_package"),
                 product.get("spec_count"),
             ]

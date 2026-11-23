@@ -348,13 +348,20 @@ async def admin_market_visits(
     counts: dict[str, int] = {}
     if visits:
         rows = (await db.execute(
-            select(MarketRequestItem.request_id, MarketRequest.visit_id)
+            select(MarketRequest.visit_id, MarketRequestItem.product_id, MarketRequestItem.product_name)
             .join(MarketRequest, MarketRequest.request_id == MarketRequestItem.request_id)
             .where(MarketRequest.visit_id.in_([v.visit_id for v in visits]),
                    # [백엔드 수정] 261030 — FE 요청: 취소된 품목은 처리할 게 남아있지 않으니 건수에서 뺀다
-                   MarketRequestItem.item_status != "CANCELLED"))).all()
-        for _request_id, vid in rows:
-            counts[vid] = counts.get(vid, 0) + 1
+                   # [백엔드 수정] 261123 — FE 요청(FE-F23): 게시판(가져올 물건)과 같은 기준으로 맞춤.
+                   # 품절(OUT_OF_STOCK)도 가져올 게 없어서 뺀다. PM 확정(11/12 FE-F23)
+                   MarketRequestItem.item_status.notin_(("CANCELLED", "OUT_OF_STOCK"))))).all()
+        seen: dict[str, set] = {}  # visit_id -> 그 방문에서 이미 센 물건(product_id, 없으면 이름)
+        for vid, product_id, product_name in rows:
+            key = product_id or product_name  # [백엔드 수정] 261123 같은 물건(product_id)은 한 번만. 말로 요청해 product_id 없으면 이름으로 구분
+            kept = seen.setdefault(vid, set())
+            if key not in kept:
+                kept.add(key)
+                counts[vid] = counts.get(vid, 0) + 1
 
     return VisitsAdminOut(visits=[
         VisitAdminOut(visit_id=v.visit_id, visit_date=v.visit_date, mart_name=v.mart_name,
