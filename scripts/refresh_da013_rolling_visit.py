@@ -31,8 +31,11 @@ async def main() -> None:
 
         visit = await s.get(MarketVisit, VISIT_ID)
         if visit is None:
+            # [백엔드 수정] 261123 — Front 지적: 받는 곳·시간이 비어 게시판에 대체 글자가 나왔음.
+            # 다른 g4_ 방문과 같은 값으로 채운다(새로 만들 때만 — 이미 있는 행은 그대로 둔다).
             visit = MarketVisit(
                 visit_id=VISIT_ID, mart_id=MART_ID, mart_name="[가상] 누리마트",
+                arrival_time_text="오전 10시부터", pickup_place="마을회관 앞",
                 village_id=str(VILLAGE_ID), created_at=datetime.now(timezone.utc))
             s.add(visit)
         visit.visit_date = visit_date
