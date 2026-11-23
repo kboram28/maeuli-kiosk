@@ -10,10 +10,8 @@ from app.ai.state import AppState
 # [AI 추가] 261112 D-01 은 PAGED_LIST_SCREENS 에 넣지 않는다: 분류 고르기 단계에는 쪽이 없으므로, 상품 목록을 보일 때만 FE 가 page_count 를 보내는 것으로 판단한다
 #   ("더 많은 물건 없어?" -> 상품 목록이면 next_page, 분류 고르기 단계면 market)
 PAGED_LIST_SCREENS = {"C-06", "C-07", "C-08", "W-01", "W-03"}  # 화면에서 page_count를 보내지 않을 때 쓰는 예비 목록 [AI 수정] 261116 W-03 복지 검색 결과 [AI 수정] 261118 C-08 검색 결과
-PAGE_EDGE_MESSAGES = {  # 더 넘길 쪽이 없을 때 (이때는 화면에 명령을 보내지 않는다)
-    "next_page": "마지막 쪽이에요.",
-    "prev_page": "첫 쪽이에요.",
-}
+# 더 넘길 쪽이 없을 때의 안내 (이때는 화면에 명령을 보내지 않는다)
+# [AI 수정] 261123 마지막 쪽·첫 쪽·쪽이 1개·쪽이 없는 화면 모두 같은 말로 통일 (전: 「마지막 쪽이에요.」/「첫 쪽이에요.」)
 NO_PAGES_MESSAGE = "이 화면은 넘길 쪽이 없어요."
 # 넘길 수 없을 때 보내는 명령. 화면은 그대로 두고 안내만 한다 (ACTION_SCREEN_MAP 에 없어서 응답 screen 은 null)
 # None 으로 두면 ai.py 가 kiosk_command 대신 지난 턴의 action(예: SHOW_NOTICE_ANSWER)을 내보내 화면이 옛 공지로 옮겨질 수 있다
@@ -32,7 +30,7 @@ def page_edge(state: AppState, route: str) -> str | None:  # 양끝 페이지여
     if page is None or count is None:  # FE 가 쪽 정보를 안 보냈으면 판단하지 않고 명령을 보낸다 (FE 가 끝 쪽이면 무시)
         return None
     if route == "next_page" and page >= count - 1:
-        return PAGE_EDGE_MESSAGES["next_page"]
+        return NO_PAGES_MESSAGE
     if route == "prev_page" and page <= 0:
-        return PAGE_EDGE_MESSAGES["prev_page"]
+        return NO_PAGES_MESSAGE
     return None
