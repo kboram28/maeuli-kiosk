@@ -11,14 +11,18 @@ cd "$(dirname "$0")/.."
 
 rsync -a --delete --exclude node_modules --exclude dist frontend/ frontend-demo/
 
+# [백엔드 추가] 261123 — Front 요청(관리자 로그 app_version): 빌드 시점 git 짧은 커밋 해시를 넣는다.
+APP_VERSION="$(git rev-parse --short HEAD)"
+
 MSYS_NO_PATHCONV=1 docker run --rm \
   -v "$(pwd)/frontend-demo:/app" \
   -w /app \
   -e VITE_API_BASE= \
   -e VITE_KIOSK_KEY=dev-kiosk-key \
+  -e VITE_APP_VERSION="$APP_VERSION" \
   -e BACKEND_URL=http://localhost:8000 \
   -e VITE_FACE_ON=true \
   node:22-slim \
   sh -c "npm ci && npm run build -- --mode demo"
 
-echo "빌드 완료: frontend-demo/dist (demo 모드 — 시연 조종 창 포함)"
+echo "빌드 완료: frontend-demo/dist (demo 모드 — 시연 조종 창 포함, app_version=$APP_VERSION)"
