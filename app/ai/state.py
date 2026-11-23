@@ -77,6 +77,7 @@ class AppState(TypedDict, total=False):
     market_missing_fields: list[str]  # 사려는 물건에 대해 수집되지 않은 정보
     market_confirm: Optional[str]  # confirm: 해당 물건 주문할 것, modify: 다른 물건으로 바꿀 것, reject: 그 물건 그냥 안설것
     market_reorder: Optional[dict]  # [AI 추가] 261104 「지난번과 같아요」로 담은 결과 {visit_date, added: [{product_id, name, quantity}], missing: [이름]}
+    market_removed_items: Optional[list[str]]  # [AI 추가] 261123 이번 턴에 장바구니에서 뺀 상품 이름 (「휴지를 뺐어요」). 매 턴 비운다
     market_opened: Optional[bool]  # [AI 추가] 261115 이번 턴에 공동구매 주문 흐름을 막 열었으면 True. 화면이 안 정해진 답이면 D-01 로 보낸다. 매 턴 비운다
 
     # 장터 주문 취소 [AI 추가] 260929
