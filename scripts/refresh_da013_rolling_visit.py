@@ -20,7 +20,7 @@ from app.models.mvp import MarketVisit
 
 NS = uuid.UUID("c0a1a000-0000-4000-8000-000000da0013")
 VILLAGE_ID = uuid.uuid5(NS, "g4_village")
-MART_ID = "g4_mart"
+MART_ID = "MART-001"  # [백엔드 수정] 261123 — mart/mart1234(명세서 기본 계정)와 마트 신분을 합쳤다(이전: "g4_mart").
 VISIT_ID = "g4_visit_rolling"
 
 
