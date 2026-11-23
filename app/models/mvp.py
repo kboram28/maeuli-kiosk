@@ -610,3 +610,24 @@ class HelpRequestEvent(Base):
     changed_by_member_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)   # 바뀐 항목(JSON 문자열)
+
+
+# ── AI 키워드 사전 [백엔드 추가] 261123 — app/ai/keywords.py에 하드코딩돼 있던 사전들을
+# DB로 옮긴다. 목적은 두 가지: ① [맞아요] 확인 창이 사용자 말을 더 잘 알아듣게, ② 장터·품앗이·
+# 공지에서 이 사전으로 뜻이 정해지는 말은 LLM을 부르지 않아 AI 워크플로우를 빠르게 하는 것(AI
+# 요청). 새 표현은 배포 없이 이 표에 추가해서 바로 반영한다(지금은 Back이 SQL로 직접 넣고 뺀다).
+class KeywordTerm(Base):
+    """surface(띄어쓰기 뺀 표현) -> canonical(이 표현이 가리키는 값). canonical이 없으면
+    표현 자체를 값으로 쓴다(예: entity·place는 지금처럼 말 그대로). domain은 참고용 범위
+    표시(MARKET·PUMASI·NOTICE)로, 비워 두면 범위에 상관없이 쓰는 말이다.
+    term_type: domain · notice_category · entity · place · date_range · time · task"""
+    __tablename__ = "keyword_term"
+    __table_args__ = (UniqueConstraint("term_type", "surface", name="uq_keyword_term_type_surface"),)
+
+    term_id: Mapped[uuid.UUID] = pk()
+    term_type: Mapped[str] = mapped_column(String(20))
+    surface: Mapped[str] = mapped_column(String(60))
+    canonical: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    domain: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
