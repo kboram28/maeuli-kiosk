@@ -27,6 +27,7 @@ def chat_once(  # 텍스트/음성
             "user_profile": user_profile,
             "response": "",
             "speech": None,  # [AI 추가] 261016 대화 기록에 남은 앞 턴의 읽기 문장이 이번 답에 섞이지 않게 매 턴 비운다
+            "kiosk_command": None,  # [AI 추가] 261123 이번 턴 명령도 매 턴 비운다 (supervisor 를 거치지 않는 재질문 턴에 지난 턴의 VOLUME_UP 등이 섞여 나가지 않게)
             "market_reorder": None,  # [AI 추가] 261105 재구매 결과는 그 턴에만 보낸다 (다음 일반 주문 확인에 지난 재구매 정보가 실리지 않게)
             "searched_ids": None,  # [AI 추가] 261110 검색 결과는 그 턴에만 보낸다 (다음 턴 응답에 지난 검색 목록이 실리지 않게)
             "searched_keywords": None,  # [AI 추가] 261115 검색어도 그 턴에만 보낸다

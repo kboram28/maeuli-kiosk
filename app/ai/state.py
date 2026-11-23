@@ -29,6 +29,9 @@ class AppState(TypedDict, total=False):
     # [AI 추가] 261120 재질문(「뭐라고?」) — 지금 답을 기다리는 확인 질문의 스냅샷. 질문을 돌려줄 때 기록하고 대기가 풀리면 지운다
     # {"action", "screen", "target_id", "target_version", "content": 날짜·시각·장소, "text": 그때 읽은 질문}. 첫 적용: 품앗이 지원 확인(E-08)
     last_question: Optional[dict]
+    # [AI 추가] 261123 재질문(「뭐라고?」) — 그 화면에서 방금 읽어 준 답. 다시 말해 달라면 LLM 없이 그대로 다시 읽는다
+    # {"screen", "target_id", "version_no", "response", "speech"}. 그 화면·대상을 떠나면 screen_guard 가 지운다. 첫 적용: 공지 상세(C-02)
+    last_spoken: Optional[dict]
 
     # # Supervisor # #
     selected_agent: str  # 멀티에이전트: exit_check, login, other, 

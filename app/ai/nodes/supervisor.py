@@ -265,9 +265,21 @@ def flow_state_reset() -> dict:
         "feedback_next": None,
     }
 
-# [AI 추가] 261118 사용자가 질문을 띄운 화면을 떠나면 기다리던 질문을 지우는 함수 (FE 회신 261109 「질문한 화면」)
-#   예: D-06 에서 "정말 취소할까요?" 를 묻고, 터치로 C-06 에 가서 "응" 하면 취소 승낙으로 보지 않는다
-def screen_guard_node(state: AppState):
+
+# [AI 추가] 261123
+def spoken_on_screen(state: AppState) -> Optional[dict]:  # 지금 화면에 해당하는 last_spoken. 화면·대상·버전 중 하나라도 다르면 None
+    spoken = state.get("last_spoken") or {}
+    screen = state.get("screen_context") or {}
+    if not spoken or screen.get("screen") != spoken.get("screen"):
+        return None
+    if str(screen.get("record_id")) != str(spoken.get("target_id")):  # 화면이 다른 공지를 띄움 (또는 공지 ID 를 안 보냄)
+        return None
+    if screen.get("version_no") and spoken.get("version_no") and screen["version_no"] != spoken["version_no"]:  # 공지가 고쳐짐
+        return None
+    return spoken
+
+# # screen guard 노드 [AI 추가] 261118 # #
+def guard_waiting_question(state: AppState):  # [AI 수정] 261123 screen_guard_node 에서 기다리던 질문 부분을 이름만 나눔 (내용은 그대로)
     action = state.get("action")
     now = (state.get("screen_context") or {}).get("screen")
     remember = {"last_request_screen": now}  # 지난 턴의 화면: 매 턴 저장 -> 다음 턴 비교 기준
@@ -320,6 +332,13 @@ def screen_guard_node(state: AppState):
     
     return remember
 
+# 사용자가 질문을 띄운 화면을 떠나면 기다리던 질문을 지우는 함수 (FE 회신 261109 「질문한 화면」)
+#   예: D-06 에서 "정말 취소할까요?" 를 묻고, 터치로 C-06 에 가서 "응" 하면 취소 승낙으로 보지 않는다
+def screen_guard_node(state: AppState):
+    # [AI 추가] 261123 방금 읽어 준 답(last_spoken)은 그 화면·대상에 있을 동안만 남긴다 (떠났으면 지움 -> 늦은 「뭐라고?」에 옛 답을 읽지 않음)
+    drop_spoken = {"last_spoken": None} if state.get("last_spoken") and not spoken_on_screen(state) else {}
+    return {**guard_waiting_question(state), **drop_spoken}
+
 # [AI 추가] 261120 재질문 처리 (PM 기준, 첫 적용 FE-F50 품앗이 지원 확인 E-08)
 #   「뭐라고?」「다시 말해 줘」「잘 안 들려」 -> 기다리던 확인 질문을 다시 읽고 새 대답을 받는다.
 #   Jev 분류에 선택지를 넣지 않는다: 확인 분류(confirm/reject)가 이 말을 둘 중 하나로 억지로 나누면 지원이 되거나 거절된다.
@@ -341,7 +360,7 @@ REPEAT_QUESTION_NODES = {
     "pumasi_apply_confirm": ("confirm_pumasi_apply", lambda state: (state.get("selected_pumasi") or {}).get("help_request_id")),  # 품앗이 지원에 대한 재질문
     # 추후에 장터구매 및 공지에 대한 재질문 로직이 필요할 때 여기에 추기할 것
 }
-def waiting_question(state: AppState) -> Optional[dict]:  # 지금도 유효한 last_question. 행동·화면·대상 중 하나라도 다르면 None
+def valid_waiting_question(state: AppState) -> Optional[dict]:  # 지금도 유효한 last_question. 행동·화면·대상 중 하나라도 다르면 None
     question = state.get("last_question") or {}  # 이 칸이 없던 옛 대화 기록이면 {} -> None
     action = state.get("action")
     if action not in REPEAT_QUESTION_NODES or question.get("action") != action:
@@ -353,12 +372,39 @@ def waiting_question(state: AppState) -> Optional[dict]:  # 지금도 유효한 
         return None
     return question
 
-def route_after_screen_guard(state: AppState):  # (라우팅 함수) 상태는 바꾸지 않고 갈 곳만 정한다
-    if is_repeat_ask(state.get("user_message", "")) and waiting_question(state):
-        print("[재질문] 기다리던 질문을 다시 묻는다 (rule-based)")
-        return REPEAT_QUESTION_NODES[state["action"]][0]
-    return "supervisor"
 
+# # [AI 추가] 261123 재질문 — 기다리는 질문이 아니라 방금 읽어 준 답을 다시 읽는 화면 (첫 적용: 공지 상세 C-02) # #
+#   답을 저장해 두었다가 그대로 읽으므로 LLM(RAG)을 다시 부르지 않는다. 다른 공지 상세 화면(C-03~C-05)·복지 상세(W-02)는 여기에 늘린다
+REPEAT_SPOKEN_SCREENS = {"C-02", "W-02"}
+REPEAT_SPOKEN_COMMAND = "REPEAT_ANSWER"  # 이번 턴에만 보내는 명령(kiosk_command) -> 응답 action. 이동표에 없어 screen null (화면·쪽 그대로, 소리만)
+REPEAT_NOTHING_MESSAGE = "무엇을 다시 묻고 싶으신가요?"  # 이 화면에서 아직 읽어 준 답이 없을 때 (버튼으로 들어와 바로 「뭐라고?」)
+def repeat_spoken_node(state: AppState):  # 방금 읽어 준 답을 그대로 다시 읽는다. 없으면 무엇을 다시 물을지 묻는다
+    # action(진행 단계)·current_notice_id 는 건드리지 않는다 -> 다음 「모집 인원은?」도 보던 공지 질문으로 그대로 간다
+    if spoken := spoken_on_screen(state):
+        print("[재질문] 방금 읽어 준 답을 다시 읽는다 (LLM 없음)")
+        return {"response": spoken.get("response") or "", "speech": spoken.get("speech"), "kiosk_command": REPEAT_SPOKEN_COMMAND}
+    print("[재질문] 이 화면에서 읽어 준 답이 없어 무엇을 다시 물을지 묻는다")
+    return {"response": REPEAT_NOTHING_MESSAGE, "kiosk_command": REPEAT_SPOKEN_COMMAND}
+
+def route_after_screen_guard(state: AppState):  # (라우팅 함수) 상태는 바꾸지 않고 갈 곳만 정한다
+    # 1. 재질문 확인
+    if not is_repeat_ask(state.get("user_message", "")):  # 재질문이 아니면
+        return "supervisor"  # 그냥 일반 supervisor 분류
+
+    # 2. 재질문이 맞음
+    if valid_waiting_question(state):
+        print("[재질문] 기다리던 질문을 다시 묻는다 (rule-based)")
+        return REPEAT_QUESTION_NODES[state["action"]][0]  # 아까 했던 질문을 다시 묻는다.
+
+    # 3. 재질문이 아니면 다시 말해달라는 요청인지 확인
+    if (state.get("screen_context") or {}).get("screen") in REPEAT_SPOKEN_SCREENS:  # [AI 추가] 261123 그냥 다시 말해달라는 요청이면
+        return "repeat_spoken"  # 다시 말해 준다.
+    
+    # 재질문도 아니고 다시 말해달라는 요청도 아니면
+    return "supervisor"  # 그냥 supervisor 분류
+
+
+# # Supervisor 노드 # #
 def supervisor_node(state: AppState):
     text = state.get("user_message", "").strip()
     waiting = WAITING_ACTIONS.get(state.get("action"))  # [AI 추가] 260928  사용자의 어떤 답을 기다리고 있는지
