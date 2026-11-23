@@ -40,11 +40,12 @@ export function VisitHeader({ visit, suffix, children }) {
  * 선택 버튼. on 이면 초록(또는 red=true 면 빨강) 테두리.
  * 같은 버튼을 다시 누르면 선택이 풀리도록 onClick 쪽에서 처리한다.
  */
-export function Choice({ on, red = false, warn = false, disabled, onClick, children }) {
+export function Choice({ on, red = false, warn = false, disabled, onClick, dataLog, children }) {
+  // dataLog = [로그] 클릭 태그 (11/23 · 없으면 data-log 를 달지 않음)
   // warn = 주민 취소 칩(주황 테두리). red = 품절 선택
   const onCls = on ? (red ? ' is-on-red' : warn ? ' is-on' : ' is-on') : '';
   return (
-    <button type="button" aria-pressed={on} disabled={disabled}
+    <button type="button" aria-pressed={on} disabled={disabled} data-log={dataLog}
       className={`adm-choice${warn ? ' adm-choice--warn' : ''}${onCls}`} onClick={onClick}>
       {children}
     </button>

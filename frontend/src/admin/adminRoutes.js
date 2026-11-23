@@ -52,9 +52,11 @@ export function parseRoute(pathname = window.location.pathname, search = window.
 }
 
 /** 주소를 바꾸고 화면에 알린다. AdminApp 이 'admin-route' 이벤트를 듣고 다시 그린다. */
-export function navigate(to, { replace = false } = {}) {
+export function navigate(to, { replace = false, method } = {}) {
   // [로그] replace = 로그인 확인·권한에 따라 화면이 알아서 옮긴 것(redirect) · 그 밖 = 사람이 누른 것(button)
-  markNavigation(replace ? 'redirect' : 'button');
+  //  11/23: 사람이 눌렀지만 뒤로가기 기록을 남기지 않으려고 replace 를 쓰는 곳(품목별/주민별 보기)은
+  //  method: 'button' 을 직접 넘긴다 → 로그에 redirect 로 잘못 남지 않게
+  markNavigation(method ?? (replace ? 'redirect' : 'button'));
   if (replace) window.history.replaceState({}, '', to);
   else window.history.pushState({}, '', to);
   window.dispatchEvent(new Event('admin-route'));
