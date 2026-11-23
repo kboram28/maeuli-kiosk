@@ -25,9 +25,14 @@ async function boot() {
   const p = window.location.pathname;
   const app = (p === '/admin' || p.startsWith('/admin/')) ? 'admin'
     : p === '/operator' ? 'operator' : 'kiosk';
+  // [로그] 11/21 관리자도 화면 이동을 남긴다 — 주소 → Figma 화면 ID(adminScreenFromUrl)
+  //  관리자 navigate() 는 popstate 대신 'admin-route' 를 쏘므로 그 이벤트도 듣는다.
+  //  adminScreenCode 는 작은 파일(주소 표)이라 키오스크 첫 화면 무게에 거의 영향 없다. 관리자 화면 본체는 여전히 나중에 불러온다.
+  const adminScreen = app === 'admin' ? (await import('./admin/adminScreenCode.js')).adminScreenFromUrl : undefined;
   initLogging({
     app,
-    getScreen: app === 'kiosk' ? getScreenFromUrl : undefined, // 화면 이동 기록은 키오스크만
+    getScreen: app === 'kiosk' ? getScreenFromUrl : adminScreen,  // operator 는 화면 이동 기록 없음
+    screenEvents: app === 'admin' ? ['admin-route'] : [],
     headers: () => ({ 'X-Kiosk-Key': getKioskKey() }),         // 세션 토큰은 붙이지 않는다
   });
 

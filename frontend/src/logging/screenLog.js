@@ -64,15 +64,23 @@ export function recordScreen(to, method) {
 
 /**
  * 화면 감시 시작 (키오스크 앱에서만)
- * @param {() => string} getScreen 지금 화면 코드를 읽는 함수 (screenFlow의 getScreenFromUrl)
+ * @param {() => string} getScreen 지금 화면 코드를 읽는 함수 (키오스크 getScreenFromUrl · 관리자 adminScreenFromUrl)
+ * @param {{ extraEvents?: string[] }} [opt]
+ *   extraEvents  popstate 말고도 화면이 바뀌었다고 알려 주는 이벤트 이름 (11/21 관리자: 'admin-route')
+ *                이 이벤트로 온 이동은 navigate() 가 markNavigation 으로 방식을 먼저 알려 준다. 없으면 'button'
  */
-export function installScreenLog(getScreen) {
+export function installScreenLog(getScreen, { extraEvents = [] } = {}) {
   if (installed) return;
   installed = true;
   recordScreen(getScreen(), 'init');
   window.addEventListener('popstate', () => {
     recordScreen(getScreen(), pendingMethod ?? 'browser');
   });
+  for (const name of extraEvents) {
+    window.addEventListener(name, () => {
+      recordScreen(getScreen(), pendingMethod ?? 'button');
+    });
+  }
 }
 
 /** 테스트 전용 */

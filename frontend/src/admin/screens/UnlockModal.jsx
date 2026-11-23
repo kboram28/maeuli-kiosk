@@ -44,7 +44,7 @@ export default function UnlockModal({ memberId, memberName, locked = true, onClo
       </label>
       <div className="adm-modal__buttons">
         <Button tone="ghost" block onClick={onClose} disabled={busy}>취소</Button>
-        <Button tone="danger" block onClick={submit} disabled={busy || pin.length !== 4 || !checked}>
+        <Button tone="danger" block onClick={submit} disabled={busy || pin.length !== 4 || !checked} data-log="ADM-06_잠금해제_버튼" /* [로그] 11/21 새 비밀번호는 안 남김 */>
           {busy ? '처리하는 중…' : (locked ? '잠금 해제' : '비밀번호 초기화')}
         </Button>
       </div>

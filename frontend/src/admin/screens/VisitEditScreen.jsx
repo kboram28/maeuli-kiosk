@@ -324,7 +324,7 @@ function CreateForm({ perms, villages, visits, notify }) {
           {touched && check.count ? `빨간 칸 ${check.count}곳을 고쳐 주세요` : ''}
         </span>
         <Button tone="soft" onClick={() => backToBoard()}>그만두기</Button>
-        <Button onClick={submit} disabled={busy || !martId || (touched && check.count > 0)}>
+        <Button onClick={submit} disabled={busy || !martId || (touched && check.count > 0)} data-log="MB-05_만들기_버튼" /* [로그] 11/21 */>
           {busy ? '만드는 중…' : done.length && left.length ? `남은 ${left.length}곳 만들기` : '방문 일정 만들기'}
         </Button>
       </div>
@@ -463,10 +463,10 @@ function EditForm({ visit, members, villages, notify }) {
       {formError && <p className="adm-error-line" role="alert">{formError}</p>}
       <div className="adm-vf__foot">
         {/* 방문 취소 — 왼쪽 끝 빨간 글자 버튼 (실수로 누르지 않게 저장 버튼과 떨어뜨림) */}
-        <button type="button" className="adm-vf__cancel" onClick={() => setCancelOpen(true)}>이 방문 취소하기</button>
+        <button type="button" className="adm-vf__cancel" data-log="MB-06_방문취소열기_버튼" onClick={() => setCancelOpen(true)}>이 방문 취소하기</button>
         <span className="adm-vf__foot-note">{check.changed.length ? `바뀐 칸: ${check.changed.join(' · ')}` : '바뀐 칸이 없어요'}</span>
         <Button tone="soft" onClick={() => backToBoard(visit.visit_id)}>그만두기</Button>
-        <Button onClick={save} disabled={busy || check.count > 0 || !check.changed.length}>{busy ? '저장하는 중…' : '고친 내용 저장'}</Button>
+        <Button onClick={save} disabled={busy || check.count > 0 || !check.changed.length} data-log="MB-06_저장_버튼" /* [로그] 11/21 */>{busy ? '저장하는 중…' : '고친 내용 저장'}</Button>
       </div>
 
       {cancelOpen && <CancelModal visit={visit} members={members} notify={notify} onClose={() => setCancelOpen(false)} />}
@@ -515,7 +515,7 @@ function CancelModal({ visit, members, notify, onClose }) {
       </label>
       <div className="adm-modal__buttons">
         <Button tone="soft" block onClick={onClose} disabled={busy}>그만두기</Button>
-        <Button tone="danger" block onClick={confirm} disabled={busy}>{busy ? '취소하는 중…' : '방문 취소하기'}</Button>
+        <Button tone="danger" block onClick={confirm} disabled={busy} data-log="MB-06c_방문취소확정_버튼" /* [로그] 11/21 취소 이유 글은 안 남김 */>{busy ? '취소하는 중…' : '방문 취소하기'}</Button>
       </div>
     </Modal>
   );

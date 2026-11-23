@@ -204,7 +204,7 @@ function Header({ perms, villages, onLogout }) {
         담당: {scope}
       </button>
       <span className="adm-grow" />
-      <Button tone="ghost" small onClick={onLogout}>로그아웃</Button>
+      <Button tone="ghost" small onClick={onLogout} data-log="ADM-HEAD_로그아웃_버튼">로그아웃</Button>{/* [로그] 11/21 */}
     </header>
   );
 }
@@ -217,6 +217,7 @@ function Nav({ perms, route }) {
       {menuItems(perms).map((item) => (
         item.ready ? (
           <button key={item.key} type="button" className={`adm-nav${active === item.key ? ' is-active' : ''}`}
+            data-log={`ADM-NAV_${item.key}_메뉴`} /* [로그] 11/21 메뉴 키(서버 menus 값)로 남김 */
             onClick={() => navigate(item.path)}>
             {item.label}
           </button>

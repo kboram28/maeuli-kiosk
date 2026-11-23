@@ -23,6 +23,7 @@
 //   /admin/help (?from=&to=&status=&flag=)   MA-SC-10a 품앗이 현황 목록 (이장님 · 조회 전용)
 //   /admin/help/<help_request_id> (?같은 조건) MA-SC-10b 품앗이 상세
 // ─────────────────────────────────────────────────────────────────────────────
+import { markNavigation } from '../logging/screenLog';   // [로그] 11/21 관리자 화면 이동 방식 알리기
 
 /** 현재 주소를 { name, params, query } 로 읽는다. */
 export function parseRoute(pathname = window.location.pathname, search = window.location.search) {
@@ -52,6 +53,8 @@ export function parseRoute(pathname = window.location.pathname, search = window.
 
 /** 주소를 바꾸고 화면에 알린다. AdminApp 이 'admin-route' 이벤트를 듣고 다시 그린다. */
 export function navigate(to, { replace = false } = {}) {
+  // [로그] replace = 로그인 확인·권한에 따라 화면이 알아서 옮긴 것(redirect) · 그 밖 = 사람이 누른 것(button)
+  markNavigation(replace ? 'redirect' : 'button');
   if (replace) window.history.replaceState({}, '', to);
   else window.history.pushState({}, '', to);
   window.dispatchEvent(new Event('admin-route'));

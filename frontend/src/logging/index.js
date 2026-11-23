@@ -21,8 +21,9 @@ let started = false;
  * @param {'kiosk'|'admin'|'operator'} opt.app 어느 앱인지
  * @param {() => string} [opt.getScreen] 키오스크만: 지금 화면 코드 읽기 (getScreenFromUrl)
  * @param {() => object} [opt.headers] 로그 전송에 붙일 헤더 (예: X-Kiosk-Key)
+ * @param {string[]} [opt.screenEvents] popstate 말고 화면 이동을 알리는 이벤트 (11/21 관리자: ['admin-route'])
  */
-export function initLogging({ app = 'kiosk', getScreen, headers } = {}) {
+export function initLogging({ app = 'kiosk', getScreen, headers, screenEvents = [] } = {}) {
   if (started) return;
   started = true;
   try {
@@ -42,7 +43,7 @@ export function initLogging({ app = 'kiosk', getScreen, headers } = {}) {
       },
     });
 
-    if (getScreen) installScreenLog(getScreen);
+    if (getScreen) installScreenLog(getScreen, { extraEvents: screenEvents });
 
     // 서버가 세션을 끝냈을 때 (client.js가 SESSION_INVALID 받으면 쏘는 이벤트)
     window.addEventListener('kiosk-session-invalid', () => {

@@ -113,7 +113,7 @@ export default function MemberRegisterScreen() {
           {errors._form && <p className="adm-error-line" role="alert">{errors._form}</p>}
           <div className="adm-actions">
             <Button tone="ghost" onClick={() => navigate('/admin/members')}>취소</Button>
-            <Button onClick={() => submit(false)} disabled={busy}>{busy ? '등록하는 중…' : '등록하기'}</Button>
+            <Button onClick={() => submit(false)} disabled={busy} data-log="ADM-08_등록하기_버튼" /* [로그] 11/21 */>{busy ? '등록하는 중…' : '등록하기'}</Button>
           </div>
         </div>
       </Card>
@@ -137,7 +137,7 @@ export default function MemberRegisterScreen() {
           )}
           <div className="adm-modal__buttons">
             <Button tone="ghost" block onClick={() => setDup(null)}>취소</Button>
-            <Button block onClick={confirmDifferent}>다른 분이 맞아요, 등록</Button>
+            <Button block onClick={confirmDifferent} data-log="ADM-09_다른분등록_버튼" /* [로그] 11/21 */>다른 분이 맞아요, 등록</Button>
           </div>
         </Modal>
       )}

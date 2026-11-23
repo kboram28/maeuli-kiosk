@@ -67,7 +67,7 @@ export default function LoginScreen({ onLoggedIn, notice }) {
             </>
           )}
         </div>
-        <Button block type="submit" disabled={!filled || busy}>{busy ? '확인하는 중…' : '로그인'}</Button>
+        <Button block type="submit" disabled={!filled || busy} data-log="G4-01_로그인_버튼" /* [로그] 11/21 아이디·비밀번호는 안 남김 */>{busy ? '확인하는 중…' : '로그인'}</Button>
         <p className="adm-muted adm-small">두 칸을 모두 채우면 [로그인]이 켜져요.</p>
       </form>
     </div>

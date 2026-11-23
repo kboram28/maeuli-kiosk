@@ -116,7 +116,7 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
       <div className="adm-stack">
         <div className="adm-state adm-mb-empty">
           <p>{canCreate ? '예정된 방문이 없어요. 방문 일정을 만들면 키오스크 공동구매가 열려요.' : '예정된 방문이 없어요.'}</p>
-          {canCreate && <Button onClick={() => navigate('/admin/market/visits/new')}>방문 일정 만들기</Button>}
+          {canCreate && <Button data-log="MB-01_방문일정만들기_버튼" onClick={() => navigate('/admin/market/visits/new')}>방문 일정 만들기</Button>}
         </div>
         <div><Button tone="ghost" onClick={() => navigate('/admin/market/list')}>목록으로</Button></div>
       </div>
@@ -139,10 +139,11 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
           <span className="adm-grow" />
           <Button tone="ghost" onClick={() => navigate('/admin/market/list')}>목록으로</Button>
           {canManage && canEditVisit(current) && (
-            <Button tone="soft" onClick={() => navigate(`/admin/market/visits/${current.visit_id}/edit`)}>이 방문 고치기</Button>
+            <Button tone="soft" data-log="MB-01_이방문고치기_버튼" onClick={() => navigate(`/admin/market/visits/${current.visit_id}/edit`)}>이 방문 고치기</Button>
           )}
-          {canCreate && <Button onClick={() => navigate('/admin/market/visits/new')}>방문 일정 만들기</Button>}
+          {canCreate && <Button data-log="MB-01_방문일정만들기_버튼" onClick={() => navigate('/admin/market/visits/new')}>방문 일정 만들기</Button>}
           <Button tone="secondary" disabled={isOpen} title={isOpen ? '인쇄는 마감 뒤에 할 수 있어요' : undefined}
+            data-log="MB-01_인쇄하기_버튼" /* [로그] 11/21 MB-04 인쇄 */
             onClick={() => window.print()}>인쇄하기</Button>
         </div>
 

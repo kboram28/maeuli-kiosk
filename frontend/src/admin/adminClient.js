@@ -11,6 +11,8 @@
 // ★ 오류 모양은 서버(app/core/errors.py)와 같다: { error_code, message, next_action, user_sentences?, details?, field_errors? }
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { beginApiLog } from '../logging/apiLog';   // [로그] 11/21 관리자 API 도 키오스크와 같은 모양으로 기록
+
 const BASE = import.meta.env.VITE_API_BASE ?? '';        // 같은 주소면 비워 둔다 (Caddy 가 /api 를 백엔드로 넘김)
 const TOKEN_KEY = 'mai.admin.token';                       // 관리자 토큰
 const PROFILE_KEY = 'mai.admin.profile';                   // 로그인 응답 중 화면에 필요한 값(이름·역할·만료)
@@ -92,6 +94,9 @@ export async function adminApi(path, { method = 'GET', body, query, headers = {}
     }
   }
 
+  // [로그] 주소(쿼리 뺀 것)·방법·응답 코드·걸린 시간만 남긴다. 보낸 내용(body — 비밀번호·이름·전화번호)은 안 남긴다
+  const apiLog = beginApiLog({ method, path });
+
   let res;
   try {
     res = await fetch(url.toString(), {
@@ -100,16 +105,20 @@ export async function adminApi(path, { method = 'GET', body, query, headers = {}
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...headers,
         ...(!noAuth && adminToken ? { Authorization: `Bearer ${adminToken}` } : {}),
+        'X-Request-Id': apiLog.requestId,         // [로그] BE [http] 로그와 같은 요청을 짝짓는 번호 (키오스크와 같음)
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
   } catch {
-    throw new AdminApiError(0, { error_code: 'NETWORK' });
+    const network = new AdminApiError(0, { error_code: 'NETWORK' });
+    apiLog.fail(network);                         // [로그] ERROR
+    throw network;
   }
 
   if (!res.ok) {
     const errBody = await res.json().catch(() => null);
     const err = new AdminApiError(res.status, errBody);
+    apiLog.fail(err);                             // [로그] 4xx WARN · 5xx ERROR (code 만, details 는 안 남김)
     // 토큰이 끝났거나 계정이 중지됨 → 들고 있던 토큰을 버리고 화면 전체에 알린다 (AdminApp 이 로그인으로 보냄)
     if (!noAuth && (err.code === 'ADMIN_TOKEN_EXPIRED' || err.code === 'ACCOUNT_DISABLED')) {
       clearAdminLogin();
@@ -117,6 +126,7 @@ export async function adminApi(path, { method = 'GET', body, query, headers = {}
     }
     throw err;
   }
+  apiLog.end(res.status);                         // [로그] 성공 INFO
   if (res.status === 204) return null;
   return res.json();
 }
