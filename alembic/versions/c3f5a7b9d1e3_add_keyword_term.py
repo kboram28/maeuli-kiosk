@@ -5,7 +5,7 @@ NOTICE_CATEGORY_WORDS·PRODUCT_WORDS·PLACE_WORDS·DATE_WORDS·TIME_WORDS·TASK_
 DB로 옮긴다. AI 요청: supervisor에 붙일 노드가 이 표로 말을 먼저 알아들어 LLM 호출을
 줄인다. 초기 값은 scripts/seed_keyword_terms.py로 넣는다(기존 사전과 똑같이).
 
-Revision ID: a1b2c3d4e5f6
+Revision ID: c3f5a7b9d1e3
 Revises: f3a8c1d6b4e2
 Create Date: 2026-11-23
 
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 
-revision: str = 'a1b2c3d4e5f6'
+revision: str = 'c3f5a7b9d1e3'
 down_revision: Union[str, None] = 'f3a8c1d6b4e2'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
