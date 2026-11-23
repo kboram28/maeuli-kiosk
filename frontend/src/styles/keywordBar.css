@@ -424,6 +424,16 @@
   animation: kw-in 200ms ease-out;
 }
 
+/* 왜(11/23 UX-011 PM 확정 A안): 마이크 불가·쉼 안내는 두 문장을 두 줄로 — 한 줄이면 [뒤로]와 37·29px 겹침.
+   아래 끝(1876)·오른쪽(164)은 그대로 두고 칸만 위로 키운다 → 402·393×122, [뒤로]와 262·271px · 동그라미와 20px (Figma S-00k·S-00r v0.2) */
+.kw-hint.kw-hint--two {
+  top: 1754px;
+  height: 122px;
+  padding: 16px 32px;
+  white-space: pre-line;   /* 왜: 글자 안 \n 에서만 줄바꿈 */
+  text-align: left;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .kw-hint { animation: none; }
 }

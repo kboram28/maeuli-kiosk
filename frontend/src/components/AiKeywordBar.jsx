@@ -405,7 +405,8 @@ export default function AiKeywordBar() {
       {/* 왜: 한 줄 안내는 말풍선과 따로 그린다 → 키워드 말풍선은 접힌 상태 그대로(규칙 26번) */}
       {/* 왜(11/23 UX-011): 버튼만 쓰는 화면 + 마이크 불가·쉼 알림이 온 화면. 말풍선이 펼쳐져 있으면 겹치지 않게 안 그린다 */}
       {hint && !shown && (buttonOnly || hintText !== BUTTON_ONLY_HINT) ? (
-        <p className="kw-hint" role="status">{hintText}</p>
+        // 왜(11/23 UX-011 PM 확정 A안): 마이크 불가·쉼 안내는 두 줄 → 칸을 위로 키워 [뒤로]·동그라미를 안 가린다
+        <p className={hintText.includes('\n') ? 'kw-hint kw-hint--two' : 'kw-hint'} role="status">{hintText}</p>
       ) : null}
     </div>
   );

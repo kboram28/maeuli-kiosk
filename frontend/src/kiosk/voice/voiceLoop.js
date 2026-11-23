@@ -15,8 +15,8 @@ import {
   KEYWORD_SOURCE,
   KEYWORD_WAIT_MS,
   NO_CONFIRM_SCREENS,
-  STT_REST_LINE,
   VOICE_HINT_EVENT,
+  VOICE_HINT_LINES,
   STT_RETRY_LINE,
 } from '../ai/keywordConfig';
 import { mockKeywords } from '../ai/mockKeywords';
@@ -218,7 +218,8 @@ async function handleMicError(error) {
   markBusy(false);
   if (code === 'MIC_DENIED' || code === 'MIC_MISSING' || code === 'INSECURE') {
     showVoiceHint('mic');   // [UX-011①] 소리 1번 + 화면 한 줄
-    await announce(['마이크를 쓸 수 없어요.', '화면을 눌러 이용해 주세요.'], { listenAfter: false });
+    // 왜(11/23 UX-011 PM 확정): 소리도 화면 두 줄과 같은 글 — 이 자리에서 한 번만 읽는다
+    await announce(VOICE_HINT_LINES.mic, { listenAfter: false });
     return;
   }
   await announce(['잠시 뒤에 다시 말씀해 주세요.'], { listenAfter: false });
@@ -248,8 +249,8 @@ async function handleSttError(error, my) {
   phase = 'paused';
   intent = 'rest';
   markBusy(false);
-  showVoiceHint('rest');    // [UX-011②] 서버 오류 뒤 쉼도 같은 한 줄
-  await announce(['잠시 뒤에 다시 말씀해 주세요.'], { listenAfter: false });
+  showVoiceHint('rest');    // [UX-011②] 서버 오류 뒤 쉼도 같은 두 줄 (PM 확정 11/23)
+  await announce(VOICE_HINT_LINES.rest, { listenAfter: false });   // 왜: 원래 읽던 자리에서 화면과 같은 글로 한 번
 }
 
 /**
@@ -618,7 +619,7 @@ async function restAfterFailures() {
   resetKeywordBar();
   setAiStatus('idle');
   showVoiceHint('rest');    // [UX-011②] 두 번 못 알아들음 → 쉼
-  await announce([STT_REST_LINE], { listenAfter: false });
+  await announce(VOICE_HINT_LINES.rest, { listenAfter: false });   // 왜(11/23 PM 확정): 화면 두 줄과 같은 글
 }
 
 /**

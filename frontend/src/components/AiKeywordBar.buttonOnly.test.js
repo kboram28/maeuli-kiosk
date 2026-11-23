@@ -94,6 +94,23 @@ describe('마이크 불가 · 쉼 한 줄 안내 (UX-011)', () => {
     await voiceHint('rest');
     expect(hint()?.textContent).toBe(VOICE_HINTS.rest);
   });
+  // 11/23 15:49 PM 확정 A안 — 두 문장을 두 줄로(문장 사이 줄바꿈) · 두 줄 칸(kw-hint--two)
+  it('마이크 불가·쉼 안내는 PM 확정 두 줄 글자와 두 줄 칸으로 그린다', async () => {
+    expect(VOICE_HINTS.mic).toBe('마이크를 쓸 수 없어요.\n버튼을 눌러 주세요.');
+    expect(VOICE_HINTS.rest).toBe('듣기를 잠시 멈췄어요.\n버튼을 눌러 주세요.');
+    await mountAt('A-05');
+    await voiceHint('mic');
+    expect(hint()?.classList.contains('kw-hint--two')).toBe(true);
+    await act(async () => { vi.advanceTimersByTime(BUTTON_ONLY_HINT_MS); });
+    await voiceHint('rest');
+    expect(hint()?.classList.contains('kw-hint--two')).toBe(true);
+  });
+  it('버튼만 쓰는 화면의 원래 한 줄(BUTTON_ONLY_HINT)은 두 줄 칸이 아니다', async () => {
+    await mountAt('A-09');
+    await tap();
+    expect(hint()?.textContent).toBe(BUTTON_ONLY_HINT);
+    expect(hint()?.classList.contains('kw-hint--two')).toBe(false);
+  });
   it('모르는 알림은 무시한다', async () => {
     await mountAt('A-05');
     await voiceHint('nope');
