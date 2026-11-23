@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bagNumbers, bagText, boardCounts, boardProductRows, cardLineText, cardPreview, boardResidentCards, formatDeadline,
-  formatShortTime, groupRowsByCategory, lateOrders, pageOf, perMemberText, pickBoardVisits, qtyText, visitChipText, visitPlace,
+  formatShortTime, groupRowsByCategory, lateOrders, nameWithSpec, pageOf, perMemberText, pickBoardVisits, qtyText, splitUnit, unitSpec, visitChipText, visitPlace,
 } from './marketBoard';
 
 const st = (code, label = code) => ({ code, label });
@@ -277,4 +277,22 @@ describe('orderTimesSummary — 카드 주문 시각 한 줄', () => {
     expect(orderTimesSummary(['11/02 14:53', '11/02 15:34', '11/02 17:05', '11/03 23:33'])).toBe('11/02 14:53 ~ 11/03 23:33');
   });
   it('비어 있으면 빈 글자', () => { expect(orderTimesSummary([])).toBe(''); });
+});
+
+describe('수량·단위 나눔 (11/21)', () => {
+  it('「규격 / 세는 단위」는 세는 단위만 수량에 붙이고, 규격은 따로', () => {
+    // 11/21 8002: 우유 6 + 「1000mL 1팩 / 팩」 이 「61000mL 1팩 / 팩」으로 보였다
+    expect(qtyText(6, '1000mL 1팩 / 팩')).toBe('6팩');
+    expect(unitSpec('1000mL 1팩 / 팩')).toBe('1000mL 1팩');
+    expect(qtyText(2, '300g 1모 / 모')).toBe('2모');
+    expect(nameWithSpec('두부', '300g 1모 / 모')).toBe('두부(300g 1모)');
+  });
+  it('짧은 단위는 지금처럼, 없으면 숫자만, 「/」 없는 긴 글은 규격으로만', () => {
+    expect(qtyText(2, '판')).toBe('2판');
+    expect(qtyText(1, '포대')).toBe('1포대');
+    expect(qtyText(1, null)).toBe('1');
+    expect(splitUnit('300g 1모')).toEqual({ count: '', spec: '300g 1모' });
+    expect(qtyText(2, '300g 1모')).toBe('2');
+    expect(nameWithSpec('계란 15구', '판')).toBe('계란 15구');
+  });
 });

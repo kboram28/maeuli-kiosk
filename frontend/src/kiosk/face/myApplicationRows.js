@@ -18,6 +18,8 @@ function rowFromApi(item, category) {
     category: item?.category || category,
     title: item?.title || '',
     statusLabel: item?.status?.label || '',
+    // 왜(11/21): 「가장 가까운 일」에서 취소한 신청을 빼려면 글자(label)가 아니라 코드로 가려야 한다.
+    statusCode: String(item?.status?.code || '').toUpperCase(),
     referenceDate: item?.reference_date || '',
     createdAt: item?.created_at || '',
   };
@@ -194,6 +196,9 @@ export function nearestUpcoming(rows, today) {
   for (const row of rows || []) {
     const ref = String(row?.referenceDate || '').slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(ref) || ref < day) continue;
+    // 왜(11/21 A안): 지원 취소한 일이 「가장 가까운 일」로 크게 뜨면 그날 가야 하는 줄 안다.
+    // 취소한 줄은 아래 목록에 「지원 취소」 칩으로 남기고, 위 칸에서는 건너뛴다.
+    if (row?.statusCode === 'CANCELLED') continue;
     if (!best || ref < bestDay) {
       best = row;
       bestDay = ref;

@@ -688,3 +688,6 @@ button.adm-vf__radio { flex-direction: row; align-items: center; gap: 14px; }
   .adm-vf__th { display: none; }
   .adm-vf__td-name { line-height: 1.4; }
 }
+
+/* 11/21 수량·단위 나눔 — 규격은 품목 이름 옆에 작은 회색 글자(수량 칸은 「6팩」만) · Figma [시안 11/21] 3532:3627 */
+.adm-mb-spec { margin-left: 6px; font-size: 0.8em; font-weight: 400; color: #6b7278; }

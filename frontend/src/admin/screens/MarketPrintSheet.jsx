@@ -14,7 +14,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { Fragment } from 'react';
 import {
-  bagText, cardLineText, formatPrintedAt, groupRowsByCategory, perMemberText, qtyText, shortDate, visitPlace,
+  bagText, cardLineText, formatPrintedAt, groupRowsByCategory, nameWithSpec, perMemberText, qtyText, shortDate, visitPlace,
 } from '../marketBoard';
 import { martDisplayName } from '../adminFormat';
 
@@ -72,7 +72,7 @@ export default function MarketPrintSheet({ visit, rows, cards, counts, movedOut,
               {g.rows.map((r) => (
                 <tr key={r.key} className={r.allSoldOut ? 'is-soldout' : undefined}>
                   <td className="is-center"><CheckBox /></td>
-                  <td><strong>{r.name}</strong></td>
+                  <td><strong>{nameWithSpec(r.name, r.unit)}</strong></td>
                   <td className="is-right"><strong>{r.allSoldOut ? '품절' : qtyText(r.quantity, r.unit)}</strong></td>
                   <td>
                     {r.perMember.map((m) => perMemberText(m)).join(' · ')}

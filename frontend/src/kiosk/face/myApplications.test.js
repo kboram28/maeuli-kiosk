@@ -110,4 +110,15 @@ describe('내 신청 내역 줄', () => {
     expect(nearestUpcoming(rows, '2026-10-16')?.category).toBe('MARKET');
     expect(nearestUpcoming(rows, '2026-10-21')).toBeNull();
   });
+
+  it('지원 취소한 신청은 가장 가까운 일에서 건너뛴다 (11/21 A안)', () => {
+    // 11/21 8002: 11/23 풀 뽑기(지원 취소)가 위 칸에 떠서 그날 가야 하는 줄 알 수 있었다
+    const rows = rowsFromApplications({ pumasi: [
+      { item_id: 'a1', title: '풀 뽑기', status: { code: 'CANCELLED', label: '지원 취소' }, reference_date: '2026-11-23', created_at: '2026-11-18T00:00:00' },
+      { item_id: 'a2', title: '의자 정리', status: { code: 'APPLIED', label: '지원 완료' }, reference_date: '2026-11-24', created_at: '2026-11-17T00:00:00' },
+    ] });
+    expect(rows).toHaveLength(2); // 목록에는 둘 다 남는다
+    expect(nearestUpcoming(rows, '2026-11-21')?.title).toBe('의자 정리');
+    expect(nearestUpcoming(rows.slice(0, 1), '2026-11-21')).toBeNull(); // 취소만 있으면 빈 칸 문구
+  });
 });
