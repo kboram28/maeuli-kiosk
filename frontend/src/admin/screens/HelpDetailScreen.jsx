@@ -95,7 +95,8 @@ export default function HelpDetailScreen({ helpRequestId, query }) {
           <dt>작업일·시간</dt><dd>{when || '—'}</dd>
           <dt>할 일</dt><dd>{row.task}</dd>
           <dt>장소</dt><dd>{row.place}</dd>
-          <dt>준비물</dt><dd>{row.equipment ?? '없음'}</dd>
+          {/* 왜(11/23 Back 회신): 준비물은 null 말고 빈 글자("")로도 온다 → 둘 다 「없음」 (??는 ""를 못 걸러 빈칸이 됐다) */}
+          <dt>준비물</dt><dd>{(row.equipment || '').trim() || '없음'}</dd>
           {row.other_notes ? (<><dt>기타</dt><dd>{row.other_notes}</dd></>) : null}
           <dt>모집한 사람</dt><dd>{row.requester_display_name ?? '—'}</dd>
           <dt>인원</dt><dd>{`${row.applied_count}/${row.headcount}명`}</dd>
