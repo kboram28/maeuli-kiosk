@@ -98,7 +98,8 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
   const setView = (v) => {
     if (!current) return;
     // 보기 바꾸기는 기록을 남기지 않고 주소만 바꾼다(뒤로 가기가 보기 전환으로 채워지지 않게)
-    navigate(`/admin/market/visits/${current.visit_id}${v === 'resident' ? '?view=resident' : ''}`, { replace: true });
+    // [로그] 11/23 사람이 [품목별]/[주민별]을 누른 것이라 method 는 button (replace 라도 redirect 아님)
+    navigate(`/admin/market/visits/${current.visit_id}${v === 'resident' ? '?view=resident' : ''}`, { replace: true, method: 'button' });
   };
 
   // ── 불러오기 상태 ──
@@ -231,8 +232,8 @@ export default function MarketBoardScreen({ visitId = null, view: viewParam }) {
 
         {/* (7) 보기 · 찾기 */}
         <div className="adm-mb-row">
-          <Choice on={view === 'item'} onClick={() => setView('item')}>품목별 가져올 물건</Choice>
-          <Choice on={view === 'resident'} onClick={() => setView('resident')}>주민별 꾸러미</Choice>
+          <Choice on={view === 'item'} dataLog="MB-01_품목별보기_버튼" onClick={() => setView('item')}>품목별 가져올 물건</Choice>{/* [로그] 11/23 */}
+          <Choice on={view === 'resident'} dataLog="MB-01_주민별꾸러미_버튼" onClick={() => setView('resident')}>주민별 꾸러미</Choice>
           <span className="adm-grow" />
           <label className="adm-mb-search">
             <span aria-hidden="true">⌕</span>

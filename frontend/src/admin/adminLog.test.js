@@ -49,11 +49,15 @@ describe('관리자 화면 이동·API 로그', () => {
     installScreenLog(() => adminScreenFromUrl(), { extraEvents: ['admin-route'] });
     navigate('/admin/market', { replace: true });         // 로그인 뒤 첫 화면 → redirect
     navigate('/admin/market/visits/3?view=resident');      // [주민별] → button
+    navigate('/admin/market/visits/3', { replace: true, method: 'button' });  // 11/23 [품목별] 보기 바꾸기 — replace 라도 button
     const flat = JSON.stringify(_peekQueue());
     expect(flat).toContain('"to":"MB-01"');
     expect(flat).toContain('"method":"redirect"');
     expect(flat).toContain('"to":"MB-02"');
     expect(flat).toContain('"method":"button"');
+    // 11/23: 마지막 이동(MB-02 → MB-01, replace + method button)은 redirect 가 아니라 button
+    const moves = _peekQueue().filter((l) => l.type === 'screen');
+    expect(moves.at(-1)).toMatchObject({ from: 'MB-02', to: 'MB-01', method: 'button' });
   });
 
   it('관리자 API 는 X-Request-Id 를 붙이고, 보낸 내용(비밀번호)은 로그에 안 남긴다', async () => {
