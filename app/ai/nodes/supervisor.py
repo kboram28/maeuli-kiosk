@@ -16,6 +16,7 @@ from app.ai.services.notice_service import notice_on_screen, source_on_screen, w
 from app.ai.nodes.kiosk_control import is_paged_screen  # [AI 추가] 261110 페이지가 있는 화면인지
 from app.ai.nodes.face_enroll import FACE_ENROLL_ACTIONS, FACE_OFFER_WAITING, is_face_offer_screen  # [AI 추가] 261117 얼굴 등록 제안 (A-04F)
 from app.ai.nodes.fast_words import fast_text  # [AI 추가] 261120 재질문 표현 비교
+from app.ai.nodes.pumasi import APPLY_CONFIRM_SCREEN, apply_confirm_from_screen  # [AI 추가] 261124 화면으로 기다리는 질문 알아보기 (E-08)
 
 
 # # 에이전트 감독관 # #
@@ -167,7 +168,7 @@ WAITING_ACTIONS = {
     # # 품앗이 # #
     # 품앗이 지원
     "pumasi_apply_selection": "품앗이 지원: 지원할 품앗이를 고르는 중",  # [AI 수정] 261019 PUMASI_APPLY_LIST -> pumasi_apply_selection
-    "pumasi_apply_confirm": "품앗이 지원: '이 품앗이에 지원하시겠어요?'에 대한 답을 기다리는 중 (\"됐어\", \"아니\"는 지원하지 않겠다는 답)",
+    "pumasi_apply_confirm": "품앗이 지원: '이 품앗이에 지원하시겠어요?'에 대한 답을 기다리는 중 (\"됐어\", \"아니\"는 지원하지 않겠다는 답, \"다시\", \"딴 거 볼래\"는 다른 품앗이를 보겠다는 답, 못 들었다·다시 말해 달라는 말도 이 질문에 대한 답)",  # [AI 수정] 261124 다시 보기·재질문도 이 질문의 답
     "pumasi_apply_conflict_confirm": "품앗이 지원: 같은 시간대에 겹치는 두 품앗이 중 어느 것에 참여할지 답을 기다리는 중",
     # 품앗이 모집 등록
     "PUMASI_REQUEST_COLLECTING": "품앗이 모집 등록: 날짜·시간·장소·할 일 등 모집 내용을 묻고 답을 기다리는 중 (\"됐어\", \"필요없겠다\"는 모집을 그만둔다는 답)",  # pumasi_request_collecting 으로(소문자로) 교체 제안 
@@ -337,7 +338,32 @@ def guard_waiting_question(state: AppState):  # [AI 수정] 261123 screen_guard_
 def screen_guard_node(state: AppState):
     # [AI 추가] 261123 방금 읽어 준 답(last_spoken)은 그 화면·대상에 있을 동안만 남긴다 (떠났으면 지움 -> 늦은 「뭐라고?」에 옛 답을 읽지 않음)
     drop_spoken = {"last_spoken": None} if state.get("last_spoken") and not spoken_on_screen(state) else {}
-    return {**guard_waiting_question(state), **drop_spoken}
+    return {**guard_waiting_question(state), **question_on_screen(state), **drop_spoken}  # [AI 수정] 261124 화면으로 기다리는 질문 알아보기 추가
+
+# [AI 추가] 261124 PM 요청 ② — 확인 질문 화면은 화면 자체가 질문이다 (E-08 = 「이 품앗이에 지원하시겠어요?」).
+#   버튼으로 들어왔든 음성으로 들어왔든, AI 가 소리로 물은 기록(last_question)이 없어도
+#   요청에 함께 온 화면 정보(screen·record_id)로 「이 대상에 대한 답을 기다리는 중」으로 본다.
+#   [AI 수정] 261124 재질문 말일 때만이 아니라 이 화면의 모든 말을 그 질문의 대답으로 본다
+#     -> 버튼 진입도 음성 진입과 같은 대답 분류(신청 / 다시 보기·거절 / 재질문)를 탄다. 정규식에 없는 재질문도 분류기가 뜻으로 받는다
+#     -> 「응」「신청할게」는 화면의 [신청하기]와 같은 대답이다. 재질문만으로는 신청하지 않는다
+#   - 화면에 들어올 때 자동으로 묻지 않는다 (AI 는 말했을 때만 불린다)
+#   - 음성으로 물은 질문이 아직 유효하면 건드리지 않는다
+#   - 다른 기능 요청(「계란 사고 싶어」)은 supervisor 가 그 기능으로 보낸다 (기능 전환 때 이 상태도 지워진다)
+# 화면 -> 화면 대상 ID 로 「기다리는 질문」 상태를 만드는 함수 (각 기능 노드 파일에 둔다).
+#   만든 상태의 action 은 REPEAT_QUESTION_NODES 와 WAITING_ACTIONS 에 있어야 한다. 새 화면은 여기에 한 줄씩 늘린다 (예: 장터 취소 확인 D-06)
+SCREEN_QUESTIONS = {  # 재질문을 받는 화면
+    APPLY_CONFIRM_SCREEN: apply_confirm_from_screen,  # E-08 품앗이 지원 확인 (pumasi.py)
+}
+def question_on_screen(state: AppState) -> dict:
+    screen = state.get("screen_context") or {}
+    make_question = SCREEN_QUESTIONS.get(screen.get("screen"))
+    record_id = screen.get("record_id")
+    if not make_question or not record_id:
+        return {}
+    if valid_waiting_question(state):  # 음성으로 물은 질문이 그대로 있음 -> 지금처럼
+        return {}
+    print(f"[재질문] {screen.get('screen')} 화면의 대상({record_id})에 대한 질문의 대답으로 본다 (버튼 진입 포함)")
+    return make_question(str(record_id))
 
 # [AI 추가] 261120 재질문 처리 (PM 기준, 첫 적용 FE-F50 품앗이 지원 확인 E-08)
 #   「뭐라고?」「다시 말해 줘」「잘 안 들려」 -> 기다리던 확인 질문을 다시 읽고 새 대답을 받는다.
@@ -346,7 +372,9 @@ def screen_guard_node(state: AppState):
 REPEAT_ASK_RE = re.compile(
     r"(?:아니|어|응|네)?"  # 「어 뭐라고?」 (「네?」 한 단어는 fast_text 뒤 「네」라서 승낙과 구별할 수 없으니 넣지 않는다)
     r"(?:뭐|머|뭐여|뭣이여|뭐시여|뭐라고|머라고|뭐라구|뭐라고요|뭐라구요|뭐라고했어|뭐라고했어요|뭐라고하셨어요|뭐라카노|뭐라고했지"
-    r"|다시|다시요|다시한번|한번더|다시말해줘|다시말해줘요|다시말해주세요|다시한번말해줘|다시한번말해주세요|한번더말해줘|한번더말해주세요"
+    # [AI 수정] 261124 뜻이 여러 개인 말(「다시」「다시요」「다시 한번」「한번 더」 혼자)은 뺀다: E-08 [다시 보기]처럼 다른 품앗이를 보겠다는 뜻일 수 있다
+    #   -> 규칙으로 가로채지 않고 각 질문의 분류기(예: PUMASI_APPLY_CONFIRM_CHOICE 의 repeat)가 뜻으로 판단한다
+    r"|다시말해줘|다시말해줘요|다시말해주세요|다시한번말해줘|다시한번말해주세요|한번더말해줘|한번더말해주세요"
     r"|다시들려줘|다시들려주세요|다시읽어줘|다시읽어주세요"
     r"|잘못들었어|잘못들었어요|잘못들었는데|잘못들었는데요|못들었어|못들었어요|못들었는데|못들었는데요"
     r"|잘안들려|잘안들려요|안들려|안들려요|잘안들리는데|안들리는데|잘안들렸어|안들렸어)"

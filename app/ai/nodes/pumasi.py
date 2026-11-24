@@ -897,9 +897,32 @@ def pumasi_apply_node(state: AppState):
         decision = state.get("pumasi_apply_confirm")
 
         if decision == "confirm":
+            # [AI 추가] 261124 E-08 버튼 진입 뒤 바로 「응」: 모집 ID 만 알고 글 내용이 없다 -> 등록 전에 최신 목록에서 채운다
+            #   (소리로 물은 질문을 거치지 않았으므로 마감·삭제·이미 지원함도 여기서 확인한다)
+            if "task" not in (state.get("selected_pumasi") or {}):
+                latest = latest_apply_target(state)
+                if latest is False:
+                    return {"response": "지금 품앗이 정보를 불러오지 못했어요. 잠시 후 다시 말씀해 주세요."}  # E-08 유지
+                if latest is None or not can_apply_now(latest):
+                    return {
+                        "response": "그 품앗이는 지금 지원할 수 없어요. 화면에서 다시 골라 주세요.",
+                        "action": "pumasi_apply_selection", "selected_pumasi": None, "last_question": None,
+                    }
+                if applied_already(latest):
+                    return {**apply_duplicate_response(latest["help_request_id"]), "selected_pumasi": latest, "last_question": None}
+                state = {**state, "selected_pumasi": latest}
+                print(f"[화면 질문] 버튼 진입 뒤 승낙 -> 최신 목록의 모집({latest['help_request_id']})으로 지원 등록")
+                return {**connect_backend_pumasi_apply_node(state), "selected_pumasi": latest, "last_question": None}
+
             # [백엔드 수정] 261116 — 존재하지 않는 함수명 오타로 NameError 나던 것 고침
             # [AI 수정] 261120 확정했으면 기다리던 질문(last_question)도 끝 (지원 성공·실패·중복 모두)
             return {**connect_backend_pumasi_apply_node(state), "last_question": None}
+
+        # [AI 추가] 261124 재질문(분류기가 뜻으로 알아들음): 같은 확인 질문을 최신 내용으로 다시 읽는다. 신청하지 않고 E-08 유지
+        #   confirm_pumasi_apply_node 는 pumasi_apply_confirm 을 비워 두고 action 을 그대로 두므로 route_after_pumasi_apply -> end
+        if decision == "repeat":
+            print("[재질문] 분류기가 다시 말해 달라는 말로 봄 -> 지원 확인 질문을 다시 읽는다")
+            return confirm_pumasi_apply_node(state)
 
         if decision == "reject":
             return {
@@ -1077,10 +1100,15 @@ def route_after_pumasi_apply(state: AppState):  # (라우팅 함수) 품앗이 �
 
 # 품앗이 지원 최종 확인 단계 [AI 수정] 261008 GPT PumasiApplyConfirmDecision -> Jev
 PUMASI_APPLY_CONFIRM_CHOICE = Choice(
-    instructions="'이 품앗이에 지원하시겠어요?'라는 질문에 대한 사용자 응답을 분류한다.",
+    instructions=(
+        "'이 품앗이에 지원하시겠어요?'라는 질문에 대한 농촌 어르신의 응답을 뜻으로 분류한다. "
+        "화면에는 [신청하기]와 [다시 보기](다른 품앗이 목록 보기) 버튼이 있다. "  # [AI 추가] 261124
+        "'다시'라는 말이 들어 있어도 질문을 못 들었다는 뜻이면 repeat, 다른 품앗이를 보겠다는 뜻이면 reject 이다."
+    ),
     criteria={
         "confirm": "현재 품앗이 지원 내용을 그대로 확정한다. 예: 응, 네, 그래, 할게, 지원해, 좋아, 그렇게 해",
-        "reject": "이 품앗이에 지원하지 않는다. 예: 아니, 안 할래, 다른 거 볼래, 지원하지 않을래, 됐어",
+        "reject": "이 품앗이에 지원하지 않거나 다른 품앗이를 보겠다. 예: 아니, 안 할래, 다른 거 볼래, 딴 거 없어?, 다시 볼래, 다시, 지원하지 않을래, 됐어",  # [AI 수정] 261124 다시 보기 표현
+        "repeat": "질문을 못 들었거나 못 알아들어서 다시 말해 달라고 한다. 예: 뭐라 했노?, 귀가 어두워서 못 들었어, 다시 좀 얘기해 봐, 무슨 말이여?, 한 번 더 말해 봐",  # [AI 추가] 261124 PM 요청 ②: 정규식(REPEAT_ASK_RE)에 없는 표현도 뜻으로 재질문을 알아듣는다. 신청·거절 둘 중 하나로 억지로 나누지 않음
     },
 )
 
@@ -1166,6 +1194,19 @@ def latest_apply_target(state: AppState) -> Optional[dict] | bool:
 
     return by_id.get(shown) or by_id.get(str(selected.get("help_request_id")))
 
+# [AI 추가] 261124 PM 요청 ② — E-08 에 버튼으로 들어와 AI 가 물은 기록이 없어도 화면의 모집 ID 로 「지원할지 답을 기다리는 중」으로 본다
+#   supervisor.SCREEN_QUESTIONS 에서 부른다. 여기서는 모집 ID 만 담는다: 글 내용은 confirm_pumasi_apply 가 최신 목록에서 채우고 last_question 도 다시 적는다
+#   재질문만으로 신청·취소하지 않는다 (confirm_pumasi_apply 는 질문만 만들고 wait -> END)
+APPLY_CONFIRM_SCREEN = "E-08"  # 「지원하시겠어요?」 화면 (app/api/ai.py ACTION_SCREEN_MAP 의 pumasi_apply_confirm)
+def apply_confirm_from_screen(help_request_id: str) -> dict:
+    return {
+        "action": "pumasi_apply_confirm",
+        "pumasi_apply_confirm": None,
+        "selected_pumasi": {"help_request_id": help_request_id},
+        "last_question": {"action": "pumasi_apply_confirm", "screen": APPLY_CONFIRM_SCREEN, "target_id": help_request_id},
+        "active_flow": "pumasi",  # 다음 「응」「아니」도 품앗이 지원 확인의 답으로 (앞 대화가 장터였어도)
+    }
+
 def confirm_pumasi_apply_node(state: AppState):  # 선택한 품앗이 확정 노드 (충돌 없음)
     selected = state.get("selected_pumasi")
 
@@ -1179,6 +1220,8 @@ def confirm_pumasi_apply_node(state: AppState):  # 선택한 품앗이 확정 �
     if state.get("action") == "pumasi_apply_confirm":
         latest = latest_apply_target(state)
         if latest is False:  # 목록을 못 받으면 지난번 글로 묻는다 (확인을 못 했다고 막지 않음. 등록 때 서버가 다시 확인한다)
+            if "task" not in selected:  # [AI 추가] 261124 E-08 버튼 진입이라 아직 글 내용이 없음 (ID 만 앎) -> 물을 내용이 없으니 다시 말해 달라고 한다 (E-08 유지)
+                return {"response": "지금 품앗이 정보를 불러오지 못했어요. 잠시 후 다시 말씀해 주세요."}
             latest = selected
         if latest is None or not can_apply_now(latest):
             return {
@@ -1208,7 +1251,7 @@ def confirm_pumasi_apply_node(state: AppState):  # 선택한 품앗이 확정 �
         # [AI 추가] 261120 재질문에 쓸 질문 스냅샷 (supervisor.waiting_question 이 행동·화면·대상을 대조한다)
         "last_question": {
             "action": "pumasi_apply_confirm",
-            "screen": "E-08",  # pumasi_apply_confirm 화면 (app/api/ai.py ACTION_SCREEN_MAP)
+            "screen": APPLY_CONFIRM_SCREEN,  # pumasi_apply_confirm 화면 (app/api/ai.py ACTION_SCREEN_MAP) [AI 수정] 261124 "E-08" -> 상수
             "target_id": selected["help_request_id"],
             "target_version": selected.get("request_version"),
             "content": {field: selected.get(field) for field in ("work_date", "start_time", "end_time", "time_slot", "place")},
