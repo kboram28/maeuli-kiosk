@@ -60,6 +60,10 @@ export const KNOWN_AI_ACTIONS = [
   'OPEN_VILLAGE_HEAD_NOTICE_LIST', // 이장 공지 목록(C-07)
   'OPEN_WELFARE_NOTICE_LIST', // 복지소식 목록(W-01)
   'SHOW_WELFARE_ANSWER', // 복지 상세(W-02) — 번호로 고른 사업
+  // 왜(11/24 FE-F09): AI a3fda18 — C-02·W-02 에서 「뭐라고?」면 방금 읽은 답을 다시 읽는다. screen null 이라 화면·쪽은 그대로, 소리만.
+  //   기존 처리(screen 없으면 이동 안 함)로 이미 받으므로 새로 만들지 않고 이름만 등록 — 조종 창이 모르는 action 으로 칠하지 않게.
+  //   E-08 「지금 묻는 질문 다시」(기다리는 질문 반복)와는 다른 명령이다.
+  'REPEAT_ANSWER',
   'WELFARE_NOT_IN_LIST', // 복지 목록에 없는 번호 — 화면 이동 없음, 보던 화면·쪽 그대로 안내만 (11/16 FE-F09 A안 · AI 0696d1a 확정)
   'NOTICE_NOT_IN_LIST', // 공지 목록에 없는 번호 — 화면 이동 없음 (11/16 AI 0696d1a)
   'ITEM_NOT_IN_LIST', // 통합 검색(C-08)에 없는 번호 — 공지·복지 공용, 화면 이동 없음 (11/16 FE-F09 (가)안 · AI 0696d1a)
