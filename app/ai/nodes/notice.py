@@ -721,6 +721,11 @@ NO_APPLICATION_RE = re.compile(r"신청\s*없이|신청\s*불필요|별도\s*신
 NOTICE_FIELD_ANSWER_MAX_LEN = 250  # 이보다 긴 값은 기사 문장 조각인 경우가 많아서 줄인다  # [AI 수정] 261007
 # 공지의 특정 항목(마감일, 신청 방법 등)을 물었을 때, 그 항목 값을 "제목 + 항목명: 값" 형태의 답변으로 만든다. 답할 값이 없으면 None을 돌려준다.
 def notice_field_answer(notice: dict, field: str) -> Optional[str]:  # [AI 수정] 261007
+    # [AI 추가] 261124 문의처는 값을 그대로 읽지 않는다: contact 칸은 「영암군 문의」나 기사 문장처럼 자유 글이라
+    #   RAG LLM 이 「문의처는 ○○이에요」로 풀어 말하고, 기관·번호가 없으면 「담당자 확인이 필요해요」라고 말한다 (RAG_SYSTEM)
+    if field == "contact":
+        return None
+    
     value = str(notice.get(field) or "").strip()
 
     # 신청 마감일이 없어도 신청 방법에 "신청 없이" 처럼 적혀 있으면 그대로 답한다
