@@ -244,7 +244,8 @@ export default function MyMarketDetail({ row, backRef, onClose, onChanged }) {
             </div>
             <div className="market-cart-sum">
               <div className="market-cart-sum-left">
-                <AccessibleText className="market-cart-sum-count">{`물건 ${model.summary.kinds}가지 · 총 ${model.summary.count}개`}</AccessibleText>
+                {/* 왜(11/24): 장바구니와 같이 가짓수만 — 계란 「판」과 「개」가 섞이지 않게 */}
+                <AccessibleText className="market-cart-sum-count">{`물건 ${model.summary.kinds}가지`}</AccessibleText>
                 <AccessibleText className="market-cart-sum-pay">결제는 받을 때 해요</AccessibleText>
               </div>
               <div className="market-cart-sum-right">

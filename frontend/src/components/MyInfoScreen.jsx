@@ -21,6 +21,7 @@ import HelpPress from './HelpPress';
 import MyMarketDetail from './MyMarketDetail';
 import MyPumasiDetail from './MyPumasiDetail';
 import PhotoShell from './PhotoShell';
+import { qtyText } from '../marketCart'; // 왜(11/24): 계란은 「1판」
 
 // A-09 내 정보. 화면 번호는 하나고, 안쪽 패널만 바꾼다. (S-35 1382:8379)
 // hub → edit(S-35n) → editList(S-35p) → profile(S-35q) · help(S-35t)
@@ -113,7 +114,7 @@ function interestSavedLabel(savedAt) {
 }
 
 function lineAmount(line) {
-  const qty = line.quantity != null ? `${line.quantity}개` : '';
+  const qty = line.quantity != null ? qtyText(line.name, line.quantity) : '';
   return [line.unit, qty].filter(Boolean).join(' · ');
 }
 
