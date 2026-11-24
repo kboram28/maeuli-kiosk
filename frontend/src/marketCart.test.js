@@ -10,7 +10,7 @@ vi.hoisted(() => {
   globalThis.window = { sessionStorage: storage, localStorage: storage };
 });
 
-import { applyServerCart, cartAfterOrder, cartLines, catalogTitle, catalogUnitPrice, hiddenCartItemIds, isCatalogEmpty } from './marketCart';
+import { applyServerCart, cartAfterOrder, cartLines, catalogTitle, catalogUnitPrice, countUnitOf, hiddenCartItemIds, isCatalogEmpty, qtyText } from './marketCart';
 
 describe('isCatalogEmpty', () => {
   it('빈 배열은 비어 있다', () => {
@@ -137,3 +137,25 @@ describe('catalogUnitPrice — 화면 단가는 서버 값만', () => {
     expect(lines[0].amount).toBe(17000);
   });
 });
+
+// 11/24 PM·FE 결정 — 계란은 「판」으로 주문한다. 다른 물건은 「개」 그대로
+describe('수량 세는 말 (countUnitOf · qtyText)', () => {
+  it('계란은 이름·이름표 제목·상품 줄 어느 것으로 물어도 「판」', () => {
+    expect(countUnitOf('계란')).toBe('판');
+    expect(countUnitOf('계란 15구')).toBe('판');
+    expect(countUnitOf({ product_name: '계란' })).toBe('판');
+    expect(qtyText('계란', 1)).toBe('1판');
+  });
+
+  it('이름표에 세는 말이 없는 물건·모르는 물건은 「개」', () => {
+    expect(countUnitOf('두부')).toBe('개');
+    expect(countUnitOf('대파 1단')).toBe('개');
+    expect(qtyText({ product_name: '우유' }, 2)).toBe('2개');
+    expect(qtyText('', 3)).toBe('3개');
+  });
+
+  it('수량이 숫자가 아니면 0', () => {
+    expect(qtyText('계란', undefined)).toBe('0판');
+  });
+});
+

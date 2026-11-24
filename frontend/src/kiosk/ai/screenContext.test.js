@@ -19,7 +19,7 @@ vi.hoisted(() => {
   };
 });
 
-import { NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSession';
+import { HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSession';
 import { clearDetailPages, clearVisibleList, currentScreenContext, setDetailPages, setVisibleList } from './screenContext';
 
 const emptyList = { visibleIds: null, page: null, pageCount: null };
@@ -73,6 +73,25 @@ describe('AI 에 보내는 지금 화면', () => {
 
   it('복지 상세(W-02)는 사업 ID 를 보낸다', () => {
     expect(currentScreenContext('W-02')).toEqual({ screen: 'W-02', focusRecordId: 'w-5', focusVersionNo: null, ...emptyList });
+  });
+
+  // 11/24 E-08 버튼 진입 재질문 — 품앗이 상세·지원 확인은 모집 글 ID 를 보낸다
+  it('품앗이 상세(E-07)·지원 확인(E-08)은 모집 글 ID(help_request_id)를 보낸다', () => {
+    window.sessionStorage.setItem(HELP_ID_KEY, 'HR006');
+    for (const screen of ['E-07', 'E-08']) {
+      expect(currentScreenContext(screen)).toEqual({ screen, focusRecordId: 'HR006', focusVersionNo: null, ...emptyList });
+    }
+  });
+
+  it('E-07·E-08 이어도 모집 글 ID 가 없으면 화면 코드만', () => {
+    expect(currentScreenContext('E-08')).toEqual({ screen: 'E-08', focusRecordId: null, focusVersionNo: null, ...emptyList });
+  });
+
+  it('모집 글 ID 는 품앗이 목록(E-06)·다른 화면에는 싣지 않는다', () => {
+    window.sessionStorage.setItem(HELP_ID_KEY, 'HR006');
+    expect(currentScreenContext('E-06').focusRecordId).toBe(null);
+    expect(currentScreenContext('E-09').focusRecordId).toBe(null);
+    expect(currentScreenContext('C-06').focusRecordId).toBe(null);
   });
 
   it('다른 화면(품앗이·공동구매)은 화면 코드만', () => {

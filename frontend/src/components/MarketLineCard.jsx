@@ -1,5 +1,5 @@
 import AccessibleText from '../AccessibleText';
-import { formatWon } from '../marketCart';
+import { countUnitOf, formatWon, qtyText } from '../marketCart';
 import { canEditLine, lineAmount, stepDown, stepUp } from '../kiosk/market/marketLine';
 import usePressFeedback from '../usePressFeedback';
 
@@ -23,11 +23,11 @@ function BigRemove({ label, disabled, onActivate }) {
 }
 
 // 왜: 수량 1개면 개당과 줄 합계가 같아서 금액을 한 번만 적는다.
-function bigPriceLine({ unitPrice, quantity, soldOut, amount }) {
+function bigPriceLine({ name, unitPrice, quantity, soldOut, amount }) {
   if (soldOut) return '품절';
   if (unitPrice == null || amount == null) return '가격 미정';
   if (Number(quantity) <= 1) return formatWon(amount);
-  return `${formatWon(unitPrice)} × ${quantity}개 = ${formatWon(amount)}`;
+  return `${formatWon(unitPrice)} × ${qtyText(name, quantity)} = ${formatWon(amount)}`; // 왜(11/24): 계란은 「판」
 }
 
 function StepButton({ label, ariaLabel, disabled, onActivate }) {
@@ -89,7 +89,7 @@ export default function MarketLineCard({
         )}
         <div className="market-cart-meta">
           <AccessibleText as="span" className="market-cart-unit">
-            {big ? bigPriceLine({ unitPrice, quantity, soldOut, amount }) : (unitPrice == null ? '가격 미정' : `개당 ${formatWon(unitPrice)}`)}
+            {big ? bigPriceLine({ name, unitPrice, quantity, soldOut, amount }) : (unitPrice == null ? '가격 미정' : `${countUnitOf(name)}당 ${formatWon(unitPrice)}`)}
           </AccessibleText>
           {!big && statusLabel ? <span className="market-cart-status">{statusLabel}</span> : null}
         </div>
@@ -101,7 +101,7 @@ export default function MarketLineCard({
           <StepButton label="+" ariaLabel="수량 늘리기" disabled={busy || quantity >= max} onActivate={() => onChange(stepUp(quantity, max))} />
         </div>
       ) : (
-        <AccessibleText className="market-cart-fixed">{`${quantity}개`}</AccessibleText>
+        <AccessibleText className="market-cart-fixed">{qtyText(name, quantity)}</AccessibleText>
       )}
       {/* 왜: big 은 가격 줄에 합계가 들어가서 오른쪽 금액 칸을 그리지 않는다 */}
       {big ? null : <AccessibleText className="market-cart-amount">{soldOut ? '품절' : (amount == null ? '—' : formatWon(amount))}</AccessibleText>}

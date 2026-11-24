@@ -2,8 +2,9 @@
 // 왜: AI 가 화면을 모르면 지자체 공지(C-06)를 보다가 이장 공지(C-07)로 넘어가도 「첫 번째 거」를 지자체 목록에서 센다.
 //     터치로 화면을 바꿨거나 「뒤로 가」를 프론트가 먼저 처리한 경우에도 AI 가 기다리던 질문을 지울 수 있게 매번 보낸다.
 // BE 요청 필드(app/api/ai.py ChatRequest, 10/29~): screen · focus_record_id · focus_version_no
+//   focus_record_id = 공지 ID(C-02~C-05) · 복지 사업 ID(W-02) · 품앗이 모집 ID(E-07·E-08, 11/24)
 //   · visible_ids · page · page_count (11/10 AI 요청)
-import { NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSession';
+import { HELP_ID_KEY, NOTICE_ID_KEY, NOTICE_VERSION_KEY, WELFARE_ID_KEY } from '../../kioskSession';
 import { getScreenFromUrl } from '../../screenFlow';
 
 // 쪽 넘기기 목록 화면. 나중에 장터·품앗이를 여기에 더한다.
@@ -61,6 +62,11 @@ export function clearAiScreenCode(screen) {
 export const NOTICE_FOCUS_SCREENS = ['C-02', 'C-03', 'C-04', 'C-05'];
 // 복지 사업 하나를 띄우는 화면
 const WELFARE_FOCUS_SCREEN = 'W-02';
+// 품앗이 모집 글 하나를 띄우는 화면 — 상세(E-07)·지원 확인(E-08)
+// 왜(11/24 E-08 버튼 진입 재질문): 버튼으로 E-08 을 열면 AI 는 무엇을 물었는지 몰라 「뭐라고?」에 「먼저 메뉴를 골라 주세요」라고 했다.
+//   어느 모집 글인지(help_request_id)를 보내야 AI(pumasi.py latest_apply_target 의 record_id)가 그 글로 확인 질문을 만들 수 있다.
+//   HELP_ID_KEY 는 터치(카드 누름)와 말(pumasi_apply_confirm) 둘 다 화면에 띄운 글로 적으므로 화면과 어긋나지 않는다.
+export const HELP_FOCUS_SCREENS = ['E-07', 'E-08'];
 
 /** sessionStorage 값 읽기. 비었으면 null */
 function stored(key) {
@@ -94,6 +100,8 @@ export function currentScreenContext(screen = getScreenFromUrl()) {
     context.focusVersionNo = Number.isInteger(version) && version > 0 ? version : null;
   } else if (screen === WELFARE_FOCUS_SCREEN) {
     context.focusRecordId = stored(WELFARE_ID_KEY); // 복지 상세는 사업 ID
+  } else if (HELP_FOCUS_SCREENS.includes(screen)) {
+    context.focusRecordId = stored(HELP_ID_KEY); // 품앗이 상세·지원 확인은 모집 글 ID (버전은 보내지 않음 — AI 가 목록을 다시 받아 확인)
   }
   // 쪽 넘기기 목록이고, 등록된 화면과 지금 화면이 같고, 이번 쪽에 항목이 있을 때만.
   // 떠나기 전에 말이 들어와도 옛 목록을 보내지 않는다.

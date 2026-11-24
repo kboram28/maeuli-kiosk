@@ -28,6 +28,8 @@ import {
   catalogUnitPrice,
   historyProductName,
   historyUnitLabel,
+  countUnitOf,
+  qtyText,
   readMarketCart,
   saveMarketCart,
   withVisit,
@@ -368,7 +370,7 @@ function HistoryView({ slot, tab, error, groups, today, visitList, page, onPage,
             {view.items.map((row) => (
               <div className={`mr-row${row.soldOut ? ' is-soldout' : ''}`} key={row.key}>
                 <AccessibleText as="span" className="mr-row-name">{slotRowName(row)}</AccessibleText>
-                <AccessibleText as="span" className="mr-row-qty">{`${Number(row.quantity) || 0}개`}</AccessibleText>
+                <AccessibleText as="span" className="mr-row-qty">{qtyText(historyItemName(row), row.quantity)}</AccessibleText>{/* 왜(11/24): 계란은 「판」 */}
                 <AccessibleText as="span" className="mr-row-won">{slotRowWon(row)}</AccessibleText>
               </div>
             ))}
@@ -461,7 +463,7 @@ function OrderEditPopup({ slot, groups, today, visitList, onSave, onClose, onAdd
     if (thenAdd) onAddMore(); else onClose();
   };
   const changeLines = changes.map(({ row, next }) => (
-    next === 0 ? `${slotRowName(row)} 빼기` : `${slotRowName(row)} ${Number(row.quantity) || 0}개 → ${next}개`
+    next === 0 ? `${slotRowName(row)} 빼기` : `${slotRowName(row)} ${qtyText(historyItemName(row), row.quantity)} → ${qtyText(historyItemName(row), next)}`
   ));
   return (
     <>
@@ -478,7 +480,7 @@ function OrderEditPopup({ slot, groups, today, visitList, onSave, onClose, onAdd
               <span className="me-row-text">
                 <AccessibleText as="span" className="me-row-name">{slotRowName(row)}</AccessibleText>
                 {gone ? <AccessibleText as="span" className="me-row-sub">뺄 물건</AccessibleText> : null}
-                {changed ? <AccessibleText as="span" className="me-row-sub">{`처음 ${Number(row.quantity) || 0}개`}</AccessibleText> : null}
+                {changed ? <AccessibleText as="span" className="me-row-sub">{`처음 ${qtyText(historyItemName(row), row.quantity)}`}</AccessibleText> : null}
                 {!gone && !changed && nameCount.get(slotRowName(row)) > 1 ? (
                   <AccessibleText as="span" className="me-row-sub is-status">{row.status?.label || '요청 접수'}</AccessibleText>
                 ) : null}
@@ -497,7 +499,7 @@ function OrderEditPopup({ slot, groups, today, visitList, onSave, onClose, onAdd
                   <HelpPress className="me-x" label="X" onActivate={() => markRemoved(row)} />
                 </>
               ) : (
-                <AccessibleText as="span" className="me-count is-fixed">{`${qty}개`}</AccessibleText>
+                <AccessibleText as="span" className="me-count is-fixed">{qtyText(historyItemName(row), qty)}</AccessibleText>
               )}
             </div>
           );
@@ -2042,7 +2044,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     ? `${dateWithWeekday((serverReceipt || receipt).visitDate)} 방문 때 받아요`
     : '';
   // 주문 확인·접수·품목 취소 팝업의 제목과 안내만 읽는다. 목록 전체는 읽지 않는다.
-  const cartPieces = lines.reduce((sum, line) => sum + line.quantity, 0);
+  // 왜(11/24): 「총 N개」 합계를 뺐다 — 계란 「판」과 다른 물건 「개」를 한 숫자로 더하지 않는다(cartPieces 삭제)
   const cartView = pageWindow(lines, cartPage, CART_PAGE_SIZE);
   // 신청 확인도 스크롤 없이, 장바구니와 같이 한 쪽에 4줄만 보여 준다.
   const confirmView = pageWindow(lines, confirmPage, CART_PAGE_SIZE);
@@ -2286,7 +2288,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 ) : null}
                 <div className="market-cart-sum">
                   <div className="market-cart-sum-left">
-                    <AccessibleText className="market-cart-sum-count">{`물건 ${lines.length}가지 · 총 ${cartPieces}개`}</AccessibleText>
+                    {/* 왜(11/24 PM·FE 결정): 계란 「판」과 다른 물건 「개」가 섞여 「총 N개」를 뺐다 — 가짓수만 */}
+                    <AccessibleText className="market-cart-sum-count">{`물건 ${lines.length}가지`}</AccessibleText>
                     <AccessibleText className="market-cart-sum-pay">결제는 받을 때 해요</AccessibleText>
                   </div>
                   <div className="market-cart-sum-right">
@@ -2373,10 +2376,10 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                         <AccessibleText as="span" className="market-order-name">{catalogTitle(line.product)}</AccessibleText>
                         {/* 왜: 1개면 오른쪽 금액과 같은 값이 두 번 보여 개당 줄을 뺀다 */}
                         {line.quantity >= 2 && line.unit != null ? (
-                          <AccessibleText as="span" className="market-order-each">{`개당 ${formatWon(line.unit)}`}</AccessibleText>
+                          <AccessibleText as="span" className="market-order-each">{`${countUnitOf(line.product)}당 ${formatWon(line.unit)}`}</AccessibleText>
                         ) : null}
                       </div>
-                      <AccessibleText as="span" className="market-order-qty">{`${line.quantity}개`}</AccessibleText>
+                      <AccessibleText as="span" className="market-order-qty">{qtyText(line.product, line.quantity)}</AccessibleText>
                       <AccessibleText as="span" className="market-order-won">{formatWon(line.amount)}</AccessibleText>
                     </div>
                   ))}
@@ -2397,7 +2400,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 {error ? <AccessibleText className="market-order-error">{error}</AccessibleText> : null}
                 <div className="market-order-total">
                   <div className="market-order-total-left">
-                    <AccessibleText as="span" className="market-order-total-count">{`물건 ${lines.length}가지 · 총 ${cartPieces}개`}</AccessibleText>
+                    {/* 왜(11/24): 장바구니와 같이 가짓수만 */}
+                    <AccessibleText as="span" className="market-order-total-count">{`물건 ${lines.length}가지`}</AccessibleText>
                     <AccessibleText as="span" className="market-order-total-pay">결제는 받을 때 마트에서 해요</AccessibleText>
                   </div>
                   <div className="market-order-total-right">

@@ -82,7 +82,8 @@ export function applyServerCart(cart, data, extraOn = MARKET_EXTRA_ON) {
       const label = String(item?.requested_name || '').trim();
       const qty = Number(item?.quantity) || 0;
       if (label) memoName = label;
-      memo = qty > 0 && !label.includes(`${qty}개`) ? `${qty}개` : '';
+      // 왜(11/24): 별도 물품 메모도 세는 말을 이름표에 맞춘다(이름표에 없는 물건은 「개」 그대로)
+      memo = qty > 0 && !label.includes(qtyText(label, qty)) ? qtyText(label, qty) : '';
       return;
     }
     qtys[item.product_id] = Number(item.quantity) || 0;
@@ -126,7 +127,8 @@ export function productTitle(product) {
 
 // 카탈로그 문구는 신청내역 상품+단위와 같다. 쌀 10kg, 돼지고기 600g, 양파 1kg.
 const PRODUCT_LABELS = {
-  계란: { title: '계란 15구', name: '계란', unit: '15구' }, // 왜(11/11): 가격(7,250)은 지움 — 주문은 서버 단가로 저장되니 화면도 서버 단가만 쓴다
+  // 왜(11/24 PM·FE 결정): 계란은 「판」으로 주문한다(AI도 「몇 판 주문하시겠어요?」). 주민 화면 수량도 「1판」 — countUnit 이 없으면 「개」
+  계란: { title: '계란 15구', name: '계란', unit: '15구', countUnit: '판' }, // 왜(11/11): 가격(7,250)은 지움 — 주문은 서버 단가로 저장되니 화면도 서버 단가만 쓴다
   두부: { title: '두부 1모', name: '두부', unit: '1모' },
   우유: { title: '우유 1L 팩', name: '우유', unit: '1L 팩' },
   봉지라면: { title: '신라면', name: '신라면', unit: '' },
@@ -158,6 +160,20 @@ export function productLabel(source) {
   if (!name) return null;
   if (PRODUCT_LABELS[name]) return PRODUCT_LABELS[name];
   return Object.values(PRODUCT_LABELS).find((label) => label.title === name || label.name === name) || null;
+}
+
+/**
+ * 수량을 세는 말. 이름표에 countUnit 이 있으면 그 말(계란 → 「판」), 없으면 「개」.
+ * 왜(11/24): 주민 화면이 모든 물건을 「개」로 박아 써서, 「계란 몇 판」으로 묻는 AI 말과 화면(「1개」)이 어긋났다.
+ * @param {string|object} source 상품 이름(「계란」·「계란 15구」) 또는 상품·주문 줄
+ */
+export function countUnitOf(source) {
+  return productLabel(source)?.countUnit || '개';
+}
+
+/** 수량 + 세는 말 — 「1판」·「2개」 */
+export function qtyText(source, quantity) {
+  return `${Number(quantity) || 0}${countUnitOf(source)}`;
 }
 
 export function catalogTitle(product) {
