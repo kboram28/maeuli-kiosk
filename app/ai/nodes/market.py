@@ -411,10 +411,11 @@ def has_open_market_visit(session_token: str | None) -> bool:  # [AI 추가] 261
     codes = [(v.get("status") or {}).get("code") for v in visits]
     return any(code in ("OPEN", None) for code in codes)
 
-def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem], products: list[dict], cart_lines: list[dict]) -> tuple[list[dict], list[str], bool]:
-    # 말한 상품을 장바구니에 바로 반영한다. (수량을 모르는 상품, 안내할 문제, 방문 일정이 닫혀 못 담았는지) 를 돌려준다.  # [AI 수정] 261115 세 번째 값
-    pending = list((state.get("market_items_on_hold") or {}).get("items") or [])
-    problems = []
+def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem], products: list[dict], cart_lines: list[dict]) -> tuple[list[dict], list[str], bool, list[str]]:
+    # 말한 상품을 장바구니에 바로 반영한다. (수량을 모르는 상품, 안내할 문제, 방문 일정이 닫혀 못 담았는지, 뺀 상품 이름) 를 돌려준다.  # [AI 수정] 261115 세 번째 값 [AI 수정] 261123 네 번째 값
+    pending = list((state.get("market_items_on_hold") or {}).get("items") or [])  # 수량을 아직 몰라 담지 못하고 기다리는 상품 목록 ({"product", "quantity": None})
+    problems = []  # 사용자에게 알릴 문제 목록 (장터에 없는 상품, 어느 상품인지 다시 묻는 말, 담기·빼기 실패)
+    removed_from_cart = []  # [AI 추가] 261123 장바구니에서 뺀 상품 목록 (「휴지를 뺐어요」라고 말하기 위해)
 
     for item in extracted:
         product = _find_product(products, item.product)
@@ -438,6 +439,8 @@ def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem], prod
                 result = delete_market_cart_item(line["cart_item_id"], state.get("session_token"))
                 if result.get("success") is False:
                     problems.append(result.get("user_message", f"{name}을 빼지 못했어요."))
+                else:
+                    removed_from_cart.append(name)  # [AI 추가] 261123
             continue
 
         # 수량을 말하지 않았으면 담지 않고 물어본다 (이미 담긴 상품은 그대로 둔다)
@@ -461,10 +464,13 @@ def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem], prod
 
         if result.get("success") is False:
             if result.get("error_code") in MARKET_VISIT_CLOSED_CODES:  # [AI 추가] 261115 다른 상품도 똑같이 막히므로 더 담아 보지 않는다
-                return pending, problems, True
+                return pending, problems, True, removed_from_cart
             problems.append(result.get("user_message", f"{name}을 장바구니에 담지 못했어요."))
 
-    return pending, problems, False  # [AI 수정] 261115
+    return pending, problems, False, removed_from_cart  # [AI 수정] 261115 [AI 수정] 261123 removed_from_cart
+
+def market_removed_text(removed: list[str]) -> str:  # [AI 추가] 261123 ["휴지", "두부"] -> "휴지, 두부를 뺐어요." (뺀 것이 없으면 그냥 빈칸 "")
+    return f"{_with_object(', '.join(removed))} 뺐어요." if removed else ""
 
 # 상품 검색 [AI 추가] 260929
 class MarketProductFilter(BaseModel):
@@ -762,7 +768,7 @@ def collect_market_order(  # [AI 수정] 260930, 261007
         }
 
     # 상품과 수량이 정해진 것은 바로 장바구니에 담는다 [AI 수정] 260929
-    pending, problems, visit_closed = apply_to_market_cart(state, result.items, products, cart["lines"])  # [AI 수정] 261115 visit_closed
+    pending, problems, visit_closed, removed = apply_to_market_cart(state, result.items, products, cart["lines"])  # [AI 수정] 261115 visit_closed [AI 수정] 261123 removed
 
     # 첫마디에 바로 담은 경우 주문 흐름을 연다 [AI 추가] 260930
     # [AI 수정] 261115 market_opened: 이번 턴에 공동구매를 막 열었다는 표시. 화면이 정해지지 않은 답(수량 묻기 등)이면 ai.py 가 D-01 로 보낸다 (FE 요청 261109 1번)
@@ -779,13 +785,17 @@ def collect_market_order(  # [AI 수정] 260930, 261007
             "market_items_on_hold": {"items": pending},
             "market_order_phase": "awaiting_product",
             "action": "market_order_missing_info",
-            "response": "\n".join(problems + ([] if problems[-1].endswith("?") else ["다른 상품을 말씀해 주세요."])),  # [AI 수정] 261008 이미 묻고 있으면 덧붙이지 않는다
+            "response": "\n".join(
+                ([market_removed_text(removed)] if removed else [])  # [AI 추가] 261123 같이 뺀 것이 있으면 먼저 말한다
+                + problems + ([] if problems[-1].endswith("?") else ["다른 상품을 말씀해 주세요."])
+            ),  # [AI 수정] 261008 이미 묻고 있으면 덧붙이지 않는다
         }
 
     return {
         **opened,
         "market_items_on_hold": {"items": pending},  # [AI 수정] 260929
         "market_order_phase": "collecting",
+        "market_removed_items": removed,  # [AI 추가] 261123 check_market_purchase_node 가 「~를 뺐어요」라고 말한다
         "action": None,
         "response": "",
     }
@@ -904,6 +914,7 @@ def market_purchase_node(state: AppState):  # [AI 수정] 261017
 def check_market_purchase_node(state: AppState):  # 주문정보가(물건 이름, 개수) 다 모였는지 검증하는 노드  [AI 수정] 261017
     order = state.get("market_items_on_hold", {}) or {}  # [AI 수정] 260929
     items = order.get("items", [])
+    removed_line = market_removed_text(state.get("market_removed_items") or [])  # [AI 추가] 261123 이번 말로 뺀 상품 (「휴지를 뺐어요.」)
 
     # 수량을 말하지 않아 아직 담지 못한 상품 [AI 수정] 260929
     missing_items = [
@@ -928,7 +939,7 @@ def check_market_purchase_node(state: AppState):  # 주문정보가(물건 이�
         if not cart["lines"]:
             return {
                 "market_missing_fields": ["items"],
-                "response": "장바구니가 비어 있어요. 어떤 상품을 주문하시겠어요?",
+                "response": " ".join(filter(None, [removed_line, "장바구니가 비어 있어요. 어떤 상품을 주문하시겠어요?"])),  # [AI 수정] 261123 「휴지를 뺐어요. 장바구니가 비어 있어요. ...」
                 "action": "market_order_missing_info",
                 "market_order_phase": "collecting",
             }
@@ -945,14 +956,15 @@ def check_market_purchase_node(state: AppState):  # 주문정보가(물건 이�
 
         return {
             "market_missing_fields": ["quantity"],  # 개수를 말하지 않음
-            "response": f"{asks} 주문하시겠어요?",
+            "response": " ".join(filter(None, [removed_line, f"{asks} 주문하시겠어요?"])),  # [AI 수정] 261123 「휴지 빼고 계란 줘」면 뺀 것도 말한다
             "action": "market_order_missing_info",
             "market_order_phase": "collecting",
         }
 
     # [AI 수정] 261028 다 담았으면 바로 확정 질문을 하지 않고 담은 내용만 알려 준다
     # (같은 물건을 다시 말해도 확정으로 넘어가지 않게. 확정 질문은 '주문할게' 라고 할 때만)
-    lines = ["장바구니에 담긴 물건이에요."]
+    # [AI 수정] 261123 뺐으면 뺀 것을 먼저 말하고 남은 물건을 보여준다 (전에는 뺀 것을 말하지 않고 담긴 물건만 읽었다)
+    lines = [removed_line, "장바구니에 남은 물건이에요."] if removed_line else ["장바구니에 담긴 물건이에요."]
     lines += [f"- {_amount_text(line['name'], line['quantity'], line['unit'], line.get('capacity'))}" for line in cart["lines"]]  # [AI 수정] 261113 용량
     lines.append("더 담으시거나, 주문하시려면 '주문할게'라고 말씀해 주세요.")
 

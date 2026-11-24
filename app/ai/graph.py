@@ -8,6 +8,7 @@ from app.ai.state import AppState
 from app.ai.nodes.supervisor import (
     screen_guard_node, supervisor_node,
     route_after_screen_guard,  # [AI 추가] 261120 재질문
+    repeat_spoken_node,  # [AI 추가] 261123 재질문 — 방금 읽어 준 답 다시 읽기 (공지 상세 C-02)
     confirm_end_session_node, 
     end_session_node, 
     route_after_supervisor, 
@@ -95,6 +96,7 @@ builder = StateGraph(AppState)
 # # # 노드 생성 # # #
 builder.add_node("screen_guard", screen_guard_node)
 builder.add_node("supervisor", supervisor_node)
+builder.add_node("repeat_spoken", repeat_spoken_node)  # [AI 추가] 261123 재질문: 저장한 답을 그대로 (LLM 없음)
 builder.add_node("no_context", no_context_node)  # 어느 기능에도 속하지 않은 화면의 후속 발화 [AI 추가] 261029
 
 # # 회원가입 # #
@@ -232,6 +234,7 @@ builder.add_conditional_edges(
     {
         "supervisor": "supervisor",
         "confirm_pumasi_apply": "confirm_pumasi_apply",  # 품앗이 지원 확인 (E-08)
+        "repeat_spoken": "repeat_spoken",  # [AI 추가] 261123 공지 상세(C-02)에서 방금 읽어 준 답
         # 추후에 장터구매 및 공지에 대한 재질문 로직이 필요할 때 여기에 추기할 것
     }
 )
@@ -254,6 +257,7 @@ builder.add_conditional_edges(
     },
 )
 builder.add_edge("no_context", END)  # [AI 추가] 261029
+builder.add_edge("repeat_spoken", END)  # [AI 추가] 261123
 
 # # 회원가입 # #
 builder.add_edge("signup", END)

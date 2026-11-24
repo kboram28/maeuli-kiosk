@@ -383,12 +383,17 @@ def welfare_detail_node(state: AppState):  # 복지 공지 상세 노드
 
     return welfare_answer(program, context)
 
-def welfare_answer(program: dict, context: dict) -> dict:  # 복지 사업 하나를 읽어 주는 답 (번호로 고른 것·통합 검색에서 고른 것 공통) [AI 수정] 261116 함수로 분리
+def welfare_answer(program: dict, context: dict, answer: Optional[str] = None) -> dict:  # 복지 사업 하나를 읽어 주는 답 (번호로 고른 것·통합 검색에서 고른 것 공통) [AI 수정] 261116 함수로 분리
+    # [AI 수정] 261123 answer: 복지 상세 질문의 답(RAG). 없으면 백엔드가 읽기용으로 만든 문장 (제목·대상·신청 방법)
+    response = answer if answer is not None else ("\n".join(program["readSentences"]) or program["title"])
     return {
         "action": "SHOW_WELFARE_ANSWER",  # 화면은 복지 상세(W-02). 응답의 focus_record_id 로 어느 사업인지 보낸다
-        "response": "\n".join(program["readSentences"]) or program["title"],  # 백엔드가 읽기용으로 만든 문장 (제목·대상·신청 방법)
+        "response": response,
         "current_welfare_program_id": program["programId"],
         "notice_context": context,
+        # [AI 추가] 261123 이 답은 복지 상세(W-02)에 뜬다. 그 화면에서 「뭐라고?」 하면 LLM 없이 다시 읽는다 (supervisor.repeat_spoken_node)
+        #   복지 사업은 버전이 없어 사업 ID 만 대조한다
+        "last_spoken": {"screen": "W-02", "target_id": program["programId"], "version_no": None, "response": response, "speech": None},
     }
 
 
@@ -462,7 +467,7 @@ def welfare_question_node(state: AppState):  # 복지 상세 질문 노드
     answer = ask_welfare_question(program, question)
 
     # 화면은 그대로 복지 상세(W-02), 같은 사업 (SHOW_WELFARE_ANSWER + focus_record_id)
-    return {**welfare_answer(program, context), "response": answer}
+    return welfare_answer(program, context, answer)  # [AI 수정] 261123 답을 넘겨 다시 읽을 답(last_spoken)도 이 답으로
 
 # # 통합 검색 (FE-F09 (가)안): 지자체·마을이장·복지를 함께 찾아 한 목록으로 # # [AI 추가] 261116
 # 분류를 정하지 않은 화면(공지 메인 C-01·첫 화면 A-05 등)에서 검색어로 찾으면 여기로 온다.
@@ -862,4 +867,10 @@ def question_notice_node(state: AppState):  # 공지 질문 노드
         "current_notice_id": notice_id,
         "current_notice_version_no": notice.get("versionNo") or version_no,
         "notice_context": {**context, "viewed": viewed[:NOTICE_VIEWED_LIMIT]},
+        # [AI 추가] 261123 이 답은 상세(C-02)에 뜬다 (FE handleAiResponse: 공지 ID 가 있는 SHOW_NOTICE_ANSWER -> C-02).
+        # 그 화면에서 「뭐라고?」 하면 이 답을 LLM 없이 다시 읽는다 (supervisor.repeat_spoken_node)
+        "last_spoken": {
+            "screen": "C-02", "target_id": notice_id, "version_no": notice.get("versionNo") or version_no,
+            "response": answer, "speech": None,  # 이 답은 speech 를 따로 만들지 않는다 (None -> response 전체를 읽음)
+        },
     }
