@@ -36,6 +36,7 @@ from app.ai.services.pumasi_service import (
     fetch_pumasi_list,
     fetch_my_confirmed_pumasi_schedule,
     create_pumasi_request,
+    fetch_my_display_name,  # [AI 추가] 261125 "우리 집" -> "(이름)의 집 앞"
     change_pumasi_application,  # 260924 추가
     cancel_existing_pumasi_application,  # 품앗이 지원 취소 (260928)
     is_my_application_request,
@@ -261,6 +262,12 @@ def repeat_clarify_response(state: AppState) -> dict:
     }
 
 
+def other_pumasi_intent(text: str) -> Optional[str]:  # [AI 추가] 261012
+    # 모집 도중 나온 다른 요청이 모집이 아닌 품앗이 기능(결과 보고·목록·지원·취소)이면 그 intent, 아니면 None.
+    intent = classify_pumasi_choice("route", PUMASI_ROUTE_CHOICE, {"user_message": text})
+    return None if intent == "PUMASI_REQUEST" else intent
+
+
 # 품앗이 노드
 def pumasi_node(state: AppState):
     text = state.get("user_message", "").strip()
@@ -420,11 +427,6 @@ def pumasi_node(state: AppState):
         "active_flow": "pumasi"
     }
 
-def other_pumasi_intent(text: str) -> Optional[str]:  # [AI 추가] 261012
-    # 모집 도중 나온 다른 요청이 모집이 아닌 품앗이 기능(결과 보고·목록·지원·취소)이면 그 intent, 아니면 None.
-    intent = classify_pumasi_choice("route", PUMASI_ROUTE_CHOICE, {"user_message": text})
-    return None if intent == "PUMASI_REQUEST" else intent
-
 def route_after_pumasi(state: AppState):  # "PUMASI_REQUEST", "PUMASI_APPLY", "PUMASI_LIST", "PUMASI_MY_APPLICATION_LIST", "PUMASI_MY_REQUEST_LIST", "PUMASI_CANCEL", "PUMASI_RESULT_REPORT"
     return state.get("pumasi_intent")
 
@@ -482,7 +484,7 @@ def describe_list_filter(f: PumasiListFilter) -> str:  # 예: "마을회관, 9�
     return ", ".join(parts)
 
 
-# # 목록 검색 조건: Python 먼저 # # [AI 추가] 261012
+# 목록 검색 조건: Python 먼저 [AI 추가] 261012
 # 1) 지금 목록에 있는 할 일 이름 2) 장소 이름 3) 시간대 4) 날짜(오늘·내일·10월 20일…) 로 조건이 다 정해지면 LLM 를 부르지 않는다.
 # 모르는 말이 남으면(기간, '밤', 목록에 없는 이름 등) 기존대로 LLM 로 조건을 뽑는다.
 # 목록을 추리는 조건이므로 부분 일치가 여러 품앗이에 걸리면 걸리는 것을 모두 보여준다 (한 건을 골라 지원하는 것은 지원 흐름에서 따로 확인한다).
@@ -882,7 +884,7 @@ def select_apply_target(help_request_id: Optional[str], all_list: list[dict], av
     }
 
 
-def pumasi_apply_node(state: AppState):
+def pumasi_apply_node(state: AppState):  # 품앗이 지원 노드
     text = state.get("user_message", "")
 
     # [백엔드 수정] 비회원(본인 확인 전)은 품앗이 목록만 볼 수 있고 지원은 회원 전용이다.
@@ -1089,7 +1091,6 @@ def pumasi_apply_node(state: AppState):
     # 2~5. 지목한 항목 확인 [AI 수정] 261008 fast path 와 같은 확인을 함께 쓴다
     return select_apply_target(decision.help_request_id, all_list, available_list, text)
 
-
 def route_after_pumasi_apply(state: AppState):  # (라우팅 함수) 품앗이 선택할지 말지 결정
     action = state.get("action")
 
@@ -1132,6 +1133,7 @@ def is_same_or_overlapping_slot(slot1: str, slot2: str) -> bool:  # 겹치는 �
         return True
 
     return False
+
 
 def check_pumasi_apply_conflict_node(state: AppState):  # 선택한 품앗이가 일정이 충돌하는지 확인하는 노드
     selected = state.get("selected_pumasi")
@@ -1468,8 +1470,7 @@ PUMASI_CONFLICT_KEEP_RE = re.compile(r"기존|원래|먼저지원|먼저한|하�
 PUMASI_CONFLICT_CHANGE_RE = re.compile(r"새|지금고른|방금고른|바꿀|바꿔|변경|교체")
 PUMASI_CONFLICT_UNSURE_RE = re.compile(r"안|말고|아니|싫|별로")  # "새 거 말고" 처럼 뒤집는 말이 있으면 Jev 로
 PUMASI_CONFLICT_BOTH_RE = re.compile(r"둘다|둘모두|두개다|두개모두|둘이다|전부|모두")  # [AI 추가] 261012
-
-def parse_fast_conflict(text: str) -> Optional[str]:  # 분명한 답이면 "keep" / "change" / "both", 아니면 None
+def parse_conflict(text: str) -> Optional[str]:  # 분명한 답이면 "keep" / "change" / "both", 아니면 None
     order = parse_order(text, PUMASI_CONFLICT_SELECT_RE)
     if order in (1, 2):
         return "keep" if order == 1 else "change"
@@ -1509,7 +1510,7 @@ def handle_pumasi_apply_conflict_node(state: AppState):
             for word in str(task).split()
             if len(word) >= 2
         )
-        decision = None if mentions_task else parse_fast_conflict(text)
+        decision = None if mentions_task else parse_conflict(text)
 
         if decision:
             print(f"[품앗이] 일정 겹침 질문에 대한 답을 규칙으로 판단 (rule-based) -> {decision}")  # [AI 수정] 261021 [pumasi-fastpath] conflict -> {decision}
@@ -1661,7 +1662,6 @@ def keep_pumasi_apply_conflict_node(state: AppState):  # 기존에 지원했던 
         "pumasi_apply_confirm_conflict": None,
         "pumasi_apply_phase": None
     }
-
 
 
 # # 품앗이 요청 # #
@@ -2049,6 +2049,16 @@ def pumasi_request_node(state: AppState):  # 품앗이 신청 노드
 '지금 물어본 항목'은 "3", "그날", "우리 집"처럼 짧아서 어느 항목인지 모호한 답을 해석할 때만 참고한다.
 응답에서 말하지 않은 항목은 null 로 둔다.
 """
+
+    # [AI 추가] 261125 "우리 집", "내 집 앞"처럼 자기 집을 장소로 말하면 화면에 누구 집인지 보이게 이름을 넣는다 (뜻 판단은 LLM)
+    if my_name := fetch_my_display_name():
+        extraction_input += (
+            f"\n사용자 이름: {my_name}\n"
+            f"사용자가 자기 집을 장소로 말하면(예: 우리 집, 울 집, 내 집 앞) place 에 이름을 넣어 쓴다. "
+            f"집의 어디인지 따로 말하지 않았으면 '집 앞'으로 쓴다. "
+            f"예: \"우리 집\", \"우리 집에서\" -> \"{my_name}의 집 앞\", \"우리 집 마당\" -> \"{my_name}의 집 마당\". "
+            f"다른 사람의 집(예: 이장님 댁)은 그대로 둔다.\n"
+        )
 
     extracted = pumasi_request_info_model.invoke([
         SystemMessage(content=PUMASI_REQUEST_INFO_SYSTEM),
