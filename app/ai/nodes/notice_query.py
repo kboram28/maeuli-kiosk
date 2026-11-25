@@ -26,7 +26,9 @@ NoticeField = Literal[
 class NoticeSearchQuery(BaseModel):
     # BROWSE: 조건에 맞는 목록 / REFERENCE: 보여준 목록 중 하나를 골라 봄 / QUESTION: 공지 하나에 대해 물음
     # UNCLEAR: 공지 요청이 아님 — 앞 말을 부정·정정하거나 주변 소리가 잘못 들어온 말 ("내가 말 안 했어") [AI 추가] 261011
-    intent: Literal["BROWSE", "REFERENCE", "QUESTION", "UNCLEAR"] = "BROWSE"
+    # SAVE: 보고 있는 공지·복지를 저장(북마크·관심 등록)해 달라는 말 ("이 소식 저장할래"). 저장한 소식을 '보는' 말은 my_page [AI 추가] 261125
+    # UNSAVE: 보고 있는 공지·복지의 저장을 취소해 달라는 말 ("저장 취소해줘", "관심 취소해줘") [AI 추가] 261125
+    intent: Literal["BROWSE", "REFERENCE", "QUESTION", "UNCLEAR", "SAVE", "UNSAVE"] = "BROWSE"
     include_keywords: list[str] = Field(default_factory=list)  # BROWSE: 검색어 (모두 들어간 공지) / 그 밖: 가리키는 공지를 구별하는 말
     exclude_keywords: list[str] = Field(default_factory=list)  # 들어 있으면 뺄 말 ("농사 말고")
     category: Optional[Literal["BUS", "WELFARE", "NOTICE", "LOCAL"]] = None
@@ -252,6 +254,16 @@ NOTICE_FOLLOWUP_CHOICE = Choice(
             "예: 앞에서 말한 금액 다시, 날짜만 다시 말해줘, 우리 남편도 받을까, 이건 진짜 군청 공지야, "
             "원문에 없는 혜택도 알려줘, 온라인 주소 알려줘, 그거 신청하고 싶어."
         ),
+        "save_current": (  # [AI 추가] 261125 C-02·W-02 의 「소식 저장」 버튼을 말로
+            "보고 있던 그 공지·복지 소식을 나중에 다시 보도록 저장해 달라는 말. 저장·관심 등록·북마크는 모두 같은 뜻이다. 무엇을 묻는 말이 아니다. "
+            "예: 저장해줘, 이거 저장해줘, 관심 등록해줘, 북마크해줘, 복지 저장해줘, 소식 저장해줘, 공지 저장해줘, "
+            "이 소식 저장할래, 이 공지 저장해 둬, 소식 저장, 나중에 보게 담아 둬. "
+            "이미 저장해 둔 소식을 보여 달라는 말(저장한 소식 보여줘, 저장된 공지 볼래)과 저장을 취소하는 말은 여기가 아니다."
+        ),
+        "unsave_current": (  # [AI 추가] 261125 저장 취소
+            "보고 있던 그 공지·복지 소식의 저장(관심 등록·북마크)을 취소해 달라는 말. "
+            "예: 저장 취소해줘, 관심 취소해줘, 관심 등록 취소해줘, 북마크 취소해줘, 북마크 빼줘, 관심 해제해줘, 저장 안 할래, 이거 저장한 거 지워줘."
+        ),
         "older_notice": (  # [AI 추가] 261011
             "보고 있던 공지보다 먼저(전에) 게시된 공지로 넘어가자는 말. 이미 본 공지를 다시 보자는 말이 아니다. "
             "예: 이거보다 먼저 올라온 거, 그 전에 게시된 소식, 이전 게시물, 하나 전 걸로 넘겨줘."
@@ -272,6 +284,8 @@ NOTICE_FOLLOWUP_LABELS = {
     "current_notice": "보던 공지 다시 보기",
     "previous_notice": "예전에 본 공지 다시 보기",
     "current_question": "보던 공지에 대한 질문",
+    "save_current": "보던 공지 저장",  # [AI 추가] 261125
+    "unsave_current": "보던 공지 저장 취소",  # [AI 추가] 261125
     "older_notice": "보던 공지보다 먼저 올라온 공지",
     "newer_notice": "보던 공지보다 나중에 올라온 공지",
     "other": "다른 공지 찾기 (GPT로 넘어감)",
@@ -294,6 +308,10 @@ def classify_current_followup(text: str, current_title: Optional[str]) -> Option
         return NoticeSearchQuery(intent="REFERENCE", previous=True)
     if answer.choice == "current_question":  # 현재 공지에 대한 질문
         return NoticeSearchQuery(intent="QUESTION")
+    if answer.choice == "save_current":  # 현재 공지 저장 [AI 추가] 261125
+        return NoticeSearchQuery(intent="SAVE")
+    if answer.choice == "unsave_current":  # 현재 공지 저장 취소 [AI 추가] 261125
+        return NoticeSearchQuery(intent="UNSAVE")
     if answer.choice in ("older_notice", "newer_notice"):  # 이전/다음 공지. 방향은 Jev로, 개수("두 개 전")는 규칙 기반으로 판단 [AI 추가] 261011
         n = nav_count(fast_text(text)) or 1
         return NoticeSearchQuery(intent="REFERENCE", step=(-n if answer.choice == "older_notice" else n))
