@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { getSessionToken, setSessionToken } from '../api/client';
 import { startSession } from '../api/kiosk';
-import { useSpokenError } from '../kiosk/speech/announce';
+import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
+import { HAND_INPUT_GUIDE } from '../kiosk/handInputGuide'; // 11/25 번호는 손으로 눌러 주세요 (Figma S-06p 시안)
 import {
   consumeIdentityScreenError,
   setPhoneDigits,
@@ -87,6 +88,9 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
   };
 
   const ready = digits.length === 8;
+  // 11/25: 이 화면은 마이크를 끈다(남이 들으면 안 됨). 들어올 때 까닭을 붙여 한 번 읽어 말로 하지 않게 한다
+  //   AI 답을 읽는 중이면 speak 순위(screen < ai)에 따라 이 줄은 건너뛴다
+  useSpokenLines(true, [HAND_INPUT_GUIDE.loginPhone.speech]);
 
   return (
     <PhotoShell
@@ -96,7 +100,8 @@ export default function BirthDateScreen({ fontSizeMode, onToggleFontSize }) {
       brandBlur
       hideNote
       title="전화번호를 알려주세요"
-      guide="010 다음 8자리를 눌러주세요."
+      // 11/25: 「010 다음 8자리」 대신 말하지 말고 손으로 누르라는 안내 (010 은 칸에 이미 보임)
+      guide={HAND_INPUT_GUIDE.loginPhone.screen}
       fontSizeMode={fontSizeMode}
       onToggleFontSize={onToggleFontSize}
     >
