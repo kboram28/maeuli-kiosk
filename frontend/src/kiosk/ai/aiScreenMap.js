@@ -66,6 +66,13 @@ export const KNOWN_AI_ACTIONS = [
   'REPEAT_ANSWER',
   'WELFARE_NOT_IN_LIST', // 복지 목록에 없는 번호 — 화면 이동 없음, 보던 화면·쪽 그대로 안내만 (11/16 FE-F09 A안 · AI 0696d1a 확정)
   'NOTICE_NOT_IN_LIST', // 공지 목록에 없는 번호 — 화면 이동 없음 (11/16 AI 0696d1a)
+  // 왜(11/25 AI): 공지에서 잘못 들어온 말(「내가 말 안 했어」 등)이면 「제가 잘못 알아들었나 봐요」만 읽는다.
+  //   전에는 ASK_NOTICE_SELECTION 으로 와서 C-01 로 이동했다. 이제 screen null 이라 보던 화면(C-02·C-08 등) 그대로.
+  //   이동은 기존 처리(screen 없으면 이동 안 함)로 이미 되므로 이름만 등록 — 조종 창이 모르는 action 으로 칠하지 않게.
+  'NOTICE_UNCLEAR',
+  // 왜(11/25 AI ac55c71): 공지 상세(C-02)에서 「다음·이전 공지」가 끝에 닿으면 「이 소식이 가장 최근에…」만 읽는다.
+  //   전에는 ASK_NOTICE_SELECTION 이라 C-01 로 빠졌다. 이제 screen null 이라 C-02 그대로 — 이동 처리는 그대로 두고 이름만 등록.
+  'NOTICE_NAV_EDGE',
   'ITEM_NOT_IN_LIST', // 통합 검색(C-08)에 없는 번호 — 공지·복지 공용, 화면 이동 없음 (11/16 FE-F09 (가)안 · AI 0696d1a)
   'OPEN_NEWS_SEARCH_RESULT', // 세 분류 통합 검색 결과 → C-08 · searched_items (11/16 FE-F09 (가)안 · AI 0696d1a)
   'market_cancel_selection', // 구매 취소할 물건을 고르는 중. 확인 단계와 같이 소문자로 알아본다.

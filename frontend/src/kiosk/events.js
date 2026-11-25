@@ -24,6 +24,9 @@ export const MARKET_CANCEL_PICK_CLOSE = 'kiosk-market-cancel-pick-close';
 // 말로 쪽 넘기기(11/11). detail.dir: 1 = 다음 쪽, -1 = 이전 쪽.
 // 왜: 쪽 번호는 각 화면 안의 상태라 handleAiResponse 가 직접 못 바꾼다. 신호로 알리고 화면이 setPage 한다.
 export const PAGE_TURN = 'kiosk-page-turn';
+// 왜(11/25 Back 시험): 말로 담은 물건이 물품 고르기(D-01) 「지금까지 고른 물건」 띠에 안 보여 같은 말을 또 했다.
+// AI 답이 D-01 에서 오면 이 신호를 보내고, 공동구매 화면이 서버 장바구니만 다시 읽어 띠를 맞춘다.
+export const MARKET_CART_SYNC = 'kiosk-market-cart-sync';
 // 팝업 버튼이 고른 말. 듣기 없이 같은 대화로 보낸다.
 export const AI_REPLY = 'kiosk-ai-reply';
 // 지원할 품앗이 상세. 목록이 번호를 찾은 뒤 함께하기 상세로 연다.
