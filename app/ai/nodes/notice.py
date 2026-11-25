@@ -9,7 +9,7 @@ from app.ai.llm import model
 from app.ai.services.notice_service import (
     source_tag, shown_notices, without_turn_keys, load_notice_list, notice_lines,  # [AI 수정] 261013
     fetch_notice_list, fetch_notice_detail,  # RAG 파이프라인의 문서 로더 역할
-    NOTICE_UNCLEAR_MESSAGE, NOTICE_VIEWED_LIMIT,  # [백엔드 수정] 261013 — notice_service로 옮겨간 뒤 빠져 있었음
+    NOTICE_UNCLEAR_MESSAGE, NOTICE_VIEWED_LIMIT,
     fetch_welfare_programs, WELFARE_LIST_ERROR,  # [백엔드 추가] 261029 — 복지는 공지가 아니라 이 API를 본다
     source_on_screen,  # [AI 추가] 261107
     notice_on_screen,  # [AI 추가] 261125 공지 상세(C-02 등)를 보는 중인지
@@ -18,6 +18,7 @@ from app.ai.services.notice_service import (
     welfare_detail_on_screen,  # [AI 추가] 261116 복지 상세 화면(W-02)
     current_news_items,  # [AI 추가] 261116 통합 검색 결과가 지금 번호 기준인지
     NEWS_GROUP_LABELS, news_page_speech,  # [AI 추가] 261116 통합 검색 결과 분류 제목·쪽 읽기
+    save_news,  # [백엔드 추가] 261125 — 공지·복지 소식 저장(SAVE)·저장 취소(UNSAVE) 백엔드 연결
 )
 from app.ai.services.backend_client import BackendUserError  # [AI 추가] 260925
 from app.ai.services.list_filter import matches_keywords, today_line  # [AI 수정] 261114 복지 키워드 검색 [AI 수정] 261125 valid_day 는 spoken_day 와 함께 빼고, 공지 질문에 오늘 날짜(today_line)
@@ -97,6 +98,20 @@ def village_info_agent_node(state: AppState):  # 복지 공지 노드
         return {
             **update, "village_intent": "NOTICE_QUESTION",
             "notice_context": {**notice_context, "query": query.model_dump()}
+        }
+
+    # # 4-0. 보고 있는 공지·복지 저장·저장 취소 ("이 소식 저장할래", "저장 취소해줘") # # [AI 추가] 261125
+    # 질문이 아니지만 NOTICE_QUESTION 으로 보낸다: question_notice 맨 앞(# # 1-1.)에서 저장 안내로 끝난다 (UNCLEAR 와 같은 방식)
+    # 무엇을 저장할지: 복지 상세(W-02)면 그 복지 사업, 공지 상세(C-02)면 그 공지. 상세를 보고 있지 않으면 None -> 먼저 열어 달라고 안내
+    if query.intent in ("SAVE", "UNSAVE"):  # [AI 수정] 261125 저장 취소도
+        save_target = (
+            {"type": "WELFARE", "id": welfare_program_id} if welfare_program_id
+            else {"type": "NOTICE", "id": notice_on_screen(state).get("current_notice_id")} if notice_on_screen(state)
+            else None
+        )
+        return {
+            **update, "village_intent": "NOTICE_QUESTION",
+            "notice_context": {**notice_context, "query": query.model_dump(), "save_target": save_target},
         }
 
     # # 4-1. 복지 상세(W-02)에서 보는 사업에 대한 말 ("어디에서 진행해?", "서류 뭐 필요해?", "다시 읽어줘") # # [AI 추가] 261116
@@ -798,6 +813,33 @@ def question_notice_node(state: AppState):  # 공지 질문 노드
     # # 1. 잘못 들어온 말: 아무것도 바꾸지 않고 다시 묻기 # # [AI 추가] 261011
     if q.intent == "UNCLEAR":  # 보여준 목록(items)·최근 본 공지(viewed)·current_notice_id 는 그대로
         return {"action": "NOTICE_UNCLEAR", "response": NOTICE_UNCLEAR_MESSAGE, "notice_context": context}  # [AI 수정] 261125 ASK_NOTICE_SELECTION -> NOTICE_UNCLEAR
+
+    # # 1-1. 보고 있는 공지·복지 저장·저장 취소 # # [AI 추가] 261125 — 화면은 옮기지 않는다 (SAVE_NEWS·UNSAVE_NEWS·SAVE_NEWS_NO_TARGET 은 ACTION_SCREEN_MAP 에 없음 -> screen null)
+    # [백엔드 추가] 261125 — 공지·복지 저장 API(notice_interest·welfare_interest) 둘 다 이미 있어서
+    # save_news()로 바로 부른다. 실패하면 사용자 문장(BackendUserError.message)으로 답한다.
+    if q.intent in ("SAVE", "UNSAVE"):  # [AI 수정] 261125 저장 취소(UNSAVE)도
+        save_target = notice_context.get("save_target")
+        unsave = q.intent == "UNSAVE"
+        if not save_target:
+            return {
+                "action": "SAVE_NEWS_NO_TARGET",
+                "response": f"{'저장을 취소할' if unsave else '저장할'} 소식을 먼저 열어 주세요. 소식을 연 화면에서 말씀해 주세요.",
+                "notice_context": context,
+            }
+        if not state.get("member_id"):  # 저장은 회원 전용 -> 본인 확인 창 (화면의 「소식 저장」 버튼·내 정보 my_page 와 같다)
+            return {"action": "OPEN_IDENTITY", "response": "소식 저장은 본인 확인을 하신 뒤에 할 수 있어요. 본인 확인 화면을 띄워 드릴게요.", "notice_context": context}  # 내 정보(my_page)와 같은 안내
+        try:
+            save_news(save_target["type"], save_target["id"],
+                      state.get("session_id"), state.get("session_token"), unsave=unsave)
+        except BackendUserError as e:
+            return {"action": "NOTICE_API_ERROR", "response": e.message, "notice_context": context}
+        except requests.RequestException:
+            return {"action": "NOTICE_API_ERROR",
+                    "response": f"{'저장 취소' if unsave else '저장'} 중 문제가 생겼어요. 다시 시도해 주세요.",
+                    "notice_context": context}
+        if unsave:
+            return {"action": "UNSAVE_NEWS", "response": "이 소식의 저장을 취소했어요.", "notice_context": context}
+        return {"action": "SAVE_NEWS", "response": "이 소식을 저장했어요. 내 정보의 저장한 소식에서 다시 보실 수 있어요.", "notice_context": context}
 
     # # 2. 후보가 여럿: 번호로 다시 묻기 # #
     # 가리킨 공지가 여럿이면 번호로 다시 묻는다. 이후 "2번" 은 이 후보 목록 기준이다

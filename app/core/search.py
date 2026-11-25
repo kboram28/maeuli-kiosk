@@ -41,6 +41,17 @@ def q_match_clause(terms: list[str], *columns: ColumnElement) -> ColumnElement |
     return or_(*(haystack.ilike(f"%{_escape_ilike(_compact_py(term))}%", escape="\\") for term in terms))
 
 
+def matched_terms_count(terms: list[str], *texts: str | None) -> int:
+    """terms 중 texts(제목·요약 등)를 합친 글에 몇 개가 들어 있는지(0~len(terms)). q가 없으면 0.
+    [백엔드 추가] 261125 — AI 요청(하이브리드 검색 1단계, 선택 항목): "맞은 검색어가 많은 순서로
+    세워 주세요" — 항목마다 이 값을 붙이고(matched_terms), 그 값으로 다시 정렬한다(파이썬에서,
+    q_match_clause와 같은 공백 무시 비교)."""
+    if not terms:
+        return 0
+    haystack = _compact_py(" ".join(t for t in texts if t))
+    return sum(1 for term in terms if _compact_py(term) in haystack)
+
+
 async def embed_sq(sq: str | None) -> list[float] | None:
     """사용자가 말한 문장(sq) 그대로를 임베딩. 비어 있거나, 느리거나(SQ_EMBED_TIMEOUT_SEC)
     실패하면 None — 호출하는 쪽이 글자검색 결과만 쓰게 한다."""

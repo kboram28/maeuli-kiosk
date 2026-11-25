@@ -381,6 +381,7 @@ builder.add_conditional_edges(  # 장터에서 뭐 할 것인지: 구매, 방문
     {
         "MARKET_PURCHASE": "market_purchase",  # [AI 수정] 261017
         "MARKET_VISIT": "market_visit",
+        "MARKET_DELIVERY_DATE": "market_visit",  # [AI 추가] 261125 지금 주문하면 받는 날 (market_visit_node 가 하나만 답한다)
         "MARKET_CART": "market_cart",
         "MARKET_HISTORY": "market_history",  # [AI 수정] 260927
         "MARKET_REORDER": "market_reorder",  # [AI 추가] 261104

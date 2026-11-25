@@ -5,7 +5,8 @@ from app.ai.state import AppState  # [백엔드 수정] 261013 — 위와 같은
 from app.core.config import settings
 from app.ai.services.backend_client import (
     auth_headers,  # [백엔드 수정]
-    check_response,  # [AI 추가] 260925 
+    check_response,  # [AI 추가] 260925
+    BackendUserError,  # [백엔드 추가] 261125 — save_news
 )
 from app.ai.mocks.mock_data import (
     MOCK_NOTICE_LIST,
@@ -41,6 +42,7 @@ NOTICE_TURN_KEYS = (
     "query",  # 검색 조건(NoticeSearchQuery)
     "target",  # 사용자가 가리킨 공지 한개의 noticeId.
     "candidates",  # 하나로 못 정했을 때 다시 물을 후보 공지들
+    "save_target",  # [AI 추가] 261125 저장할 공지·복지 {"type": NOTICE|WELFARE, "id"} (「이 소식 저장할래」)
     "target_version",  # 이전/다음 공지의 버전 번호
     "nav_edge",  # 이전이나 다음 공지로 이동하지 못한 이유: first(맨 첫번째 공지), last(맨 마지막 공지), no_current(보고있던 공지 없음)
     "welfare_target",  # [AI 추가] 261116 통합 검색 결과에서 번호로 고른 복지 사업 programId (welfare_detail 이 번호로 다시 세지 않고 이 ID 로 연다) / 복지 상세(W-02)에서 질문받은 사업 (welfare_question)
@@ -346,6 +348,26 @@ def fetch_welfare_programs(session_id: str | None = None, session_token: str | N
         }  # 화면(W-01)과 같은 마감 임박순 정렬용 [AI 수정] 261030
         for p in items  # [AI 수정] 261114
     ]
+
+
+# [백엔드 추가] 261125 — 공지·복지 소식 저장(SAVE)·저장 취소(UNSAVE, AI 요청 261125) 백엔드 연결.
+# 복지는 welfare_interest, 공지는 notice_interest — 둘 다 이미 있는 "같은 모양"의 API다
+# (POST/DELETE .../{id}/interest, 두 번 불러도 안전). 실패하면 BackendUserError·requests.RequestException을
+# 그대로 던진다(호출한 쪽인 question_notice_node가 사용자 문장으로 바꾼다).
+def save_news(target_type: str, target_id: str, session_id: str | None = None,
+              session_token: str | None = None, unsave: bool = False) -> None:
+    if settings.use_mock:
+        return  # 모의 모드는 실제로 저장할 백엔드가 없어 성공한 것처럼 둔다
+    if not session_id or not session_token:
+        raise BackendUserError("세션이 끊겨서 저장할 수 없어요. 다시 시도해 주세요.", "SESSION_INVALID")
+    path = "notices" if target_type == "NOTICE" else "welfare-programs"
+    call = requests.delete if unsave else requests.post
+    response = call(
+        f"{settings.backend_base_url}/{path}/{target_id}/interest",
+        headers=_backend_notice_headers(session_token),
+        timeout=settings.backend_timeout
+    )
+    check_response(response)
 
 
 # 공지 내용 불러오기
