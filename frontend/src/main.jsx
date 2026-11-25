@@ -6,6 +6,7 @@ import App from './App';
 import { initLogging, reactRootErrorOptions } from './logging';   // [로그] 11/06
 import { getScreenFromUrl } from './screenFlow';
 import { clearMemberMark } from './guestAccess';
+import { installLongPressRelease } from './longPressRelease';
 import './styles.css';
 
 // 「마을이」 머리글 손글씨. 꾸러미 안의 woff2 라 키오스크가 바깥망 없이도 보인다. 792:1935
@@ -75,6 +76,10 @@ async function boot() {
     );
     return;
   }
+
+  // 왜(11/25): 터치 모니터는 꾹 누르면 click 을 안 보내거나 끌기로 취소를 보낸다.
+  // 키오스크 화면만 길게 눌렀다 떼도 짧게 누른 것과 같게 처리한다. 관리자·조종 창은 마우스라 켜지 않는다.
+  installLongPressRelease();
 
   const DemoBridge = demoOn
     ? (await import('./demo/DemoBridge.jsx')).default

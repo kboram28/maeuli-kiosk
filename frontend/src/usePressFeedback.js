@@ -98,7 +98,9 @@ export default function usePressFeedback(onActivate, { enabled = true } = {}) {
 
   const handlers = enabled ? {
     onPointerDown: (event) => {
-      if (event.button !== 0) return; // 왼쪽 버튼·터치만 (오른쪽 클릭 제외)
+      // 왼쪽 버튼·터치 + 오른쪽 버튼(button 2)
+      // 왜(11/25): 터치 모니터가 마우스로 잡히면 꾹 누르기를 오른쪽 클릭으로 바꿔 보낸다 → 그것도 누름으로 본다
+      if (event.button !== 0 && event.button !== 2) return;
       // 터치에서는 브라우저가 포인터를 버튼에 자동으로 묶어 버려 pointerleave가 오지 않는다.
       // 묶음을 풀어야 "누른 채 버튼 밖으로 빼기"를 알아챌 수 있다.
       if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
