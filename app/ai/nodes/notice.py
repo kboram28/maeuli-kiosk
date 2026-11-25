@@ -27,7 +27,7 @@ from app.ai.nodes.notice_query import (  # 검색 조건
 )
 from app.ai.nodes.notice_search import (  # 공지 검색
     describe_notice_query, has_search_filter, is_group_only, latest_first, resolve_notice_target, search_notices, show_limit,
-    deadline_first, exact_notice_titles,  # [AI 추가] 261030 복지 목록도 화면(W-01)처럼 마감 임박순
+    deadline_first, exact_notice_titles, titles_first,  # [AI 추가] 261030 복지 목록도 화면(W-01)처럼 마감 임박순
     step_notice,  # [AI 추가] 261011 [AI 수정] 261029
 )
 from app.ai.prompts.prompts_notice import RAG_SYSTEM, WELFARE_RAG_SYSTEM  # [AI 수정] 261116 복지 상세 질문
@@ -534,17 +534,17 @@ def browse_news_search(state: AppState, context: dict, q: NoticeSearchQuery) -> 
     if error:
         return error
     
-    notice_titles = []  # [AI 추가] 261125
+    notice_titles, exact_title = [], False  # [AI 추가] 261125 원래 제목을 통째로 말했는지
     try:
         all_notices = fetch_all_notices(state)  # [AI 수정] 261125 이번 턴에 받아 둔 게 있으면 그것
     except (BackendUserError, requests.RequestException):
         all_notices = notices
     else:  # [AI 추가] 261125
-        notice_titles = exact_notice_titles(all_notices, q, state.get("user_message", ""))
-        if len(notice_titles) == 1:
+        notice_titles, exact_title = exact_notice_titles(all_notices, q, state.get("user_message", ""))
+        if exact_title and len(notice_titles) == 1:  # 원래 제목을 말했을 때만 바로 연다 (괄호를 뺀 「영암군 소식」은 목록으로)
             return open_browse_notice({**state, "notice_list": notices}, context, q, notice_titles[0])
 
-    found_notices = notice_titles or search_notices(all_notices, q)  # 찾은 지자체, 마을공지 [AI 수정] 261125 notice_titles 추가
+    found_notices = notice_titles if exact_title else titles_first(notice_titles, search_notices(all_notices, q))  # 찾은 지자체, 마을공지 [AI 수정] 261125 제목이 맞은 공지를 맨 앞에
 
     # 2. 복지: 복지 사업 전체에서 찾는다 (복지 검색과 같은 마감 임박순). 복지를 못 받으면 공지 결과만이라도 보여 준다
     try:
@@ -627,17 +627,17 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
         found = search_notices(notices, q)  # 지자체·이장·복지처럼 묶음만 말하면 화면(C-06·C-07)처럼 받아 둔 최근 20건 안에서 고른다
     elif has_search_filter(q):
         # 최근 20건만이 아니라 게시 중인 공지 전체에서 찾는다
-        notice_titles = []  # [AI 추가] 261125
+        notice_titles, exact_title = [], False  # [AI 추가] 261125 원래 제목을 통째로 말했는지
         try:
             all_notices = fetch_all_notices(state)  # [AI 수정] 261125 이번 턴에 받아 둔 게 있으면 그것
         except (BackendUserError, requests.RequestException):
             all_notices = notices  # 전체를 못 불러오면 가지고 있는 목록 안에서라도 찾는다
         else:  # [AI 추가] 261125
-            notice_titles = exact_notice_titles(all_notices, q, state.get("user_message", ""))
-            if len(notice_titles) == 1:
+            notice_titles, exact_title = exact_notice_titles(all_notices, q, state.get("user_message", ""))
+            if exact_title and len(notice_titles) == 1:  # 원래 제목을 말했을 때만 바로 연다 (괄호를 뺀 「영암군 소식」은 목록으로)
                 return open_browse_notice({**state, "notice_list": notices}, context, q, notice_titles[0])
 
-        found = notice_titles or search_notices(all_notices, q)  # (키워드 검색하는 곳) 전체 공지 검색. 검색어는 이미 LLM 이 뽑았다 -> 0건이어도 다시 읽지 않는다 [AI 수정] 261115 [AI 수정] 261125 notice_titles 추가
+        found = notice_titles if exact_title else titles_first(notice_titles, search_notices(all_notices, q))  # [AI 수정] 261125 제목이 맞은 공지를 맨 앞에. (키워드 검색하는 곳) 전체 공지 검색. 검색어는 이미 LLM 이 뽑았다 -> 0건이어도 다시 읽지 않는다 [AI 수정] 261115 [AI 수정] 261125 notice_titles 추가
 
     # # 4. 보여줄 공지와 첫 문장 정하기: 조건 검색 결과 / "최근 3개" / 조건 없음 # #
     searched_ids = None  # [AI 추가] 261110 키워드 검색 결과에 대한 아이디. 여러 건(4-3)·0건(4-1)일 때 채운다

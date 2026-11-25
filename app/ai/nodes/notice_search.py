@@ -57,15 +57,18 @@ def title_keys(title) -> set[str]:  # 제목을 비교할 두 형태: 괄호 부
     title = unicodedata.normalize("NFKC", str(title or ""))
     return {key for key in (title_key(title), title_key(TITLE_BRACKET_RE.sub(" ", title))) if key}
 
-def exact_notice_titles(notices: list[dict], q: NoticeSearchQuery, utterance: str) -> list[dict]:  # [AI 수정] 261125 사용자 발화 원문과 공지의 title 필드를 비교하는 함수
+def exact_notice_titles(notices: list[dict], q: NoticeSearchQuery, utterance: str) -> tuple[list[dict], bool]:  # [AI 수정] 261125 사용자 발화 원문과 공지의 title 필드를 비교하는 함수
     # 말끝 목록(NOTICE_TITLE_REQUEST_END)으로 제목만 잘라내지 않고, 제목이 발화 안에 통째로 들어 있는지 본다 (말끝이 무엇이든 맞는다)
     #   1) 발화 안에 들어 있는 제목을 모은다 (한 제목의 두 형태 중 더 길게 맞은 것)
     #   2) 그중 다른 모은 제목 안에 포함된 짧은 제목은 뺀다 (긴 제목을 끝까지 말했다)
     #   3) 남은 제목을 포함하는 더 긴 제목의 공지도 후보에 넣는다 (「역량강화 사업 공모 안내」 -> 「청년 리더십 등 역량강화 사업 공모 안내」도)
-    #   -> 1건이면 호출한 쪽이 바로 열고, 여러 건이면 목록으로 보여 준다
+    #   -> (후보 공지, 원래 제목을 통째로 말했는지)
+    #   [AI 수정] 261125 FE 확인: 괄호를 뺀 제목은 「영암군 소식」처럼 흔한 말과 같아질 수 있다
+    #   -> 원래 제목(괄호 포함)을 말했을 때만 True: 호출한 쪽이 1건이면 바로 열고, 여러 건이면 이 후보만 목록으로
+    #   -> 괄호를 뺀 제목으로만 맞으면 False: 바로 열지 않고 키워드 검색 결과 맨 앞에 둔다 (titles_first)
     spoken = title_key(unicodedata.normalize("NFKC", str(utterance or "")))
     if not spoken or not q.include_keywords:
-        return []
+        return [], False
 
     # 검색어 추출 결과와 별개로 전체 제목을 비교하되 출처·분류·날짜·제외 조건은 유지한다.
     title_query = q.model_copy(update={"include_keywords": []})  # 제목을 비교할 때는 include_keywords 조건만 비우기. 출처·분류·날짜·제외 키워드 조건은 유지.
@@ -73,8 +76,15 @@ def exact_notice_titles(notices: list[dict], q: NoticeSearchQuery, utterance: st
 
     inside = {max(hit, key=len) for _, keys in titled if (hit := [k for k in keys if k in spoken])}  # 1)
     said = {key for key in inside if not any(key != other and key in other for other in inside)}  # 2)
+    full_titles = {title_key(unicodedata.normalize("NFKC", str(n.get("title") or ""))) for n, _ in titled}
+    exact = bool(said) and said <= full_titles  # 말한 제목이 모두 원래 제목 그대로
 
-    return list({n["noticeId"]: n for n, keys in titled if any(s in k for k in keys for s in said)}.values())  # 3)
+    found = list({n["noticeId"]: n for n, keys in titled if any(s in k for k in keys for s in said)}.values())  # 3)
+    return found, exact
+
+def titles_first(titles: list[dict], found: list[dict]) -> list[dict]:  # 제목이 맞은 공지를 맨 앞에, 그 뒤에 키워드 검색 결과 (겹치면 한 번만) [AI 추가] 261125
+    ids = {n["noticeId"] for n in titles}
+    return titles + [n for n in found if n["noticeId"] not in ids]
 
 NOTICE_GROUP_SHOW_LIMIT = 3  # "이장님 공지"처럼 출처·분류 묶음째 물으면 읽어줄 개수. 공지 화면의 한 페이지에 3건 보여주는 것에 맞춘다 [AI 수정] 261029
 def show_limit(q: NoticeSearchQuery) -> int:  # "복지 공지 3개" 처럼 개수를 말하면 그 개수
