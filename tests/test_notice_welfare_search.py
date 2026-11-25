@@ -6,19 +6,24 @@
 [백엔드 수정] 261125 — 8002처럼 실제 공지·복지 자료가 수백 건 있는 환경에서는 "마을회관"
 같은 흔한 낱말로 비교하면 목록 API의 limit(최대 20)에 실제 자료가 먼저 차서 테스트가 만든
 자료가 페이지 밖으로 밀려날 수 있다. 그래서 매번 무작위 토큰을 제목에 넣어 실제 자료와
-절대 겹치지 않게 한다(자료가 몇 건이든 항상 재현되어야 하는 테스트라서)."""
+절대 겹치지 않게 한다(자료가 몇 건이든 항상 재현되어야 하는 테스트라서).
+
+[백엔드 수정] 261125 — 마을이 여러 개인 서버(8002)에서는 "이름순 첫 마을"이 kiosk(None)
+세션이 실제로 속한 마을과 다를 수 있다(8002는 2개 마을 중 이름순 첫 마을이 실제 세션
+마을이 아니었음) — 세션의 device_id로 실제 마을을 찾아야 한다."""
 import uuid
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import delete, select
 
-from app.models import Village
-from app.models.mvp import Notice, NoticeTargetVillage, NoticeVersion, WelfareProgram
+from app.models.mvp import KioskDevice, KioskSession, Notice, NoticeTargetVillage, NoticeVersion, WelfareProgram
 from tests.conftest import db_run
 
 
-def _home_village_stmt():
-    return select(Village.village_id).order_by(Village.village_name)
+def _session_village_stmt(session_id: str):
+    return (select(KioskDevice.village_id)
+            .join(KioskSession, KioskSession.device_id == KioskDevice.device_id)
+            .where(KioskSession.session_id == uuid.UUID(session_id)))
 
 
 def _token() -> str:
@@ -36,7 +41,7 @@ def test_notice_q_ignores_spaces_and_matches_any_term(kiosk):
     title = f"{token} 마을회관 보수 공사 안내"
 
     async def add(s):
-        home = (await s.execute(_home_village_stmt())).scalars().first()
+        home = (await s.execute(_session_village_stmt(k.session_id))).scalars().first()
         s.add(Notice(notice_id=nid, provider_org="테스트", status="PUBLISHED"))
         await s.flush()
         s.add(NoticeVersion(notice_version_id=uuid.uuid4(), notice_id=nid, version_no=1,
@@ -72,7 +77,7 @@ def test_notice_q_only_matches_latest_version(kiosk):
     old_title, new_title = f"{old_token} 행사", f"{new_token} 행사"
 
     async def add(s):
-        home = (await s.execute(_home_village_stmt())).scalars().first()
+        home = (await s.execute(_session_village_stmt(k.session_id))).scalars().first()
         s.add(Notice(notice_id=nid, provider_org="테스트", status="PUBLISHED"))
         await s.flush()
         s.add(NoticeVersion(notice_version_id=uuid.uuid4(), notice_id=nid, version_no=1,
