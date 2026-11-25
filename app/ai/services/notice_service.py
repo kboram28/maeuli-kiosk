@@ -41,6 +41,7 @@ NOTICE_TURN_KEYS = (
     "query",  # 검색 조건(NoticeSearchQuery)
     "target",  # 사용자가 가리킨 공지 한개의 noticeId.
     "candidates",  # 하나로 못 정했을 때 다시 물을 후보 공지들
+    "save_target",  # [AI 추가] 261125 저장할 공지·복지 {"type": NOTICE|WELFARE, "id"} (「이 소식 저장할래」)
     "target_version",  # 이전/다음 공지의 버전 번호
     "nav_edge",  # 이전이나 다음 공지로 이동하지 못한 이유: first(맨 첫번째 공지), last(맨 마지막 공지), no_current(보고있던 공지 없음)
     "welfare_target",  # [AI 추가] 261116 통합 검색 결과에서 번호로 고른 복지 사업 programId (welfare_detail 이 번호로 다시 세지 않고 이 ID 로 연다) / 복지 상세(W-02)에서 질문받은 사업 (welfare_question)
