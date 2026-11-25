@@ -3992,6 +3992,10 @@ button.my-card-open {
 .nt-card--detail .nt-actions { margin-top: auto; }
 .nt-card--detail .nt-title { font-size: 50px; line-height: 1.4; }
 .nt-deadline { color: #b42318; font-size: 34px; font-weight: 700; line-height: 1.4; }
+/* 11/25 끝난 소식 띠 (Figma S-05e1·S-05e2). 글자만큼만 넓고 한 줄. 위아래 10 — 제목이 두 줄이어도 아래 버튼이 카드 안에 남게 */
+.nt-ended { align-self: flex-start; max-width: 100%; padding: 10px 24px; border-radius: 20px; font-size: 38px; font-weight: 700; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-ended--closed { background: #fde7da; color: #a64c27; } /* 신청만 끝남 — 행사는 남아 눈에 띄게 */
+.nt-ended--ended { background: #e4e7ea; color: #3d4a52; }  /* 행사까지 끝남 — 차분하게 */
 .nt-kicker { font-size: 42px; font-weight: 700; line-height: 1.4; }
 .nt-card--detail .nt-field dt,
 .nt-card--detail .nt-field dd,
