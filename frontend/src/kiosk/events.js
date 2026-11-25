@@ -27,6 +27,10 @@ export const PAGE_TURN = 'kiosk-page-turn';
 // 왜(11/25 Back 시험): 말로 담은 물건이 물품 고르기(D-01) 「지금까지 고른 물건」 띠에 안 보여 같은 말을 또 했다.
 // AI 답이 D-01 에서 오면 이 신호를 보내고, 공동구매 화면이 서버 장바구니만 다시 읽어 띠를 맞춘다.
 export const MARKET_CART_SYNC = 'kiosk-market-cart-sync';
+// 왜(11/25 AI 654d671): 말로 「저장해 줘·저장 취소해 줘」 하면 AI 가 SAVE_NEWS·UNSAVE_NEWS 를 보낸다(screen null, 안내 말만).
+// 화면 이동은 없다. 이 신호를 받은 공지 상세(C-02)·복지 상세(W-02)가 버튼과 같은 API 로 저장·삭제하고 글자를 맞춘다.
+// detail.saved: true = 저장(「저장했어요」), false = 저장 취소(「소식 저장」으로 되돌림).
+export const NEWS_SAVED = 'kiosk-news-saved';
 // 팝업 버튼이 고른 말. 듣기 없이 같은 대화로 보낸다.
 export const AI_REPLY = 'kiosk-ai-reply';
 // 지원할 품앗이 상세. 목록이 번호를 찾은 뒤 함께하기 상세로 연다.

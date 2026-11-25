@@ -25,7 +25,7 @@ vi.hoisted(() => {
 vi.mock('../speech/speak', () => ({ stopSpeaking: () => {}, speak: () => {} }));
 vi.mock('../session/endSession', () => ({ endSession: async () => {} }));
 
-import { PAGE_TURN } from '../events';
+import { NEWS_SAVED, PAGE_TURN } from '../events';
 import { getVolumeLevel, setVolumeLevel } from '../speech/volume';
 import { setVoiceNavHandler } from '../menu/voiceNav';
 import { getScreenFromUrl } from '../../screenFlow';
@@ -122,6 +122,38 @@ describe('AI 키오스크 조작 명령', () => {
     expect(getScreenFromUrl()).toBe(before); // C-02 그대로
     expect(KNOWN_AI_ACTIONS).toContain('NOTICE_NAV_EDGE');
     expect(aiResponseNeedsLook({ action: 'NOTICE_NAV_EDGE', screen: null })).toBe(false); // 조종 창 주황색 아님
+  });
+
+  // 왜(11/25 AI 654d671): 말로 소식 저장·저장 빼기 — 서버 저장은 AI 가 했다. 화면은 그대로, 버튼 글자만 맞추는 신호를 보낸다.
+  it('SAVE_NEWS·UNSAVE_NEWS 는 화면을 옮기지 않고 저장 상태 신호(true·false)를 보낸다', async () => {
+    const seen = [];
+    const handler = (event) => seen.push(event.detail);
+    window.addEventListener(NEWS_SAVED, handler);
+    const before = getScreenFromUrl();
+    expect(await handleAiResponse({ action: 'SAVE_NEWS', screen: null, response: '저장했어요.' }, { fromAi: true })).toBe(null);
+    // screen 이 W-02 로 같이 와도 상세를 다시 읽거나 옮기지 않는다
+    expect(await handleAiResponse({ action: 'UNSAVE_NEWS', screen: 'W-02', response: '저장한 소식에서 뺐어요.' }, { fromAi: true })).toBe(null);
+    expect(seen).toEqual([{ saved: true }, { saved: false }]);
+    expect(getScreenFromUrl()).toBe(before);
+    window.removeEventListener(NEWS_SAVED, handler);
+  });
+
+  it('SAVE_NEWS_NO_TARGET 은 신호도 이동도 없이 안내만 읽는다', async () => {
+    const seen = [];
+    const handler = (event) => seen.push(event.detail);
+    window.addEventListener(NEWS_SAVED, handler);
+    const before = getScreenFromUrl();
+    expect(await handleAiResponse({ action: 'SAVE_NEWS_NO_TARGET', screen: null }, { fromAi: true })).toBe(null);
+    expect(seen).toEqual([]);
+    expect(getScreenFromUrl()).toBe(before);
+    window.removeEventListener(NEWS_SAVED, handler);
+  });
+
+  it('소식 저장 세 이름은 모르는 action 이 아니다', () => {
+    for (const action of ['SAVE_NEWS', 'SAVE_NEWS_NO_TARGET', 'UNSAVE_NEWS']) {
+      expect(KNOWN_AI_ACTIONS).toContain(action);
+      expect(aiResponseNeedsLook({ action, screen: null })).toBe(false);
+    }
   });
 
   it('쪽 넘기기 세 이름은 모르는 action 이 아니다', () => {
