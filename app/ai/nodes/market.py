@@ -1445,12 +1445,12 @@ def market_visit_node(state: AppState):
         if visit is None:
             return {
                 "market_visit_list": [],
-                "action": "OPEN_MARKET_VISIT_LIST",
+                "action": "MARKET_DELIVERY_DATE",  # [AI 수정] 261125 OPEN_MARKET_VISIT_LIST -> MARKET_DELIVERY_DATE
                 "response": "지금은 신청 받는 날이 없어요. 다음 방문이 정해지면 주문할 수 있어요."
             }
         return {
             "market_visit_list": [visit],
-            "action": "OPEN_MARKET_VISIT_LIST",
+            "action": "MARKET_DELIVERY_DATE",  # [AI 수정] 261125 OPEN_MARKET_VISIT_LIST -> MARKET_DELIVERY_DATE
             "response": delivery_date_text(visit)
         }
 
