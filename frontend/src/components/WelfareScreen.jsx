@@ -15,7 +15,7 @@ import iconOriginal from '../assets/photo/icon-open-original.svg';
 import NoticeShell from './NoticeShell';
 import PackedRows from './PackedRows';
 import { clearVisibleList, setVisibleList } from '../kiosk/ai/screenContext';
-import { PAGE_TURN, on } from '../kiosk/events'; // 왜(11/11): 말로 한 쪽 넘김은 목록 [이전]/[다음]과 같은 setPage
+import { NEWS_SAVED, PAGE_TURN, on } from '../kiosk/events'; // 왜(11/11): 말로 한 쪽 넘김은 목록 [이전]/[다음]과 같은 setPage
 import { logger } from '../logging';
 import { welfareDeadlineLine, welfareDetailRows } from '../kiosk/welfare/welfareDetailRows';
 import { loadWelfareByIds, readWelfareSearch } from '../kiosk/welfare/welfareSearch'; // 왜(11/16): 검색 결과 ID로 사업을 찾아 W-03 에 그린다
@@ -218,6 +218,14 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
     window.addEventListener('kiosk-welfare-refresh', onRefresh);
     return () => window.removeEventListener('kiosk-welfare-refresh', onRefresh);
   }, []);
+
+  // 왜(11/25 AI 654d671·4899b95): 말로 저장(SAVE_NEWS)·저장 취소(UNSAVE_NEWS) — 저장·삭제 API 는 AI 가 부른다.
+  //   공지 상세(C-02)와 같게 API 를 다시 부르지 않고 버튼 글자만 맞춘다. 버튼을 누를 때는 saveInterest 가 부른다.
+  useEffect(() => on(NEWS_SAVED, (event) => {
+    if (typeof event.detail?.saved !== 'boolean') return;
+    setSaved(event.detail.saved);
+    setSaveError(false);
+  }), []);
 
   useEffect(() => {
     // 왜: 다른 사업으로 바꿀 때 이전 요약·저장 표시가 남지 않게 처음 상태로 되돌린다.

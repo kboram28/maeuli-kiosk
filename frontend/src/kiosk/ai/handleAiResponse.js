@@ -14,7 +14,7 @@ import { helpAlreadyFromChat, helpApplyFromChat } from './helpApply';
 import { armQuestion, releaseQuestion } from './answerQuestion'; // 11/19 PM B안: 지원 확인 질문 뒤 짧은 대답
 import { HELP_SEARCH_REFRESH, saveHelpSearch } from '../help/helpSearch'; // 11/20 품앗이 지원 후보 목록(searched_help_ids)
 import { marketCancelCandidatesFromChat, marketCancelFromChat } from './marketCancel';
-import { FACE_OFFER_ANSWER, HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, MARKET_CART_SYNC, PAGE_TURN, emit } from '../events';
+import { FACE_OFFER_ANSWER, HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, MARKET_CART_SYNC, NEWS_SAVED, PAGE_TURN, emit } from '../events';
 import { clearSignupDraft } from '../signup/signupDraft'; // 회원가입 입력 지우기 (메뉴 [회원가입] 버튼과 같은 함수)
 import { readMarketCart, saveMarketCart } from '../../marketCart';
 import { runVoiceNav } from '../menu/voiceNav'; // [뒤로]·[처음으로] 버튼과 같은 이동
@@ -294,6 +294,22 @@ export async function handleAiResponse(res, { fromAi = false, sentScreen = null 
   // 왜: 여기서 끝내지 않으면 아래 화면 이동 코드로 내려가 지난 화면 명령을 다시 탈 수 있다.
   if (action === 'PAGE_EDGE') {
     logger.info('voice_page_edge', { screen: getScreenFromUrl() });
+    return null;
+  }
+  // 왜(11/25 AI 654d671·4899b95): 말로 소식 저장·저장 취소. 저장·삭제 API 는 AI 가 이미 불렀다.
+  //   보던 화면은 그대로 두고 신호만 보낸다 — 상세 화면(C-02·W-02)은 버튼 글자만 맞춘다(API 다시 안 부름).
+  //   AI 저장이 실패하면 NOTICE_API_ERROR(화면 그대로)가 와서 여기로 오지 않는다.
+  //   비회원이면 AI 가 SAVE_NEWS 대신 OPEN_IDENTITY 를 보내므로 여기로 오지 않는다.
+  //   여기서 끝내지 않으면 screen 값(W-02 등) 때문에 아래에서 상세를 다시 읽거나 다른 화면으로 갈 수 있다.
+  if (action === 'SAVE_NEWS' || action === 'UNSAVE_NEWS') {
+    const saved = action === 'SAVE_NEWS';
+    emit(NEWS_SAVED, { saved });
+    logger.info('voice_news_save', { screen: getScreenFromUrl(), saved });
+    return null; // 화면은 그대로 (NEXT_PAGE 와 같음)
+  }
+  // 저장할 소식을 못 정함 — 안내 문장만 읽는다. 버튼 글자도 화면도 그대로.
+  if (action === 'SAVE_NEWS_NO_TARGET') {
+    logger.info('voice_news_save_no_target', { screen: getScreenFromUrl() });
     return null;
   }
 

@@ -125,6 +125,8 @@ export function savedRowsFromApplications(data) {
       id,
       programId: kind === 'WELFARE' ? id : '', // 복지 상세(W-02)를 열 때 쓰던 이름 그대로
       title: item?.title || '',
+      // 11/25 BE 191ed06: 공지만 최신 버전 번호(version_no)가 온다. 복지·구 서버는 null → 숫자가 아니면 null
+      versionNo: Number.isInteger(item?.version_no) ? item.version_no : null,
       savedAt: day ? `${day} 관심 등록` : '관심 등록',
       createdAt: String(item?.created_at || ''),
     }];

@@ -32,6 +32,8 @@ class StubJev:
 
 
 def test_jev_recognizes_save_and_unsave_while_viewing(monkeypatch):
+    # [백엔드 수정] 261125 — 백엔드·모델팀이 같은 중복 선택지 버그를 각자 정리하며 이름이 두 번
+    # 바뀌었다(save_news <-> save_current). 모델팀이 최종으로 남긴 save_news·unsave_news로 맞춘다.
     monkeypatch.setattr(nq, "notice_followup_classifier", StubJev("save_news"))
     assert classify_current_followup("저장해줘", "어떤 공지") == NoticeSearchQuery(intent="SAVE")
 

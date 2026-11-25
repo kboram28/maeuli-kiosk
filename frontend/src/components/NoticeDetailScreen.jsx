@@ -6,11 +6,13 @@ import { isMember, isSessionEnded, needsIdentity, openIdentityHere } from '../gu
 import {
   NOTICE_ID_KEY,
   NOTICE_QUESTION_KEY,
+  NOTICE_RETURN_KEY,
   NOTICE_VERSION_KEY,
 } from '../kioskSession';
 import { getScreenFromUrl, goBack, goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import { announce, useSpokenLines } from '../kiosk/speech/announce';
+import { NEWS_SAVED, on } from '../kiosk/events'; // 11/25 말로 저장·저장 빼기 → 버튼 글자 맞추기
 import HelpPress from './HelpPress';
 import IconButton from './IconButton';
 import NoticeChangedPopup, { NoticeAlert } from './NoticeChangedPopup';
@@ -20,7 +22,7 @@ import iconBookmark from '../assets/photo/icon-bookmark.svg';
 import NoticeShell from './NoticeShell';
 import PagedText from './PagedText';
 import { ensureSession } from '../ensureSession';   // 세션 시작은 한 곳에서
-import { deadlineLine, noticeDetailFields } from '../kiosk/detailText';
+import { deadlineLine, noticeDetailFields, noticeEndedBand } from '../kiosk/detailText';
 import { isVillageNotice } from '../kiosk/notice/noticeOrigin';
 
 
@@ -95,6 +97,16 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
   useSpokenLines(failed && mode !== 'relay', ['공지를 불러오지 못했어요. 목록에서 다시 골라 주세요.']);
   useSpokenLines(saveError, ['저장하지 못했어요. 다시 눌러 주세요.']);
   const stored = readStoredQuestion();
+
+  // 왜(11/25 AI 654d671·4899b95): 말로 「저장해 줘」(SAVE_NEWS)·「저장 취소해 줘」(UNSAVE_NEWS).
+  //   저장·삭제 API 는 AI 가 부른다(4899b95). 화면은 API 를 다시 부르지 않고 버튼 글자만 맞춘다(11/25 AI 팀 요청).
+  //   AI 저장이 실패하면 NOTICE_API_ERROR(화면 그대로)와 안내 문장만 오고 이 신호는 오지 않는다.
+  //   버튼을 직접 누를 때는 지금처럼 saveInterest 가 API 를 부른다.
+  useEffect(() => on(NEWS_SAVED, (event) => {
+    if (typeof event.detail?.saved !== 'boolean') return;
+    setSaved(event.detail.saved); // 저장 → 「저장했어요」, 저장 취소 → 「소식 저장」
+    setSaveError(false); // 지난 「저장하지 못했어요」 문구가 남지 않게
+  }), []);
 
   useEffect(() => {
     const noticeId = window.sessionStorage.getItem(NOTICE_ID_KEY);
@@ -211,9 +223,16 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
   const when = dateWithWeekday(fields.event_date);
   const asOf = dateWithWeekday(notice?.as_of);
   const due = deadlineLine(fields.application_deadline);
+  // 11/25 끝난 소식 띠 — 있으면 빨간 마감 줄 대신 보여 준다 (S-05e1·S-05e2)
+  const ended = noticeEndedBand({ deadline: fields.application_deadline, eventDate: fields.event_date });
+  // 11/25 내 정보 > 저장한 소식에서 연 공지인지 (P-06 버튼을 [저장한 소식으로]로 바꾼다, P-06s)
+  const fromSaved = window.sessionStorage.getItem(NOTICE_RETURN_KEY) === 'A-09';
   // 배지는 작성 주체(origin). 주제 분류 LOCAL(지역별 소식)은 이장님 공지가 아니다.
   const groupLabel = isVillageNotice(notice) ? '이장 공지' : '지자체 공지';
   const screen = mode === 'detail' ? 'C-02' : mode === 'answer' ? 'C-03' : mode === 'no_answer' ? 'C-04' : 'C-05';
+
+  // 왜(11/25): 띠는 눈으로만 보면 놓치기 쉬워 한 번 읽어 준다. 다른 공지로 바뀌면 문장이 바뀌어 다시 읽는다
+  useSpokenLines(mode === 'detail' && Boolean(ended), [ended?.speech || '']);
 
   const heading = mode === 'relay'
     ? '이장님께 전달'
@@ -239,11 +258,21 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
           <NoticeChangedPopup open={changedOpen && mode === 'detail'} busy={busy} onList={onList} onReload={onReload} />
           {/* RUN060 P-06 게시가 끝난 공지 */}
           {unavailable ? (
-            <NoticeAlert
-              title="지금은 볼 수 없는 공지예요"
-              lines={['게시가 끝났거나 중단된 공지예요.', '다른 공지를 보여드릴게요.']}
-              actions={[{ label: '공지 목록 보기', onActivate: () => goToScreen('C-01') }]}
-            />
+            fromSaved ? (
+              // 11/25 P-06s (Figma 3656:31616) — 저장한 소식에서 연 공지는 저장한 소식으로 돌려보낸다.
+              //   openSavedNotice 가 MY_INFO_PANEL_KEY 를 'welfare'(저장한 소식 칸)로 적어 두어 그 칸이 열린다. [빼기]로 지울 수 있다
+              <NoticeAlert
+                title="지금은 볼 수 없는 공지예요"
+                lines={['게시가 끝났거나 중단된 공지예요.', '저장한 소식에서 빼 둘 수 있어요.']}
+                actions={[{ label: '저장한 소식으로', onActivate: () => goToScreen('A-09') }]}
+              />
+            ) : (
+              <NoticeAlert
+                title="지금은 볼 수 없는 공지예요"
+                lines={['게시가 끝났거나 중단된 공지예요.', '다른 공지를 보여드릴게요.']}
+                actions={[{ label: '공지 목록 보기', onActivate: () => goToScreen('C-01') }]}
+              />
+            )
           ) : null}
         </>
       )}
@@ -293,7 +322,10 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
       {mode === 'detail' && notice ? (
         <section className="nt-card nt-card--detail">
           <AccessibleText className="nt-title">{notice.title}</AccessibleText>
-          {due ? <AccessibleText className="nt-deadline">{due}</AccessibleText> : null}
+          {/* 11/25 끝난 소식이면 빨간 마감 줄 자리에 띠 (closed 살구색 · ended 회색). 아니면 기존 마감 줄 */}
+          {ended ? (
+            <AccessibleText className={`nt-ended nt-ended--${ended.kind}`}>{ended.text}</AccessibleText>
+          ) : due ? <AccessibleText className="nt-deadline">{due}</AccessibleText> : null}
           <AccessibleText className="nt-kicker">{groupLabel}</AccessibleText>
           {showSummary ? (
             <>

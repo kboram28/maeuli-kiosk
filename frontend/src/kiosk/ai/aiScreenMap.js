@@ -75,6 +75,11 @@ export const KNOWN_AI_ACTIONS = [
   'NOTICE_NAV_EDGE',
   'ITEM_NOT_IN_LIST', // 통합 검색(C-08)에 없는 번호 — 공지·복지 공용, 화면 이동 없음 (11/16 FE-F09 (가)안 · AI 0696d1a)
   'OPEN_NEWS_SEARCH_RESULT', // 세 분류 통합 검색 결과 → C-08 · searched_items (11/16 FE-F09 (가)안 · AI 0696d1a)
+  // 왜(11/25 AI 654d671): 공지·복지 소식을 말로 저장·삭제. 저장한 소식 「보기」(OPEN_SAVED_NEWS → A-09)와는 다른 명령이다.
+  //   셋 다 screen null·화면 이동 없음. 저장·삭제 API 는 AI 가 부르고(4899b95), 화면은 버튼 글자만 맞춘다.
+  'SAVE_NEWS',           // 저장됨 → 버튼 「저장했어요」
+  'SAVE_NEWS_NO_TARGET', // 상세(C-02·W-02)를 보고 있지 않음 — 「소식을 먼저 열어 주세요」 안내만, 화면·버튼 그대로
+  'UNSAVE_NEWS',         // 저장 취소됨 → 버튼을 「소식 저장」으로 되돌림
   'market_cancel_selection', // 구매 취소할 물건을 고르는 중. 확인 단계와 같이 소문자로 알아본다.
   'market_cancel_confirm',
   'MARKET_CANCEL_KEPT',
