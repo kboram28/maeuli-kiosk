@@ -483,6 +483,14 @@ export const getWelfareProgram = (programId) =>
 export const addWelfareInterest = (programId) =>
   api(`/api/welfare-programs/${programId}/interest`, { method: 'POST' });
 
+/** 공지 관심 등록(저장). 공지 상세(C-02)의 [소식 저장]이 쓴다. 회원만 — 비회원은 IDENTITY_NOT_VERIFIED. → { notice_id, interested:true } (11/25 BE 753c8be) */
+export const addNoticeInterest = (noticeId) =>
+  api(`/api/notices/${noticeId}/interest`, { method: 'POST' });
+
+/** 공지 관심 해제. 내 정보 > 저장한 소식의 [빼기]가 쓴다. → { notice_id, interested:false } (11/25) */
+export const removeNoticeInterest = (noticeId) =>
+  api(`/api/notices/${noticeId}/interest`, { method: 'DELETE' });
+
 /** 복지 관심 해제. → { program_id, interested:false } */
 export const removeWelfareInterest = (programId) =>
   api(`/api/welfare-programs/${programId}/interest`, { method: 'DELETE' });

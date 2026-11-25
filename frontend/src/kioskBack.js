@@ -27,7 +27,9 @@ const CATEGORY_ROOT = {
 function noticeListReturn() {
   try {
     const value = window.sessionStorage.getItem(NOTICE_RETURN_KEY);
-    return value === 'C-08' ? 'C-08' : null; // 왜(11/10): 검색 결과에서 연 공지만 C-08로 돌아간다. C-06·C-07은 그대로 C-01
+    // 왜(11/10): 검색 결과에서 연 공지만 C-08로 돌아간다. C-06·C-07은 그대로 C-01
+    // 왜(11/25): 내 정보 > 저장한 소식에서 연 공지는 내 정보(A-09)로 돌아간다 (패널은 MY_INFO_PANEL_KEY 로 복원)
+    return value === 'C-08' || value === 'A-09' ? value : null;
   } catch {
     return null;
   }
@@ -52,7 +54,7 @@ export function marketHistoryBack() {
 
 export function kioskBackTarget(screen) {
   if (screen === 'W-02' && welfareListReturn()) return welfareListReturn(); // 왜(11/16): 검색 결과에서 연 복지 상세의 [뒤로]
-  if (screen === 'C-02' && noticeListReturn()) return 'C-08'; // 왜(11/10): 검색 목록에서 연 자세히 보기의 [뒤로]
+  if (screen === 'C-02' && noticeListReturn()) return noticeListReturn(); // 왜(11/10·11/25): 검색 목록·저장한 소식에서 연 자세히 보기의 [뒤로]
   // 내 마을이는 화면이 하나라 그 자체가 첫 화면이다.
   if (screen === 'A-10') return HOME;
   // 회원가입은 한 단계씩 돌아간다. 첫 단계에서는 대기로 나간다.

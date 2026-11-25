@@ -1,6 +1,6 @@
 import { ApiError } from '../../api/client';
 import { getMyApplications, getMyHelpApplications, getMyMarketRequests } from '../../api/kiosk';
-import { rowsFromApplications, rowsFromLegacy, welfareRowsFromApplications } from './myApplicationRows';
+import { rowsFromApplications, rowsFromLegacy, savedRowsFromApplications, welfareRowsFromApplications } from './myApplicationRows';
 
 /**
  * 신청 내역. 한눈에 보기 API가 있으면 그걸 쓰고,
@@ -13,6 +13,7 @@ export async function loadMyApplicationBundle() {
     return {
       rows: rowsFromApplications(data),
       welfare: welfareRowsFromApplications(data),
+      saved: savedRowsFromApplications(data), // 11/25 저장한 소식 = 공지 + 복지
     };
   } catch (err) {
     if (!(err instanceof ApiError) || err.status !== 404) throw err;
@@ -21,7 +22,7 @@ export async function loadMyApplicationBundle() {
     getMyHelpApplications({ limit: 20 }),
     getMyMarketRequests({ limit: 20 }),
   ]);
-  return { rows: rowsFromLegacy(help, market), welfare: [] };
+  return { rows: rowsFromLegacy(help, market), welfare: [], saved: [] };
 }
 
 export async function loadMyApplicationRows() {
