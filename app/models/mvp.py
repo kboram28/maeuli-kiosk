@@ -2,6 +2,7 @@
 import uuid
 from datetime import date, datetime, time
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (Boolean, Date, DateTime, Float, ForeignKey, Integer, LargeBinary, String,
                         Text, Time, UniqueConstraint)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -10,6 +11,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Base, ts_column, utcnow
 
 FACE_EMBEDDING_DIM = 512  # [백엔드 추가] 261012 — 명세(ERD) 기준 벡터 차원(암호화 전 길이)
+# [백엔드 추가] 261125 — AI 요청(하이브리드 검색 2단계): OpenAI text-embedding-3-small 차원
+SEARCH_EMBEDDING_DIM = 1536
 
 
 def pk():
@@ -270,6 +273,11 @@ class NoticeVersion(Base):
     how_to_apply: Mapped[str | None] = mapped_column(Text, nullable=True)
     source: Mapped[str | None] = mapped_column(String(300), nullable=True)
     info_type: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # [백엔드 추가] 261125 — AI 요청(하이브리드 검색 2단계): 뜻 검색(의미 검색)용. 버전마다 글이
+    # 다르므로 버전마다 저장한다. embedding_hash는 임베딩을 만든 글의 sha256 — 글이 그대로면
+    # 다시 만들지 않는 데 쓴다(app/core/embeddings.py). 둘 다 null 허용(생성 실패 시 null로 둠).
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(SEARCH_EMBEDDING_DIM), nullable=True)
+    embedding_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class NoticeTargetVillage(Base):
@@ -550,6 +558,9 @@ class WelfareProgram(Base):
     application_period_text: Mapped[str | None] = mapped_column(Text, nullable=True)   # 시작·종료일로 못 나눈 신청기한 원문
     source_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     eligibility_conditions: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # [백엔드 추가] 261125 — AI 요청(하이브리드 검색 2단계): 뜻 검색(의미 검색)용. NoticeVersion과 같은 규칙.
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(SEARCH_EMBEDDING_DIM), nullable=True)
+    embedding_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class WelfareInterest(Base):

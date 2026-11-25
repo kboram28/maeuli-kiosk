@@ -38,6 +38,7 @@ from datetime import date, datetime, timezone
 from sqlalchemy import select
 
 from app.core.db import SessionLocal, engine
+from app.core.embeddings import content_hash, embed_texts_batched, notice_embedding_source
 from app.models.mvp import Notice, NoticeTargetVillage, NoticeVersion, Village
 
 CATEGORY_DEFAULT = "NOTICE"
@@ -137,24 +138,17 @@ async def main(path: str) -> None:
         if not villages:
             raise SystemExit("마을이 없습니다. 먼저 scripts.seed 를 실행하세요.")
 
-        created, versioned, unchanged = 0, 0, 0
+        # 1단계: 어느 공지가 새로 만들어지는지/새 버전이 생기는지만 먼저 정한다(DB 쓰기 없음).
+        # [백엔드 추가] 261125 — AI 요청(하이브리드 검색 2단계): 내용이 바뀐 것만 모아 임베딩을
+        # 한 번에 묶어 부른다(하나씩 부르면 공지 수만큼 OpenAI 왕복이 생겨 느려진다).
+        plan = []
+        unchanged = 0
         for item in items:
-            external_id = item["notice_id"]
             notice = (await s.execute(
-                select(Notice).where(Notice.external_id == external_id))).scalar_one_or_none()
-            now = datetime.now(timezone.utc)
+                select(Notice).where(Notice.external_id == item["notice_id"]))).scalar_one_or_none()
             new_fields = _version_fields(item)
             if notice is None:
-                notice = Notice(
-                    notice_id=uuid.uuid4(), external_id=external_id,
-                    provider_org=item.get("department") or "영암군", status="PUBLISHED",
-                    source_type="LOCAL_GOV", created_at=now, updated_at=now)
-                s.add(notice)
-                await s.flush()
-                for vid in villages:
-                    s.add(NoticeTargetVillage(notice_id=notice.notice_id, village_id=vid))
                 version_no = 1
-                created += 1
             else:
                 latest_version = (await s.execute(select(NoticeVersion).where(
                     NoticeVersion.notice_id == notice.notice_id
@@ -162,14 +156,38 @@ async def main(path: str) -> None:
                 if _same_content(latest_version, new_fields):
                     unchanged += 1
                     continue
-                notice.updated_at = now
                 version_no = latest_version.version_no + 1
+            plan.append(dict(item=item, notice=notice, new_fields=new_fields, version_no=version_no))
+
+        embed_sources = [notice_embedding_source(
+            p["new_fields"]["title"], p["new_fields"]["easy_description"], p["new_fields"]["original_text"])
+            for p in plan]
+        embeddings = await embed_texts_batched(embed_sources)
+
+        # 2단계: 실제로 저장한다.
+        created = versioned = 0
+        for p, embed_source, embedding in zip(plan, embed_sources, embeddings):
+            item, notice, new_fields, version_no = p["item"], p["notice"], p["new_fields"], p["version_no"]
+            now = datetime.now(timezone.utc)
+            if notice is None:
+                notice = Notice(
+                    notice_id=uuid.uuid4(), external_id=item["notice_id"],
+                    provider_org=item.get("department") or "영암군", status="PUBLISHED",
+                    source_type="LOCAL_GOV", created_at=now, updated_at=now)
+                s.add(notice)
+                await s.flush()
+                for vid in villages:
+                    s.add(NoticeTargetVillage(notice_id=notice.notice_id, village_id=vid))
+                created += 1
+            else:
+                notice.updated_at = now
                 versioned += 1
 
             publish_start = _parse_published_at(item.get("published_at"))
             s.add(NoticeVersion(
                 notice_version_id=uuid.uuid4(), notice_id=notice.notice_id, version_no=version_no,
                 publish_start=publish_start, as_of=collected_at, created_at=now,
+                embedding=embedding, embedding_hash=content_hash(embed_source),
                 **new_fields))
 
         await s.commit()

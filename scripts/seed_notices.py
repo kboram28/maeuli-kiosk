@@ -15,6 +15,7 @@ from pathlib import Path
 from sqlalchemy import delete
 
 from app.core.db import SessionLocal
+from app.core.embeddings import content_hash, embed_texts_batched, notice_embedding_source
 from app.models.mvp import Notice, NoticeEvent, NoticeQna, NoticeTargetVillage, NoticeVersion, Village
 
 MOCK_DIR = Path(__file__).resolve().parent.parent / "app" / "ai" / "mocks"
@@ -61,13 +62,15 @@ async def main() -> None:
         await s.execute(delete(NoticeVersion).where(NoticeVersion.notice_id.in_(ids)))
         await s.execute(delete(Notice).where(Notice.notice_id.in_(ids)))
 
-        count = 0
-        for n in notices:
-            if n.get("publish_status") != "PUBLISHED":
-                continue
-            v = versions.get(n["notice_id"])
-            if not v:
-                continue
+        # [백엔드 추가] 261125 — AI 요청(하이브리드 검색 2단계): 뜻 검색용 임베딩. 하나씩 부르면
+        # 공지 수만큼 OpenAI 왕복이 생겨 느려지므로(CI에서도 돈다), 전부 모아 한 번에 묶어 부른다.
+        rows = [(n, v) for n in notices if n.get("publish_status") == "PUBLISHED"
+                for v in [versions.get(n["notice_id"])] if v]
+        embed_sources = [notice_embedding_source(v["title"], v.get("easy_description"), v.get("original_text"))
+                          for _, v in rows]
+        embeddings = await embed_texts_batched(embed_sources)
+
+        for (n, v), embed_source, embedding in zip(rows, embed_sources, embeddings):
             nid = uuid.uuid5(NAMESPACE, n["notice_id"])
             s.add(Notice(notice_id=nid, provider_org=n["provider_org"], status="PUBLISHED",
                          source_type=n["source_type"]))
@@ -88,12 +91,12 @@ async def main() -> None:
                 target_conditions=v.get("target_conditions"),
                 how_to_apply=v.get("how_to_apply"), source=v.get("source"),
                 info_type=v.get("info_type"),
+                embedding=embedding, embedding_hash=content_hash(embed_source),
             ))
             for vid in village_ids:
                 s.add(NoticeTargetVillage(notice_id=nid, village_id=vid))
-            count += 1
         await s.commit()
-        print(f"공지 {count}건을 넣었습니다. (마을 {len(village_ids)}곳에 공개)")
+        print(f"공지 {len(rows)}건을 넣었습니다. (마을 {len(village_ids)}곳에 공개)")
 
 
 if __name__ == "__main__":
