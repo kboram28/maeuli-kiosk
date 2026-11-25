@@ -479,7 +479,8 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
           <AccessibleText className="my-hub-hello">{hello}</AccessibleText>
           <AccessibleText className="my-hub-guide">{'얼굴 등록을 관리하고\n신청한 내역을 확인하는 곳이에요.'}</AccessibleText>
           <div className="my-hub-list">
-            <HubRow icon={<FaceMark />} title="내 정보 수정" guide="얼굴등록 관리, 내 정보 수정" onActivate={() => setPanel('edit')} />
+            {/* 11/25 Figma S-35: 설명 줄 띄어쓰기 「얼굴 등록 관리」 */}
+            <HubRow icon={<FaceMark />} title="내 정보 수정" guide="얼굴 등록 관리, 내 정보 수정" onActivate={() => setPanel('edit')} />
             <HubRow icon={<ListMark />} title="내 신청 내역" guide="신청한 내용과 진행 상태를 봐요" onActivate={() => openHistory('hub')} />
             <HubRow icon={<BookmarkMark />} title="저장한 소식" guide="저장해 둔 소식을 다시 봐요" onActivate={() => setPanel('welfare')} />
           </div>
