@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { addWelfareInterest, getMyApplications, getWelfareProgram, getWelfarePrograms, removeWelfareInterest } from '../api/kiosk';
+import { addWelfareInterest, getMyApplications, getWelfareProgram, getWelfarePrograms } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
 import { isMember, isSessionEnded, needsIdentity, openIdentityHere } from '../guestAccess';
 import { toKoreanDate } from '../helpFormat';
@@ -219,34 +219,13 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
     return () => window.removeEventListener('kiosk-welfare-refresh', onRefresh);
   }, []);
 
-  // 왜(11/25 AI 654d671): 말로 저장(SAVE_NEWS)·저장 취소(UNSAVE_NEWS) — AI 는 안내 말만 한다.
-  //   공지 상세(C-02)와 같게 화면이 버튼과 같은 API 로 실제 저장·삭제하고 버튼 글자를 맞춘다.
-  useEffect(() => {
-    let alive = true;
-    const off = on(NEWS_SAVED, async (event) => {
-      const want = event.detail?.saved; // true = 저장, false = 저장 취소
-      if (typeof want !== 'boolean') return;
-      const programId = window.sessionStorage.getItem(WELFARE_ID_KEY);
-      if (!programId || isSubmittingRef.current) return; // 버튼을 누르는 중이면 그쪽에 맡긴다
-      isSubmittingRef.current = true;
-      setSaveError(false);
-      try {
-        const res = want ? await addWelfareInterest(programId) : await removeWelfareInterest(programId);
-        if (!alive) return;
-        if (res?.interested !== want) throw new Error('WELFARE_VOICE_SAVE_FAILED');
-        setSaved(want);
-      } catch (err) {
-        if (!alive) return;
-        if (needsIdentity(err)) { openIdentityHere(); return; }
-        if (isSessionEnded(err)) return;
-        if (want) setSaveError(true);
-        else console.warn('[소식 저장] 말로 한 저장 취소 실패', err);
-      } finally {
-        isSubmittingRef.current = false;
-      }
-    });
-    return () => { alive = false; off(); };
-  }, []);
+  // 왜(11/25 AI 654d671·4899b95): 말로 저장(SAVE_NEWS)·저장 취소(UNSAVE_NEWS) — 저장·삭제 API 는 AI 가 부른다.
+  //   공지 상세(C-02)와 같게 API 를 다시 부르지 않고 버튼 글자만 맞춘다. 버튼을 누를 때는 saveInterest 가 부른다.
+  useEffect(() => on(NEWS_SAVED, (event) => {
+    if (typeof event.detail?.saved !== 'boolean') return;
+    setSaved(event.detail.saved);
+    setSaveError(false);
+  }), []);
 
   useEffect(() => {
     // 왜: 다른 사업으로 바꿀 때 이전 요약·저장 표시가 남지 않게 처음 상태로 되돌린다.

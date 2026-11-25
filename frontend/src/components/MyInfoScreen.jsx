@@ -465,10 +465,10 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     goToScreen('W-02');
   };
 
-  // 11/25 저장한 공지 열기. 공지 상세(C-02)는 버전 번호가 있어야 여는데 저장 목록에는 버전이 없다.
-  // → 1번 버전으로 한 번 물어 최신 버전(latest_version_no)을 받고, 그 최신 버전으로 연다.
-  //   (최신이 아닌 번호로 열면 「내용이 바뀌었어요」 팝업이 잘못 뜬다)
-  //   1번이 없으면 서버가 410 과 함께 최신 번호(details.latest_version)를 주니 그걸 쓴다.
+  // 11/25 저장한 공지 열기. 공지 상세(C-02)는 버전 번호가 있어야 연다.
+  // 왜(11/25 BE 191ed06): 저장 목록 notice[] 에 최신 버전 번호(version_no)가 온다 → 그 번호로 바로 연다(물어보기 없음).
+  //   아래 latestNoticeVersion 은 version_no 가 없는 서버(아직 191ed06 배포 전)에서만 쓰는 예비 길이다.
+  //   1번 버전으로 한 번 물어 최신 버전(latest_version_no)을 받는다. 1번이 없으면 410 의 details.latest_version.
   const latestNoticeVersion = async (noticeId) => {
     try {
       const data = await getNotice(noticeId, { versionNo: 1 });
@@ -485,7 +485,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     openingRef.current = true;
     setOpenErrorKey('');
     try {
-      const versionNo = await latestNoticeVersion(row.id);
+      const versionNo = row.versionNo ?? await latestNoticeVersion(row.id); // 11/25 version_no 가 오면 바로 연다
       window.sessionStorage.setItem(NOTICE_ID_KEY, row.id);
       window.sessionStorage.setItem(NOTICE_VERSION_KEY, String(versionNo));
       window.sessionStorage.setItem(NOTICE_RETURN_KEY, 'A-09'); // [뒤로] → 내 정보 (kioskBack.js)
