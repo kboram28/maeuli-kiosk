@@ -21,6 +21,7 @@ const CATEGORY_ROOT = {
   C: 'C-01', // 공지
   E: 'E-01', // 품앗이
   D: 'D-00', // 공동구매
+  K: 'K-01', // 편의기능 > 키오스크 교육 (11/25)
 };
 
 function noticeListReturn() {

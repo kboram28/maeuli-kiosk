@@ -230,7 +230,7 @@ const TILES = [
   { id: 'notice', label: '공지', icon: <IconNotice /> },
   { id: 'help', label: '품앗이', icon: <IconHelp /> },
   { id: 'market', label: '공동구매', icon: <IconMarket /> },
-  { id: 'utility', label: '편의기능', caption: '준비 중', icon: <IconUtility />, disabled: true },
+  { id: 'utility', label: '편의기능', caption: '키오스크 교육', icon: <IconUtility /> }, // 11/25 켬 → K-01 키오스크 교육
 ];
 
 export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize }) {
@@ -387,7 +387,9 @@ export default function HomeMenuScreen({ mode, fontSizeMode, onToggleFontSize })
       ) : null}
       <div className="photo-vrow photo-vrow--two">
         <VillageCard icon={houseIcon} label="내 마을이" caption="마을공지 · 품앗이 · 공동구매" onActivate={() => goToScreen('A-10')} />
-        <VillageCard icon={gridIcon} label="편의기능" caption="준비 중" disabled />
+        {/* 왜(11/25): 백엔드가 편의기능에 키오스크 교육 화면을 넣기로 해서 버튼을 켠다.
+            누르면 kiosk-action(A-05 · 편의기능)만 보낸다 — 갈 화면은 flowRoutes.js 'A-05' 의 '편의기능' 값(K-01 키오스크 교육). */}
+        <VillageCard icon={gridIcon} label="편의기능" caption="키오스크 교육" onActivate={() => handleTile('편의기능')} />
       </div>
 
       <section className="home-stage" aria-label="로그인 후 메뉴">
