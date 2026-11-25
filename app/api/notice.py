@@ -4,8 +4,10 @@
 #   GET  /api/notices/{noticeId}                  공지 내용           MVP-04 = API-NTC-02
 #   POST /api/notices/{noticeId}/playback-events  읽기 기록·버전 확인  MVP-05 = API-NTC-03
 #   POST /api/notices/{noticeId}/questions        공지 추가 질문       MVP-06 = API-NTC-04
+#   POST   /api/notices/{noticeId}/interest       관심 등록(저장)      [백엔드 추가] 261125
+#   DELETE /api/notices/{noticeId}/interest       관심 등록 취소       [백엔드 추가] 261125
 # 본인 확인은 필요 없다(비회원도 볼 수 있다). 다만 유효한 세션 토큰(Authorization: Bearer + X-Kiosk-Key)은 필요하다.
-# 마을은 세션을 시작한 단말의 마을로 정한다.
+# 마을은 세션을 시작한 단말의 마을로 정한다. (관심 등록은 회원만 — 복지 관심 등록과 같다)
 # ============================================================
 import re
 import uuid
@@ -14,17 +16,19 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
 from app.core.errors import AppError, notice_unavailable
-from app.core.kiosk import require_valid_session
+from app.core.kiosk import require_member, require_valid_session
 from app.core.search import SEMANTIC_MAX_DISTANCE, SEMANTIC_TOP_K, embed_sq, q_match_clause, search_terms
 from app.core.time import now_kst
 from app.models.mvp import (
     Notice,
     NoticeEvent,
+    NoticeInterest,
     NoticeQna,
     NoticeTargetVillage,
     NoticeVersion,
@@ -503,3 +507,55 @@ async def ask_notice_question(
     answer = "공지에 안내되어 있지 않아요." + (f" 자세한 내용은 {contact}에 문의해 주세요." if contact else "")
     return _both_shapes({"result": "no_answer", "answer_text": answer, "evidence": None,
             "contact": contact, "read_sentences": _sentences(answer)})
+
+
+# ── 관심 등록(북마크) [백엔드 추가] 261125 — 사용자 요청: 복지 관심 등록(WelfareInterest)과 같은 ──
+# "나중에 보기" 저장 기능을 공지에도 둔다. notice_id로 두어(버전별이 아님) 새 버전이 나와도
+# 저장은 유지되고, 보여줄 때는 항상 최신 버전의 제목 등을 쓴다.
+class NoticeInterestOut(BaseModel):
+    notice_id: uuid.UUID
+    interested: bool
+
+
+async def member_notice_interests(db: AsyncSession, member_id: str) -> list[tuple[NoticeInterest, Notice, NoticeVersion]]:
+    """이 회원이 관심 등록한 공지, 각각 최신 버전과 함께 (my_page.py에서도 쓴다)."""
+    interest_notice_ids = select(NoticeInterest.notice_id).where(NoticeInterest.member_id == uuid.UUID(member_id))
+    latest_ids = (select(NoticeVersion.notice_version_id)
+                  .where(NoticeVersion.notice_id.in_(interest_notice_ids))
+                  .distinct(NoticeVersion.notice_id)
+                  .order_by(NoticeVersion.notice_id, NoticeVersion.version_no.desc()))
+    rows = (await db.execute(
+        select(NoticeInterest, Notice, NoticeVersion)
+        .join(Notice, Notice.notice_id == NoticeInterest.notice_id)
+        .join(NoticeVersion, NoticeVersion.notice_id == Notice.notice_id)
+        .where(NoticeInterest.member_id == uuid.UUID(member_id),
+               NoticeVersion.notice_version_id.in_(latest_ids))
+        .order_by(NoticeInterest.created_at.desc()))).all()
+    return rows
+
+
+@router.post("/notices/{noticeId}/interest", response_model=NoticeInterestOut,
+             tags=["notice"], summary="공지 관심 등록(저장)")
+async def add_notice_interest(noticeId: uuid.UUID, member: dict = Depends(require_member),
+                              db: AsyncSession = Depends(get_session)):
+    if await db.get(Notice, noticeId) is None:
+        raise AppError("RESOURCE_NOT_FOUND", 404, "공지를 찾을 수 없음", "retry",
+                       ["찾는 내용이 없어요."])
+    # 이미 등록돼 있어도 같은 결과 (두 번 눌러도 안전)
+    stmt = pg_insert(NoticeInterest).values(
+        member_id=uuid.UUID(member["member_id"]), notice_id=noticeId)
+    await db.execute(stmt.on_conflict_do_nothing(
+        index_elements=["member_id", "notice_id"]))
+    await db.commit()
+    return NoticeInterestOut(notice_id=noticeId, interested=True)
+
+
+@router.delete("/notices/{noticeId}/interest", response_model=NoticeInterestOut,
+               tags=["notice"], summary="공지 관심 등록 취소")
+async def remove_notice_interest(noticeId: uuid.UUID, member: dict = Depends(require_member),
+                                 db: AsyncSession = Depends(get_session)):
+    await db.execute(delete(NoticeInterest).where(
+        NoticeInterest.member_id == uuid.UUID(member["member_id"]),
+        NoticeInterest.notice_id == noticeId))
+    await db.commit()
+    return NoticeInterestOut(notice_id=noticeId, interested=False)

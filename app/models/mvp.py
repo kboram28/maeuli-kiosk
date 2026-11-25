@@ -575,6 +575,19 @@ class WelfareInterest(Base):
     created_at: Mapped[datetime] = ts_column(default=utcnow)
 
 
+class NoticeInterest(Base):
+    """주민이 공지에 "관심 등록"한 기록. [백엔드 추가] 261125 — 사용자 요청: 공지도 복지
+    (WelfareInterest)와 같은 "나중에 보기" 북마크가 필요함. notice_id로 두어(버전별이 아님)
+    공지가 새 버전으로 바뀌어도 저장은 그대로 유지된다(보여줄 때는 최신 버전을 쓴다)."""
+    __tablename__ = "notice_interest"
+
+    member_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("member.member_id"), primary_key=True)
+    notice_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("notice.notice_id"), primary_key=True)
+    created_at: Mapped[datetime] = ts_column(default=utcnow)
+
+
 # ── 목적별 동의 [백엔드 추가] 261022 — 명세 5.3 CNS, ERD consent ────────
 class Consent(Base):
     """목적별 동의. 명세는 member_id/registration_id 둘 중 하나만 쓰게 돼 있는데(현장 등록 신청
