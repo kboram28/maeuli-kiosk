@@ -12,6 +12,7 @@ from app.ai.services.notice_service import (
     NOTICE_UNCLEAR_MESSAGE, NOTICE_VIEWED_LIMIT,  # [백엔드 수정] 261013 — notice_service로 옮겨간 뒤 빠져 있었음
     fetch_welfare_programs, WELFARE_LIST_ERROR,  # [백엔드 추가] 261029 — 복지는 공지가 아니라 이 API를 본다
     source_on_screen,  # [AI 추가] 261107
+    notice_on_screen,  # [AI 추가] 261125 공지 상세(C-02 등)를 보는 중인지
     visible_on_screen,  # [AI 추가] 261110 지금 쪽에 보이는 공지
     welfare_on_screen,  # [AI 추가] 261110 복지 목록 화면
     welfare_detail_on_screen,  # [AI 추가] 261116 복지 상세 화면(W-02)
@@ -787,9 +788,14 @@ def question_notice_node(state: AppState):  # 공지 질문 노드
         return {"action": action, "response": NOTICE_NOT_IN_LIST, "notice_context": context}
 
     if not notice_id:
+        # [AI 수정] 261125 보던 공지가 있으면(공지 상세 C-02 등을 보는 중, 또는 「이전·다음 공지」가 끝에 닿음) 화면을 옮기지 않는다
+        #   NOTICE_NAV_EDGE 는 ACTION_SCREEN_MAP 에 없다 -> screen null. 전에는 ASK_NOTICE_SELECTION(-> C-01)이라 C-02 를 보다가 마을소식 메뉴로 빠졌다
+        #   보던 공지가 없을 때(no_current, 공지를 열지 않고 「그거 신청할래」)만 지금처럼 C-01 에서 고르게 한다
+        nav_edge = notice_context.get("nav_edge")
+        viewing = nav_edge in ("first", "last") or bool(notice_on_screen(state))
         return {
-            "action": "ASK_NOTICE_SELECTION",
-            "response": NAV_EDGE_MESSAGES.get(notice_context.get("nav_edge"), "어떤 마을 소식에 대해 물으시는지 먼저 골라 주세요."),
+            "action": "NOTICE_NAV_EDGE" if viewing else "ASK_NOTICE_SELECTION",
+            "response": NAV_EDGE_MESSAGES.get(nav_edge, "어떤 마을 소식에 대해 물으시는지 먼저 골라 주세요."),
             "notice_context": context,
         }
 

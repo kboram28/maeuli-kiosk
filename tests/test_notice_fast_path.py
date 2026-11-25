@@ -211,18 +211,19 @@ def test_ordinal_no_llm(kiosk):
     assert out["current_notice_version_no"] == first["versionNo"]
 
 
-# 8
-def test_field_question_direct_answer_no_llm(kiosk):
+# 8 [AI 수정] 261125 상세 항목 질문도 규칙으로 「신청 마감: 값」을 읽지 않고 공지 상세를 근거로 RAG 가 답한다
+def test_field_question_answers_with_rag(kiosk):
     notice_id = next(n["noticeId"] for n in NOTICES  # 마감일 값이 실제로 적힌 공지
                      if (get_mock_notice_versions(n["noticeId"])["applicationDeadline"] or "")[:1].isdigit())
     kiosk.say("공지 보여줘")
+    kiosk.rag.results.append(SimpleNamespace(content="10월 10일까지 신청하시면 돼요."))
     out = graph.app.invoke(  # 그 공지를 고른 상태로 만든다
         {"user_message": "언제까지 신청해야 돼?", "current_notice_id": notice_id, "response": ""},
         config={"configurable": {"thread_id": kiosk.thread}},
     )
-    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 0
+    assert kiosk.parser.calls == 0 and kiosk.rag.calls == 1  # 질문 분석은 여전히 규칙(LLM 0회), 답만 RAG 1회
     assert out["action"] == "SHOW_NOTICE_ANSWER" and out["current_notice_id"] == notice_id
-    assert "신청 마감:" in out["response"]
+    assert out["response"] == "10월 10일까지 신청하시면 돼요."
 
 
 # 9
@@ -562,12 +563,13 @@ def test_nav_moves_by_publish_order_without_llm(kiosk, text, step):
 def test_nav_edges(kiosk):
     select_notice(kiosk, ORDERED[0]["noticeId"])
     out = kiosk.say("이전 공지")
-    assert out["action"] == "ASK_NOTICE_SELECTION" and out["response"] == nt.NAV_EDGE_MESSAGES["first"]
+    # [AI 수정] 261125 보던 공지가 있으면 화면 이동 없는 action (전: ASK_NOTICE_SELECTION -> C-01)
+    assert out["action"] == "NOTICE_NAV_EDGE" and out["response"] == nt.NAV_EDGE_MESSAGES["first"]
     assert out["current_notice_id"] == ORDERED[0]["noticeId"]  # 보던 공지는 그대로
 
     select_notice(kiosk, ORDERED[-1]["noticeId"])
     out = kiosk.say("다음 공지")
-    assert out["response"] == nt.NAV_EDGE_MESSAGES["last"]
+    assert out["action"] == "NOTICE_NAV_EDGE" and out["response"] == nt.NAV_EDGE_MESSAGES["last"]
 
 
 def test_nav_without_current_notice(kiosk):
@@ -660,7 +662,7 @@ def test_unclear_keeps_state_and_asks_again(kiosk):
     items = shown(kiosk.say("지역소식 보여줘"))  # [AI 수정] 261119 "찾아줘" 는 LLM 으로 가므로 규칙으로 읽히는 "보여줘" 로
     out = kiosk.say("내가 말 안 했어", Q(intent="UNCLEAR"))
     assert kiosk.parser.calls == 1 and kiosk.rag.calls == 0
-    assert out["action"] == "ASK_NOTICE_SELECTION" and out["response"] == nt.NOTICE_UNCLEAR_MESSAGE
+    assert out["action"] == "NOTICE_UNCLEAR" and out["response"] == nt.NOTICE_UNCLEAR_MESSAGE  # [AI 수정] 261125 화면 이동 없는 action (전: ASK_NOTICE_SELECTION -> C-01)
     assert shown(out) == items  # 보여준 목록은 그대로
 
     out = kiosk.say("2번")  # 이어서 번호는 그 목록 기준
