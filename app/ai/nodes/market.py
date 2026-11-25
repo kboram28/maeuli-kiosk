@@ -198,9 +198,15 @@ MARKET_ROUTE_CHOICE = Choice(  # [AI 수정] 261007 GPT MarketDecision -> Jev
             "장바구니에 담은 것을 주문하겠다는 말('주문할게', '이대로 주문해줘')도 여기다. "  # [AI 추가] 261028
             "현재 주문 진행 상태가 confirming 일 때 '취소해', '안 살래'는 지금 확인 중인 주문을 하지 않겠다는 답이므로 여기다. "
             "아직 주문 확정 전 장바구니에 물건을 담고, 빼고, 수량을 바꾸는 말은 모두 여기다 "  # [AI 수정] 261123
-            "(예: 두부 빼줘, 휴지는 빼자, 휴지 빼는 게 좋겠다, 계란 하나 더, 생수는 1묶음만 할게)."  # [AI 수정] 261123
+            "(예: 두부 빼줘, 휴지는 빼자, 휴지 빼는 게 좋겠다, 계란 하나 더, 생수는 1묶음만 할게). "  # [AI 수정] 261123
+            "'주문'이라는 말이 있어도 언제 받는지·언제 오는지를 묻는 말은 MARKET_DELIVERY_DATE 다."  # [AI 추가] 261125
         ),
-        "MARKET_VISIT": "이동장터 방문 일정, 방문 날짜, 방문 시간 문의 (예: 장터 언제 와?)",
+        "MARKET_VISIT": "이동장터 방문 일정 전체를 보는 말 (예: 장터 언제 와?, 이번 달 장터 일정 알려줘)",
+        "MARKET_DELIVERY_DATE": (  # [AI 추가] 261125 지금 주문하면 받는 날 하나만
+            "지금 주문하면 물건을 언제 받는지, 물건이 언제 오는지·도착하는지 묻는 말. "
+            "'주문'이라는 말이 있어도 받는 날을 묻는 것이면 여기다 "
+            "(예: 지금 주문하면 언제 받을 수 있어?, 시킨 거 언제 와?, 언제 도착해?, 오늘 주문하면 언제 와?)."
+        ),
         "MARKET_CART": (  # [AI 수정] 261123
             "주문 확정 전 장바구니를 보기만 하는 말 (예: 장바구니 보여줘, 담은 거 뭐 있어?). "
             "장바구니 물건을 빼거나 수량을 바꾸는 말은 MARKET_PURCHASE 다."
@@ -377,7 +383,7 @@ def market_node(state: AppState):
         "active_flow": "market"
     }
 
-def route_after_market(state: AppState):  # MARKET_PURCHASE, MARKET_VISIT, MARKET_CART
+def route_after_market(state: AppState):  # MARKET_PURCHASE, MARKET_VISIT, MARKET_DELIVERY_DATE, MARKET_CART
     return state.get("market_intent")
 
 
@@ -1386,6 +1392,37 @@ def _visit_state_text(market: dict) -> str | None:  # [AI 추가] 261115 신청�
             pass
     return {"CLOSED": "신청은 마감됐어요", "CLOSE": "신청은 마감됐어요", "CANCELLED": "방문이 취소됐어요"}.get(code)
 
+def _clock_text(t: datetime) -> str:  # [AI 추가] 261125 18:00 -> "저녁 6시", 09:30 -> "오전 9시 30분"
+    h = t.hour
+    if h < 12:
+        text = f"오전 {h}시"
+    elif h == 12:
+        text = "낮 12시"
+    elif h < 18:
+        text = f"오후 {h - 12}시"
+    else:
+        text = f"저녁 {h - 12}시"
+    
+    return f"{text} {t.minute}분" if t.minute else text
+
+def next_orderable_visit(markets: list[dict]) -> dict | None:  # [AI 추가] 261125 지금 주문하면 받는 방문: 신청을 받는(마감 전) 방문 중 가장 빠른 날
+    today = now_kst().date()
+    open_visits = [m for m in markets if _visit_state_text(m) is None and str(m.get("visit_date") or "")[:10] >= today.isoformat()]
+
+    return min(open_visits, key=lambda m: str(m["visit_date"])[:10], default=None)
+
+def delivery_date_text(visit: dict) -> str:  # [AI 추가] 261125 「11월 28일 (금)에 받아요. 주문 마감은 26일 저녁 6시예요.」
+    d = date.fromisoformat(str(visit["visit_date"])[:10])
+    text = f"{d.month}월 {d.day}일 ({WEEKDAYS[d.weekday()]})에 받아요."
+    try:
+        deadline = datetime.fromisoformat(visit["order_deadline_at"])
+        month = f"{deadline.month}월 " if deadline.month != d.month else ""
+        text += f" 주문 마감은 {month}{deadline.day}일 {_clock_text(deadline)}예요."
+    except (KeyError, TypeError, ValueError):
+        pass
+    
+    return text
+
 # 방문 장터 확인 노드
 def market_visit_node(state: AppState):
     session_token = state.get("session_token")
@@ -1398,6 +1435,21 @@ def market_visit_node(state: AppState):
                 "user_message",
                 "이동장터 일정을 불러오지 못했어요."
             )
+        }
+
+    # [AI 추가] 261125 「지금 주문하면 언제 받아?」 -> 전체 일정이 아니라 지금 주문하면 받는 방문 하나만 말한다
+    if state.get("market_intent") == "MARKET_DELIVERY_DATE":
+        visit = next_orderable_visit(markets or [])
+        if visit is None:
+            return {
+                "market_visit_list": [],
+                "action": "OPEN_MARKET_VISIT_LIST",
+                "response": "지금은 신청 받는 날이 없어요. 다음 방문이 정해지면 주문할 수 있어요."
+            }
+        return {
+            "market_visit_list": [visit],
+            "action": "OPEN_MARKET_VISIT_LIST",
+            "response": delivery_date_text(visit)
         }
 
     if not markets:
