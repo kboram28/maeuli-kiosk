@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_session
 from app.core.errors import AppError, notice_unavailable
 from app.core.kiosk import require_valid_session
+from app.core.search import q_match_clause, search_terms
 from app.core.time import now_kst
 from app.models.mvp import (
     Notice,
@@ -146,19 +147,6 @@ def _summary(easy_description: str | None) -> str | None:
     return text if len(text) <= SUMMARY_MAX_LEN else text[:SUMMARY_MAX_LEN] + "…"
 
 
-def _compact(text: str | None) -> str:  # [백엔드 추가] 261116 — "마을 회관" = "마을회관" (공백만 없앤다, 대소문자는 거의 한글이라 안 건드림)
-    return "".join((text or "").split())
-
-
-def _matches_q(q: list[str] | None, *texts: str | None) -> bool:
-    """q 단어 중 하나라도 texts(제목·요약 등) 어딘가에 있으면 True. q가 없으면 항상 True."""
-    terms = [t for t in (q or []) if t and t.strip()]
-    if not terms:
-        return True
-    haystack = _compact(" ".join(t for t in texts if t))
-    return any(_compact(term) in haystack for term in terms)
-
-
 def _event_date_passed(event_date: str | None, today: date) -> bool:
     """[백엔드 추가] 261023 — event_date가 'YYYY-MM-DD'로만 깔끔하게 적혀 있고 그 날짜가
     지났을 때만 끝났다고 본다. 시각·기간("부터 약 한 달")·반복("매주 금요일")·모호한 표기는
@@ -176,27 +164,35 @@ async def _village_notices(db: AsyncSession, village_id: uuid.UUID, category: st
     date_filter로 특정 날짜를 직접 찾는 경우는(과거 공지를 일부러 찾는 것일 수 있어) 그대로 둔다.
     [백엔드 수정] 261116 — AI 요청(261115): q(검색어)·source(출처) 추가. q는 버전마다 다른
     title·easy_description을 보는 거라, 먼저 최신 버전을 고른 뒤에 걸러야 옛 버전 제목이 안 걸린다
-    (그래서 latest 선택 다음, date_filter 분기보다 앞에서 건다)."""
-    stmt = (select(Notice, NoticeVersion)
-            .join(NoticeVersion, NoticeVersion.notice_id == Notice.notice_id)
-            .join(NoticeTargetVillage, NoticeTargetVillage.notice_id == Notice.notice_id)
-            .where(NoticeTargetVillage.village_id == village_id,
-                   Notice.status == "PUBLISHED",
-                   NoticeVersion.publish_start <= datetime.now(timezone.utc)))
+    (그래서 latest 선택 다음, date_filter 분기보다 앞에서 건다).
+    [백엔드 수정] 261125 — AI 요청(하이브리드 검색 1단계): q 필터를 Python에서 SQL(pg_trgm ILIKE)로
+    옮긴다. 최신 버전 선택도 SQL(DISTINCT ON)로 먼저 고른 뒤, 그 위에 q 조건을 건다 — 옛 버전의
+    제목이 q에 맞아도 최신 버전이 안 맞으면 걸리지 않게(기존 동작과 동일)."""
+    base_where = (NoticeTargetVillage.village_id == village_id,
+                  Notice.status == "PUBLISHED",
+                  NoticeVersion.publish_start <= datetime.now(timezone.utc))
+    latest_ids = (select(NoticeVersion.notice_version_id)
+                  .join(Notice, Notice.notice_id == NoticeVersion.notice_id)
+                  .join(NoticeTargetVillage, NoticeTargetVillage.notice_id == Notice.notice_id)
+                  .where(*base_where)
+                  .distinct(NoticeVersion.notice_id)
+                  .order_by(NoticeVersion.notice_id, NoticeVersion.version_no.desc()))
     if category:
-        stmt = stmt.where(NoticeVersion.category_code == category)
+        latest_ids = latest_ids.where(NoticeVersion.category_code == category)
     if source:
-        stmt = stmt.where(Notice.source_type == source)
+        latest_ids = latest_ids.where(Notice.source_type == source)
     if date_filter:
         # 명세 v15.2: date(선택) — 공지 원문에 명시된 일정(event_date) 기준으로 거른다
-        stmt = stmt.where(NoticeVersion.event_date == date_filter)
-    latest: dict[uuid.UUID, tuple] = {}
-    for notice, version in (await db.execute(stmt)).all():
-        cur = latest.get(notice.notice_id)
-        if cur is None or version.version_no > cur[1].version_no:
-            latest[notice.notice_id] = (notice, version)
-    results = sorted(latest.values(), key=lambda nv: (nv[1].publish_start, nv[1].version_no), reverse=True)
-    results = [nv for nv in results if _matches_q(q, nv[1].title, nv[1].easy_description)]
+        latest_ids = latest_ids.where(NoticeVersion.event_date == date_filter)
+
+    stmt = (select(Notice, NoticeVersion)
+            .join(NoticeVersion, NoticeVersion.notice_id == Notice.notice_id)
+            .where(NoticeVersion.notice_version_id.in_(latest_ids)))
+    match_clause = q_match_clause(search_terms(q), NoticeVersion.title, NoticeVersion.easy_description)
+    if match_clause is not None:
+        stmt = stmt.where(match_clause)
+    stmt = stmt.order_by(NoticeVersion.publish_start.desc(), NoticeVersion.version_no.desc())
+    results = (await db.execute(stmt)).all()
     if date_filter:
         return results  # 특정 날짜를 직접 찾는 거라 지난 날짜여도 그대로 보여준다
     today = now_kst().date()

@@ -20,6 +20,7 @@ from app.core.audit import write_audit
 from app.core.db import get_session
 from app.core.errors import AppError
 from app.core.kiosk import require_member, require_valid_session
+from app.core.search import q_match_clause, search_terms
 from app.models.mvp import Consent, Member, MemberCategoryValue, WelfareInterest, WelfareProgram
 
 router = APIRouter(tags=["welfare"])
@@ -162,29 +163,24 @@ def _spoken_how_to_apply(text: str | None) -> list[str]:  # 신청 방법 원문
 def _read_sentences(title: str, target_summary: str | None, how_to_apply: str | None, limit: int = 30) -> list[str]:  # [AI 추가] 261119
     return [title, *_spoken_target(target_summary), *_spoken_how_to_apply(how_to_apply)][:limit]
 
-def _compact(text: str | None) -> str:  # [백엔드 추가] 261116 — "마을 회관" = "마을회관"
-    return "".join((text or "").split())
-
-def _matches_q(q: list[str] | None, *texts: str | None) -> bool:
-    terms = [t for t in (q or []) if t and t.strip()]
-    if not terms:
-        return True
-    haystack = _compact(" ".join(t for t in texts if t))
-    return any(_compact(term) in haystack for term in terms)
-
-
 async def listed_programs(db: AsyncSession, q: list[str] | None = None) -> list[WelfareProgram]:
     """복지 정보 목록(MVP-17)에 나가는 사업들. 대기 화면의 건수(welfare_program_count)·맞춤 안내(G5)도
     이 함수로 센다(그 둘은 q 없이 그대로 호출 — 기존과 동일하게 동작).
     [백엔드 수정] 261023 — 신청 기간이 이미 끝난 사업은 안 보여준다(팀 결정). application_end가
     없으면(원문에 마감일이 안 적혀 있던 경우) 끝났다고 단정하지 않고 그대로 보여준다.
     [백엔드 수정] 261116 — AI 요청(261115): q(검색어, 여러 번 가능) 추가. title·target_summary에서
-    하나라도 맞으면 포함한다."""
-    rows = (await db.execute(select(WelfareProgram).where(WelfareProgram.status != "ARCHIVED").order_by(
-        WelfareProgram.as_of.desc(), WelfareProgram.program_id))).scalars().all()
+    하나라도 맞으면 포함한다.
+    [백엔드 수정] 261125 — AI 요청(하이브리드 검색 1단계): q 필터를 Python에서 SQL(pg_trgm ILIKE)로
+    옮긴다(app/core/search.py 공통 함수, notice.py와 같은 조건)."""
+    terms = search_terms(q)
+    stmt = select(WelfareProgram).where(WelfareProgram.status != "ARCHIVED")
+    match_clause = q_match_clause(terms, WelfareProgram.title, WelfareProgram.target_summary)
+    if match_clause is not None:
+        stmt = stmt.where(match_clause)
+    stmt = stmt.order_by(WelfareProgram.as_of.desc(), WelfareProgram.program_id)
+    rows = (await db.execute(stmt)).scalars().all()
     today = date.today()
-    rows = [p for p in rows if p.application_end is None or p.application_end >= today]
-    return [p for p in rows if _matches_q(q, p.title, p.target_summary)]
+    return [p for p in rows if p.application_end is None or p.application_end >= today]
 
 
 @router.get("/welfare-programs", response_model=WelfareListOut, summary="MVP-17 복지 정보 목록 (일반 안내)")
