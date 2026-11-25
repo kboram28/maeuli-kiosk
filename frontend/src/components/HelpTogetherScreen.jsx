@@ -13,6 +13,7 @@ import { dateWithWeekday, helpTimeText, isoPlus, weekdayFromIso } from '../helpF
 import { HELP_APPLY_KEY, HELP_DATE_KEY, HELP_ID_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import { announce, useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
+import { confirmSpokenLines } from '../kiosk/help/confirmSpeech'; // 11/25 E-08 진입 안내 = AI 재질문 문장
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import HelpPress from './HelpPress';
 import NoticeShell from './NoticeShell';
@@ -158,7 +159,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
   const [error, setError] = useState('');
   useSpokenError(error);
   const [block, setBlock] = useState('');
-  // 왜(11/19): AI 가 「지원하시겠어요?」를 읽으며 연 확인 화면이면, 화면 안내(「맞으면 확인을 눌러 주세요」)를 겹쳐 읽지 않는다.
+  // 왜(11/19): AI 가 「지원하시겠어요?」를 읽으며 연 확인 화면이면, 화면 안내(「~ 품앗이에 지원하시겠어요?」 confirmSpeech.js)를 겹쳐 읽지 않는다.
   const [confirmByAi] = useState(() => mode === 'confirm' && readAiHandoff()?.load === 'helpApplyConfirm');
   // 저장 실패 팝업. checking 동안은 버튼을 잠근다.
   const [saveFail, setSaveFail] = useState(null);
@@ -633,10 +634,12 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
     ? `${detail.task} · ${dateWithWeekday(detail.work_date)} ${helpTimeText(detail)}`.trim()
     : '내 품앗이에서 다시 볼 수 있어요';
   // 확인·완료·막힘 팝업의 제목과 안내만 읽는다.
-  useSpokenLines(mode === 'confirm' && (!confirmByAi || Boolean(conflict)), [
-    conflict ? '같은 시간에 신청한 일이 있어요' : '함께하기 전 확인해주세요',
-    conflict ? '두 품앗이의 시간이 겹쳐요. 하나를 골라 주세요.' : '맞으면 확인을 눌러 주세요',
-  ]);
+  // 왜(11/25): 버튼으로 들어온 E-08 안내를 AI 재질문과 같은 「'~' 품앗이에 지원하시겠어요? 날짜, 시간, 장소」로 맞춘다.
+  //   detail 을 받기 전에 켜면 빈 제목으로 한 번, 받은 뒤 한 번 더 읽으므로 detail 이 있을 때만 켠다.
+  useSpokenLines(
+    mode === 'confirm' && Boolean(detail) && (!confirmByAi || Boolean(conflict)),
+    confirmSpokenLines(detail, Boolean(conflict)),
+  );
   useSpokenLines(mode === 'done', [
     '함께하기 신청이 완료됐습니다',
     doneNote,
