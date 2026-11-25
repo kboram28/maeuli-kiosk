@@ -296,8 +296,9 @@ export async function handleAiResponse(res, { fromAi = false, sentScreen = null 
     logger.info('voice_page_edge', { screen: getScreenFromUrl() });
     return null;
   }
-  // 왜(11/25 AI 654d671): 말로 소식 저장·저장 취소. AI 는 안내 말만 하고 저장 API 는 부르지 않는다.
-  //   보던 화면은 그대로 두고 신호만 보낸다 — 상세 화면(C-02·W-02)이 버튼과 같은 API 로 저장·삭제한다.
+  // 왜(11/25 AI 654d671·4899b95): 말로 소식 저장·저장 취소. 저장·삭제 API 는 AI 가 이미 불렀다.
+  //   보던 화면은 그대로 두고 신호만 보낸다 — 상세 화면(C-02·W-02)은 버튼 글자만 맞춘다(API 다시 안 부름).
+  //   AI 저장이 실패하면 NOTICE_API_ERROR(화면 그대로)가 와서 여기로 오지 않는다.
   //   비회원이면 AI 가 SAVE_NEWS 대신 OPEN_IDENTITY 를 보내므로 여기로 오지 않는다.
   //   여기서 끝내지 않으면 screen 값(W-02 등) 때문에 아래에서 상세를 다시 읽거나 다른 화면으로 갈 수 있다.
   if (action === 'SAVE_NEWS' || action === 'UNSAVE_NEWS') {

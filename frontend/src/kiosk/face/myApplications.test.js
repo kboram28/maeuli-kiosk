@@ -107,6 +107,18 @@ describe('내 신청 내역 줄', () => {
     expect(rows[0].programId).toBe('');
   });
 
+  // 11/25 BE 191ed06: notice[] 에 최신 version_no 가 온다. [보기]는 이 번호로 바로 C-02 를 연다
+  it('저장한 공지는 version_no 를 versionNo 로 담고, 복지·구 서버는 null 이다', () => {
+    const rows = savedRowsFromApplications({
+      welfare: [{ item_id: 'WP-1', title: '돌봄', created_at: '2026-10-13T09:00:00', version_no: null }],
+      notice: [
+        { item_id: 'N-1', title: '마을 청소', created_at: '2026-11-25T09:00:00', version_no: 3 },
+        { item_id: 'N-2', title: '버스 시간', created_at: '2026-10-01T09:00:00' }, // 191ed06 전 서버
+      ],
+    });
+    expect(rows.map((row) => [row.id, row.versionNo])).toEqual([['N-1', 3], ['WP-1', null], ['N-2', null]]);
+  });
+
   it('구 서버처럼 notice 가 없으면 복지만 담는다', () => {
     const rows = savedRowsFromApplications({ welfare: [{ item_id: 'WP-1', title: '돌봄', created_at: '2026-10-13' }] });
     expect(rows.map((row) => row.kind)).toEqual(['WELFARE']);
