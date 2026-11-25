@@ -1,6 +1,7 @@
 import re
 import json
 import requests
+from datetime import date  # [AI 추가] 261125 spoken_dates 날짜 확인
 from typing import Optional
 
 from app.ai.state import AppState
@@ -18,7 +19,7 @@ from app.ai.services.notice_service import (
     NEWS_GROUP_LABELS, news_page_speech,  # [AI 추가] 261116 통합 검색 결과 분류 제목·쪽 읽기
 )
 from app.ai.services.backend_client import BackendUserError  # [AI 추가] 260925
-from app.ai.services.list_filter import valid_day, matches_keywords  # [AI 수정] 261114 복지 키워드 검색
+from app.ai.services.list_filter import matches_keywords, today_line  # [AI 수정] 261114 복지 키워드 검색 [AI 수정] 261125 valid_day 는 spoken_day 와 함께 빼고, 공지 질문에 오늘 날짜(today_line)
 # 발화 -> 검색 조건 (규칙 또는 LLM 1회), 검색 조건 -> 공지 (Python) [AI 수정] 261011
 from app.ai.nodes.notice_query import (  # 검색 조건
     NoticeSearchQuery, scope_to_screen, classify_current_followup, parse_notice_query, parse_notice_rules
@@ -419,15 +420,32 @@ def welfare_title_in_context(notice_context: dict, program_id: str) -> Optional[
             return (item.get("data") or {}).get("title")
     return None
 
-def spoken_day(value: str) -> str:  # "2026-02-28" -> "2026년 2월 28일". 날짜가 아니면 그대로
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:T[\d:.+-]+)?", value) and (day := valid_day(value)):
-        y, m, d = map(int, day.split("-"))
-        return f"{y}년 {m}월 {d}일"
+# [AI 추가] 261125 날짜 말하는 틀: 근거(공지·복지 상세)의 「2026-10-02」를 LLM 에 넘기기 전에 「2026년 10월 2일」로 바꿔 둔다
+#   LLM 은 답을 자유롭게 말하되 날짜는 근거에 적힌 이 형태를 그대로 옮긴다 (RAG_SYSTEM·WELFARE_RAG_SYSTEM)
+#   답을 받은 뒤에 고치지 않는 이유: 답에 연도가 없으면 연도를 짐작해 붙여야 한다 (지어내기)
+#   「2026-10-02 오전 9시 ~ 오후 3시」처럼 문장 안에 섞인 날짜도 바꾼다. 「2026-09-22T09:00:00」은 날짜만 남긴다
+ISO_DATE_RE = re.compile(r"\b(\d{4})-(\d{1,2})-(\d{1,2})(?:T[\d:.+\-Z]*)?")
+
+def _spoken_date(m: re.Match) -> str:
+    y, mo, d = map(int, m.groups())
+    try:
+        date(y, mo, d)
+    except ValueError:  # 날짜가 아닌 숫자 (예: 전화번호 조각) 는 그대로
+        return m.group(0)
+    return f"{y}년 {mo}월 {d}일"
+
+def spoken_dates(value):  # 근거 dict·list·문자열 안의 ISO 날짜를 모두 말하는 틀로
+    if isinstance(value, str):
+        return ISO_DATE_RE.sub(_spoken_date, value)
+    if isinstance(value, dict):
+        return {k: spoken_dates(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [spoken_dates(v) for v in value]
     return value
 
 def ask_welfare_question(program: dict, question: str) -> str:  # 복지 사업 상세를 근거로 답 (RAG LLM)
     print("[복지 질문] 복지 사업 내용을 보고 질문에 대한 답 (LLM)")
-    evidence = {k: v for k, v in program.items() if k != "readSentences"}  # 읽기용 문장은 원문 항목과 겹친다
+    evidence = spoken_dates({k: v for k, v in program.items() if k != "readSentences"})  # 읽기용 문장은 원문 항목과 겹친다 [AI 수정] 261125 날짜 틀
     answer = model.invoke([
         {"role": "system", "content": WELFARE_RAG_SYSTEM},
         {
@@ -688,9 +706,10 @@ def ask_notice_question(
         {
             "role": "user",
             "content": (
+                f"{today_line()}\n"  # [AI 추가] 261125 날짜를 「10월 2일」처럼 말할 때 올해인지 알도록
                 f"현재 선택된 공지 ID: {notice_id}\n"
                 f"현재 선택된 공지:\n"
-                f"{json.dumps(notice, ensure_ascii=False, indent=2)}\n\n"
+                f"{json.dumps(spoken_dates(notice), ensure_ascii=False, indent=2)}\n\n"  # [AI 수정] 261125 날짜 틀
                 f"사용자 질문:\n{question}"
             ),
         },
@@ -703,49 +722,8 @@ def ask_notice_question(
         "answer": answer.content,
     }
 
-# 공지 상세 항목을 바로 답하기 [AI 추가] 261007
-NOTICE_FIELD_LABELS = {
-    "applicationDeadline": "신청 마감",
-    "eventDate": "일정",
-    "eventPlace": "장소",
-    "targetConditions": "대상",
-    "preparation": "준비물",
-    "cost": "비용",
-    "howToApply": "신청 방법",
-    "contact": "문의",
-}
-# "별도 일정 확인 필요", "별도 비용 안내 없음" 같은 자리 채움 문구는 답이 아니다 -> RAG LLM 이 원문에서 찾는다
-NOTICE_FIELD_PLACEHOLDER_RE = re.compile(r"별도|안내\s*없음|확인\s*필요|확인할\s*수\s*없|해당\s*없음|미정|^없음$|^(?:none|null)$", re.I)
-NO_APPLICATION_RE = re.compile(r"신청\s*없이|신청\s*불필요|별도\s*신청\s*없")  # 신청 자체가 없는 공지
-
-NOTICE_FIELD_ANSWER_MAX_LEN = 250  # 이보다 긴 값은 기사 문장 조각인 경우가 많아서 줄인다  # [AI 수정] 261007
-# 공지의 특정 항목(마감일, 신청 방법 등)을 물었을 때, 그 항목 값을 "제목 + 항목명: 값" 형태의 답변으로 만든다. 답할 값이 없으면 None을 돌려준다.
-def notice_field_answer(notice: dict, field: str) -> Optional[str]:  # [AI 수정] 261007
-    # [AI 추가] 261124 문의처는 값을 그대로 읽지 않는다: contact 칸은 「영암군 문의」나 기사 문장처럼 자유 글이라
-    #   RAG LLM 이 「문의처는 ○○이에요」로 풀어 말하고, 기관·번호가 없으면 「담당자 확인이 필요해요」라고 말한다 (RAG_SYSTEM)
-    if field == "contact":
-        return None
-    
-    value = str(notice.get(field) or "").strip()
-
-    # 신청 마감일이 없어도 신청 방법에 "신청 없이" 처럼 적혀 있으면 그대로 답한다
-    if field == "applicationDeadline" and not value:
-        how_to_apply = str(notice.get("howToApply") or "").strip()
-        if NO_APPLICATION_RE.search(how_to_apply):
-            event_date = str(notice.get("eventDate") or "").strip()
-            return " ".join(["별도 신청 마감일은 없어요.", how_to_apply] + ([f"일정은 {event_date}예요."] if event_date else []))
-
-    if not value or NOTICE_FIELD_PLACEHOLDER_RE.search(value):
-        return None
-
-    value = spoken_day(value)  # [AI 수정] 261116 복지 상세 답과 같은 함수
-
-    if len(value) > NOTICE_FIELD_ANSWER_MAX_LEN:
-        value = value[:NOTICE_FIELD_ANSWER_MAX_LEN].rstrip() + "..."
-
-    title = notice.get("title")
-    answer = f"{NOTICE_FIELD_LABELS[field]}: {value}"
-    return f"{title}\n{answer}" if title else answer
+# [AI 수정] 261125 공지 상세 항목을 규칙으로 바로 답하던 notice_field_answer(「제목 + 일정: 값」)를 지웠다.
+#   표를 읽듯 딱딱했고, 줄이 나뉘어 TTS 가 제목만 읽기도 했다 -> 항목 질문도 공지 상세를 근거로 RAG LLM 이 대화하듯 답한다
 
 def notice_summary_answer(notice: dict) -> str:  # "첫 번째 거" 처럼 고르기만 했을 때: 제목 + 쉬운 설명
     parts = [p for p in (notice.get("title"), notice.get("easyDescription")) if p]
@@ -825,7 +803,7 @@ def question_notice_node(state: AppState):  # 공지 질문 노드
         version_no = state.get("current_notice_version_no")
 
     # # 5. 공지 상세 불러와 답 만들기 # #
-    # 고르기만 함(REFERENCE) -> 요약(LLM 없음) / 상세 항목 질문 -> 그 값 / 값이 없거나 뜻 설명이 필요 -> RAG LLM
+    # 고르기만 함(REFERENCE) -> 요약(LLM 없음) / 질문(상세 항목 질문 포함) -> RAG LLM [AI 수정] 261125
     try:
         notice = fetch_notice_detail(notice_id, state.get("session_id"), state.get("session_token"), version_no)
         if notice is None:
@@ -834,8 +812,8 @@ def question_notice_node(state: AppState):  # 공지 질문 노드
             answer = notice_summary_answer(notice)
             if q.step:  # "이전 공지" -> 어느 쪽으로 옮겼는지 먼저 말한다 [AI 추가] 261011
                 answer = f"{nav_label(q.step)}\n{answer}"
-        else:  # 상세 항목 하나만 물었으면 그 값을 바로 (rule-based), 값이 없거나 뜻 설명이 필요하면 RAG LLM
-            answer = (q.field and notice_field_answer(notice, q.field)) or ask_notice_question(
+        else:  # 질문 -> 공지 상세를 근거로 RAG LLM (상세 항목 질문도) [AI 수정] 261125
+            answer = ask_notice_question(
                 notice_id, question, state.get("session_id"), state.get("session_token"), version_no, notice,
             )["answer"]
 
