@@ -490,8 +490,7 @@ export const removeWelfareInterest = (programId) =>
 /**
  * 맞춤 안내에 쓰는 값 하나 저장. PUT /api/me/category-values
  * 가구는 category_code household, field_code lives_alone. 농업은 farming, is_farmer.
- * value_status 가 KNOWN 이면 value 가 있어야 한다. 예는 "true", 아니오는 "false".
- * 저장값을 다시 읽는 GET 은 없다.
+ * value_status 가 KNOWN 이면 value 가 있어야 한다. 예는 "true", 아니오는 "false". 모름은 value 없이 UNKNOWN.
  * → { category_code, field_code, value, value_status, last_confirmed_at }
  */
 export const saveCategoryValue = ({ categoryCode, fieldCode, value, valueStatus = 'KNOWN' }) =>
@@ -504,6 +503,19 @@ export const saveCategoryValue = ({ categoryCode, fieldCode, value, valueStatus 
       value_status: valueStatus,
     },
   });
+
+/**
+ * 맞춤 안내에 쓰는 값 읽기. GET /api/me/category-values (API-INF-10) — 11/25 S-35r 칩에 씀
+ * → { items: [{ category_code, field_code, value, value_status, last_confirmed_at }] }
+ */
+export const getCategoryValues = () => api('/api/me/category-values');
+
+/**
+ * 목적별 동의·철회. POST /api/me/consents — 11/25 S-35r [바꾸기] 전 welfare_matching 동의(P-21)
+ * → { purpose, agreed, agreed_at, withdrawn_at }
+ */
+export const saveConsent = ({ purpose, agreed }) =>
+  api('/api/me/consents', { method: 'POST', body: { purpose, agreed } });
 
 /** 저장된 분류값을 칩 글자로 바꾼다. 없거나 KNOWN 이 아니면 모름. */
 export function categoryValueChip(row) {

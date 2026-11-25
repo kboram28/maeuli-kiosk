@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { ApiError } from '../api/client';
-import { categoryValueChip, deleteFaceRegistration, getMyHelpBalance, getMyMarketRequests, getMyProfile, removeWelfareInterest } from '../api/kiosk';
+import { deleteFaceRegistration, getCategoryValues, getMyHelpBalance, getMyMarketRequests, getMyProfile, removeWelfareInterest, saveCategoryValue, saveConsent } from '../api/kiosk';
 import { reopenIdentity } from '../guestAccess';
 import { toKoreanDate, weekdayFromIso, weekdayShort } from '../helpFormat';
 import { FACE_ON } from '../kiosk/face/faceConfig';
@@ -11,6 +11,7 @@ import { MY_INFO_PANEL_EVENT, MY_INFO_PANEL_KEY, myInfoBackTarget, setMyInfoBack
 import { faceManageEntry, myInfoView } from '../kiosk/face/myInfoView';
 import { helpBalanceFromApi, profileFromApi } from '../kiosk/face/myInfoFacts';
 import { pageWindow } from '../kiosk/market/marketLine';
+import { answerOf, answerPayload, chipOf, findFact, hasWelfareConsent, mergeFact, rememberWelfareConsent, WELFARE_FACTS } from '../kiosk/face/welfareFacts'; // 11/25 S-35r [바꾸기]
 import { planPinRequired } from '../kiosk/face/pinRequired';
 import { BUTTON_ONLY_LINE } from '../kiosk/ai/keywordConfig';
 import { announce, useEntryGuide, useSpokenLines } from '../kiosk/speech/announce';
@@ -21,6 +22,7 @@ import HelpPress from './HelpPress';
 import MyMarketDetail from './MyMarketDetail';
 import MyPumasiDetail from './MyPumasiDetail';
 import PhotoShell from './PhotoShell';
+import { WelfareAnswerPopup, WelfareConsentPopup } from './WelfareFactPopup';
 import { qtyText } from '../marketCart'; // 왜(11/24): 계란은 「1판」
 
 // A-09 내 정보. 화면 번호는 하나고, 안쪽 패널만 바꾼다. (S-35 1382:8379)
@@ -42,11 +44,7 @@ const WELFARE_PAGE = 2;
 // 왜: 방문 본문 1136에서 위아래 32를 빼면 1072. 품목 카드 178에 간격 32를 더하면 210, 쪽 넘김 128. 4장=968이라 들어가고 5장=1178이라 넘친다.
 const VISIT_PAGE_SIZE = 4;
 
-// S-35r 맞춤 안내. 가구·농업만 비교한다. 조회 API 가 없어 칩은 저장값을 읽지 못한다.
-const WELFARE_FACTS = [
-  { categoryCode: 'household', fieldCode: 'lives_alone', label: '혼자 사세요?' },
-  { categoryCode: 'farming', fieldCode: 'is_farmer', label: '농사를 지으세요?' },
-];
+// S-35r 맞춤 안내 줄(WELFARE_FACTS)은 kiosk/face/welfareFacts.js — 11/25 [바꾸기] 구현 때 옮김
 
 const CHIP = { PUMASI: '품앗이', MARKET: '공동구매', EQUIPMENT: '농기계' };
 
@@ -177,6 +175,15 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   const [welfarePage, setWelfarePage] = useState(0);
   const [welfareError, setWelfareError] = useState(false);
   const [removeErrorId, setRemoveErrorId] = useState('');
+  // 11/25 S-35r 맞춤 안내 값 (GET /api/me/category-values). null = 아직 안 받음
+  const [facts, setFacts] = useState(null);
+  const [factsFailed, setFactsFailed] = useState(false); // S-35rb 불러오지 못함 → [바꾸기] 잠금
+  const [consentFor, setConsentFor] = useState(null); // P-21 을 연 줄 (동의 뒤 P-22 로 이어짐)
+  const [consentError, setConsentError] = useState(false);
+  const [pickFor, setPickFor] = useState(null); // P-22 를 연 줄
+  const [factBusy, setFactBusy] = useState(false);
+  const [factErrorCode, setFactErrorCode] = useState(''); // S-35ra 저장 실패 줄 (field_code)
+  const factBusyRef = useRef(false); // 연타 막기 (setState 보다 먼저 막는다)
   const [visit, setVisit] = useState(null);
   const [visitPage, setVisitPage] = useState(0);
   const [marketVisits, setMarketVisits] = useState(null);
@@ -284,6 +291,68 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
       gone = true;
     };
   }, [panel, historyTick]);
+
+  // 11/25 S-35r 맞춤 안내 값 읽기 — 복지 관심을 열 때마다 새로 받는다. 실패하면 S-35rb(칩 「불러오지 못함」·[바꾸기] 잠금)
+  useEffect(() => {
+    if (panel !== 'welfare') return undefined;
+    let gone = false;
+    setFactsFailed(false);
+    setFactErrorCode('');
+    getCategoryValues()
+      .then((res) => { if (!gone) setFacts(res?.items || []); })
+      .catch((err) => {
+        if (gone) return;
+        if (err instanceof ApiError && (err.code === 'SESSION_INVALID' || err.code === 'IDENTITY_REQUIRED')) return;
+        setFacts(null);
+        setFactsFailed(true);
+      });
+    return () => { gone = true; };
+  }, [panel]);
+
+  // [바꾸기] — 이번 세션에 동의가 없으면 P-21 동의 먼저, 있으면 바로 P-22
+  const openFactChange = (fact) => {
+    setFactErrorCode('');
+    if (hasWelfareConsent()) setPickFor(fact);
+    else { setConsentError(false); setConsentFor(fact); }
+  };
+
+  // P-21 [네, 받을래요] → POST /api/me/consents → 이 세션에 기억 → 같은 줄 P-22
+  const agreeWelfare = async () => {
+    if (factBusyRef.current || !consentFor) return;
+    factBusyRef.current = true;
+    setFactBusy(true);
+    try {
+      await saveConsent({ purpose: 'welfare_matching', agreed: true });
+      rememberWelfareConsent();
+      const fact = consentFor;
+      setConsentFor(null);
+      setPickFor(fact);
+    } catch (err) {
+      if (!(err instanceof ApiError && (err.code === 'SESSION_INVALID' || err.code === 'IDENTITY_REQUIRED'))) setConsentError(true);
+    } finally {
+      factBusyRef.current = false;
+      setFactBusy(false);
+    }
+  };
+
+  // P-22 답 누름 → 바로 PUT. 성공이면 칩만 바꾸고 닫음, 실패면 닫고 그 줄 아래 빨간 줄(S-35ra)
+  const pickFactAnswer = async (answerId) => {
+    if (factBusyRef.current || !pickFor) return;
+    const fact = pickFor;
+    factBusyRef.current = true;
+    setFactBusy(true);
+    try {
+      const saved = await saveCategoryValue(answerPayload(fact, answerId));
+      setFacts((prev) => mergeFact(prev, saved));
+      setFactErrorCode('');
+    } catch (err) {
+      if (!(err instanceof ApiError && (err.code === 'SESSION_INVALID' || err.code === 'IDENTITY_REQUIRED'))) setFactErrorCode(fact.fieldCode);
+    } finally {
+      factBusyRef.current = false;
+      setFactBusy(false);
+      setPickFor(null);
+    }
+  };
 
   useEffect(() => {
     if (panel !== 'history') return undefined;
@@ -621,12 +690,18 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
             <AccessibleText as="h2" className="my-welfare-facts-title">맞춤 안내에 쓰는 정보</AccessibleText>
             <div className="my-welfare-facts">
               {WELFARE_FACTS.map((fact) => {
-                const chip = categoryValueChip(null);
+                // 11/25 저장값 칩 (S-35r·S-35ra·S-35rb) — 불러오기 실패면 [바꾸기] 잠금
+                const chip = chipOf(findFact(facts, fact), factsFailed);
                 return (
                   <div className="my-welfare-fact" key={fact.fieldCode}>
-                    <AccessibleText as="span" className="my-welfare-fact-label">{fact.label}</AccessibleText>
-                    <AccessibleText as="span" className={`my-welfare-chip${chip === '예' ? ' is-yes' : ' is-unknown'}`}>{chip}</AccessibleText>
-                    <HelpPress className="my-welfare-change" label="바꾸기" />
+                    <div className="my-welfare-fact-text">
+                      <AccessibleText as="span" className="my-welfare-fact-label">{fact.label}</AccessibleText>
+                      {factErrorCode === fact.fieldCode ? (
+                        <AccessibleText as="span" className="my-welfare-fact-error">바꾸지 못했어요. 다시 눌러 주세요.</AccessibleText>
+                      ) : null}
+                    </div>
+                    <AccessibleText as="span" className={`my-welfare-chip ${chip.tone}`}>{chip.text}</AccessibleText>
+                    <HelpPress className="my-welfare-change" label="바꾸기" disabled={factsFailed || facts === null} onActivate={() => openFactChange(fact)} />
                   </div>
                 );
               })}
@@ -764,6 +839,10 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
                 <HelpPress className="photo-teal" label="얼굴 등록하기" onActivate={goRegister} />
               </div>
             ) : null}
+            {/* 11/25 Figma S-35o 2211:18256 도움말 상자 888×144 (버튼 아래 24) — 미등록일 때만 */}
+            {view === 'register' && faceCopy.note ? (
+              <AccessibleText className="my-face-note">{faceCopy.note}</AccessibleText>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -785,6 +864,21 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
         />
       ) : null}
 
+      {/* 11/25 S-35r [바꾸기] — P-21 동의 먼저 · P-22 답 고르기 */}
+      <WelfareConsentPopup
+        open={panel === 'welfare' && Boolean(consentFor)}
+        busy={factBusy}
+        error={consentError}
+        onNo={() => setConsentFor(null)}
+        onYes={agreeWelfare}
+      />
+      <WelfareAnswerPopup
+        fact={panel === 'welfare' ? pickFor : null}
+        current={pickFor ? answerOf(findFact(facts, pickFor)) : null}
+        busy={factBusy}
+        onPick={pickFactAnswer}
+        onCancel={() => setPickFor(null)}
+      />
       <FaceDeletePopup
         open={deleteOpen}
         busy={busy}
@@ -836,8 +930,10 @@ function facePanelCopy(view) {
       spoken: ['얼굴이 등록되어 있어요', '다음부터 카메라만 보면 확인돼요'],
     };
   }
+  // 왜(11/25 담당 「S-35o는 Figma 화면으로」): 안내 문장과 사진 저장 안내 줄을 Figma S-35o 그대로
   return {
-    guide: '얼굴을 등록하면 더 편하게 확인할 수 있어요.',
+    guide: '등록한 얼굴의 상태를 확인해요.',
+    note: '얼굴 사진은 저장하지 않아요.\n등록한 얼굴은 다음에 언제든 지울 수 있어요.',
     lead: '아직 얼굴을 등록하지 않았어요',
     sub: '등록하면 다음부터\n카메라만 보면 확인돼요',
     spoken: ['아직 얼굴을 등록하지 않았어요', '등록하면 다음부터 카메라만 보면 확인돼요'],

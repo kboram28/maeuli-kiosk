@@ -2648,6 +2648,22 @@ button.my-card-open {
   flex-basis: 888px;
 }
 
+/* 11/25 Figma S-35o 도움말 상자 — 888 폭 · 안쪽 24 · 모서리 24 · #e8f5f0 · 글자 34/48 #222 · 버튼과 24 (카드 gap 32에서 8 당김) */
+.photo-shell .my-face-note {
+  box-sizing: border-box;
+  width: 888px;
+  margin: -8px 0 0;
+  padding: 24px;
+  border-radius: 24px;
+  background: #e8f5f0;
+  color: #222222;
+  font-size: 34px;
+  font-weight: var(--fw-regular);
+  line-height: 48px;
+  text-align: left;
+  white-space: pre-line;
+}
+
 /* 마을소식 목록·상세. RUN050 카드 64,520 · 952×1036. 한 줄 888×240 */
 .photo-notice {
   position: absolute;
@@ -8706,3 +8722,101 @@ body[data-ending='1'] * { pointer-events: none !important; }
 .photo-shell .my-hist.is-big .my-hist-kind .accessible-text { color: #fff; }
 .photo-shell .my-hist.is-big .my-hist-state,
 .photo-shell .my-hist.is-big .my-hist-state .accessible-text { color: #064b57; }
+
+/* ── 11/25 S-35r 맞춤 안내 [바꾸기] 팝업 (Figma P-21 2504:21551 · P-22 2504:21605) ──
+   카드 64,520(P-21)·64,440(P-22) · 952 폭 · 모서리 40 · 안쪽 48/32 · 제목 52 Bold #1b3529 · 본문 40/58 #222 */
+.photo-shell .wf-pop {
+  position: absolute;
+  left: 64px;
+  z-index: 2;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 952px;
+  padding: 48px 32px;
+  border-radius: 40px;
+  background: #ffffff;
+  pointer-events: auto;
+}
+.photo-shell .wf-pop.is-consent { top: 520px; gap: 32px; }
+.photo-shell .wf-pop.is-pick { top: 440px; gap: 24px; }
+.photo-shell .wf-pop-title {
+  margin: 0;
+  color: #1b3529;
+  font-size: 52px;
+  font-weight: var(--fw-bold);
+  line-height: 72px;
+}
+.photo-shell .wf-pop-body {
+  margin: 0;
+  color: #222222;
+  font-size: 40px;
+  font-weight: var(--fw-regular);
+  line-height: 58px;
+}
+.photo-shell .wf-pop-body.is-error { color: #c62828; }
+/* P-21 회색 상자 888 · 안쪽 28/32 · 줄 사이 10 · 34/50 */
+.photo-shell .wf-pop-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 28px 32px;
+  border-radius: 24px;
+  background: #f1f0ec;
+}
+.photo-shell .wf-pop-box-line {
+  margin: 0;
+  color: #1b3529;
+  font-size: 34px;
+  line-height: 50px;
+}
+.photo-shell .wf-pop-pair { display: flex; gap: 24px; }
+.photo-shell .wf-pop-answers { display: flex; flex-direction: column; gap: 20px; }
+/* 버튼 공통 110 높이 · 모서리 28 · 입체 그림자(평평한 버튼은 못 알아봄 — 버튼 입체 규칙) */
+.photo-shell .wf-btn {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  box-sizing: border-box;
+  height: 110px;
+  border: 0;
+  border-radius: 28px;
+  color: #064b57;
+  font-size: 42px;
+  font-weight: var(--fw-medium);
+  box-shadow: 0 6px 0 rgba(6, 75, 87, 0.25);
+}
+.photo-shell .wf-btn.is-outline { border: 2px solid #1b3529; background: #ffffff; }
+.photo-shell .wf-btn.is-main { background: #064b57; color: #ffffff; }
+.photo-shell .wf-btn.is-answer { flex: 0 0 110px; width: 888px; border: 2px solid #1b3529; background: #ffffff; font-size: 46px; }
+.photo-shell .wf-btn.is-answer.is-current { background: #ddefd9; }
+/* 그만두기는 Figma 대로 회색 바탕·그림자 없음 */
+.photo-shell .wf-btn.is-quiet { flex: 0 0 110px; width: 888px; background: #f1f0ec; font-size: 40px; box-shadow: none; }
+.photo-shell .wf-btn.is-pressed { transform: translateY(4px); box-shadow: 0 2px 0 rgba(6, 75, 87, 0.25); }
+.photo-shell .wf-btn:disabled { opacity: 0.4; }
+.photo-shell .wf-now {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: #064b57;
+  color: #ffffff;
+  font-size: 30px;
+  font-weight: var(--fw-medium);
+}
+.photo-shell .wf-pop-note {
+  margin: 0;
+  color: #5b6b64;
+  font-size: 34px;
+  line-height: 50px;
+  text-align: center;
+}
+/* S-35ra 아니오 칩(임시 색 · UI/UX 확정 필요) · 저장 실패 줄 · S-35rb 불러오지 못함 칩 */
+.photo-shell .my-welfare-chip.is-no { background: #f6eedd; color: #7a5512; }
+.photo-shell .my-welfare-chip.is-failed { min-width: 196px; border: 2px solid #9aa0a5; background: #ffffff; color: #5b5b55; }
+.photo-shell .my-welfare-fact-text { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.photo-shell .my-welfare-fact-error { margin: 0; color: #c62828; font-size: 34px; font-weight: var(--fw-medium); line-height: 48px; }
+.photo-shell .my-welfare-change:disabled { opacity: 0.4; }
