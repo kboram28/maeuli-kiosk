@@ -32,10 +32,12 @@ class StubJev:
 
 
 def test_jev_recognizes_save_and_unsave_while_viewing(monkeypatch):
-    monkeypatch.setattr(nq, "notice_followup_classifier", StubJev("save_news"))
+    # [백엔드 수정] 261125 — choice 이름을 모델팀이 독자적으로 고친 save_current·unsave_current로
+    # 맞췄다(처음엔 백엔드가 save_news·unsave_news로 먼저 고쳤는데, 모델팀 것과 겹쳐서 하나로 정리함).
+    monkeypatch.setattr(nq, "notice_followup_classifier", StubJev("save_current"))
     assert classify_current_followup("저장해줘", "어떤 공지") == NoticeSearchQuery(intent="SAVE")
 
-    monkeypatch.setattr(nq, "notice_followup_classifier", StubJev("unsave_news"))
+    monkeypatch.setattr(nq, "notice_followup_classifier", StubJev("unsave_current"))
     assert classify_current_followup("저장 취소해줘", "어떤 공지") == NoticeSearchQuery(intent="UNSAVE")
 
 
