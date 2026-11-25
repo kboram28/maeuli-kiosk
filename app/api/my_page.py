@@ -61,6 +61,10 @@ class MyApplicationOut(BaseModel):
     status: StatusOut
     reference_date: date | None   # 품앗이 작업일 · 마트 방문일 · 농기계 희망일
     created_at: datetime           # 정렬용 (지원·주문·신청 시각)
+    # [백엔드 추가] 261125 — FE 요청: 공지 상세(GET /notices/{id})는 version_no가 꼭 있어야
+    # 열려서, [보기] 때 한 번 더 묻지 않고 바로 열 수 있게 최신 버전 번호를 함께 준다.
+    # NOTICE만 값이 있고, 다른 카테고리는 버전 개념이 없어 null.
+    version_no: int | None = None
 
 
 class MyApplicationsOut(BaseModel):
@@ -154,7 +158,8 @@ async def my_applications(member: dict = Depends(require_member),
         category="NOTICE", category_label=CATEGORY_LABELS["NOTICE"],
         item_id=str(n.notice_id), title=v.title,
         status=StatusOut(code="INTERESTED", label="관심 등록"),
-        reference_date=_clean_event_date(v.event_date), created_at=interest.created_at)
+        reference_date=_clean_event_date(v.event_date), created_at=interest.created_at,
+        version_no=v.version_no)  # [백엔드 추가] 261125 — FE 요청: [보기] 때 바로 열 수 있게
         for interest, n, v in notice_rows]
 
     pumasi, market, equipment, welfare, notice = (
