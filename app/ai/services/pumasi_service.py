@@ -412,6 +412,24 @@ def take_request_headcount(t: str, expected: bool):  # ({"headcount": n}, 나머
         return None
     return {"headcount": count}, t[:m.start()] + t[m.end():]
 
+# [AI 추가] 261125 사용자 이름 불러오기. 모집 장소를 "우리 집"이라고 하면 누구 집인지 모르니 이름을 넣는다. API-MBR-10 GET /me/profile 의 display_name
+# 이름은 장소를 알아듣는 데만 쓰는 보조 정보라 못 불러와도 모집은 계속한다 (None).
+def fetch_my_display_name() -> str | None:
+    if settings.use_mock:
+        return None
+
+    try:
+        response = requests.get(
+            f"{settings.backend_base_url}/me/profile",
+            headers=auth_headers(),
+            timeout=settings.backend_timeout
+        )
+        check_response(response)
+    except (requests.RequestException, BackendUserError):
+        return None
+
+    return response.json().get("display_name") or None
+
 # 품앗이 인원 모집하기
 def create_pumasi_request(request: dict, session_token: str | None = None) -> dict:
     work_times = {
