@@ -41,6 +41,34 @@ export function noticeDetailFields(fields = {}, when = '') {
   ].map(([label, value]) => ({ label, value: guideText(value) }));
 }
 
+// 11/25 끝난 소식 띠 (Figma 07 S-05e1 3656:31532 · S-05e2 3656:31574, 동동 확정)
+// 왜: 저장해 둔 공지를 나중에 다시 열면 이미 끝난 것인지 날짜만 보고 알기 어렵다.
+//   내용은 그대로 보여 주고, 빨간 마감 줄 자리에 띠 하나로 끝났다는 것만 알린다.
+// - 행사일(event_date)이 오늘보다 앞 → 'ended' 「이미 끝난 소식이에요 · 10월 5일에 열렸어요」(회색)
+// - 행사는 남았거나 날짜가 없고, 신청 마감이 오늘보다 앞 → 'closed' 「신청이 끝났어요 · 마감 11월 20일 (목)」(살구색)
+//   (마감 당일은 아직 신청할 수 있으니 끝난 것으로 보지 않는다)
+// - 둘 다 아니면 null → 기존 빨간 마감 줄(deadlineLine) 그대로
+// speech: 화면이 열릴 때 한 번 읽는 문장
+export function noticeEndedBand({ deadline, eventDate } = {}, today = kstToday()) {
+  const eventDay = dateOnly(eventDate);
+  if (eventDay && eventDay < today) {
+    return {
+      kind: 'ended',
+      text: `이미 끝난 소식이에요 · ${toKoreanDate(eventDay)}에 열렸어요`,
+      speech: '이미 끝난 소식이에요.',
+    };
+  }
+  const dueDay = dateOnly(deadline);
+  if (dueDay && dueDay < today) {
+    return {
+      kind: 'closed',
+      text: `신청이 끝났어요 · 마감 ${toKoreanDate(dueDay)} (${weekdayShort(dueDay)})`,
+      speech: '신청이 끝난 소식이에요.',
+    };
+  }
+  return null;
+}
+
 // 신청 마감이 날짜일 때만. 지난 마감은 남은 날을 붙이지 않는다.
 // 왜(11/11): 복지 상세 빨간 줄도 공지와 같은 문장을 쓰려고 여기로 옮겼다. 복사하면 한쪽만 바뀐다.
 export function deadlineLine(value) {
