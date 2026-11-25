@@ -12,6 +12,7 @@ from app.ai.services.notice_service import (
     NOTICE_UNCLEAR_MESSAGE, NOTICE_VIEWED_LIMIT,  # [백엔드 수정] 261013 — notice_service로 옮겨간 뒤 빠져 있었음
     fetch_welfare_programs, WELFARE_LIST_ERROR,  # [백엔드 추가] 261029 — 복지는 공지가 아니라 이 API를 본다
     source_on_screen,  # [AI 추가] 261107
+    notice_on_screen,  # [AI 추가] 261125 공지 상세(C-02 등)를 보는 중인지
     visible_on_screen,  # [AI 추가] 261110 지금 쪽에 보이는 공지
     welfare_on_screen,  # [AI 추가] 261110 복지 목록 화면
     welfare_detail_on_screen,  # [AI 추가] 261116 복지 상세 화면(W-02)
@@ -26,7 +27,7 @@ from app.ai.nodes.notice_query import (  # 검색 조건
 )
 from app.ai.nodes.notice_search import (  # 공지 검색
     describe_notice_query, has_search_filter, is_group_only, latest_first, resolve_notice_target, search_notices, show_limit,
-    deadline_first,  # [AI 추가] 261030 복지 목록도 화면(W-01)처럼 마감 임박순
+    deadline_first, exact_notice_titles,  # [AI 추가] 261030 복지 목록도 화면(W-01)처럼 마감 임박순
     step_notice,  # [AI 추가] 261011 [AI 수정] 261029
 )
 from app.ai.prompts.prompts_notice import RAG_SYSTEM, WELFARE_RAG_SYSTEM  # [AI 수정] 261116 복지 상세 질문
@@ -86,7 +87,8 @@ def village_info_agent_node(state: AppState):  # 복지 공지 노드
     
     print(f"[마을소식] 발화를 {parsed_by}로 읽음: intent={query.intent}")  # [AI 추가] 261021
 
-    update = {"notice_list": notice_list, "question": text, "current_notice_id": current_notice_id}  # 아래 모든 분기가 공통으로 돌려주는 값
+    update = {"notice_list": notice_list, "question": text, "current_notice_id": current_notice_id,  # 아래 모든 분기가 공통으로 돌려주는 값
+              "all_notices": None}  # [AI 추가] 261125 지난 턴에 받은 공지 전체는 쓰지 않는다 (7단계가 이번 턴에 받으면 채운다)
 
     # # 4. 잘못 들어온 말: 아무것도 바꾸지 않고 다시 묻기 # # [AI 추가] 261011
     if query.intent == "UNCLEAR":  # "내가 말 안 했어" -> 목록·보던 공지를 바꾸지 않고 다시 묻는다
@@ -219,12 +221,23 @@ def village_info_agent_node(state: AppState):  # 복지 공지 노드
     # 번호·이름·"저번 공지" 가 없으면 resolve_notice_target 이 보던 공지(current_notice_id)를 돌려준다 (notice_search.py 의 마지막 분기)
     # 복지 상세(W-02)에서 같은 일을 하는 곳은 # # 4-1. (복지 사업 ID 라서 여기를 거치지 않는다)
     if query.intent != "BROWSE":
-        target, candidates = resolve_notice_target(query, shown, notice_list, current_notice_id, notice_context.get("viewed", []))
-        named = query.include_keywords or query.exclude_keywords  # 이름("보청기 거")으로 가리켰는지
+        def load_all_notices() -> list[dict]:  # [AI 추가] 261125 FE ① 게시 중인 공지 전체를 백엔드에서 받아오는 함수 (최근 20건에서 못 찾았을 때만 resolve_notice_target 이 부른다)
+            try:
+                update["all_notices"] = fetch_notice_list(state.get("session_id"), state.get("session_token"), fetch_all=True)  # [AI 추가] 261125 새로 받아 둔다 -> 검색(BROWSE)으로 넘어가면 다시 받지 않는다
+            except (BackendUserError, requests.RequestException):
+                return []  # 전체를 못 받으면 최근 목록에서 찾은 결과로만 판단한다
+            return update["all_notices"]
+
+        target, candidates = resolve_notice_target(
+            query, shown, notice_list, current_notice_id, notice_context.get("viewed", []), load_all=load_all_notices,
+        )
+        named = (query.include_keywords or query.exclude_keywords) and not query.ordinal  # 이름("보청기 거")으로 가리켰는지
         # 찾았거나 후보가 있으면 -> question_notice 노드
-        # 못 찾았어도 번호·지시어·질문이면 -> question_notice 노드 (target 없음 -> "먼저 골라 주세요")
-        # 이름으로 가리켰는데 못 찾은 REFERENCE 만 -> 아래에서 BROWSE 로 바꿔 전체 공지 검색
-        if target or candidates or not (query.intent == "REFERENCE" and named):
+        # 못 찾았어도 번호·지시어면 -> question_notice 노드 (target 없음 -> "먼저 골라 주세요")
+        # [AI 수정] 261125 FE ① 이름으로 가리켰는데 못 찾으면 REFERENCE 뿐 아니라 QUESTION 도 -> 아래에서 BROWSE 로 바꿔 전체 공지 검색 (목록 C-08 또는 0건)
+        #   전에는 QUESTION 이 여기서 question_notice 로 가서, 보던 공지가 없으면 「먼저 골라 주세요」(C-01)로 빠졌다
+        #   (보던 공지가 있는 C-02 의 질문은 resolve_notice_target 이 보던 공지를 돌려주므로 target 이 있다)
+        if target or candidates or not named:
             return {
                 **update,
                 "village_intent": "NOTICE_QUESTION",
@@ -492,8 +505,25 @@ def welfare_question_node(state: AppState):  # 복지 상세 질문 노드
 # 분류 화면(C-06·C-07·W-01·W-03)에서는 scope_to_screen 이 출처·분류를 붙이므로 오지 않는다 -> 지금처럼 searched_ids 한 분류 검색.
 NEWS_GROUPS = ("LOCAL_GOV", "VILLAGE_HEAD", "WELFARE")  # 화면·번호 순서: 지자체 -> 마을이장 -> 복지 (분류 제목 NEWS_GROUP_LABELS 는 notice_service)
 
+def fetch_all_notices(state: AppState) -> list[dict]:  # 게시 중인 공지 전체 [AI 추가] 261125
+    # 이번 턴에 이미 받았으면(village_info 7단계) 그 목록에서 찾는다. 없으면 백엔드에서 받는다 (실패하면 예외 -> 호출한 쪽이 처리)
+    if (cached := state.get("all_notices")) is not None:
+        return cached
+    return fetch_notice_list(state.get("session_id"), state.get("session_token"), fetch_all=True)
+
 def is_news_search(q: NoticeSearchQuery) -> bool:  # 검색어가 있고 출처·분류를 정하지 않은 검색이면 -> 통합 검색(browse_news_search)으로 보냄
     return bool(q.include_keywords or q.exclude_keywords) and not (q.source or q.category)  # True -> 통합 검색으로 보냄
+
+def open_browse_notice(state: AppState, context: dict, q: NoticeSearchQuery, notice: dict) -> dict:  # [AI 추가] 261125
+    return question_notice_node({
+        **state,
+        "notice_context": {
+            **context,
+            "query": q.model_copy(update={"intent": "REFERENCE"}).model_dump(),
+            "target": notice["noticeId"],
+            "target_version": notice.get("versionNo"),
+        },
+    })
 
 def browse_news_search(state: AppState, context: dict, q: NoticeSearchQuery) -> dict:  # 통합 검색 수행
     session_id = state.get("session_id")
@@ -503,12 +533,18 @@ def browse_news_search(state: AppState, context: dict, q: NoticeSearchQuery) -> 
     notices, error = load_notice_list(state)
     if error:
         return error
+    
+    notice_titles = []  # [AI 추가] 261125
     try:
-        all_notices = fetch_notice_list(session_id, session_token, fetch_all=True)
+        all_notices = fetch_all_notices(state)  # [AI 수정] 261125 이번 턴에 받아 둔 게 있으면 그것
     except (BackendUserError, requests.RequestException):
         all_notices = notices
+    else:  # [AI 추가] 261125
+        notice_titles = exact_notice_titles(all_notices, q, state.get("user_message", ""))
+        if len(notice_titles) == 1:
+            return open_browse_notice({**state, "notice_list": notices}, context, q, notice_titles[0])
 
-    found_notices = search_notices(all_notices, q)  # 찾은 지자체, 마을공지
+    found_notices = notice_titles or search_notices(all_notices, q)  # 찾은 지자체, 마을공지 [AI 수정] 261125 notice_titles 추가
 
     # 2. 복지: 복지 사업 전체에서 찾는다 (복지 검색과 같은 마감 임박순). 복지를 못 받으면 공지 결과만이라도 보여 준다
     try:
@@ -591,12 +627,17 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
         found = search_notices(notices, q)  # 지자체·이장·복지처럼 묶음만 말하면 화면(C-06·C-07)처럼 받아 둔 최근 20건 안에서 고른다
     elif has_search_filter(q):
         # 최근 20건만이 아니라 게시 중인 공지 전체에서 찾는다
+        notice_titles = []  # [AI 추가] 261125
         try:
-            all_notices = fetch_notice_list(state.get("session_id"), state.get("session_token"), fetch_all=True)
+            all_notices = fetch_all_notices(state)  # [AI 수정] 261125 이번 턴에 받아 둔 게 있으면 그것
         except (BackendUserError, requests.RequestException):
             all_notices = notices  # 전체를 못 불러오면 가지고 있는 목록 안에서라도 찾는다
+        else:  # [AI 추가] 261125
+            notice_titles = exact_notice_titles(all_notices, q, state.get("user_message", ""))
+            if len(notice_titles) == 1:
+                return open_browse_notice({**state, "notice_list": notices}, context, q, notice_titles[0])
 
-        found = search_notices(all_notices, q)  # (키워드 검색하는 곳) 전체 공지 검색. 검색어는 이미 LLM 이 뽑았다 -> 0건이어도 다시 읽지 않는다 [AI 수정] 261115
+        found = notice_titles or search_notices(all_notices, q)  # (키워드 검색하는 곳) 전체 공지 검색. 검색어는 이미 LLM 이 뽑았다 -> 0건이어도 다시 읽지 않는다 [AI 수정] 261115 [AI 수정] 261125 notice_titles 추가
 
     # # 4. 보여줄 공지와 첫 문장 정하기: 조건 검색 결과 / "최근 3개" / 조건 없음 # #
     searched_ids = None  # [AI 추가] 261110 키워드 검색 결과에 대한 아이디. 여러 건(4-3)·0건(4-1)일 때 채운다
@@ -620,17 +661,8 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
 
         # 4-2. [AI 추가] 261110 키워드 조건에 맞는 공지가 딱 1건 -> 목록을 보여주지 않고 그 공지를 바로 연다.
         # 단, "지자체 공지"처럼 묶음만 말했거나 날짜로만 거른 경우는 1건이어도 목록 화면을 보여준다
-        if len(found) == 1 and q.include_keywords:
-            only = found[0]
-            opened = question_notice_node({  # 공지는 question_notice_node 를 그대로 써서 연다 (번호로 골라 열 때와 같은 상세 조회·요약 답·보던 공지 기억)
-                **state,
-                "notice_list": notices,
-                "notice_context": {
-                    **context,
-                    "query": q.model_copy(update={"intent": "REFERENCE"}).model_dump(),  # intent 를 REFERENCE(고르기만 함)로 넘겨 LLM 없이 제목 + 쉬운 설명으로 답한다 (BROWSE 그대로면 RAG LLM 으로 간다)
-                    "target": only["noticeId"], "target_version": only.get("versionNo")
-                },
-            })
+        if len(found) == 1 and q.include_keywords:  # [AI 수정] 261125
+            opened = open_browse_notice({**state, "notice_list": notices}, context, q, found[0])
             if opened.get("action") == "SHOW_NOTICE_ANSWER":  # 열었으면 왜 목록 없이 바로 열렸는지 먼저 알린다 (실패 응답은 그대로 둔다)
                 keywords = "·".join(q.include_keywords)
                 opened["response"] = f"'{keywords}' 관련 소식은 하나예요.\n{opened['response']}"
@@ -787,9 +819,14 @@ def question_notice_node(state: AppState):  # 공지 질문 노드
         return {"action": action, "response": NOTICE_NOT_IN_LIST, "notice_context": context}
 
     if not notice_id:
+        # [AI 수정] 261125 보던 공지가 있으면(공지 상세 C-02 등을 보는 중, 또는 「이전·다음 공지」가 끝에 닿음) 화면을 옮기지 않는다
+        #   NOTICE_NAV_EDGE 는 ACTION_SCREEN_MAP 에 없다 -> screen null. 전에는 ASK_NOTICE_SELECTION(-> C-01)이라 C-02 를 보다가 마을소식 메뉴로 빠졌다
+        #   보던 공지가 없을 때(no_current, 공지를 열지 않고 「그거 신청할래」)만 지금처럼 C-01 에서 고르게 한다
+        nav_edge = notice_context.get("nav_edge")
+        viewing = nav_edge in ("first", "last") or bool(notice_on_screen(state))
         return {
-            "action": "ASK_NOTICE_SELECTION",
-            "response": NAV_EDGE_MESSAGES.get(notice_context.get("nav_edge"), "어떤 마을 소식에 대해 물으시는지 먼저 골라 주세요."),
+            "action": "NOTICE_NAV_EDGE" if viewing else "ASK_NOTICE_SELECTION",
+            "response": NAV_EDGE_MESSAGES.get(nav_edge, "어떤 마을 소식에 대해 물으시는지 먼저 골라 주세요."),
             "notice_context": context,
         }
 

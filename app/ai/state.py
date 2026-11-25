@@ -53,6 +53,7 @@ class AppState(TypedDict, total=False):
     # # 마을 정보 # #
     village_intent: str
     notice_list: list[dict]
+    all_notices: Optional[list[dict]]  # [AI 추가] 261125 이번 턴에 받은 게시 중인 공지 전체. 공지 찾기(village_info 7단계)가 받았으면 검색(browse_notices)이 다시 받지 않고 쓴다. 매 턴 비운다
 
     current_notice_id: Optional[str]
     current_notice_version_no: Optional[int]  # 답한 공지의 버전. 백엔드가 공지 상세 화면으로 이동할 때 쓴다 [AI 추가] 260929
