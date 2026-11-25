@@ -545,10 +545,12 @@ def search_market_products(state: AppState, products: list[dict], text: str) -> 
             "response": f"해당 물건은 {MARKET_NOT_SOLD}",
             "action": "OPEN_MARKET_PRODUCT_LIST",
             "market_product_list": [],
+            "searched_product_ids": [],  # [AI 추가] 261125 찾았는데 0건 -> D-01 "찾는 물건이 없어요"
         }
 
     condition = "·".join(k for k in keywords if k not in missing)
     response = market_product_list_response(state, found, f"'{condition}'에 맞는 상품이에요.")
+    response["searched_product_ids"] = [p["product_id"] for p in found]  # [AI 추가] 261125 읽어 준 번호 순서 그대로 -> D-01 이 그 상품만 보여 준다
     if missing:  # 일부만 있으면 없는 물건을 먼저 알려 준다 ("떡이랑 라면 있어?")
         not_sold = f"{_with_topic(', '.join(missing))} {MARKET_NOT_SOLD}"  # [AI 수정] 261016 화면 문장과 읽기 문장에 같이 쓰려고 따로 둔다
         response["response"] = f"{not_sold}\n" + response["response"]
