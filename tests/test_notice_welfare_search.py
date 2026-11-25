@@ -132,3 +132,73 @@ def test_welfare_q_ignores_spaces_and_matches_title_or_summary(kiosk):
             await s.execute(delete(WelfareProgram).where(WelfareProgram.program_id == pid))
             await s.commit()
         db_run(clean)
+
+
+def test_notice_q_sorts_by_matched_terms_count(kiosk):
+    """요청서 1단계(선택 항목) 사례: 검색어 3개 중 1개만 맞는 공지가 여럼이어도, 3개 모두 맞는
+    공지가 (더 오래됐어도) 맨 앞에 와야 한다. matched_terms 필드도 맞는 개수를 담아야 한다."""
+    k = kiosk(None)
+    token_a, token_b, token_c = _token(), _token(), _token()
+    full_title = f"{token_a} {token_b} {token_c} 안내"
+    partial1_title = f"{token_a} 행사 1"
+    partial2_title = f"{token_a} 행사 2"
+    now = datetime.now(timezone.utc)
+    nids = [uuid.uuid4(), uuid.uuid4(), uuid.uuid4()]
+
+    async def add(s):
+        home = (await s.execute(_session_village_stmt(k.session_id))).scalars().first()
+        for nid, title, hours_ago in ((nids[0], full_title, 3),      # 가장 오래됐지만 3개 다 맞음
+                                       (nids[1], partial1_title, 1),  # 더 최신, 1개만 맞음
+                                       (nids[2], partial2_title, 0.5)):  # 가장 최신, 1개만 맞음
+            s.add(Notice(notice_id=nid, provider_org="테스트", status="PUBLISHED"))
+            await s.flush()
+            s.add(NoticeVersion(notice_version_id=uuid.uuid4(), notice_id=nid, version_no=1,
+                                category_code="NOTICE", title=title,
+                                publish_start=now - timedelta(hours=hours_ago)))
+            s.add(NoticeTargetVillage(notice_id=nid, village_id=home))
+        await s.commit()
+    db_run(add)
+    try:
+        items = k.get("/notices", params={"limit": 20, "q": [token_a, token_b, token_c]}).json()["items"]
+        ours = [i for i in items if i["title"] in (full_title, partial1_title, partial2_title)]
+        titles = [i["title"] for i in ours]
+        assert titles[0] == full_title  # 3개 다 맞은 공지가 맨 앞 (더 오래됐어도)
+        assert titles[1:] == [partial2_title, partial1_title]  # 나머지는 최신순 그대로
+        by_title = {i["title"]: i["matched_terms"] for i in ours}
+        assert by_title[full_title] == 3
+        assert by_title[partial1_title] == 1 and by_title[partial2_title] == 1
+    finally:
+        async def clean(s):
+            for nid in nids:
+                await s.execute(delete(NoticeTargetVillage).where(NoticeTargetVillage.notice_id == nid))
+                await s.execute(delete(NoticeVersion).where(NoticeVersion.notice_id == nid))
+                await s.execute(delete(Notice).where(Notice.notice_id == nid))
+            await s.commit()
+        db_run(clean)
+
+
+def test_welfare_q_sorts_by_matched_terms_count(kiosk):
+    k = kiosk(None)
+    token_a, token_b = _token(), _token()
+    full_title = f"{token_a} {token_b} 지원"
+    partial_title = f"{token_a} 지원 2"
+    pids = ["p_test_" + uuid.uuid4().hex[:8], "p_test_" + uuid.uuid4().hex[:8]]
+
+    async def add(s):
+        now = datetime.now(timezone.utc)
+        s.add(WelfareProgram(program_id=pids[0], title=full_title, status="ACTIVE",
+                             is_virtual=True, as_of=now - timedelta(hours=2)))  # 더 오래됐지만 2개 다 맞음
+        s.add(WelfareProgram(program_id=pids[1], title=partial_title, status="ACTIVE",
+                             is_virtual=True, as_of=now))  # 더 최신, 1개만 맞음
+        await s.commit()
+    db_run(add)
+    try:
+        items = k.get("/welfare-programs", params={"limit": 20, "q": [token_a, token_b]}).json()["items"]
+        ours = [i for i in items if i["title"] in (full_title, partial_title)]
+        assert [i["title"] for i in ours] == [full_title, partial_title]
+        assert {i["title"]: i["matched_terms"] for i in ours} == {full_title: 2, partial_title: 1}
+    finally:
+        async def clean(s):
+            await s.execute(delete(WelfareProgram).where(WelfareProgram.program_id.in_(pids)))
+            await s.commit()
+        db_run(clean)

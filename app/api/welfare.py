@@ -20,7 +20,14 @@ from app.core.audit import write_audit
 from app.core.db import get_session
 from app.core.errors import AppError
 from app.core.kiosk import require_member, require_valid_session
-from app.core.search import SEMANTIC_MAX_DISTANCE, SEMANTIC_TOP_K, embed_sq, q_match_clause, search_terms
+from app.core.search import (
+    SEMANTIC_MAX_DISTANCE,
+    SEMANTIC_TOP_K,
+    embed_sq,
+    matched_terms_count,
+    q_match_clause,
+    search_terms,
+)
 from app.models.mvp import Consent, Member, MemberCategoryValue, WelfareInterest, WelfareProgram
 
 router = APIRouter(tags=["welfare"])
@@ -32,6 +39,8 @@ class WelfareItemOut(BaseModel):
     target_summary: str | None
     application_start: date | None
     application_end: date | None
+    # [백엔드 추가] 261125 — AI 요청(하이브리드 검색 1단계, 선택 항목): notice.py의 matched_terms와 같다.
+    matched_terms: int = 0
 
 
 class WelfareListOut(BaseModel):
@@ -187,7 +196,8 @@ async def listed_programs(db: AsyncSession, q: list[str] | None = None) -> list[
     [백엔드 수정] 261116 — AI 요청(261115): q(검색어, 여러 번 가능) 추가. title·target_summary에서
     하나라도 맞으면 포함한다.
     [백엔드 수정] 261125 — AI 요청(하이브리드 검색 1단계): q 필터를 Python에서 SQL(pg_trgm ILIKE)로
-    옮긴다(app/core/search.py 공통 함수, notice.py와 같은 조건)."""
+    옮긴다(app/core/search.py 공통 함수, notice.py와 같은 조건).
+    [백엔드 추가] 261125 — AI 요청(선택 항목): q 검색어가 많이 맞을수록 앞에 오게 다시 세운다."""
     terms = search_terms(q)
     stmt = select(WelfareProgram).where(WelfareProgram.status != "ARCHIVED")
     match_clause = q_match_clause(terms, WelfareProgram.title, WelfareProgram.target_summary)
@@ -196,14 +206,18 @@ async def listed_programs(db: AsyncSession, q: list[str] | None = None) -> list[
     stmt = stmt.order_by(WelfareProgram.as_of.desc(), WelfareProgram.program_id)
     rows = (await db.execute(stmt)).scalars().all()
     today = date.today()
-    return [p for p in rows if p.application_end is None or p.application_end >= today]
+    rows = [p for p in rows if p.application_end is None or p.application_end >= today]
+    if terms:
+        rows = sorted(rows, key=lambda p: -matched_terms_count(terms, p.title, p.target_summary))
+    return rows
 
 
-def _welfare_fields(p: WelfareProgram) -> dict:
+def _welfare_fields(p: WelfareProgram, matched_terms: int = 0) -> dict:
     """WelfareItemOut(목록)의 공통 필드. [백엔드 추가] 261125 — GET /welfare-programs와
     POST /welfare-programs/search가 같은 항목 모양을 쓰게 한다(검색은 match 필드만 더 붙인다)."""
     return dict(program_id=p.program_id, title=p.title, target_summary=p.target_summary,
-                application_start=p.application_start, application_end=p.application_end)
+                application_start=p.application_start, application_end=p.application_end,
+                matched_terms=matched_terms)
 
 
 @router.get("/welfare-programs", response_model=WelfareListOut, summary="MVP-17 복지 정보 목록 (일반 안내)")
@@ -212,11 +226,13 @@ async def list_welfare_programs(q: list[str] | None = Query(default=None, descri
                                 cursor: str | None = None,
                                 session: dict = Depends(require_valid_session),
                                 db: AsyncSession = Depends(get_session)):
+    terms = search_terms(q)
     rows = await listed_programs(db, q)
     start = int(cursor) if cursor and cursor.isdigit() else 0
     page = rows[start:start + limit]
     return WelfareListOut(
-        items=[WelfareItemOut(**_welfare_fields(p)) for p in page],
+        items=[WelfareItemOut(**_welfare_fields(p, matched_terms_count(terms, p.title, p.target_summary)))
+               for p in page],
         next_cursor=str(start + limit) if start + limit < len(rows) else None)
 
 
@@ -247,6 +263,7 @@ async def search_welfare_programs(
     session: dict = Depends(require_valid_session),
     db: AsyncSession = Depends(get_session),
 ):
+    terms = search_terms(data.q)
     keyword_rows = await listed_programs(db, data.q)
     keyword_ids = {p.program_id for p in keyword_rows}
     # sq가 있을 때만 뜻 검색. 글자검색 결과를 먼저, 뜻 검색 결과를 뒤에 붙인다(점수를 안 섞음).
@@ -255,7 +272,9 @@ async def search_welfare_programs(
     rows = [(p, "KEYWORD") for p in keyword_rows] + [(p, "SEMANTIC") for p in semantic_rows]
     start = int(data.cursor) if data.cursor and data.cursor.isdigit() else 0
     page = rows[start:start + data.limit]
-    items = [WelfareSearchItem(**_welfare_fields(p), match=match) for p, match in page]
+    items = [WelfareSearchItem(
+        **_welfare_fields(p, matched_terms_count(terms, p.title, p.target_summary) if match == "KEYWORD" else 0),
+        match=match) for p, match in page]
     return WelfareSearchOut(
         items=items, next_cursor=str(start + data.limit) if start + data.limit < len(rows) else None)
 
