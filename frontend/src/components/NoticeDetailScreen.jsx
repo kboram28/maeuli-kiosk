@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { ApiError } from '../api/client';
-import { getNotice } from '../api/kiosk';
+import { addNoticeInterest, getMyApplications, getNotice } from '../api/kiosk';
+import { isMember, isSessionEnded, needsIdentity, openIdentityHere } from '../guestAccess';
 import {
   NOTICE_ID_KEY,
   NOTICE_QUESTION_KEY,
   NOTICE_VERSION_KEY,
 } from '../kioskSession';
-import { goBack, goToScreen } from '../screenFlow';
+import { getScreenFromUrl, goBack, goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
-import { useSpokenLines } from '../kiosk/speech/announce';
+import { announce, useSpokenLines } from '../kiosk/speech/announce';
 import HelpPress from './HelpPress';
 import IconButton from './IconButton';
 import NoticeChangedPopup, { NoticeAlert } from './NoticeChangedPopup';
@@ -78,8 +79,12 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
   const [unavailable, setUnavailable] = useState(false); // 410 은 목록 위 안내(P-06)
   // 처음에는 언제·어디 항목. 「요약 보기」를 누르면 쉬운 말로 바꾼다.
   const [showSummary, setShowSummary] = useState(false);
-  // 「소식 저장」 — 서버 저장 API 가 아직 없어 이 단말 세션에만 표시해 둔다
+  // 「소식 저장」 — 11/25 서버 저장 API(POST /api/notices/{id}/interest)로 저장한다. 회원만 쓸 수 있다.
+  // 왜(11/25): 예전에는 API 없이 글자만 「저장했어요」로 바꿔서, 비회원이 눌러도 저장된 것처럼 보였다.
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  // 저장 연타 잠금. [새 내용 보기] 잠금(isSubmittingRef)과 따로 둔다.
+  const saveLockRef = useRef(false);
   const [failed, setFailed] = useState(false);
   const [changedOpen, setChangedOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -88,6 +93,7 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
   const loadRef = useRef(null);
   // 공지 본문은 버튼으로만 읽는다. 불러오기 실패 문장만 소리로 읽는다.
   useSpokenLines(failed && mode !== 'relay', ['공지를 불러오지 못했어요. 목록에서 다시 골라 주세요.']);
+  useSpokenLines(saveError, ['저장하지 못했어요. 다시 눌러 주세요.']);
   const stored = readStoredQuestion();
 
   useEffect(() => {
@@ -128,6 +134,17 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
       });
     loadRef.current = load;
     load(versionNo);
+    // 회원이면 이미 저장한 공지인지 확인해 버튼을 「저장했어요」로 둔다. 못 읽어도 「소식 저장」 그대로.
+    if (mode === 'detail' && isMember()) {
+      ensureSession()
+        .then(() => getMyApplications())
+        .then((data) => {
+          if (!alive) return;
+          const rows = Array.isArray(data?.notice) ? data.notice : [];
+          if (rows.some((row) => String(row?.item_id) === String(noticeId))) setSaved(true);
+        })
+        .catch(() => {});
+    }
     return () => {
       alive = false;
       loadRef.current = null;
@@ -150,6 +167,37 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
     isSubmittingRef.current = false;
     setBusy(false);
     if (data) setChangedOpen(false);
+  };
+
+  // [소식 저장] — 비회원은 「로그인 후 이용」 안내를 읽고 로그인 화면으로 보낸다.
+  // 로그인을 마치면 openIdentityHere 가 적어 둔 이 화면(C-02)으로 돌아온다. 취소하면 이 화면으로 돌아온다.
+  const saveInterest = async () => {
+    if (saved || saveLockRef.current) return;
+    saveLockRef.current = true;
+    setSaveError(false);
+    try {
+      if (!isMember()) {
+        await announce(['소식 저장은 로그인 후에 이용할 수 있어요.', '로그인 화면으로 갈게요.'], { listenAfter: false });
+        // 안내를 읽는 사이 다른 화면으로 갔으면 끌고 가지 않는다.
+        if (getScreenFromUrl() === 'C-02') openIdentityHere();
+        return;
+      }
+      const noticeId = window.sessionStorage.getItem(NOTICE_ID_KEY);
+      const res = await addNoticeInterest(noticeId);
+      if (res?.interested !== true) throw new Error('NOTICE_SAVE_FAILED');
+      setSaved(true);
+      announce(['저장했어요. 내 정보의 저장한 소식에서 다시 볼 수 있어요.'], { caption: false, listenAfter: false });
+    } catch (err) {
+      // 회원 표시는 있는데 서버가 본인 확인이 안 됐다고 하면(시간 지남 등) 다시 로그인으로.
+      if (needsIdentity(err)) {
+        openIdentityHere();
+        return;
+      }
+      if (isSessionEnded(err)) return;
+      setSaveError(true);
+    } finally {
+      saveLockRef.current = false;
+    }
   };
 
   const onList = () => {
@@ -262,10 +310,13 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
               ))}
             </dl>
           )}
-          {asOf ? <AccessibleText className="nt-text">{`공지 기준  ${asOf}`}</AccessibleText> : null}
+          {/* 저장 실패 문구는 공지 기준 자리에 보여 준다(복지 상세 W-02와 같다) — 아래 버튼과 겹치지 않게 */}
+          {saveError ? (
+            <AccessibleText className="nt-text welfare-save-error">저장하지 못했어요. 다시 눌러 주세요.</AccessibleText>
+          ) : asOf ? <AccessibleText className="nt-text">{`공지 기준  ${asOf}`}</AccessibleText> : null}
           <div className="nt-actions">
             <IconButton icon={iconOriginal} label={showSummary ? '요약 닫기' : '요약 보기'} onActivate={() => setShowSummary((open) => !open)} />
-            <IconButton icon={iconBookmark} label={saved ? '저장했어요' : '소식 저장'} onActivate={() => setSaved(true)} />
+            <IconButton icon={iconBookmark} label={saved ? '저장했어요' : '소식 저장'} onActivate={saveInterest} />
           </div>
         </section>
       ) : null}

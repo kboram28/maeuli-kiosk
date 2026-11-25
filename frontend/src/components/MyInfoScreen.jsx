@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { ApiError } from '../api/client';
-import { deleteFaceRegistration, getCategoryValues, getMyHelpBalance, getMyMarketRequests, getMyProfile, removeWelfareInterest, saveCategoryValue, saveConsent } from '../api/kiosk';
+import { deleteFaceRegistration, getCategoryValues, getMyHelpBalance, getMyMarketRequests, getMyProfile, getNotice, removeNoticeInterest, removeWelfareInterest, saveCategoryValue, saveConsent } from '../api/kiosk';
 import { reopenIdentity } from '../guestAccess';
 import { toKoreanDate, weekdayFromIso, weekdayShort } from '../helpFormat';
 import { FACE_ON } from '../kiosk/face/faceConfig';
@@ -15,7 +15,7 @@ import { answerOf, answerPayload, chipOf, findFact, hasWelfareConsent, mergeFact
 import { planPinRequired } from '../kiosk/face/pinRequired';
 import { BUTTON_ONLY_LINE } from '../kiosk/ai/keywordConfig';
 import { announce, useEntryGuide, useSpokenLines } from '../kiosk/speech/announce';
-import { AFTER_LOGIN_KEY, FACE_REGISTERED_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_KEY, SESSION_ID_KEY, WELFARE_ID_KEY, WELFARE_RETURN_KEY } from '../kioskSession';
+import { AFTER_LOGIN_KEY, FACE_REGISTERED_KEY, IDENTITY_METHOD_KEY, MEMBER_NAME_KEY, NOTICE_ID_KEY, NOTICE_RETURN_KEY, NOTICE_VERSION_KEY, SESSION_ID_KEY, WELFARE_ID_KEY, WELFARE_RETURN_KEY } from '../kioskSession';
 import { goToScreen } from '../screenFlow';
 import FaceDeletePopup from './FaceDeletePopup';
 import HelpPress from './HelpPress';
@@ -104,6 +104,9 @@ function BookmarkMark() {
   );
 }
 
+// 11/25 저장한 소식 카드의 종류 글자 (공지·복지가 한 목록에 섞인다)
+const SAVED_KIND = { NOTICE: '공지', WELFARE: '복지' };
+
 function interestSavedLabel(savedAt) {
   const text = String(savedAt || '');
   const day = text.replace(/ 관심 등록$/, '');
@@ -174,7 +177,9 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
   const [welfareRows, setWelfareRows] = useState(null);
   const [welfarePage, setWelfarePage] = useState(0);
   const [welfareError, setWelfareError] = useState(false);
-  const [removeErrorId, setRemoveErrorId] = useState('');
+  const [removeErrorId, setRemoveErrorId] = useState(''); // 11/25 공지·복지가 섞여 row.key(「NOTICE:id」)를 담는다
+  const [openErrorKey, setOpenErrorKey] = useState(''); // 11/25 저장한 공지가 게시 끝남 등으로 안 열릴 때 그 카드
+  const openingRef = useRef(false);
   // 11/25 S-35r 맞춤 안내 값 (GET /api/me/category-values). null = 아직 안 받음
   const [facts, setFacts] = useState(null);
   const [factsFailed, setFactsFailed] = useState(false); // S-35rb 불러오지 못함 → [바꾸기] 잠금
@@ -277,7 +282,7 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
         if (gone) return;
         bundleRef.current = bundle;
         setRows(bundle.rows);
-        setWelfareRows(bundle.welfare);
+        setWelfareRows(bundle.saved || bundle.welfare); // 11/25 저장한 소식 = 공지 + 복지
       })
       .catch((err) => {
         if (gone) return;
@@ -424,9 +429,9 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     ...(balanceError ? ['도움 기록을 불러오지 못했어요.'] : []),
   ], { entry });
   useSpokenLines(panel === 'welfare', [
-    '복지 관심',
-    '관심 등록한 복지를 다시 보거나 뺄 수 있어요.',
-    ...(welfareRows && welfareRows.length === 0 && !welfareError ? ['아직 관심 등록한 복지가 없어요.'] : []),
+    '저장한 소식',
+    '저장한 공지와 복지를 다시 보거나 뺄 수 있어요.',
+    ...(welfareRows && welfareRows.length === 0 && !welfareError ? ['아직 저장한 소식이 없어요.'] : []),
     '맞춤 안내에 쓰는 정보',
     ...WELFARE_FACTS.map((fact) => fact.label),
   ], { entry });
@@ -460,24 +465,63 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
     goToScreen('W-02');
   };
 
-  const removeSavedWelfare = async (programId) => {
+  // 11/25 저장한 공지 열기. 공지 상세(C-02)는 버전 번호가 있어야 여는데 저장 목록에는 버전이 없다.
+  // → 1번 버전으로 한 번 물어 최신 버전(latest_version_no)을 받고, 그 최신 버전으로 연다.
+  //   (최신이 아닌 번호로 열면 「내용이 바뀌었어요」 팝업이 잘못 뜬다)
+  //   1번이 없으면 서버가 410 과 함께 최신 번호(details.latest_version)를 주니 그걸 쓴다.
+  const latestNoticeVersion = async (noticeId) => {
+    try {
+      const data = await getNotice(noticeId, { versionNo: 1 });
+      return data?.latest_version_no ?? data?.version_no ?? 1;
+    } catch (err) {
+      const latest = err instanceof ApiError ? err.details?.latest_version : null;
+      if (err instanceof ApiError && err.code === 'NOTICE_UNAVAILABLE' && Number.isFinite(latest) && latest !== 1) return latest;
+      throw err;
+    }
+  };
+
+  const openSavedNotice = async (row) => {
+    if (openingRef.current) return;
+    openingRef.current = true;
+    setOpenErrorKey('');
+    try {
+      const versionNo = await latestNoticeVersion(row.id);
+      window.sessionStorage.setItem(NOTICE_ID_KEY, row.id);
+      window.sessionStorage.setItem(NOTICE_VERSION_KEY, String(versionNo));
+      window.sessionStorage.setItem(NOTICE_RETURN_KEY, 'A-09'); // [뒤로] → 내 정보 (kioskBack.js)
+      window.sessionStorage.setItem(MY_INFO_PANEL_KEY, 'welfare'); // 돌아오면 저장한 소식 칸
+      goToScreen('C-02');
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'SESSION_INVALID') return;
+      // 게시가 끝난 공지 등 — 카드 아래에 「지금은 볼 수 없는 공지예요」. [빼기]로 지울 수 있다.
+      setOpenErrorKey(row.key);
+    } finally {
+      openingRef.current = false;
+    }
+  };
+
+  const openSaved = (row) => (row.kind === 'NOTICE' ? openSavedNotice(row) : openSavedWelfare(row.programId));
+
+  // 11/25 공지·복지 모두. 종류에 맞는 해제 API 를 부르고, 성공하면 그 카드만 뺀다.
+  const removeSaved = async (row) => {
     if (removingRef.current) return;
     removingRef.current = true;
     setRemoveErrorId('');
+    setOpenErrorKey('');
     try {
-      const res = await removeWelfareInterest(programId);
-      if (res?.interested !== false) throw new Error('WELFARE_REMOVE_FAILED');
-      const next = (bundleRef.current?.welfare || welfareRows || []).filter((row) => row.programId !== programId);
-      if (bundleRef.current) bundleRef.current = { ...bundleRef.current, welfare: next };
+      const res = row.kind === 'NOTICE' ? await removeNoticeInterest(row.id) : await removeWelfareInterest(row.programId);
+      if (res?.interested !== false) throw new Error('SAVED_REMOVE_FAILED');
+      const next = (bundleRef.current?.saved || welfareRows || []).filter((item) => item.key !== row.key);
+      if (bundleRef.current) bundleRef.current = { ...bundleRef.current, saved: next };
       setWelfareRows(next);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'SESSION_INVALID') return;
-      if (err instanceof ApiError && err.code === 'IDENTITY_REQUIRED') {
+      if (err instanceof ApiError && (err.code === 'IDENTITY_REQUIRED' || err.code === 'IDENTITY_NOT_VERIFIED')) {
         window.sessionStorage.setItem(MY_INFO_PANEL_KEY, 'welfare');
         reopenIdentity('A-09');
         return;
       }
-      setRemoveErrorId(programId);
+      setRemoveErrorId(row.key);
     } finally {
       removingRef.current = false;
     }
@@ -653,28 +697,32 @@ export default function MyInfoScreen({ fontSizeMode, onToggleFontSize }) {
       ) : null}
       {panel === 'welfare' ? (
         // S-35r 2212:18481. 목록 이동은 관심 목록만. 맞춤 안내와 더 보기는 아래에 둔다.
-        <section className={`my-welfare${welfarePaged ? ' is-paged' : ''}`} aria-label="복지 관심">
-          <AccessibleText as="h1" className="my-hist-title">복지 관심</AccessibleText>
-          <AccessibleText className="my-hist-guide">관심 등록한 복지를 다시 보거나 뺄 수 있어요.</AccessibleText>
+        // 11/25 공지 저장이 생겨 제목을 「복지 관심」 → 「저장한 소식」(허브 칸 이름과 같게). 공지·복지를 한 목록에 저장한 때 최근 순.
+        <section className={`my-welfare${welfarePaged ? ' is-paged' : ''}`} aria-label="저장한 소식">
+          <AccessibleText as="h1" className="my-hist-title">저장한 소식</AccessibleText>
+          <AccessibleText className="my-hist-guide">저장한 공지와 복지를 다시 보거나 뺄 수 있어요.</AccessibleText>
           <div className="my-welfare-list">
             {welfareError ? (
-              <AccessibleText className="my-empty my-welfare-empty">복지 관심을 불러오지 못했어요.</AccessibleText>
+              <AccessibleText className="my-empty my-welfare-empty">저장한 소식을 불러오지 못했어요.</AccessibleText>
             ) : null}
             {!welfareError && welfareRows && welfareRows.length === 0 ? (
-              <AccessibleText className="my-empty my-welfare-empty">아직 관심 등록한 복지가 없어요.</AccessibleText>
+              <AccessibleText className="my-empty my-welfare-empty">아직 저장한 소식이 없어요.</AccessibleText>
             ) : null}
             {!welfareError && welfareShown.map((row) => (
-              <article className="my-welfare-card" key={row.programId}>
+              <article className="my-welfare-card" key={row.key || row.programId}>
                 <div className="my-welfare-copy">
                   <AccessibleText as="strong">{row.title}</AccessibleText>
-                  <AccessibleText as="span">{interestSavedLabel(row.savedAt)}</AccessibleText>
-                  {removeErrorId === row.programId ? (
+                  {/* 「공지 · 관심 등록 11월 25일」 — 공지·복지가 섞여 있어 종류를 앞에 붙인다 */}
+                  <AccessibleText as="span">{[SAVED_KIND[row.kind], interestSavedLabel(row.savedAt)].filter(Boolean).join(' · ')}</AccessibleText>
+                  {removeErrorId === row.key ? (
                     <AccessibleText className="my-welfare-error">빼지 못했어요. 다시 눌러 주세요.</AccessibleText>
+                  ) : openErrorKey === row.key ? (
+                    <AccessibleText className="my-welfare-error">지금은 볼 수 없는 공지예요.</AccessibleText>
                   ) : null}
                 </div>
                 <div className="my-welfare-actions">
-                  <HelpPress className="photo-teal" label="보기" onActivate={() => openSavedWelfare(row.programId)} />
-                  <HelpPress className="my-welfare-drop" label="빼기" onActivate={() => removeSavedWelfare(row.programId)} />
+                  <HelpPress className="photo-teal" label="보기" onActivate={() => openSaved(row)} />
+                  <HelpPress className="my-welfare-drop" label="빼기" onActivate={() => removeSaved(row)} />
                 </div>
               </article>
             ))}

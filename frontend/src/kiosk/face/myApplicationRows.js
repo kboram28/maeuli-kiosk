@@ -109,6 +109,34 @@ export function welfareRowsFromApplications(data) {
   });
 }
 
+/**
+ * 11/25 저장한 소식 = 공지 관심(notice[]) + 복지 관심(welfare[]). 저장한 때 최근 순으로 한 목록.
+ * kind 로 [보기]·[빼기]가 갈 곳을 고른다. key 는 공지·복지 id 가 겹쳐도 안 섞이게 kind 를 붙인다.
+ * 구 서버는 notice[] 가 없어 복지만 나온다.
+ */
+export function savedRowsFromApplications(data) {
+  const make = (kind, item) => {
+    const id = item?.item_id || '';
+    if (!id) return [];
+    const day = toKoreanDate(item?.created_at);
+    return [{
+      kind,
+      key: `${kind}:${id}`,
+      id,
+      programId: kind === 'WELFARE' ? id : '', // 복지 상세(W-02)를 열 때 쓰던 이름 그대로
+      title: item?.title || '',
+      savedAt: day ? `${day} 관심 등록` : '관심 등록',
+      createdAt: String(item?.created_at || ''),
+    }];
+  };
+  const rows = [
+    ...(data?.notice || []).flatMap((item) => make('NOTICE', item)),
+    ...(data?.welfare || []).flatMap((item) => make('WELFARE', item)),
+  ];
+  rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return rows;
+}
+
 /** GET /api/me/applications 응답에서 이 화면 탭(품앗이·공동구매·농기계)만 고른다. 복지는 빠진다. */
 export function rowsFromApplications(data) {
   const rows = [];

@@ -85,3 +85,14 @@ describe('kioskBackTarget', () => {
     expect(kioskBackTarget('F-02')).toBeNull();
   });
 });
+
+describe('저장한 소식에서 연 공지 (11/25)', () => {
+  it('저장한 소식에서 연 공지(C-02)의 [뒤로]는 내 정보(A-09)다', () => {
+    window.sessionStorage.setItem('kiosk-notice-return', 'A-09');
+    expect(kioskBackTarget('C-02')).toBe('A-09');
+    window.sessionStorage.setItem('kiosk-notice-return', 'C-08');
+    expect(kioskBackTarget('C-02')).toBe('C-08');
+    window.sessionStorage.removeItem('kiosk-notice-return');
+    expect(kioskBackTarget('C-02')).toBe('C-01');
+  });
+});
