@@ -516,7 +516,10 @@ MARKET_NOT_SOLD = "장터에 들어와있지 않아요."  # [AI 추가] 261008
 
 def search_market_products(state: AppState, products: list[dict], text: str) -> dict:
     # 찾는 상품이 있으면 추린 목록을, 장터에 없으면 없다는 안내를, 찾는 상품을 말하지 않았으면 전체 목록을 보여준다.
-    # [AI 수정] 261007 상품 이름으로 찾을 수 있으면 Python 으로 찾고, "마실 거"처럼 뜻으로 묶은 말만 LLM 으로 읽는다.
+    # [AI 수정] 261007 상품 이름으로 찾을 수 있으면 rule-based로 찾고, "마실 거"처럼 뜻으로 묶은 말만 LLM 으로 읽는다.
+    # [AI 추가] 261125 FE 회신: 화면(isPricedProduct)에 안 나오는 가격 미정 상품은 읽지 않는다 (읽은 번호 = 화면 번호)
+    # 서버는 expected_unit_price 를 price_hint 로 채우고(app/api/market.py), 모의 데이터에는 price_hint 만 있다. _product_line 도 price_hint 가 없으면 오류가 난다
+    products = [p for p in products if p.get("price_hint") is not None]  # 가격이 없는 물건은 제외
     products_found = find_market_products(text, products)
     if products_found == MARKET_BROWSE:
         print("[장터] 상품 찾기 (rule-based)")  # [AI 수정] 261105 [market-fastpath] generic product browse
