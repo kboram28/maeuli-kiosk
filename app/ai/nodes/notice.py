@@ -27,7 +27,7 @@ from app.ai.nodes.notice_query import (  # 검색 조건
 )
 from app.ai.nodes.notice_search import (  # 공지 검색
     describe_notice_query, has_search_filter, is_group_only, latest_first, resolve_notice_target, search_notices, show_limit,
-    deadline_first,  # [AI 추가] 261030 복지 목록도 화면(W-01)처럼 마감 임박순
+    deadline_first, exact_notice_titles,  # [AI 추가] 261030 복지 목록도 화면(W-01)처럼 마감 임박순
     step_notice,  # [AI 추가] 261011 [AI 수정] 261029
 )
 from app.ai.prompts.prompts_notice import RAG_SYSTEM, WELFARE_RAG_SYSTEM  # [AI 수정] 261116 복지 상세 질문
@@ -496,6 +496,17 @@ NEWS_GROUPS = ("LOCAL_GOV", "VILLAGE_HEAD", "WELFARE")  # 화면·번호 순서:
 def is_news_search(q: NoticeSearchQuery) -> bool:  # 검색어가 있고 출처·분류를 정하지 않은 검색이면 -> 통합 검색(browse_news_search)으로 보냄
     return bool(q.include_keywords or q.exclude_keywords) and not (q.source or q.category)  # True -> 통합 검색으로 보냄
 
+def open_browse_notice(state: AppState, context: dict, q: NoticeSearchQuery, notice: dict) -> dict:  # [AI 추가] 261125
+    return question_notice_node({
+        **state,
+        "notice_context": {
+            **context,
+            "query": q.model_copy(update={"intent": "REFERENCE"}).model_dump(),
+            "target": notice["noticeId"],
+            "target_version": notice.get("versionNo"),
+        },
+    })
+
 def browse_news_search(state: AppState, context: dict, q: NoticeSearchQuery) -> dict:  # 통합 검색 수행
     session_id = state.get("session_id")
     session_token = state.get("session_token")
@@ -504,12 +515,18 @@ def browse_news_search(state: AppState, context: dict, q: NoticeSearchQuery) -> 
     notices, error = load_notice_list(state)
     if error:
         return error
+    
+    notice_titles = []  # [AI 추가] 261125
     try:
         all_notices = fetch_notice_list(session_id, session_token, fetch_all=True)
     except (BackendUserError, requests.RequestException):
         all_notices = notices
+    else:  # [AI 추가] 261125
+        notice_titles = exact_notice_titles(all_notices, q, state.get("user_message", ""))
+        if len(notice_titles) == 1:
+            return open_browse_notice({**state, "notice_list": notices}, context, q, notice_titles[0])
 
-    found_notices = search_notices(all_notices, q)  # 찾은 지자체, 마을공지
+    found_notices = notice_titles or search_notices(all_notices, q)  # 찾은 지자체, 마을공지 [AI 수정] 261125 notice_titles 추가
 
     # 2. 복지: 복지 사업 전체에서 찾는다 (복지 검색과 같은 마감 임박순). 복지를 못 받으면 공지 결과만이라도 보여 준다
     try:
@@ -592,12 +609,17 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
         found = search_notices(notices, q)  # 지자체·이장·복지처럼 묶음만 말하면 화면(C-06·C-07)처럼 받아 둔 최근 20건 안에서 고른다
     elif has_search_filter(q):
         # 최근 20건만이 아니라 게시 중인 공지 전체에서 찾는다
+        notice_titles = []  # [AI 추가] 261125
         try:
             all_notices = fetch_notice_list(state.get("session_id"), state.get("session_token"), fetch_all=True)
         except (BackendUserError, requests.RequestException):
             all_notices = notices  # 전체를 못 불러오면 가지고 있는 목록 안에서라도 찾는다
+        else:  # [AI 추가] 261125
+            notice_titles = exact_notice_titles(all_notices, q, state.get("user_message", ""))
+            if len(notice_titles) == 1:
+                return open_browse_notice({**state, "notice_list": notices}, context, q, notice_titles[0])
 
-        found = search_notices(all_notices, q)  # (키워드 검색하는 곳) 전체 공지 검색. 검색어는 이미 LLM 이 뽑았다 -> 0건이어도 다시 읽지 않는다 [AI 수정] 261115
+        found = notice_titles or search_notices(all_notices, q)  # (키워드 검색하는 곳) 전체 공지 검색. 검색어는 이미 LLM 이 뽑았다 -> 0건이어도 다시 읽지 않는다 [AI 수정] 261115 [AI 수정] 261125 notice_titles 추가
 
     # # 4. 보여줄 공지와 첫 문장 정하기: 조건 검색 결과 / "최근 3개" / 조건 없음 # #
     searched_ids = None  # [AI 추가] 261110 키워드 검색 결과에 대한 아이디. 여러 건(4-3)·0건(4-1)일 때 채운다
@@ -621,17 +643,8 @@ def browse_notices_node(state: AppState):  # 공지 검색 노드
 
         # 4-2. [AI 추가] 261110 키워드 조건에 맞는 공지가 딱 1건 -> 목록을 보여주지 않고 그 공지를 바로 연다.
         # 단, "지자체 공지"처럼 묶음만 말했거나 날짜로만 거른 경우는 1건이어도 목록 화면을 보여준다
-        if len(found) == 1 and q.include_keywords:
-            only = found[0]
-            opened = question_notice_node({  # 공지는 question_notice_node 를 그대로 써서 연다 (번호로 골라 열 때와 같은 상세 조회·요약 답·보던 공지 기억)
-                **state,
-                "notice_list": notices,
-                "notice_context": {
-                    **context,
-                    "query": q.model_copy(update={"intent": "REFERENCE"}).model_dump(),  # intent 를 REFERENCE(고르기만 함)로 넘겨 LLM 없이 제목 + 쉬운 설명으로 답한다 (BROWSE 그대로면 RAG LLM 으로 간다)
-                    "target": only["noticeId"], "target_version": only.get("versionNo")
-                },
-            })
+        if len(found) == 1 and q.include_keywords:  # [AI 수정] 261125
+            opened = open_browse_notice({**state, "notice_list": notices}, context, q, found[0])
             if opened.get("action") == "SHOW_NOTICE_ANSWER":  # 열었으면 왜 목록 없이 바로 열렸는지 먼저 알린다 (실패 응답은 그대로 둔다)
                 keywords = "·".join(q.include_keywords)
                 opened["response"] = f"'{keywords}' 관련 소식은 하나예요.\n{opened['response']}"
