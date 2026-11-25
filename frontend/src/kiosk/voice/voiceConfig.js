@@ -24,4 +24,5 @@ export const MAX_MS = 15000;
 export const TOUCH_RESUME_MS = 3000;
 
 /** 전화번호 · 비밀번호 · 얼굴 화면 + 버튼만 쓰는 화면. 이 목록 화면은 마이크를 끈다. 번호도 남이 들으면 안 된다. */
-export const TOUCH_ONLY_SCREENS = ['A-02', 'A-03', 'A-06', 'A-07', 'A-08', 'A-13', ...BUTTON_ONLY_SCREENS];
+// 11/25: K-02·K-03(키오스크 연습)은 손으로 눌러 보는 연습이라 마이크를 끈다
+export const TOUCH_ONLY_SCREENS = ['A-02', 'A-03', 'A-06', 'A-07', 'A-08', 'A-13', 'K-02', 'K-03', ...BUTTON_ONLY_SCREENS];

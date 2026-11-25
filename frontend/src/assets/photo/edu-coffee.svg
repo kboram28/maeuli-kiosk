@@ -1,0 +1,6 @@
+<svg width="176" height="176" viewBox="0 0 176 176" fill="none" xmlns="http://www.w3.org/2000/svg">
+<!-- 키오스크 교육 · 메가커피 카드 그림 (커피잔). 홈 grid.svg 와 같은 선 굵기·색 -->
+<path d="M30 66H132V110C132 134.301 112.301 154 88 154H74C49.6995 154 30 134.301 30 110V66Z" stroke="#D0F52A" stroke-width="16.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M132 80H140C148.837 80 156 87.1634 156 96C156 104.837 148.837 112 140 112H132" stroke="#D0F52A" stroke-width="16.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M60 22V40M88 22V40M116 22V40" stroke="#D0F52A" stroke-width="16.5" stroke-linecap="round"/>
+</svg>
