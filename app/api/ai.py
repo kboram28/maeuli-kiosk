@@ -100,6 +100,7 @@ ACTION_SCREEN_MAP = {  # 요약: 어떤 action 일 때 어느 화면으로 이�
     # [AI 추가] 261125 NOTICE_UNCLEAR(「내가 말 안 했어」처럼 잘못 들어온 말에 「제가 잘못 알아들었나 봐요」로 다시 묻기)도 넣지 않는다 -> 보던 화면 그대로
     #   전에는 ASK_NOTICE_SELECTION(-> C-01)으로 보내서 C-02·C-08 을 보다가 마을소식 메뉴로 빠졌다
     # [AI 추가] 261125 NOTICE_NAV_EDGE(공지 상세를 보다가 「이전·다음 공지」가 끝에 닿음 등, 보던 공지가 있는데 답할 공지를 못 정함)도 넣지 않는다 -> C-02 그대로
+    # [AI 추가] 261125 SAVE_NEWS(「이 소식 저장할래」 저장 안내)·UNSAVE_NEWS(「저장 취소해줘」)·SAVE_NEWS_NO_TARGET(상세를 보고 있지 않아 무엇을 저장할지 모름)도 넣지 않는다 -> 보던 화면(C-02·W-02 등) 그대로
     "OPEN_NEWS_SEARCH_RESULT": "C-08",  # [AI 추가] 261116 FE-F09 (가)안 통합 검색 결과 (지자체·마을이장·복지). 항목은 searched_items
     "SHOW_WELFARE_ANSWER": "W-02",  # [AI 추가] 261030 번호로 고른 복지 사업 상세. 어느 사업인지는 focus_record_id
     

@@ -66,7 +66,7 @@ class AppState(TypedDict, total=False):
     current_welfare_version_no: Optional[int]  # 답한 복지 공지의 버전. 백엔드가 공지 상세 화면으로 이동할 때 쓴다 [AI 추가] 261030
 
     # # 장터 # #
-    market_intent: str  # MARKET_CANCEL: , MARKET_PURCHASE: , MARKET_CART, MARKET_VISIT: , MARKET_HISTORY: 
+    market_intent: str  # MARKET_CANCEL: , MARKET_PURCHASE: , MARKET_CART, MARKET_VISIT: , MARKET_DELIVERY_DATE: 지금 주문하면 받는 날, MARKET_HISTORY:
 
     # 방문 장터
     market_visit_list: list[dict]
