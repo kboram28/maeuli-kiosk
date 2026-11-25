@@ -6,8 +6,16 @@
 #   GET  /api/admin/market/visits/{visitId}/pickup-list   주민별 수령 목록          API-MKT-10
 #   POST /api/admin/market/visits/{visitId}/replies       품목 회신(준비/품절)      API-MKT-11
 #   POST /api/admin/market/visits/{visitId}/receipts      수령 기록                API-MKT-12
+#   GET    /api/admin/market/products                    상품 목록 (관리자)         [백엔드 추가] 261125
+#   POST   /api/admin/market/products                    상품 등록                 [백엔드 추가] 261125
+#   PATCH  /api/admin/market/products/{productId}         상품 수정(숨기기 포함)     [백엔드 추가] 261125
 # 마트 담당자(MART_STAFF, 자기 마트만) · 이장님(VILLAGE_HEAD, 조회만, 자기 마을만).
 # 결제·환불은 시스템 범위 밖이다 — 방문일 현장 결제(1.5 #36), 환불은 다루지 않는다.
+#
+# [백엔드 추가] 261125 — 사용자 결정: 지금까지 장터 상품(market_product)은 전부 모델팀이 만든
+# 가상 데이터(scripts/seed_market.py)였고, 실제 마트 사장님이 상품을 올릴 방법이 없었다(회차
+# 만들기가 BE-038 전까지 시드 스크립트로만 생겼던 것과 같은 상황). BE-038과 같은 구조로
+# market_visit_manage 권한(MART_STAFF)을 그대로 써서 상품 등록·수정 API를 신설한다.
 #
 # [백엔드 추가] 261105 — BE-038: 명세서 v15에는 회차(방문 일정)를 만드는 API가 없어서,
 # 지금까지는 scripts/seed_market.py 같은 시드 스크립트로만 회차가 생겼다(운영에서 못 씀).
@@ -643,3 +651,151 @@ async def record_receipts(visit_id: str, data: ReceiptsIn,
                          item_status_counts=await _visit_item_status_counts(db, visit.visit_id))
     await _idempotency_save(idempotency_key, payload, result.model_dump())
     return result
+
+
+# ── 상품 등록·수정 (마트 담당자, 지금까지 시드 스크립트로만 생겼던 상품) [백엔드 추가] 261125 ──
+# 화면(공동구매 D-01)의 상품 분류 6종: 채소·과일·고기·유제품·생선·그 밖에 (자유 글자 — 그 밖의
+# 분류가 생겨도 막지 않는다. 안 보내면 "그 밖에"로 둔다, scripts/seed_market.py와 같은 기본값).
+DEFAULT_PRODUCT_CATEGORY = "그 밖에"
+
+
+def _product_not_found() -> AppError:
+    return AppError("RESOURCE_NOT_FOUND", 404, "상품을 찾을 수 없음", "retry", ["찾는 상품이 없어요."])
+
+
+def _check_product_manage_mart(account: AdminAccount, mart_id: str | None) -> str:
+    """상품을 등록·수정할 수 있는 마트인지 확인하고, 실제로 쓸 mart_id를 돌려준다.
+    _check_visit_manage_access와 같은 규칙 — MART_STAFF는 자기 마트만, DEVELOPER는 지정한 마트."""
+    if account.role == DEVELOPER:
+        if not mart_id:
+            raise validation_failed([{"field": "mart_id", "reason": "required_for_developer"}])
+        return mart_id
+    if account.role == "MART_STAFF" and account.mart_id:
+        if mart_id and mart_id != account.mart_id:
+            raise permission_denied()
+        return account.mart_id
+    raise permission_denied()
+
+
+class ProductAdminOut(BaseModel):
+    product_id: str
+    mart_id: str | None
+    product_name: str
+    category: str | None
+    spec_capacity: str | None
+    spec_package: str | None
+    spec_count: str | None
+    spec_note: str | None
+    price_hint: int | None
+    is_active: bool
+    expected_price_as_of: str | None
+
+
+class ProductsAdminOut(BaseModel):
+    products: list[ProductAdminOut]
+
+
+def _product_admin_out(p: MarketProduct) -> ProductAdminOut:
+    return ProductAdminOut(
+        product_id=p.product_id, mart_id=p.mart_id, product_name=p.product_name,
+        category=p.category, spec_capacity=p.spec_capacity, spec_package=p.spec_package,
+        spec_count=p.spec_count, spec_note=p.spec_note, price_hint=p.price_hint,
+        is_active=p.is_active,
+        expected_price_as_of=to_kst_iso(p.expected_price_as_of) if p.expected_price_as_of else None)
+
+
+@router.get("/products", response_model=ProductsAdminOut, summary="마트 상품 목록 (관리자)")
+async def admin_market_products(
+    include_inactive: bool = False,  # 숨긴(is_active=false) 상품도 볼지 — 관리 화면에서 되살릴 때 씀
+    account: AdminAccount = Depends(require_roles("MART_STAFF")),
+    db: AsyncSession = Depends(get_session),
+):
+    if account.role == DEVELOPER:
+        stmt = select(MarketProduct)
+    else:
+        if not account.mart_id:
+            return ProductsAdminOut(products=[])
+        stmt = select(MarketProduct).where(MarketProduct.mart_id == account.mart_id)
+    if not include_inactive:
+        stmt = stmt.where(MarketProduct.is_active.is_(True))
+    products = (await db.execute(
+        stmt.order_by(MarketProduct.sort_order.asc().nulls_last(), MarketProduct.product_id))
+    ).scalars().all()
+    return ProductsAdminOut(products=[_product_admin_out(p) for p in products])
+
+
+class ProductCreateIn(BaseModel):
+    mart_id: str | None = None  # MART_STAFF는 안 보내도 됨(로그인한 계정의 마트로 채움). DEVELOPER는 필수
+    product_name: str = Field(min_length=1, max_length=200)
+    category: str | None = None
+    spec_capacity: str | None = Field(default=None, max_length=60)
+    spec_package: str | None = Field(default=None, max_length=60)
+    spec_count: str | None = Field(default=None, max_length=60)
+    spec_note: str | None = Field(default=None, max_length=200)
+    price_hint: int | None = Field(default=None, ge=0)  # 참고 가격(원) — 결제 금액 아님
+
+
+@router.post("/products", response_model=ProductAdminOut, summary="상품 등록")
+async def create_product(data: ProductCreateIn,
+                         account: AdminAccount = Depends(require_roles("MART_STAFF")),
+                         db: AsyncSession = Depends(get_session)):
+    mart_id = _check_product_manage_mart(account, data.mart_id)
+    now = datetime.now(timezone.utc)
+    product = MarketProduct(
+        product_id=f"mkp_{uuid.uuid4().hex[:12]}", mart_id=mart_id, product_name=data.product_name,
+        category=data.category or DEFAULT_PRODUCT_CATEGORY,
+        spec_capacity=data.spec_capacity, spec_package=data.spec_package,
+        spec_count=data.spec_count, spec_note=data.spec_note, price_hint=data.price_hint,
+        is_active=True, is_virtual=False,  # 마트 담당자가 직접 올린 실제 상품 (가상 자료 아님)
+        updated_by_account_id=str(account.account_id),
+        expected_price_as_of=now if data.price_hint is not None else None)
+    db.add(product)
+    write_audit(db, stage="SAVE", actor_type="ADMIN", result="SUCCESS",
+                account_id=account.account_id, target_type="market_product", target_id=product.product_id)
+    await db.commit()
+    return _product_admin_out(product)
+
+
+class ProductUpdateIn(BaseModel):
+    product_name: str | None = Field(default=None, min_length=1, max_length=200)
+    category: str | None = None
+    spec_capacity: str | None = Field(default=None, max_length=60)
+    spec_package: str | None = Field(default=None, max_length=60)
+    spec_count: str | None = Field(default=None, max_length=60)
+    spec_note: str | None = Field(default=None, max_length=200)
+    price_hint: int | None = Field(default=None, ge=0)
+    is_active: bool | None = None  # false로 보내면 목록에서 숨김(삭제 대신 — 지난 주문의 상품명 표시는 그대로 남아야 함)
+
+
+@router.patch("/products/{product_id}", response_model=ProductAdminOut, summary="상품 수정(숨기기 포함)")
+async def update_product(product_id: str, data: ProductUpdateIn,
+                         account: AdminAccount = Depends(require_roles("MART_STAFF")),
+                         db: AsyncSession = Depends(get_session)):
+    product = await db.get(MarketProduct, product_id)
+    if product is None:
+        raise _product_not_found()
+    _check_product_manage_mart(account, product.mart_id)
+
+    if data.product_name is not None:
+        product.product_name = data.product_name
+    if data.category is not None:
+        product.category = data.category
+    if "spec_capacity" in data.model_fields_set:
+        product.spec_capacity = data.spec_capacity
+    if "spec_package" in data.model_fields_set:
+        product.spec_package = data.spec_package
+    if "spec_count" in data.model_fields_set:
+        product.spec_count = data.spec_count
+    if "spec_note" in data.model_fields_set:
+        product.spec_note = data.spec_note
+    if "price_hint" in data.model_fields_set:
+        product.price_hint = data.price_hint
+        product.expected_price_as_of = datetime.now(timezone.utc) if data.price_hint is not None else None
+    if data.is_active is not None:
+        product.is_active = data.is_active
+    product.updated_by_account_id = str(account.account_id)
+
+    write_audit(db, stage="SAVE", actor_type="ADMIN", result="SUCCESS",
+                account_id=account.account_id, target_type="market_product", target_id=product.product_id)
+    await db.commit()
+    return _product_admin_out(product)
