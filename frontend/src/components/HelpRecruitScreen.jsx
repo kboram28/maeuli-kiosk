@@ -5,7 +5,7 @@ import StepProgress from './StepProgress';
 import { cancelHelpRequest, createHelpRequest, getMyHelpRequest, getMyHelpRequests } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
-import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
+import { clearAiHandoff, readAiHandoff, writeAiHandoff } from '../kiosk/ai/aiHandoff';
 import { isSessionEnded, needsIdentity, reopenIdentity } from '../guestAccess';
 import { applySavedRecruitDraft, dateWithWeekday, findRecruitOverlap, helpTimeText, isFutureWorkDate, isoPlus } from '../helpFormat';
 import { HELP_CREATED_KEY, HELP_DRAFT_KEY } from '../kioskSession';
@@ -887,7 +887,9 @@ export default function HelpRecruitScreen({ step, extraOverlay = null, fontSizeM
             <AccessibleText className="recruit-done-when">{doneLines}</AccessibleText>
             <span className="recruit-done-status">현재 상태  모집 중</span>
             <div className="recruit-confirm-actions">
-              <HelpPress className="recruit-next" label="내역 확인" onActivate={() => goToScreen('E-10')} />
+              {/* 왜(11/25 동윤): 모집 완료 뒤 [내역 확인]은 「내가 모집한 일」 탭으로 연다 — 지금도 기본 탭이지만
+                  앞서 남은 탭 값(함께할 일)이 있어도 모집한 일이 먼저 보이게 탭을 정해서 넘긴다 */}
+              <HelpPress className="recruit-next" label="내역 확인" onActivate={() => { writeAiHandoff({ tab: 'recruit' }); goToScreen('E-10'); }} />
               {/* 모집을 마치면 세션은 두고 품앗이 홈으로 돌아간다. */}
               {/* 11/09: 세션은 끝내지 않고 품앗이 첫 화면으로 간다 — 「이용 종료」라고 하면 어르신이 끝난 줄 알고 자리를 뜰 수 있어 글자를 바꿈 */}
               <HelpPress className="recruit-next" label="품앗이 처음으로" onActivate={() => goToScreen('E-01')} />
