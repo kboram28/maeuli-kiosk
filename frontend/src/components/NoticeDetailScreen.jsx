@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
 import { ApiError } from '../api/client';
-import { addNoticeInterest, getMyApplications, getNotice } from '../api/kiosk';
+import { addNoticeInterest, getMyApplications, getNotice, removeNoticeInterest } from '../api/kiosk';
 import { isMember, isSessionEnded, needsIdentity, openIdentityHere } from '../guestAccess';
 import {
   NOTICE_ID_KEY,
@@ -11,6 +11,7 @@ import {
 import { getScreenFromUrl, goBack, goToScreen } from '../screenFlow';
 import usePressFeedback from '../usePressFeedback';
 import { announce, useSpokenLines } from '../kiosk/speech/announce';
+import { NEWS_SAVED, on } from '../kiosk/events'; // 11/25 말로 저장·저장 빼기 → 버튼 글자 맞추기
 import HelpPress from './HelpPress';
 import IconButton from './IconButton';
 import NoticeChangedPopup, { NoticeAlert } from './NoticeChangedPopup';
@@ -95,6 +96,37 @@ export default function NoticeDetailScreen({ mode, fontSizeMode, onToggleFontSiz
   useSpokenLines(failed && mode !== 'relay', ['공지를 불러오지 못했어요. 목록에서 다시 골라 주세요.']);
   useSpokenLines(saveError, ['저장하지 못했어요. 다시 눌러 주세요.']);
   const stored = readStoredQuestion();
+
+  // 왜(11/25 AI 654d671): 말로 「저장해 줘」(SAVE_NEWS)·「저장 취소해 줘」(UNSAVE_NEWS).
+  //   AI 는 안내 말만 하고 서버 저장은 하지 않는다(654d671 TODO 「저장 API 연결 전: 안내만」).
+  //   그래서 화면이 버튼과 같은 API 로 실제 저장·삭제하고, 성공하면 버튼 글자를 맞춘다.
+  //   두 API 는 BE 에서 두 번 불러도 같은 결과라, 나중에 AI 가 직접 불러도 겹쳐서 문제 되지 않는다.
+  useEffect(() => {
+    let alive = true;
+    const off = on(NEWS_SAVED, async (event) => {
+      const want = event.detail?.saved; // true = 저장, false = 저장 취소
+      if (typeof want !== 'boolean') return;
+      const noticeId = window.sessionStorage.getItem(NOTICE_ID_KEY);
+      if (!noticeId || saveLockRef.current) return; // 버튼을 누르는 중이면 그쪽에 맡긴다
+      saveLockRef.current = true;
+      setSaveError(false);
+      try {
+        const res = want ? await addNoticeInterest(noticeId) : await removeNoticeInterest(noticeId);
+        if (!alive) return;
+        if (res?.interested !== want) throw new Error('NOTICE_VOICE_SAVE_FAILED');
+        setSaved(want); // 저장 → 「저장했어요」, 저장 취소 → 「소식 저장」
+      } catch (err) {
+        if (!alive) return;
+        if (needsIdentity(err)) { openIdentityHere(); return; } // 회원 확인이 풀렸으면 버튼처럼 다시 로그인
+        if (isSessionEnded(err)) return;
+        if (want) setSaveError(true); // 저장 실패는 버튼 실패와 같은 문구
+        else console.warn('[소식 저장] 말로 한 저장 취소 실패', err); // 취소 실패는 글자를 그대로 둔다(아직 저장된 상태)
+      } finally {
+        saveLockRef.current = false;
+      }
+    });
+    return () => { alive = false; off(); };
+  }, []);
 
   useEffect(() => {
     const noticeId = window.sessionStorage.getItem(NOTICE_ID_KEY);

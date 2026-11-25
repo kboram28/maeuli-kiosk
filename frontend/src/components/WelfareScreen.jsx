@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AccessibleText from '../AccessibleText';
-import { addWelfareInterest, getMyApplications, getWelfareProgram, getWelfarePrograms } from '../api/kiosk';
+import { addWelfareInterest, getMyApplications, getWelfareProgram, getWelfarePrograms, removeWelfareInterest } from '../api/kiosk';
 import { ensureSession } from '../ensureSession';
 import { isMember, isSessionEnded, needsIdentity, openIdentityHere } from '../guestAccess';
 import { toKoreanDate } from '../helpFormat';
@@ -15,7 +15,7 @@ import iconOriginal from '../assets/photo/icon-open-original.svg';
 import NoticeShell from './NoticeShell';
 import PackedRows from './PackedRows';
 import { clearVisibleList, setVisibleList } from '../kiosk/ai/screenContext';
-import { PAGE_TURN, on } from '../kiosk/events'; // 왜(11/11): 말로 한 쪽 넘김은 목록 [이전]/[다음]과 같은 setPage
+import { NEWS_SAVED, PAGE_TURN, on } from '../kiosk/events'; // 왜(11/11): 말로 한 쪽 넘김은 목록 [이전]/[다음]과 같은 setPage
 import { logger } from '../logging';
 import { welfareDeadlineLine, welfareDetailRows } from '../kiosk/welfare/welfareDetailRows';
 import { loadWelfareByIds, readWelfareSearch } from '../kiosk/welfare/welfareSearch'; // 왜(11/16): 검색 결과 ID로 사업을 찾아 W-03 에 그린다
@@ -217,6 +217,35 @@ function WelfareDetail({ fontSizeMode, onToggleFontSize }) {
     const onRefresh = () => setReloadKey((key) => key + 1);
     window.addEventListener('kiosk-welfare-refresh', onRefresh);
     return () => window.removeEventListener('kiosk-welfare-refresh', onRefresh);
+  }, []);
+
+  // 왜(11/25 AI 654d671): 말로 저장(SAVE_NEWS)·저장 취소(UNSAVE_NEWS) — AI 는 안내 말만 한다.
+  //   공지 상세(C-02)와 같게 화면이 버튼과 같은 API 로 실제 저장·삭제하고 버튼 글자를 맞춘다.
+  useEffect(() => {
+    let alive = true;
+    const off = on(NEWS_SAVED, async (event) => {
+      const want = event.detail?.saved; // true = 저장, false = 저장 취소
+      if (typeof want !== 'boolean') return;
+      const programId = window.sessionStorage.getItem(WELFARE_ID_KEY);
+      if (!programId || isSubmittingRef.current) return; // 버튼을 누르는 중이면 그쪽에 맡긴다
+      isSubmittingRef.current = true;
+      setSaveError(false);
+      try {
+        const res = want ? await addWelfareInterest(programId) : await removeWelfareInterest(programId);
+        if (!alive) return;
+        if (res?.interested !== want) throw new Error('WELFARE_VOICE_SAVE_FAILED');
+        setSaved(want);
+      } catch (err) {
+        if (!alive) return;
+        if (needsIdentity(err)) { openIdentityHere(); return; }
+        if (isSessionEnded(err)) return;
+        if (want) setSaveError(true);
+        else console.warn('[소식 저장] 말로 한 저장 취소 실패', err);
+      } finally {
+        isSubmittingRef.current = false;
+      }
+    });
+    return () => { alive = false; off(); };
   }, []);
 
   useEffect(() => {
