@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_session
 from app.core.errors import AppError, notice_unavailable
 from app.core.kiosk import require_valid_session
-from app.core.search import q_match_clause, search_terms
+from app.core.search import SEMANTIC_MAX_DISTANCE, SEMANTIC_TOP_K, embed_sq, q_match_clause, search_terms
 from app.core.time import now_kst
 from app.models.mvp import (
     Notice,
@@ -87,6 +87,29 @@ class NoticeListOut(BaseModel):
     is_empty: bool
 
 
+class NoticeSearchItem(NoticeItem):  # [백엔드 추가] 261125 — AI 요청(하이브리드 검색 3단계)
+    # KEYWORD(글자검색) | SEMANTIC(뜻검색). AI가 KEYWORD 묶음 -> SEMANTIC 묶음 순서를 지키는 데 쓴다.
+    match: Literal["KEYWORD", "SEMANTIC"]
+
+
+class NoticeSearchIn(BaseModel):  # 기존 GET /notices의 조건 + sq
+    category: str | None = None
+    date: str | None = None
+    q: list[str] | None = None
+    source: str | None = None
+    limit: int = 4
+    cursor: str | None = None
+    # [백엔드 추가] 261125 — 사용자가 말한 문장 그대로. GET 쿼리문자열에 두면 Caddy·백엔드
+    # 요청 로그에 발화가 그대로 남아서, 로그에 남지 않는 POST 본문으로만 받는다(요청서 3단계).
+    sq: str | None = None
+
+
+class NoticeSearchOut(BaseModel):
+    items: list[NoticeSearchItem]
+    next_cursor: str | None
+    is_empty: bool
+
+
 class NoticeDetailOut(BaseModel):
     notice_id: uuid.UUID
     version_no: int
@@ -147,6 +170,18 @@ def _summary(easy_description: str | None) -> str | None:
     return text if len(text) <= SUMMARY_MAX_LEN else text[:SUMMARY_MAX_LEN] + "…"
 
 
+def _notice_fields(n: Notice, v: NoticeVersion) -> dict:
+    """NoticeItem(목록)의 공통 필드. [백엔드 추가] 261125 — GET /notices와 POST /notices/search가
+    같은 항목 모양을 쓰게 한다(검색은 match 필드만 더 붙인다)."""
+    return dict(
+        notice_id=n.notice_id, version_no=v.version_no, category=_category(v.category_code),
+        origin=_origin(n.source_type),  # [백엔드 추가] 260929
+        notice_source=n.source_type,  # [백엔드 수정] 260929
+        title=v.title, publish_start=v.publish_start, as_of=v.as_of, event_date=v.event_date,
+        application_deadline=v.application_deadline,  # [백엔드 수정] 261022
+        summary=_summary(v.easy_description))  # [백엔드 추가] 261116
+
+
 def _event_date_passed(event_date: str | None, today: date) -> bool:
     """[백엔드 추가] 261023 — event_date가 'YYYY-MM-DD'로만 깔끔하게 적혀 있고 그 날짜가
     지났을 때만 끝났다고 본다. 시각·기간("부터 약 한 달")·반복("매주 금요일")·모호한 표기는
@@ -156,18 +191,11 @@ def _event_date_passed(event_date: str | None, today: date) -> bool:
     return date.fromisoformat(event_date.strip()) < today
 
 
-async def _village_notices(db: AsyncSession, village_id: uuid.UUID, category: str | None,
-                            date_filter: str | None = None, q: list[str] | None = None,
-                            source: str | None = None):
-    """이 마을에 공개된(게시 중, 게시 시작 후) 공지의 최신 버전들, 게시 시작이 최근인 순.
-    [백엔드 수정] 261023 — 행사 날짜(event_date)가 이미 지난 공지는 안 보여준다(팀 결정).
-    date_filter로 특정 날짜를 직접 찾는 경우는(과거 공지를 일부러 찾는 것일 수 있어) 그대로 둔다.
-    [백엔드 수정] 261116 — AI 요청(261115): q(검색어)·source(출처) 추가. q는 버전마다 다른
-    title·easy_description을 보는 거라, 먼저 최신 버전을 고른 뒤에 걸러야 옛 버전 제목이 안 걸린다
-    (그래서 latest 선택 다음, date_filter 분기보다 앞에서 건다).
-    [백엔드 수정] 261125 — AI 요청(하이브리드 검색 1단계): q 필터를 Python에서 SQL(pg_trgm ILIKE)로
-    옮긴다. 최신 버전 선택도 SQL(DISTINCT ON)로 먼저 고른 뒤, 그 위에 q 조건을 건다 — 옛 버전의
-    제목이 q에 맞아도 최신 버전이 안 맞으면 걸리지 않게(기존 동작과 동일)."""
+def _latest_notice_version_ids(village_id: uuid.UUID, category: str | None,
+                                source: str | None, date_filter: str | None):
+    """이 마을에 공개된(게시 중, 게시 시작 후) 공지마다 최신 버전 하나의 notice_version_id만
+    고르는 서브쿼리(DISTINCT ON). [백엔드 추가] 261125 — 글자검색(_village_notices)·뜻검색
+    (_semantic_notices)이 "같은 조건 안에서" 찾도록 같은 서브쿼리를 공유한다(요청서 3단계)."""
     base_where = (NoticeTargetVillage.village_id == village_id,
                   Notice.status == "PUBLISHED",
                   NoticeVersion.publish_start <= datetime.now(timezone.utc))
@@ -184,7 +212,28 @@ async def _village_notices(db: AsyncSession, village_id: uuid.UUID, category: st
     if date_filter:
         # 명세 v15.2: date(선택) — 공지 원문에 명시된 일정(event_date) 기준으로 거른다
         latest_ids = latest_ids.where(NoticeVersion.event_date == date_filter)
+    return latest_ids
 
+
+def _drop_past_events(results: list, date_filter: str | None) -> list:
+    """[백엔드 수정] 261023 — 행사 날짜(event_date)가 이미 지난 공지는 안 보여준다(팀 결정).
+    date_filter로 특정 날짜를 직접 찾는 경우는(과거 공지를 일부러 찾는 것일 수 있어) 그대로 둔다."""
+    if date_filter:
+        return results
+    today = now_kst().date()
+    return [nv for nv in results if not _event_date_passed(nv[1].event_date, today)]
+
+
+async def _village_notices(db: AsyncSession, village_id: uuid.UUID, category: str | None,
+                            date_filter: str | None = None, q: list[str] | None = None,
+                            source: str | None = None):
+    """이 마을에 공개된 공지의 최신 버전들 중 q(검색어)에 맞는 것, 게시 시작이 최근인 순.
+    [백엔드 수정] 261116 — AI 요청(261115): q(검색어)·source(출처) 추가. q는 버전마다 다른
+    title·easy_description을 보는 거라, 먼저 최신 버전을 고른 뒤에 걸러야 옛 버전 제목이 안 걸린다.
+    [백엔드 수정] 261125 — AI 요청(하이브리드 검색 1단계): q 필터를 Python에서 SQL(pg_trgm ILIKE)로
+    옮긴다. 최신 버전 선택도 SQL(DISTINCT ON)로 먼저 고른 뒤, 그 위에 q 조건을 건다 — 옛 버전의
+    제목이 q에 맞아도 최신 버전이 안 맞으면 걸리지 않게(기존 동작과 동일)."""
+    latest_ids = _latest_notice_version_ids(village_id, category, source, date_filter)
     stmt = (select(Notice, NoticeVersion)
             .join(NoticeVersion, NoticeVersion.notice_id == Notice.notice_id)
             .where(NoticeVersion.notice_version_id.in_(latest_ids)))
@@ -193,10 +242,30 @@ async def _village_notices(db: AsyncSession, village_id: uuid.UUID, category: st
         stmt = stmt.where(match_clause)
     stmt = stmt.order_by(NoticeVersion.publish_start.desc(), NoticeVersion.version_no.desc())
     results = (await db.execute(stmt)).all()
-    if date_filter:
-        return results  # 특정 날짜를 직접 찾는 거라 지난 날짜여도 그대로 보여준다
-    today = now_kst().date()
-    return [nv for nv in results if not _event_date_passed(nv[1].event_date, today)]
+    return _drop_past_events(results, date_filter)
+
+
+async def _semantic_notices(db: AsyncSession, village_id: uuid.UUID, category: str | None,
+                             date_filter: str | None, source: str | None, sq: str | None,
+                             exclude_notice_ids: set[uuid.UUID]) -> list:
+    """뜻 검색(의미 검색) — AI 요청(하이브리드 검색 3단계, 261125). sq(발화 그대로)를 임베딩해
+    글자검색과 같은 조건 안에서 코사인 거리가 가까운 상위 SEMANTIC_TOP_K건만, 그중 거리가
+    SEMANTIC_MAX_DISTANCE보다 먼 건 뺀다. sq 임베딩이 실패하거나 느리면(SQ_EMBED_TIMEOUT_SEC)
+    빈 목록(글자검색 결과만 쓰게)을 돌려준다 — 500을 내지 않는다."""
+    vector = await embed_sq(sq)
+    if vector is None:
+        return []
+    latest_ids = _latest_notice_version_ids(village_id, category, source, date_filter)
+    distance = NoticeVersion.embedding.cosine_distance(vector)
+    stmt = (select(Notice, NoticeVersion, distance.label("distance"))
+            .join(NoticeVersion, NoticeVersion.notice_id == Notice.notice_id)
+            .where(NoticeVersion.notice_version_id.in_(latest_ids), NoticeVersion.embedding.isnot(None)))
+    if exclude_notice_ids:
+        stmt = stmt.where(Notice.notice_id.notin_(exclude_notice_ids))
+    stmt = stmt.order_by(distance).limit(SEMANTIC_TOP_K)
+    rows = (await db.execute(stmt)).all()
+    results = [(n, v) for n, v, dist in rows if dist is not None and dist <= SEMANTIC_MAX_DISTANCE]
+    return _drop_past_events(results, date_filter)
 
 
 async def _published_notice(db: AsyncSession, notice_id: uuid.UUID, village_id: uuid.UUID) -> Notice:
@@ -236,17 +305,35 @@ async def get_notices(
     rows = await _village_notices(db, uuid.UUID(session["village_id"]), category, date, q, source)
     start = int(cursor) if cursor and cursor.isdigit() else 0
     page = rows[start:start + limit]
-    items = [NoticeItem(
-        notice_id=n.notice_id, version_no=v.version_no, category=_category(v.category_code),
-        origin=_origin(n.source_type),  # [백엔드 추가] 260929
-        notice_source=n.source_type,  # [백엔드 수정] 260929
-        title=v.title, publish_start=v.publish_start, as_of=v.as_of, event_date=v.event_date,
-        application_deadline=v.application_deadline,  # [백엔드 수정] 261022
-        summary=_summary(v.easy_description))  # [백엔드 추가] 261116
-        for n, v in page]
+    items = [NoticeItem(**_notice_fields(n, v)) for n, v in page]
     return NoticeListOut(items=items,
                          next_cursor=str(start + limit) if start + limit < len(rows) else None,
                          is_empty=len(rows) == 0)
+
+
+# ── 공지 하이브리드 검색 (AI 요청 261125, 3단계) ──────────────────
+@router.post("/notices/search", response_model=NoticeSearchOut,
+             tags=["notice"], summary="AI 요청(하이브리드 검색 3단계) 글자+뜻 검색")
+async def search_notices(
+    data: NoticeSearchIn,
+    session: dict = Depends(require_valid_session),
+    db: AsyncSession = Depends(get_session),
+):
+    village_id = uuid.UUID(session["village_id"])
+    keyword_rows = await _village_notices(db, village_id, data.category, data.date, data.q, data.source)
+    keyword_notice_ids = {n.notice_id for n, _ in keyword_rows}
+    # sq가 있을 때만 뜻 검색(같은 조건, 이미 글자검색에 나온 공지는 빼고). 글자검색 결과를 먼저,
+    # 뜻 검색 결과를 뒤에 붙인다(점수를 섞지 않는다 — 요청서 3단계 "RRF처럼 섞지 않는다").
+    semantic_rows = await _semantic_notices(
+        db, village_id, data.category, data.date, data.source, data.sq, keyword_notice_ids)
+
+    rows = [(n, v, "KEYWORD") for n, v in keyword_rows] + [(n, v, "SEMANTIC") for n, v in semantic_rows]
+    start = int(data.cursor) if data.cursor and data.cursor.isdigit() else 0
+    page = rows[start:start + data.limit]
+    items = [NoticeSearchItem(**_notice_fields(n, v), match=match) for n, v, match in page]
+    return NoticeSearchOut(items=items,
+                           next_cursor=str(start + data.limit) if start + data.limit < len(rows) else None,
+                           is_empty=len(rows) == 0)
 
 
 # ── 공지 내용 (MVP-04) ────────────────────────────────────────

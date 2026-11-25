@@ -20,7 +20,7 @@ from app.core.audit import write_audit
 from app.core.db import get_session
 from app.core.errors import AppError
 from app.core.kiosk import require_member, require_valid_session
-from app.core.search import q_match_clause, search_terms
+from app.core.search import SEMANTIC_MAX_DISTANCE, SEMANTIC_TOP_K, embed_sq, q_match_clause, search_terms
 from app.models.mvp import Consent, Member, MemberCategoryValue, WelfareInterest, WelfareProgram
 
 router = APIRouter(tags=["welfare"])
@@ -36,6 +36,22 @@ class WelfareItemOut(BaseModel):
 
 class WelfareListOut(BaseModel):
     items: list[WelfareItemOut]
+    next_cursor: str | None
+
+
+class WelfareSearchItem(WelfareItemOut):  # [백엔드 추가] 261125 — AI 요청(하이브리드 검색 3단계)
+    match: Literal["KEYWORD", "SEMANTIC"]
+
+
+class WelfareSearchIn(BaseModel):  # 기존 GET /welfare-programs의 조건 + sq
+    q: list[str] | None = None
+    limit: int = 4
+    cursor: str | None = None
+    sq: str | None = None  # 사용자가 말한 문장 그대로 — 로그에 안 남게 POST 본문으로만 받는다
+
+
+class WelfareSearchOut(BaseModel):
+    items: list[WelfareSearchItem]
     next_cursor: str | None
 
 
@@ -183,6 +199,13 @@ async def listed_programs(db: AsyncSession, q: list[str] | None = None) -> list[
     return [p for p in rows if p.application_end is None or p.application_end >= today]
 
 
+def _welfare_fields(p: WelfareProgram) -> dict:
+    """WelfareItemOut(목록)의 공통 필드. [백엔드 추가] 261125 — GET /welfare-programs와
+    POST /welfare-programs/search가 같은 항목 모양을 쓰게 한다(검색은 match 필드만 더 붙인다)."""
+    return dict(program_id=p.program_id, title=p.title, target_summary=p.target_summary,
+                application_start=p.application_start, application_end=p.application_end)
+
+
 @router.get("/welfare-programs", response_model=WelfareListOut, summary="MVP-17 복지 정보 목록 (일반 안내)")
 async def list_welfare_programs(q: list[str] | None = Query(default=None, description="[백엔드 추가] 261116 — 검색어(여러 번 가능: ?q=노인&q=교육), 제목·대상 요약에서 하나라도 맞으면 포함"),
                                 limit: int = Query(default=4, ge=1, le=20),
@@ -193,11 +216,48 @@ async def list_welfare_programs(q: list[str] | None = Query(default=None, descri
     start = int(cursor) if cursor and cursor.isdigit() else 0
     page = rows[start:start + limit]
     return WelfareListOut(
-        items=[WelfareItemOut(program_id=p.program_id, title=p.title,
-                              target_summary=p.target_summary,
-                              application_start=p.application_start,
-                              application_end=p.application_end) for p in page],
+        items=[WelfareItemOut(**_welfare_fields(p)) for p in page],
         next_cursor=str(start + limit) if start + limit < len(rows) else None)
+
+
+# ── 복지 하이브리드 검색 (AI 요청 261125, 3단계) ──────────────────
+async def _semantic_welfare_programs(db: AsyncSession, sq: str | None,
+                                      exclude_program_ids: set[str]) -> list[WelfareProgram]:
+    """뜻 검색(의미 검색) — notice.py의 _semantic_notices와 같은 규칙. 복지는 마을로 나뉘지
+    않아서(전체 안내) village 조건이 없다 — 게시 중(ARCHIVED 아님)·신청기간 안 지남만 같은 조건."""
+    vector = await embed_sq(sq)
+    if vector is None:
+        return []
+    distance = WelfareProgram.embedding.cosine_distance(vector)
+    stmt = select(WelfareProgram, distance.label("distance")).where(
+        WelfareProgram.status != "ARCHIVED", WelfareProgram.embedding.isnot(None))
+    if exclude_program_ids:
+        stmt = stmt.where(WelfareProgram.program_id.notin_(exclude_program_ids))
+    stmt = stmt.order_by(distance).limit(SEMANTIC_TOP_K)
+    rows = (await db.execute(stmt)).all()
+    today = date.today()
+    return [p for p, dist in rows if dist is not None and dist <= SEMANTIC_MAX_DISTANCE
+            and (p.application_end is None or p.application_end >= today)]
+
+
+@router.post("/welfare-programs/search", response_model=WelfareSearchOut,
+             summary="AI 요청(하이브리드 검색 3단계) 글자+뜻 검색")
+async def search_welfare_programs(
+    data: WelfareSearchIn,
+    session: dict = Depends(require_valid_session),
+    db: AsyncSession = Depends(get_session),
+):
+    keyword_rows = await listed_programs(db, data.q)
+    keyword_ids = {p.program_id for p in keyword_rows}
+    # sq가 있을 때만 뜻 검색. 글자검색 결과를 먼저, 뜻 검색 결과를 뒤에 붙인다(점수를 안 섞음).
+    semantic_rows = await _semantic_welfare_programs(db, data.sq, keyword_ids)
+
+    rows = [(p, "KEYWORD") for p in keyword_rows] + [(p, "SEMANTIC") for p in semantic_rows]
+    start = int(data.cursor) if data.cursor and data.cursor.isdigit() else 0
+    page = rows[start:start + data.limit]
+    items = [WelfareSearchItem(**_welfare_fields(p), match=match) for p, match in page]
+    return WelfareSearchOut(
+        items=items, next_cursor=str(start + data.limit) if start + data.limit < len(rows) else None)
 
 
 @router.get("/welfare-programs/{program_id}", response_model=WelfareDetailOut, summary="MVP-17 복지 정보 내용")
