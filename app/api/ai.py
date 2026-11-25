@@ -97,6 +97,8 @@ ACTION_SCREEN_MAP = {  # 요약: 어떤 action 일 때 어느 화면으로 이�
     # [AI 추가] 261116 키워드 검색 결과(searched_ids)가 있으면 이 표 대신 검색 결과 화면으로 보낸다: 공지 C-08 · 복지 W-03 (아래 screen 정하는 곳)
     # [AI 추가] 261116 WELFARE_NOT_IN_LIST·NOTICE_NOT_IN_LIST(목록에 없는 번호)는 일부러 넣지 않는다 -> screen null, 화면은 보던 목록(W-03·C-08 등)에서 빠져나가지 않도록
     # [AI 추가] 261116 ITEM_NOT_IN_LIST(통합 검색 결과에서 목록에 없는 번호, 공지·복지 공용)도 같은 이유로 넣지 않는다
+    # [AI 추가] 261125 NOTICE_UNCLEAR(「내가 말 안 했어」처럼 잘못 들어온 말에 「제가 잘못 알아들었나 봐요」로 다시 묻기)도 넣지 않는다 -> 보던 화면 그대로
+    #   전에는 ASK_NOTICE_SELECTION(-> C-01)으로 보내서 C-02·C-08 을 보다가 마을소식 메뉴로 빠졌다
     "OPEN_NEWS_SEARCH_RESULT": "C-08",  # [AI 추가] 261116 FE-F09 (가)안 통합 검색 결과 (지자체·마을이장·복지). 항목은 searched_items
     "SHOW_WELFARE_ANSWER": "W-02",  # [AI 추가] 261030 번호로 고른 복지 사업 상세. 어느 사업인지는 focus_record_id
     

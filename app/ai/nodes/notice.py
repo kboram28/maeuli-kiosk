@@ -765,7 +765,7 @@ def question_notice_node(state: AppState):  # 공지 질문 노드
 
     # # 1. 잘못 들어온 말: 아무것도 바꾸지 않고 다시 묻기 # # [AI 추가] 261011
     if q.intent == "UNCLEAR":  # 보여준 목록(items)·최근 본 공지(viewed)·current_notice_id 는 그대로
-        return {"action": "ASK_NOTICE_SELECTION", "response": NOTICE_UNCLEAR_MESSAGE, "notice_context": context}
+        return {"action": "NOTICE_UNCLEAR", "response": NOTICE_UNCLEAR_MESSAGE, "notice_context": context}  # [AI 수정] 261125 ASK_NOTICE_SELECTION -> NOTICE_UNCLEAR
 
     # # 2. 후보가 여럿: 번호로 다시 묻기 # #
     # 가리킨 공지가 여럿이면 번호로 다시 묻는다. 이후 "2번" 은 이 후보 목록 기준이다
