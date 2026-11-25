@@ -532,7 +532,8 @@ export default function NoticeListScreen({ mode = 'menu', fontSizeMode, onToggle
       : mode === 'office'
         ? '지자체공지'
         : mode === 'village'
-          ? '마을이장공지'
+          // 왜(11/25 Figma S-04ib): 비로그인 마을이장 공지 목록 머리 제목은 띄어 쓴 「마을 이장 공지」. 로그인 목록(S-04i)은 「마을이장공지」 그대로
+          ? (guest ? '마을 이장 공지' : '마을이장공지')
           : '마을소식';
   const guide = mode === 'search'
     ? (news ? '지자체·이장·복지 소식을 함께 찾았어요.' : '말씀하신 낱말이 들어간 소식이에요.')
