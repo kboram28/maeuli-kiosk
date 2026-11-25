@@ -962,7 +962,8 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
           />
           <AccessibleText className="tg-confirm-note">맞으면 ‘신청하기’를 눌러주세요.</AccessibleText>
           <div className="tg-actions tg-actions--pair">
-            <HelpPress className="tg-btn is-light" label="다시 보기" onActivate={() => goToScreen('E-07')} />
+            {/* 왜(11/25 PM A안): [다시 보기]는 말 「다른 거 볼래·다시 볼래」(AI → E-06)와 같이 품앗이 목록(E-06)으로 간다. 전에는 상세(E-07) */}
+            <HelpPress className="tg-btn is-light" label="다시 보기" onActivate={() => goToScreen('E-06')} />
             <HelpPress className="tg-btn" label="신청하기" disabled={busy} onActivate={() => finishApply()} />
           </div>
         </section>
