@@ -18,6 +18,7 @@ from app.ai.services.notice_service import (
     welfare_detail_on_screen,  # [AI 추가] 261116 복지 상세 화면(W-02)
     current_news_items,  # [AI 추가] 261116 통합 검색 결과가 지금 번호 기준인지
     NEWS_GROUP_LABELS, news_page_speech,  # [AI 추가] 261116 통합 검색 결과 분류 제목·쪽 읽기
+    save_news,  # [백엔드 추가] 261125 — 공지·복지 소식 저장(SAVE)·저장 취소(UNSAVE) 백엔드 연결
 )
 from app.ai.services.backend_client import BackendUserError  # [AI 추가] 260925
 from app.ai.services.list_filter import matches_keywords, today_line  # [AI 수정] 261114 복지 키워드 검색 [AI 수정] 261125 valid_day 는 spoken_day 와 함께 빼고, 공지 질문에 오늘 날짜(today_line)
@@ -814,7 +815,8 @@ def question_notice_node(state: AppState):  # 공지 질문 노드
         return {"action": "NOTICE_UNCLEAR", "response": NOTICE_UNCLEAR_MESSAGE, "notice_context": context}  # [AI 수정] 261125 ASK_NOTICE_SELECTION -> NOTICE_UNCLEAR
 
     # # 1-1. 보고 있는 공지·복지 저장·저장 취소 # # [AI 추가] 261125 — 화면은 옮기지 않는다 (SAVE_NEWS·UNSAVE_NEWS·SAVE_NEWS_NO_TARGET 은 ACTION_SCREEN_MAP 에 없음 -> screen null)
-    # TODO(백엔드 API): 공지 저장 API 가 생기면 여기서 부르고, 실패·이미 저장됨이면 그에 맞게 답한다. 지금은 저장했다는 안내만
+    # [백엔드 추가] 261125 — 공지·복지 저장 API(notice_interest·welfare_interest) 둘 다 이미 있어서
+    # save_news()로 바로 부른다. 실패하면 사용자 문장(BackendUserError.message)으로 답한다.
     if q.intent in ("SAVE", "UNSAVE"):  # [AI 수정] 261125 저장 취소(UNSAVE)도
         save_target = notice_context.get("save_target")
         unsave = q.intent == "UNSAVE"
@@ -826,7 +828,15 @@ def question_notice_node(state: AppState):  # 공지 질문 노드
             }
         if not state.get("member_id"):  # 저장은 회원 전용 -> 본인 확인 창 (화면의 「소식 저장」 버튼·내 정보 my_page 와 같다)
             return {"action": "OPEN_IDENTITY", "response": "소식 저장은 본인 확인을 하신 뒤에 할 수 있어요. 본인 확인 화면을 띄워 드릴게요.", "notice_context": context}  # 내 정보(my_page)와 같은 안내
-        print(f"[소식 {'저장 취소' if unsave else '저장'}] {save_target['type']} {save_target['id']} (저장 API 연결 전: 안내만)")
+        try:
+            save_news(save_target["type"], save_target["id"],
+                      state.get("session_id"), state.get("session_token"), unsave=unsave)
+        except BackendUserError as e:
+            return {"action": "NOTICE_API_ERROR", "response": e.message, "notice_context": context}
+        except requests.RequestException:
+            return {"action": "NOTICE_API_ERROR",
+                    "response": f"{'저장 취소' if unsave else '저장'} 중 문제가 생겼어요. 다시 시도해 주세요.",
+                    "notice_context": context}
         if unsave:
             return {"action": "UNSAVE_NEWS", "response": "이 소식의 저장을 취소했어요.", "notice_context": context}
         return {"action": "SAVE_NEWS", "response": "이 소식을 저장했어요. 내 정보의 저장한 소식에서 다시 보실 수 있어요.", "notice_context": context}

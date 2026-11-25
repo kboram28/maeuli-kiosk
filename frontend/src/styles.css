@@ -1,5 +1,6 @@
 @import './styles/tokens.css';
 @import './styles/photo.css';
+@import './styles/kioskEdu.css'; /* 11/25 편의기능 > 키오스크 교육 */
 
 /* 글꼴: Figma 지정 'Noto Sans KR' — public/fonts/noto-sans-kr (index.html에서 로드)
    행간은 --lh-text 한 곳에서 관리 (1.45 → 1.55) */

@@ -14,7 +14,7 @@ import { helpAlreadyFromChat, helpApplyFromChat } from './helpApply';
 import { armQuestion, releaseQuestion } from './answerQuestion'; // 11/19 PM B안: 지원 확인 질문 뒤 짧은 대답
 import { HELP_SEARCH_REFRESH, saveHelpSearch } from '../help/helpSearch'; // 11/20 품앗이 지원 후보 목록(searched_help_ids)
 import { marketCancelCandidatesFromChat, marketCancelFromChat } from './marketCancel';
-import { FACE_OFFER_ANSWER, HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, PAGE_TURN, emit } from '../events';
+import { FACE_OFFER_ANSWER, HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, MARKET_CART_SYNC, PAGE_TURN, emit } from '../events';
 import { clearSignupDraft } from '../signup/signupDraft'; // 회원가입 입력 지우기 (메뉴 [회원가입] 버튼과 같은 함수)
 import { readMarketCart, saveMarketCart } from '../../marketCart';
 import { runVoiceNav } from '../menu/voiceNav'; // [뒤로]·[처음으로] 버튼과 같은 이동
@@ -234,6 +234,11 @@ export async function handleAiResponse(res, { fromAi = false, sentScreen = null 
     console.warn('[AI] 옛 코드명 수신:', legacyAction); // 아직 옛 이름이 오는 것을 콘솔에 남긴다.
     res.action = LEGACY_ACTION_ALIAS[legacyAction]; // 이후 처리는 이 새 이름만 본다.
   }
+  // 왜(11/25 Back 시험): 「계란이랑 생수」처럼 말하면 AI 는 담을 수 있는 계란을 서버 장바구니에 바로 담는다.
+  //     그런데 되묻는 답(market_order_missing_info 등)은 screen 이 비어 아래에서 그냥 끝나, D-01 띠가 그대로였다.
+  //     → 담겼는지 몰라 또 말하고, 계란만 계속 쌓였다. D-01 에서 온 AI 답이면 무슨 답이든 장바구니를 다시 읽게 알린다.
+  //     (읽기만 한다 — 저장 요청은 보내지 않는다. 화면을 옮기는 답이어도 그 화면이 다시 읽으므로 겹쳐도 괜찮다)
+  if (fromAi && isMember() && getScreenFromUrl() === 'D-01') emit(MARKET_CART_SYNC);
   // 왜(11/19 PM B안 해제 조건): 새 AI 답이 오면 앞 질문은 끝이다. 같은 질문이 다시 오면 아래에서 새로 건다
   releaseQuestion();
   const screen = field(res, 'screen');

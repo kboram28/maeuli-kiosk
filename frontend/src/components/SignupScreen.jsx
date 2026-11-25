@@ -7,6 +7,8 @@ import { ApiError } from '../api/client';
 import { applyVerified } from '../kiosk/identitySuccess';
 import HelpPress from './HelpPress';
 import { SignupSteps } from './PhotoSteps';
+import { useSpokenLines } from '../kiosk/speech/announce';
+import { signupHandGuide, HAND_INPUT_GUIDE } from '../kiosk/handInputGuide'; // 11/25 번호는 손으로 눌러 주세요
 import { ensureSession } from '../ensureSession';
 import { newRequestKey, registerMember, verifyIdentity } from '../api/kiosk';
 import { SESSION_ID_KEY } from '../kioskSession';
@@ -65,6 +67,18 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
   const [lock, setLock] = useState('');
   const [lockNote, setLockNote] = useState('');
   const [draft, setDraft] = useState(() => readSignupDraft());
+
+  // 11/25 Back 시험 4번: 이름·성별은 말로 받지만 생년월일·연락처는 키패드다(마이크 끔).
+  //   이름을 말한 바로 뒤라 번호도 말로 하려 해서, 번호 단계에 들어오면 까닭을 붙여 한 번 읽는다.
+  //   훅은 아래 이른 return 들보다 앞에 둬야 한다(그리는 갈래가 바뀌어도 훅 순서 유지).
+  const hand = signupHandGuide({
+    step,
+    phase,
+    born: Boolean(draft.birthDate),
+    hasGender: Boolean(draft.gender),
+    hasPhone: Boolean(draft.phone),
+  });
+  useSpokenLines(Boolean(hand) && !lock && !dialog, hand ? [hand.speech] : []);
 
   const remember = (partial) => {
     patchSignupDraft(partial);
@@ -320,9 +334,9 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
             ? '비밀번호를 재확인해 주세요'
             : '비밀번호를 입력해 주세요');
     const guide = birth
-      ? '태어난 날짜 8자리를 눌러주세요.'
+      ? HAND_INPUT_GUIDE.birthPad.screen // 11/25 (Figma S-36k)
       : phone
-        ? '010 다음 숫자 8자리를 눌러주세요.'
+        ? HAND_INPUT_GUIDE.phonePad.screen // 11/25 (Figma S-37k)
         : phase === 'enter'
           ? '숫자 4자리를 눌러주세요.'
           : '방금 누른 4자리를 한 번 더 눌러주세요.';
@@ -407,12 +421,12 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
       ? '5초 동안 들을게요. 이름 칸에 바로 적어 드려요.'
       : born
         ? '맞으면 아래 [다음]을 눌러 주세요.'
-        : '오른쪽 [입력하기]를 눌러 주세요.')
+        : HAND_INPUT_GUIDE.birthForm.screen) // 11/25 (Figma S-36b)
     : (phase === 'listen' && !draft.gender
       ? '‘여자’ 또는 ‘남자’라고 말씀해 주세요.'
       : draft.phone
         ? '맞으면 아래 [다음]을 눌러 주세요.'
-        : '오른쪽 [입력하기]를 눌러 주세요.');
+        : HAND_INPUT_GUIDE.phoneForm.screen); // 11/25 (Figma S-37b)
 
   return shell(title, guide, (
     <section className="photo-signup" data-geometry-lock aria-label={step === 1 ? '이름과 생년월일' : '성별과 연락처'}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applicationCounts, filterRows, formatWon, marketGroupsFromApplications, marketVisitBox, mergeCartLines, nearestUpcoming, rowsFromApplications, rowsFromLegacy, welfareRowsFromApplications } from './myApplicationRows';
+import { applicationCounts, filterRows, formatWon, marketGroupsFromApplications, marketVisitBox, mergeCartLines, nearestUpcoming, rowsFromApplications, rowsFromLegacy, savedRowsFromApplications, welfareRowsFromApplications } from './myApplicationRows';
 
 describe('내 신청 내역 줄', () => {
   const data = {
@@ -87,6 +87,29 @@ describe('내 신청 내역 줄', () => {
     expect(welfareRowsFromApplications({
       welfare: [{ item_id: 'WP-1', title: '돌봄', created_at: '2026-10-13T09:00:00' }],
     })).toEqual([{ programId: 'WP-1', title: '돌봄', savedAt: '10월 13일 관심 등록' }]);
+  });
+
+  it('저장한 소식은 공지와 복지를 저장한 때 최근 순으로 한 목록에 담는다 (11/25)', () => {
+    const rows = savedRowsFromApplications({
+      welfare: [{ item_id: 'WP-1', title: '돌봄', created_at: '2026-10-13T09:00:00' }],
+      notice: [
+        { item_id: 'N-1', title: '마을 청소', created_at: '2026-11-25T09:00:00' },
+        { item_id: 'N-2', title: '버스 시간', created_at: '2026-10-01T09:00:00' },
+      ],
+    });
+    expect(rows.map((row) => [row.kind, row.id, row.key])).toEqual([
+      ['NOTICE', 'N-1', 'NOTICE:N-1'],
+      ['WELFARE', 'WP-1', 'WELFARE:WP-1'],
+      ['NOTICE', 'N-2', 'NOTICE:N-2'],
+    ]);
+    expect(rows[0].savedAt).toBe('11월 25일 관심 등록');
+    expect(rows[1].programId).toBe('WP-1');
+    expect(rows[0].programId).toBe('');
+  });
+
+  it('구 서버처럼 notice 가 없으면 복지만 담는다', () => {
+    const rows = savedRowsFromApplications({ welfare: [{ item_id: 'WP-1', title: '돌봄', created_at: '2026-10-13' }] });
+    expect(rows.map((row) => row.kind)).toEqual(['WELFARE']);
   });
 
   it('공동구매 흰 박스는 가까운 방문일의 주문 수와 예상금액만 담는다', () => {

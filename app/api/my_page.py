@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.equipment import STATUS_LABELS as EQUIPMENT_STATUS_LABELS
 from app.api.market_request import _item_status
+from app.api.notice import member_notice_interests
 from app.api.pumasi import application_status_out
 from app.api.welfare import member_interests
 from app.core.crypto import decrypt_text  # [백엔드 추가] 261019
@@ -42,7 +43,7 @@ from app.models.mvp import (
 router = APIRouter(tags=["my_page"])
 
 CATEGORY_LABELS = {"PUMASI": "품앗이 지원", "MARKET": "마트 주문", "EQUIPMENT": "농기계 신청",
-                   "WELFARE": "복지 관심 등록"}
+                   "WELFARE": "복지 관심 등록", "NOTICE": "공지 관심 등록"}  # [백엔드 추가] 261125
 
 
 # 세 도메인(pumasi/market/equipment)이 각자 StatusOut 모양의 클래스를 따로 두고 있어서
@@ -67,11 +68,23 @@ class MyApplicationsOut(BaseModel):
     market: list[MyApplicationOut]
     equipment: list[MyApplicationOut]
     welfare: list[MyApplicationOut]
+    notice: list[MyApplicationOut]  # [백엔드 추가] 261125 — 공지 관심 등록(NoticeInterest), 복지와 같은 모양
     total_count: int
 
 
 def _sorted(items: list[MyApplicationOut]) -> list[MyApplicationOut]:
     return sorted(items, key=lambda x: x.created_at, reverse=True)
+
+
+def _clean_event_date(event_date: str | None) -> date | None:
+    """공지 event_date는 자유 문구(Text)라서 "YYYY-MM-DD"로 깔끔할 때만 날짜로 쓴다
+    (app/api/notice.py의 _event_date_passed와 같은 기준 — 모호한 표기는 단정하지 않는다)."""
+    if not event_date:
+        return None
+    try:
+        return date.fromisoformat(event_date.strip())
+    except ValueError:
+        return None
 
 
 @router.get("/me/applications", response_model=MyApplicationsOut,
@@ -133,9 +146,21 @@ async def my_applications(member: dict = Depends(require_member),
         reference_date=program.application_end, created_at=interest.created_at)
         for interest, program in welfare_rows]
 
-    pumasi, market, equipment, welfare = _sorted(pumasi), _sorted(market), _sorted(equipment), _sorted(welfare)
-    return MyApplicationsOut(pumasi=pumasi, market=market, equipment=equipment, welfare=welfare,
-                             total_count=len(pumasi) + len(market) + len(equipment) + len(welfare))
+    # 공지 — 관심 등록(북마크). [백엔드 추가] 261125 — 복지와 같은 모양. reference_date는
+    # event_date가 "YYYY-MM-DD"로 깔끔할 때만 쓴다(notice.py의 날짜 판단 기준과 동일, 모호한
+    # 표기는 날짜로 단정하지 않는다).
+    notice_rows = await member_notice_interests(db, member_id)
+    notice = [MyApplicationOut(
+        category="NOTICE", category_label=CATEGORY_LABELS["NOTICE"],
+        item_id=str(n.notice_id), title=v.title,
+        status=StatusOut(code="INTERESTED", label="관심 등록"),
+        reference_date=_clean_event_date(v.event_date), created_at=interest.created_at)
+        for interest, n, v in notice_rows]
+
+    pumasi, market, equipment, welfare, notice = (
+        _sorted(pumasi), _sorted(market), _sorted(equipment), _sorted(welfare), _sorted(notice))
+    return MyApplicationsOut(pumasi=pumasi, market=market, equipment=equipment, welfare=welfare, notice=notice,
+                             total_count=len(pumasi) + len(market) + len(equipment) + len(welfare) + len(notice))
 
 
 # ── 본인확인·서비스 이용 최소 프로필 (API-MBR-10) [백엔드 추가] 261015 ──

@@ -1,0 +1,6 @@
+<svg width="176" height="176" viewBox="0 0 176 176" fill="none" xmlns="http://www.w3.org/2000/svg">
+<!-- 키오스크 교육 · 동명카츠 카드 그림 (도시락 그릇 + 젓가락). 홈 grid.svg 와 같은 선 굵기·색 -->
+<path d="M22 88H154C154 124.451 124.451 154 88 154C51.5492 154 22 124.451 22 88Z" stroke="#D0F52A" stroke-width="16.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M50 88V66H126V88" stroke="#D0F52A" stroke-width="16.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M104 22L136 58M128 18L154 50" stroke="#D0F52A" stroke-width="16.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -27,6 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core.db import SessionLocal
+from app.core.embeddings import content_hash, embed_texts_batched, welfare_embedding_source
 from app.models.mvp import WelfareProgram
 
 STRUCTURED_FILE = "scripts/data/yeongam_benefits.structured.json"
@@ -104,8 +105,24 @@ async def main(path: str) -> None:
     records = snapshot["records"]
 
     async with SessionLocal() as s:
-        for record in records:
-            row = _row(record)
+        # [백엔드 추가] 261125 — AI 요청(하이브리드 검색 2단계): 뜻 검색용 임베딩.
+        # 재수집으로 글이 그대로면(해시가 같으면) OpenAI를 다시 부르지 않는다 — 기존 embedding_hash를
+        # 미리 받아 둔다(program_id = f"{source}_{external_id}", _row()와 같은 규칙). 바뀐 것만 모아
+        # 한 번에 묶어 부른다(하나씩 부르면 레코드 수만큼 OpenAI 왕복이 생겨 느려진다 — CI에서도 돈다).
+        existing_hashes = dict((await s.execute(
+            select(WelfareProgram.program_id, WelfareProgram.embedding_hash))).all())
+
+        rows = [_row(record) for record in records]
+        embed_sources = [welfare_embedding_source(row["title"], row["target_summary"], row["selection_criteria"])
+                          for row in rows]
+        new_hashes = [content_hash(text) for text in embed_sources]
+        changed = [i for i, row in enumerate(rows) if new_hashes[i] != existing_hashes.get(row["program_id"])]
+        changed_embeddings = await embed_texts_batched([embed_sources[i] for i in changed])
+        for i, embedding in zip(changed, changed_embeddings):
+            rows[i]["embedding"] = embedding
+            rows[i]["embedding_hash"] = new_hashes[i]
+
+        for row in rows:
             stmt = pg_insert(WelfareProgram).values(**row)
             update_cols = {k: v for k, v in row.items() if k not in ("program_id", "source", "external_id")}
             stmt = stmt.on_conflict_do_update(

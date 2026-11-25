@@ -1,0 +1,212 @@
+/* ═══ 편의기능 > 키오스크 교육 (K-01 · K-02 · K-03) — 11/25 동동 지시 ═══ */
+
+/* K-01: 홈(A-05 · Figma 3571:30432)과 같은 카드 크기 410.4 × 634. 내 소식 칸이 없어 카드를 위로 올린다 */
+.kiosk-frame.screen-K-01 { --frame-accent: var(--section-home); }
+.screen-K-01 .photo-shell .photo-menu-plate {
+  left: 45px;
+  top: 600px;
+  width: 988px;
+  height: 714px;
+}
+.screen-K-01 .photo-vrow--two { top: 640px; height: 634px; }
+.screen-K-01 .photo-vcard { height: 634px; }
+
+/* ── K-02 · K-03 연습 화면: 원본 그림을 그대로 보여 준다(우리 규칙 적용 안 함) ── */
+.edu-practice {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #1d2b2e; /* 그림을 줄여서 생긴 양옆 여백 */
+  touch-action: none; /* 왜: 51↔52 밀기 동작을 브라우저 스크롤이 가로채지 않게 */
+  user-select: none;
+}
+
+/* 원본 1080×1920 그대로 그리고, 아래 띠 자리만큼 줄인다(transform 은 컴포넌트에서) */
+.edu-stage {
+  position: absolute;
+  top: 0;
+  width: 1080px;
+  height: 1920px;
+  transform-origin: top left;
+  background: #fff;
+}
+
+.edu-shot {
+  display: block;
+  width: 1080px;
+  height: 1920px;
+  pointer-events: none;
+}
+
+/* 누름 칸 — 평소엔 안 보이고, 누른 순간만 노랗게 비친다(눌렸다는 것을 알려 주려고) */
+.edu-spot {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.edu-spot.is-flash {
+  background: rgba(255, 213, 0, 0.28);
+  outline: 6px solid rgba(255, 170, 0, 0.75);
+  border-radius: 12px;
+}
+
+/* 장바구니를 담은 뒤 덮어 쓰는 칸들 — 원본 그림의 빈 자리와 같은 바탕색 */
+.edu-cover {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+/* 동명카츠: 주문목록(빈 안내 문장 자리) · 금액 0원 자리 */
+.edu-dm-list {
+  left: 36px;
+  top: 1608px;
+  width: 500px;
+  height: 100px;
+  justify-content: space-between;
+  padding: 0 12px;
+  background: #fff;
+  color: #111;
+  font-size: 30px;
+  font-weight: 700;
+}
+.edu-dm-sum {
+  left: 860px;
+  top: 1522px;
+  width: 170px;
+  height: 66px;
+  justify-content: flex-end;
+  background: #fff;
+  color: #111;
+  font-size: 36px;
+  font-weight: 800;
+}
+.edu-check {
+  position: absolute;
+  left: 96px;
+  width: 44px;
+  height: 44px;
+  color: #e24a12;
+  font-size: 44px;
+  font-weight: 900;
+  line-height: 44px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* 메가커피: 주문 목록 첫 줄 · 선택한 상품 수 · 결제하기 금액 · 스탬프 번호 */
+.edu-mc-list {
+  left: 26px;
+  top: 1610px;
+  width: 670px;
+  height: 80px;
+  gap: 12px;
+  background: #fff;
+  color: #2a2013;
+  font-size: 26px;
+}
+.edu-mc-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #2a2013;
+  color: #ffdc4a;
+  font-size: 22px;
+}
+.edu-mc-name { flex: 1; color: #a3420d; font-weight: 500; }
+.edu-mc-qty { width: 130px; text-align: center; }
+.edu-mc-price { width: 140px; text-align: right; font-weight: 500; }
+.edu-mc-count {
+  left: 950px;
+  top: 1612px;
+  width: 70px;
+  height: 56px;
+  justify-content: flex-end;
+  background: #fff9ed;
+  color: #a3420d;
+  font-size: 30px;
+  font-weight: 800;
+}
+.edu-mc-sum {
+  left: 832px;
+  top: 1764px;
+  width: 180px;
+  height: 52px;
+  background: #28201a;
+  color: #ffdc4a;
+  font-size: 30px;
+  font-weight: 800;
+}
+.edu-mc-phone {
+  left: 204px;
+  top: 412px;
+  width: 672px;
+  height: 106px;
+  justify-content: center;
+  background: #fffaf0;
+  color: #2a2013;
+  font-size: 62px;
+  font-weight: 700;
+}
+
+/* 「먼저 메뉴를 골라 주세요」 — 장바구니가 빈 채로 결제를 누를 때 */
+.edu-hint {
+  position: absolute;
+  left: 140px;
+  top: 820px;
+  width: 800px;
+  padding: 48px 32px;
+  border-radius: 32px;
+  background: rgba(20, 20, 20, 0.86);
+  color: #fff;
+  font-size: 52px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* 아래 띠 — 연습에서 나가는 길(우리 화면 색) */
+.edu-band {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  width: 1080px;
+  height: 160px;
+  padding: 0 32px;
+  box-sizing: border-box;
+  background: #0b4a55;
+}
+.edu-band-title {
+  flex: 1;
+  margin: 0;
+  color: #fff;
+  font-size: 36px;
+  font-weight: 700;
+}
+.edu-band-btn {
+  height: 112px;
+  padding: 0 40px;
+  border: 0;
+  border-radius: 56px;
+  background: #d0f52a;
+  box-shadow: 0 6px 0 #8fae0f;
+  color: #0b4a55;
+  font-size: 40px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.edu-band-btn--ghost {
+  background: #fff;
+  box-shadow: 0 6px 0 #9bb3b8;
+}
+.edu-band-btn:active { transform: translateY(4px); box-shadow: none; }

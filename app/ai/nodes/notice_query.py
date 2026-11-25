@@ -26,8 +26,10 @@ NoticeField = Literal[
 class NoticeSearchQuery(BaseModel):
     # BROWSE: 조건에 맞는 목록 / REFERENCE: 보여준 목록 중 하나를 골라 봄 / QUESTION: 공지 하나에 대해 물음
     # UNCLEAR: 공지 요청이 아님 — 앞 말을 부정·정정하거나 주변 소리가 잘못 들어온 말 ("내가 말 안 했어") [AI 추가] 261011
-    # SAVE: 보고 있는 공지·복지를 저장(북마크·관심 등록)해 달라는 말 ("이 소식 저장할래"). 저장한 소식을 '보는' 말은 my_page [AI 추가] 261125
-    # UNSAVE: 보고 있는 공지·복지의 저장을 취소해 달라는 말 ("저장 취소해줘", "관심 취소해줘") [AI 추가] 261125
+    # SAVE·UNSAVE: 저장·저장 취소 ("저장해줘", "관심 등록해줘") [백엔드 수정] 261125 — notice_query_model이
+    # with_structured_output(NoticeSearchQuery)로 이 Literal에 바로 매여서, 여기 없으면 프롬프트(NOTICE_QUERY_SYSTEM)가
+    # SAVE·UNSAVE를 설명해도 LLM이 실제로 그 값을 낼 수 없었다(QUESTION 등으로만 나옴) — 프롬프트·notice.py의
+    # 처리 코드(SAVE·UNSAVE 분기)는 이미 있었는데 이 한 줄만 빠져 있었음
     intent: Literal["BROWSE", "REFERENCE", "QUESTION", "UNCLEAR", "SAVE", "UNSAVE"] = "BROWSE"
     include_keywords: list[str] = Field(default_factory=list)  # BROWSE: 검색어 (모두 들어간 공지) / 그 밖: 가리키는 공지를 구별하는 말
     exclude_keywords: list[str] = Field(default_factory=list)  # 들어 있으면 뺄 말 ("농사 말고")
@@ -254,15 +256,31 @@ NOTICE_FOLLOWUP_CHOICE = Choice(
             "예: 앞에서 말한 금액 다시, 날짜만 다시 말해줘, 우리 남편도 받을까, 이건 진짜 군청 공지야, "
             "원문에 없는 혜택도 알려줘, 온라인 주소 알려줘, 그거 신청하고 싶어."
         ),
-        "save_current": (  # [AI 추가] 261125 C-02·W-02 의 「소식 저장」 버튼을 말로
+        # [백엔드 추가] 261125 — SAVE·UNSAVE(저장·저장 취소)가 이 criteria에 없어서, 공지·복지를 보는
+        # 중에 "저장해줘"라고 하면 질문(current_question)으로 잘못 분류돼 RAG가 "확인하기 어려워요"로
+        # 답하던 버그를 고친다. NOTICE_QUERY_SYSTEM(LLM 파서)에는 SAVE·UNSAVE 예시가 이미 있었는데,
+        # 보던 공지가 있을 때는 그 LLM까지 가지 않고 여기(Jev)에서 먼저 갈라져서 안 걸렸다.
+        "save_current": (  # C-02·W-02 의 「소식 저장」 버튼을 말로
             "보고 있던 그 공지·복지 소식을 나중에 다시 보도록 저장해 달라는 말. 저장·관심 등록·북마크는 모두 같은 뜻이다. 무엇을 묻는 말이 아니다. "
             "예: 저장해줘, 이거 저장해줘, 관심 등록해줘, 북마크해줘, 복지 저장해줘, 소식 저장해줘, 공지 저장해줘, "
             "이 소식 저장할래, 이 공지 저장해 둬, 소식 저장, 나중에 보게 담아 둬. "
             "이미 저장해 둔 소식을 보여 달라는 말(저장한 소식 보여줘, 저장된 공지 볼래)과 저장을 취소하는 말은 여기가 아니다."
         ),
-        "unsave_current": (  # [AI 추가] 261125 저장 취소
+        "unsave_current": (  # 저장 취소
             "보고 있던 그 공지·복지 소식의 저장(관심 등록·북마크)을 취소해 달라는 말. "
             "예: 저장 취소해줘, 관심 취소해줘, 관심 등록 취소해줘, 북마크 취소해줘, 북마크 빼줘, 관심 해제해줘, 저장 안 할래, 이거 저장한 거 지워줘."
+        ),
+        # [백엔드 추가] 261125 — SAVE·UNSAVE(저장·저장 취소)가 이 criteria에 없어서, 공지·복지를 보는
+        # 중에 "저장해줘"라고 하면 질문(current_question)으로 잘못 분류돼 RAG가 "확인하기 어려워요"로
+        # 답하던 버그를 고친다. NOTICE_QUERY_SYSTEM(LLM 파서)에는 SAVE·UNSAVE 예시가 이미 있었는데,
+        # 보던 공지가 있을 때는 그 LLM까지 가지 않고 여기(Jev)에서 먼저 갈라져서 안 걸렸다.
+        "save_news": (
+            "보고 있는 소식(공지·복지)을 저장·관심 등록·북마크해 달라는 말. "
+            "예: 저장해줘, 관심 등록해줘, 북마크해줘, 이 소식 저장할래, 공지 저장해줘, 복지 저장해줘."
+        ),
+        "unsave_news": (
+            "보고 있는 소식의 저장(관심 등록·북마크)을 취소·해제해 달라는 말. "
+            "예: 저장 취소해줘, 관심 취소해줘, 관심 등록 취소해줘, 북마크 취소해줘, 관심 해제해줘."
         ),
         "older_notice": (  # [AI 추가] 261011
             "보고 있던 공지보다 먼저(전에) 게시된 공지로 넘어가자는 말. 이미 본 공지를 다시 보자는 말이 아니다. "

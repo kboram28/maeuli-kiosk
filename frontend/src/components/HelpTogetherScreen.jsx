@@ -303,6 +303,8 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
         if (!alive) return;
         const mineItem = (mine?.items || []).find((item) => item.help_request_id === handoff.id);
         if (!request && !mineItem) {
+          // 지원 완료 화면에서 내 품앗이로 넘길 때는 「내가 함께할 일」 탭 (11/25)
+          writeAiHandoff({ tab: 'together' });
           goToScreen('E-10');
           return;
         }
@@ -314,7 +316,7 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
       }).catch((err) => {
         if (!alive || isSessionEnded(err)) return;
         if (needsIdentity(err)) reopenIdentity('E-09');
-        else goToScreen('E-10');
+        else { writeAiHandoff({ tab: 'together' }); goToScreen('E-10'); } // 「내가 함께할 일」 탭 (11/25)
       });
       return () => { alive = false; };
     }
@@ -993,7 +995,9 @@ export default function HelpTogetherScreen({ mode, fontSizeMode, onToggleFontSiz
           )}
           <span className="tg-done-status">참여 예정</span>
           <div className="tg-actions tg-actions--pair is-done">
-            <HelpPress className="tg-btn" label="내역 확인" onActivate={() => goToScreen('E-10')} />
+            {/* 왜(11/25 동윤): 지원 완료 뒤 [내역 확인]은 방금 지원한 일이 있는 「내가 함께할 일」 탭으로 연다.
+                전에는 내 품앗이 기본 탭(내가 모집한 일)이 열려 지원한 일이 안 보였다(8002 15:17 시험) */}
+            <HelpPress className="tg-btn" label="내역 확인" onActivate={() => { writeAiHandoff({ tab: 'together' }); goToScreen('E-10'); }} />
             <HelpPress className="tg-btn is-light" label="목록으로" onActivate={() => goToScreen('E-06')} />
           </div>
         </section>
