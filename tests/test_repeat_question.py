@@ -49,6 +49,7 @@ def test_repeat_ask_words(text):
 
 @pytest.mark.parametrize("text", [
     "뭐 준비해야 해?", "우유 다시 담아 줘", "다시 보여줘", "응", "네?", "아니", "소리 키워줘", "뭐 하는 건데?",
+    "다시", "다시요", "다시 한번", "한번 더",  # [AI 추가] 261124 뜻이 여러 개(E-08 [다시 보기]일 수 있음) -> 규칙으로 가로채지 않고 분류기가 판단
 ])
 def test_not_repeat_ask_words(text):  # 새 요청·대답은 기존 흐름으로
     assert not sv.is_repeat_ask(text)
@@ -176,3 +177,98 @@ def test_leaving_screen_clears_last_question():  # 화면 이탈: screen_guard �
 
 def test_end_session_clears_last_question():
     assert sv.end_session_node({})["last_question"] is None
+
+
+# 6. [AI 추가] 261124 FE 요청 ② — E-08 에 버튼으로 들어옴 (AI 가 물은 기록 없음). 요청에 함께 온 화면 정보로 알아본다
+@pytest.mark.parametrize("text", ["뭐라고?", "다시 말해 줘", "잘 안 들려"])
+def test_button_entry_repeat_reads_screen_question(kiosk, text):
+    before = len(pm.MOCK_PUMASI_HELP_APPLICATION)
+    out = say_on(kiosk, text, record_id="HR002")  # 이 대화에서 처음 하는 말
+    assert out["action"] == "pumasi_apply_confirm"
+    assert out["response"].startswith("'고추밭 고추 따기' 품앗이에 지원하시겠어요?")
+    assert "날짜:" in out["response"] and "시간:" in out["response"] and "장소: 마을 동쪽 고추밭" in out["response"]
+    assert out["last_question"]["target_id"] == "HR002" and out["last_question"]["text"] == out["response"]
+    assert kiosk.supervisor.calls == [] and kiosk.jev.calls == []  # 「메뉴를 골라 주세요」(no_context)로 가지 않음
+    assert len(pm.MOCK_PUMASI_HELP_APPLICATION) == before  # 재질문만으로 신청 안 함
+
+def test_button_entry_repeat_then_yes_applies_once(kiosk):
+    before = len(pm.MOCK_PUMASI_HELP_APPLICATION)
+    say_on(kiosk, "뭐라고?", record_id="HR002")
+    out = say_on(kiosk, "응", record_id="HR002", apply_confirm="confirm")
+    assert out["action"] == "PUMASI_APPLY_COMPLETED"
+    assert len(pm.MOCK_PUMASI_HELP_APPLICATION) == before + 1
+
+def test_button_entry_after_market_talk_stays_pumasi():  # 앞 대화(공동구매 계란)가 남아 있어도 장터로 가지 않음
+    state = {"user_message": "뭐라고?", "action": "market_order_missing_info", "active_flow": "market",
+             "screen_context": {"screen": "E-08", "record_id": "HR002"}}
+    out = sv.screen_guard_node(state)
+    assert out["action"] == "pumasi_apply_confirm" and out["active_flow"] == "pumasi"
+    assert sv.route_after_screen_guard({**state, **out}) == "confirm_pumasi_apply"
+
+@pytest.mark.parametrize("changes", [
+    {"screen_context": {"screen": "E-07", "record_id": "HR002"}},    # E-08 이 아님
+    {"screen_context": {"screen": "E-08", "record_id": None}},       # 모집 ID 를 안 보냄
+])
+def test_button_entry_not_recognized(changes):
+    state = {"user_message": "뭐라고?", "screen_context": {"screen": "E-08", "record_id": "HR002"}, **changes}
+    assert sv.question_on_screen(state) == {}
+
+def test_button_entry_with_gone_record(kiosk):  # 화면의 모집이 목록에 없음 (삭제 등)
+    out = say_on(kiosk, "뭐라고?", record_id="HR999")
+    assert out["action"] == "pumasi_apply_selection" and out["last_question"] is None
+
+def test_button_entry_when_list_unavailable(kiosk, monkeypatch):  # ID 만 알고 글 내용이 없음 -> 다시 말해 달라고 하고 E-08 유지
+    def broken():
+        raise RuntimeError("backend down")
+    monkeypatch.setattr(pm, "fetch_pumasi_list", broken)
+    out = say_on(kiosk, "뭐라고?", record_id="HR002")
+    assert out["action"] == "pumasi_apply_confirm" and "불러오지 못했어요" in out["response"]
+
+
+# 7. [AI 추가] 261124 정규식에 없는 재질문은 분류기(apply_confirm 의 repeat)가 뜻으로 알아듣는다
+@pytest.mark.parametrize("text", ["뭐라 했노?", "귀가 어두워서 못 들었어", "다시 좀 얘기해 봐"])
+def test_unlisted_repeat_reads_question_again(kiosk, text):
+    first = ask_apply(kiosk)
+    before = len(pm.MOCK_PUMASI_HELP_APPLICATION)
+    out = say_on(kiosk, text, apply_confirm="repeat")
+    assert out["action"] == "pumasi_apply_confirm" and out["response"] == first["response"]
+    assert out["pumasi_apply_confirm"] is None and out["last_question"]["text"] == first["response"]
+    assert len(pm.MOCK_PUMASI_HELP_APPLICATION) == before  # 재질문만으로 신청 안 함
+
+    out = say_on(kiosk, "응", apply_confirm="confirm")  # 다시 들은 뒤 승낙하면 지원 1건
+    assert out["action"] == "PUMASI_APPLY_COMPLETED"
+    assert len(pm.MOCK_PUMASI_HELP_APPLICATION) == before + 1
+
+def test_bare_again_goes_to_classifier_not_repeat(kiosk):  # E-08 에서 「다시」 -> 분류기가 다시 보기(reject)로 보면 목록으로
+    ask_apply(kiosk)
+    before = len(pm.MOCK_PUMASI_HELP_APPLICATION)
+    out = say_on(kiosk, "다시", apply_confirm="reject")
+    assert out["action"] == "pumasi_apply_selection"
+    assert len(pm.MOCK_PUMASI_HELP_APPLICATION) == before
+
+
+# 8. [AI 추가] 261124 E-08 은 화면 자체가 질문이다: 버튼 진입이어도 모든 말을 「지원하시겠어요?」의 대답으로 본다
+@pytest.mark.parametrize("text", ["응", "신청할게", "뭐라 했노?"])
+def test_button_entry_any_answer_fills_question(text):
+    state = {"user_message": text, "screen_context": {"screen": "E-08", "record_id": "HR002"}}
+    out = sv.question_on_screen(state)
+    assert out["action"] == "pumasi_apply_confirm" and out["selected_pumasi"]["help_request_id"] == "HR002"
+
+def test_button_entry_unlisted_repeat_reads_question(kiosk):  # 정규식에 없는 재질문 -> 분류기 repeat -> 확인 질문 (신청 안 함)
+    before = len(pm.MOCK_PUMASI_HELP_APPLICATION)
+    out = say_on(kiosk, "뭐라 했노?", record_id="HR002", apply_confirm="repeat")
+    assert out["action"] == "pumasi_apply_confirm"
+    assert out["response"].startswith("'고추밭 고추 따기' 품앗이에 지원하시겠어요?") and "장소:" in out["response"]
+    assert len(pm.MOCK_PUMASI_HELP_APPLICATION) == before
+
+def test_button_entry_yes_applies(kiosk):  # 화면의 [신청하기]와 같은 대답
+    before = len(pm.MOCK_PUMASI_HELP_APPLICATION)
+    out = say_on(kiosk, "응", record_id="HR002", apply_confirm="confirm")
+    assert out["action"] == "PUMASI_APPLY_COMPLETED"
+    assert len(pm.MOCK_PUMASI_HELP_APPLICATION) == before + 1
+
+def test_button_entry_see_others(kiosk):  # 「다시」 -> 다시 보기 (신청 안 함)
+    before = len(pm.MOCK_PUMASI_HELP_APPLICATION)
+    out = say_on(kiosk, "다시", record_id="HR002", apply_confirm="reject")
+    assert out["action"] == "pumasi_apply_selection"
+    assert len(pm.MOCK_PUMASI_HELP_APPLICATION) == before
