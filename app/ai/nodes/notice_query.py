@@ -260,27 +260,15 @@ NOTICE_FOLLOWUP_CHOICE = Choice(
         # 중에 "저장해줘"라고 하면 질문(current_question)으로 잘못 분류돼 RAG가 "확인하기 어려워요"로
         # 답하던 버그를 고친다. NOTICE_QUERY_SYSTEM(LLM 파서)에는 SAVE·UNSAVE 예시가 이미 있었는데,
         # 보던 공지가 있을 때는 그 LLM까지 가지 않고 여기(Jev)에서 먼저 갈라져서 안 걸렸다.
-        "save_current": (  # C-02·W-02 의 「소식 저장」 버튼을 말로
+        "save_news": (  # C-02·W-02 의 「소식 저장」 버튼을 말로 [AI 수정] 261125 중복 선택지 하나로 (병합 때 save_current·save_news 두 벌)
             "보고 있던 그 공지·복지 소식을 나중에 다시 보도록 저장해 달라는 말. 저장·관심 등록·북마크는 모두 같은 뜻이다. 무엇을 묻는 말이 아니다. "
             "예: 저장해줘, 이거 저장해줘, 관심 등록해줘, 북마크해줘, 복지 저장해줘, 소식 저장해줘, 공지 저장해줘, "
             "이 소식 저장할래, 이 공지 저장해 둬, 소식 저장, 나중에 보게 담아 둬. "
             "이미 저장해 둔 소식을 보여 달라는 말(저장한 소식 보여줘, 저장된 공지 볼래)과 저장을 취소하는 말은 여기가 아니다."
         ),
-        "unsave_current": (  # 저장 취소
+        "unsave_news": (  # 저장 취소
             "보고 있던 그 공지·복지 소식의 저장(관심 등록·북마크)을 취소해 달라는 말. "
             "예: 저장 취소해줘, 관심 취소해줘, 관심 등록 취소해줘, 북마크 취소해줘, 북마크 빼줘, 관심 해제해줘, 저장 안 할래, 이거 저장한 거 지워줘."
-        ),
-        # [백엔드 추가] 261125 — SAVE·UNSAVE(저장·저장 취소)가 이 criteria에 없어서, 공지·복지를 보는
-        # 중에 "저장해줘"라고 하면 질문(current_question)으로 잘못 분류돼 RAG가 "확인하기 어려워요"로
-        # 답하던 버그를 고친다. NOTICE_QUERY_SYSTEM(LLM 파서)에는 SAVE·UNSAVE 예시가 이미 있었는데,
-        # 보던 공지가 있을 때는 그 LLM까지 가지 않고 여기(Jev)에서 먼저 갈라져서 안 걸렸다.
-        "save_news": (
-            "보고 있는 소식(공지·복지)을 저장·관심 등록·북마크해 달라는 말. "
-            "예: 저장해줘, 관심 등록해줘, 북마크해줘, 이 소식 저장할래, 공지 저장해줘, 복지 저장해줘."
-        ),
-        "unsave_news": (
-            "보고 있는 소식의 저장(관심 등록·북마크)을 취소·해제해 달라는 말. "
-            "예: 저장 취소해줘, 관심 취소해줘, 관심 등록 취소해줘, 북마크 취소해줘, 관심 해제해줘."
         ),
         "older_notice": (  # [AI 추가] 261011
             "보고 있던 공지보다 먼저(전에) 게시된 공지로 넘어가자는 말. 이미 본 공지를 다시 보자는 말이 아니다. "
@@ -302,8 +290,8 @@ NOTICE_FOLLOWUP_LABELS = {
     "current_notice": "보던 공지 다시 보기",
     "previous_notice": "예전에 본 공지 다시 보기",
     "current_question": "보던 공지에 대한 질문",
-    "save_current": "보던 공지 저장",  # [AI 추가] 261125
-    "unsave_current": "보던 공지 저장 취소",  # [AI 추가] 261125
+    "save_news": "보던 소식 저장",  # [AI 추가] 261125
+    "unsave_news": "보던 소식 저장 취소",  # [AI 추가] 261125
     "older_notice": "보던 공지보다 먼저 올라온 공지",
     "newer_notice": "보던 공지보다 나중에 올라온 공지",
     "other": "다른 공지 찾기 (GPT로 넘어감)",
@@ -326,9 +314,9 @@ def classify_current_followup(text: str, current_title: Optional[str]) -> Option
         return NoticeSearchQuery(intent="REFERENCE", previous=True)
     if answer.choice == "current_question":  # 현재 공지에 대한 질문
         return NoticeSearchQuery(intent="QUESTION")
-    if answer.choice == "save_current":  # 현재 공지 저장 [AI 추가] 261125
+    if answer.choice == "save_news":  # 현재 공지 저장 [AI 추가] 261125
         return NoticeSearchQuery(intent="SAVE")
-    if answer.choice == "unsave_current":  # 현재 공지 저장 취소 [AI 추가] 261125
+    if answer.choice == "unsave_news":  # 현재 공지 저장 취소 [AI 추가] 261125
         return NoticeSearchQuery(intent="UNSAVE")
     if answer.choice in ("older_notice", "newer_notice"):  # 이전/다음 공지. 방향은 Jev로, 개수("두 개 전")는 규칙 기반으로 판단 [AI 추가] 261011
         n = nav_count(fast_text(text)) or 1
