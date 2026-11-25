@@ -14,6 +14,9 @@
 //   /admin/market/visits/<id>/receipts  옛 수령 기록(09c) 주소 → 게시판으로 돌려보냄 (PM v3: 회신·수령 숨김, 코드는 그대로)
 //   /admin/market/visits/new            MB-05 방문 일정 만들기 (11/10 · 마트 담당자만)
 //   /admin/market/visits/<id>/edit      MB-06 방문 일정 고치기 · 방문 취소 (11/10 · 마트 담당자만)
+//   /admin/market/products              MP-01 상품 관리 목록 · 숨기기/되살리기 (11/25 · 마트 담당자·제작자)
+//   /admin/market/products/new          MP-02 상품 등록 (11/25)
+//   /admin/market/products/<id>/edit    MP-03 상품 고치기 (11/25)
 //   /admin/members (?village=)          회원 목록 (마을별 탭)
 //   /admin/members/new                  회원 등록
 //   /admin/members/<id>                 회원 상세 (?unlock=1 → 잠금 해제 팝업)
@@ -36,6 +39,12 @@ export function parseRoute(pathname = window.location.pathname, search = window.
     if (fourth === 'edit') return { name: 'marketVisitEdit', params: { visitId: third }, query };    // 11/10 MB-06
     if (fourth === 'receipts') return { name: 'marketReceipts', params: { visitId: third }, query };
     if (!fourth) return { name: 'marketVisit', params: { visitId: third }, query };
+  }
+  // 11/25 상품 관리 (BE 2badd32) — 방문 일정 만들기와 같은 권한
+  if (first === 'market' && second === 'products') {
+    if (!third) return { name: 'marketProducts', params: {}, query };                                   // MP-01
+    if (third === 'new' && !fourth) return { name: 'marketProductNew', params: {}, query };              // MP-02
+    if (fourth === 'edit') return { name: 'marketProductEdit', params: { productId: third }, query };     // MP-03
   }
   if (first === 'market' && !second) return { name: 'market', params: {}, query };
   // 11/03 PM v3: 방문 목록은 게시판 [목록으로]에서만 — 마트 메뉴는 게시판을 바로 연다
@@ -70,7 +79,8 @@ export function navigate(to, { replace = false, method } = {}) {
  * 여기에 없는 값(서버가 새로 추가한 메뉴)도 이름 그대로 흐리게 보여 준다.
  */
 export const MENU_DEFS = {
-  market_dashboard: { label: '마트', path: '/admin/market', routes: ['market', 'marketList', 'marketVisit', 'marketReceipts', 'marketVisitNew', 'marketVisitEdit'] },
+  market_dashboard: { label: '마트', path: '/admin/market', routes: ['market', 'marketList', 'marketVisit', 'marketReceipts', 'marketVisitNew', 'marketVisitEdit',
+    'marketProducts', 'marketProductNew', 'marketProductEdit'] },   // 11/25 상품 관리도 마트 메뉴 안
   members: { label: '회원', path: '/admin/members', routes: ['members', 'memberNew', 'memberDetail'] },
   info_change_requests: { label: '잠금 해제', path: '/admin/unlock-requests', routes: ['unlockRequests'] },
   accounts: { label: '권한 관리', path: '/admin/accounts', routes: ['accounts'] },   // 🆕 제작자 메뉴(백엔드 추가 후)
@@ -114,6 +124,8 @@ export function canOpenRoute(routeName, perms) {
   if (routeName === 'memberNew' && !perms?.actions?.includes('member_register')) return false;
   // 방문 일정 만들기·고치기는 market_visit_manage(마트 담당자·제작자)만 — 이장님은 보기만
   if (['marketVisitNew', 'marketVisitEdit'].includes(routeName) && !perms?.actions?.includes('market_visit_manage')) return false;
+  // 상품 관리(목록·등록·고치기)도 같은 권한 — 이장님은 마트 메뉴가 있어도 못 연다 (11/25)
+  if (['marketProducts', 'marketProductNew', 'marketProductEdit'].includes(routeName) && !perms?.actions?.includes('market_visit_manage')) return false;
   return true;
 }
 

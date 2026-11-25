@@ -691,3 +691,49 @@ button.adm-vf__radio { flex-direction: row; align-items: center; gap: 14px; }
 
 /* 11/21 수량·단위 나눔 — 규격은 품목 이름 옆에 작은 회색 글자(수량 칸은 「6팩」만) · Figma [시안 11/21] 3532:3627 */
 .adm-mb-spec { margin-left: 6px; font-size: 0.8em; font-weight: 400; color: #6b7278; }
+
+/* ═════════════════════════════════════════════════════════════════════════════
+ * 11/25 마트 상품 관리 — Figma [G4화면] ③줄 MP-01 목록 · MP-02 등록 · MP-03 고치기 (BE 2badd32)
+ *   adm-pf- 로 시작하는 것만 더한다. 입력 칸·미리보기 틀은 방문 일정(adm-vf-)을 그대로 쓴다.
+ * ═════════════════════════════════════════════════════════════════════════════ */
+/* 목록 표 */
+.adm-pf__table td { font-size: 15px; }
+.adm-pf__name { font-weight: 700; }
+.adm-pf__mart { display: block; font-size: 12px; color: var(--adm-muted); }   /* 제작자 계정: 어느 마트 상품인지 */
+.adm-pf__acts { white-space: nowrap; }
+.adm-pf__acts .adm-btn + .adm-btn { margin-left: 6px; }
+
+/* 칸 이름표 「꼭 써 주세요」 빨강 */
+.adm-vf__label-sub.adm-pf__must { color: var(--adm-red); font-weight: 700; }
+
+/* 고치기: 바뀐 칸 초록 테두리 + 아래 「전에는 ○○ 이었어요」 초록 글자 (Figma MP-03) */
+.adm-input.adm-pf__changed { border: 2px solid var(--adm-point); }
+.adm-vf__below.adm-pf__changed-help { color: var(--adm-point); }
+
+/* 분류 칩 6개 */
+.adm-pf__cats .adm-choice { padding: 9px 18px; font-size: 16px; font-weight: 700; }
+
+/* 규격 3칸 (용량 · 포장 · 개수) */
+.adm-pf__spec { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.adm-pf__spec-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.adm-pf__spec-label { font-size: 13px; font-weight: 700; color: #555; }
+
+/* 참고 가격 — 칸 오른쪽 안에 「원」 */
+.adm-pf__price { position: relative; display: block; }
+.adm-pf__price .adm-input { padding-right: 44px; width: 100%; }
+.adm-pf__won { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 17px; color: #555; pointer-events: none; }
+
+/* 오른쪽 키오스크 미리보기 — 고르기 목록 한 줄(이름 + 예상 가격) */
+.adm-pf__pv { background: #fff; border: 2px solid #cfd8d2; border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; }
+.adm-pf__pv strong { font-size: 26px; font-weight: 800; color: #222; word-break: keep-all; }
+.adm-pf__pv span { font-size: 20px; font-weight: 700; color: var(--adm-point); }
+.adm-pf__pv.is-off { background: #f4f5f6; border-style: dashed; }
+.adm-pf__pv.is-off span { font-size: 15px; color: var(--adm-muted); font-weight: 400; }
+
+/* 숨긴 상품 고치기 화면의 [이 상품 되살리기] — 취소 링크 모양에 초록 */
+.adm-vf__cancel.adm-pf__restore { color: var(--adm-point); }
+
+@media (max-width: 1100px) {
+  .adm-pf__spec { grid-template-columns: 1fr; }
+  .adm-pf__table { display: block; overflow-x: auto; }
+}
