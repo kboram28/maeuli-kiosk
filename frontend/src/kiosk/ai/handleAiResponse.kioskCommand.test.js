@@ -100,6 +100,18 @@ describe('AI 키오스크 조작 명령', () => {
     window.removeEventListener(PAGE_TURN, handler);
   });
 
+  // 왜(11/25 AI): 공지에서 잘못 들어온 말이면 NOTICE_UNCLEAR · screen null 로 온다 — 전에는 ASK_NOTICE_SELECTION 이라 C-01 로 이동했다
+  it('NOTICE_UNCLEAR 는 화면을 옮기지 않고 모르는 action 도 아니다', async () => {
+    const before = getScreenFromUrl();
+    expect(await handleAiResponse(
+      { action: 'NOTICE_UNCLEAR', screen: null, response: '제가 잘못 알아들었나 봐요. 어떤 소식이 필요하신지 다시 말씀해 주세요.' },
+      { fromAi: true },
+    )).toBe(null);
+    expect(getScreenFromUrl()).toBe(before); // 보던 화면(C-02·C-08 등) 그대로
+    expect(KNOWN_AI_ACTIONS).toContain('NOTICE_UNCLEAR');
+    expect(aiResponseNeedsLook({ action: 'NOTICE_UNCLEAR', screen: null })).toBe(false); // 조종 창 주황색 아님
+  });
+
   it('쪽 넘기기 세 이름은 모르는 action 이 아니다', () => {
     for (const action of ['NEXT_PAGE', 'PREV_PAGE', 'PAGE_EDGE']) {
       expect(KNOWN_AI_ACTIONS).toContain(action);
