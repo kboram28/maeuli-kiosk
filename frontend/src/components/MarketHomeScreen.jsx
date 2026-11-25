@@ -66,7 +66,7 @@ import {
   pageWindow,
 } from '../kiosk/market/marketLine';
 import { clearAiHandoff, readAiHandoff } from '../kiosk/ai/aiHandoff';
-import { AI_REPLY, BUSY, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, emit, on } from '../kiosk/events';
+import { AI_REPLY, BUSY, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, MARKET_CART_SYNC, emit, on } from '../kiosk/events';
 import { marketHistoryBack } from '../kioskBack';
 import { goToScreen } from '../screenFlow';
 import { useSpokenError, useSpokenLines } from '../kiosk/speech/announce';
@@ -990,6 +990,42 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       goIfMember(screen, marketGate ? { entry: 'market' } : undefined);
     }
   }, [member, mode, screen]);
+
+  useEffect(() => {
+    // 11/25 Back 시험: 말로 담은 물건을 물품 고르기(D-01) 「지금까지 고른 물건」 띠에 바로 보이게 한다.
+    // 왜: AI 는 서버 장바구니에 바로 담는데, D-01 은 처음 열 때만 서버 장바구니를 읽어 띠 숫자가 그대로였다.
+    //     reloadKey 로 화면 전체를 다시 읽으면 「무엇을 사실까요?」 안내를 다시 읽어 AI 답과 겹친다.
+    //     그래서 장바구니 하나만 다시 읽는다 (방문·상품 목록·쪽·고른 분류는 그대로).
+    if (mode !== 'catalog') return undefined;
+    let alive = true;
+    const sync = async () => {
+      if (!isMember()) return;
+      // 터치로 고른 수량을 아직 보내는 중이면 그게 끝난 뒤 읽는다 (보내기 전 숫자로 되돌아가지 않게)
+      await Promise.all(Object.values(qtyChainRef.current));
+      // 저장 여부 모름(다시 확인 팝업) 처리 중이면 그쪽이 서버와 맞춘다 — 여기서 덮지 않는다
+      if (!alive || unsureRef.current.size) return;
+      const visitId = readMarketCart().visitId || visit?.visit_id;
+      if (!visitId) return;
+      try {
+        const remote = await getMarketCart(visitId);
+        if (!alive) return;
+        const next = applyServerCart(readMarketCart(), remote);
+        // 왜: 서버 수량이 새 기준이다. 다음 터치 실패 때 이 수량으로 되돌린다.
+        savedQtyRef.current = { ...(next.qtys || {}) };
+        saveMarketCart(next);
+        setCart(next);
+      } catch (err) {
+        if (!alive || isSessionEnded(err)) return;
+        // 읽기 실패는 띠만 그대로다. 주문에는 영향이 없어 안내 창은 띄우지 않는다.
+        console.warn('말로 담은 뒤 장바구니를 다시 읽지 못했어요.', err);
+      }
+    };
+    const off = on(MARKET_CART_SYNC, () => { sync(); });
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [mode, visit]);
 
   useEffect(() => {
     // 이미 장바구니·신청내역인 채로 AI가 다시 열면 저장 없이 목록만 다시 읽는다.
