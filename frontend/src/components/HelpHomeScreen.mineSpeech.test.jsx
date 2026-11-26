@@ -47,7 +47,7 @@ vi.mock('../ensureSession', () => ({ ensureSession: async () => {} }));
 import HelpHomeScreen from './HelpHomeScreen';
 
 const GUIDE = '이 화면에서는 버튼을 눌러 이용해 주세요.';
-const INTRO = ['내 품앗이', '내가 모집한 일과 함께할 일을 봐요.'];
+const INTRO = ['내 품앗이예요.', '내가 모집한 일과 함께할 일을 봐요.'];
 let root;
 let host;
 
@@ -96,7 +96,7 @@ describe('내 품앗이(E-10) 읽어 주는 말', () => {
   it('함께할 일 탭을 누르면 그 탭 건수만 (이름·버튼 안내는 다시 안 읽음)', async () => {
     await render();
     await press('내가 함께할 일');
-    expect(spoken().at(-1)).toEqual(['내가 함께할 일, 2건이에요.', '신청 취소는 작업일 전날 저녁 6시까지예요.']);
+    expect(spoken().at(-1)).toEqual(['내가 함께할 일, 2건이에요.']); // 취소 마감 안내는 대기(11/26 PM)
   });
 
   it('쪽을 넘기면 「2쪽 중 2쪽이에요」, 앞 쪽으로 오면 「2쪽 중 1쪽이에요」', async () => {
