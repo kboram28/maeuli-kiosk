@@ -84,6 +84,39 @@ function auth(request, roles) {
   return { acc };
 }
 
+// ── 11/25 마트 상품 (관리자 상품 관리 MP-01~03) — 서버 응답 모양(규격 3칸은 글자) ─────────
+//   키오스크 목 상품(db.js products)과는 따로 둔다 — 키오스크 시험이 그쪽 숫자 규격에 기대고 있어서
+const martProducts = [
+  { product_id: 'mkp_veg01', mart_id: 'MART-001', product_name: '대파', category: '채소', spec_capacity: null, spec_package: null, spec_count: '1단', spec_note: null, price_hint: 2000, is_active: true, expected_price_as_of: at(0, '09:00:00') },
+  { product_id: 'mkp_fru01', mart_id: 'MART-001', product_name: '사과', category: '과일', spec_capacity: '1.5kg', spec_package: '봉지', spec_count: null, spec_note: '부사 5~6개', price_hint: 12000, is_active: true, expected_price_as_of: at(0, '09:00:00') },
+  { product_id: 'mkp_mea01', mart_id: 'MART-001', product_name: '돼지고기 앞다리', category: '고기', spec_capacity: '600g', spec_package: '팩', spec_count: null, spec_note: '찌개용', price_hint: 9800, is_active: true, expected_price_as_of: at(-5, '09:00:00') },
+  { product_id: 'mkp_dai01', mart_id: 'MART-001', product_name: '우유', category: '유제품', spec_capacity: '1000mL', spec_package: '팩', spec_count: null, spec_note: null, price_hint: 3000, is_active: true, expected_price_as_of: at(-5, '09:00:00') },
+  { product_id: 'mkp_dai02', mart_id: 'MART-001', product_name: '계란', category: '유제품', spec_capacity: '15구', spec_package: '판', spec_count: null, spec_note: null, price_hint: 7250, is_active: true, expected_price_as_of: at(-1, '09:00:00') },
+  { product_id: 'mkp_fis01', mart_id: 'MART-001', product_name: '고등어', category: '생선', spec_capacity: null, spec_package: '손', spec_count: '2마리', spec_note: '손질함', price_hint: 6000, is_active: true, expected_price_as_of: at(-7, '09:00:00') },
+  { product_id: 'mkp_etc01', mart_id: 'MART-001', product_name: '두부', category: '그 밖에', spec_capacity: '300g', spec_package: '모', spec_count: '1모', spec_note: '국산콩', price_hint: 2500, is_active: true, expected_price_as_of: at(0, '19:00:00') },
+  // 가격 없음 — 키오스크가 안 보여 주는 상품(목록 상태 「가격 없음」 확인용)
+  { product_id: 'mkp_etc02', mart_id: 'MART-001', product_name: '무릎 파스', category: '그 밖에', spec_capacity: null, spec_package: '통', spec_count: '1통', spec_note: null, price_hint: null, is_active: true, expected_price_as_of: null },
+  // 숨긴 상품 — [되살리기] 확인용
+  { product_id: 'mkp_etc03', mart_id: 'MART-001', product_name: '화장지', category: '그 밖에', spec_capacity: '30m', spec_package: '롤', spec_count: '24롤', spec_note: null, price_hint: 18900, is_active: false, expected_price_as_of: at(-10, '09:00:00') },
+  // 다른 마트 — 마트 담당자(mart)에게는 안 보이고 제작자(dev)에게만 보임
+  { product_id: 'mkp_m2_01', mart_id: 'MART-002', product_name: '생수', category: '그 밖에', spec_capacity: '2L', spec_package: '병', spec_count: '6병', spec_note: null, price_hint: 4500, is_active: true, expected_price_as_of: at(-2, '09:00:00') },
+];
+/** 서버 ProductAdminOut 모양 그대로 */
+const productOut = (p) => ({ product_id: p.product_id, mart_id: p.mart_id, product_name: p.product_name, category: p.category,
+  spec_capacity: p.spec_capacity, spec_package: p.spec_package, spec_count: p.spec_count, spec_note: p.spec_note,
+  price_hint: p.price_hint, is_active: p.is_active, expected_price_as_of: p.expected_price_as_of });
+/** 서버 Field 제한과 같은 검사 — 어기면 422 (등록은 상품명 필수) */
+function productBodyError(b, isCreate) {
+  const len = (v) => [...String(v ?? '')].length;
+  const errs = [];
+  if (isCreate && !String(b.product_name ?? '').length) errs.push({ field: 'product_name', reason: 'min_length' });
+  if (b.product_name != null && (len(b.product_name) < 1 || len(b.product_name) > 200)) errs.push({ field: 'product_name', reason: 'length' });
+  for (const k of ['spec_capacity', 'spec_package', 'spec_count']) if (len(b[k]) > 60) errs.push({ field: k, reason: 'max_length' });
+  if (len(b.spec_note) > 200) errs.push({ field: 'spec_note', reason: 'max_length' });
+  if (b.price_hint != null && !(Number.isInteger(b.price_hint) && b.price_hint >= 0)) errs.push({ field: 'price_hint', reason: 'ge_0' });
+  return errs.length ? fail(422, 'VALIDATION_FAILED', null, errs) : null;
+}
+
 // ── 회원 ─────────────────────────────────────────────────────────────────────
 let seq = 0;
 const mk = (name, vid, birth, gender, extra = {}) => {
@@ -523,6 +556,49 @@ export const adminHandlers = [
     return HttpResponse.json({ visits: list.map((v) => ({ visit_id: v.visit_id, visit_date: v.visit_date, mart_name: v.mart_name,
       status: visitStatus(v), requested_item_count: visitItems(v.visit_id).length,
       arrival_time_text: v.arrival_time_text ?? null, pickup_place: v.pickup_place ?? null, order_deadline_at: v.order_deadline_at })) });
+  }),
+
+  // ── 11/25 마트 상품 관리 (서버 market_admin.py admin_market_products · create_product · update_product 와 같은 규칙) ──
+  //   MART_STAFF = 자기 마트만 · DEVELOPER = 모든 마트(등록은 mart_id 필수) · 숨기기는 is_active=false (삭제 없음)
+  http.get(`${A}/market/products`, ({ request }) => {
+    const { acc, err } = auth(request, ['MART_STAFF', 'DEVELOPER']); if (err) return err;
+    const withHidden = new URL(request.url).searchParams.get('include_inactive') === 'true';
+    const list = martProducts
+      .filter((p) => acc.role === 'DEVELOPER' || p.mart_id === acc.mart_id)
+      .filter((p) => withHidden || p.is_active);
+    return HttpResponse.json({ products: list.map(productOut) });
+  }),
+
+  http.post(`${A}/market/products`, async ({ request }) => {
+    const { acc, err } = auth(request, ['MART_STAFF', 'DEVELOPER']); if (err) return err;
+    const b = await request.json();
+    // 마트 정하기: 마트 담당자는 자기 마트(다른 마트를 보내면 403) · 제작자는 mart_id 필수
+    let martId = b.mart_id ?? null;
+    if (acc.role === 'DEVELOPER') { if (!martId) return fail(422, 'VALIDATION_FAILED', null, [{ field: 'mart_id', reason: 'required_for_developer' }]); }
+    else { if (martId && martId !== acc.mart_id) return fail(403, 'PERMISSION_DENIED'); martId = acc.mart_id; }
+    const bad = productBodyError(b, true); if (bad) return bad;
+    const p = { product_id: `mkp_${Math.random().toString(16).slice(2, 14)}`, mart_id: martId, product_name: b.product_name,
+      category: b.category || '그 밖에', spec_capacity: b.spec_capacity ?? null, spec_package: b.spec_package ?? null,
+      spec_count: b.spec_count ?? null, spec_note: b.spec_note ?? null, price_hint: b.price_hint ?? null, is_active: true,
+      expected_price_as_of: b.price_hint != null ? at(0, '20:00:00') : null };
+    martProducts.push(p);
+    return HttpResponse.json(productOut(p));
+  }),
+
+  http.patch(`${A}/market/products/:id`, async ({ request, params }) => {
+    const { acc, err } = auth(request, ['MART_STAFF', 'DEVELOPER']); if (err) return err;
+    const p = martProducts.find((x) => x.product_id === params.id);
+    if (!p) return fail(404, 'RESOURCE_NOT_FOUND', ['찾는 상품이 없어요.']);
+    if (acc.role !== 'DEVELOPER' && acc.mart_id !== p.mart_id) return fail(403, 'PERMISSION_DENIED');
+    const b = await request.json();
+    const bad = productBodyError(b, false); if (bad) return bad;
+    // 상품명·분류는 null 이면 안 바꿈 · 규격·메모·가격은 보낸 칸이면 null 도 그대로(지움) — 서버 model_fields_set 과 같음
+    if (b.product_name != null) p.product_name = b.product_name;
+    if (b.category != null) p.category = b.category;
+    for (const k of ['spec_capacity', 'spec_package', 'spec_count', 'spec_note']) if (k in b) p[k] = b[k];
+    if ('price_hint' in b) { p.price_hint = b.price_hint; p.expected_price_as_of = b.price_hint != null ? at(0, '20:00:00') : null; }
+    if (b.is_active != null) p.is_active = b.is_active;
+    return HttpResponse.json(productOut(p));
   }),
 
   // API-MKT-10 주민별 수령 목록 (pickup_label · items · summary)

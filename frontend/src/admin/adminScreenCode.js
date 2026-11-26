@@ -26,6 +26,9 @@ const ROUTE_TO_CODE = {
   marketReceipts: 'MB-01',     // 옛 수령 기록 주소 → 게시판으로 돌려보냄
   marketVisitNew: 'MB-05',
   marketVisitEdit: 'MB-06',
+  marketProducts: 'MP-01',      // 11/25 상품 관리 목록 (숨기기 확인 MP-01c 는 같은 주소 안 팝업)
+  marketProductNew: 'MP-02',
+  marketProductEdit: 'MP-03',
   helpList: 'VH-01',
   helpDetail: 'VH-02',
   notFound: 'ADM-11',

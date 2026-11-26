@@ -111,6 +111,7 @@ export const KNOWN_AI_ACTIONS = [
   // 공동구매 — 목록·접수
   'OPEN_MARKET_PRODUCT_LIST',
   'OPEN_MARKET_VISIT_LIST',
+  'MARKET_DELIVERY_DATE', // 「지금 주문하면 언제 받아?」 — 받는 날·마감 한 문장, screen null 이라 화면 그대로 (11/25 AI 회신)
   'MARKET_REQUEST_SUBMITTED',
   'market_order_missing_info', // 수량·물건을 되묻는 중 (첫마디 「우유 사고 싶어」 포함)
   'MARKET_ORDER_KEPT_IN_CART',

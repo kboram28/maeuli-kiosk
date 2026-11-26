@@ -5782,3 +5782,17 @@ button {
   font-weight: var(--fw-regular);
   line-height: 1.35;
 }
+
+/* 11/25 길게 누르기: 버튼을 꾹 눌러도 글자 선택·길게 누르기 메뉴가 뜨지 않게 한다
+   (메뉴·선택이 뜨면 브라우저가 누름을 취소해 버튼이 안 눌림) — longPressRelease.js 와 한 짝
+   touch-action: none — 꾹 누르는 동안 손가락이 조금 밀리면 브라우저가 「화면 끌기」로 보고
+   누름을 취소(pointercancel)해 버린다(11/25 터치 모니터 시험 photo-vcard 카드 1.2초에 취소됨).
+   키오스크는 스크롤을 쓰지 않으므로 버튼 위에서는 끌기를 꺼 둔다. */
+button,
+[role="button"],
+[data-long-release] {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
