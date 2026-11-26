@@ -70,7 +70,8 @@ class AppState(TypedDict, total=False):
 
     # 방문 장터
     market_visit_list: list[dict]
-
+    searched_product_ids: Optional[list[str]]  # [AI 추가] 261125 이번 턴에 검색으로 추려 읽어 준 장터 상품 product_id (번호 순서). 매 턴 비운다
+    
     # 장터 구매
     market_order_phase: Optional[str]  # 구매 과정에서 지금 어느 단계인지
     market_product_list: list[dict]  # 번호를 붙여 보여준 상품 목록 (혹은 검색으로 추린 목록) [AI 추가] 260929
@@ -96,7 +97,6 @@ class AppState(TypedDict, total=False):
     pumasi_intent: str  # PUMASI_CANCEL, PUMASI_LIST, PUMASI_APPLY, PUMASI_REQUEST
 
     # 품앗이 지원
-    searched_product_ids: Optional[list[str]]  # [AI 추가] 261125 (FE 반영 전까지 주석) 이번 턴에 검색으로 추려 읽어 준 장터 상품 product_id (번호 순서). 매 턴 비운다
     searched_help_ids: Optional[list[str]]  # [AI 추가] 261120 이번 턴에 추려 읽어 준 품앗이 지원 후보 help_request_id (번호 순서). 응답 searched_help_ids 로 나가 E-06 이 그 모집만 보여 준다. 매 턴 비운다
     pumasi_help_request_list: list[dict]  # 지원 가능한 품앗이 (지원할 품앗이를 번호로 고를 때 씀)
     pumasi_last_list: list[dict]  # 직전에 보여준 일반 품앗이 목록/검색 결과 ("나도 참여할게", "2번 할게" 가 가리키는 대상) [AI 추가] 261012
