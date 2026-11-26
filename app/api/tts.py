@@ -129,10 +129,12 @@ def _log_tts_timing(text: str, *, cache_hit: bool, total_ms: float, cache_ms: fl
     
     # total = 캐시 조회 + (미적중이면) TTS 서버 왕복 + 캐시 저장. roundtrip = 백엔드 → TTS 서버 → 응답. synth = TTS 서버 안의 순수 합성.
     sec = lambda ms: f"{ms / 1000:.2f}s" if isinstance(ms, (int, float)) else "-"
+    # [백엔드 수정] 261126 PM 확정: 운영(AI_TURN_LOG=false)에서는 AI 답변 원문 일부(text[:20])가 로그에 남지 않도록 제어
+    snippet = text[:20] if settings.ai_turn_log else "-"
     timing_logger.info(
         f"[tts timing] ({SOURCE}) cache=%s total=%s cache_lookup=%.0fms roundtrip=%s synth=%s device=%s audio=%s len=%d%s | %s",
         "hit" if cache_hit else "miss", sec(total_ms), cache_ms, sec(roundtrip_ms), sec(synth_ms), device or "-",
-        sec(audio_ms), len(text), f" error={error}" if error else "", text[:20],
+        sec(audio_ms), len(text), f" error={error}" if error else "", snippet,
     )
 
 

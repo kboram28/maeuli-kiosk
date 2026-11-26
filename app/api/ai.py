@@ -569,15 +569,17 @@ async def chat(
     from fastapi.concurrency import run_in_threadpool
 
     # [AI 추가] 261021 사용자가 보낸 말(입력·음성 인식 결과)을 docker 로그에서 바로 확인
-    print(
-        f"[user message] : {SOURCE}",
-        {
-            "session_id": state["session_id"] if state else None,
-            "is_member": member,
-            "message": data.message,
-        },
-        flush=True,
-    )
+    # [백엔드 수정] 261126 PM 확정: 운영(AI_TURN_LOG=false)에서는 발화 원문이 로그에 남지 않도록 플래그로 제어
+    if settings.ai_turn_log:
+        print(
+            f"[user message] : {SOURCE}",
+            {
+                "session_id": state["session_id"] if state else None,
+                "is_member": member,
+                "message": data.message,
+            },
+            flush=True,
+        )
 
     t_graph = time.perf_counter()  # [AI 추가] 261006
     want_trace = data.debug_trace and settings.ai_debug_trace  # [AI 추가] 261012
@@ -822,6 +824,7 @@ async def chat(
             error = error or "TTS 합성 실패"  # [AI 추가] 261021
 
     # [AI 추가] 261021 [user message] 에 대한 최종 답과 라우팅 결과를 docker 로그에서 바로 확인
+    # [백엔드 수정] 261126 PM 확정: 운영(AI_TURN_LOG=false)에서는 AI 답변 원문이 로그에 남지 않도록 플래그로 제어
     print(
         f"[ai answer] : {SOURCE}",
         {
@@ -831,7 +834,7 @@ async def chat(
             "action": action,
             "screen": screen,
             "should_end": should_end,
-            "response": response_text,
+            "response": response_text if settings.ai_turn_log else f"<{len(response_text)}자>",
         },
         flush=True,
     )

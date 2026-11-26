@@ -91,16 +91,18 @@ async def create_transcript(audio: UploadFile = File(...),
     # [백엔드 추가] 261023 — STT 서버(server_clova.py)가 CLOVA 응답에서 꺼내 주는 신뢰도(0~1).
     confidence = data.get("confidence")
     # [AI 추가] 261021 음성 인식이 알아들은 말을 docker 로그에서 바로 확인
-    print(
-        f"[stt text] ({SOURCE})",
-        {
-            "session_id": state["session_id"],
-            "text": text,
-            "duration_sec": duration_sec,
-            "confidence": confidence,
-        },
-        flush=True,
-    )
+    # [백엔드 수정] 261126 PM 확정: 운영(AI_TURN_LOG=false)에서는 발화 원문이 로그에 남지 않도록 플래그로 제어
+    if settings.ai_turn_log:
+        print(
+            f"[stt text] ({SOURCE})",
+            {
+                "session_id": state["session_id"],
+                "text": text,
+                "duration_sec": duration_sec,
+                "confidence": confidence,
+            },
+            flush=True,
+        )
     # [AI 수정] 261102 신뢰도가 낮아도 글자가 있으면 422 로 버리지 않고 확인이 필요하다고 표시해 돌려준다.
     # 예전(명세 1.6, 팀 결정 261023)에는 여기서 422 로 다시 말해 달라고 했지만, 신뢰도만으로는 맞는 문장과 틀린 문장을 가를 수 없어(맞게 적힌 문장이 0.1 대로 거절, 틀린 문장이 0.5 이상으로 통과) 화면의 확인창에서 사용자가 판단하게 한다.
     # 빈 음성은 위에서 그대로 422 로 다시 말해 달라고 한다. 확인 전에는 AI 를 부르지 않으므로 후기 접수·저장도 일어나지 않는다.
