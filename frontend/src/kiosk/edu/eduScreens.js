@@ -9,7 +9,6 @@
 //   remember  : true 면 지금 화면을 「돌아갈 화면」으로 적어 두고 간다(상품 팝업·결제 팝업을 열 때)
 //   cart      : 'add' 면 장바구니에 담긴 것으로, 'clear' 면 비운 것으로 바꾼다
 //   needCart  : true 면 장바구니가 비었을 때 가지 않고 「먼저 메뉴를 골라 주세요」 안내만 띄운다
-//   check     : 체크칸 이름 — 누를 때마다 ✓ 표시를 켜고 끈다(동명카츠 소스 추가)
 //   key       : 전화번호 숫자판 글쇠(메가커피 스탬프 적립)
 //   label     : 로그에 남길 버튼 이름
 
@@ -19,79 +18,7 @@ export function eduImage(kind, index) {
   return `${base}kiosk-edu/${kind}/${String(index).padStart(2, '0')}.webp`;
 }
 
-// ───────────────────────── 동명카츠 (Figma 동명카츠 키오스크 · 15장) ─────────────────────────
-// 0 홈 · 1 오늘의 할인 상품 · 3 대표 메뉴 · 4 돈카츠 정식 · 5 돈카츠 · 6 동명 덮밥   (위쪽 분류 1묶음)
-// 2 별미 메뉴 · 7 사이드 · 8 소스 · 9 음료                                          (위쪽 분류 2묶음, [>] 로 넘김)
-// 10 메뉴 상세(등심도시락) · 11 카드 결제 · 12 간편 결제 고르기 · 13 바코드 · 14 결제 완료
-const DM_TABS_A = [1, 3, 4, 5, 6];
-const DM_TABS_B = [2, 7, 8, 9];
-const DM_CELLS = {"1": [0, 1, 2], "2": [0, 1, 2, 3, 4], "3": [0, 1, 2, 3, 4, 5], "4": [0, 1, 2, 3, 4, 5, 6, 7], "5": [0, 1, 2, 3, 4, 5, 6], "6": [0, 1, 2], "7": [0, 1, 2, 3, 4, 5, 6, 7], "8": [0, 1, 2, 3, 4, 5], "9": [0, 1, 2, 3, 4, 5]};
-
-function dmCellBox(cell) {
-  // 메뉴 칸: 4칸 × 2줄. 첫 줄 y 391, 둘째 줄 y 759
-  return [25 + 262 * (cell % 4), cell < 4 ? 391 : 759, 246, 352];
-}
-
-function dmListScreen(index) {
-  const tabs = DM_TABS_A.includes(index) ? DM_TABS_A : DM_TABS_B;
-  const spots = [
-    { b: [691, 41, 353, 103], to: 0, cart: 'clear', label: 'HOME' },
-    // 분류 칸 5개(x 89부터 180.8씩)
-    ...tabs.map((to, i) => ({ b: [Math.round(89 + 180.8 * i), 197, 181, 113], to, label: `분류 ${i + 1}` })),
-    // [<] [>] — 1묶음 ↔ 2묶음
-    { b: [0, 198, 62, 112], to: 1, label: '분류 앞으로' },
-    { b: [1018, 198, 62, 112], to: 2, label: '분류 뒤로' },
-    // 메뉴를 누르면 상세(등심도시락) 팝업. 원본에 상세 화면이 한 장뿐이라 어느 메뉴든 같은 팝업이 뜬다
-    ...(DM_CELLS[index] || []).map((cell) => ({ b: dmCellBox(cell), to: 10, remember: true, label: '메뉴 고르기' })),
-    { b: [622, 1732, 181, 148], to: 11, remember: true, needCart: true, label: '카드 결제' },
-    { b: [863, 1732, 181, 148], to: 12, remember: true, needCart: true, label: '간편 결제' },
-  ];
-  return spots;
-}
-
-const DM_CLOSE = { b: [966, 404, 76, 76], to: 'back', label: '닫기' };
-
-export const DONGMYEONG = {
-  title: '동명카츠',
-  count: 15,
-  start: 0,
-  // 장바구니에 담았을 때 원본 그림 위에 덮어 쓸 글자 (주문목록·금액)
-  cart: { name: '등심 도시락', qty: '1개', price: '10,900원' },
-  screens: {
-    0: [
-      { b: [48, 1659, 431, 232], to: 1, label: '매장' },
-      { b: [601, 1659, 431, 232], to: 1, label: '포장' },
-    ],
-    ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => [i, dmListScreen(i)])),
-    10: [
-      DM_CLOSE,
-      // 소스 추가 체크칸 5줄 — 누르면 ✓ 표시만 바뀐다
-      ...[922, 986, 1051, 1114, 1184].map((y, i) => ({ b: [90, y - 14, 560, 60], check: `sauce${i}`, label: '소스 추가' })),
-      { b: [444, 1480, 216, 89], to: 'back', cart: 'add', label: '주문 담기' },
-    ],
-    11: [
-      DM_CLOSE,
-      { b: [203, 755, 698, 586], to: 14, label: '카드 넣기' },
-      { b: [444, 1480, 216, 89], to: 14, label: '승인 요청' },
-    ],
-    12: [
-      DM_CLOSE,
-      { b: [98, 638, 234, 195], to: 13, label: '카카오페이' },
-      { b: [435, 638, 234, 195], to: 13, label: '네이버페이' },
-      { b: [770, 638, 234, 195], to: 13, label: '페이코' },
-    ],
-    13: [
-      DM_CLOSE,
-      { b: [138, 671, 805, 725], to: 14, label: '바코드 대기' },
-      { b: [444, 1480, 216, 89], to: 14, label: '승인 요청' },
-    ],
-    14: [
-      { b: [966, 404, 76, 76], to: 0, cart: 'clear', label: '닫기' },
-      { b: [42, 1425, 498, 174], to: 0, cart: 'clear', label: '영수증 미출력' },
-      { b: [540, 1425, 498, 174], to: 0, cart: 'clear', label: '영수증 출력' },
-    ],
-  },
-};
+// 동명카츠(K-02)는 11/27부터 그림 방식이 아니라 실제 동작 화면(components/DongmyeongKiosk.jsx)으로 바뀌어 여기서 뺐다.
 
 // ───────────────────────── 메가커피 (Figma 메가커피 키오스크 · 60장) ─────────────────────────
 // 0 시작 대기 · 1~49 메뉴 목록(대분류 8 × 소분류 × 쪽) · 50 주문 상세 · 51·52 음료 옵션(52는 아래로 내린 모습)
@@ -198,8 +125,8 @@ export const MEGACOFFEE = {
 
 /** 장바구니 줄을 덮어 그리는 화면인지 — 목록 화면에서만 */
 export function isEduListScreen(kind, index) {
-  if (kind === 'dongmyeong') return index >= 1 && index <= 9;
-  return Boolean(MC_LIST[index]);
+  // 11/27: 동명카츠는 DongmyeongKiosk.jsx 로 옮겨 메가커피만 남았다
+  return kind === 'megacoffee' && Boolean(MC_LIST[index]);
 }
 
-export const EDU_KINDS = { dongmyeong: DONGMYEONG, megacoffee: MEGACOFFEE };
+export const EDU_KINDS = { megacoffee: MEGACOFFEE };

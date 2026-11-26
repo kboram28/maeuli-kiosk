@@ -11,7 +11,7 @@
 .screen-K-01 .photo-vrow--two { top: 640px; height: 634px; }
 .screen-K-01 .photo-vcard { height: 634px; }
 
-/* ── K-02 · K-03 연습 화면: 원본 그림을 그대로 보여 준다(우리 규칙 적용 안 함) ── */
+/* ── K-02 · K-03 연습 화면 틀(K-02 는 틀·아래 띠만 같이 씀): 원본 그림을 그대로 보여 준다(우리 규칙 적용 안 함) ── */
 .edu-practice {
   position: absolute;
   inset: 0;
@@ -61,42 +61,7 @@
   pointer-events: none;
 }
 
-/* 동명카츠: 주문목록(빈 안내 문장 자리) · 금액 0원 자리 */
-.edu-dm-list {
-  left: 36px;
-  top: 1608px;
-  width: 500px;
-  height: 100px;
-  justify-content: space-between;
-  padding: 0 12px;
-  background: #fff;
-  color: #111;
-  font-size: 30px;
-  font-weight: 700;
-}
-.edu-dm-sum {
-  left: 860px;
-  top: 1522px;
-  width: 170px;
-  height: 66px;
-  justify-content: flex-end;
-  background: #fff;
-  color: #111;
-  font-size: 36px;
-  font-weight: 800;
-}
-.edu-check {
-  position: absolute;
-  left: 96px;
-  width: 44px;
-  height: 44px;
-  color: #e24a12;
-  font-size: 44px;
-  font-weight: 900;
-  line-height: 44px;
-  text-align: center;
-  pointer-events: none;
-}
+/* 동명카츠 덮어쓰기 칸(.edu-dm-*)·✓(.edu-check)는 11/27 DongmyeongKiosk 로 옮기며 뺐다 → styles/dongmyeongKiosk.css */
 
 /* 메가커피: 주문 목록 첫 줄 · 선택한 상품 수 · 결제하기 금액 · 스탬프 번호 */
 .edu-mc-list {

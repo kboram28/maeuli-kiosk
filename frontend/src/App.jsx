@@ -19,7 +19,8 @@ import MyInfoScreen from './components/MyInfoScreen';
 import HomeMenuScreen from './components/HomeMenuScreen';
 import MyVillageScreen from './components/MyVillageScreen';
 import KioskEduMenuScreen from './components/KioskEduMenuScreen'; // K-01 키오스크 교육 (11/25)
-import KioskPracticeScreen from './components/KioskPracticeScreen'; // K-02·K-03 키오스크 연습 (11/25)
+import KioskPracticeScreen from './components/KioskPracticeScreen'; // K-03 메가커피 키오스크 연습 (11/25)
+import DongmyeongKiosk from './components/DongmyeongKiosk'; // K-02 동명카츠 키오스크 연습 — 11/27 실제 동작 화면으로 교체
 import MarketHubScreen from './components/MarketHubScreen'; // D-00 공동구매 첫 화면 (RUN009)
 import NoticeListScreen from './components/NoticeListScreen';
 import NoticeDetailScreen from './components/NoticeDetailScreen';
@@ -224,7 +225,7 @@ const SCREENS = {
   'A-10': A10Screen,
   // 11/25 편의기능 > 키오스크 교육. 연습 화면은 원본 Figma 그림 그대로라 글씨 크게를 넘기지 않는다
   'K-01': (props) => <KioskEduMenuScreen {...props} />,
-  'K-02': () => <KioskPracticeScreen kind="dongmyeong" screen="K-02" />,
+  'K-02': () => <DongmyeongKiosk screen="K-02" />, // 11/27: 메뉴마다 제 상세가 뜨게(예전엔 등심도시락만)
   'K-03': () => <KioskPracticeScreen kind="megacoffee" screen="K-03" />,
   'A-11': (props) => <SignupScreen {...props} step={1} />,
   'A-12': (props) => <SignupScreen {...props} step={2} />,

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { EDU_KINDS, eduImage, isEduListScreen } from '../kiosk/edu/eduScreens';
 
-// K-02 동명카츠 · K-03 메가커피 키오스크 연습 화면 (편의기능 > 키오스크 교육) — 11/25 동동 지시
+// K-03 메가커피 키오스크 연습 화면 (편의기능 > 키오스크 교육) — 11/25 동동 지시
+// 11/27 보람 수정: K-02 동명카츠는 그림 방식에서 실제 동작 화면(DongmyeongKiosk.jsx)으로 옮겨 여기서 뺐다
 // 왜: 교육용 화면은 우리 규칙을 따르지 않고 팀원 친구가 만든 Figma 그림을 그대로 보여 준다.
 //     그림 위에 투명한 누름 칸을 올려, 실제 키오스크처럼 눌러 가며 주문·결제를 연습하게 한다.
 //     아래 띠(우리 화면)에는 [처음부터] [연습 끝내기] 만 둔다 — 원본 그림을 가리지 않으려고 그림을 조금 줄였다.
@@ -26,7 +27,6 @@ export default function KioskPracticeScreen({ kind, screen }) {
   const [index, setIndex] = useState(data.start); // 지금 보이는 원본 화면 번호
   const [back, setBack] = useState(null); // 팝업을 닫으면 돌아갈 화면
   const [cart, setCart] = useState(false); // 장바구니에 담았는지
-  const [checks, setChecks] = useState({}); // 동명카츠 소스 추가 ✓
   const [phone, setPhone] = useState(''); // 메가커피 스탬프 적립 번호(010 뒤 8자리)
   const [hint, setHint] = useState(false);
   const [flash, setFlash] = useState(null); // 방금 누른 칸 — 눌렸다는 표시를 잠깐 보여 준다
@@ -48,7 +48,6 @@ export default function KioskPracticeScreen({ kind, screen }) {
 
   const resetAll = () => {
     setCart(false);
-    setChecks({});
     setPhone('');
     setBack(null);
   };
@@ -62,10 +61,6 @@ export default function KioskPracticeScreen({ kind, screen }) {
     setFlash(i);
     window.setTimeout(() => setFlash(null), 200);
 
-    if (spot.check) {
-      setChecks((prev) => ({ ...prev, [spot.check]: !prev[spot.check] }));
-      return;
-    }
     if (spot.key) {
       setPhone((prev) => {
         if (spot.key === '←') return prev.slice(0, -1);
@@ -128,16 +123,6 @@ export default function KioskPracticeScreen({ kind, screen }) {
         <img className="edu-shot" src={eduImage(kind, index)} alt={`${data.title} 키오스크 연습 화면`} draggable={false} />
 
         {/* 장바구니에 담은 뒤: 원본 그림의 빈 주문목록·0원 자리를 덮어 쓴다 */}
-        {showCart && kind === 'dongmyeong' ? (
-          <>
-            <div className="edu-cover edu-dm-list">
-              <span>{data.cart.name}</span>
-              <span>{data.cart.qty}</span>
-              <span>{data.cart.price}</span>
-            </div>
-            <div className="edu-cover edu-dm-sum">{data.cart.price}</div>
-          </>
-        ) : null}
         {showCart && kind === 'megacoffee' ? (
           <>
             <div className="edu-cover edu-mc-list">
@@ -150,13 +135,6 @@ export default function KioskPracticeScreen({ kind, screen }) {
             <div className="edu-cover edu-mc-sum">{data.cart.price}</div>
           </>
         ) : null}
-
-        {/* 동명카츠 소스 추가 ✓ (상세 팝업 10) */}
-        {index === 10 && kind === 'dongmyeong'
-          ? [922, 986, 1051, 1114, 1184].map((y, i) => (checks[`sauce${i}`]
-            ? <span key={y} className="edu-check" style={{ top: y - 6 }}>✓</span>
-            : null))
-          : null}
 
         {/* 메가커피 스탬프 적립 번호 (55) */}
         {index === 55 && kind === 'megacoffee' ? (
