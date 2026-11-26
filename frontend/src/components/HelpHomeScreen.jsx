@@ -19,6 +19,7 @@ import { BUTTON_ONLY_LINE } from '../kiosk/ai/keywordConfig';
 import { useEntryGuide, useSpokenLines } from '../kiosk/speech/announce';
 import { isSaveUnknown, recheckSave } from '../kiosk/saveFailure';
 import { setMineReportOpen } from '../kiosk/help/mineBack';
+import { mineSpokenLines } from '../kiosk/help/mineSpeech';
 import usePressFeedback from '../usePressFeedback';
 import { PinIcon, StatusPopup } from './HelpTogetherScreen';
 import { pageWindow } from '../kiosk/market/marketLine';
@@ -292,8 +293,7 @@ function MineScreen({ fontSizeMode, onToggleFontSize }) {
     title: detailItem.item.task || '',
     referenceDate: detailItem.item.work_date || '',
   } : null), [detailItem]);
-  const popupUp = Boolean(confirmItem || errorKind || failed || saveFail || reportAsk || detailItem);
-  useSpokenLines(!popupUp, [], { entry });
+  // 왜(11/26): 아래 탭·쪽 안내로 바꿈 — 예전엔 들어올 때 버튼 안내 한 줄만 읽었다
   // 다시 보낼 때 처음 보낸 취소를 그대로 쓴다.
   const pendingRef = useRef(null);
   const [reportItem, setReportItem] = useState(null);
@@ -317,11 +317,13 @@ function MineScreen({ fontSizeMode, onToggleFontSize }) {
     };
   }, [reportItem, detailItem]);
   const [ready, setReady] = useState(false);
+  // 왜(11/26): 방금 바뀐 것이 탭인지 쪽인지 — 탭이면 탭 건수, 쪽이면 「3쪽 중 2쪽이에요」만 읽는다
+  const [speakWhat, setSpeakWhat] = useState('tab');
 
   useEffect(() => {
     const onTab = (event) => {
       const detail = event.detail || {};
-      if (detail.tab === 'recruit' || detail.tab === 'together') setTab(detail.tab);
+      if (detail.tab === 'recruit' || detail.tab === 'together') { setTab(detail.tab); setSpeakWhat('tab'); }
       if (Object.prototype.hasOwnProperty.call(detail, 'openReport')) setReportAsk({ id: detail.openReport });
     };
     window.addEventListener('kiosk-help-tab', onTab);
@@ -458,6 +460,28 @@ function MineScreen({ fontSizeMode, onToggleFontSize }) {
   const view = pageWindow(rows, minePage, pageSize);
   const pageRows = view.items;
 
+  // 11/26 내 품앗이 읽어 주는 말 — 화면 이름·설명(처음 한 번) → 탭 건수 → 버튼 안내(처음 한 번, entry)
+  // 왜: 버튼으로만 쓰는 화면이라 무엇이 있는지 소리로 알려 준다. 카드 내용은 옆 사람이 들을 수 있어 개수만(동동 결정)
+  const reportCount = recruit.filter((item) => {
+    const card = recruitView(item);
+    return card.go && card.kind === 'report';
+  }).length;
+  // 왜: 탭·쪽이 바뀔 때만 새로 만든다. 취소 뒤 목록을 다시 받아 건수가 바뀌어도 다시 읽지 않는다
+  //     (「신청을 취소했어요」 소리를 끊지 않게). 다음에 탭을 누르면 새 건수로 읽는다
+  const mineLines = useMemo(() => (ready && !failed ? mineSpokenLines({
+    tab,
+    count: rows.length,
+    reportCount,
+    page: view.page,
+    pageCount: view.count,
+    what: speakWhat,
+    intro: !entry.done, // 들어와 처음 안내를 아직 못 읽었으면 화면 이름·설명을 앞에 붙임
+  }) : []), [ready, failed, tab, view.page, speakWhat]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 왜: 결과 알리기 전체 화면이 떠 있으면 그 화면 멘트가 먼저 — 목록 안내는 닫힌 뒤 읽는다.
+  //     상세·취소 확인 팝업은 넣지 않는다 — 넣으면 팝업을 닫을 때마다 건수를 다시 읽는다(팝업 소리가 알아서 앞선다)
+  //     목록을 받기 전(ready 전)에 켜면 버튼 안내만 먼저 읽혀 버린다 → 목록을 받은 뒤 한 번에 읽는다. 불러오기 실패면 실패 멘트가 따로 읽는다
+  useSpokenLines(ready && !failed && !reportItem && !reportAsk, mineLines, { entry });
+
   // 결과 알리기·고치기는 내 품앗이 목록 대신 전체 화면으로 연다 (Figma ⑦ S-18-R 큰글씨)
   if (reportItem) {
     return (
@@ -484,7 +508,9 @@ function MineScreen({ fontSizeMode, onToggleFontSize }) {
     );
   }
 
-  const switchTab = (next) => { setTab(next); setMinePage(0); setCancelDone(null); setDetailItem(null); };
+  const switchTab = (next) => { setTab(next); setMinePage(0); setCancelDone(null); setDetailItem(null); setSpeakWhat('tab'); };
+  // 왜(11/26): 쪽을 넘기면 「3쪽 중 2쪽이에요」를 읽는다
+  const turnPage = (next) => { setMinePage(next); setSpeakWhat('page'); };
 
   return (
     <NoticeShell
@@ -610,9 +636,9 @@ function MineScreen({ fontSizeMode, onToggleFontSize }) {
           </AccessibleText>
         )}
         <div className="tg-actions mine-pager">
-          <HelpPress className="tg-btn is-light" label="◀ 앞 쪽" disabled={view.page <= 0} onActivate={() => setMinePage(view.page - 1)} />
+          <HelpPress className="tg-btn is-light" label="◀ 앞 쪽" disabled={view.page <= 0} onActivate={() => turnPage(view.page - 1)} />
           <AccessibleText className="mine-page">{`${view.page + 1} / ${Math.max(1, view.count)}쪽`}</AccessibleText>
-          <HelpPress className="tg-btn is-light" label="다음 쪽 ▶" disabled={view.page >= view.count - 1} onActivate={() => setMinePage(view.page + 1)} />
+          <HelpPress className="tg-btn is-light" label="다음 쪽 ▶" disabled={view.page >= view.count - 1} onActivate={() => turnPage(view.page + 1)} />
         </div>
       </section>
     </NoticeShell>
