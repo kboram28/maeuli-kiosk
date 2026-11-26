@@ -19,6 +19,17 @@ describe('이동 명령 알아듣기', () => {
     }
   });
 
+  // 왜(11/26 얼굴 로그인 A-04): 「홈 화면 보여줘」가 AI 로 가서 A-04 에서 멈췄다
+  it('「보여줘·열어줘」로 끝나는 처음 화면 말도 처음으로 간다', () => {
+    for (const said of ['홈 화면 보여줘', '홈 화면 보여 주세요', '처음 화면 보여줘', '메인 화면 열어 줘', '첫 화면 보여줘요']) {
+      expect(matchVoiceNav(said, 'A-04'), said).toBe('home');
+    }
+    // 화면 이름이 아닌 말은 그대로 AI 로 간다
+    for (const said of ['공지 보여줘', '장바구니 보여줘', '품앗이 열어 줘']) {
+      expect(matchVoiceNav(said, 'A-04'), said).toBe(null);
+    }
+  });
+
   it('다른 일이 섞인 말은 AI 로 넘긴다', () => {
     for (const said of ['뒤로 세 번', '처음으로 돌아가서 우유 주문해 줘', '이전 공지', '앞으로 2칸', '우유 두 개', '그만하자', '', '   ']) {
       expect(matchVoiceNav(said, 'E-02'), said).toBe(null);

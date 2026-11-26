@@ -383,7 +383,11 @@ async function handleHeard(blob, my, heard = {}) {
     return;
   }
   // 왜: false 로 끄면 확인창 없이 예전처럼 말하자마자 실행한다
-  if (!KEYWORD_CONFIRM_ON) {
+  // 왜(11/26 얼굴 로그인 A-04): 잠긴 화면(KEYWORD_LOCKED_SCREENS)은 키워드창을 펼치지 않고, 말 대답도 막는다(confirmMicBlocked).
+  //     그런데도 확인창 흐름으로 보내면 보이지 않는 [맞아요]를 영원히 기다려 「처리 중 → 대기 중」에서 멈췄다.
+  //     A-04 선 멘트(「말씀하시면 바로 도와드릴게요」) 뒤 「홈 화면 보여줘」가 이렇게 멈춘 경우다.
+  //     잠긴 화면은 확인창 없이 바로 AI 에 보낸다 — 말풍선을 안 띄우니 개인정보 규칙(10/29)도 그대로다.
+  if (!KEYWORD_CONFIRM_ON || KEYWORD_LOCKED_SCREENS.includes(getScreenFromUrl())) {
     cancelListening();
     let result = null;
     try {
