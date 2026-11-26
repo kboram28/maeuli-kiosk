@@ -29,7 +29,16 @@ quantity 는 사용자가 말한 수량 그대로 쓴다. 장바구니 수량과
 수량을 몇 개"로" 바꾸거나 줄이라고 최종 수량을 정해 주면 set_total=true 로 한다.
 - "계란 3개로 바꿔줘" -> {"product": "계란", "quantity": 3, "set_total": true}
 - "생수는 1묶음만 할게" -> {"product": "생수", "quantity": 1, "set_total": true}
-- "두부 빼줘", "두부는 안 살래", "두부는 빼자", "두부 빼는 게 좋겠다" -> {"product": "두부", "remove": true}
+장바구니에 담긴 상품을 몇 개 빼거나 줄이라고 하면 뺄 수량을 remove_quantity 에 넣는다. quantity 는 비운다.
+더할 때와 같이 말한 수량 그대로 쓰고, 장바구니 수량에서 빼서 계산하지 않는다.
+- 장바구니에 신라면 2개가 있을 때 "신라면 한 개 빼줘" -> {"product": "신라면", "remove_quantity": 1}
+- "계란 한 판 줄여줘", "우유 하나 덜어줘" -> {"product": "계란", "remove_quantity": 1}, {"product": "우유", "remove_quantity": 1}
+"N개로" 는 남길 수량이고, "N개" 는 뺄 수량이다.
+- "신라면 1개로 줄여줘" -> {"product": "신라면", "quantity": 1, "set_total": true}
+- "신라면 1개 줄여줘" -> {"product": "신라면", "remove_quantity": 1}
+수량 없이 빼 달라고 하거나, 전부 빼 달라고 하거나, 0개로 해 달라고 하면 0개로 맞추는 것이다.
+- "두부 빼줘", "두부 전부 빼줘", "두부 다 빼줘", "두부는 안 살래", "두부는 빼자", "두부 빼는 게 좋겠다", "두부 0개로 해줘"
+  -> {"product": "두부", "quantity": 0, "set_total": true}
 
 사용자가 번호("2번 두 개", "첫 번째 거")로 말하면
 번호를 붙여 보여준 상품에서 그 번호의 상품 이름을 product 로 쓴다.
@@ -50,7 +59,7 @@ missing_product_quantity 에 들은 수량을 그대로 넣는다 ("한 묶음",
 ("주문할게", "이대로 주문해줘", "담은 거 주문 확정해줘", "다 골랐어 주문해", "이걸로 할게")
 items 는 비우고 wants_confirm=true 로 한다.
 상품 이름을 함께 말하면 ("생수 한 묶음 주문해줘") 주문 확정이 아니라 담기이므로 items 에 넣고 wants_confirm=false 로 한다.
-"""  # [AI 수정] 261028
+"""  # [AI 수정] 261028 [AI 수정] 261126 빼기도 더하기와 같이 수량으로 (remove -> remove_quantity)
 
 # "라면 있어?", "세제 종류만 보여줘", "생활용품만" 처럼 말하면 상품 목록을 추려서 보여준다.
 MARKET_PRODUCT_FILTER_SYSTEM = """

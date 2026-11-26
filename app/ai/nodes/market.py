@@ -391,8 +391,10 @@ def route_after_market(state: AppState):  # MARKET_PURCHASE, MARKET_VISIT, MARKE
 class MarketOrderItem(BaseModel):  # 주문 정보 추출 모델
     product: str
     quantity: Optional[int] = None  # 사용자가 말한 수량 (이미 담긴 상품이면 set_total 이 아닐 때 그만큼 더한다) [AI 수정] 261028
-    remove: bool = False  # True: 장바구니에서 빼 달라는 말 ("두부 빼줘") [AI 추가] 260929
-    set_total: bool = False  # True: 최종 수량을 정해 주는 말 ("3개로 바꿔줘", "1개로 줄여줘") [AI 추가] 261028
+    # [AI 수정] 261126 remove(bool) -> remove_quantity: 빼는 말도 더하는 말과 같이 수량으로 받는다 ("한 개 빼줘" -> 1)
+    # 수량 없이 "빼줘"·"전부 빼줘"는 0개로 맞추는 말이라 quantity=0, set_total=true 로 받는다
+    remove_quantity: Optional[int] = None  # 장바구니에서 이만큼 뺀다 (장바구니 수량에서 빼는 계산은 코드가 한다)
+    set_total: bool = False  # True: 최종 수량을 정해 주는 말 ("3개로 바꿔줘", "1개로 줄여줘", "0개로 해줘") [AI 추가] 261028
 
 class MarketOrderInfo(BaseModel):
     items: list[MarketOrderItem] = Field(default_factory=list)
@@ -438,9 +440,29 @@ def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem], prod
         name = product["product_name"]
         line = next((l for l in cart_lines if l["product_id"] == product["product_id"]), None)
         pending = [p for p in pending if p["product"] != name]
+        current = (line["quantity"] or 0) if line else 0  # [AI 추가] 261126 지금 장바구니 수량
 
-        # 빼 달라는 말이거나 0개로 줄이면 장바구니에서 뺀다
-        if item.remove or item.quantity == 0:
+        # [AI 수정] 261126 목표 수량을 정한다: 빼기(기존 - n) / 맞추기(n, 0개로 포함) / 더하기(기존 + n)
+        if item.remove_quantity:  # 「한 개 빼줘」「2개 줄여줘」
+            if line is None:
+                problems.append(f"{_with_topic(name)} 장바구니에 없어요.")
+                continue
+            quantity = current - item.remove_quantity
+
+        # 수량을 말하지 않았으면 담지 않고 물어본다 (이미 담긴 상품은 그대로 둔다)
+        elif item.quantity is None:
+            if line is None:
+                pending.append({"product": name, "quantity": None})
+            continue
+
+        elif item.set_total:  # 「5개로 해줘」「0개로 해줘」「빼줘」(= 0개로)
+            quantity = item.quantity
+
+        else:  # [AI 수정] 261028 「하나 더」「3개 늘려줘」: 그만큼 더한다 (새 상품이면 current 가 0 이라 그 수량을 담는다)
+            quantity = current + item.quantity
+
+        # [AI 수정] 261126 0개 이하가 되면 장바구니에서 뺀다 (「0개로 해줘」「빼줘」, 담긴 것보다 많이 빼기). 장바구니에 없으면 할 일 없음
+        if quantity <= 0:
             if line:
                 result = delete_market_cart_item(line["cart_item_id"], state.get("session_token"))
                 if result.get("success") is False:
@@ -449,22 +471,14 @@ def apply_to_market_cart(state: AppState, extracted: list[MarketOrderItem], prod
                     removed_from_cart.append(name)  # [AI 추가] 261123
             continue
 
-        # 수량을 말하지 않았으면 담지 않고 물어본다 (이미 담긴 상품은 그대로 둔다)
-        if item.quantity is None:
-            if line is None:
-                pending.append({"product": name, "quantity": None})
-            continue
-
         if line:
-            # [AI 수정] 261028 이미 담긴 상품을 다시 말하면 그만큼 더한다 ("3개로 바꿔줘" 처럼 최종 수량을 정하면 그 수량)
-            quantity = item.quantity if item.set_total else (line["quantity"] or 0) + item.quantity
             result = update_market_cart_item(line["cart_item_id"], quantity, state.get("session_token"))
         else:
             result = save_market_cart_item(
                 member_id=state.get("member_id"),
                 visit_id=state.get("visit_id"),
                 product=product,
-                quantity=item.quantity,
+                quantity=quantity,  # [AI 수정] 261126 item.quantity -> quantity
                 session_token=state.get("session_token"),
             )
 
