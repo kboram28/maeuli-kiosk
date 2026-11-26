@@ -230,7 +230,9 @@ export default function SignupScreen({ step, fontSizeMode, onToggleFontSize }) {
       });
       const home = applyRegistered(res, current.name);
       clearSignupDraft();
-      goToScreen(home ? 'A-05' : 'A-02');
+      // 왜(11/26): 가입하면 홈으로 바로 가서 얼굴 등록 제안(A-04)·동의(A-07)를 못 봤다(BE 팀원 제보).
+      // 번호(PIN)로 만든 계정이고 얼굴 미등록이라, A-04 에서 제안 카드가 뜬다. 등록 안 하면 선 멘트 → 홈.
+      goToScreen(home ? 'A-04' : 'A-02');
     } catch (err) {
       const where = signupErrorScreen(err);
       // 시연 계정 전용 — 음성 시험 뒤 지움. 같은 이름·생년월일은 가입 대신 로그인한다.
