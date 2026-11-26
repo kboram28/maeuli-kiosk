@@ -3,8 +3,9 @@
 //     탭·쪽을 바꿔도 소리가 없었다. 내 정보(A-09)처럼 화면 이름·설명·탭별 건수·쪽을 읽어 준다.
 // 왜(개인정보): 카드 내용(할 일·날짜·장소)은 옆 사람이 들을 수 있어 읽지 않고 개수만 읽는다(11/26 동동 결정).
 
-// 화면 머리글과 같은 문장(NoticeShell title·guide). 처음 들어와서 한 번만 앞에 붙인다
-export const MINE_INTRO_LINES = ['내 품앗이', '내가 모집한 일과 함께할 일을 봐요.'];
+// 처음 들어와서 한 번만 앞에 붙이는 화면 이름·설명
+// 왜(11/26 PM 확정 보완): 「내 품앗이」 한 단어만 읽으면 문장이 끊겨 들려 「내 품앗이예요.」로 읽는다
+export const MINE_INTRO_LINES = ['내 품앗이예요.', '내가 모집한 일과 함께할 일을 봐요.'];
 
 // 0건 문장은 화면 글자(mine-empty)와 같게 — 읽는 문장은 보이는 문장과 같게 하는 규칙
 export const MINE_EMPTY_LINES = {
@@ -12,7 +13,9 @@ export const MINE_EMPTY_LINES = {
   together: '아직 함께할 품앗이가 없어요.',
 };
 
-// 함께할 일 탭 아래 안내(mine-note)와 같은 문장
+// 함께할 일 탭 아래 안내(mine-note)와 같은 문장 — 지금은 읽지 않는다(대기)
+// 왜(11/26 PM 확정 보완): 서버는 모집마다 저장된 apply_deadline_at 으로 취소를 막고, 마감 시각은 설정값(help.apply_deadline_hour)이라
+//     「전날 저녁 6시」 고정 문장이 실제 마감과 다를 수 있다. Back 기준 확인 뒤 다시 넣는다
 export const MINE_TOGETHER_NOTE = '신청 취소는 작업일 전날 저녁 6시까지예요.';
 
 /**
@@ -39,7 +42,7 @@ export function mineSpokenLines({ tab, count, reportCount = 0, page = 0, pageCou
     return lines;
   }
   if (tab === 'together') {
-    lines.push(`내가 함께할 일, ${count}건이에요.`, MINE_TOGETHER_NOTE);
+    lines.push(`내가 함께할 일, ${count}건이에요.`); // 취소 마감 안내(MINE_TOGETHER_NOTE)는 대기 — 위 주석
     return lines;
   }
   lines.push(`내가 모집한 일, ${count}건이에요.`);
