@@ -11,17 +11,17 @@
 .screen-K-01 .photo-vrow--two { top: 640px; height: 634px; }
 .screen-K-01 .photo-vcard { height: 634px; }
 
-/* ── K-02 · K-03 연습 화면 틀(K-02 는 틀·아래 띠만 같이 씀): 원본 그림을 그대로 보여 준다(우리 규칙 적용 안 함) ── */
+/* ── K-02 · K-03 연습 화면 틀·아래 띠 (11/27 두 화면 모두 실제 동작 화면 — 우리 규칙 적용 안 함) ── */
 .edu-practice {
   position: absolute;
   inset: 0;
   overflow: hidden;
   background: #1d2b2e; /* 그림을 줄여서 생긴 양옆 여백 */
-  touch-action: none; /* 왜: 51↔52 밀기 동작을 브라우저 스크롤이 가로채지 않게 */
+  touch-action: none; /* 왜: 화면 끌기로 누름이 취소되지 않게(목록 칸만 따로 pan-y) */
   user-select: none;
 }
 
-/* 원본 1080×1920 그대로 그리고, 아래 띠 자리만큼 줄인다(transform 은 컴포넌트에서) */
+/* 1080×1920 그대로 그리고, 아래 띠 자리만큼 줄인다(transform 은 컴포넌트에서) */
 .edu-stage {
   position: absolute;
   top: 0;
@@ -31,111 +31,8 @@
   background: #fff;
 }
 
-.edu-shot {
-  display: block;
-  width: 1080px;
-  height: 1920px;
-  pointer-events: none;
-}
-
-/* 누름 칸 — 평소엔 안 보이고, 누른 순간만 노랗게 비친다(눌렸다는 것을 알려 주려고) */
-.edu-spot {
-  position: absolute;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.edu-spot.is-flash {
-  background: rgba(255, 213, 0, 0.28);
-  outline: 6px solid rgba(255, 170, 0, 0.75);
-  border-radius: 12px;
-}
-
-/* 장바구니를 담은 뒤 덮어 쓰는 칸들 — 원본 그림의 빈 자리와 같은 바탕색 */
-.edu-cover {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  pointer-events: none;
-}
-
-/* 동명카츠 덮어쓰기 칸(.edu-dm-*)·✓(.edu-check)는 11/27 DongmyeongKiosk 로 옮기며 뺐다 → styles/dongmyeongKiosk.css */
-
-/* 메가커피: 주문 목록 첫 줄 · 선택한 상품 수 · 결제하기 금액 · 스탬프 번호 */
-.edu-mc-list {
-  left: 26px;
-  top: 1610px;
-  width: 670px;
-  height: 80px;
-  gap: 12px;
-  background: #fff;
-  color: #2a2013;
-  font-size: 26px;
-}
-.edu-mc-x {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: #2a2013;
-  color: #ffdc4a;
-  font-size: 22px;
-}
-.edu-mc-name { flex: 1; color: #a3420d; font-weight: 500; }
-.edu-mc-qty { width: 130px; text-align: center; }
-.edu-mc-price { width: 140px; text-align: right; font-weight: 500; }
-.edu-mc-count {
-  left: 950px;
-  top: 1612px;
-  width: 70px;
-  height: 56px;
-  justify-content: flex-end;
-  background: #fff9ed;
-  color: #a3420d;
-  font-size: 30px;
-  font-weight: 800;
-}
-.edu-mc-sum {
-  left: 832px;
-  top: 1764px;
-  width: 180px;
-  height: 52px;
-  background: #28201a;
-  color: #ffdc4a;
-  font-size: 30px;
-  font-weight: 800;
-}
-.edu-mc-phone {
-  left: 204px;
-  top: 412px;
-  width: 672px;
-  height: 106px;
-  justify-content: center;
-  background: #fffaf0;
-  color: #2a2013;
-  font-size: 62px;
-  font-weight: 700;
-}
-
-/* 「먼저 메뉴를 골라 주세요」 — 장바구니가 빈 채로 결제를 누를 때 */
-.edu-hint {
-  position: absolute;
-  left: 140px;
-  top: 820px;
-  width: 800px;
-  padding: 48px 32px;
-  border-radius: 32px;
-  background: rgba(20, 20, 20, 0.86);
-  color: #fff;
-  font-size: 52px;
-  font-weight: 700;
-  text-align: center;
-  pointer-events: none;
-}
+/* 그림 위 누름 칸(.edu-spot)·덮어쓰기 칸(.edu-cover·.edu-mc-*)·안내(.edu-hint)는 11/27 두 연습 화면을 실제 동작 화면으로 바꾸며 뺐다
+   → styles/dongmyeongKiosk.css · styles/megaCoffeeKiosk.css */
 
 /* 아래 띠 — 연습에서 나가는 길(우리 화면 색) */
 .edu-band {

@@ -2,6 +2,7 @@
 @import './styles/photo.css';
 @import './styles/kioskEdu.css'; /* 11/25 편의기능 > 키오스크 교육 */
 @import './styles/dongmyeongKiosk.css'; /* 11/27 K-02 동명카츠 실제 동작 화면 */
+@import './styles/megaCoffeeKiosk.css'; /* 11/27 K-03 메가커피 실제 동작 화면 */
 
 /* 글꼴: Figma 지정 'Noto Sans KR' — public/fonts/noto-sans-kr (index.html에서 로드)
    행간은 --lh-text 한 곳에서 관리 (1.45 → 1.55) */

@@ -8,7 +8,7 @@ import { CATEGORIES, DM_IMAGES, MENU_DESC, OPTION_GROUPS, STORE_NAME, dmImage } 
 // 교육용 화면이라 우리 키오스크 규칙(큰 글씨 등)은 따르지 않는다(11/25 결정). 아래 띠([처음부터][연습 끝내기])만 우리 화면.
 
 const DESIGN_H = 1920;
-const BAND_H = 160; // 아래 띠 높이 (KioskPracticeScreen 과 같게)
+const BAND_H = 160; // 아래 띠 높이 (MegaCoffeeKiosk 와 같게)
 const SCALE = (DESIGN_H - BAND_H) / DESIGN_H;
 const LEFT = Math.round((1080 - 1080 * SCALE) / 2);
 

@@ -1,0 +1,361 @@
+/* ═══ K-03 메가커피 키오스크 연습 — 11/27 보람 수정 (프론트 담당 허가: 편의기능 한정) ═══
+   Figma 메가커피 화면(1080 × 1920)의 자리·색을 따라 실제로 동작하는 화면으로 만들었다.
+   왜 mc- 이름: 우리 앱 스타일과 겹치지 않게 */
+.mc-kiosk {
+  --mc-bg: #fff8ee;
+  --mc-ink: #2a2013;
+  --mc-brown: #5b3b34;
+  --mc-accent: #a3420d;
+  --mc-yellow: #ffe14a;
+  --mc-orange: #f5b335;
+  --mc-line: #eadfcd;
+  overflow: hidden;
+  background: var(--mc-bg) !important;
+  color: var(--mc-ink);
+  font-family: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.mc-kiosk *, .mc-kiosk *::before, .mc-kiosk *::after { box-sizing: border-box; }
+.mc-kiosk h1, .mc-kiosk h2, .mc-kiosk h3, .mc-kiosk h4, .mc-kiosk p, .mc-kiosk ul, .mc-kiosk ol, .mc-kiosk li { margin: 0; padding: 0; }
+.mc-kiosk ul, .mc-kiosk ol { list-style: none; }
+.mc-kiosk button {
+  margin: 0; padding: 0; border: none; border-radius: 0; background: none; box-shadow: none;
+  color: inherit; font: inherit; cursor: pointer;
+}
+.mc-kiosk button:active { filter: brightness(0.92); }
+.mc-kiosk img { display: block; }
+
+.mc-screen { position: absolute; inset: 0; }
+
+/* ---------- 시작 대기 ---------- */
+.mc-kiosk .mc-start { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+.mc-start img { width: 100%; height: 100%; object-fit: cover; }
+
+/* ---------- 머리 ---------- */
+.mc-kiosk .mc-btn-first,
+.mc-kiosk .mc-btn-lang {
+  position: absolute; top: 23px; height: 80px; border-radius: 14px;
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  background: var(--mc-brown); color: var(--mc-yellow); font-size: 28px; font-weight: 800;
+}
+.mc-kiosk .mc-btn-first { left: 16px; width: 178px; }
+.mc-kiosk .mc-btn-lang { left: 836px; width: 228px; }
+.mc-btn-first svg, .mc-btn-lang svg { width: 32px; height: 32px; }
+.mc-title { position: absolute; left: 260px; top: 26px; width: 560px; text-align: center; font-size: 52px; font-weight: 500; line-height: 72px; }
+
+/* ---------- 대분류 · 소분류 ---------- */
+.mc-mains {
+  position: absolute; left: 16px; top: 130px; width: 1048px; height: 70px;
+  background: var(--mc-yellow); border-radius: 10px;
+}
+.mc-kiosk .mc-main {
+  position: absolute; top: 8px; width: 122px; height: 54px; border-radius: 8px;
+  font-size: 27px; font-weight: 700; color: var(--mc-ink);
+}
+.mc-main:nth-child(1) { left: 8px; } .mc-main:nth-child(2) { left: 138px; } .mc-main:nth-child(3) { left: 268px; }
+.mc-main:nth-child(4) { left: 398px; } .mc-main:nth-child(5) { left: 528px; } .mc-main:nth-child(6) { left: 658px; }
+.mc-main:nth-child(7) { left: 788px; } .mc-main:nth-child(8) { left: 918px; }
+.mc-kiosk .mc-main.is-active { background: var(--mc-ink); color: var(--mc-yellow); }
+.mc-subs { position: absolute; left: 0; top: 216px; width: 1080px; height: 46px; }
+.mc-subs::before { content: ""; position: absolute; left: 16px; right: 16px; top: -4px; bottom: -4px; background: #fdf0d6; border-radius: 8px; }
+.mc-kiosk .mc-sub { position: absolute; top: 0; height: 46px; border-radius: 8px; font-size: 25px; color: #3c2f22; }
+.mc-kiosk .mc-sub.is-active { background: #f9c66b; font-weight: 800; }
+
+/* ---------- 상품 4 x 2 ---------- */
+.mc-grid { position: absolute; left: 16px; top: 290px; width: 1048px; height: 938px; }
+.mc-kiosk .mc-card {
+  position: absolute; width: 250px; height: 443px;
+  background: #fff; border: 2px solid #f0e6d6; border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; padding: 8px 6px 0;
+}
+.mc-card:nth-child(1) { left: 0; top: 0; } .mc-card:nth-child(2) { left: 266px; top: 0; }
+.mc-card:nth-child(3) { left: 532px; top: 0; } .mc-card:nth-child(4) { left: 798px; top: 0; }
+.mc-card:nth-child(5) { left: 0; top: 495px; } .mc-card:nth-child(6) { left: 266px; top: 495px; }
+.mc-card:nth-child(7) { left: 532px; top: 495px; } .mc-card:nth-child(8) { left: 798px; top: 495px; }
+.mc-card-img { position: relative; width: 238px; height: 270px; flex: none; }
+.mc-card-img img { width: 100%; height: 100%; object-fit: contain; }
+.mc-card.is-sold .mc-card-img img { opacity: 0.55; }
+.mc-soldout {
+  position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%);
+  padding: 6px 22px; border-radius: 10px; background: #3a2c22; color: #fff; font-size: 22px; font-weight: 700; white-space: nowrap;
+}
+.mc-card-orig { margin-top: 18px; color: #6b6158; font-size: 22px; line-height: 1; }
+.mc-card-name {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  padding: 10px 4px 0; font-size: 25px; font-weight: 700; line-height: 1.2; white-space: pre-line; text-align: center;
+}
+.mc-card-price { height: 64px; display: flex; align-items: center; color: var(--mc-accent); font-size: 30px; font-weight: 800; }
+.mc-empty { position: absolute; left: 0; right: 0; top: 380px; text-align: center; font-size: 36px; color: #8a7a68; }
+
+/* ---------- 쪽 넘기기 ---------- */
+.mc-kiosk .mc-pager {
+  position: absolute; top: 1280px; width: 162px; height: 68px; border-radius: 12px;
+  background: var(--mc-ink); color: #fff; font-size: 28px; font-weight: 700;
+}
+.mc-kiosk .mc-pager--prev { left: 16px; }
+.mc-kiosk .mc-pager--next { left: 902px; }
+.mc-dots { position: absolute; left: 300px; top: 1308px; width: 480px; display: flex; justify-content: center; gap: 22px; }
+.mc-dots span { width: 52px; height: 10px; border-radius: 5px; background: #cfc6b8; }
+.mc-dots span.is-on { background: var(--mc-orange); }
+
+/* ---------- 아래 장바구니 ---------- */
+.mc-kiosk .mc-btn-cartview {
+  position: absolute; left: 40px; top: 1442px; width: 188px; height: 43px; border-radius: 6px;
+  background: var(--mc-ink); color: #fff; font-size: 24px; font-weight: 700;
+}
+.mc-cart-head {
+  position: absolute; left: 16px; top: 1544px; width: 690px; height: 56px;
+  display: grid; grid-template-columns: 1fr 160px 150px; align-items: center;
+  border-bottom: 2px solid var(--mc-line); font-size: 24px; font-weight: 700; text-align: center;
+}
+.mc-cart-list {
+  position: absolute; left: 16px; top: 1604px; width: 690px; height: 290px;
+  background: #fff; overflow-y: auto; touch-action: pan-y; scrollbar-width: none;
+}
+.mc-cart-list::-webkit-scrollbar { display: none; }
+.mc-cart-list li {
+  display: grid; grid-template-columns: 44px 1fr 160px 120px; align-items: center; gap: 6px;
+  min-height: 72px; padding: 8px 10px; border-bottom: 1px solid #f1e8da; font-size: 23px;
+}
+.mc-kiosk .mc-cart-del {
+  width: 36px; height: 36px; border-radius: 50%; background: var(--mc-ink); color: var(--mc-yellow); font-size: 18px; font-weight: 800;
+}
+.mc-cart-name { color: var(--mc-accent); font-weight: 600; line-height: 1.2; }
+.mc-cart-name small { display: block; color: #8a7a68; font-size: 18px; font-weight: 400; }
+.mc-cart-qty { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.mc-kiosk .mc-cart-qty button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #3a2c22; font-size: 22px; font-weight: 800; line-height: 1; }
+.mc-cart-qty b { min-width: 48px; text-align: center; font-weight: 500; }
+.mc-cart-price { text-align: right; }
+
+.mc-remain { position: absolute; left: 726px; top: 1452px; width: 180px; height: 110px; }
+.mc-remain-label { position: absolute; left: 0; top: 0; font-size: 26px; }
+.mc-remain-sec { position: absolute; left: 0; top: 36px; color: var(--mc-accent); font-size: 64px; font-weight: 600; line-height: 1; }
+.mc-remain-unit { position: absolute; left: 116px; top: 66px; font-size: 26px; font-weight: 700; }
+.mc-kiosk .mc-btn-clear {
+  position: absolute; left: 917px; top: 1450px; width: 110px; height: 110px; border-radius: 50%;
+  background: #b4521c; color: #fff; font-size: 24px; font-weight: 800; line-height: 1.2;
+}
+.mc-count {
+  position: absolute; left: 726px; top: 1596px; width: 304px; height: 80px;
+  border-top: 2px solid var(--mc-line); display: flex; align-items: center; justify-content: space-between; padding: 0 16px;
+  font-size: 24px;
+}
+.mc-count b { color: var(--mc-accent); font-size: 32px; }
+.mc-kiosk .mc-btn-pay {
+  position: absolute; left: 726px; top: 1738px; width: 304px; height: 158px; border-radius: 12px;
+  background: #28201a; color: #fff; display: flex; align-items: center; justify-content: center; gap: 26px;
+  font-size: 32px; font-weight: 800; text-align: left;
+}
+.mc-btn-pay svg { width: 50px; height: 50px; color: var(--mc-yellow); }
+.mc-btn-pay span { display: flex; flex-direction: column; line-height: 1.3; }
+.mc-btn-pay b { color: var(--mc-yellow); }
+
+/* ---------- 장바구니 조회 (주문 상세) ---------- */
+.mc-od-title { position: absolute; left: 44px; top: 146px; font-size: 52px; font-weight: 800; }
+.mc-od-sub { position: absolute; left: 44px; top: 214px; font-size: 26px; color: #4a3d30; }
+.mc-od-remain { position: absolute; right: 44px; top: 166px; font-size: 27px; color: #4a3d30; }
+.mc-od-box {
+  position: absolute; left: 16px; top: 292px; width: 1048px; height: 1160px;
+  background: #fff; border-radius: 16px; padding: 0 28px;
+}
+.mc-od-boxhead {
+  display: flex; justify-content: space-between; align-items: center; height: 92px;
+  border-bottom: 2px solid #eee; font-size: 34px;
+}
+.mc-od-boxhead .accent { color: var(--mc-accent); }
+.mc-od-row {
+  display: grid; grid-template-columns: 1fr 140px 200px; align-items: center;
+  padding: 22px 0; border-bottom: 1px solid #f2ece2; font-size: 30px;
+}
+.mc-od-row > span:nth-child(2) { text-align: center; }
+.mc-od-row > span:nth-child(3) { text-align: right; }
+.mc-od-row b { font-size: 32px; }
+.mc-od-row small { display: block; margin-top: 8px; color: #6b6158; font-size: 24px; }
+.mc-od-row--head { padding: 18px 0; font-size: 24px; color: #4a3d30; border-bottom: 2px solid #eee; }
+.mc-od-rows { height: 900px; overflow-y: auto; touch-action: pan-y; scrollbar-width: none; }
+.mc-od-rows::-webkit-scrollbar { display: none; }
+.mc-od-empty { padding: 80px 0; text-align: center; font-size: 32px; color: #8a7a68; }
+.mc-od-pay {
+  position: absolute; left: 16px; top: 1480px; width: 1048px; height: 416px;
+  background: #fff; border-radius: 16px; padding: 22px 28px;
+}
+.mc-od-paytitle { display: block; padding-bottom: 20px; border-bottom: 2px solid #eee; font-size: 34px; }
+.mc-od-line { display: flex; justify-content: space-between; margin-top: 22px; font-size: 27px; color: #4a3d30; }
+.mc-od-line--total { margin-top: 10px; align-items: center; color: var(--mc-ink); }
+.mc-od-line--total b:first-child { font-size: 32px; }
+.mc-od-line--total b:last-child { color: var(--mc-accent); font-size: 60px; }
+.mc-kiosk .mc-od-back,
+.mc-kiosk .mc-od-go { position: absolute; top: 268px; height: 118px; border-radius: 14px; font-size: 34px; font-weight: 800; }
+.mc-kiosk .mc-od-back { left: 28px; width: 340px; background: #fdf4e3; }
+.mc-kiosk .mc-od-go { left: 388px; width: 632px; background: var(--mc-yellow); }
+
+/* ---------- 상품 상세 · 음료 옵션 (전체 화면) ---------- */
+.mc-detail { position: absolute; inset: 0; z-index: 10; background: var(--mc-bg); }
+.mc-detail-head {
+  position: absolute; left: 16px; top: 22px; width: 1048px; height: 110px;
+  background: var(--mc-yellow); border-radius: 14px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px 0 28px;
+}
+.mc-detail-head h2 { font-size: 42px; font-weight: 800; }
+.mc-kiosk .mc-btn-dark { height: 60px; padding: 0 30px; border-radius: 10px; background: var(--mc-ink); color: #fff; font-size: 26px; font-weight: 700; }
+.mc-detail-product {
+  position: absolute; left: 16px; top: 148px; width: 1048px; height: 176px;
+  background: #fff; border-radius: 14px; display: flex; align-items: center; gap: 24px; padding: 0 28px 0 18px;
+}
+.mc-detail-product img { width: 150px; height: 160px; object-fit: contain; flex: none; }
+.mc-detail-product > div { flex: 1; }
+.mc-detail-product h3 { font-size: 40px; font-weight: 800; line-height: 1.25; }
+.mc-detail-product p { margin-top: 18px; font-size: 23px; color: #4a3d30; }
+.mc-detail-price { align-self: flex-start; margin-top: 30px; color: var(--mc-accent); font-size: 42px; font-weight: 800; white-space: nowrap; }
+.mc-detail-chosen {
+  position: absolute; left: 16px; top: 342px; width: 1048px; height: 82px;
+  background: var(--mc-yellow); border-radius: 14px; display: flex; align-items: center; gap: 22px; padding: 0 18px 0 20px;
+  font-size: 27px;
+}
+.mc-chosen-box {
+  flex: 1; height: 52px; border-radius: 26px; background: #fff; padding: 0 24px;
+  display: flex; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 24px; color: var(--mc-accent); font-weight: 700;
+}
+.mc-detail-options { position: absolute; left: 24px; top: 436px; width: 1040px; height: 1250px; overflow: hidden; }
+.mc-opt-group { margin-bottom: 22px; }
+.mc-opt-group h4 { font-size: 32px; font-weight: 800; margin-bottom: 14px; }
+.mc-opt-row { display: flex; gap: 14px; }
+.mc-kiosk .mc-opt {
+  position: relative; width: 194px; height: 172px; border-radius: 14px; background: #fff; border: 2px solid #ece3d4;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 18px;
+  color: var(--mc-ink);
+}
+.mc-kiosk .mc-opt.is-on { border: 5px solid var(--mc-accent); background: #fff3df; padding-top: 15px; }
+.mc-opt.is-sold { opacity: 0.6; }
+.mc-opt-icon { width: 54px; height: 54px; color: #8a4a14; }
+.mc-opt-icon svg { width: 100%; height: 100%; }
+.mc-opt-name { flex: 1; display: flex; align-items: center; padding: 0 6px; font-size: 22px; font-weight: 600; line-height: 1.2; white-space: pre-line; text-align: center; }
+.mc-opt b { margin-bottom: 14px; color: var(--mc-accent); font-size: 26px; }
+.mc-soldout--opt { top: 46px; bottom: auto; font-size: 19px; padding: 3px 14px; }
+.mc-detail-none { position: absolute; left: 0; right: 0; top: 700px; text-align: center; font-size: 36px; color: #4a3d30; }
+.mc-detail-foot {
+  position: absolute; left: 16px; top: 1698px; width: 1048px; height: 198px; background: #fff; border-radius: 14px;
+}
+.mc-kiosk .mc-foot-cancel,
+.mc-kiosk .mc-foot-add { position: absolute; top: 47px; width: 340px; height: 104px; border-radius: 12px; font-size: 34px; font-weight: 800; }
+.mc-kiosk .mc-foot-cancel { left: 174px; background: var(--mc-ink); color: #fff; }
+.mc-kiosk .mc-foot-add { left: 534px; background: var(--mc-yellow); }
+
+/* ---------- 팝업 공통 ---------- */
+.mc-dim { position: absolute; inset: 0; z-index: 8; background: rgba(0, 0, 0, 0.5); }
+.mc-pop { position: absolute; z-index: 10; background: #fff; border-radius: 22px; overflow: hidden; }
+.mc-pop-head {
+  height: 104px; background: var(--mc-yellow); display: flex; align-items: center; justify-content: space-between; padding: 0 26px 0 34px;
+}
+.mc-pop-head h2 { font-size: 34px; font-weight: 800; }
+.mc-pop-head--small { height: 84px; }
+.mc-kiosk .mc-x { width: 60px; height: 60px; font-size: 34px; font-weight: 800; color: var(--mc-ink); }
+.mc-kiosk .mc-x.is-round { border-radius: 50%; background: var(--mc-ink); color: #fff; font-size: 28px; }
+.accent { color: var(--mc-accent); }
+.mc-two { display: flex; justify-content: center; gap: 22px; }
+.mc-kiosk .mc-btn-orange,
+.mc-kiosk .mc-btn-black { width: 334px; height: 138px; border-radius: 10px; font-size: 38px; font-weight: 800; }
+.mc-kiosk .mc-btn-orange { background: var(--mc-orange); color: var(--mc-ink); }
+.mc-kiosk .mc-btn-black { background: #28201a; color: #fff; }
+.mc-kiosk .mc-btn-wide { width: 448px; }
+
+/* 주문 세부내역 */
+.mc-pop--confirm { left: 40px; top: 112px; width: 1000px; height: 1696px; }
+.mc-confirm-list { height: 690px; overflow-y: auto; touch-action: pan-y; padding: 0 30px; scrollbar-width: none; }
+.mc-confirm-list::-webkit-scrollbar { display: none; }
+.mc-confirm-list li {
+  display: grid; grid-template-columns: 50px 1fr 110px 170px; align-items: center;
+  padding: 24px 6px; border-bottom: 2px solid #eee; font-size: 28px;
+}
+.mc-confirm-list .no { color: var(--mc-accent); font-weight: 800; }
+.mc-confirm-list .name { font-weight: 700; }
+.mc-confirm-list small { display: block; color: #8a7a68; font-size: 21px; font-weight: 400; }
+.mc-confirm-list .price { text-align: right; }
+.mc-confirm-notice { margin: 24px 30px 0; color: #d0602a; font-size: 26px; }
+.mc-confirm-sum {
+  margin: 22px 30px 0; height: 104px; background: #fdf4e3; border-radius: 10px;
+  display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 24px; padding: 0 26px; font-size: 26px;
+}
+.mc-confirm-sum b { font-size: 34px; text-align: right; }
+.mc-confirm-sum b.accent { font-size: 40px; }
+.mc-recommend { display: flex; gap: 16px; margin: 30px 30px 0; overflow: hidden; }
+.mc-kiosk .mc-rec {
+  position: relative; flex: none; width: 200px; height: 360px; border: 2px solid #eee; border-radius: 10px;
+  display: flex; flex-direction: column; align-items: center; padding: 8px 4px;
+}
+.mc-rec img { width: 180px; height: 200px; object-fit: contain; }
+.mc-soldout--rec { top: 186px; bottom: auto; font-size: 18px; padding: 3px 12px; }
+.mc-rec-name { flex: 1; display: flex; align-items: center; font-size: 21px; font-weight: 700; line-height: 1.2; white-space: pre-line; text-align: center; }
+.mc-rec b { color: var(--mc-accent); font-size: 24px; }
+.mc-confirm-foot { position: absolute; left: 22px; right: 22px; bottom: 40px; display: flex; gap: 18px; }
+.mc-kiosk .mc-cf-back { width: 196px; height: 200px; border-radius: 10px; background: #28201a; color: #fff; font-size: 60px; }
+.mc-kiosk .mc-cf-here,
+.mc-kiosk .mc-cf-togo { flex: 1; height: 200px; border-radius: 10px; font-size: 36px; font-weight: 800; line-height: 1.25; }
+.mc-cf-here small, .mc-cf-togo small { font-size: 28px; }
+.mc-kiosk .mc-cf-here { background: var(--mc-yellow); }
+.mc-kiosk .mc-cf-togo { background: var(--mc-orange); }
+
+/* 결제수단 */
+.mc-pop--method { left: 40px; top: 224px; width: 1000px; height: 1470px; }
+.mc-method-img { position: relative; margin: 10px 0 0 20px; width: 960px; }
+.mc-method-img img { width: 960px; height: auto; }
+/* STEP 2 자리(그림 높이 1070 중 360부터) */
+.mc-kiosk .mc-method-step2 { position: absolute; left: 0; top: 360px; width: 960px; height: 710px; }
+.mc-method-sum {
+  position: absolute; left: 30px; right: 30px; bottom: 30px; height: 140px; background: #fdf4e3; border-radius: 12px;
+  display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 22px; padding: 0 30px; font-size: 27px;
+}
+.mc-method-sum b { font-size: 32px; }
+.mc-method-sum .gap { text-align: right; color: var(--mc-accent); font-weight: 700; }
+.mc-method-sum b.accent { font-size: 46px; }
+
+/* 스탬프 적립 */
+.mc-pop--stamp { left: 181px; top: 240px; width: 718px; height: 1440px; border-radius: 22px; }
+.mc-stamp-head { position: relative; height: 170px; background: var(--mc-yellow); text-align: center; padding-top: 30px; }
+.mc-stamp-head h2 { font-size: 42px; font-weight: 800; }
+.mc-stamp-head p { margin-top: 18px; font-size: 20px; }
+.mc-stamp-head .mc-x { position: absolute; right: 22px; top: 22px; }
+.mc-stamp-phone { height: 142px; display: flex; align-items: center; justify-content: center; background: #fffaf0; font-size: 60px; font-weight: 600; }
+.mc-keypad { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 2px solid #eee; }
+.mc-kiosk .mc-keypad button { height: 164px; border-right: 2px solid #eee; border-bottom: 2px solid #eee; font-size: 50px; }
+.mc-kiosk .mc-keypad button:nth-child(3n) { border-right: none; }
+.mc-kiosk .mc-stamp-save { display: block; width: 660px; height: 111px; margin: 40px auto 0; border-radius: 12px; background: var(--mc-orange); font-size: 38px; font-weight: 800; }
+.mc-stamp-note { margin: 34px 40px 0; font-size: 19px; line-height: 1.5; color: #4a3d30; }
+
+/* CJ ONE */
+.mc-pop--cjone { left: 125px; top: 653px; width: 830px; height: 595px; border-radius: 10px; }
+.mc-cjone-q { margin: 112px 0 160px; text-align: center; font-size: 36px; font-weight: 700; }
+.mc-pop--cjone .mc-btn-orange,
+.mc-pop--cjone .mc-btn-black { width: 213px; height: 96px; font-size: 34px; }
+
+/* 카드 결제 */
+.mc-pop--card { left: 109px; top: 248px; width: 862px; height: 1286px; }
+.mc-card-rows { padding: 26px 26px 0; }
+.mc-card-row { display: flex; justify-content: space-between; align-items: center; height: 82px; padding: 0 20px; font-size: 27px; }
+.mc-card-row.is-fill { background: #fdf4e3; border-radius: 8px; }
+.mc-card-row b { font-size: 34px; }
+.mc-two--card { margin-top: 40px; padding: 0 26px; }
+.mc-two--card .mc-btn-black { width: 252px; height: 95px; font-size: 32px; }
+.mc-two--card .mc-btn-orange { flex: 1; height: 95px; font-size: 32px; }
+.mc-card-guide { margin-top: 44px; text-align: center; font-size: 27px; font-weight: 700; }
+.mc-card-guide2 { margin-top: 18px; text-align: center; font-size: 21px; color: #4a3d30; line-height: 1.4; }
+.mc-kiosk .mc-card-reader { display: block; margin: 24px auto 0; width: 760px; height: 445px; }
+.mc-card-reader img { width: 100%; height: 100%; }
+
+/* 주문 초기화 · 주문 완료 */
+.mc-pop--small { left: 115px; top: 432px; width: 850px; height: 785px; border-radius: 10px; }
+.mc-small-icon {
+  width: 150px; height: 150px; margin: 74px auto 0; border-radius: 50%; border: 9px solid;
+  display: flex; align-items: center; justify-content: center; font-size: 90px; font-weight: 900; line-height: 1;
+}
+.mc-small-icon.is-warn { border-color: #c4501f; color: #c4501f; }
+.mc-small-icon.is-ok { border-color: #3d7d4f; color: #3d7d4f; }
+.mc-small-msg { margin-top: 44px; text-align: center; font-size: 37px; font-weight: 800; }
+.mc-small-sub { margin: 22px 0 56px; text-align: center; font-size: 26px; color: #4a3d30; }
+
+/* 알림 */
+.mc-toast {
+  position: absolute; left: 50%; top: 860px; transform: translateX(-50%);
+  background: rgba(20, 20, 20, 0.86); color: #fff; padding: 34px 54px; border-radius: 60px;
+  font-size: 38px; font-weight: 700; z-index: 30; opacity: 0; transition: opacity 0.25s; pointer-events: none; white-space: nowrap;
+}
+.mc-toast.is-show { opacity: 1; }
