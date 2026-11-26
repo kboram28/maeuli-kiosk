@@ -141,6 +141,34 @@ export const createMarketVisit = (body) => adminApi('/api/admin/market/visits', 
 export const updateMarketVisit = (visitId, body) =>
   adminApi(`/api/admin/market/visits/${visitId}`, { method: 'PATCH', body });
 
+// ── 마트 상품 관리 (BE 2badd32 · 11/25) — Figma [G4화면] ③줄 MP-01·02·03 ─────────
+// 권한은 방문 일정과 같은 market_visit_manage (마트 담당자·제작자). 계산은 productForm.js
+
+/**
+ * ✅ 마트 상품 목록 (관리자) — MART_STAFF 는 자기 마트만, 제작자는 모든 마트
+ *   includeInactive=true 면 숨긴(is_active=false) 상품도 온다 — 목록 화면은 늘 true (되살리기 때문)
+ * → { products[]{ product_id, mart_id, product_name, category, spec_capacity, spec_package, spec_count,
+ *                  spec_note, price_hint, is_active, expected_price_as_of } }
+ *   price_hint = 참고 가격(원, 결제 금액 아님) · expected_price_as_of = 참고 가격을 마지막으로 바꾼 때(KST ISO)
+ */
+export const listMartProducts = ({ includeInactive = true } = {}) =>
+  adminApi('/api/admin/market/products', { query: includeInactive ? { include_inactive: 'true' } : {} });
+
+/**
+ * ✅ 상품 등록 — body { product_name(필수), category?, spec_capacity?, spec_package?, spec_count?, spec_note?, price_hint? }
+ *   mart_id 는 안 보내면 로그인한 마트로 채워진다(제작자는 필수 → 422)
+ * → 목록 products[] 한 건 모양
+ */
+export const createMartProduct = (body) => adminApi('/api/admin/market/products', { method: 'POST', body });
+
+/**
+ * ✅ 상품 고치기 · 숨기기 · 되살리기 — 보낸 칸만 바뀐다
+ *   숨기기 { is_active: false } · 되살리기 { is_active: true } (삭제 API 없음 — 지난 주문 이름을 남기려고)
+ *   다른 마트 상품이면 403 · 없는 상품이면 404
+ */
+export const updateMartProduct = (productId, body) =>
+  adminApi(`/api/admin/market/products/${productId}`, { method: 'PATCH', body });
+
 /**
  * ✅ API-MKT-10 주민별 수령 목록
  * → { residents[]{ pickup_label, items[]{ item_id, product_name, requested_name, quantity, package_unit,

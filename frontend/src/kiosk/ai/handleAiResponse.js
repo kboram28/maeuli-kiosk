@@ -13,6 +13,7 @@ import { helpDraftFromAi } from './helpDraftFromAi';
 import { helpAlreadyFromChat, helpApplyFromChat } from './helpApply';
 import { armQuestion, releaseQuestion } from './answerQuestion'; // 11/19 PM B안: 지원 확인 질문 뒤 짧은 대답
 import { HELP_SEARCH_REFRESH, saveHelpSearch } from '../help/helpSearch'; // 11/20 품앗이 지원 후보 목록(searched_help_ids)
+import { MARKET_SEARCH_REFRESH, clearMarketSearch, saveMarketSearch } from '../market/marketSearch'; // 11/25 장터 상품 검색 결과(searched_product_ids)
 import { marketCancelCandidatesFromChat, marketCancelFromChat } from './marketCancel';
 import { FACE_OFFER_ANSWER, HELP_APPLY_ALREADY, HELP_APPLY_DETAIL, MARKET_CANCEL, MARKET_CANCEL_CLOSE, MARKET_CANCEL_PICK, MARKET_CANCEL_PICK_CLOSE, MARKET_CART_SYNC, NEWS_SAVED, PAGE_TURN, emit } from '../events';
 import { clearSignupDraft } from '../signup/signupDraft'; // 회원가입 입력 지우기 (메뉴 [회원가입] 버튼과 같은 함수)
@@ -351,6 +352,28 @@ export async function handleAiResponse(res, { fromAi = false, sentScreen = null 
     aiGo('E-06', audio);
     return getScreenFromUrl();
   }
+
+  // 왜(11/25 AI 합의·b706d0e): 「라면 있어?」면 AI 가 찾은 상품 ID를 읽어 준 순서대로 searched_product_ids 에 담는다.
+  //   D-01 은 그 상품만 같은 순서로 보여 준다(소리 「두 번째 거」 = 화면 두 번째). 빈 배열이면 「찾는 물건이 없어요」.
+  //   공지 검색(searched_ids → C-08)과 이름을 나눠, 서로 다른 화면으로 가지 않는다.
+  const productHits = field(res, 'searchedProductIds');
+  if (Array.isArray(productHits)) {
+    saveMarketSearch(productHits);
+    // 왜: 앞에서 고른 분류(예: 채소)가 남으면 [전체 보기] 뒤 분류 고르기가 아니라 채소 목록이 뜨고,
+    //     0건일 때 「아직 없어요」(빈 분류) 카드가 같이 뜬다 → 검색 결과를 받으면 분류를 비운다
+    const cart = readMarketCart();
+    if (cart.pickCategory) saveMarketCart({ ...cart, pickCategory: '' });
+    if (getScreenFromUrl() === 'D-01') {
+      window.dispatchEvent(new Event(MARKET_SEARCH_REFRESH)); // 왜: 이미 D-01 이면 화면을 다시 열지 않고 목록만 다시 읽는다
+      return 'D-01';
+    }
+    aiGo('D-01', audio);
+    return getScreenFromUrl();
+  }
+  // 왜(11/25 AI 회신): OPEN_MARKET_PRODUCT_LIST 인데 null 이면 조건 없는 전체 목록·팔 상품 없음·목록 못 받음 셋뿐이다.
+  //   셋 다 지난 검색 결과를 지우고 아래 D-01 이동(분류 고르기)으로 간다.
+  //   「두 번째 거 줘」의 답은 market_order_missing_info·market_confirm 이라 여기 오지 않아 목록이 남는다.
+  if (action === 'OPEN_MARKET_PRODUCT_LIST') clearMarketSearch();
 
   // 지원할 품앗이가 정해지면 함께하기 상세로 연다.
   const helpDetail = openHelpDetail(res, audio);

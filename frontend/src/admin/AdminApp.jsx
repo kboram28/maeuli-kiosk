@@ -32,6 +32,8 @@ import MarketScreen from './screens/MarketScreen';
 //   다시 쓸 때는 아래 Screen 의 marketVisit · marketReceipts 줄을 그 화면으로 바꾸면 된다.
 import MarketBoardScreen from './screens/MarketBoardScreen';
 import VisitEditScreen from './screens/VisitEditScreen';   // 11/10 MB-05 만들기 · MB-06 고치기 · 방문 취소
+import ProductListScreen from './screens/ProductListScreen'; // 11/25 MP-01 상품 관리 목록 · 숨기기/되살리기
+import ProductEditScreen from './screens/ProductEditScreen'; // 11/25 MP-02 등록 · MP-03 고치기
 import HelpListScreen from './screens/HelpListScreen';
 import HelpDetailScreen from './screens/HelpDetailScreen';
 import AccountsScreen from './screens/AccountsScreen';
@@ -170,6 +172,9 @@ function Screen({ route, perms }) {
     case 'marketReceipts': return <BackToBoard visitId={route.params.visitId} />;      // 옛 수령 기록 주소 → 게시판
     case 'marketVisitNew': return <VisitEditScreen />;                                 // MB-05 방문 일정 만들기
     case 'marketVisitEdit': return <VisitEditScreen key={route.params.visitId} visitId={route.params.visitId} />; // MB-06 고치기·취소
+    case 'marketProducts': return <ProductListScreen />;                                // MP-01 상품 관리 (11/25)
+    case 'marketProductNew': return <ProductEditScreen />;                              // MP-02 상품 등록
+    case 'marketProductEdit': return <ProductEditScreen key={route.params.productId} productId={route.params.productId} />; // MP-03 고치기
     // 목록은 제목과 [새로고침]을 한 줄에 두려고 화면이 제목을 직접 그린다 (마트 방문과 같음)
     case 'helpList': return <HelpListScreen query={route.query} />;
     case 'helpDetail': return titled('품앗이 상세', <HelpDetailScreen key={route.params.helpRequestId} helpRequestId={route.params.helpRequestId} query={route.query} />);

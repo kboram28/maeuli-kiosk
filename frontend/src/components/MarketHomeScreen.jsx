@@ -38,6 +38,8 @@ import { formatDeadlineCountdown } from '../marketSummary';
 // 넘김 값은 키오스크 AI 에 있다. 화면이 시연 폴더를 가져오지 않는다.
 import { MARKET_EXTRA_ON } from '../kiosk/market/marketConfig';
 import { MARKET_CATEGORIES, categoryOf } from '../kiosk/market/marketCategories';
+import { MARKET_SEARCH_REFRESH, clearMarketSearch, productsByIds, readMarketSearch } from '../kiosk/market/marketSearch'; // 11/25 말로 찾은 상품(searched_product_ids)
+import { clearVisibleList, setVisibleList } from '../kiosk/ai/screenContext'; // 11/25 찾은 물건 목록의 지금 쪽 ID를 AI 에 알린다
 import { failedQtyMessage, nextQtyAfterFailure, qtyFailureKind, serverQtyOf } from '../kiosk/market/cartQtyFailure';
 import {
   historySourceStamp,
@@ -937,6 +939,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     return saved.memo || saved.memoName || '';
   });
   const [page, setPage] = useState(0);
+  // 왜(11/25 AI 합의): 「라면 있어?」로 찾은 상품 ID(읽어 준 순서). 있으면 분류 대신 이 상품만 보여 준다. null = 분류 화면
+  const [marketSearch, setMarketSearch] = useState(readMarketSearch);
   // 11/06 신청내역 b안 — 목록은 보기만, 고치기는 주문 고치기 팝업에서 한 번에 저장(옛 줄별 바로 저장·S-24x 빼기 확인은 지움)
   const [cartPage, setCartPage] = useState(0);
   const [confirmPage, setConfirmPage] = useState(0);
@@ -1252,6 +1256,22 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
     };
     window.addEventListener('kiosk-market-pick-back', onPickBack);
     return () => window.removeEventListener('kiosk-market-pick-back', onPickBack);
+  }, []);
+
+  useEffect(() => {
+    // 왜(11/25): AI 가 새 검색 결과를 주거나(REFRESH), [뒤로]·말 「장터 물건 보여줘」로 검색이 지워지면(pick-back) 다시 읽는다.
+    //   새 목록은 1쪽부터, 분류도 AI 쪽에서 비웠으니 장바구니(분류) 값도 다시 읽는다
+    const onSearch = () => {
+      setMarketSearch(readMarketSearch());
+      setCart(readMarketCart());
+      setPage(0);
+    };
+    window.addEventListener(MARKET_SEARCH_REFRESH, onSearch);
+    window.addEventListener('kiosk-market-pick-back', onSearch);
+    return () => {
+      window.removeEventListener(MARKET_SEARCH_REFRESH, onSearch);
+      window.removeEventListener('kiosk-market-pick-back', onSearch);
+    };
   }, []);
 
   const updateCart = (patch) => {
@@ -1583,6 +1603,9 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const chooseCategory = (key) => {
     if (freshHoldRef.current) return;
     // 분류를 바꾸면 그 분류의 첫 쪽으로 연다.
+    // 왜(11/25): 분류 버튼·[전체 보기](key '')를 누르면 손으로 누른 쪽이 이긴다 — 찾은 물건 목록을 버린다
+    clearMarketSearch();
+    setMarketSearch(null);
     updateCart({ pickCategory: key });
     setPage(0);
   };
@@ -2062,10 +2085,25 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   const pickCategory = cart.pickCategory || '';
   // 고른 분류의 상품만 한 쪽에 4개씩 보여 준다.
   // 왜: 11/06 큰글씨 A안 — 신청내역과 같은 줄 모양으로 글씨를 키우면서 6개 → 4개(Figma S-19a·S-19b)
-  const pickedProducts = catalogProducts.filter((product) => categoryOf(product) === pickCategory);
+  // 왜(11/25 AI 합의): 찾은 물건이 있으면 분류 대신 그 상품만, AI 가 읽어 준 순서 그대로(다시 정렬하지 않는다).
+  //   가격 없는 상품은 catalogProducts 에서 이미 빠진다 — AI 도 같은 기준(isPricedProduct)으로 읽지 않는다(11/25 회신)
+  const searchedProducts = marketSearch ? productsByIds(marketSearch.ids, catalogProducts) : null;
+  const pickedProducts = searchedProducts
+    ?? catalogProducts.filter((product) => categoryOf(product) === pickCategory);
   const pageCount = Math.max(1, Math.ceil(pickedProducts.length / PICK_PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const visibleProducts = pickedProducts.slice(safePage * PICK_PAGE_SIZE, safePage * PICK_PAGE_SIZE + PICK_PAGE_SIZE);
+  const visibleKey = mode === 'catalog' && searchedProducts?.length ? visibleProducts.map((product) => product.product_id).join(',') : '';
+  useEffect(() => {
+    // 왜(11/25 AI 확인 3): 찾은 물건 목록이 떠 있을 때만 「두 번째 거」를 지금 쪽 기준으로 세게 visible_ids 를 보낸다.
+    //   일반 분류 목록은 AI 가 필요 없다고 해서 보내지 않는다. page 는 0부터(E-06 과 같음)
+    if (!visibleKey) {
+      clearVisibleList('D-01');
+      return undefined;
+    }
+    setVisibleList({ screen: 'D-01', ids: visibleKey.split(','), page: safePage, pageCount });
+    return () => clearVisibleList('D-01');
+  }, [visibleKey, safePage, pageCount]);
   const guide = visitGuideText(visit);
   const pickStep = mode === 'confirm' ? 2 : mode === 'done' ? 3 : 1;
   const reorderPlan = member ? lastOrderLines(requests, catalogProducts, today) : null;
@@ -2121,15 +2159,18 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
   // 11/18: 방문 날짜까지 지나 서버가 빈 목록을 줄 때(visit 없음)도 띄운다 — hasNoOpenVisit
   const visitClosed = mode === 'catalog' && loaded && !failed && hasNoOpenVisit(visit, visitList);
   // 분류를 고르는 단계만 제목을 읽는다. 상품 목록은 읽지 않는다. 마감 안내 창이 뜨면 창이 대신 읽는다.
-  useSpokenLines(mode === 'catalog' && loaded && !failed && !catalogEmpty && !visitClosed && !pickCategory, ['무엇을 사실까요?', guide].filter(Boolean));
+  useSpokenLines(mode === 'catalog' && loaded && !failed && !catalogEmpty && !visitClosed && !pickCategory && !marketSearch, ['무엇을 사실까요?', guide].filter(Boolean));
   useSpokenLines(failed && mode === 'history' && !error, ['신청 내역을 불러오지 못했어요.']);
 
   const categoryEmpty = mode === 'catalog' && Boolean(pickCategory) && loaded && !failed && !catalogEmpty && pickedProducts.length === 0;
   // 실패가 전체 없음보다, 전체 없음이 빈 분류보다 먼저다. 불러오는 중에는 없음 카드를 띄우지 않는다.
   const loadFailed = failed && mode === 'catalog';
   // 11/09: 마감(closed)은 상품 없음보다 먼저 — 상품이 있어도 담을 수 없기 때문
-  const stateKind = loadFailed ? 'fail' : visitClosed ? 'closed' : catalogEmpty ? 'none' : categoryEmpty ? 'gap' : null;
-  const pickedLabel = MARKET_CATEGORIES.find((item) => item.key === pickCategory)?.label || '';
+  // 왜(11/25 부탁 c): 찾았는데 0건([])이면 「찾는 물건이 없어요」 + [전체 보기]. 빈 분류(gap)와 같은 자리의 카드
+  const searchEmpty = mode === 'catalog' && Boolean(marketSearch) && loaded && !failed && !catalogEmpty && searchedProducts.length === 0;
+  const stateKind = loadFailed ? 'fail' : visitClosed ? 'closed' : catalogEmpty ? 'none' : searchEmpty ? 'notfound' : categoryEmpty ? 'gap' : null;
+  // 왜(11/25 부탁 d): 찾은 물건이면 쪽 글자도 「찾은 물건 1 / 2쪽」 — 분류 목록(「채소 1 / 2쪽」)과 구별한다
+  const pickedLabel = searchedProducts ? '찾은 물건' : (MARKET_CATEGORIES.find((item) => item.key === pickCategory)?.label || '');
   const gapBody = `이번 방문에는 ${categoryPhrase(pickedLabel)} 물건이 없어요.\n다른 분류를 골라 주세요.`;
   const noneBody = '지금은 방문 상품이 없어요.\n정해지면 보여 드릴게요.';
   const failBody = '방문 일정과 상품을 불러오지 못했어요.\n잠시 뒤 다시 시도해 주세요.';
@@ -2148,7 +2189,8 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
       screen={screen}
       member={member}
       menuBlur
-      title={mode === 'history' ? '내 공동구매 신청내역' : '무엇을 사실까요?'}
+      // 왜(11/25 부탁 d): 찾은 물건 목록이면 제목도 바꿔 분류 화면과 구별한다(자리·크기는 그대로)
+      title={mode === 'history' ? '내 공동구매 신청내역' : searchedProducts?.length ? '찾은 물건' : '무엇을 사실까요?'}
       guide={mode === 'history' ? '신청한 물건을 확인하고 고칠 수 있어요.' : (guide || undefined)}
       hideNote
       fontSizeMode={fontSizeMode}
@@ -2191,7 +2233,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
           ) : !member && yellow ? (
             <p className="market-pick-yellow">{yellow}</p>
           ) : null}
-          {pickCategory && !categoryEmpty && !catalogEmpty && !loadFailed ? (
+          {(pickCategory || searchedProducts?.length) && !categoryEmpty && !searchEmpty && !catalogEmpty && !loadFailed ? (
             <>
               {/* 11/06 큰글씨 A안: 신청내역과 같은 줄 — 왼쪽 이름·예상 가격, 오른쪽 −·수량·+ · 고른 줄은 연초록 */}
               <div className="market-pick-list">
@@ -2215,7 +2257,7 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
                 <button type="button" className="market-pick-page" disabled={safePage >= pageCount - 1} onClick={() => setPage((current) => current + 1)}>다음</button>
               </div>
             </>
-          ) : pickCategory ? null : (
+          ) : pickCategory || marketSearch ? null : (
             <>
               <div className="market-pick-grid">
                 {MARKET_CATEGORIES.map((item) => (
@@ -2242,6 +2284,15 @@ export default function MarketHomeScreen({ mode, extraOverlay = null, fontSizeMo
               body={gapBody}
               spoken={['아직 없어요', ...gapBody.split('\n')]}
               actions={[{ label: '다른 분류 고르기', onActivate: () => chooseCategory('') }]}
+            />
+          ) : null}
+          {stateKind === 'notfound' ? (
+            <MarketStateCard
+              title="찾는 물건이 없어요"
+              body={'이번 방문 물건에는 없어요.\n[전체 보기]로 분류를 골라 보세요.'}
+              // 왜: AI 가 방금 「해당 물건은 장터에 들어와있지 않아요.」라고 읽었다 — 카드가 또 읽으면 같은 말이 두 번 나온다
+              spoken={[]}
+              actions={[{ label: '전체 보기', onActivate: () => chooseCategory('') }]}
             />
           ) : null}
           {stateKind === 'closed' ? (

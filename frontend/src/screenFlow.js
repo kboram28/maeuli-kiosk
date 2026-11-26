@@ -1,4 +1,5 @@
 import { HELP_SEARCH_SCREENS, clearHelpSearch } from './kiosk/help/helpSearch'; // 11/20 품앗이 지원 후보 목록
+import { MARKET_SEARCH_SCREENS, clearMarketSearch } from './kiosk/market/marketSearch'; // 11/25 장터 상품 검색 결과(searched_product_ids)
 import { MARKET_EXTRA_ON } from './kiosk/market/marketConfig';
 import { stopSpeaking } from './kiosk/speech/speak';
 import { markNavigation } from './logging';   // [로그] 화면 이동 방식 알려 주기 (11/06)
@@ -167,6 +168,8 @@ export function goToScreen(screenCode, { replace = false, reset = false, keepAud
   const nextScreen = resolveScreen(screenCode);
   // 왜(11/20): 말로 찾은 지원 후보 목록은 함께하기(E-06~E-09) 안에서만 쓴다. 밖으로 가면 지워서, 다음에 메뉴로 들어오면 전체 목록이 보이게 한다
   if (!HELP_SEARCH_SCREENS.includes(nextScreen)) clearHelpSearch();
+  // 왜(11/25): 말로 찾은 장터 상품 목록은 공동구매(D-01~D-05) 안에서만 쓴다. 장바구니·확인에서 돌아와도 남고, 밖으로 가면 지운다
+  if (!MARKET_SEARCH_SCREENS.includes(nextScreen)) clearMarketSearch();
   if (reset) {
     trail.length = 0;
     trail.push(nextScreen);
