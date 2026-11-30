@@ -2,13 +2,44 @@
 
 /* K-01: 홈(A-05 · Figma 3571:30432)과 같은 카드 크기 410.4 × 634. 내 소식 칸이 없어 카드를 위로 올린다 */
 .kiosk-frame.screen-K-01 { --frame-accent: var(--section-home); }
+/* 11/30 시안 D1: 위에 흰 박스가 생겨 카드 자리를 홈(내 소식 있을 때 · photo.css .screen-A-05 …:has(.home-news))과 같게 내린다
+   (전: 블러판 600 · 카드 640) */
 .screen-K-01 .photo-shell .photo-menu-plate {
   left: 45px;
-  top: 600px;
+  top: 842px;
   width: 988px;
   height: 714px;
 }
-.screen-K-01 .photo-vrow--two { top: 640px; height: 634px; }
+.screen-K-01 .photo-vrow--two { top: 882px; height: 634px; }
+
+/* 11/30 무엇을 연습하는지 알려 주는 흰 박스 — 홈 .home-news 와 같은 자리·크기·테두리·그림자 */
+.edu-intro-box {
+  position: absolute;
+  left: 64px;
+  top: 455px;
+  z-index: 3;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 952px;
+  height: 390px;
+  padding: 27px 40px 24px;
+  border: 2px solid rgba(255, 255, 255, 0.88);
+  border-radius: 32px;
+  background: #fff;
+  box-shadow: 0 8px 16px rgba(18, 41, 31, 0.14);
+}
+/* 제목과 같은 56 굵게 · 진한 청록(#064b57, 홈 소식 제목 색) · 가운데 두 줄 */
+.photo-shell .edu-intro-text {
+  margin: 0;
+  color: #064b57;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 78px;
+  text-align: center;
+  white-space: pre-line;
+}
 .screen-K-01 .photo-vcard { height: 634px; }
 
 /* ── K-02 · K-03 연습 화면 틀·아래 띠 (11/27 두 화면 모두 실제 동작 화면 — 우리 규칙 적용 안 함) ── */
@@ -54,6 +85,8 @@
   color: #fff;
   font-size: 36px;
   font-weight: 700;
+  line-height: 48px;
+  white-space: pre-line; /* 11/30 띠 시안 A: 안심 문구 두 줄 */
 }
 .edu-band-btn {
   height: 112px;

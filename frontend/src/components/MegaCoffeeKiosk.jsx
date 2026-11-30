@@ -560,7 +560,8 @@ export default function MegaCoffeeKiosk({ screen }) {
 
       {/* 아래 띠 — 연습에서 나가는 길 */}
       <div className="edu-band">
-        <p className="edu-band-title">메가커피 키오스크 연습 중</p>
+        {/* 11/30 PM 확정 · 띠 시안 A: 가게 이름 대신 연습이라 고장 나지 않는다는 안심 문구(현장: 고장 날까 봐 안 누르심). 가게는 위 화면으로 보인다 */}
+        <p className="edu-band-title">{'연습 화면이에요.\n편하게 눌러 보세요.'}</p>
         <button type="button" className="edu-band-btn edu-band-btn--ghost" onClick={goStart}>
           처음부터
         </button>
