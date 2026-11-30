@@ -1267,7 +1267,10 @@
 .screen-E-03 .photo-welcome,
 .screen-E-03a .photo-welcome,
 .screen-E-04 .photo-welcome { top: 283px; }
-.screen-A-07 .photo-consent-card { top: 468px; height: 1130px; gap: 77.5px; } /* 11/09 Figma: 목록 끝 696 → 아래 안내 773.5 → 버튼 963 */
+/* 11/30 현장실사: 실기기 글꼴이 넓으면 「기간」이 두 줄(+56)이 되어 버튼이 카드 밖으로 나갔다.
+   카드 크기(468·1130)는 그대로 두고, 목록·안내·버튼을 위아래 끝에 붙인 뒤 사이 간격만 자동으로 줄인다.
+   평소 77.5(지금과 같음) · 한 줄 늘면 49.5 · 두 줄 늘면 21.5. gap 16은 최소 간격. (PM 11/30 다안 확정) */
+.screen-A-07 .photo-consent-card { top: 468px; height: 1130px; justify-content: space-between; gap: 16px; }
 .screen-A-08 .photo-reg-done { top: 520px; height: 1035px; }
 
 /* 11/09 읽는 순서 강조 (Figma 3099:784). 모든 칸이 위아래 16 여백을 미리 갖고 간격은 8 —
