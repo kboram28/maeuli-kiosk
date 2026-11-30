@@ -42,6 +42,7 @@ from app.models import (DeviceMemberLock, IdentityAttempt, InfoChangeRequest, Ki
                         KioskSession, Member, Village)
 from app.models.mvp import FACE_EMBEDDING_DIM  # [백엔드 추가] 261012
 from app.models.mvp import Consent  # [백엔드 추가] 261112 탈퇴 시 동의 기록 삭제용
+from app.models.mvp import AuditLog  # [백엔드 추가] 261130 탈퇴 시 소득·가구 등 변경 이력(감사 기록) 삭제용
 
 router = APIRouter()
 
@@ -532,6 +533,11 @@ async def withdraw_member(session_id: uuid.UUID, data: WithdrawalIn,
     # 완전히 삭제한다(BE-053에서 발견한 공백). 신청 내역 등 member_id를 참조하는 다른 기록은 그대로 둔다.
     await db.execute(delete(Consent).where(Consent.member_id == member.member_id))
     await db.execute(delete(DeviceMemberLock).where(DeviceMemberLock.member_id == member.member_id))
+    # [백엔드 추가] 261130 — PM 확정(BE-G5-02): 맞춤 안내용 회원 정보(11종 분류) 변경 이력은
+    # audit_log.detail에 소득·가구 등 실제 값(이전값→새값)이 평문으로 남아 있어, 다른 audit_log와
+    # 달리 탈퇴 시 같이 삭제한다. 그 외 로그인·세션 등 일반 audit_log(개인정보 없음)는 그대로 둔다.
+    await db.execute(delete(AuditLog).where(AuditLog.member_id == member.member_id,
+                                            AuditLog.target_type == "member_category_value"))
     write_audit(db, stage="SAVE", actor_type="MEMBER", result="SUCCESS",
                 session_id=session_id, member_id=member.member_id,
                 target_type="member", target_id=str(member.member_id))
