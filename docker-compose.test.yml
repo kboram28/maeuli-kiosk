@@ -61,6 +61,19 @@ services:
     depends_on: [api-test]
     restart: unless-stopped
 
+  # [백엔드 추가] 261201 — AI 담당 요청: DA-013 시험 마을 전용 화면(8005). 단말 키(VITE_KIOSK_KEY)는
+  # 빌드 시점에 고정돼 URL로 못 바꾸므로, 8002(dev-kiosk-key, 다른 검수 작업 공용)와 분리된 포트를 쓴다.
+  # API·DB는 api-test/db-test를 그대로 같이 쓴다(DA-013 시험 데이터가 이미 그 안에 있음).
+  # 띄우기 전에 ./scripts/build_frontend_da013.sh 로 frontend-da013/dist 를 먼저 빌드해 둬야 한다.
+  caddy-da013:
+    image: caddy:2
+    ports: ["8005:80"]
+    volumes:
+      - ./Caddyfile.da013:/etc/caddy/Caddyfile:ro
+      - ./frontend-da013/dist:/srv/frontend:ro
+    depends_on: [api-test]
+    restart: unless-stopped
+
 volumes:
   pgdata_test: {}
   redisdata_test: {}

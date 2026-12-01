@@ -1,0 +1,13 @@
+# [백엔드 추가] 261201 — AI 담당 요청: DA-013 시험 마을 전용 화면 접속(8005). Caddyfile.test(8002)와
+# 같은 패턴이되, frontend-da013/dist(단말 키 da013-test-kiosk-key로 빌드)를 서빙한다. API·DB는
+# 8002와 같은 api-test/db-test를 그대로 쓴다(DA-013 시험 데이터는 이미 그 DB 안에 있음).
+:80 {
+    handle /api/* {
+        reverse_proxy api-test:8000
+    }
+    handle {
+        root * /srv/frontend
+        try_files {path} /index.html
+        file_server
+    }
+}
