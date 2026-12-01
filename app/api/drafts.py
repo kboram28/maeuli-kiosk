@@ -131,8 +131,19 @@ def normalize_help(slots: dict, today: date) -> tuple[dict, list[dict], list[str
         headcount = None
     norm["headcount"] = headcount
 
-    norm["place"] = (slots.get("place") or "").strip() or None
-    norm["task"] = (slots.get("task") or "").strip() or None
+    # [백엔드 수정] 261201 — AI 담당 요청(프롬프트 인젝션 점검 중 발견): 음성 경로(draft_id)는
+    # 이 함수를 거쳐 저장되는데, 터치 경로(HelpRequestCreateIn)와 달리 길이 제한이 없었다.
+    # FE 터치 입력 기준과 같은 40자로 맞춘다.
+    place = (slots.get("place") or "").strip() or None
+    if place and len(place) > 40:
+        invalid.append({"field": "place", "reason": "string_too_long"})
+        place = None
+    norm["place"] = place
+    task = (slots.get("task") or "").strip() or None
+    if task and len(task) > 40:
+        invalid.append({"field": "task", "reason": "string_too_long"})
+        task = None
+    norm["task"] = task
     task_type = slots.get("task_type")
     if task_type and task_type not in TASK_TYPES:
         invalid.append({"field": "task_type", "reason": "unknown_task_type"})
