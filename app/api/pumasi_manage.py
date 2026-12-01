@@ -12,7 +12,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -135,9 +135,10 @@ class HelpChanges(BaseModel):
     # [백엔드 추가] 261112 — Front 재요청(v4 🟡7): 시작·끝 시간("HH:MM")도 바꿀 수 있게.
     start_time: str | None = None
     end_time: str | None = None
-    place: str | None = None
+    # [백엔드 추가] 261201 — AI 담당 요청(프롬프트 인젝션 점검 중 발견): 등록 때와 같은 상한(40자)을 수정 때도 건다.
+    place: str | None = Field(default=None, max_length=40)
     place_detail: str | None = None
-    task: str | None = None
+    task: str | None = Field(default=None, max_length=40)
     headcount: int | str | None = None
     equipment: str | None = None
     other_notes: str | None = None

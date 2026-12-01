@@ -17,7 +17,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -66,9 +66,10 @@ class HelpRequestCreateIn(BaseModel):
     # [백엔드 추가] 261112 — Front 재요청(v4): 시작·끝 시간("HH:MM"). 안 보내면 time_slot만 저장(옛 방식).
     start_time: time | None = None
     end_time: time | None = None
-    place: str | None = None
+    # [백엔드 추가] 261201 — AI 담당 요청(프롬프트 인젝션 점검 중 발견): FE 터치 입력 기준(40자)에 맞춰 상한을 건다.
+    place: str | None = Field(default=None, max_length=40)
     place_detail: str | None = None
-    task: str | None = None
+    task: str | None = Field(default=None, max_length=40)
     task_type: str = "ETC"
     equipment: str | None = None
     other_notes: str | None = None

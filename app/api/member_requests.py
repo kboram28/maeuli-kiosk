@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,7 +41,8 @@ def _status_out(code: str, labels: dict[str, str]) -> dict:
 # ── 정보 수정 요청 접수 (API-MBR-07) ────────────────────────────
 class InfoChangeRequestIn(BaseModel):
     topic: Literal["household", "income", "support", "housing", "farming", "protected", "other"]
-    summary_text: str
+    # [백엔드 추가] 261201 — AI 담당 요청(프롬프트 인젝션 점검 중 발견): AI 요약 기준으로 여유 있게 500자 상한.
+    summary_text: str = Field(max_length=500)
     related_program_id: str | None = None
     confirmed: bool = False
 
@@ -101,7 +102,8 @@ class MemberFeedbackIn(BaseModel):
     market_visit_id: str | None = None
     counterpart_application_id: str | None = None
     category: Literal["no_show", "late", "tool_damage", "other"]
-    summary_text: str
+    # [백엔드 추가] 261201 — AI 담당 요청(프롬프트 인젝션 점검 중 발견): AI 요약 기준으로 여유 있게 500자 상한.
+    summary_text: str = Field(max_length=500)
     confirmed: bool = False
 
 
