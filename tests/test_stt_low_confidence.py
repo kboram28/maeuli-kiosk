@@ -100,3 +100,17 @@ def test_missing_confidence_is_treated_as_low(run):
     # "낮음"이 아니라 그냥 통과했었는데, 정보 없음을 고신뢰로 오인하지 않게 확인창을 거치게 한다.
     result, _, _ = run({"text": "네", "confidence": None})
     assert result.low_confidence is True and result.confidence is None
+
+
+def test_db_no_longer_stores_recognized_text(run):
+    """PM 확정(BE-053/BE-G5-02, 261201) — 응답(result.text)은 그대로 실제 인식 문장을 돌려주지만
+    (기능 유지), DB에 넣는 행의 text는 고정 표시로 바뀌어 원문이 새로 저장되지 않는다."""
+    result, db, turns = run({"text": "품앗이 신청이 편했어요.", "confidence": 0.9, "duration_sec": 2.1})
+    assert result.text == "품앗이 신청이 편했어요."  # 화면에 돌려주는 값(= 다음 chat 의 message)은 그대로
+    assert db.added[0].text == stt._STT_TEXT_NOT_STORED  # DB 행에는 원문이 들어가지 않는다
+    assert "품앗이" not in db.added[0].text
+    # 처리 시각(created_at은 ORM 기본값이라 여기선 비교 대상 아님)·신뢰도·기록 연결은 그대로 유지
+    assert db.added[0].confidence == 0.9
+    assert db.added[0].duration_sec == 2.1
+    assert str(db.added[0].stt_transcript_id) == result.stt_transcript_id
+    assert turns[-1]["text"] == "품앗이 신청이 편했어요."  # 대화 기록 파일 쪽은 이번 변경 범위 아님(AI_TURN_LOG 플래그로 이미 제어됨)
