@@ -28,6 +28,8 @@ _STT_TIMEOUT_SEC = 30
 _MAX_AUDIO_BYTES = 25 * 1024 * 1024  # 25MB
 # [백엔드 수정] 261023 — 명세 1.6은 0.6이지만 팀 결정으로 0.5로 조정(전체 재확인 기준).
 _LOW_CONFIDENCE_THRESHOLD = 0.5
+# [백엔드 추가] 261201 — PM 확정(BE-053/BE-G5-02): stt_transcript.text 에 더 이상 실제 인식 문장을 담지 않는다.
+_STT_TEXT_NOT_STORED = "[원문 미저장]"
 
 SOURCE = "app/api/stt.py"  # [AI 추가] 261105
 
@@ -119,8 +121,12 @@ async def create_transcript(audio: UploadFile = File(...),
 
     # [백엔드 추가] 261020 — STT 결과 저장("음성과 얼굴 연동하기" 중 저장 부분)
     # 신뢰도가 낮은 경우도 기준값을 나중에 조정할 때 참고할 수 있게 먼저 저장해 둔다.
+    # [백엔드 수정] 261201 — PM 확정(BE-053/BE-G5-02, 261201): 새 발화 원문은 서버 출력뿐 아니라
+    # DB에도 더 이상 남기지 않는다. 처리 시각(created_at)·신뢰도·세션 연결(기록 연결)은 그대로 두고
+    # text 칸에만 실제 인식 문장 대신 고정 표시를 넣는다(컬럼 제거 시 마이그레이션이 필요해 칼럼은 유지).
+    # 복원: 바로 아래 text=_STT_TEXT_NOT_STORED 를 text=text 로 되돌리면 261201 이전과 동일(원본 3bd1d6e 기준).
     db.add(SttTranscript(stt_transcript_id=stt_transcript_id, session_id=uuid.UUID(state["session_id"]),  # [AI 수정] 261102
-                         text=text, language=language, duration_sec=duration_sec, confidence=confidence))
+                         text=_STT_TEXT_NOT_STORED, language=language, duration_sec=duration_sec, confidence=confidence))
     await db.commit()
 
     return SttOut(text=text, language=language, duration_sec=duration_sec, confidence=confidence,
