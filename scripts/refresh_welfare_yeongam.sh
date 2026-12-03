@@ -9,12 +9,19 @@
 #   0 4 * * * /절대경로/M-AI/scripts/refresh_welfare_yeongam.sh >> /var/log/welfare_refresh.log 2>&1
 #
 # api 컨테이너 환경(.env)에 DATA_GO_KR_SERVICE_KEY가 설정돼 있어야 한다.
+#
+# [백엔드 수정] 261203 — PM 확인(최종 발표 자료 요청, BE-061 조사 중 발견): 11/10~12 사이 운영 api가
+# mai-hotfix 프로젝트(/root/mai-prod-hotfix)로 옮겨가면서 `docker compose exec api`가 가리키던 컨테이너가
+# 없어졌다(docker compose -f /root/mai/docker-compose.yml 기준 api 서비스는 더 이상 떠 있지 않음). 그래서
+# 이 예약이 조용히 실패하다가 11/10 오후 crontab 정리 때 같이 빠진 것으로 보인다. 실제 운영 api 컨테이너
+# 이름(mai-api-1)을 직접 지정해 고친다 — docker exec 는 compose 프로젝트와 무관하게 컨테이너 이름만 보므로
+# api가 나중에 다시 옮겨가면 이 이름도 같이 맞춰야 한다.
 set -e
 
-cd "$(dirname "$0")/.."
+API_CONTAINER=mai-api-1
 
-docker compose exec -T api python scripts/collect_yeongam_benefits.py --source both
-docker compose exec -T api python scripts/structure_welfare_eligibility.py
-docker compose exec -T api python -m scripts.import_welfare_yeongam
+docker exec "$API_CONTAINER" python scripts/collect_yeongam_benefits.py --source both
+docker exec "$API_CONTAINER" python scripts/structure_welfare_eligibility.py
+docker exec "$API_CONTAINER" python -m scripts.import_welfare_yeongam
 
 echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] 영암군 복지 혜택 갱신 완료"
