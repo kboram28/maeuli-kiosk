@@ -18,3 +18,7 @@ logs/
 # [백엔드 추가] 261106 시험·시연 서버의 로그 폴더 (docker-compose.test.yml, docker-compose.demo.yml)
 logs-test/
 logs-demo/
+
+# 이 PC 전용 로컬 실행 설정, 카메라 프로그램용 가상환경
+local/
+.venv-face/
