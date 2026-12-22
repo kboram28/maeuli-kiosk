@@ -14,7 +14,7 @@ import re
 import time  # [AI 추가] 261021
 
 import requests
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -24,6 +24,7 @@ from app.core.app_config import get_config_int
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.errors import AppError
+from app.core.kiosk import get_device  # [백엔드 추가] 261222 — 보안 점검 D
 from app.core.redis_client import redis_client
 from app.core.speech_text import to_speech_text  # 숫자·기호를 읽기 좋게 바꾸는 도구 [AI 추가] 260930
 
@@ -138,8 +139,19 @@ def _log_tts_timing(text: str, *, cache_hit: bool, total_ms: float, cache_ms: fl
     )
 
 
+# [백엔드 추가] 261222 — 보안 점검 D: 이 API 는 아무 인증 없이 열려 있어서, 긴 문장을 반복해 보내면 TTS 서버 CPU 를
+# 다 쓸 수 있었다. 대기 화면처럼 세션 전에도 읽어 주므로 세션 대신 단말 키를 확인하고, 단말별 횟수를 막는다.
+TTS_PER_DEVICE_PER_MINUTE = 60
+
+
 @router.post("/tts", response_model=TtsOut, summary="문장 음성 합성")
-async def create_speech(data: TtsIn):
+async def create_speech(data: TtsIn, device=Depends(get_device)):
+    rate_key = f"tts_rate:{device.device_id}:{int(time.time() // 60)}"  # [백엔드 추가] 261222 — 보안 점검 D
+    n = await redis_client.incr(rate_key)
+    if n == 1:
+        await redis_client.expire(rate_key, 120)
+    if n > TTS_PER_DEVICE_PER_MINUTE:
+        raise AppError("RATE_LIMITED", 429, "단말의 음성 합성 요청이 너무 잦음", "retry")
     # [AI 추가] 261021 대화 기록 파일: 실제로 읽어 준 문장과 걸린 시간 (캐시에서 나오면 수 ms)
     # 이 API 는 세션을 받지 않아서, 어느 대화의 문장인지는 바로 앞 chat 기록과 시각으로 맞춰 본다.
     t0 = time.perf_counter()
