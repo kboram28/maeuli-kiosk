@@ -37,6 +37,17 @@ def _separate_log_files(tmp_path_factory):
     log_context._ALL_FILE._folder = tmp_path_factory.mktemp("all_logs")
 
 
+def face_proof(mode: str, embedding: list[float], *, ts: int | None = None, nonce: str | None = None) -> dict:
+    """[백엔드 추가] 261222 — 보안 점검 B: 카메라 프로그램(face/camera_server.py)과 같은 서명을 만든다.
+    서버와 같은 FACE_CAMERA_SECRET(.env)을 쓰므로 컨테이너 안에서 실행해야 한다."""
+    import secrets
+    import time
+    from app.core.face_proof import sign
+    ts = int(time.time()) if ts is None else ts
+    nonce = nonce or secrets.token_hex(16)
+    return {"ts": ts, "nonce": nonce, "sig": sign(settings.face_camera_secret, mode, ts, nonce, embedding)}
+
+
 def db_run(coro_fn):
     """DB 를 직접 만지는 도우미: db_run(async def f(s): ...)
     호출마다 새 이벤트 루프를 쓰므로 연결 풀을 두지 않는다(NullPool)."""

@@ -39,6 +39,8 @@ jobs:
       TYPESAFE_API_KEY: ci-dummy-key
       AI_TURN_LOG: "false"
       AI_TURN_LOG_KEY: ""
+      # [백엔드 추가] 261222 — 보안 점검 B: 얼굴 결과 서명 키(테스트 전용 값). tests/conftest.py face_proof() 가 같은 값으로 서명한다
+      FACE_CAMERA_SECRET: ci-only-face-camera-secret-0123456789abcdef
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

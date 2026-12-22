@@ -33,6 +33,16 @@ export function takeFaceTiming() {
   return { ...rest, to_verify_ms: Math.round(performance.now() - receivedAt) };  // 임베딩 수신 → 대조 요청 시작
 }
 
+// [백엔드 추가] 261222 — 보안 점검 B: 마지막 결과(verify·register)에 카메라 프로그램이 붙인 서명 { ts, nonce, sig }.
+// 서버(app/core/face_proof.py)가 이 서명을 확인해야 얼굴 대조·등록을 받는다. 한 번 꺼내 쓰고 비운다(1회용).
+// 가짜 카메라(VITE_CAMERA_MOCK)는 서명이 없으므로, 그때는 서버 .env 에 FACE_PROOF_REQUIRED=false 가 필요하다.
+let lastFaceProof = null;
+export function takeFaceProof() {
+  const proof = lastFaceProof;
+  lastFaceProof = null;
+  return proof;
+}
+
 /**
  * 카메라 프로그램과 붙는 클라이언트.
  * start(mode, step?) · cancel() · close() · isReady()
@@ -174,6 +184,8 @@ export function createCameraClient({ onStatus, onStepDone, onResult, onError, on
       if (message.mode && message.mode !== currentMode) return;
       // 카메라가 잰 촬영 시간을 대조 요청 헤더로 넘기려고 보관
       lastFaceTiming = message.timing ? { ...message.timing, receivedAt: performance.now() } : null;
+      // [백엔드 추가] 261222 — 보안 점검 B: 카메라 프로그램의 서명. 서버가 이게 있어야 얼굴 대조·등록을 받는다
+      lastFaceProof = message.proof ?? null;
       if (isValidEmbedding(message.embedding)) onResult(message.embedding);
       else report('CAMERA_ERROR');
     }

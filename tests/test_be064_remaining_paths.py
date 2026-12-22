@@ -9,7 +9,7 @@ import random
 from app.api.auth import _face_fail_key, _face_lock_key
 from app.core.config import settings
 from app.core.security import hash_device_key
-from tests.conftest import KIM, KIOSK, PARK, db_run
+from tests.conftest import KIM, KIOSK, PARK, db_run, face_proof  # [백엔드 수정] 261222 — 카메라 서명(보안 점검 B)
 
 
 def _device_id() -> str:
@@ -44,7 +44,7 @@ def test_face_mismatch_returns_pin_fallback_reason(client):
     wrong_embedding = [random.uniform(-1, 1) for _ in range(512)]
 
     r = client.post(f"/sessions/{session['session_id']}/identity/verification/face",
-                    json={"embedding": wrong_embedding}, headers=h)
+                    json={"embedding": wrong_embedding, "proof": face_proof("verify", wrong_embedding)}, headers=h)
     assert r.status_code == 401, r.text
     body = r.json()
     assert body["error_code"] == "IDENTITY_FAILED"
@@ -68,7 +68,7 @@ def test_repeated_face_failures_lock_device_then_recovers(client):
             h = {**KIOSK, "Authorization": "Bearer " + session["session_token"]}
             embedding = [random.uniform(-1, 1) for _ in range(512)]
             r = client.post(f"/sessions/{session['session_id']}/identity/verification/face",
-                            json={"embedding": embedding}, headers=h)
+                            json={"embedding": embedding, "proof": face_proof("verify", embedding)}, headers=h)
             last_status = r.json()
             client.post(f"/sessions/{session['session_id']}/end", json={"end_reason": "button"}, headers=h)
 

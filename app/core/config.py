@@ -50,5 +50,12 @@ class Settings(BaseSettings):
     # 이 키를 잃어버리면 이미 저장된 얼굴 데이터는 복호화할 수 없다(다시 등록해야 함).
     face_embedding_enc_key: str
 
+    # [백엔드 추가] 261222 — 보안 점검 B: 카메라 프로그램(face/camera_server.py)이 얼굴 결과에 붙이는 서명의 키.
+    # 서버와 키오스크 PC 의 카메라 프로그램에 같은 값을 둔다. 비어 있으면 얼굴 로그인·등록이 모두 실패한다(PIN 은 그대로 된다).
+    # 생성: python -c "import secrets; print(secrets.token_hex(32))"
+    face_camera_secret: str = ""
+    # 가짜 카메라(VITE_CAMERA_MOCK)로 화면만 시험하는 로컬에서만 false. 운영에서는 끄지 않는다 (app/core/face_proof.py)
+    face_proof_required: bool = True
+
 
 settings = Settings()

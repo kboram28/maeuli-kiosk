@@ -33,6 +33,10 @@ from app.core.crypto import (cosine_distance, decrypt_embedding, decrypt_text,  
                              encrypt_embedding, encrypt_text)
 from app.core.db import get_session
 from app.core.errors import AppError, validation_failed
+from app.core.face_proof import check_face_proof  # [백엔드 추가] 261222 — 보안 점검 B
+
+logger = logging.getLogger(__name__)  # [백엔드 추가] 261222 — 얼굴 서명 거절 기록
+SOURCE = "app/api/auth.py"
 from app.core.kiosk import get_device, parse_bearer, require_session, session_key, token_key
 from app.core.member_rules import normalize_phone  # [백엔드 추가] 261022
 from app.core.redis_client import redis_client
@@ -81,8 +85,16 @@ class VerifyIn(BaseModel):
 
 # [백엔드 추가] 261012 — 얼굴 등록·대조. 특징값(임베딩)은 모델 쪽 별도 프로그램이
 # 카메라로 뽑아서 보내준다(사진 원본은 안 받음).
+class FaceProofIn(BaseModel):
+    """[백엔드 추가] 261222 — 보안 점검 B: 카메라 프로그램이 붙인 서명 (app/core/face_proof.py). 화면은 그대로 넘긴다."""
+    ts: int
+    nonce: str = Field(pattern=r"^[0-9a-f]{16,64}$")
+    sig: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class FaceEmbeddingIn(BaseModel):
     embedding: list[float] = Field(min_length=FACE_EMBEDDING_DIM, max_length=FACE_EMBEDDING_DIM)
+    proof: FaceProofIn | None = None  # [백엔드 추가] 261222 — 보안 점검 B
 
 
 class FaceRegisterIn(FaceEmbeddingIn):
@@ -480,6 +492,17 @@ async def delete_face(session_id: uuid.UUID,
                       db: AsyncSession = Depends(get_session)):
     await _require_pin_verified(db, session_id, state)  # [백엔드 수정] 261014, 261019 — await·실패 기록 추가
 
+    # [백엔드 추가] 261222 — 보안 점검 B: 카메라 프로그램이 찍은 얼굴만 등록한다 (사진으로 만든 값을 막음)
+    proof_error = await check_face_proof(body.proof, "register", body.embedding)
+    if proof_error:
+        logger.warning("[face] register_proof_rejected reason=%s session_id=%s (%s)", proof_error, session_id, SOURCE)
+        write_audit(db, stage="DENIED", actor_type="MEMBER", result="FAILURE",
+                    session_id=session_id, member_id=uuid.UUID(state["member_id"]),
+                    target_type="member", target_id=state["member_id"], error_code="FACE_PROOF_INVALID")
+        await db.commit()
+        raise AppError("FACE_PROOF_INVALID", 400, f"카메라 서명 확인 실패({proof_error})", "retry",
+                       ["얼굴을 다시 찍어 주세요."])
+
     member = await db.get(Member, uuid.UUID(state["member_id"]))
     member.face_embedding = None
     member.face_consent_at = None  # [백엔드 추가] 261014
@@ -670,6 +693,19 @@ async def verify_identity_face(session_id: uuid.UUID, body: FaceEmbeddingIn,
     # 잠긴 단말이면 매칭 자체를 해보지도 않고 평소와 같은 실패 응답 — 프론트는 그대로 PIN으로 넘긴다
     if await _face_device_locked(device_id):
         _log_face_verify(t0, session_id, "DEVICE_LOCKED", camera=camera)  # [AI 추가] 261105
+        raise _face_failed()
+
+    # [백엔드 추가] 261222 — 보안 점검 B: 카메라 프로그램이 서명한 결과만 대조한다. 실패는 평소 얼굴 실패와 같은
+    # 응답(→ 화면은 PIN 으로 넘어감)이고, 단말 실패 횟수에도 넣어 반복 시도를 막는다.
+    proof_error = await check_face_proof(body.proof, "verify", body.embedding)
+    if proof_error:
+        logger.warning("[face] verify_proof_rejected reason=%s session_id=%s (%s)", proof_error, session_id, SOURCE)
+        write_audit(db, stage="DENIED", actor_type="SYSTEM", result="FAILURE",
+                    session_id=session_id, target_type="kiosk_session",
+                    target_id=str(session_id), error_code="FACE_PROOF_INVALID")
+        await db.commit()
+        await _record_face_failure(db, device_id)
+        _log_face_verify(t0, session_id, "PROOF_INVALID", camera=camera)
         raise _face_failed()
 
     max_distance = await get_config_float(db, "identity.face_match_max_distance")

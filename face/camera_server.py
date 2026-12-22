@@ -45,6 +45,24 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from face_embedding import MIN_DET_SCORE, MIN_FACE_SIZE, build_app, normalized_mean
 
+# [백엔드 추가] 261222 — 보안 점검 B: 결과(임베딩)에 서명을 붙인다. 서버(app/core/face_proof.py)는 이 서명이 있어야
+# 얼굴 로그인·등록을 받는다 — 단말 키만 가진 사람이 사진으로 만든 임베딩을 서버에 바로 보내는 것을 막는다.
+# FACE_CAMERA_SECRET 은 서버 .env 와 같은 값. 형식을 바꾸면 서버의 proof_message() 도 같이 바꿔야 한다.
+FACE_CAMERA_SECRET = os.environ.get("FACE_CAMERA_SECRET", "")
+
+
+def face_proof(mode, embedding):
+    import hashlib, hmac, secrets as _secrets
+    if not FACE_CAMERA_SECRET:
+        return None
+    ts = int(time.time())
+    nonce = _secrets.token_hex(16)
+    digest = hashlib.sha256(",".join(f"{float(x):.6f}" for x in embedding).encode()).hexdigest()
+    message = f"v1|{mode}|{ts}|{nonce}|{digest}"
+    sig = hmac.new(FACE_CAMERA_SECRET.encode(), message.encode(), hashlib.sha256).hexdigest()
+    return {"ts": ts, "nonce": nonce, "sig": sig}
+
+
 HOST = "127.0.0.1"  # 키오스크 PC 밖에서는 접속할 수 없게
 PORT = 8765
 DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,https://maeuli.kr,https://www.maeuli.kr,https://test.maeuli.kr"  # [백엔드 수정] 261020 — 실서버 도메인 연결 후 기본 허용에 추가(노트북에서 매번 환경변수 안 줘도 되게) / 261114 — 시험서버(test.maeuli.kr) 추가
@@ -477,6 +495,8 @@ def create_app(camera_index, allowed_origins, show_scores=False):
                             message["timing"] = stats  # 화면이 대조 요청 헤더(X-Face-Timing)로 api 에 넘긴다
                         print(Capture.timing_line(stats), flush=True)
                         capture.timing = None
+                    if message["type"] == "result":  # [백엔드 추가] 261222 — 보안 점검 B: 서버가 확인할 서명
+                        message["proof"] = face_proof(message["mode"], message["embedding"])
                     await ws.send_json(message)
                 if capture.summary:
                     if show_scores:
@@ -656,4 +676,6 @@ if __name__ == "__main__":
             raise SystemExit("WebSocket 라이브러리가 없어요. pip install -r face/requirements.txt 후 다시 켜 주세요.")
         origins = {o.strip() for o in os.environ.get("FACE_ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",") if o.strip()}
         print(f"ws://{HOST}:{args.port}/face  ·  http://{HOST}:{args.port}/preview.mjpg  ·  허용 화면: {sorted(origins)}")
+        if not FACE_CAMERA_SECRET:  # [백엔드 추가] 261222 — 보안 점검 B
+            print("경고: FACE_CAMERA_SECRET 이 없어 결과에 서명을 못 붙입니다. 서버가 얼굴 로그인·등록을 거절합니다(PIN 은 됨).")
         uvicorn.run(create_app(args.camera, origins, args.show_scores), host=HOST, port=args.port, log_level="warning")

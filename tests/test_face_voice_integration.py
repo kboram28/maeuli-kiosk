@@ -5,7 +5,7 @@
 같이 확인하기로 했던 것을 자동 테스트로 고정한다."""
 import random
 
-from tests.conftest import KIOSK, PARK
+from tests.conftest import KIOSK, PARK, face_proof  # [백엔드 수정] 261222 — 카메라 서명(보안 점검 B)
 
 
 def test_face_login_then_chat_returns_screen_and_tts_audio(client):
@@ -21,7 +21,8 @@ def test_face_login_then_chat_returns_screen_and_tts_audio(client):
 
     # 2) 얼굴 특징값 등록(동의 포함)
     reg = client.post(f"/sessions/{reg_session['session_id']}/identity/face-registration",
-                      json={"embedding": embedding, "consent": True}, headers=reg_h)
+                      json={"embedding": embedding, "consent": True,
+                            "proof": face_proof("register", embedding)}, headers=reg_h)
     assert reg.status_code == 200 and reg.json()["registered"] is True, reg.text
     client.post(f"/sessions/{reg_session['session_id']}/end", json={"end_reason": "button"}, headers=reg_h)
 
@@ -30,7 +31,7 @@ def test_face_login_then_chat_returns_screen_and_tts_audio(client):
         face_session = client.post("/sessions", json={}, headers=KIOSK).json()
         face_h = {**KIOSK, "Authorization": "Bearer " + face_session["session_token"]}
         face_verify = client.post(f"/sessions/{face_session['session_id']}/identity/verification/face",
-                                  json={"embedding": embedding}, headers=face_h)
+                                  json={"embedding": embedding, "proof": face_proof("verify", embedding)}, headers=face_h)
         assert face_verify.status_code == 200, face_verify.text
         assert face_verify.json()["identity_method"] == "FACE"
 

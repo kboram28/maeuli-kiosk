@@ -11,7 +11,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { api, setSessionToken } from './client';
 import { isValidEmbedding } from '../kiosk/face/faceConfig';
-import { takeFaceTiming } from '../kiosk/face/cameraClient';
+import { takeFaceProof, takeFaceTiming } from '../kiosk/face/cameraClient';  // [백엔드 수정] 261222 — 보안 점검 B: 서명
 
 // ═══ 세션 ════════════════════════════════════════════════════════════════════
 
@@ -109,8 +109,9 @@ export const verifyIdentityFace = (sessionId, embedding) => {
   assertEmbedding(embedding);
   // [AI 수정] 261105 (임시: 시간 측정 후 제거) 카메라 촬영 시간을 api 로그(docker)에 찍으려고 헤더로 같이 보낸다
   const faceTiming = takeFaceTiming();
+  const proof = takeFaceProof();  // [백엔드 추가] 261222 — 보안 점검 B: 카메라 서명을 그대로 넘긴다
   return api(`/api/sessions/${sessionId}/identity/verification/face`, {
-    method: 'POST', body: { embedding },
+    method: 'POST', body: proof ? { embedding, proof } : { embedding },
     headers: faceTiming ? { 'X-Face-Timing': JSON.stringify(faceTiming) } : undefined,
   });
 };
@@ -124,8 +125,9 @@ export const verifyIdentityFace = (sessionId, embedding) => {
  */
 export const registerFace = (sessionId, { embedding, consent }) => {
   assertEmbedding(embedding);
+  const proof = takeFaceProof();  // [백엔드 추가] 261222 — 보안 점검 B: 카메라 서명을 그대로 넘긴다
   return api(`/api/sessions/${sessionId}/identity/face-registration`, {
-    method: 'POST', body: { embedding, consent },
+    method: 'POST', body: proof ? { embedding, consent, proof } : { embedding, consent },
   });
 };
 
