@@ -167,8 +167,20 @@ docker compose exec api python -m scripts.purge_old_logs
 
 ## 테스트 계정 (개발용 가상 자료)
 - 주민 (생년월일 / 번호): 박순자 1951-07-04 / 5182 · 이만석 1945-11-28 / 6039 · 김영수 1948-03-12 / 3947 · 김영수 1953-02-09 / 8261
-- 단말 키: `dev-kiosk-key`
+- 단말 키: `dev-kiosk-key` (로컬·테스트 DB 전용. 운영 빌드에는 키가 없고, 키오스크마다 아래「키오스크 단말 키」대로 발급해 넣는다)
 - 관리자: `admin / admin1234` (지자체) · `head / head1234` (이장님) · `mart / mart1234` (마트)
+
+## 키오스크 단말 키 (보안 점검 3, 261222)
+단말 키는 프론트 빌드에 넣지 않는다 (예전 `dev-kiosk-key` 는 누구나 화면 코드에서 꺼낼 수 있었다). 단말마다 키를 발급하고, 설치할 때 한 번 입력한다.
+```
+docker compose exec api python -m scripts.device_keys list                           # 단말 목록
+docker compose exec api python -m scripts.device_keys issue --location "마을회관 1층"  # 새 키 (한 번만 보임)
+docker compose exec api python -m scripts.device_keys revoke <device_id>             # 잃어버린 단말 막기
+docker compose exec api python -m scripts.device_keys revoke-dev                     # 운영 서버: 공개된 dev-kiosk-key 막기
+```
+- 설치: 키오스크 브라우저에서 `https://maeuli.kr/?setup` 을 열고 발급한 키를 입력한다. 서버가 확인한 키만 이 브라우저(localStorage)에 저장된다.
+- 저장된 키가 없으면 키오스크 첫 화면 대신 설치 화면이 뜬다. 키를 바꿀 때도 `?setup` 을 연다.
+- 로컬 개발(`npm run dev`)·vitest 는 저장된 키가 없으면 `dev-kiosk-key` 를 쓴다. 시험 서버 빌드(`build_frontend_test.sh` 등)는 지금처럼 `VITE_KIOSK_KEY` 를 넣는다.
 
 ### 자동 테스트 (pytest)
 떠 있는 서버와 DB 를 실제로 쓰는 통합 테스트. 컨테이너 안에서 실행한다. 테스트가 만든 자료는 스스로 되돌린다.

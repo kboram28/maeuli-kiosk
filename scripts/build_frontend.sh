@@ -14,11 +14,14 @@ cd "$(dirname "$0")/.."
 # 밖(여기)에서 구한 커밋 해시를 APP_VERSION으로 넘겨서 그 값을 쓰게 한다(readAppVersion 우선순위 1번).
 APP_VERSION="$(git rev-parse --short HEAD)"
 
+# [백엔드 수정] 261222 — 보안 점검 3: 운영 빌드에는 단말 키(VITE_KIOSK_KEY)를 넣지 않는다. 예전에는
+# dev-kiosk-key 가 빌드에 들어가 누구나 화면 코드에서 꺼낼 수 있었다. 단말 키는 단말마다 발급하고
+# (python -m scripts.device_keys issue), 키오스크 설치 때 https://maeuli.kr/?setup 에서 한 번 입력한다.
+
 MSYS_NO_PATHCONV=1 docker run --rm \
   -v "$(pwd)/frontend:/app" \
   -w /app \
   -e VITE_API_BASE= \
-  -e VITE_KIOSK_KEY=dev-kiosk-key \
   -e APP_VERSION="$APP_VERSION" \
   -e BACKEND_URL=http://localhost:8000 \
   -e VITE_FACE_ON=true \

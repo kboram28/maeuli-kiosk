@@ -130,6 +130,25 @@ def _start_out(s: KioskSession, token: str, is_new: bool) -> SessionStartOut:
                            input_mode=s.input_mode, is_new_session=is_new)
 
 
+# [백엔드 추가] 261222 — 보안 점검 3: 단말 키를 프론트 빌드에서 뺐다. 키오스크를 설치할 때 설정 화면(?setup)에
+# 키를 한 번 입력하면, 화면이 이 API 로 "등록된 단말 키가 맞는지" 확인한 뒤 브라우저에 저장한다.
+# 키는 무작위 256비트라 이 API 로 키를 맞혀 보는 것은 현실적으로 불가능하다.
+class DeviceMeOut(BaseModel):
+    device_id: uuid.UUID
+    village_name: str
+    install_location: str | None
+
+
+@router.get("/devices/me", response_model=DeviceMeOut, tags=["session"],
+            summary="단말 키 확인 (키오스크 설치용)")
+async def device_me(device: KioskDevice = Depends(get_device),
+                    db: AsyncSession = Depends(get_session)):
+    village = await db.get(Village, device.village_id)
+    return DeviceMeOut(device_id=device.device_id,
+                       village_name=village.village_name if village else "",
+                       install_location=device.install_location)
+
+
 # ── API-SES-01 세션 시작 ───────────────────────────────────
 @router.post("/sessions", response_model=SessionStartOut, status_code=201,
              tags=["session"], summary="API-SES-01 세션 시작")
@@ -472,6 +491,17 @@ async def register_face(session_id: uuid.UUID, body: FaceRegisterIn,
         raise AppError("CONSENT_REQUIRED", 400, "생체정보 동의 없음", "none",
                        ["얼굴 정보를 등록하려면 동의가 필요해요."])
 
+    # [백엔드 추가] 261222 — 보안 점검 B: 카메라 프로그램이 찍은 얼굴만 등록한다 (사진으로 만든 값을 막음)
+    proof_error = await check_face_proof(body.proof, "register", body.embedding)
+    if proof_error:
+        logger.warning("[face] register_proof_rejected reason=%s session_id=%s (%s)", proof_error, session_id, SOURCE)
+        write_audit(db, stage="DENIED", actor_type="MEMBER", result="FAILURE",
+                    session_id=session_id, member_id=uuid.UUID(state["member_id"]),
+                    target_type="member", target_id=state["member_id"], error_code="FACE_PROOF_INVALID")
+        await db.commit()
+        raise AppError("FACE_PROOF_INVALID", 400, f"카메라 서명 확인 실패({proof_error})", "retry",
+                       ["얼굴을 다시 찍어 주세요."])
+
     member = await db.get(Member, uuid.UUID(state["member_id"]))
     member.face_embedding = encrypt_embedding(body.embedding)  # [백엔드 수정] 261019 암호화 저장
     member.face_consent_at = utcnow()  # [백엔드 추가] 261014 — 동의했다는 사실·시점을 실제로 남긴다
@@ -491,17 +521,6 @@ async def delete_face(session_id: uuid.UUID,
                       state: dict = Depends(require_session),
                       db: AsyncSession = Depends(get_session)):
     await _require_pin_verified(db, session_id, state)  # [백엔드 수정] 261014, 261019 — await·실패 기록 추가
-
-    # [백엔드 추가] 261222 — 보안 점검 B: 카메라 프로그램이 찍은 얼굴만 등록한다 (사진으로 만든 값을 막음)
-    proof_error = await check_face_proof(body.proof, "register", body.embedding)
-    if proof_error:
-        logger.warning("[face] register_proof_rejected reason=%s session_id=%s (%s)", proof_error, session_id, SOURCE)
-        write_audit(db, stage="DENIED", actor_type="MEMBER", result="FAILURE",
-                    session_id=session_id, member_id=uuid.UUID(state["member_id"]),
-                    target_type="member", target_id=state["member_id"], error_code="FACE_PROOF_INVALID")
-        await db.commit()
-        raise AppError("FACE_PROOF_INVALID", 400, f"카메라 서명 확인 실패({proof_error})", "retry",
-                       ["얼굴을 다시 찍어 주세요."])
 
     member = await db.get(Member, uuid.UUID(state["member_id"]))
     member.face_embedding = None

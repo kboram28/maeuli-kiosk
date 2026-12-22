@@ -36,9 +36,45 @@ function endSaveHold() {
 }
 
 const BASE = import.meta.env.VITE_API_BASE ?? '';               // 같은 주소면 비워 둔다
-const KIOSK_KEY = import.meta.env.VITE_KIOSK_KEY ?? 'dev-kiosk-key';
+// ── 단말 키 ──────────────────────────────────────────────────────────────────
+// [백엔드 수정] 261222 — 보안 점검 3: 예전에는 빌드에 키 하나(dev-kiosk-key)를 넣어서, 사이트를 연 사람은
+// 누구나 화면 코드에서 키를 꺼내 서버를 부를 수 있었다. 이제 키는 단말마다 따로 발급하고
+// (scripts/device_keys.py), 키오스크 설치 때 설정 화면(?setup)에서 한 번 입력해 이 브라우저에 저장한다.
+//  · 운영 빌드: VITE_KIOSK_KEY 를 넣지 않는다 → 저장된 키가 없으면 설정 화면이 뜬다.
+//  · 개발(npm run dev)·테스트(vitest): 저장된 키가 없으면 dev-kiosk-key (로컬 DB 시드 값).
+//  · 시험 서버 빌드처럼 VITE_KIOSK_KEY 를 일부러 넣으면 그 값을 쓴다 (저장된 키가 먼저).
+export const KIOSK_KEY_STORAGE = 'maeul.kioskDeviceKey';
+const BUILD_KIOSK_KEY = import.meta.env.VITE_KIOSK_KEY || (import.meta.env.DEV ? 'dev-kiosk-key' : '');
+
+function readStoredKioskKey() {
+  try {
+    return window.localStorage.getItem(KIOSK_KEY_STORAGE) || '';
+  } catch {
+    return '';   // 저장소를 못 쓰는 브라우저(사생활 모드 등)
+  }
+}
+
+let kioskKey = readStoredKioskKey() || BUILD_KIOSK_KEY;
+
 // [로그] 로그 전송(/api/logs)도 같은 단말 키를 붙이려고 꺼내 준다. 토큰은 꺼내 주지 않는다.
-export const getKioskKey = () => KIOSK_KEY;
+export const getKioskKey = () => kioskKey;
+export const hasKioskKey = () => Boolean(kioskKey);
+
+/** 설치 화면에서 확인을 마친 단말 키를 이 브라우저에 저장한다. */
+export const saveKioskKey = (key) => {
+  kioskKey = String(key || '').trim();
+  window.localStorage.setItem(KIOSK_KEY_STORAGE, kioskKey);
+};
+
+/** 단말 키 확인 — 저장하기 전에 서버에 등록된 키인지 본다. 맞으면 마을 이름·설치 장소를 돌려준다. */
+export async function checkKioskKey(key) {
+  const res = await fetch(`${import.meta.env.VITE_API_BASE ?? ''}/api/devices/me`, {
+    headers: { 'X-Kiosk-Key': String(key || '').trim() },
+  });
+  if (res.ok) return res.json();
+  const body = await res.json().catch(() => ({}));
+  throw new ApiError(res.status, body);
+}
 
 // ── 세션 토큰 ────────────────────────────────────────────────────────────────
 // 새로고침하면 모듈 변수가 비므로, 이 탭에 남겨 둔 토큰을 다시 읽는다.
@@ -116,7 +152,7 @@ async function apiRequest(path, { method = 'GET', body, query, noAuth = false, s
       headers: {
         ...(skipJsonHeader ? {} : { 'Content-Type': 'application/json' }),
         ...(extraHeaders || {}),                  // 요청별 헤더를 먼저 — 아래 공통 헤더가 이긴다
-        'X-Kiosk-Key': KIOSK_KEY,                 // 서버가 이 키로 어느 마을 단말인지 정한다
+        'X-Kiosk-Key': kioskKey,                  // 서버가 이 키로 어느 마을 단말인지 정한다
         'X-Request-Id': apiLog.requestId,         // [로그] BE [http] 로그와 같은 요청을 짝짓는 번호 (BE 합의 11/06)
         ...(!noAuth && sessionToken && { Authorization: `Bearer ${sessionToken}` }),
       },

@@ -20,7 +20,7 @@ SEED_VERSION = "g3-dev-2026-09-21"
 
 DEV_VILLAGE_ID = uuid.UUID("00000000-0000-0000-0000-00000000a001")
 DEV_DEVICE_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
-DEV_DEVICE_KEY = "dev-kiosk-key"   # 프론트 빌드본의 X-Kiosk-Key와 같은 값
+DEV_DEVICE_KEY = "dev-kiosk-key"   # 로컬·테스트 전용 공개 키 (개발 모드 프론트·tests/ 가 씀). 운영은 scripts/device_keys.py 로 발급하고 revoke-dev 로 막는다 [백엔드 수정] 261222
 
 PEOPLE = [
     # [백엔드 수정] 261022 — 로그인이 전화번호로 바뀌어서(팀 결정) 전화번호를 추가함.

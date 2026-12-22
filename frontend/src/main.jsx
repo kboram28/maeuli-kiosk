@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource/hi-melody/400.css';
-import { getSessionToken, getKioskKey } from './api/client';
+import { getSessionToken, getKioskKey, hasKioskKey } from './api/client';
 import App from './App';
 import { initLogging, reactRootErrorOptions } from './logging';   // [로그] 11/06
 import { getScreenFromUrl } from './screenFlow';
@@ -72,6 +72,18 @@ async function boot() {
     createRoot(document.getElementById('root'), reactRootErrorOptions()).render(
       <StrictMode>
         <OperatorPage />
+      </StrictMode>,
+    );
+    return;
+  }
+
+  // [백엔드 추가] 261222 — 보안 점검 3: 단말 키가 빌드에 없다. 저장된 키가 없거나(처음 설치) 주소에 ?setup 이
+  //  있으면 설치 화면을 띄운다. 키오스크 App 은 띄우지 않으므로 세션·카메라·소리가 켜지지 않는다.
+  if (!hasKioskKey() || new URLSearchParams(window.location.search).has('setup')) {
+    const { default: KioskSetupScreen } = await import('./kiosk/setup/KioskSetupScreen.jsx');
+    createRoot(document.getElementById('root'), reactRootErrorOptions()).render(
+      <StrictMode>
+        <KioskSetupScreen />
       </StrictMode>,
     );
     return;
