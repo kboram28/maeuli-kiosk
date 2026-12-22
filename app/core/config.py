@@ -24,7 +24,9 @@ class Settings(BaseSettings):
 
     # [AI 추가] 261012 /ai/chat 에 debug_trace=true 를 보내면 그 턴의 실행 기록(노드·Jev·GPT·토큰)을 응답에 실어 준다.
     # 프롬프트 내용이 응답에 담기므로, 시연 서버처럼 외부에 열린 곳에서는 AI_DEBUG_TRACE=false 로 끈다.
-    ai_debug_trace: bool = True
+    # [백엔드 수정] 261222 — 보안 점검 C: 기본값을 False 로. 켜져 있으면 누구나 debug_trace=true 로 프롬프트·GPT 입력을 받아 갈 수 있었다.
+    # 시나리오 시험(app/ai/test_ai_scenarios.py)으로 실행 기록을 볼 때만 로컬 .env 에 AI_DEBUG_TRACE=true 를 넣는다.
+    ai_debug_trace: bool = False
 
     # [AI 추가] 261021 화면에서 쓴 대화(음성 인식 → 라우팅 → 응답 → 음성 합성)를 logs/ai_turns_*.jsonl 에 남긴다 (app/ai/turn_log.py).
     # 시연 서버(maeuli.kr)에서 시험한 대화도 팀원이 보도록 켜 둔다. 실제 주민이 쓰는 운영 단계에서는 AI_TURN_LOG=false 로 끈다.

@@ -19,7 +19,7 @@ from app.ai.services.backend_client import (
 from app.ai.services.notice_service import NOTICE_DETAIL_SCREENS, WELFARE_DETAIL_SCREENS  # [AI 추가] 261116 상세 화면에서 같은 대상 질문이면 화면 그대로
 from app.api.tts import TtsOut, get_speech
 from app.core.config import settings  # [AI 추가] 261012
-from app.core.errors import AppError
+from app.core.errors import AppError, session_invalid
 from app.core.kiosk import (
     authorization_scheme,
     get_session_by_token,
@@ -27,6 +27,22 @@ from app.core.kiosk import (
     require_valid_session,  # [백엔드 추가] 261028 FE 회신: /keywords도 /stt처럼 세션 확인
     x_kiosk_key_scheme,
 )
+from app.core.redis_client import redis_client  # [백엔드 추가] 261222 — 보안 점검 C: 단말별 호출 제한
+
+# [백엔드 추가] 261222 — 보안 점검 C: 단말 키가 프론트 번들에 공개돼 있어 누구나 세션을 만들 수 있으므로,
+# 단말 하나가 1분에 부를 수 있는 /ai/chat 횟수를 막아 OpenAI 요금이 한없이 나가지 않게 한다.
+# 사람이 말로 주고받는 속도(몇 초에 한 번)로는 닿지 않는 값이다.
+AI_CHAT_PER_DEVICE_PER_MINUTE = 30
+
+
+async def _check_chat_rate(device_id: str) -> None:
+    key = f"ai_chat_rate:{device_id}:{int(time.time() // 60)}"
+    n = await redis_client.incr(key)
+    if n == 1:
+        await redis_client.expire(key, 120)
+    if n > AI_CHAT_PER_DEVICE_PER_MINUTE:
+        raise AppError("RATE_LIMITED", 429, "단말의 AI 대화 요청이 너무 잦음", "retry",
+                       ["잠시 뒤에 다시 말씀해 주세요."])
 
 
 router = APIRouter(
@@ -558,12 +574,18 @@ async def chat(
     state = await get_session_by_token(f"Bearer {token}", x_kiosk_key) if token else None
     if state and data.session_id and state["session_id"] != data.session_id:
         state = None  # 토큰과 세션 ID 가 짝이 맞지 않으면 세션으로 인정하지 않음
+    # [백엔드 수정] 261222 — 보안 점검 C: 예전에는 세션이 없으면 "비회원 대화"로 그대로 진행해서, 단말 키도 세션도
+    # 없이 누구나 이 API 로 OpenAI 를 부를 수 있었고, 세션 없는 대화는 모두 같은 기록(anon:main)을 함께 썼다.
+    # 이제 유효한 세션(단말 키와 짝이 맞는)이 있어야 한다. 프론트는 SESSION_INVALID 를 받으면 대기 화면으로 간다.
+    if state is None:
+        raise session_invalid()
+    await _check_chat_rate(state["device_id"])
 
     member = is_member(state)
     member_id = state["member_id"] if member else None   # 비회원은 None
 
     # 2) 대화 기록(thread)은 세션별로 분리한다 → 다른 사람이 같은 thread_id 를 써도 기록이 섞이지 않음
-    thread_id = f"{state['session_id']}:{data.thread_id or 'main'}" if state else f"anon:{data.thread_id or 'main'}"
+    thread_id = f"{state['session_id']}:{data.thread_id or 'main'}"  # [백엔드 수정] 261222 — 세션이 항상 있으므로 anon 기록 없음
 
     # 3) 모델은 동기 코드라 스레드에서 실행하고, 이 대화의 세션 토큰을 모델의 백엔드 호출에 전달한다
     from fastapi.concurrency import run_in_threadpool

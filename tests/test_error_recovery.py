@@ -37,8 +37,20 @@ def test_chat_returns_recovery_reply_instead_of_500(monkeypatch):
     monkeypatch.setattr(ai_api, "chat_once", broken_chat_once)
     monkeypatch.setattr(ai_api, "write_turn", lambda *a, **kw: None)
 
+    # [백엔드 수정] 261222 — 보안 점검 C 로 /ai/chat 은 세션이 있어야 한다. 이 테스트는 서버·DB 없이 돌리므로
+    # 세션 조회와 호출 제한만 가짜로 바꾸고, "오류 뒤 500 대신 복구 응답" 이라는 원래 목적은 그대로 확인한다.
+    async def fake_session(authorization, x_kiosk_key):
+        return {"session_id": "error-recovery-session", "device_id": "test-device",
+                "member_id": None, "token": "test-token"}
+
+    async def no_rate_limit(device_id):
+        return None
+
+    monkeypatch.setattr(ai_api, "get_session_by_token", fake_session)
+    monkeypatch.setattr(ai_api, "_check_chat_rate", no_rate_limit)
+
     out = asyncio.run(ai_api.chat(ai_api.AIChatIn(message=AI_T_006, thread_id="error-recovery"),
-                                  authorization=None, x_kiosk_key=None))
+                                  authorization="Bearer test-token", x_kiosk_key="test-key"))
 
     assert out.response == ai_api.DEFAULT_RECOVERY_MESSAGE
     assert out.action == "ERROR_RECOVERED"

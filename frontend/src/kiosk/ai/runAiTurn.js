@@ -2,6 +2,7 @@
 // 조종 창과 듣기(voice)가 같이 쓴다. 채널이나 voice 파일은 여기서 가져오지 않는다.
 import { getSessionToken } from '../../api/client';
 import { postAiChat } from '../../api/kiosk';
+import { ensureSession } from '../../ensureSession';  // [백엔드 추가] 261222 — 보안 점검 C: 서버가 세션 없는 AI 대화를 거절한다
 import { MARKET_CART_CLEARED_KEY, SESSION_ID_KEY } from '../../kioskSession';
 import { BUSY, emit, markActivity, markBusy, setAiStatus } from '../events';
 import { announce } from '../speech/announce';
@@ -111,6 +112,9 @@ export async function runAiTurn(text, { source = 'operator', canMove = () => tru
     // 왜(11/17 A-04F): 답을 받는 사이에 화면이 바뀌어도, 요청할 때 보낸 화면 코드로 제안을 떠났는지 판단한다.
     const asked = currentScreenContext();
     const marketCartCleared = window.sessionStorage.getItem(MARKET_CART_CLEARED_KEY) === '1';
+    // [백엔드 추가] 261222 — 보안 점검 C: 세션을 만들기 전에 말을 걸어도 되도록 먼저 세션을 확보한다
+    // (서버가 세션 없는 대화를 SESSION_INVALID 로 거절하므로, 없으면 "세션 끝남" 안내로 잘못 빠진다)
+    await ensureSession().catch(() => {});
     const res = await postAiChat({
       message: trimmed,
       threadId,
