@@ -36,7 +36,8 @@ export default function LoginScreen({ onLoggedIn, notice }) {
       saveAdminLogin(out);     // 관리자 토큰은 주민 세션 토큰과 다른 키(mai.admin.token)에 둔다
       onLoggedIn();
     } catch (err) {
-      setError({ code: err.code, text: ERROR_TEXT[err.code] ?? err.text });
+      // [백엔드 수정] 261222 — 보안 점검 A: 표에 없는 오류(ADMIN_LOGIN_LOCKED 등)는 서버 안내 문구를 보여준다 (err.text 는 없는 값이라 빈 칸이 됐음)
+      setError({ code: err.code, text: ERROR_TEXT[err.code] ?? err.sentences?.join(' ') ?? '로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.' });
       if (err.code !== 'NETWORK') setPassword('');   // 실패하면 비밀번호 칸만 비운다
     } finally {
       setBusy(false);

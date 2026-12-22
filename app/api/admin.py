@@ -29,10 +29,43 @@ from app.core.audit import write_audit
 from app.core.db import get_session
 from app.core.errors import AppError, account_disabled, validation_failed
 from app.core.kiosk import authorization_scheme, parse_bearer
+from app.core.redis_client import redis_client
 from app.core.security import verify_secret
 from app.models.mvp import AdminAccount, AuditLog
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+
+# [백엔드 추가] 261222 — 보안 점검 A: 관리자 로그인에 실패 횟수 제한이 없어 비밀번호를 무한히 대입할 수 있었다.
+# 같은 아이디로 15분 안에 5번 틀리면 15분 동안 그 아이디의 로그인을 막는다(비밀번호가 맞아도 막는다).
+# 없는 아이디도 똑같이 센다 — 응답 차이로 아이디가 있는지 알아낼 수 없게.
+ADMIN_LOGIN_MAX_FAILS = 5
+ADMIN_LOGIN_FAIL_WINDOW_SEC = 15 * 60
+ADMIN_LOGIN_LOCK_SEC = 15 * 60
+
+
+def _login_fail_key(login_id: str) -> str:
+    return f"admin_login_fail:{login_id.strip().lower()}"
+
+
+def _login_lock_key(login_id: str) -> str:
+    return f"admin_login_lock:{login_id.strip().lower()}"
+
+
+def _login_locked_error(retry_after_sec: int) -> AppError:
+    minutes = max(1, -(-retry_after_sec // 60))
+    return AppError("ADMIN_LOGIN_LOCKED", 429, "로그인 실패가 많아 잠시 잠김", "retry",
+                    [f"로그인을 여러 번 실패했어요. {minutes}분 뒤에 다시 시도해 주세요."],
+                    details={"retry_after_sec": retry_after_sec})
+
+
+async def _record_login_failure(login_id: str) -> None:
+    key = _login_fail_key(login_id)
+    n = await redis_client.incr(key)
+    if n == 1:
+        await redis_client.expire(key, ADMIN_LOGIN_FAIL_WINDOW_SEC)
+    if n >= ADMIN_LOGIN_MAX_FAILS:
+        await redis_client.set(_login_lock_key(login_id), "1", ex=ADMIN_LOGIN_LOCK_SEC)
+        await redis_client.delete(key)
 
 
 class AdminLoginIn(BaseModel):
@@ -96,6 +129,11 @@ _LOGIN_RESPONSES = {
         "user_sentences": ["아이디나 비밀번호가 맞지 않아요."]}}}},
     403: {"description": "폐기되었거나 권한이 회수된 계정", "content": {"application/json": {"example": {
         "error_code": "ACCOUNT_DISABLED", "message": "폐기되었거나 권한이 회수된 계정", "next_action": "none"}}}},
+    # [백엔드 추가] 261222 — 보안 점검 A: 같은 아이디로 15분 안에 5번 틀리면 15분 잠금
+    429: {"description": "로그인 실패가 많아 잠시 잠김", "content": {"application/json": {"example": {
+        "error_code": "ADMIN_LOGIN_LOCKED", "message": "로그인 실패가 많아 잠시 잠김", "next_action": "retry",
+        "user_sentences": ["로그인을 여러 번 실패했어요. 15분 뒤에 다시 시도해 주세요."],
+        "details": {"retry_after_sec": 900}}}}},
 }
 
 
@@ -109,7 +147,18 @@ async def admin_login(body: AdminLoginIn, db: AsyncSession = Depends(get_session
 
     account = (await db.execute(
         select(AdminAccount).where(AdminAccount.login_id == body.login_id))).scalar_one_or_none()
+
+    # [백엔드 추가] 261222 — 보안 점검 A: 잠긴 아이디는 비밀번호를 확인하지 않고 막는다
+    lock_ttl = await redis_client.ttl(_login_lock_key(body.login_id))
+    if lock_ttl and lock_ttl > 0:
+        write_audit(db, stage="DENIED", actor_type="ADMIN", result="FAILURE",
+                    account_id=account.account_id if account else None,
+                    target_type="admin_account", error_code="ADMIN_LOGIN_LOCKED")
+        await db.commit()
+        raise _login_locked_error(lock_ttl)
+
     if account is None or not verify_secret(body.password, account.password_hash):
+        await _record_login_failure(body.login_id)  # [백엔드 추가] 261222 — 보안 점검 A
         write_audit(db, stage="DENIED", actor_type="ADMIN", result="FAILURE",
                     account_id=account.account_id if account else None,
                     target_type="admin_account", error_code="ADMIN_AUTH_FAILED")
@@ -118,6 +167,7 @@ async def admin_login(body: AdminLoginIn, db: AsyncSession = Depends(get_session
                        ["아이디나 비밀번호가 맞지 않아요."])
     if not account.is_active:
         raise account_disabled()
+    await redis_client.delete(_login_fail_key(body.login_id))  # [백엔드 추가] 261222 — 성공하면 실패 횟수 초기화
 
     token, expires_at = await issue_admin_token(account)
     scope = await scope_of(db, account)

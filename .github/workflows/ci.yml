@@ -57,7 +57,7 @@ jobs:
           python -m scripts.seed_market
           python -m scripts.seed_pumasi
           python -m scripts.import_welfare_yeongam
-          python -m scripts.seed_admin
+          python -m scripts.seed_admin --dev-passwords
       - name: API 서버 띄우기 (테스트는 서버를 실제로 호출함, tests/conftest.py 기본 주소 localhost:8000)
         # [백엔드 추가] 261102 — pytest가 인프로세스 ASGI 클라이언트가 아니라 실제 HTTP로 호출한다
         # (tests/conftest.py: TEST_BASE_URL 기본값 http://localhost:8000/api). 서버를 안 띄우면

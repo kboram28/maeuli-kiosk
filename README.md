@@ -26,10 +26,12 @@
    docker compose exec api python -m scripts.seed_market   # 상품 20개, 방문 일정 3개 (날짜는 오늘 기준으로 이동)
    docker compose exec api python -m scripts.seed_pumasi   # 품앗이 모집 5건 (날짜는 오늘 기준으로 이동)
    docker compose exec api python -m scripts.import_welfare_yeongam  # 복지 정보 (영암군 실제 복지 혜택)
-   docker compose exec api python -m scripts.seed_admin    # 관리자 계정 (역할별 1개 + 제작자 dev)
+   docker compose exec api python -m scripts.seed_admin --dev-passwords   # 관리자 계정 (역할별 1개 + 제작자 dev). 로컬·테스트 전용
    ```
-   - 실서버에서는 `seed_admin` 뒤에 공개된 시드 비밀번호를 바꾼다(특히 전체 권한인 제작자 `dev`):
-     `docker compose exec api python -m scripts.set_admin_password dev`
+   - `--dev-passwords` 는 저장소에 공개된 시험 비밀번호(`admin1234`, `dev1234` 등)를 쓴다. 테스트(`tests/`)가 이 값을 쓰므로 로컬에서는 붙인다.
+   - **실서버에서는 `--dev-passwords` 없이** 실행한다. 계정마다 무작위 비밀번호가 만들어지고 화면에 한 번만 나오니 바로 적어 둔다.
+     비밀번호를 바꿀 때: `docker compose exec api python -m scripts.set_admin_password dev`
+   - 관리자 로그인은 같은 아이디로 15분 안에 5번 틀리면 15분 동안 잠긴다(`ADMIN_LOGIN_LOCKED`).
    - `seed` 를 다시 실행하면 앞선 데이터가 지워지므로, 다시 실행했다면 나머지 시드도 이어서 다시 실행한다.
    - 시연 날짜가 지나면 `seed_pumasi`, `seed_market` 을 다시 실행해 날짜를 오늘 기준으로 맞춘다.
    - 이미 떠 있던 환경에서 pull 만 받은 경우에도, 새 컬럼 반영(`alembic upgrade head`) 뒤

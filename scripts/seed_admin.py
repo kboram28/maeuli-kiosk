@@ -5,10 +5,18 @@
   mart  / mart1234   마트 담당자(MART_STAFF)     거래 마을 = 가상마을, 소속 마트 MART-001
   eqstaff / eqstaff1234 농기계 담당자(EQUIPMENT_STAFF) 소속 사업소 EQ-SITE-001 [백엔드 추가] 261012
   dev   / dev1234    제작자(DEVELOPER)           담당 범위 없음(전체) [백엔드 추가] 261102
-개발용 비밀번호입니다. 여러 번 실행해도 같은 결과입니다.
-실행: docker compose run --rm api python -m scripts.seed_admin
+위 비밀번호는 로컬·테스트 전용이며 저장소에 공개돼 있다. --dev-passwords 를 줄 때만 쓴다.
+
+실행:
+  docker compose exec api python -m scripts.seed_admin                  # 계정마다 무작위 비밀번호 (화면에 한 번만 출력)
+  docker compose exec api python -m scripts.seed_admin --dev-passwords  # 로컬·테스트: 위 공개 비밀번호 (tests/ 가 이 값을 씀)
+
+[백엔드 수정] 261222 — 보안 점검 A: 공개 저장소에 적힌 비밀번호(특히 전체 권한 dev/dev1234)가 그대로
+운영 서버에 들어갈 수 있어서, 옵션 없이 실행하면 무작위 비밀번호를 만들도록 바꿨다.
 """
+import argparse
 import asyncio
+import secrets
 import uuid
 
 from sqlalchemy import delete, select
@@ -29,13 +37,15 @@ ACCOUNTS = [
 ]
 
 
-async def main() -> None:
+async def main(dev_passwords: bool = False) -> None:
+    # [백엔드 수정] 261222 — 보안 점검 A: 기본은 계정마다 무작위 비밀번호
+    accounts = [a if dev_passwords else (a[0], secrets.token_urlsafe(12), *a[2:]) for a in ACCOUNTS]
     async with SessionLocal() as s:
         village = (await s.execute(
             select(Village).where(Village.is_virtual.is_(True)))).scalars().first()
         if village is None:
             raise SystemExit("가상 마을이 없습니다. 먼저 scripts/seed.py 를 실행하세요.")
-        for login_id, password, role, name, region, mart_id, has_village, equipment_site_id in ACCOUNTS:
+        for login_id, password, role, name, region, mart_id, has_village, equipment_site_id in accounts:
             acc = (await s.execute(
                 select(AdminAccount).where(AdminAccount.login_id == login_id))).scalar_one_or_none()
             if acc is None:
@@ -50,8 +60,13 @@ async def main() -> None:
             if has_village:
                 s.add(AccountVillage(account_id=acc.account_id, village_id=village.village_id))
         await s.commit()
-        print("관리자 계정:", ", ".join(f"{a[0]}/{a[1]}({a[2]})" for a in ACCOUNTS))
+        print("관리자 계정:", ", ".join(f"{a[0]}/{a[1]}({a[2]})" for a in accounts))
+        if not dev_passwords:
+            print("위 비밀번호는 다시 볼 수 없습니다. 지금 안전한 곳에 적어 두세요.")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description="관리자 시드 계정 만들기")
+    parser.add_argument("--dev-passwords", action="store_true",
+                        help="로컬·테스트 전용: 저장소에 공개된 시험 비밀번호(admin1234 등)를 쓴다")
+    asyncio.run(main(parser.parse_args().dev_passwords))
