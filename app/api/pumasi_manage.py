@@ -34,6 +34,7 @@ from app.api.pumasi_apply import (
 from app.core.admin_auth import require_roles, scope_of
 from app.core.db import get_session
 from app.core.errors import AppError
+from app.core.input_limits import MAX_HEADCOUNT  # [백엔드 추가] 261222 — 보안 점검 4
 from app.core.kiosk import optional_session, require_member
 from app.core.text_parse import parse_headcount, parse_time_slot, parse_work_date
 from app.core.time import now_kst, to_kst_iso
@@ -242,6 +243,8 @@ async def change_help_request(help_request_id: str, body: HelpChangeRequestIn,
         new_headcount = parse_headcount(ch["headcount"])
         if new_headcount is None or new_headcount < 1:
             raise _invalid("headcount", "must_be_positive_integer")
+        if new_headcount > MAX_HEADCOUNT:  # [백엔드 추가] 261222 — 보안 점검 4
+            raise _invalid("headcount", "too_large")
     for field in ("place", "task"):
         if field in ch and not str(ch[field]).strip():
             raise _invalid(field, "empty")

@@ -35,6 +35,7 @@ from app.core.audit import write_audit
 from app.core.db import get_session
 from app.core.drafts import load_draft, save_draft
 from app.core.errors import AppError, validation_failed
+from app.core.input_limits import MAX_ITEM_QUANTITY  # [백엔드 추가] 261222 — 보안 점검 4
 from app.core.kiosk import require_member
 from app.core.time import to_kst_iso, weekday_label
 from app.models.mvp import (
@@ -357,7 +358,7 @@ async def patch_request_item(item_id: str, data: RequestItemPatchIn,
     if data.action == "cancel":
         item.item_status = "CANCELLED"
     else:
-        if data.quantity is None or data.quantity < 1:
+        if data.quantity is None or not 1 <= data.quantity <= MAX_ITEM_QUANTITY:  # [백엔드 수정] 261222 — 보안 점검 4: 상한 추가
             raise validation_failed([{"field": "quantity", "reason": "invalid"}])
         item.quantity = data.quantity
     item.item_version += 1

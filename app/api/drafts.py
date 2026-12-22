@@ -21,6 +21,7 @@ from app.core.db import get_session
 from app.core.help_rules import help_deadline_for, pumasi_time_slot_code, pumasi_time_validation_error
 from app.core.drafts import expires_at, load_draft, new_draft_id, save_draft
 from app.core.errors import AppError, session_invalid
+from app.core.input_limits import MAX_HEADCOUNT, MAX_ITEM_QUANTITY  # [백엔드 추가] 261222 — 보안 점검 4
 from app.core.kiosk import require_member
 from app.core.text_parse import (
     format_date_korean,
@@ -128,6 +129,9 @@ def normalize_help(slots: dict, today: date) -> tuple[dict, list[dict], list[str
     headcount = parse_headcount(hc_raw) if hc_raw is not None else None
     if hc_raw is not None and (headcount is None or headcount < 1):
         invalid.append({"field": "headcount", "reason": "must_be_positive_integer"})
+        headcount = None
+    elif headcount is not None and headcount > MAX_HEADCOUNT:  # [백엔드 추가] 261222 — 보안 점검 4
+        invalid.append({"field": "headcount", "reason": "too_large"})
         headcount = None
     norm["headcount"] = headcount
 
@@ -305,6 +309,10 @@ async def put_market_draft(session_id: uuid.UUID, body: MarketDraftIn,
         raise AppError("VALIDATION_FAILED", 400, "수량은 1 이상 정수여야 함", "reprompt",
                        ["수량은 1개 이상이어야 해요."],
                        field_errors=[{"field": "items.quantity", "reason": "invalid"}])
+    if any(i.quantity > MAX_ITEM_QUANTITY for i in body.items):  # [백엔드 추가] 261222 — 보안 점검 4
+        raise AppError("VALIDATION_FAILED", 400, f"수량은 {MAX_ITEM_QUANTITY} 이하여야 함", "reprompt",
+                       [f"한 품목은 {MAX_ITEM_QUANTITY}개까지 주문할 수 있어요."],
+                       field_errors=[{"field": "items.quantity", "reason": "too_large"}])
 
     draft = None
     if body.draft_id:

@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.app_config import get_config_bool
 from app.core.db import get_session
 from app.core.errors import AppError
+from app.core.input_limits import MAX_ITEM_QUANTITY  # [백엔드 추가] 261222 — 보안 점검 4
 from app.core.kiosk import require_member, require_valid_session
 from app.core.time import now_kst, to_kst_iso, weekday_label
 from app.models.mvp import MarketCart, MarketCartItem, MarketProduct, MarketVisit
@@ -431,7 +432,7 @@ async def add_cart_item(data: CartItemIn, member: dict = Depends(require_member)
     free_text = (data.free_text or data.requested_name or "").strip() or None
 
     errors = []
-    if data.quantity < 1:
+    if not 1 <= data.quantity <= MAX_ITEM_QUANTITY:  # [백엔드 수정] 261222 — 보안 점검 4: 상한 추가
         errors.append({"field": "quantity", "reason": "invalid"})
     if not data.product_id and not free_text:
         errors.append({"field": "product_id", "reason": "missing"})
@@ -476,6 +477,11 @@ async def add_cart_item(data: CartItemIn, member: dict = Depends(require_member)
         else same.where(MarketCartItem.requested_name == free_text)
     item = (await db.execute(same.limit(1))).scalar_one_or_none()
     if item:
+        # [백엔드 추가] 261222 — 보안 점검 4: 여러 번 담아 더한 합계도 상한을 넘지 않게
+        if item.quantity + data.quantity > MAX_ITEM_QUANTITY:
+            raise AppError("VALIDATION_FAILED", 400, f"수량 합계가 {MAX_ITEM_QUANTITY}개를 넘음", "reprompt",
+                           [f"한 품목은 {MAX_ITEM_QUANTITY}개까지 담을 수 있어요."],
+                           field_errors=[{"field": "quantity", "reason": "too_large"}])
         item.quantity += data.quantity
     else:
         item = MarketCartItem(
@@ -499,6 +505,10 @@ async def patch_cart_item(cart_item_id: str, data: CartItemPatchIn,
             raise AppError("VALIDATION_FAILED", 400, "수량은 1 이상이어야 함", "reprompt",
                            ["수량은 1개 이상이어야 해요."],
                            field_errors=[{"field": "quantity", "reason": "invalid"}])
+        if data.quantity > MAX_ITEM_QUANTITY:  # [백엔드 추가] 261222 — 보안 점검 4
+            raise AppError("VALIDATION_FAILED", 400, f"수량은 {MAX_ITEM_QUANTITY} 이하여야 함", "reprompt",
+                           [f"한 품목은 {MAX_ITEM_QUANTITY}개까지 담을 수 있어요."],
+                           field_errors=[{"field": "quantity", "reason": "too_large"}])
         item.quantity = data.quantity
     if data.memo is not None:
         item.memo = data.memo

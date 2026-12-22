@@ -40,6 +40,7 @@ from app.core.help_rules import (correctable_until, correctable_until_map, deadl
 from app.core.db import get_session
 from app.core.drafts import load_draft, save_draft
 from app.core.errors import AppError
+from app.core.input_limits import MAX_HEADCOUNT  # [백엔드 추가] 261222 — 보안 점검 4
 from app.core.kiosk import require_member
 from app.core.text_parse import parse_time_slot
 from app.core.time import KST, now_kst, to_kst_iso
@@ -432,6 +433,10 @@ async def create_help_request(data: HelpRequestCreateIn, response: Response,
             raise AppError("VALIDATION_FAILED", 400, "headcount는 1 이상이어야 함", "reprompt",
                            ["인원은 1명 이상이어야 해요."],
                            field_errors=[{"field": "headcount", "reason": "invalid"}])
+        if data.headcount > MAX_HEADCOUNT:  # [백엔드 추가] 261222 — 보안 점검 4
+            raise AppError("VALIDATION_FAILED", 400, f"headcount는 {MAX_HEADCOUNT} 이하여야 함", "reprompt",
+                           [f"인원은 {MAX_HEADCOUNT}명까지 모집할 수 있어요."],
+                           field_errors=[{"field": "headcount", "reason": "too_large"}])
         if data.work_date <= now_kst().date():
             # [백엔드 수정] 261104 — Front 요청: 화면(HelpRecruitScreen.jsx)의 빨간 글씨 안내와
             # 문장을 맞춤("내일 이후" → "내일부터"가 덜 헷갈림)
